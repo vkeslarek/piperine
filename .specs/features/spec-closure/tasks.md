@@ -53,7 +53,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run transpile-digital**: `cargo test -p piperine-transpile --test digital`
 **Run transpile-print**: `cargo test -p piperine-transpile --test print`
 
-**665 tasks in fifteen phase numbers** (the coordinator added sub-phase 6i, T730 to T738, 2026-12-22, for the `spice-models` needs SC22, SC24, SC25, SC26, SC27, SC28 and SC29; 462 as approved; amendment A4 added 39, T463 to T501, and removed T162; the phase 2 verification of 2026-12-13 added 6, T502 to T507, for finds outside phase 2; the phase 4a verification added T508, 2026-12-13; the phase 4b verification added T509, 2026-12-13; the verification of T156 and T157 added T524, 2026-12-15; the verification of phase 4e round 3 added T525 to T527 at its merge point, 2026-12-15; merge point 4f added T528 to T538, 2026-12-16 (T538 belongs to phase 12); merge point 4g added T539 to T576, 2026-12-18 and 2026-12-19 (T539 to T558 and T561 to T576 in phase 4h, T559 in 6h, T560 in 12; T561 and T562, two silent values, first in 4h); the verification of the 4h checker lane added T582, 2026-12-19, and its third round T583 and T584 (filed as T577 to T579 and renumbered at merge point 4h, whose T577 to T581 are the 4h elaboration lane's); merge point 4h added T585 to T592, 2026-12-19, and by its relocation rule (a pre-existing find goes to the earliest later phase that owns its area) moved T582 to T584 out of 4h (T583, T589, T590 and T592 in 5b; T582 and T588 in 6b; T584 in 6c; T585 to T587 and T591 in 6f); the verification of the elaboration lane of 4h added T577 to T580 and its round 3 T581, 2026-12-19, which the same rule moved (T579 and T581 to 5b, T577 to 6b, T578 to 6c, T580 to 6g), and its round 5 six tasks for finds outside 4h, filed as T582 to T587 and renumbered T593 to T598 at merge point 4h (T593 in 6g, T594 to T597 in 6c, T598 in 9d), and its round 6 T599 (6f) and T600 (9b), 2026-12-20, its third find folded into T592; the phase 5a verification added T601 (5b), 2026-12-20, and its round 2 T610 (5b) and T611 (6b), filed from T610 because T602 onward may be taken by the rows lane of 5b; the verification of phase 5b added T602 to T609, 2026-12-21 (T602 to T605 in 5c, T606 in 6g, T607 in 6c, T608 in 7c, T609 in 6a); the 5c verification added T643 (6a), 2026-12-21; the phase 5 integration added T651 to T655 (6a), 2026-12-22, from the 5a round 6 and T229 verifications (their trait-bound find folded into T601), and the merge-5 verification T656 (6a), 2026-12-22, three of its finds folded into T650 and T655, and the v6a-check verification T657 to T659 (T657 in 6f, T658 in 6b, T659 in 6g), 2026-12-22, for its finds L2, L3 and L4 outside 6a (its L1 closed by T650); the verification of 6a round 1 added T680 (6c), 2026-12-22, a pre-existing find moved to the earliest later phase that owns `std`, and its round 5 T660 (6g) and T661 (6b), 2026-12-22, two pre-existing finds moved the same way; T253 added T700 (6c), 2026-12-22, a pre-existing find of the checker; T248 left T690 and T691 (6b), 2026-12-22; the v6c verification added T715 (6h), T716 (6c) and T717 (9d), 2026-12-22; the T620 step of `sc-6c-rest` added T750 and T751 (6c), 2026-12-22, pre-existing finds of the evaluator and the `str` readers; the 6c verification added T752 (6c), 2026-12-23, a closure that read the generic arguments of its caller, and T753 (6c), the two forms it left refused by name; the needs of the SPICE models added T754 and T755 (6c), 2026-12-23, and their review T756, T758 and T759 (6c); the orchestrator's ruling of 2026-12-12 added phase 3b, T510–T523, and removed T482, whose work T518 does): the design's phases 0 to 11, then 12 (Fable simplification review), 13 (Fable correctness and bug review) and 14 (the full gate and the Verifier). The worktree is `~/Git/piperine-closure`, branch `feature/spec-closure`, planned at `780f8e8b8` on `main` `c4cb78069`.
+**666 tasks in fifteen phase numbers** (the coordinator added sub-phase 6i, T730 to T738, 2026-12-22, for the `spice-models` needs SC22, SC24, SC25, SC26, SC27, SC28 and SC29; 462 as approved; amendment A4 added 39, T463 to T501, and removed T162; the phase 2 verification of 2026-12-13 added 6, T502 to T507, for finds outside phase 2; the phase 4a verification added T508, 2026-12-13; the phase 4b verification added T509, 2026-12-13; the verification of T156 and T157 added T524, 2026-12-15; the verification of phase 4e round 3 added T525 to T527 at its merge point, 2026-12-15; merge point 4f added T528 to T538, 2026-12-16 (T538 belongs to phase 12); merge point 4g added T539 to T576, 2026-12-18 and 2026-12-19 (T539 to T558 and T561 to T576 in phase 4h, T559 in 6h, T560 in 12; T561 and T562, two silent values, first in 4h); the verification of the 4h checker lane added T582, 2026-12-19, and its third round T583 and T584 (filed as T577 to T579 and renumbered at merge point 4h, whose T577 to T581 are the 4h elaboration lane's); merge point 4h added T585 to T592, 2026-12-19, and by its relocation rule (a pre-existing find goes to the earliest later phase that owns its area) moved T582 to T584 out of 4h (T583, T589, T590 and T592 in 5b; T582 and T588 in 6b; T584 in 6c; T585 to T587 and T591 in 6f); the verification of the elaboration lane of 4h added T577 to T580 and its round 3 T581, 2026-12-19, which the same rule moved (T579 and T581 to 5b, T577 to 6b, T578 to 6c, T580 to 6g), and its round 5 six tasks for finds outside 4h, filed as T582 to T587 and renumbered T593 to T598 at merge point 4h (T593 in 6g, T594 to T597 in 6c, T598 in 9d), and its round 6 T599 (6f) and T600 (9b), 2026-12-20, its third find folded into T592; the phase 5a verification added T601 (5b), 2026-12-20, and its round 2 T610 (5b) and T611 (6b), filed from T610 because T602 onward may be taken by the rows lane of 5b; the verification of phase 5b added T602 to T609, 2026-12-21 (T602 to T605 in 5c, T606 in 6g, T607 in 6c, T608 in 7c, T609 in 6a); the 5c verification added T643 (6a), 2026-12-21; the phase 5 integration added T651 to T655 (6a), 2026-12-22, from the 5a round 6 and T229 verifications (their trait-bound find folded into T601), and the merge-5 verification T656 (6a), 2026-12-22, three of its finds folded into T650 and T655, and the v6a-check verification T657 to T659 (T657 in 6f, T658 in 6b, T659 in 6g), 2026-12-22, for its finds L2, L3 and L4 outside 6a (its L1 closed by T650); the verification of 6a round 1 added T680 (6c), 2026-12-22, a pre-existing find moved to the earliest later phase that owns `std`, and its round 5 T660 (6g) and T661 (6b), 2026-12-22, two pre-existing finds moved the same way; T253 added T700 (6c), 2026-12-22, a pre-existing find of the checker; T248 left T690 and T691 (6b), 2026-12-22; the v6c verification added T715 (6h), T716 (6c) and T717 (9d), 2026-12-22; the T620 step of `sc-6c-rest` added T750 and T751 (6c), 2026-12-22, pre-existing finds of the evaluator and the `str` readers; the 6c verification added T752 (6c), 2026-12-23, a closure that read the generic arguments of its caller, and T753 (6c), the two forms it left refused by name; the needs of the SPICE models added T754 and T755 (6c), 2026-12-23, and their review T756, T758 and T759 (6c); the orchestrator's ruling of 2026-12-12 added phase 3b, T510–T523, and removed T482, whose work T518 does): the design's phases 0 to 11, then 12 (Fable simplification review), 13 (Fable correctness and bug review) and 14 (the full gate and the Verifier). The worktree is `~/Git/piperine-closure`, branch `feature/spec-closure`, planned at `780f8e8b8` on `main` `c4cb78069`.
 
 **Executors (user rule).** Sonnet implements every task unless the task names another executor; **Opus verifies**. After **three failed verifications of the same work**, the next fixes of that work are made by **Opus**. A task marked **Executor: Opus** is implemented by Opus from the start (the evaluator's core, the tangent rewrite, lookup, the binder, the solver's new term kind, the hard parity twins); a task marked **Fable** is a review by Fable and is never fixed by its author. An author never verifies their own work.
 
@@ -151,7 +151,7 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 6d | Structure: unrolling, required and residual | T266–T268, T506, T507 | 5 |
 | 6e | Reactions and definitions | T269–T278 | 10 |
 | 6f | Elaboration values stand everywhere; A4: closure params | T279–T289, T476–T478, T585–T587, T591, T599, T657 | 20 |
-| 6g | `analog` and the body | T290–T296, T580, T593, T606, T659, T660, T757, T772–T778 | 20 |
+| 6g | `analog` and the body | T290–T296, T580, T593, T606, T659, T660, T757, T772–T778, T782 | 21 |
 | 6h | The `Value` and `Analog` families; one evaluator | T297–T306, T559, T715 | 12 |
 | 6i | spice-models needs (SC22, SC24, SC25, SC26, SC27, SC28, SC29) | T730–T738 | 9 |
 | 7a | Phase 7 opens; instances without hoisting; A4: multiplicity | T307–T313, T479–T480 | 9 |
@@ -173,7 +173,7 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 13 | Fable correctness and bug review | T459–T460 | 2 |
 | 14 | Final verification | T461–T462 | 2 |
 
-**665 tasks.** By design phase: 0: 50, 1: 29, 2: 32, 3: 24 (3b: 14), 4: 149, 5: 41, 6: 155, 7: 41, 8: 31, 9: 41, 10: 23, 11: 41, 12: 4, 13: 2, 14: 2.
+**666 tasks.** By design phase: 0: 50, 1: 29, 2: 32, 3: 24 (3b: 14), 4: 149, 5: 41, 6: 156, 7: 41, 8: 31, 9: 41, 10: 23, 11: 41, 12: 4, 13: 2, 14: 2.
 
 ### Phase 0a: Ground
 
@@ -1747,6 +1747,7 @@ T291 -> T292
 T288 -> T292
 T772 -> T773
 T773 -> T774
+T774 -> T782
 T773 -> T292
 T292 -> T293
 T278 -> T293
@@ -1773,7 +1774,7 @@ T230 -> T660
 | Lane | Tasks, in order | Waits for (other lanes of this sub-phase) |
 | --- | --- | --- |
 | front end: elaboration | T290, T775, T776, T291, T777, T292, T293, T294, T295, T593, T606, T296, T580, T659, T660, T757, T778 | T773 (IR: tangents) |
-| IR: tangents | T772, T773, T774 | — |
+| IR: tangents | T772, T773, T774, T782 | — |
 
 **Merge point 6g**: after T296, T659 and T660, every lane of 6g is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
 
@@ -11507,10 +11508,34 @@ A function with no `self` and a constant of a trait reached through a type param
 - [ ] `tangent_programs::programs_that_read_a_ddx_have_the_derivatives_of_their_values` passes (`ir-model`)
 - [ ] `tangent_programs::an_integer_power_lowered_to_nothing_has_no_tangent` passes (`ir-model`)
 - [ ] `tangent_programs::a_capture_only_an_unread_let_of_a_closure_reads_is_differentiated` passes (`ir-model`)
+- [ ] `tangent_powers::*` pass: a power whose exponent is 0 in the run has the derivative 0, at 0 and beside it, to the third order; one whose exponent is written carries no choice (`ir-model`)
+- [ ] `tangent_pass::a_third_derivative_costs_a_factor_that_does_not_grow_with_the_block` passes (`ir-model`)
 
-**Tests**: unit: `crates/piperine-ir/tests/model/tangent_programs.rs`
+**Tests**: unit: `crates/piperine-ir/tests/model/tangent_programs.rs`, `crates/piperine-ir/tests/model/tangent_powers.rs`
 **Gate**: Build; Run ir-model
 **Commit**: `test(ir): programs written at random hold the tangent pass`
+
+---
+
+#### T782: A derivative of order above 8 is refused
+
+**What**: The size of the tangents doubles with the order, and an unrolled loop whose `ddx` reads its own result raises the order once a pass. A `ddx` of order 9 is refused where it stands, before a tangent is written: `Orders` walks the block forward and names the first one, with the pass in an unrolled loop. The form is `Differentiation::ORDER_ABOVE_HIGHEST`, reported as `E0459`; §14.2.3 says so (PARA REVISÃO). `RealDual::powf` has no tangent against its base at the exponent 0, as `powi`, and Appendix H.2 says it of both (PARA REVISÃO).
+**Where**: `crates/piperine-ir/src/differentiate/orders.rs`
+**Depends on**: T774
+**Requirement**: EVAL-08
+**Touches**: IR
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] `tangent_orders::the_eighth_order_is_taken_in_every_form` passes (`ir-model`)
+- [ ] `tangent_orders::the_ninth_order_is_refused_at_the_ddx_that_forms_it` passes: no expression is built before the refusal (`ir-model`)
+- [ ] `tangent_orders::an_unrolled_loop_is_refused_at_the_pass_that_forms_the_ninth_order` passes, with 9 and with 2000 passes (`ir-model`)
+- [ ] `a_power_of_exponent_zero_has_no_tangent_against_its_base` passes (`cargo test -p piperine-transpile --lib`)
+
+**Tests**: unit: `crates/piperine-ir/tests/model/tangent_orders.rs`, `crates/piperine-transpile/src/runtime/real.rs`
+**Gate**: Build; Run ir-model
+**Commit**: `feat(ir): a derivative of order above 8 is refused`
 
 ---
 
@@ -17379,7 +17404,7 @@ Proof: run lang-elab-analog | test operators::an_option_argument_of_a_core_modul
 | EVAL-05 | 6 | C162–C167 | T269, T270, T271, T272, T273, T274, T290, T294 | 6e, 6g |
 | EVAL-06 | 3 | C168–C170 | T314 | 7b |
 | EVAL-07 | 5 | C171–C175 | T245, T260, T268 | 6a, 6c, 6d |
-| EVAL-08 | 9 | C176–C184 | T77, T78, T79, T80, T81, T82, T83, T84, T85, T86, T87, T88, T91, T292, T772, T773, T774 | 2a, 2b, 6g |
+| EVAL-08 | 9 | C176–C184 | T77, T78, T79, T80, T81, T82, T83, T84, T85, T86, T87, T88, T91, T292, T772, T773, T774, T782 | 2a, 2b, 6g |
 | EVAL-09 | 2 | C185–C186 | T262, T263 | 6c |
 | STAGE-01 | 2 | C187–C188 | T208, T209 | 5a |
 | STAGE-02 | 2 | C189–C190 | T211, T601 | 5a, 5b |

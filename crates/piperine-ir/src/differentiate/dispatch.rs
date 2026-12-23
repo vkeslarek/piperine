@@ -147,7 +147,7 @@ impl Differentiation<'_> {
             }
             Dispatch::Closure { params, body } => {
                 if params.len() != arguments.len() {
-                    return Err(NotDifferentiable { form: Self::FN_POINTER_CALL, origin: origin.clone() });
+                    return Err(NotDifferentiable { form: Self::FN_POINTER_CALL, origin: origin.clone(), pass: None });
                 }
                 let mut statements = Vec::with_capacity(params.len());
                 for (param, argument) in params.iter().zip(arguments) {
@@ -182,7 +182,7 @@ impl Differentiation<'_> {
         let index = self.again(index);
         let checked = self.add_expression(Expression::Index { expression: table, index }, index_type, origin);
         let Some((last, earlier)) = elements.split_last() else {
-            return Err(NotDifferentiable { form: Self::FN_POINTER_CALL, origin: origin.clone() });
+            return Err(NotDifferentiable { form: Self::FN_POINTER_CALL, origin: origin.clone(), pass: None });
         };
         let mut call = self.call_through(last, arguments, value_type, origin)?;
         // one element still reads the index, so an index past the end faults

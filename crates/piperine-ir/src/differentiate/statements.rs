@@ -96,6 +96,8 @@ impl OperandWalk {
 struct Scan {
     /// How many times each local is bound by a `let`.
     bindings: BTreeMap<u32, usize>,
+    /// The value of the `let` of each local met last.
+    values: BTreeMap<u32, ExpressionId>,
     /// The locals held from their first binding.
     held: BTreeSet<u32>,
     /// The params of the closures met and the locals their bodies bind, each with the number of `let`s written for it.
@@ -131,7 +133,8 @@ impl Scan {
     /// is held from its first binding, and one bound in code that runs once per call is bound again by every call.
     fn note_statement(&mut self, builder: &IrBuilder, statement: StatementId, repeated: bool, open: &mut Vec<ExpressionId>) {
         match builder.statement_kind(statement) {
-            Some(Statement::Let { local, .. }) => {
+            Some(Statement::Let { local, initial_value }) => {
+                self.values.insert(*local, *initial_value);
                 *self.bindings.entry(*local).or_default() += if repeated { 2 } else { 1 };
                 if repeated {
                     *self.per_call.entry(*local).or_default() += 1;
@@ -190,6 +193,8 @@ pub(crate) struct TangentFrame {
     need: Need,
     /// The locals the code binds by a `let`.
     bound: BTreeSet<u32>,
+    /// The value of a `let` of each of them, and of each temporary of this walk.
+    pub(crate) values: BTreeMap<u32, ExpressionId>,
     /// The tangents written against the variable, by this walk and by those before it.
     pub(crate) written_tangents: Written,
     /// The tangent locals this walk made: the tangent of one is the next walk's.
@@ -245,7 +250,7 @@ impl TangentFrame {
 
     /// The frame of `kind` with the locals `locals`, its held locals found in `prefix` and in `body`.
     fn scanned(builder: &IrBuilder, kind: FrameKind, locals: Vec<Local>, prefix: &[StatementId], body: Option<ExpressionId>) -> Self {
-        let mut scan = Scan { bindings: BTreeMap::new(), held: locals.iter().enumerate().filter(|(_, local)| local.mutable).map(|(index, _)| index as u32).collect(), per_call: BTreeMap::new(), closures: Vec::new() };
+        let mut scan = Scan { bindings: BTreeMap::new(), values: BTreeMap::new(), held: locals.iter().enumerate().filter(|(_, local)| local.mutable).map(|(index, _)| index as u32).collect(), per_call: BTreeMap::new(), closures: Vec::new() };
         let mut open: Vec<ExpressionId> = body.into_iter().collect();
         for statement in prefix {
             scan.note_statement(builder, *statement, false, &mut open);
@@ -262,12 +267,17 @@ impl TangentFrame {
         // a closure's params and the locals its body binds are bound again by every call
         held.extend(scan.per_call.keys().copied());
         held.extend(scan.bindings.into_iter().filter(|(_, count)| *count > 1).map(|(local, _)| local));
-        TangentFrame { kind, locals, tangent_of: BTreeMap::new(), function_values: BTreeMap::new(), held, per_call, written: Vec::new(), loops: Vec::new(), exit_loops: BTreeSet::new(), closure_exits: Vec::new(), closure_calls: BTreeSet::new(), point: HeldAtPoint::default(), reading_point: false, trees: false, unread: 0, need: Need::default(), bound, written_tangents: Written::default(), deferred: BTreeSet::new(), pairs: BTreeSet::new(), root: None, pending: BTreeSet::new(), waiting: Vec::new(), changing: BTreeMap::new(), tangent_statements: 0 }
+        TangentFrame { kind, locals, tangent_of: BTreeMap::new(), function_values: BTreeMap::new(), held, per_call, written: Vec::new(), loops: Vec::new(), exit_loops: BTreeSet::new(), closure_exits: Vec::new(), closure_calls: BTreeSet::new(), point: HeldAtPoint::default(), reading_point: false, trees: false, unread: 0, need: Need::default(), bound, values: scan.values, written_tangents: Written::default(), deferred: BTreeSet::new(), pairs: BTreeSet::new(), root: None, pending: BTreeSet::new(), waiting: Vec::new(), changing: BTreeMap::new(), tangent_statements: 0 }
     }
 
     /// Whether `local` is held from its first binding: a read of it is bound before a statement written after it may change it.
     pub(crate) fn holds(&self, local: u32) -> bool {
         self.held.contains(&local)
+    }
+
+    /// The value `local` holds wherever it is read, when one `let` alone gives it one.
+    pub(crate) fn bound_once(&self, local: u32) -> Option<ExpressionId> {
+        if self.held.contains(&local) { None } else { self.values.get(&local).copied() }
     }
 
     /// Whether the tangent of `local` is held in a local from its first binding: a held local not bound again only per call.
@@ -338,7 +348,7 @@ impl TangentFrame {
 impl Differentiation<'_> {
     /// The frame of the function being written; outside a function, the refusal of a local.
     pub(crate) fn frame_mut(&mut self, origin: &IrOrigin) -> Result<&mut TangentFrame, NotDifferentiable> {
-        self.frame.as_mut().ok_or_else(|| NotDifferentiable { form: "a local outside a function", origin: origin.clone() })
+        self.frame.as_mut().ok_or_else(|| NotDifferentiable { form: "a local outside a function", origin: origin.clone(), pass: None })
     }
 
     /// The tangent of `value` where it stands, a held local read with the tangent its last binding gave it when that is 0
@@ -559,7 +569,7 @@ impl Differentiation<'_> {
     /// impure one is bound first when it reads a local the impure one's statements may change.
     fn flatten_operands(&mut self, kind: &Expression, value_type: &ValueType, origin: &IrOrigin) -> Result<ExpressionId, NotDifferentiable> {
         let flat = self.flatten_list(&kind.operands(), origin)?;
-        let rebuilt = kind.with_operands(&flat).ok_or_else(|| NotDifferentiable { form: "a form whose operands cannot be replaced", origin: origin.clone() })?;
+        let rebuilt = kind.with_operands(&flat).ok_or_else(|| NotDifferentiable { form: "a form whose operands cannot be replaced", origin: origin.clone(), pass: None })?;
         Ok(self.add_expression(rebuilt, value_type.clone(), origin))
     }
 
@@ -605,7 +615,7 @@ impl Differentiation<'_> {
                 let mut values = self.flatten_list(arguments, origin)?;
                 for value in &values {
                     if self.tangent_at_point(*value)? != Tangent::Zero {
-                        return Err(NotDifferentiable { form: Self::FN_POINTER_CALL, origin: origin.clone() });
+                        return Err(NotDifferentiable { form: Self::FN_POINTER_CALL, origin: origin.clone(), pass: None });
                     }
                 }
                 // every leaf reads the arguments: each is computed once
@@ -617,14 +627,14 @@ impl Differentiation<'_> {
                 let call = self.call_through(&dispatch, &values, value_type, origin)?;
                 self.flatten(call)
             }
-            Some(_) => Err(NotDifferentiable { form: Self::FN_POINTER_CALL, origin: origin.clone() }),
+            Some(_) => Err(NotDifferentiable { form: Self::FN_POINTER_CALL, origin: origin.clone(), pass: None }),
             // a value whose leaves the frame cannot name (a local a loop assigned, read through the block that replays it) is
             // made pure and called as it is: its tangent is the callee's tangent with the arguments held (`value_call`)
             None => {
                 let operands: Vec<ExpressionId> = std::iter::once(callee).chain(arguments.iter().copied()).collect();
                 let flat = self.flatten_list(&operands, origin)?;
                 let Some((callee, arguments)) = flat.split_first() else {
-                    return Err(NotDifferentiable { form: Self::FN_POINTER_CALL, origin: origin.clone() });
+                    return Err(NotDifferentiable { form: Self::FN_POINTER_CALL, origin: origin.clone(), pass: None });
                 };
                 if self.dispatch_of(*callee).is_some() {
                     return self.called_value(*callee, arguments, value_type, origin);
@@ -708,7 +718,7 @@ impl Differentiation<'_> {
     /// bound to the value and its tangent. A value that carries no tangent is the call itself.
     fn closure_call(&mut self, callee: ExpressionId, value_type: &ValueType, origin: &IrOrigin) -> Result<ExpressionId, NotDifferentiable> {
         let Some(Expression::Closure { body, .. }) = self.builder.expression_kind(callee).cloned() else {
-            return Err(NotDifferentiable { form: Self::RETURN_FROM_A_LOOP_OF_A_CLOSURE, origin: origin.clone() });
+            return Err(NotDifferentiable { form: Self::RETURN_FROM_A_LOOP_OF_A_CLOSURE, origin: origin.clone(), pass: None });
         };
         // a value with no tangent is read as the call of the closure itself, which no tangent statement enters
         if !self.carries(value_type) {
@@ -892,7 +902,7 @@ impl Differentiation<'_> {
         let leaves_closure = match (kind, frame.closure_exits.last()) {
             (Expression::Return(_), Some(ReturnExit::Break(depth))) if *depth == frame.loops.len() => true,
             // a closure whose `return` sits in a loop is called as one (`closure_exit`), never written where it is called
-            (Expression::Return(_), Some(ReturnExit::Break(_))) => return Err(NotDifferentiable { form: Self::RETURN_FROM_A_LOOP_OF_A_CLOSURE, origin: origin.clone() }),
+            (Expression::Return(_), Some(ReturnExit::Break(_))) => return Err(NotDifferentiable { form: Self::RETURN_FROM_A_LOOP_OF_A_CLOSURE, origin: origin.clone(), pass: None }),
             _ => false,
         };
         let kind = match kind {
@@ -1018,7 +1028,7 @@ impl Differentiation<'_> {
                 let fields = self.pure_fields(fields)?;
                 self.write(Statement::Emit { stream, fields }, &origin).map(|_| ())
             }
-            _ => Err(NotDifferentiable { form: "a statement that is no `let`", origin }),
+            _ => Err(NotDifferentiable { form: "a statement that is no `let`", origin, pass: None }),
         }
     }
 

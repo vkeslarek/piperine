@@ -147,7 +147,7 @@ impl Differentiation<'_> {
             return Ok(Tangent::Of(self.add_expression(Expression::Ddx { value, variable }, value_type, origin)));
         }
         if frame.trees && frame.is_bound(local) && !frame.written_tangents.known.contains(&local) {
-            return Err(NotDifferentiable { form: Self::TANGENT_NOT_WRITTEN, origin: origin.clone() });
+            return Err(NotDifferentiable { form: Self::TANGENT_NOT_WRITTEN, origin: origin.clone(), pass: None });
         }
         Ok(Tangent::Zero)
     }
@@ -195,6 +195,20 @@ impl Differentiation<'_> {
             Some(Expression::Block { .. } | Expression::Loop { .. } | Expression::Break(_) | Expression::Continue | Expression::Return(_)) | None => false,
             Some(kind) => kind.operands().is_empty(),
         }
+    }
+
+    /// Whether `operand` is the exponent of the power `kind`, read from a name and lowered by the power rules: a difference costs
+    /// less than a local, which would make the choice around the power one with statements.
+    fn is_lowered_exponent(&self, kind: &Expression, operand: ExpressionId) -> bool {
+        let Expression::Method { method: ValueMethod::Powf | ValueMethod::Powi, arguments, .. } = kind else { return false };
+        let mut at = operand;
+        while let Some(Expression::Binary { operator: BinaryOp::Sub, left, right }) = self.builder.expression_kind(at) {
+            if self.constant_exponent(*right) != Some(1.0) {
+                return false;
+            }
+            at = *left;
+        }
+        arguments.contains(&operand) && self.is_atom(at)
     }
 
     /// Whether control leaves at the value `expression`, which so yields none.
@@ -296,7 +310,7 @@ impl Differentiation<'_> {
         let types: Vec<ValueType> = operands.iter().map(|operand| self.type_of(*operand)).collect();
         let rereads = Rereads::of(kind, &types, &moves);
         for ((operand, flat), read) in operands.iter().zip(flats).zip(&rereads.operands) {
-            if *read {
+            if *read && !self.is_lowered_exponent(kind, *operand) {
                 self.hold(*operand, flat)?;
             }
         }
@@ -373,6 +387,7 @@ impl Differentiation<'_> {
         let held = self.add_expression(kind, value_type.clone(), &origin);
         let local = self.fresh_local("value$".into(), value_type.clone(), false, &origin)?;
         let statement = self.write(Statement::Let { local, initial_value: held }, &origin)?;
+        self.code()?.values.insert(local, held);
         if wanted && self.carries(&value_type) {
             let function = self.frozen_function(held);
             let tangent = if flat.moves { self.tangent_of_bound(held, local)? } else { Tangent::Zero };
@@ -753,7 +768,7 @@ impl Differentiation<'_> {
             (Expression::Break(_), _) => (breaks, true),
             (Expression::Return(_), ReturnExit::Break(depth)) if depth == frame.loops.len() => (breaks, true),
             // a closure whose `return` sits in a loop is called as one (`closure_exit`), never written where it is called
-            (Expression::Return(_), ReturnExit::Break(_)) => return Err(NotDifferentiable { form: Self::RETURN_FROM_A_LOOP_OF_A_CLOSURE, origin: origin.clone() }),
+            (Expression::Return(_), ReturnExit::Break(_)) => return Err(NotDifferentiable { form: Self::RETURN_FROM_A_LOOP_OF_A_CLOSURE, origin: origin.clone(), pass: None }),
             (Expression::Return(_), exit) => (exit == ReturnExit::Pair, false),
             _ => return Ok(Flat { moves: false, acts: true }),
         };
@@ -822,7 +837,7 @@ impl Differentiation<'_> {
                 let flats = self.flat_operands(&asked, true)?;
                 for (argument, flat) in arguments.iter().zip(flats) {
                     if self.tangent_at_point(*argument)? != Tangent::Zero {
-                        return Err(NotDifferentiable { form: Self::FN_POINTER_CALL, origin: origin.clone() });
+                        return Err(NotDifferentiable { form: Self::FN_POINTER_CALL, origin: origin.clone(), pass: None });
                     }
                     // every leaf reads the arguments: each is computed once
                     self.hold(*argument, flat)?;
@@ -830,7 +845,7 @@ impl Differentiation<'_> {
                 let call = self.call_through(&dispatch, arguments, value_type, origin)?;
                 self.flat_in_its_place(expression, call)
             }
-            Some(_) => Err(NotDifferentiable { form: Self::FN_POINTER_CALL, origin: origin.clone() }),
+            Some(_) => Err(NotDifferentiable { form: Self::FN_POINTER_CALL, origin: origin.clone(), pass: None }),
             None => {
                 let asked: Vec<(ExpressionId, bool)> = std::iter::once((callee, true)).chain(asked).collect();
                 let flats = self.flat_operands(&asked, true)?;
@@ -865,7 +880,7 @@ impl Differentiation<'_> {
     /// pair of its value and its tangent, from its end and from every `return`.
     fn flat_closure_call(&mut self, expression: ExpressionId, callee: ExpressionId, value_type: &ValueType, origin: &IrOrigin) -> Result<Flat, NotDifferentiable> {
         let Some(Expression::Closure { body, .. }) = self.builder.expression_kind(callee).cloned() else {
-            return Err(NotDifferentiable { form: Self::RETURN_FROM_A_LOOP_OF_A_CLOSURE, origin: origin.clone() });
+            return Err(NotDifferentiable { form: Self::RETURN_FROM_A_LOOP_OF_A_CLOSURE, origin: origin.clone(), pass: None });
         };
         // the body runs inside the closure: no loop around the call is one its `break`s reach, and its `return`s are its own
         let frame = self.code()?;

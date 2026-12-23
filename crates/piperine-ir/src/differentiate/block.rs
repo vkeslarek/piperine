@@ -17,6 +17,7 @@ use crate::ids::{ExpressionId, StatementId};
 use crate::model::{Expression, IrOrigin, Local};
 
 use super::need::{Demands, Need};
+use super::orders::Orders;
 use super::statements::{TangentFrame, TangentStatement};
 use super::{Differentiation, NotDifferentiable, Variable};
 
@@ -65,10 +66,15 @@ impl BlockTangents<'_> {
     fn run(mut self) -> Result<TangentCode, NotDifferentiable> {
         let asked = self.need(None);
         if let Some(origin) = asked.in_a_closure {
-            return Err(NotDifferentiable { form: Differentiation::DDX_IN_A_CLOSURE, origin });
+            return Err(NotDifferentiable { form: Differentiation::DDX_IN_A_CLOSURE, origin, pass: None });
         }
         if let Some(origin) = asked.unbounded {
-            return Err(NotDifferentiable { form: Differentiation::UNBOUNDED_ORDER, origin });
+            return Err(NotDifferentiable { form: Differentiation::UNBOUNDED_ORDER, origin, pass: None });
+        }
+        if asked.highest > Differentiation::HIGHEST_ORDER
+            && let Some(above) = Orders::above(self.builder, &self.statements, self.last, Differentiation::HIGHEST_ORDER)
+        {
+            return Err(NotDifferentiable { form: Differentiation::ORDER_ABOVE_HIGHEST, origin: above.origin, pass: above.pass });
         }
         let mut next = asked.first;
         // each round resolves one order of one variable
@@ -78,7 +84,7 @@ impl BlockTangents<'_> {
             next = self.need(None).first;
         }
         match next {
-            Some((_, origin)) => Err(NotDifferentiable { form: Differentiation::DDX_LEFT, origin }),
+            Some((_, origin)) => Err(NotDifferentiable { form: Differentiation::DDX_LEFT, origin, pass: None }),
             None => Ok(TangentCode { statements: self.statements, value: self.last, locals: self.locals, tangent_statements: self.tangent_statements }),
         }
     }
@@ -115,6 +121,13 @@ impl Differentiation<'_> {
 
     /// The form named when a `ddx` reads, through what a loop carries, a value made from its own result (§14.2.3, the loop rule).
     pub const UNBOUNDED_ORDER: &'static str = "a `ddx` of its own result in a loop that is not unrolled";
+
+    /// The highest order of a derivative (§14.2.3): the size of the tangents doubles with the order.
+    pub const HIGHEST_ORDER: u32 = 8;
+
+    /// The form named when a `ddx` forms a derivative of an order above [`Differentiation::HIGHEST_ORDER`], refused before a tangent is
+    /// written. The `ddx` named is the first that does, so the order is always the one after the highest.
+    pub const ORDER_ABOVE_HIGHEST: &'static str = "a `ddx` of order 9, where 8 is the highest,";
 
     /// The form named when a `ddx` is left after the rounds its order asks for: a broken invariant of the pass, never a
     /// source it refuses.
@@ -154,7 +167,7 @@ impl Differentiation<'_> {
             self.flat(last, false)?;
         }
         match self.frame.as_ref().and_then(|frame| frame.waiting.first()).copied() {
-            Some((_, tangent)) => Err(NotDifferentiable { form: Self::TANGENT_NOT_WRITTEN, origin: self.origin_of(tangent) }),
+            Some((_, tangent)) => Err(NotDifferentiable { form: Self::TANGENT_NOT_WRITTEN, origin: self.origin_of(tangent), pass: None }),
             None => Ok(()),
         }
     }

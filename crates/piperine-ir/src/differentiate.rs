@@ -42,6 +42,7 @@ mod block;
 mod dispatch;
 mod forward;
 mod functions;
+mod orders;
 mod need;
 mod point;
 mod remainder;
@@ -49,7 +50,7 @@ mod shape;
 mod statements;
 
 pub use block::TangentCode;
-use shape::Tangent;
+use shape::{Tangent, TangentShape};
 use statements::TangentFrame;
 
 use serde::{Deserialize, Serialize};
@@ -86,12 +87,18 @@ pub struct NotDifferentiable {
     pub form: &'static str,
     /// Where the form stands.
     pub origin: IrOrigin,
+    /// The pass of the unrolled loop it is refused in, from 1, for a `ddx` that reads its own result ([`Differentiation::ORDER_ABOVE_HIGHEST`]).
+    pub pass: Option<u32>,
 }
 
 impl fmt::Display for NotDifferentiable {
     /// Writes the unsupported form and its source location.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{} cannot be differentiated (at {}:{}:{})", self.form, self.origin.file, self.origin.line, self.origin.column)
+        write!(f, "{} cannot be differentiated", self.form)?;
+        if let Some(pass) = self.pass {
+            write!(f, " in pass {pass} of its loop")?;
+        }
+        write!(f, " (at {}:{}:{})", self.origin.file, self.origin.line, self.origin.column)
     }
 }
 
@@ -172,7 +179,7 @@ impl<'b> Differentiation<'b> {
     /// Whether a value of `value_type` has a tangent: it holds an `f64` part, in a field, an element or the payload of an `Option`
     /// (§14.2.3).
     pub fn has_tangent(builder: &IrBuilder, value_type: &ValueType) -> bool {
-        shape::TangentShape::carries(builder, value_type)
+        TangentShape::carries(builder, value_type)
     }
 
     /// `∂expression/∂variable` where `expression` reads the locals of a loop that stays a loop: `tangents` gives the local that
@@ -198,7 +205,7 @@ impl<'b> Differentiation<'b> {
     /// `result`, unless a tangent it needed could not be written: [`Differentiation::RECURSIVE_CAPTURE`].
     pub(crate) fn written<T>(&mut self, result: Result<T, NotDifferentiable>) -> Result<T, NotDifferentiable> {
         match self.unwritable.take() {
-            Some(origin) => Err(NotDifferentiable { form: Self::RECURSIVE_CAPTURE, origin }),
+            Some(origin) => Err(NotDifferentiable { form: Self::RECURSIVE_CAPTURE, origin, pass: None }),
             None => result,
         }
     }
@@ -208,7 +215,7 @@ impl<'b> Differentiation<'b> {
     pub(crate) fn tangent(&mut self, expression: ExpressionId) -> Result<Tangent, NotDifferentiable> {
         let (kind, value_type, origin) = match self.builder.expression_data(expression) {
             Some(data) => (data.kind.clone(), data.value_type.clone(), data.origin.clone()),
-            None => return Err(NotDifferentiable { form: "an expression that is not in the IR", origin: IrOrigin { file: "".into(), line: 0, column: 0 } }),
+            None => return Err(NotDifferentiable { form: "an expression that is not in the IR", origin: IrOrigin { file: "".into(), line: 0, column: 0 }, pass: None }),
         };
         // an integer, a boolean, a unit or a text has no tangent against a real variable
         if !self.carries(&value_type) {
@@ -276,7 +283,7 @@ impl<'b> Differentiation<'b> {
         let mut lets = Vec::new();
         for (field, local) in environment.iter().enumerate() {
             let Some((name, value_type)) = self.frame.as_ref().and_then(|frame| frame.locals.get(*local as usize)).map(|local| (local.name.clone(), local.value_type.clone())) else {
-                return Err(NotDifferentiable { form: "a local outside a function", origin: origin.clone() });
+                return Err(NotDifferentiable { form: "a local outside a function", origin: origin.clone(), pass: None });
             };
             if !self.carries(&value_type) {
                 continue;
@@ -319,7 +326,7 @@ impl<'b> Differentiation<'b> {
     fn value_call(&mut self, callee: ExpressionId, arguments: &[ExpressionId], value_type: &ValueType, origin: &IrOrigin) -> Result<Tangent, NotDifferentiable> {
         for argument in arguments {
             if self.tangent_at_point(*argument)? != Tangent::Zero {
-                return Err(NotDifferentiable { form: Self::FN_POINTER_CALL, origin: origin.clone() });
+                return Err(NotDifferentiable { form: Self::FN_POINTER_CALL, origin: origin.clone(), pass: None });
             }
         }
         Ok(match self.tangent(callee)? {
@@ -348,7 +355,7 @@ impl<'b> Differentiation<'b> {
             Expression::Table { abscissa, table, control } => self.table_tangent(abscissa, Expression::TableSlope { abscissa, table, control }, origin)?,
             Expression::TableSlope { abscissa, table, control } => self.table_tangent(abscissa, Expression::TableDerivative { abscissa, order: 2, table, control }, origin)?,
             Expression::TableDerivative { abscissa, order, table, control } => self.table_tangent(abscissa, Expression::TableDerivative { abscissa, order: order + 1, table, control }, origin)?,
-            other => return Err(NotDifferentiable { form: Self::form_name(&other), origin: origin.clone() }),
+            other => return Err(NotDifferentiable { form: Self::form_name(&other), origin: origin.clone(), pass: None }),
         };
         Ok(self.tangent_expression(derivative))
     }
@@ -406,7 +413,7 @@ impl<'b> Differentiation<'b> {
     /// an error.
     fn local(&mut self, local: u32, origin: &IrOrigin) -> Result<Tangent, NotDifferentiable> {
         let Some(frame) = &self.frame else {
-            return Err(NotDifferentiable { form: "a local outside a function", origin: origin.clone() });
+            return Err(NotDifferentiable { form: "a local outside a function", origin: origin.clone(), pass: None });
         };
         // the decision of a call of a function value reads a held local's tangent where it stands (`point.rs`)
         if frame.reading_point && frame.point.zero_tangent(local) {
@@ -663,6 +670,7 @@ impl<'b> Differentiation<'b> {
             let lowered = self.difference(read, one, origin);
             let read = self.again(base);
             let reduced = self.method_of(ValueMethod::Powf, read, &[lowered], origin);
+            let reduced = self.unless_the_power_is_constant(reduced, base, exponent, origin);
             let scaled = self.product_of(exponent, reduced, origin);
             self.product(scaled, d_base, origin)
         };
@@ -688,9 +696,56 @@ impl<'b> Differentiation<'b> {
         match self.builder.expression_kind(exponent)? {
             Expression::Real(value) => Some(value.get()),
             Expression::Integer(value) => Some(*value as f64),
+            Expression::Unary { operator: UnaryOp::Neg, expression } => Some(-self.constant_exponent(*expression)?),
+            Expression::Cast { expression, to: ValueType::F64 } => self.constant_exponent(*expression),
+            // a whole number an `i32` holds is itself in every integer at least as wide
+            Expression::Cast { expression, to: ValueType::Integer(32..) } => self.constant_exponent(*expression).filter(|value| f64::from(*value as i32) == *value),
             Expression::Binary { operator: BinaryOp::Sub, left, right } => Some(self.constant_exponent(*left)? - self.constant_exponent(*right)?),
             _ => None,
         }
+    }
+
+    /// `reduced`, which is `base` to `exponent - 1`, or 0 where the exponent is 0 in the run: the power is 1 everywhere, where
+    /// `0·powf(0, -1)` is NaN. An exponent known here gets no choice. One that may itself move keeps `reduced` wherever it is
+    /// finite: the derivative of `e·a^(e-1)` against `e` is `a^(e-1)` at `e = 0` too.
+    fn unless_the_power_is_constant(&mut self, reduced: ExpressionId, base: ExpressionId, exponent: ExpressionId, origin: &IrOrigin) -> ExpressionId {
+        if self.constant_exponent(exponent).is_some() {
+            return reduced;
+        }
+        let exponent_type = self.type_of(exponent);
+        let nothing = if exponent_type == ValueType::F64 { Expression::Real(IrReal::new(0.0)) } else { Expression::Integer(0) };
+        let nothing = self.add_expression(nothing, exponent_type, origin);
+        let mut condition = self.compared(BinaryOp::Eq, exponent, nothing, origin);
+        if !self.is_fixed(exponent) {
+            let (one, read) = (self.one(origin), self.again(base));
+            let inverse = self.add_expression(Expression::Binary { operator: BinaryOp::Div, left: one, right: read }, ValueType::F64, origin);
+            let infinite = self.add_expression(Expression::Method { method: ValueMethod::IsInfinite, receiver: inverse, arguments: vec![] }, ValueType::Bool, origin);
+            condition = self.add_expression(Expression::Binary { operator: BinaryOp::And, left: condition, right: infinite }, ValueType::Bool, origin);
+        }
+        let zero = self.zero(origin);
+        self.add_expression(Expression::If { condition, then: zero, otherwise: reduced }, ValueType::F64, origin)
+    }
+
+    /// Whether `expression` has the derivative 0 against every variable, as far as the code says: it reads params, the
+    /// environment and constants alone, through locals bound once. An integer never moves.
+    fn is_fixed(&self, expression: ExpressionId) -> bool {
+        let mut open = vec![expression];
+        let mut met = std::collections::BTreeSet::new();
+        while let Some(at) = open.pop() {
+            if !met.insert(at) || !TangentShape::carries(self.builder, &self.type_of(at)) {
+                continue;
+            }
+            match self.builder.expression_kind(at) {
+                Some(Expression::Real(_) | Expression::Param(_) | Expression::Environment(_) | Expression::SessionParameter { .. }) => {}
+                Some(Expression::Local(local)) => match self.frame.as_ref().and_then(|frame| frame.bound_once(*local)) {
+                    Some(value) => open.push(value),
+                    None => return false,
+                },
+                Some(kind @ (Expression::Unary { .. } | Expression::Binary { .. } | Expression::Cast { .. } | Expression::Math { .. } | Expression::Method { .. } | Expression::If { .. })) => open.extend(kind.operands()),
+                _ => return false,
+            }
+        }
+        true
     }
 
     /// `powi(a, n)' = n·powi(a, n - 1)·a'`, `n` an integer expression.
@@ -704,6 +759,7 @@ impl<'b> Differentiation<'b> {
         let lowered = self.add_expression(Expression::Binary { operator: BinaryOp::Sub, left: read, right: one }, exponent_type, origin);
         let read = self.again(base);
         let reduced = self.method_of(ValueMethod::Powi, read, &[lowered], origin);
+        let reduced = self.unless_the_power_is_constant(reduced, base, exponent, origin);
         let read = self.again(exponent);
         let factor = self.add_expression(Expression::Cast { expression: read, to: ValueType::F64 }, ValueType::F64, origin);
         let scaled = self.product(factor, reduced, origin);
@@ -714,7 +770,7 @@ impl<'b> Differentiation<'b> {
     /// (`statements`), so a block that holds a statement here stands outside a function.
     fn block(&mut self, statements: &[crate::ids::StatementId], value: Option<ExpressionId>, origin: &IrOrigin) -> Result<Tangent, NotDifferentiable> {
         if !statements.is_empty() {
-            return Err(NotDifferentiable { form: "a block with `let` outside a function", origin: origin.clone() });
+            return Err(NotDifferentiable { form: "a block with `let` outside a function", origin: origin.clone(), pass: None });
         }
         match value {
             Some(value) => self.tangent(value),

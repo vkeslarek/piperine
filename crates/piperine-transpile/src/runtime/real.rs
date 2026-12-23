@@ -57,7 +57,8 @@ pub trait RuntimeReal:
     /// The hyperbolic tangent, with its derivative.
     fn tanh(self) -> Self;
     /// `self` to the power `e`; the tangent is `e·x^(e−1)·dx + x^e·ln(x)·de`, a part whose
-    /// tangent is zero contributing nothing (a constant exponent never meets `ln` of a negative).
+    /// tangent is zero contributing nothing (a constant exponent never meets `ln` of a negative), and
+    /// the first part zero for `e = 0`, where `x^(e−1)` may be infinite.
     fn powf(self, e: Self) -> Self;
     /// `self` to the integer power `n`; the tangent is `n·x^(n−1)·dx`, zero for `n = 0`.
     fn powi(self, n: i32) -> Self;
@@ -472,7 +473,8 @@ impl<const N: usize> RuntimeReal for RealDual<N> {
 
     fn powf(self, e: RealDual<N>) -> RealDual<N> {
         let p = self.value.powf(e.value);
-        RealDual { value: p, derivatives: self.combine_known(e.value * self.value.powf(e.value - 1.0), e, p * self.value.ln()) }
+        let scale = if e.value == 0.0 { 0.0 } else { e.value * self.value.powf(e.value - 1.0) };
+        RealDual { value: p, derivatives: self.combine_known(scale, e, p * self.value.ln()) }
     }
 
     fn powi(self, n: i32) -> RealDual<N> {
@@ -883,6 +885,25 @@ mod tests {
             assert_eq!((RuntimeReal::is_nan(v), RuntimeReal::is_finite(v), RuntimeReal::is_infinite(v)), (nan, finite, infinite), "f64 {v}");
             let d = RealDual::<1>::seeded(v, 0);
             assert_eq!((d.is_nan(), d.is_finite(), d.is_infinite()), (nan, finite, infinite), "Dual {v}");
+        }
+    }
+
+    #[test]
+    fn a_power_of_exponent_zero_has_no_tangent_against_its_base() {
+        // `x^0` is 1 everywhere; `0 · 0^(-1)` is NaN, and so is `0 · x^(-1)` where `x^(-1)` overflows
+        for x in [0.0, -0.0, 1e-310, 0.7, -2.0] {
+            let base = RealDual::<2>::seeded(x, 0);
+            let integer = base.powi(0);
+            assert_eq!((integer.value, integer.derivatives), (1.0, [0.0, 0.0]), "powi at {x}");
+            let real = base.powf(RealDual::constant(0.0));
+            assert_eq!((real.value, real.derivatives), (1.0, [0.0, 0.0]), "powf at {x}");
+        }
+        // an exponent that moves keeps its own part: `ln(x) · x^0`
+        let moving = RealDual::<2>::seeded(0.5, 0).powf(RealDual::<2>::seeded(0.0, 1));
+        assert_eq!((moving.value, moving.derivatives), (1.0, [0.0, 0.5f64.ln()]));
+        // the other exponents at 0: 1, 2 and the infinite slopes of 0.5 and -1
+        for (exponent, slope) in [(1.0, 1.0), (2.0, 0.0), (0.5, f64::INFINITY), (-1.0, f64::NEG_INFINITY)] {
+            assert_eq!(RealDual::<1>::seeded(0.0, 0).powf(RealDual::constant(exponent)).derivatives, [slope], "0 to the {exponent}");
         }
     }
 

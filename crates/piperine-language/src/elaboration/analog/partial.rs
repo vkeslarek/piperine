@@ -178,9 +178,19 @@ impl AnalogLowering<'_, '_, '_> {
         let (code, message, label) = match refused.form {
             Differentiation::FN_POINTER_CALL => ("E0459", "the first argument of `ddx` depends on the probe through a call of a `fn` pointer, which has no tangent function to call (§14.2.3)", "a call through a `fn` pointer"),
             Differentiation::UNBOUNDED_ORDER => ("E0416", "a `ddx` in a loop reads, through a local the loop assigns, a value made from its own result: its order grows with the iterations (§14.2.3, \"The loop rule\")", "a derivative of its own result"),
+            Differentiation::ORDER_ABOVE_HIGHEST => return self.refuse_order(&call, refused.pass),
             form => return self.internal_error(&format!("the differentiator has no rule for {form} in the first argument of `ddx`")),
         };
         self.report(call.file, Diagnostic::new(code, message.to_string(), call.span, label));
+    }
+
+    /// The diagnostic of a `ddx` whose order is above the highest (§14.2.3): `E0459`, with the order and, for a `ddx` a loop
+    /// repeats on its own result, the pass it reaches that order in.
+    fn refuse_order(&mut self, call: &UndifferentiatedCall, pass: Option<u32>) {
+        let (highest, order) = (Differentiation::HIGHEST_ORDER, Differentiation::HIGHEST_ORDER + 1);
+        let place = pass.map_or_else(String::new, |pass| format!(", in pass {pass} of its loop"));
+        let message = format!("this `ddx` is a derivative of order {order}{place}; the highest order is {highest} (§14.2.3, \"The highest order\")");
+        self.report(call.file, Diagnostic::new("E0459", message, call.span, format!("a derivative of order {order}")));
     }
 
     /// The call of `calls` whose argument holds the code at `origin`; the first one when none does (the code stands in a `let` the
