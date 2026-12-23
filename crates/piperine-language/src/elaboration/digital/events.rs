@@ -241,7 +241,7 @@ impl DigitalLowering<'_, '_, '_> {
             BodyExpressionKind::Tuple(items) | BodyExpressionKind::Array(items) => self.positional_event_disjuncts(scope, items, node.span),
             BodyExpressionKind::ArrayRepeat { element, .. } => self.written_part_disjuncts(scope, Some(*element), node.span),
             BodyExpressionKind::Struct { fields, .. } => {
-                let written = fields.iter().find(|field| scope.digital.event_parts.last() == Some(&EventPart::Field(field.name.text.clone()))).map(|field| field.value);
+                let written = fields.iter().find(|field| scope.digital.event_parts.last().is_some_and(|part| part.is_field(&field.name.text))).map(|field| field.value);
                 self.written_part_disjuncts(scope, written, node.span)
             }
             // a choice of an event guards the event of each arm by what selects the arm (§13 rule 8, `functions/events.rs`)

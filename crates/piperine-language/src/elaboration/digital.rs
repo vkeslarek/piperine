@@ -9,6 +9,7 @@ pub(super) mod element_commits;
 mod element_coverage;
 pub(super) mod elements;
 pub(super) mod emitting_callables;
+mod event_part_values;
 mod event_reads;
 pub(super) mod event_values;
 pub(super) mod events;

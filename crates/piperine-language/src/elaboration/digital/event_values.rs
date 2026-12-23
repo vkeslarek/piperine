@@ -51,6 +51,16 @@ impl EventSourceBinding {
     pub(in crate::elaboration) fn source(&self) -> BodyExpressionId {
         self.source
     }
+
+    /// The parts that lead from the source to what the name holds, outermost first.
+    pub(super) fn path(&self) -> &[EventPart] {
+        &self.path
+    }
+
+    /// The parts of what the name holds that were assigned since, the last one written last.
+    pub(super) fn assigned(&self) -> &[(Vec<EventPart>, EventSourceBinding)] {
+        &self.assigned
+    }
 }
 
 /// One part of an aggregate that holds events.
@@ -58,6 +68,13 @@ impl EventSourceBinding {
 pub(in crate::elaboration) enum EventPart {
     /// The field of a struct or of a tuple, by its name or its place as written after the `.`.
     Field(String),
+    /// The field of a variant of an enum, which a pattern takes.
+    Payload {
+        /// The variant.
+        variant: DeclarationId,
+        /// The name or the place of the field.
+        name: String,
+    },
     /// The element of an array.
     Element(usize),
 }
@@ -66,10 +83,15 @@ impl EventPart {
     /// The place of the part among `count` parts listed by position.
     fn position(&self, count: usize) -> Option<usize> {
         let position = match self {
-            EventPart::Field(name) => name.parse().ok()?,
+            EventPart::Field(name) | EventPart::Payload { name, .. } => name.parse().ok()?,
             EventPart::Element(position) => *position,
         };
         (position < count).then_some(position)
+    }
+
+    /// Whether the part is the field `field` of a literal written with names.
+    pub(super) fn is_field(&self, field: &str) -> bool {
+        matches!(self, EventPart::Field(name) | EventPart::Payload { name, .. } if name == field)
     }
 }
 
@@ -226,6 +248,8 @@ impl DigitalLowering<'_, '_, '_> {
         let mut found = Vec::new();
         let mut open = vec![(pattern, whole, Vec::new())];
         while let Some((at, whole, path)) = open.pop() {
+            let variant = self.variant_taken(whole.as_ref(), at);
+            let field = |name: String| variant.map_or_else(|| EventPart::Field(name.clone()), |variant| EventPart::Payload { variant, name: name.clone() });
             let inside = |part: EventPart| path.iter().cloned().chain([part]).collect::<Vec<EventPart>>();
             match &self.state.design.pattern_node(at).kind {
                 // a name that resolves is a constant or a variant the pattern tests, and binds nothing
@@ -243,15 +267,15 @@ impl DigitalLowering<'_, '_, '_> {
                 }
                 BodyPatternKind::Tuple(items) | BodyPatternKind::TupleStruct { patterns: items, .. } => {
                     let parts = self.parts_of_type(whole.as_ref(), at);
-                    open.extend(self.placed_parts(items, parts.len()).into_iter().map(|(item, place)| (item, parts.get(place).map(|(_, part)| part.clone()), inside(EventPart::Field(place.to_string())))));
+                    open.extend(self.placed_parts(items, parts.len()).into_iter().map(|(item, place)| (item, parts.get(place).map(|(_, part)| part.clone()), inside(field(place.to_string())))));
                 }
                 BodyPatternKind::Struct { fields, .. } => {
                     let parts = self.parts_of_type(whole.as_ref(), at);
-                    for field in fields {
-                        let part = inside(EventPart::Field(field.name.text.clone()));
-                        let held = parts.iter().find(|(name, _)| name.as_deref() == Some(field.name.text.as_str())).map(|(_, held)| held.clone());
-                        found.extend(field.binding.map(|binding| (binding, part.clone())));
-                        open.extend(field.pattern.map(|inner| (inner, held, part)));
+                    for taken in fields {
+                        let part = inside(field(taken.name.text.clone()));
+                        let held = parts.iter().find(|(name, _)| name.as_deref() == Some(taken.name.text.as_str())).map(|(_, held)| held.clone());
+                        found.extend(taken.binding.map(|binding| (binding, part.clone())));
+                        open.extend(taken.pattern.map(|inner| (inner, held, part)));
                     }
                 }
                 BodyPatternKind::Identifier { .. } | BodyPatternKind::Wild | BodyPatternKind::Rest | BodyPatternKind::Literal(_) | BodyPatternKind::Path(_) | BodyPatternKind::Range { .. } => {}
@@ -268,6 +292,15 @@ impl DigitalLowering<'_, '_, '_> {
         items.iter().enumerate().filter(|(position, _)| Some(*position) != rest).filter_map(|(position, item)| place(position).map(|place| (*item, place))).collect()
     }
 
+    /// The variant the pattern `pattern` takes a value of the enum `whole` apart by.
+    fn variant_taken(&self, whole: Option<&CheckedType>, pattern: PatternId) -> Option<DeclarationId> {
+        let (Some(CheckedType::Enum(_)), BodyPatternKind::TupleStruct { path, .. } | BodyPatternKind::Struct { path, .. }) = (whole, &self.state.design.pattern_node(pattern).kind) else { return None };
+        match self.state.design.path_node(*path).segments.last()?.resolution {
+            PomResolution::Declaration(variant) => Some(variant),
+            _ => None,
+        }
+    }
+
     /// The fields of a tuple, a struct or an enum of type `whole`, each with its name when it has one: of the variant the pattern
     /// `pattern` names, for an enum.
     fn parts_of_type(&self, whole: Option<&CheckedType>, pattern: PatternId) -> Vec<(Option<String>, CheckedType)> {
@@ -275,16 +308,7 @@ impl DigitalLowering<'_, '_, '_> {
         match whole {
             Some(CheckedType::Tuple(items)) => items.iter().map(|item| (None, item.clone())).collect(),
             Some(CheckedType::Struct(nominal)) => fields(nominal.declaration, nominal),
-            Some(CheckedType::Enum(nominal)) => {
-                let path = match &self.state.design.pattern_node(pattern).kind {
-                    BodyPatternKind::TupleStruct { path, .. } | BodyPatternKind::Struct { path, .. } => Some(*path),
-                    _ => None,
-                };
-                match path.and_then(|path| self.state.design.path_node(path).segments.last().map(|segment| segment.resolution)) {
-                    Some(PomResolution::Declaration(variant)) => fields(variant, nominal),
-                    _ => Vec::new(),
-                }
-            }
+            Some(CheckedType::Enum(nominal)) => self.variant_taken(whole, pattern).map_or_else(Vec::new, |variant| fields(variant, nominal)),
             _ => Vec::new(),
         }
     }
@@ -315,25 +339,12 @@ impl DigitalLowering<'_, '_, '_> {
     }
 
     /// What `read` gives for the source of `binding`, read where it was bound.
-    fn in_environment_of<T>(scope: &mut ElaboratorScope, binding: &EventSourceBinding, read: impl FnOnce(&mut ElaboratorScope, BodyExpressionId) -> T) -> T {
+    pub(super) fn in_environment_of<T>(scope: &mut ElaboratorScope, binding: &EventSourceBinding, read: impl FnOnce(&mut ElaboratorScope, BodyExpressionId) -> T) -> T {
         let outer = Environment::of(scope);
         Environment::clone(&binding.environment).restore(scope);
         let found = crate::stack::Stack::deep(|| read(scope, binding.source));
         outer.restore(scope);
         found
-    }
-
-    /// The value of the name `declaration` when it stands for a source that holds an event (an aggregate read whole where events
-    /// are read): the source lowered where it was bound. `None` for any other name; `Some(None)` after a diagnostic.
-    pub(in crate::elaboration) fn event_source_value(&mut self, scope: &mut ElaboratorScope, declaration: DeclarationId) -> Option<Option<LoweredExpr>> {
-        let binding = scope.digital.event_sources.get(&declaration).cloned()?;
-        // the value of a part, or of an aggregate assigned part by part, has no expression of its own
-        if !binding.path.is_empty() || !binding.assigned.is_empty() {
-            let span = self.state.design.expression_node(binding.source).span;
-            self.refuse(scope.values.file, span, AnalogForm::NameAsEvent);
-            return Some(None);
-        }
-        Some(Self::in_environment_of(scope, &binding, |scope, source| self.values().lower_expression(scope, source)))
     }
 
     /// The disjuncts of the part `part` of the aggregate `whole`. `None` after a diagnostic.
