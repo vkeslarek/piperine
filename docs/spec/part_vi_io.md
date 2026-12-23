@@ -183,7 +183,7 @@ digital for Dut {
 A stream is one for the design, so the two instances of one module below write the single
 stream `mylib.trace`, each record with its path:
 
-```rust
+```rust,complete
 module Probe(p: Electrical) { }
 digital for Probe { on settle() { emit("mylib.trace", v: v(p)); } }   // one stream `mylib.trace` for the design (rule 16)
 ```

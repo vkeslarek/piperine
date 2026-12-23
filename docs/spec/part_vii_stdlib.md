@@ -225,7 +225,7 @@ Codes owned by this part. Conditions that are instances of another part's rule a
 
 `Logic<N>` is four-state logic on `N` levels: each level is 0, 1, X (not determined) or Z (not driven). It is an ordinary library struct; no rule of the language names it (§3.3.2). `Logic` alone is `Logic<1>`.
 
-```rust
+```rust,complete
 /// Four-state logic on N levels: 0, 1, X (not determined) and Z (not driven).
 #[derive(Repr)]
 pub struct Logic<const N: usize = 1> {
@@ -514,7 +514,7 @@ on clk.rise() {
 
 #### 22.1.3 `cast`
 
-```rust
+```rust,complete
 /// The same levels under another type of the same width, or `None` when `B` rejects them.
 pub fn cast<A: Repr, B: Repr>(a: A) -> Option<B> where A::WIDTH == B::WIDTH {
     B::decode(a.encode())
@@ -631,7 +631,7 @@ pub module init() -> Event {
 
 Fires at `t0` and every `period` after.
 
-```rust
+```rust,complete
 pub module every(t0: f64, period: f64) -> Event {
     signal k: Bit<u64> = 0;
     let tick = at(t0 + k as f64 * period);
@@ -670,7 +670,7 @@ The rule of `at` (§13 rule 4) arms the next time only when it lies after the cu
 
 Time since a carrier last changed.
 
-```rust
+```rust,complete
 pub module since<T: Repr>(in s: Bit<T>) -> f64 {
     signal t: Bit<f64> = -inf;
     now() - t // a plain real, so analog may read it (§3.3.6)
@@ -700,7 +700,7 @@ In an analysis run at a transient's last instant `now()` is that instant (§16.2
 
 Fixed-point numbers are a library of `std::values`, written in MSL. No intrinsic, no literal and no `as` rule is involved: the value is an integer, the scale is the const argument, and the operators are the `impl`s of the traits of §22.7.
 
-```rust
+```rust,complete
 /// A signed fixed-point number of `N` bits whose last `F` bits are the fraction: the value is `raw / 2^F`.
 #[derive(Repr, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
 pub struct SFix<const N: usize, const F: usize> {
@@ -808,7 +808,7 @@ impl<const N: usize, const F: usize, const M: usize, const G: usize> Mul<UFix<M,
 
 A unitless nature for states of order one.
 
-```rust
+```rust,complete
 /// The potential of a `State` node: the value an integrator or a filter keeps.
 pub struct Value;
 
@@ -844,7 +844,7 @@ pub fn rate<N: Flow<Rate>>(a: N, b: Option<N>) -> f64 {
 
 #### 22.2.2 `vt` and `multiplicity`
 
-```rust
+```rust,complete
 /// The thermal voltage at the temperature `t`, in kelvin: a model passes the temperature it chose.
 pub fn vt(t: f64) -> f64 {
     BOLTZMANN_CONSTANT * t / ELEMENTARY_CHARGE
@@ -862,7 +862,7 @@ pub fn multiplicity() -> Option<f64> {
 
 #### 22.2.3 `white_noise`, `flicker_noise`, `noise_table`
 
-```rust
+```rust,complete
 pub module white_noise(psd: f64, name: Option<str>) -> f64 {
     noise(psd, name)
 }
@@ -896,7 +896,7 @@ pub module noise_table<const N: usize>(name: Option<str>) -> f64 {
 
 #### 22.2.4 `limexp` and the limiting functions
 
-```rust
+```rust,complete
 pub module limexp(x: f64) -> f64 {
     signal held: Tracked; // the operand, over time: `limit` reads its last iterate
     limit(held, |new, old| deltalim(new, old, 1.0)).exp()
@@ -1044,7 +1044,7 @@ pub fn deltalim(new: f64, old: f64, delta: f64) -> f64 {
 
 A rising crossing that is also right at the operating point.
 
-```rust
+```rust,complete
 /// A rising crossing of the potential of `a` that is also right at the operating point (§13 rule 5).
 pub module above<N: Continuous>(a: N, ttol: Option<f64>, etol: Option<f64>) -> Event {
     cross(a, ttol: ttol, etol: etol) || (init() && potential(a) > 0.0)
@@ -1066,7 +1066,7 @@ pub module above<N: Continuous>(a: N, ttol: Option<f64>, etol: Option<f64>) -> E
 
 Fires at the start, and each time the potential of `a` has moved by `delta` since it last fired.
 
-```rust
+```rust,complete
 /// Fires at the start, and each time the potential of `a` has moved by `delta` since it last fired.
 pub module absdelta<N: Continuous>(a: N, delta: f64) -> Event {
     signal last: Bit<f64> = 0.0;
@@ -1103,7 +1103,7 @@ digital<N> for absdelta<N> {
 
 Time of the last rising crossing of the potential of `a`; `-1.0` before the first.
 
-```rust
+```rust,complete
 /// Time of the last rising crossing of the potential of `a`; `-1.0` before the first.
 pub module last_crossing<N: Continuous>(a: N) -> f64 {
     signal t: Bit<f64> = -1.0;
@@ -1131,7 +1131,7 @@ digital<N> for last_crossing<N> {
 
 The time integral of `x`, on a node whose nature gives the state its tolerance.
 
-```rust
+```rust,complete
 pub module idt<S: Conservative = State>(x: f64, ic: Option<f64>, reset: Option<bool>) -> f64 {
     signal y: S;
     potential(y) // the result
@@ -1186,7 +1186,7 @@ let absorbed = idt::<Heat>(pwr(t), 0.0, reset: ph != Phase::Boiling);
 
 The integral of `x` wrapped into `[lo, lo + modulus)`, with `lo = offset.unwrap_or(0.0)`.
 
-```rust
+```rust,complete
 pub module idtmod<S: Conservative = State>(x: f64, ic: Option<f64>, modulus: f64, offset: Option<f64>) -> f64 {
     signal base: Bit<Option<f64>>; // where the integral was last seated; None before the first wrap
     signal seat: Bit = false; // true for the one microstep that seats it
@@ -1245,7 +1245,7 @@ let ph = idtmod(f0 + kvco * v(vctl), 0.0, 1.0, -0.5);    // phase in [-0.5, 0.5)
 
 Follows `x` with a bounded rate of change.
 
-```rust
+```rust,complete
 #[derive(Repr, PartialEq)]
 enum Slewing {
     Track,
@@ -1318,7 +1318,7 @@ digital for slew {
 
 Ramps a piecewise-constant input: a delay `td`, then a straight edge of `tr` (up) or `tf` (down).
 
-```rust
+```rust,complete
 pub module transition(in x: Bit<f64>, td: Option<f64>, tr: Option<f64>, tf: Option<f64>) -> f64 {
     signal xd: Bit<f64> = 0.0; // x after the delay
     signal y0: Bit<f64> = 0.0; // output where the current edge began
@@ -1393,7 +1393,7 @@ let ramp = transition(vref * (code as f64) / 256.0, 0.0, tedge, tedge);
 A discrete-time filter sampled every `period`:
 `y[n] = Σ num[k]·x[n−k] − Σ den[k]·y[n−1−k]`.
 
-```rust
+```rust,complete
 pub module zi_nd<const N: usize, const D: usize>(x: f64, period: f64) -> f64 {
     num: [f64; N];
     den: [f64; D]; // den[k] is the coefficient of y[n−1−k]
@@ -1475,7 +1475,7 @@ The behavior of `zi_nd` in a `Dc` analysis run at a transient's last instant is 
 
 Discrete-time filters given by roots. Each converts its roots to coefficients at elaboration and places one `zi_nd`.
 
-```rust
+```rust,complete
 /// True when each complex root has its conjugate as often as itself.
 fn conjugate_closed<const N: usize>(roots: [(f64, f64); N]) -> bool {
     roots.iter().all(
@@ -1686,7 +1686,7 @@ analog for MeasuredDiode { i(a, k) +> table_model(v(a, k), IV, "3E"); }   // cub
 
 #### 22.2.16 `db10`, `db20`
 
-```rust
+```rust,complete
 pub fn db10(x: f64) -> f64 {
     10.0 * x.log10()
 } // a power ratio
@@ -1705,7 +1705,7 @@ pub fn db20(x: f64) -> f64 {
 
 One step of a pseudo-random generator with a normal distribution.
 
-```rust
+```rust,complete
 /// One step of SplitMix64: a uniform real in [0, 1) and the next state.
 fn uniform(rng: u64) -> (f64, u64) {
     let s = rng + 0x9E3779B97F4A7C15;
@@ -1745,7 +1745,7 @@ on clk.changed() {
 The natures of a value kept over time: a value has no memory, a carrier has, and these are the carriers of a charge, of a flux
 linkage and of any other value.
 
-```rust
+```rust,complete
 /// The quantity of a charge.
 pub struct Coulomb;
 
@@ -1804,7 +1804,7 @@ High impedance, strengths and resolution by strength are a value type and an `im
 
 #### 22.3.1 `Strength`, `Driven`
 
-```rust
+```rust,complete
 /// How hard a drive holds its level. Verilog's drive strengths (IEEE 1364), without charge storage.
 #[derive(Repr, PartialEq, PartialOrd)]
 pub enum Strength {
@@ -1903,7 +1903,7 @@ Of these, only Verilog passes two real levels, and its extra three exist for cha
 
 A real-valued net whose drivers add: the function of the `impl Resolve<f64>` of a summing nature the model declares.
 
-```rust
+```rust,complete
 pub fn sum<const N: usize>(d: [f64; N]) -> f64 {
     d.iter().sum()
 }
@@ -1916,7 +1916,7 @@ pub fn sum<const N: usize>(d: [f64; N]) -> f64 {
 
 Each module takes a net of any nature that implements `Resolve<Driven>`: `W: Nature + Resolve<Driven>`.
 
-```rust
+```rust,complete
 pub module Tribuf<W: Nature + Resolve<Driven>>(w: W, in d: Bit, in oe: Bit) {
     w = if oe {
         Driven::strong(d)
@@ -1948,7 +1948,7 @@ pub module Pulldown<W: Nature + Resolve<Driven>>(w: W) {
 
 A bus keeper (Verilog `trireg`): holds the last driven level, weakly.
 
-```rust
+```rust,complete
 pub module Keeper<W: Nature + Resolve<Driven>>(w: W) {
     signal last: Bit<Logic> = Logic::X;
     w = Driven { v: last, s: Strength::Weak };
@@ -1973,7 +1973,7 @@ digital<W> for Keeper<W> {
 
 A bidirectional pass gate (Verilog `tranif1`).
 
-```rust
+```rust,complete
 pub module Tran<W: Nature + Resolve<Driven>>(a: W, b: W, in en: Bit) {
     a = if en {
         b.others()
@@ -1998,7 +1998,7 @@ pub module Tran<W: Nature + Resolve<Driven>>(a: W, b: W, in en: Bit) {
 
 A CMOS transmission gate at switch level: `tranif1` and `tranif0` in parallel.
 
-```rust
+```rust,complete
 pub module Tgate<W: Nature + Resolve<Driven>>(a: W, y: W, in s: Bit, in sn: Bit) {
     let n = Tran(a, y, s);
     let p = Tran(a, y, !sn);
@@ -2029,7 +2029,7 @@ Discrete carriers and nodes never connect, and no converter is inserted implicit
 
 `Bit` to node: a level through a resistance, with finite edges.
 
-```rust
+```rust,complete
 pub module D2A(in d: Bit, a: Electrical, vdd: Electrical) {
     rout: f64 = 100.0;
     tr: f64 = 20p;
@@ -2072,7 +2072,7 @@ A model whose input is a `Logic` writes its own converter with `to_volts` (§22.
 
 Node to `Bit`, with hysteresis; right from the operating point.
 
-```rust
+```rust,complete
 pub module A2D(a: Electrical, out d: Bit = false) {
     vth: f64 = 0.6;
     hyst: f64 = 50m;
@@ -2108,7 +2108,7 @@ digital for A2D {
 
 A pad: one resolved net, one node.
 
-```rust
+```rust,complete
 pub module Bidir<W: Nature + Resolve<Driven>>(d: W, a: Electrical, vdd: Electrical) {
     rout: f64 = 100.0;
     tr: f64 = 20p;
@@ -2184,7 +2184,7 @@ A **monitor** is a module that watches carriers and reports a temporal property 
 
 #### 22.5.2 `AckWithin`
 
-```rust
+```rust,complete
 pub module AckWithin(in clk: Bit, in req: Bit, in ack: Bit) {
     n: u32 = 4;
     signal waiting: Bit<u32> = 0; // cycles since an unanswered req; 0 is idle
@@ -2207,7 +2207,7 @@ digital for AckWithin {
 
 #### 22.5.3 `Never`
 
-```rust
+```rust,complete
 pub module Never(in clk: Bit, in bad: Bit) {}
 
 digital for Never {
@@ -2221,7 +2221,7 @@ digital for Never {
 
 #### 22.5.4 `Stable`
 
-```rust
+```rust,complete
 pub module Stable<T: Repr>(in en: Bit, in d: Bit<T>) {}
 
 digital<T> for Stable<T> {
@@ -2236,7 +2236,7 @@ digital<T> for Stable<T> {
 
 #### 22.5.5 `Setup`
 
-```rust
+```rust,complete
 pub module Setup<T: Repr>(in clk: Bit, in d: Bit<T>, out viol: Bit = false) {
     ts: f64 where ts > 0.0;
     let age = since(d);
@@ -2256,7 +2256,7 @@ digital<T> for Setup<T> {
 
 #### 22.5.6 `Hold`
 
-```rust
+```rust,complete
 pub module Hold<T: Repr>(in clk: Bit, in d: Bit<T>) {
     th: f64 where th > 0.0;
     let high_for = since(clk); // clk high: its last change was a rise
@@ -2276,7 +2276,7 @@ digital<T> for Hold<T> {
 
 #### 22.5.7 `MinPulse`
 
-```rust
+```rust,complete
 pub module MinPulse(in d: Bit) {
     w: f64 where w > 0.0;
     let width = since(d);
@@ -2296,7 +2296,7 @@ digital for MinPulse {
 
 An **inertial delay** passes a change of its input only once the input has been stable for the delay.
 
-```rust
+```rust,complete
 pub module inertial<T: Repr + Default>(in x: Bit<T>, tpd: f64) -> T {
     signal y: Bit<T>;
     signal seen: Bit<f64> = 0.0;
@@ -2334,7 +2334,7 @@ This is the delay to use for logic that must follow a sweep (Appendix G.32).
 
 A tristate buffer with Verilog's inertial gate delay, slower to release than to drive.
 
-```rust
+```rust,complete
 pub module TribufDelayed<W: Nature + Resolve<Driven>>(y: W, in d: Bit, in oe: Bit) {
     ton: f64 = 100p;
     toff: f64 = 300p;
@@ -2364,7 +2364,7 @@ Functions over `emit` (§19, §22.9) and `include_str` (§20). None is core, and
 
 #### 22.6.1 `Severity`, `log`
 
-```rust
+```rust,complete
 #[derive(Repr, PartialEq)]
 pub enum Severity {
     Info,
@@ -2525,7 +2525,7 @@ pub trait Repr {
 
 2. `PartialEq`, `Eq`, `PartialOrd` and `Ord` are the comparisons of H.8 rules 2 and 3. A trait written after `:` is a supertrait (§3.7.3).
 
-```rust
+```rust,complete
 /// `==` and `!=` (H.8 rule 2): written alone, `PartialEq<Self, bool>`.
 pub trait PartialEq<Rhs = Self, Out = bool> {
     /// `self == other`.
@@ -2541,7 +2541,7 @@ pub trait Eq: PartialEq {}
 
 `PartialOrd` has the four functions below:
 
-```rust
+```rust,complete
 /// `<`, `<=`, `>` and `>=` (H.8 rule 3, H.10).
 pub trait PartialOrd<Rhs = Self>: PartialEq<Rhs> {
     /// `self < other`.
@@ -2555,14 +2555,14 @@ pub trait PartialOrd<Rhs = Self>: PartialEq<Rhs> {
 }
 ```
 
-```rust
+```rust,complete
 /// Any two values are ordered (H.8 rule 3); it adds nothing a model calls.
 pub trait Ord: Eq + PartialOrd {}
 ```
 
 3. `Default`, `Debug`, `Hash` and `From` are the traits of H.8 rules 4, 5 and 8.
 
-```rust
+```rust,complete
 /// The value a carrier, a drive or a param starts at when it has no initial value (H.8 rule 4).
 pub trait Default {
     /// The default value.
@@ -2584,7 +2584,7 @@ pub trait From<T> {
 
 4. The operator traits are those of H.10. Each names the type of its result, and its parameters have defaults: an `impl` that writes none (`impl BitAnd for Logic<N>`) is `BitAnd<Logic<N>, Logic<N>>`: a left-out argument takes its default (§3.8.7), and `Self` in a default is the type the trait is implemented for (§3.7.2). The block gains the six arithmetic traits `Add`, `Sub`, `Mul`, `Div`, `Rem` and `Neg`, each naming the type of its result; an operator is typed as the path form `Add::add(a, b)` (P1.10).
 
-```rust
+```rust,complete
 /// `a & b` (H.10).
 pub trait BitAnd<Rhs = Self, Out = Self> {
     /// `self & rhs`.
@@ -2624,7 +2624,7 @@ pub trait Shr<Rhs = usize, Out = Self> {
 
 `std` declares the six arithmetic traits too; they have the same form:
 
-```rust
+```rust,complete
 /// `a + b` (H.10).
 pub trait Add<Rhs = Self, Out = Self> {
     /// `self + rhs`.
@@ -2716,7 +2716,7 @@ impl LogicalAnd<bool> for Event {
 
 5. `Resolve` is the capability of a discrete nature to take several drives (§4 rule 8).
 
-```rust
+```rust,complete
 /// The capability of a discrete nature to take several drives (§4 rule 8): `X` is the type a module drives, `V` the
 /// nature's value type.
 pub trait Resolve<X: Repr, V: Repr = X>: Discrete<V> {
@@ -2729,7 +2729,7 @@ A nature may have several `impl Resolve<X, V>`, one per driven type (§5.2.15); 
 
 6. `Zero`, `Reversible` and `IntoIterator` are the traits of the iterators; `As`, the trait of `x as T`, is declared in `std::core` (§22.8.1).
 
-```rust
+```rust,complete
 /// The additive identity of a number type, for `sum` (H.7).
 pub trait Zero {
     /// The zero of the type.
@@ -2747,7 +2747,7 @@ pub trait IntoIterator<T> {
 
 7. `Try` is how `?` leaves a value: `x?` is `match Try::branch(x) { ControlFlow::Continue(v) => v, ControlFlow::Break(r) => return r }`, `R` being the result type of the enclosing function or closure (P5.2).
 
-```rust
+```rust,complete
 /// How `?` leaves a value: `x?` is `match Try::branch(x) { ControlFlow::Continue(v) => v, ControlFlow::Break(r) => return r }`,
 /// `R` being the result type of the enclosing function or closure (P5.2).
 pub trait Try<T, R> {
@@ -2768,7 +2768,7 @@ pub enum ControlFlow<C, B> {
 
 8. `Omittable` marks a type whose parameter may be left out (§3.2.2).
 
-```rust
+```rust,complete
 /// A type whose parameter may be left out (§3.2.2): the maximal trailing run of parameters whose type implements `Omittable`
 /// are the optional ones, and a left-out one is `Omittable::omitted()`.
 pub trait Omittable {
@@ -2779,7 +2779,7 @@ pub trait Omittable {
 
 9. `Lift` is the one implicit conversion (§3.2.3).
 
-```rust
+```rust,complete
 /// The one implicit conversion (§3.2.3): an argument that does not unify with its parameter type `Self` is passed through the
 /// one impl of `Lift<U>` that accepts it, one step, at an argument position alone.
 pub trait Lift<U> {
@@ -3200,7 +3200,7 @@ The traits of the named variadic (§3.2.11 to §3.2.15), with which a function t
 
 `RecordFields` is declared in `std::core` (§22.8.1); `RecordValue` is declared here.
 
-```rust
+```rust,complete
 /// A value a record field can carry (§3.2.13, §19 rule 11). It has no supertrait: `std` implements it for every type
 /// with `Repr` and for `str`, and the structural impls give it to a tuple, an array, a struct and an enum made of them, `()` included.
 pub trait RecordValue {}
@@ -4282,7 +4282,7 @@ impl<const N: usize> Repr for Float<N> {
 
 4. **The pairs of the core.** The response of `convolve` (§14.14) and the roots of `laplace_zp`, `laplace_np`, `laplace_zd`, `zi_zp`, `zi_np` and `zi_zd` (§22.2.13, §22.2.14) stay `(f64, f64)`, the real and the imaginary part: they are a signature the elaborator and the transpiler read by position, and the corpora of the twins write them.
 
-```rust
+```rust,complete
 /// The least modulus of a pivot of `matrix_inverse`, of the matrix it equilibrates: below it the matrix is singular.
 const SINGULAR_PIVOT: f64 = 1.0e-300;
 
@@ -4920,7 +4920,7 @@ pub fn matrix_exponential<const N: usize>(matrix: [[Complex; N]; N]) -> [[Comple
 8. **A DAC.** While `dac_code[k]` is `c`, `dac[k]` is a source of `c / (2^dac_bits − 1) · vref` over `vss` behind `rdac`, moving in `tr`.
 9. **Behind the pins.** The ranges, the PWM schedule and the timing of the firmware's calls are the firmware library's, not the language's: what the core commits on `McuIo` is all the design sees.
 
-```rust
+```rust,complete
 /// The one-driver bundle between a firmware core and `GenericMcu`, seen from the core.
 pub struct McuIo {
     /// The drive of each GPIO pad: 0 low, 1 high, 2 released.
@@ -4944,7 +4944,7 @@ pub struct McuIo {
 }
 ```
 
-```rust
+```rust,complete
 /// The net of one GPIO pad: the core's drive and the pad's own (`Bidir`), resolved by strength.
 nature McuPad;
 
@@ -4957,7 +4957,7 @@ impl Resolve<Driven> for McuPad {
 }
 ```
 
-```rust
+```rust,complete
 /// The byte codes of `McuIo` and the values they stand for.
 pub struct McuDrive {}
 
