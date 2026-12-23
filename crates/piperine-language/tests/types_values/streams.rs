@@ -30,7 +30,7 @@ fn strm01_ac2_two_sites_anywhere_design_write_one_stream() {
 }
 
 #[test]
-fn strm01_ac3_stream_name_identifiers_joined_mylib_trace_accept() {
+fn strm01_ac3_stream_name_identifiers_joined_by_dots_accept() {
     // STRM-01 AC 3 (§19 rule 16): identifiers joined by `.` are one flat name; any other spelling is `E0607`, at the site
     let module = |name: &str| format!("module Top(in clk: Bit) {{ }}\ndigital for Top {{ on clk.rise() {{ emit(\"{name}\", x: 1.0); }} }}");
     for name in ["mylib.trace", "trace", "a.b_2._c"] {

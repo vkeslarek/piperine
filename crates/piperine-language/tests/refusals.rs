@@ -303,8 +303,8 @@ impl RefusalLedger {
     /// rows the phase 6 lanes emptied (`Option` as an enum, function values, params of elaboration-value types, references,
     /// structure chosen by a value, guarded arms), counted on the joined tree.
     /// Plus the one the join added for a device site after an exit whose condition reads an assigned `let`.
-    /// Less the eight value forms of phase 9 (`sc-9c`): the seven T376 deleted (a check with no answer is `P0004`) and the one
-    /// T374 emptied (a call of a declaration that is no function has the code of its rule).
+    /// Less eight value forms: the seven whose check with no answer is now `P0004` and the one
+    /// emptied where a call of a declaration that is no function has the code of its rule.
     fn family_sums() -> [(&'static str, usize); 7] {
         [("Value", 184), ("Analog", 52), ("Structure", 39), ("Digital", 28), ("Pattern", 18), ("Item", 23), ("EventFunction", 11)]
     }
@@ -381,7 +381,7 @@ fn ref10_ac4_task_breakdown_enumerate_outcome_rows_no_sub() {
 }
 
 #[test]
-fn diag02_ac1_define_pnnnn_codes_0_3_p0001_means() {
+fn diag02_ac1_define_the_codes_0_3_p0001_means() {
     // DIAG-02 AC 1: §0.3 defines the `P` codes, `P0001` a valid form not implemented and `P0004` a failed invariant, and
     // the refusal the front end words is the first
     let index = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/spec/index.md")).expect("the index of the spec is readable");

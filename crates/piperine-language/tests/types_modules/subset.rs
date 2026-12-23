@@ -101,7 +101,7 @@ fn unreached_items_are_not_reported() {
 }
 
 /// Constructs that only resolve against the real standard library: `Repr`, a trait of `std`, written as a type is refused
-/// as any trait is, with `E0189` since spec-closure T375 gave a trait used as a type its own code (it was `P0001`).
+/// as any trait is, with `E0189`, the code of a trait used as a type (it was `P0001`).
 const STD_ROWS: &[Row] = &[
     // `others()` on a one-driver carrier left this table when resolved-nets T3 typed it (`types_natures::others_on_a_one_driver_carrier_is_e0224`).
     // `element definition` left this table when composite-values T76 typed it (`types_carrier_arrays`).

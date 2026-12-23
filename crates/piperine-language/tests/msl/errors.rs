@@ -1432,7 +1432,7 @@ fn extern_crate_is_a_removed_form() {
 }
 
 #[test]
-fn diag03_ac1_give_diagnostic_severity_warning_have_code_wppnn() {
+fn diag03_ac1_give_diagnostic_severity_warning_have_a_warning_code() {
     let warning = Diagnostic::warning("W0101", "`x` already has the type `u8`", Span::new(0, 1), "a cast to the same type");
     assert_eq!(warning.severity, Severity::Warning);
     assert!(warning.is_warning());

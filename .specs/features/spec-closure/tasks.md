@@ -13031,7 +13031,7 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 **Done when**:
 
-- [ ] C282 (DIAG-03 AC 1): `errors::diag03_ac1_give_diagnostic_severity_warning_have_code_wppnn` passes (`lang-msl`)
+- [ ] C282 (DIAG-03 AC 1): `errors::diag03_ac1_give_diagnostic_severity_warning_have_a_warning_code` passes (`lang-msl`)
 
 **Tests**: unit: `crates/piperine-language/tests/msl/errors.rs`
 **Gate**: Build; Run lang-msl
@@ -13206,7 +13206,7 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 **Done when**:
 
-- [ ] C277 (DIAG-02 AC 1): `diag02_ac1_define_pnnnn_codes_0_3_p0001_means` passes (`lang-refusals`)
+- [ ] C277 (DIAG-02 AC 1): `diag02_ac1_define_the_codes_0_3_p0001_means` passes (`lang-refusals`)
 - [ ] C278 (DIAG-02 AC 2): `diagnostics::diag02_ac2_form_spec_forbids_written_report_spec_s` passes (`lang-types-values`)
 
 **Tests**: integration: `tests/refusals.rs`, `types_values/diagnostics.rs`
@@ -13445,7 +13445,7 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 **Done when**:
 
 - [ ] C203 (POS-01 AC 3): `streams::pos01_ac3_stream_name_emit_later_than_const_report` passes (`lang-types-values`)
-- [ ] C268 (STRM-01 AC 3): `streams::strm01_ac3_stream_name_identifiers_joined_mylib_trace_accept` passes (`lang-types-values`)
+- [ ] C268 (STRM-01 AC 3): `streams::strm01_ac3_stream_name_identifiers_joined_by_dots_accept` passes (`lang-types-values`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_values/streams.rs`
 **Gate**: Build; Run lang-types-values
@@ -15972,7 +15972,7 @@ Proof: run api-records | test streams::strm01_ac1_identify_stream_name_alone_acr
 Proof: run lang-types-values | test streams::strm01_ac2_two_sites_anywhere_design_write_one_stream ... ok
 
 **C268** - WHEN a stream name is identifiers joined by `.` (`mylib.trace`) THEN the system SHALL accept it as one flat name, and IF it is anything else THEN the system SHALL report `E0607`. (STRM-01, AC 3)
-Proof: run lang-types-values | test streams::strm01_ac3_stream_name_identifiers_joined_mylib_trace_accept ... ok
+Proof: run lang-types-values | test streams::strm01_ac3_stream_name_identifiers_joined_by_dots_accept ... ok
 
 **C269** - WHEN `--stream <name>` names a stream that is also the name of a signal THEN the system SHALL decode and print the stream. (STRM-01, AC 4)
 Proof: run cli-commands | test run::strm01_ac4_stream_name_names_stream_also_name_signal ... ok
@@ -15999,7 +15999,7 @@ Proof: run lang-msl | test errors::diag01_ac3_attribute_has_form_row_4_does_not 
 Proof: run lang-msl | test errors::diag01_ac4_q_0_1_written_among_items_module ... ok
 
 **C277** - The system SHALL define the `Pnnnn` codes in §0.3: `P0001` means "valid by the spec, not implemented", a failed invariant is `P0004`. (DIAG-02, AC 1)
-Proof: run lang-refusals | test diag02_ac1_define_pnnnn_codes_0_3_p0001_means ... ok
+Proof: run lang-refusals | test diag02_ac1_define_the_codes_0_3_p0001_means ... ok
 
 **C278** - WHEN a form the spec forbids is written THEN the system SHALL report the spec's code and never `P0001` (the six forms of CD-81 and the four of CD-83: `E0180`, `E0183`, `E0103`, `E0184`, `E0243`, `E0311`, `E0112`, `E0204`). (DIAG-02, AC 2)
 Proof: run lang-types-values | test diagnostics::diag02_ac2_form_spec_forbids_written_report_spec_s ... ok
@@ -16014,7 +16014,7 @@ Proof: run lang-types-values | test diagnostics::diag02_ac4_trait_used_type_repo
 Proof: run lang-elab-values | test diagnostics::diag02_ac5_check_design_fails_elaboration_not_run ... ok
 
 **C282** - The system SHALL give every diagnostic a severity; a warning SHALL have a code `Wppnn`, be listed in the spec's tables, and change no result and no exit status. (DIAG-03, AC 1)
-Proof: run lang-msl | test errors::diag03_ac1_give_diagnostic_severity_warning_have_code_wppnn ... ok
+Proof: run lang-msl | test errors::diag03_ac1_give_diagnostic_severity_warning_have_a_warning_code ... ok
 
 **C283** - WHERE `--deny-warnings` is given, the system SHALL treat every warning as an error. (DIAG-03, AC 2)
 Proof: run cli-commands | test options::diag03_ac2_where_deny_warnings_given_treat_warning_error ... ok
