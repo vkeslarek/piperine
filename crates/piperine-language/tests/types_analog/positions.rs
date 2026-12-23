@@ -1472,20 +1472,18 @@ mod input_positions {
     }
 
     #[test]
-    fn a_max_held_in_a_destructuring_let_is_read_and_a_local_the_probe_does_not_follow_is_refused_by_name() {
-        // v6a-check round 6, R6-2 (§8.1.2, GAPS L111): `E0452` is said only of a tag that reads the run; a `let` destructured by
+    fn a_max_held_in_a_destructuring_let_or_in_an_assigned_local_is_read() {
+        // v6a-check round 6, R6-2 (§8.1.2): `E0452` is said only of a tag that reads the run; a `let` destructured by
         // a tuple pattern is read through the part it binds, so `if a1 { .. }` with `k = true` is clean and given, and with
-        // `k = false` left out over a constant `td`; a local whose values differ by the flow is the `P0001` of a form the probe
-        // does not follow, by its name, never `E0452`
+        // `k = false` left out over a constant `td`; a local the body assigns holds what the flow left in it at the `delay`
         let held = |k: &str| format!("module Top(a: Electrical, o: Electrical) {{ k: bool = {k}; }}\nanalog for Top {{ let (a1, b1) = (k, 1); v(o) +> delay(v(a), 1n, if a1 {{ Some(1u) }} else {{ None }}); }}");
         CheckedSource::assert_standard_top_clean(&held("true"), "Top");
         assert_eq!(CallerSource::delay_sites(&held("true")), Ok(vec!["delay0(probe(a, gnd), 1e-9, 1e-6)".to_string()]));
         assert_eq!(CallerSource::delay_sites(&held("false")).map(|sites| sites.len()), Ok(1));
         let flow = "module Top(a: Electrical, o: Electrical) { k: bool = true; }\nanalog for Top { let lm = Some(1u); if k { lm = None; } v(o) +> delay(v(a), 1n, lm); }";
-        use piperine_language_fixtures::elaboration::SourceElaboration;
-        let found = SourceElaboration::run(flow, "Top").err().unwrap_or_default();
-        assert!(found.iter().all(|found| found.diagnostic.code == "P0001"), "{found:?}");
-        assert!(found.iter().any(|found| found.diagnostic.message.contains("whether an `Option` is given, read through a local whose values differ by the flow")), "{found:?}");
+        assert_eq!(CallerSource::structural(flow, &["k"]), [true]);
+        assert_eq!(CallerSource::delay_sites(flow).map(|sites| sites.len()), Ok(1));
+        assert_eq!(CallerSource::delay_sites_with(flow, &[("Top.k", "false")]), Ok(vec!["delay0(probe(a, gnd), 1e-9, 1e-6)".to_string()]));
     }
 
     #[test]

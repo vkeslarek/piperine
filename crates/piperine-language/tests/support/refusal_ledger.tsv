@@ -139,7 +139,6 @@ Value	PartOfArrayOfGeneratedInstancesAs	reach	implemented; no such item E0161, n
 Value	PathExpression	syntax kinds not typed here	unreachable, deleted	6
 Value	PatternWithFieldsThatNamesNoVariant	unnamed by any sub-family (design D-1)	E0161 (T302)	6
 Value	PlacementUsedAsValue	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
-Value	PresenceReadThroughFormProbeDoesNotFollow	all	unimplemented; L111 (T660)	6
 Value	RangeExpression	syntax kinds not typed here	unreachable, deleted	6
 Value	RangeOfAnythingButIntegers	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	RangeThatIsNotWrittenWhereIt	control flow and let forms	implemented; break/continue/return outside its target E0185	6

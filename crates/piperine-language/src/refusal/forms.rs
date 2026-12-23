@@ -285,8 +285,6 @@ pub enum ValueForm {
     PatternWithFieldsThatNamesNoVariant,
     /// a placement used as a value
     PlacementUsedAsValue,
-    /// whether an `Option` is given, read through {}
-    PresenceReadThroughFormProbeDoesNotFollow,
     /// range expression
     RangeExpression,
     /// a range of anything but integers
@@ -529,7 +527,6 @@ impl ValueForm {
         ValueForm::PathExpression,
         ValueForm::PatternWithFieldsThatNamesNoVariant,
         ValueForm::PlacementUsedAsValue,
-        ValueForm::PresenceReadThroughFormProbeDoesNotFollow,
         ValueForm::RangeExpression,
         ValueForm::RangeOfAnythingButIntegers,
         ValueForm::RangeThatIsNotWrittenWhereIt,
@@ -722,7 +719,6 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::PathExpression), text: "path expression", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::PatternWithFieldsThatNamesNoVariant), text: "a pattern with fields that names no variant", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::PlacementUsedAsValue), text: "a placement used as a value", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::PresenceReadThroughFormProbeDoesNotFollow), text: "whether an `Option` is given, read through {}", owner: RefusalOwner::Gap("L111") },
         RefusalRow { form: RefusedForm::Value(ValueForm::RangeExpression), text: "range expression", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::RangeOfAnythingButIntegers), text: "a range of anything but integers", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::RangeThatIsNotWrittenWhereIt), text: "a range that is not written where it is used or bound by a `let`", owner: RefusalOwner::Unswept },

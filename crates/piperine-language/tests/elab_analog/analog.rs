@@ -472,10 +472,36 @@ fn an_option_local_assigned_in_analog_is_lowered_and_decides_the_max_by_flow() {
     // §3: a local of type `Option` is assigned as any local is, and the presence of the `max` it holds follows the flow to
     // the `delay`, which a structural param decides here
     let source = |k: &str| format!("module Top() {{ k: bool = {k}; signal a: Electrical; signal o: Electrical; }}\nanalog for Top {{ v(a) +> 1.0; let lm = Some(1u); if k {{ lm = None; }} v(o) +> delay(v(a), 1n, lm); }}");
-    let given = SourceElaboration::ir(&source("false"), "Top").print_structural();
-    assert!(given.contains("1e-6"), "{given}");
-    let left_out = SourceElaboration::ir(&source("true"), "Top").print_structural();
-    assert!(!left_out.contains("1e-6"), "{left_out}");
+    let maxima = |k: &str| -> Vec<bool> {
+        let ir = SourceElaboration::ir(&source(k), "Top");
+        let top = ir.top().body();
+        assert!(top.params()[0].structural, "`k` decides whether the `max` is given");
+        top.delays().iter().map(|site| site.maximum.is_some_and(|maximum| matches!(ir.expression(maximum), piperine_ir::Expression::Real(value) if value.get() == 1e-6))).collect()
+    };
+    assert_eq!(maxima("false"), [true]);
+    assert_eq!(maxima("true"), [false]);
+}
+
+#[test]
+fn the_max_a_local_holds_is_what_the_flow_left_where_the_delay_stands() {
+    // §8.1.2: a `delay` reads the local as the statements before it left it: which params are structural, and the `max` of the site
+    let site = |body: &str, k: &str| {
+        let source = format!("module Top() {{ k: bool = {k}; r: f64 = 1.0; signal a: Electrical; signal o: Electrical; }}\nanalog for Top {{ v(a) +> 1.0; {body} }}");
+        let ir = SourceElaboration::ir(&source, "Top");
+        let top = ir.top().body();
+        let structural: Vec<bool> = top.params().iter().map(|param| param.structural).collect();
+        let maximum = top.delays()[0].maximum.map(|maximum| match ir.expression(maximum) {
+            piperine_ir::Expression::Real(value) => value.get(),
+            other => panic!("a constant `max`, found {other:?}"),
+        });
+        (structural, maximum)
+    };
+    // the contribution and the `if` over `r` choose nothing of the local, so `r` stays settable
+    let assigned = "let lm = Some(1u); if r > 0.0 { i(a) +> v(a); } if k { lm = Some(2u); } else { lm = None; } v(o) +> delay(v(a), 1n, lm);";
+    assert_eq!(site(assigned, "true"), (vec![true, false], Some(2e-6)));
+    assert_eq!(site(assigned, "false"), (vec![true, false], None));
+    // an assignment after the `delay` does not reach it
+    assert_eq!(site("let lm = Some(1u); v(o) +> delay(v(a), 1n, lm); if k { lm = None; }", "true"), (vec![false, false], Some(1e-6)));
 }
 
 #[test]

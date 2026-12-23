@@ -7,6 +7,7 @@ mod composite;
 mod control;
 pub(in crate::elaboration) mod dispatch;
 mod floats;
+mod flow_reads;
 mod function_constants;
 mod function_results;
 mod generated;
@@ -30,7 +31,7 @@ mod tables;
 mod templates;
 
 pub use composite::{CompositeKind, ConstTree};
-pub use presence::ProbedTag;
+pub use presence::{GivenInput, ProbedTag};
 
 use std::collections::BTreeMap;
 use piperine_ir::TypeConstant;

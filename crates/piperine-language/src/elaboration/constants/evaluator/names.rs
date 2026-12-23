@@ -103,7 +103,9 @@ impl ConstEval<'_, '_> {
                 _ => Err(ConstFault::without_row(expr, "a composite value bound from outside the evaluation")),
             },
             (None, Some(value)) => Ok(value),
-            // a probe reads a `let` of an `analog` block or a reaction through the values it takes (`presence.rs`)
+            // a parameter of a function expanded where it is called stands for the argument (`presence.rs`)
+            (None, None) if self.probing() && matches!(self.design.declaration_data(decl).kind, DeclarationKind::FnParam(_)) => Ok(self.unknown_input(expr, decl)),
+            // a probe reads a local of a body as the flow left it (`flow_reads.rs`)
             (None, None) if self.probing() && Self::body_let_value(self.design, decl).is_none() => self.probed_local(expr, decl, bindings),
             (None, None) => self.body_let(expr, decl, bindings),
         }
