@@ -4,11 +4,12 @@
 //! the shape of every golden body and of the digital bodies of two bench cases, their discrete pins read from the
 //! table file, equals its plan's table by table;
 //! a panic in compiled code comes back as a fault with its message and the instance answers the
-//! next call; and the compiled divider solves to the divider ratio.
+//! next call; the compiled divider solves to the divider ratio; and one compiled design is shared by two threads that each
+//! build a circuit of it.
 #![cfg(unix)]
 
 use std::os::unix::fs::PermissionsExt;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Barrier, Mutex};
 
 use piperine_abi::caller::DeviceHandle;
 use piperine_abi::raw::{List, RawDeviceType, RawRead, RawShape, RawWrite, status};
@@ -342,4 +343,48 @@ fn the_netlist_binds_whatever_supplies_the_modules() {
     // a body the supplier does not supply gets no device: only the source is bound
     let (paths, _) = CircuitInstances::bound(&ir, &supplier(&["Resistor"]));
     assert_eq!(paths, ["Divider.v1"]);
+}
+
+/// The thread marks of a type, held when the target compiles.
+struct ThreadMarks;
+
+impl ThreadMarks {
+    /// Compiles only for a type that threads may share and that may move to another thread.
+    fn send_and_sync<T: Send + Sync>() {}
+
+    /// Compiles only for a type each thread may take a copy of.
+    fn send_sync_and_clone<T: Send + Sync + Clone>() {}
+}
+
+// SMO-17: a compiled design crosses threads, and so do the settings it was built under. The marks follow from the fields:
+// a field that is not `Send + Sync` stops this target from compiling.
+#[test]
+fn smo17_a_compiled_design_is_send_and_sync() {
+    ThreadMarks::send_and_sync::<Compiled>();
+    ThreadMarks::send_sync_and_clone::<Settings>();
+}
+
+// SMO-17, ABI §12.2 and §12.6: two threads instantiate one compiled design at the same time, each getting a circuit of
+// the three instances `RcLowpass` places.
+#[test]
+fn smo17_two_threads_instantiate_one_compiled_design() {
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let settings = CompileTarget::shared();
+    let compiled = CompileTarget::compile(&HandCircuits::rc_lowpass(), &settings);
+    let together = Barrier::new(2);
+    let instantiate = || {
+        together.wait();
+        compiled.circuit().map(|circuit| {
+            let mut paths = circuit.bound().names.instances.clone();
+            paths.sort();
+            paths
+        }).map_err(|error| error.to_string())
+    };
+    let built = std::thread::scope(|scope| {
+        let threads = [scope.spawn(instantiate), scope.spawn(instantiate)];
+        threads.map(|thread| thread.join().expect("the thread ends"))
+    });
+    for paths in built {
+        assert_eq!(paths, Ok(["RcLowpass.c1", "RcLowpass.r1", "RcLowpass.v1"].map(String::from).to_vec()));
+    }
 }
