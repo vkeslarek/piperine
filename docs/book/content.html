@@ -7743,6 +7743,32 @@ time         Step.vin    Step.vout
 
 <p><strong>What you can print.</strong> A node gives its voltage, a digital signal its value, and <code>i(&lt;instance&gt;)</code> the current through an instance such as a source. Each is named by its path, written in full or relative to the top: <code>vout</code> and <code>Step.vout</code> are the same signal. A column is always headed by the full path. With no <code>print</code>, the table shows the top module's own signals and ports, in the order they are declared.</p>
 
+<p><strong>An instance with no name.</strong> A module placed inside an expression, with no <code>let</code>, has a path all the same: the name of the module, <code>#</code>, and the place it has among the unnamed placements of that module, as they are written and from zero. In the <code>Meter</code> below, placed as <code>m</code>, the first <code>Watched</code> is <code>m.Watched#[0]</code> and the second <code>m.Watched#[1]</code>. Its node is printed with <code>--print 'm.Watched#[0].y'</code>, and the records it writes carry that instance. In a loop, the index of the iteration follows, as in <code>Watched#[0][2]</code>. The default table leaves such instances out.</p>
+
+<pre data-lang="msl">/// The value of `x`, held by a node, with a record when it passes `level`.
+module Watched(x: f64) -&gt; f64 {
+    level: f64 = 1.0;
+    pub signal y: State;
+    potential(y)
+}
+
+analog for Watched {
+    flow(y) +&gt; potential(y) - x;
+}
+
+digital for Watched {
+    on cross(potential(y) - level) {
+        emit("passed", v: potential(y));
+    }
+}
+
+/// The difference of two nodes, each one watched.
+module Meter(a: Electrical, b: Electrical, difference: Electrical) {}
+
+analog for Meter {
+    v(difference, gnd) +&gt; Watched(v(a)) - Watched(v(b));
+}</pre>
+
 <p><strong>How values are written.</strong> A real has six decimals and an exponent, <code>7.500000e0</code>; a <code>bool</code> is <code>true</code> or <code>false</code>; an integer is decimal; a four-state <code>Logic</code> is its characters, <code>0</code>, <code>1</code>, <code>x</code> and <code>z</code>, highest level first, as in <code>10xz</code>; an absent <code>Option</code> is <code>None</code>; a text field is in double quotes. The same input gives the same characters every time: nothing on this output depends on the clock, on your directories or on what was cached.</p>
 
 <h3>Records: your <code>emit</code>, live</h3>

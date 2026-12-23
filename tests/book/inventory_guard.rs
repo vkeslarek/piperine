@@ -235,7 +235,7 @@ fn the_book_reads_every_block() {
     // them `msl`; every block has a distinct id that reads back, and every chapter has prose
     let book = Book::read();
     assert_eq!(book.chapters().len(), 23, "the chapters of the Book: {:?}", book.chapters());
-    assert_eq!(book.blocks().len(), 372, "the code blocks of the Book");
+    assert_eq!(book.blocks().len(), 373, "the code blocks of the Book");
     assert_eq!(book.blocks().iter().filter(|block| block.language() == "msl").count(), 133, "the `msl` blocks of the Book");
     let mut seen = Vec::new();
     for block in book.blocks() {

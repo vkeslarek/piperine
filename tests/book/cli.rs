@@ -43,9 +43,9 @@ impl RcProject {
 struct Lowpass;
 
 impl Lowpass {
-    /// The model: the block `cli#30`.
+    /// The model: the block `cli#31`.
     fn model(chapter: &Chapter) -> Model {
-        Model::written("lowpass.msl", &format!("{}\n", chapter.text("cli#30")))
+        Model::written("lowpass.msl", &format!("{}\n", chapter.text("cli#31")))
     }
 
     /// The run of the top `Lowpass` for `analysis`.
@@ -74,7 +74,7 @@ impl Codes {
 #[test]
 fn the_rc_project_of_the_chapter_runs_its_operating_point_and_its_step_response() {
     // cli#3 and cli#4 (run): the library and the bench `piperine new rc` writes, with `[run.op]` and
-    // `[run.step]` of cli#2; cli#13 (fragment of cli#4): the monitor's `digital for`; cli~24bdf414 "one per
+    // `[run.step]` of cli#2; cli#14 (fragment of cli#4): the monitor's `digital for`; cli~24bdf414 "one per
     // printed signal": an operating point has one row per printed signal
     let chapter = Chapter::read();
     let op = RcProject::model(&chapter, "").of_run("op").run(RequestOverrides::default()).unwrap_or_else(|failure| panic!("{failure}"));
@@ -94,7 +94,7 @@ fn the_rc_project_of_the_chapter_runs_its_operating_point_and_its_step_response(
 #[test]
 fn the_records_of_one_instant_come_in_the_order_the_solver_delivers_them() {
     // cli~18bf4b5d "At one instant the records come in the order the solver delivers them, not necessarily
-    // the order of the statements: here the check, written second, prints first." (cli#17's listing)
+    // the order of the statements: here the check, written second, prints first." (cli#18's listing)
     let chapter = Chapter::read();
     let step = RcProject::ran(&chapter, "step", RequestOverrides::default());
     let streams: Vec<&str> = step.records.iter().map(|record| record.stream.as_str()).collect();
@@ -130,6 +130,25 @@ fn a_node_gives_its_voltage_a_digital_signal_its_value_and_an_instance_its_curre
     assert_eq!(digital.table.columns, ["time", "Top.d"]);
     assert_eq!(digital.cell(0, "Top.d"), &TableCell::Bool(false), "a digital signal gives its value");
     assert_eq!(digital.cell(2, "Top.d"), &TableCell::Bool(true));
+}
+
+#[test]
+fn an_instance_with_no_name_is_printed_and_recorded_by_its_place() {
+    // cli#13 (run): `Watched` placed twice in one expression is `m.Watched#[0]` and `m.Watched#[1]`; cli~342b7a5c "Its node is printed
+    // with --print 'm.Watched#[0].y', and the records it writes carry that instance."
+    let top = "\nmodule Ramp(p: Electrical) { slope: f64 = 0.0; }\nanalog for Ramp { v(p, gnd) +> slope * now(); }\nmodule Top() {\n    \
+        signal a: Electrical;\n    signal b: Electrical;\n    signal d: Electrical;\n    let r1 = Ramp(a) { slope: 1e6 };\n    let r2 = Ramp(b);\n    let m = Meter(a, b, d);\n}\n";
+    let print = ["m.Watched#[0].y", "m.Watched#[1].y"].map(str::to_string).to_vec();
+    let overrides = RequestOverrides { print, print_step: Some(1e-6), ..Faulty::transient_of_top(2e-6, None) };
+    let ran = Chapter::read().wrapped("meter.msl", "", "cli#13", top).run(overrides).unwrap_or_else(|failure| panic!("{failure}"));
+    assert_eq!(ran.table.columns, ["time", "Top.m.Watched#[0].y", "Top.m.Watched#[1].y"]);
+    assert!((ran.real(2, "Top.m.Watched#[0].y") - 2.0).abs() < 1e-6 && ran.real(2, "Top.m.Watched#[1].y").abs() < 1e-6, "a is 2 V at 2 us and b is 0 V: {:?}", ran.table);
+    // only the ramp passes 1 V
+    let passed: Vec<&str> = ran.stream("passed").into_iter().map(|record| record.instance.as_str()).collect();
+    assert_eq!(passed, ["Top.m.Watched#[0]"]);
+    // without `print` neither is a column
+    let shown = Chapter::read().wrapped("meter.msl", "", "cli#13", top).run(Faulty::operating_point_of("Top")).unwrap_or_else(|failure| panic!("{failure}"));
+    assert!(!format!("{:?}", shown.table).contains('#'), "{:?}", shown.table);
 }
 
 #[test]
@@ -304,7 +323,7 @@ fn a_nodeset_seeds_the_operating_point_of_ac_and_transient() {
 
 #[test]
 fn the_lowpass_runs_with_a_seed_and_tight_tolerances_and_gives_the_divider() {
-    // cli#30 (run): `lowpass.msl`: `--reltol 1e-9 --vntol 1e-12 --nodeset vout=5 --print vout` gives the
+    // cli#31 (run): `lowpass.msl`: `--reltol 1e-9 --vntol 1e-12 --nodeset vout=5 --print vout` gives the
     // divider's 7.5 V whatever the guess (cli~d3235913's "the iteration converges on the same point")
     let chapter = Chapter::read();
     let seeded = RequestOverrides { reltol: Some(1e-9), vntol: Some(1e-12), nodeset: vec![("vout".to_string(), 5.0)], print: vec!["vout".to_string()], ..Lowpass::overrides("op") };
@@ -350,12 +369,12 @@ fn sensitivity_gives_the_derivative_of_each_printed_signal_with_respect_to_each_
 
 #[test]
 fn the_square_wave_rc_closes_its_orbit_over_one_period() {
-    // cli#39 (run): `pulse.msl`, a square wave over an RC: `pss` with `--period 4e-6 --tstab 8e-6 --max-step
+    // cli#40 (run): `pulse.msl`, a square wave over an RC: `pss` with `--period 4e-6 --tstab 8e-6 --max-step
     // 1e-9 --print-step 1e-6`: the chapter, "The first and last rows are equal: the circuit is back where the
     // period began."
     let chapter = Chapter::read();
     let overrides = RequestOverrides { period: Some(4e-6), tstab: Some(8e-6), max_step: Some(1e-9), print_step: Some(1e-6), print: vec!["vout".to_string()], ..Faulty::operating_point_of("Steady") };
-    let ran = Model::written("pulse.msl", &format!("{}\n", chapter.text("cli#39"))).run(RequestOverrides { analysis: Some("pss".to_string()), ..overrides }).unwrap_or_else(|failure| panic!("{failure}"));
+    let ran = Model::written("pulse.msl", &format!("{}\n", chapter.text("cli#40"))).run(RequestOverrides { analysis: Some("pss".to_string()), ..overrides }).unwrap_or_else(|failure| panic!("{failure}"));
     assert_eq!(ran.table.columns, ["time", "Steady.vout"]);
     let last = ran.table.rows.len() - 1;
     assert_eq!(last, 4, "one row per microsecond across the 4 us period, both ends included");
@@ -387,9 +406,9 @@ fn the_bode_exercise_reads_0_707_and_minus_45_degrees_at_159_kilohertz() {
 
 #[test]
 fn the_buck_bench_of_the_chapter_is_the_example() {
-    // cli#53 (text): the chapter's listing is the buck's `benches/startup.msl`, which the package of
+    // cli#54 (text): the chapter's listing is the buck's `benches/startup.msl`, which the package of
     // examples/buck runs as `startup`; its short run is `book_buck` (on demand, MD-77)
     let chapter = Chapter::read();
     let buck = Model::example("buck");
-    assert_eq!(chapter.text("cli#53").trim_end(), buck.text_of("benches/startup.msl").trim_end(), "cli#53 is benches/startup.msl as it is");
+    assert_eq!(chapter.text("cli#54").trim_end(), buck.text_of("benches/startup.msl").trim_end(), "cli#54 is benches/startup.msl as it is");
 }
