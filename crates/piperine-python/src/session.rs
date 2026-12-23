@@ -280,7 +280,7 @@ impl SessionThread {
 }
 
 /// The records, verdict and worker of one native session.
-struct SessionState {
+struct WorkerState {
     /// The command channel; `None` once the session is closed.
     commands: Option<Sender<Request>>,
     /// The worker thread; joined on close and drop.
@@ -291,7 +291,7 @@ struct SessionState {
     verdict: Option<Verdict>,
 }
 
-impl Drop for SessionState {
+impl Drop for WorkerState {
     /// Releases the worker once when the Python object is dropped without `close`.
     fn drop(&mut self) {
         if let Some(commands) = self.commands.take() {
@@ -310,7 +310,7 @@ impl Drop for SessionState {
 #[pyclass(module = "piperine._piperine", name = "_Session")]
 pub(crate) struct NativeSession {
     /// The worker handle, the delivered records and the completed verdict.
-    state: Mutex<SessionState>,
+    state: Mutex<WorkerState>,
     /// The top module's name, kept after `close`.
     top: String,
     /// How the design was built; kept after `close`.
@@ -348,7 +348,7 @@ impl NativeSession {
         let answer = NativeSession::wait(py, commands.clone(), opening)?;
         match answer {
             Answer::Opened(Ok(opened)) => Ok(NativeSession {
-                state: Mutex::new(SessionState { commands: Some(commands), join: Some(join), records: Vec::new(), verdict: None }),
+                state: Mutex::new(WorkerState { commands: Some(commands), join: Some(join), records: Vec::new(), verdict: None }),
                 top: opened.top,
                 built_kind: opened.built_kind,
                 built_source: opened.built_source,
@@ -394,12 +394,12 @@ impl NativeSession {
     }
 
     /// The state, or the busy refusal of a second call in flight.
-    fn locked(&self, py: Python<'_>) -> PyResult<MutexGuard<'_, SessionState>> {
+    fn locked(&self, py: Python<'_>) -> PyResult<MutexGuard<'_, WorkerState>> {
         self.state.try_lock().map_err(|_| FailureMap::state(py, "another operation is in flight on this session"))
     }
 
     /// The command channel of an open session.
-    fn commands(state: &SessionState, py: Python<'_>) -> PyResult<Sender<Request>> {
+    fn commands(state: &WorkerState, py: Python<'_>) -> PyResult<Sender<Request>> {
         state.commands.as_ref().cloned().ok_or_else(|| FailureMap::state(py, "this session is closed: open another"))
     }
 

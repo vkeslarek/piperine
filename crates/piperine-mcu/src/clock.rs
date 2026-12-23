@@ -8,9 +8,9 @@
 //! - a delay of `d` returns at `t + d` (rounded up to ticks by the caller) and costs nothing else;
 //! - after each pass of the loop the clock advances by `loop_cost`;
 //! - an output is an `Effect` at its instant, buffered: it never stops the firmware;
-//! - a read stops it: the clock yields `Wait::Digital` or `Wait::Analog` at the read's instant and returns what
+//! - a read stops it: the clock yields `FirmwareWait::Digital` or `FirmwareWait::Analog` at the read's instant and returns what
 //!   the device resumes it with;
-//! - when the time passes the horizon of the last resume, the clock yields `Wait::Time` at that time.
+//! - when the time passes the horizon of the last resume, the clock yields `FirmwareWait::Time` at that time.
 //!
 //! Since both costs are at least one tick, the time strictly increases at each call and at each pass of the loop:
 //! no loop that calls the HAL can spin at one instant.
@@ -18,7 +18,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use crate::link::{AdcReading, ConverterBits, Effect, FirmwarePort, PIN_COUNT, Resume, Wait, Yield};
+use crate::link::{AdcReading, ConverterBits, Effect, FirmwarePort, PIN_COUNT, Resume, FirmwareWait, Yield};
 use crate::tick::{FirmwareTiming, Tick};
 
 /// What the clock knows between two calls.
@@ -89,21 +89,21 @@ impl FirmwareClock {
         at
     }
 
-    /// A digital read of `pin`: yields `Wait::Digital` at the read's instant, returns the pad's level code of the
+    /// A digital read of `pin`: yields `FirmwareWait::Digital` at the read's instant, returns the pad's level code of the
     /// microstep the device resumes it in, then costs `call_cost`.
     pub fn read_level(&self, pin: usize) -> u8 {
         let at = self.now();
-        let resume = self.wait(Wait::Digital { at });
+        let resume = self.wait(FirmwareWait::Digital { at });
         self.advance(self.timing.call_cost);
         resume.levels[pin]
     }
 
-    /// An ADC read of `channel`: yields `Wait::Analog` at the read's instant, returns the code the device resumes
+    /// An ADC read of `channel`: yields `FirmwareWait::Analog` at the read's instant, returns the code the device resumes
     /// it with, then costs `call_cost`. A resume with no code, or the code of another channel, is a panic of the
     /// firmware naming both (`misanswered`: a release of the port when the firmware already unwinds).
     pub fn read_adc(&self, channel: usize) -> u32 {
         let at = self.now();
-        let resume = self.wait(Wait::Analog { channel, at });
+        let resume = self.wait(FirmwareWait::Analog { channel, at });
         let code = match resume.adc {
             Some(reading) if reading.channel == channel => reading.code,
             Some(reading) => {
@@ -129,7 +129,7 @@ impl FirmwareClock {
         self.advance(self.timing.loop_cost);
     }
 
-    /// Advances the time by `span`; past the horizon, yields `Wait::Time` at the new time.
+    /// Advances the time by `span`; past the horizon, yields `FirmwareWait::Time` at the new time.
     fn advance(&self, span: Tick) {
         let mut state = self.state.borrow_mut();
         state.now = state.now.after(span);
@@ -140,14 +140,14 @@ impl FirmwareClock {
             self.port.set_now(now);
         }
         if now > horizon {
-            self.wait(Wait::Time { at: now });
+            self.wait(FirmwareWait::Time { at: now });
         }
     }
 
     /// Hands the buffered effects and `wait` to the device and blocks until it resumes the firmware at the
     /// instant waited for; takes the resume's inputs and horizon. A resume at another instant is a panic of the
     /// firmware naming both. A released port answers at once with `released`.
-    fn wait(&self, wait: Wait) -> Resume {
+    fn wait(&self, wait: FirmwareWait) -> Resume {
         let effects = std::mem::take(&mut self.state.borrow_mut().effects);
         let Some(resume) = self.port.yield_until_resumed(Yield { effects, wait }) else {
             return self.released(wait);
@@ -176,10 +176,10 @@ impl FirmwareClock {
 
     /// The answer of a released port, so the firmware goes on without the device: at the instant waited for,
     /// every pad low, an ADC code 0 for the channel read, and no horizon, so it never waits again.
-    fn released(&self, wait: Wait) -> Resume {
+    fn released(&self, wait: FirmwareWait) -> Resume {
         let adc = match wait {
-            Wait::Analog { channel, .. } => Some(AdcReading { channel, code: 0 }),
-            Wait::Digital { .. } | Wait::Time { .. } => None,
+            FirmwareWait::Analog { channel, .. } => Some(AdcReading { channel, code: 0 }),
+            FirmwareWait::Digital { .. } | FirmwareWait::Time { .. } => None,
         };
         let mut state = self.state.borrow_mut();
         state.horizon = Tick(u64::MAX);
@@ -189,9 +189,9 @@ impl FirmwareClock {
 
 impl ClockState {
     /// The instant `wait` waits for.
-    fn instant_of(wait: Wait) -> Tick {
+    fn instant_of(wait: FirmwareWait) -> Tick {
         match wait {
-            Wait::Digital { at } | Wait::Analog { at, .. } | Wait::Time { at } => at,
+            FirmwareWait::Digital { at } | FirmwareWait::Analog { at, .. } | FirmwareWait::Time { at } => at,
         }
     }
 }
@@ -199,7 +199,7 @@ impl ClockState {
 #[cfg(test)]
 mod tests {
     use crate::scripted::ScriptedSolver;
-    use crate::link::{AdcReading, Effect, LinkFault, PIN_COUNT, Wait, Yield};
+    use crate::link::{AdcReading, Effect, LinkFault, PIN_COUNT, FirmwareWait, Yield};
     use crate::tick::Tick;
 
     /// The effects the tests write.
@@ -228,11 +228,11 @@ mod tests {
             clock.read_level(2);
         });
         let first = solver.resume(0).expect("the firmware yields");
-        assert_eq!(first, Yield { effects: vec![Writes::high(0, 0), Writes::high(1, 10)], wait: Wait::Digital { at: Tick(20) } });
+        assert_eq!(first, Yield { effects: vec![Writes::high(0, 0), Writes::high(1, 10)], wait: FirmwareWait::Digital { at: Tick(20) } });
         let mut levels = [0; PIN_COUNT];
         levels[2] = 2;
         let second = solver.resume_with(solver.resume_at(20, levels, None)).expect("the firmware yields");
-        assert_eq!(second, Yield { effects: vec![Writes::dac(2, 30)], wait: Wait::Digital { at: Tick(50) } });
+        assert_eq!(second, Yield { effects: vec![Writes::dac(2, 30)], wait: FirmwareWait::Digital { at: Tick(50) } });
     }
 
     #[test]
@@ -245,7 +245,7 @@ mod tests {
             clock.read_level(0);
         });
         let first = solver.resume(0).expect("the firmware yields");
-        assert_eq!(first, Yield { effects: vec![Writes::high(0, 0), Writes::high(0, 35)], wait: Wait::Digital { at: Tick(45) } });
+        assert_eq!(first, Yield { effects: vec![Writes::high(0, 0), Writes::high(0, 35)], wait: FirmwareWait::Digital { at: Tick(45) } });
     }
 
     #[test]
@@ -258,15 +258,15 @@ mod tests {
             clock.read_level(0);
         });
         let first = solver.resume(0).expect("the firmware yields");
-        assert_eq!(first, Yield { effects: vec![Writes::high(0, 3)], wait: Wait::Digital { at: Tick(19) } });
+        assert_eq!(first, Yield { effects: vec![Writes::high(0, 3)], wait: FirmwareWait::Digital { at: Tick(19) } });
     }
 
     #[test]
     fn a_firmware_with_no_call_passes_its_horizon_by_loop_costs() {
         let mut solver = ScriptedSolver::run(ScriptedSolver::timing(), |_clock| {});
         // Passes at 3, 6, ..., 99, 102: the first time past the horizon 100 is 102.
-        assert_eq!(solver.resume(0), Ok(Yield { effects: Vec::new(), wait: Wait::Time { at: Tick(102) } }));
-        assert_eq!(solver.resume(102), Ok(Yield { effects: Vec::new(), wait: Wait::Time { at: Tick(204) } }));
+        assert_eq!(solver.resume(0), Ok(Yield { effects: Vec::new(), wait: FirmwareWait::Time { at: Tick(102) } }));
+        assert_eq!(solver.resume(102), Ok(Yield { effects: Vec::new(), wait: FirmwareWait::Time { at: Tick(204) } }));
     }
 
     #[test]
@@ -278,10 +278,10 @@ mod tests {
         });
         // Writes at 0, 10, ..., 100 (eleven), then the time is 110, past the horizon 100.
         let first = solver.resume(0).expect("the firmware yields");
-        assert_eq!(first, Yield { effects: (0..=10).map(|k| Writes::high(4, k * 10)).collect(), wait: Wait::Time { at: Tick(110) } });
+        assert_eq!(first, Yield { effects: (0..=10).map(|k| Writes::high(4, k * 10)).collect(), wait: FirmwareWait::Time { at: Tick(110) } });
         // From 110 (horizon 210): nine writes at 110..=190, then passes at 203, 206, 209, 212.
         let second = solver.resume(110).expect("the firmware yields");
-        assert_eq!(second, Yield { effects: (11..=19).map(|k| Writes::high(4, k * 10)).collect(), wait: Wait::Time { at: Tick(212) } });
+        assert_eq!(second, Yield { effects: (11..=19).map(|k| Writes::high(4, k * 10)).collect(), wait: FirmwareWait::Time { at: Tick(212) } });
     }
 
     #[test]
@@ -291,10 +291,10 @@ mod tests {
             clock.write(|at| [Effect::Dac { channel: 0, code, at }]);
             clock.read_level(0);
         });
-        assert_eq!(solver.resume(0), Ok(Yield { effects: Vec::new(), wait: Wait::Analog { channel: 2, at: Tick(0) } }));
+        assert_eq!(solver.resume(0), Ok(Yield { effects: Vec::new(), wait: FirmwareWait::Analog { channel: 2, at: Tick(0) } }));
         let reading = Some(AdcReading { channel: 2, code: 1234 });
         let second = solver.resume_with(solver.resume_at(0, [0; PIN_COUNT], reading)).expect("the firmware yields");
-        assert_eq!(second, Yield { effects: vec![Writes::dac(1234, 10)], wait: Wait::Digital { at: Tick(20) } });
+        assert_eq!(second, Yield { effects: vec![Writes::dac(1234, 10)], wait: FirmwareWait::Digital { at: Tick(20) } });
     }
 
     #[test]
@@ -335,15 +335,15 @@ mod tests {
             let mut answer = solver.resume(0).expect("the firmware yields");
             for _ in 0..200 {
                 let resume = match answer.wait {
-                    Wait::Digital { at } | Wait::Time { at } => solver.resume_at(at.0, [(at.0 % 2) as u8; PIN_COUNT], None),
-                    Wait::Analog { channel, at } => solver.resume_at(at.0, [0; PIN_COUNT], Some(AdcReading { channel, code: (at.0 % 4096) as u32 })),
+                    FirmwareWait::Digital { at } | FirmwareWait::Time { at } => solver.resume_at(at.0, [(at.0 % 2) as u8; PIN_COUNT], None),
+                    FirmwareWait::Analog { channel, at } => solver.resume_at(at.0, [0; PIN_COUNT], Some(AdcReading { channel, code: (at.0 % 4096) as u32 })),
                 };
                 exchange.push(answer);
                 answer = solver.resume_with(resume).expect("the firmware yields");
             }
             runs.push(exchange);
         }
-        assert!(runs[0].iter().any(|answer| matches!(answer.wait, Wait::Analog { .. })), "the script reads the ADC");
+        assert!(runs[0].iter().any(|answer| matches!(answer.wait, FirmwareWait::Analog { .. })), "the script reads the ADC");
         assert_eq!(runs[0], runs[1]);
         assert_eq!(runs[1], runs[2]);
     }
