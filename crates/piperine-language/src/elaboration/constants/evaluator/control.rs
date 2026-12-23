@@ -37,8 +37,9 @@ const TRIPS: u64 = 1 << 24;
 pub(super) enum FnValue {
     /// A `fn` item.
     Named(DeclarationId),
-    /// A generic `fn` item at the arguments the check recorded where its name is written, `site`.
-    Instance { function: DeclarationId, site: BodyExpressionId },
+    /// A generic `fn` item at the arguments written where its name is, read under the instance that wrote it: they are the
+    /// ones its body reads wherever the value is called.
+    Instance { function: DeclarationId, substitution: Arc<crate::types::Substitution> },
     /// A closure: the patterns of its parameters, its body, and what it captured, the functions its locals held among them.
     Closure { params: Vec<PatternId>, body: BodyExpressionId, captured: BTreeMap<DeclarationId, TypeConstant>, made: Arc<MadeIn> },
 }
@@ -541,13 +542,20 @@ impl<'d, 't> ConstEval<'d, 't> {
 
     /// The function `expr` is when it is one: a closure (capturing the locals as they are now), the
     /// name of a `fn`, or a local that holds a function.
-    pub(super) fn fn_value_of(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Option<FnValue> {
+    pub(super) fn fn_value_of(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<Option<FnValue>, ConstFault> {
         let expr = self.peel(expr);
-        match &self.design.expression_node(expr).kind {
+        if let BodyExpressionKind::Path(path) = &self.design.expression_node(expr).kind
+            && let Some(PomResolution::Declaration(decl)) = self.design.path_node(*path).segments.last().map(|s| s.resolution)
+            && matches!(self.design.declaration_data(decl).kind, DeclarationKind::Fn(_))
+            && let Some(instantiation) = self.types.instantiation(expr).cloned()
+        {
+            let substitution = Arc::new(self.instantiation_substitution(&instantiation)?);
+            return Ok(Some(FnValue::Instance { function: decl, substitution }));
+        }
+        Ok(match &self.design.expression_node(expr).kind {
             BodyExpressionKind::Closure { params, body, .. } => Some(FnValue::Closure { params: params.iter().map(|p| p.pattern).collect(), body: *body, captured: self.captured_by(expr), made: self.made_here(bindings) }),
             BodyExpressionKind::Path(path) => match self.design.path_node(*path).segments.last().map(|s| s.resolution) {
                 Some(PomResolution::Declaration(decl)) => match self.design.declaration_data(decl).kind {
-                    DeclarationKind::Fn(_) if self.types.instantiation(expr).is_some() => Some(FnValue::Instance { function: decl, site: expr }),
                     DeclarationKind::Fn(_) => Some(FnValue::Named(decl)),
                     DeclarationKind::Binding(_) | DeclarationKind::FnParam(_) => self.locals.get(&decl).and_then(|value| self.held_function(*value)),
                     _ => None,
@@ -555,7 +563,7 @@ impl<'d, 't> ConstEval<'d, 't> {
                 _ => None,
             },
             _ => None,
-        }
+        })
     }
 
     /// What a closure written here reads besides its locals.
@@ -578,10 +586,10 @@ impl<'d, 't> ConstEval<'d, 't> {
     pub(super) fn apply_value(&mut self, expr: BodyExpressionId, function: FnValue, arguments: Vec<ControlArgument>, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         match function {
             FnValue::Named(decl) => self.apply_function(expr, decl, arguments),
-            FnValue::Instance { function, site } => {
-                let outer = self.enter_instance(site);
+            FnValue::Instance { function, substitution } => {
+                let outer = self.set_substitution((*substitution).clone());
                 let result = self.apply_function(expr, function, arguments);
-                self.leave_instance(outer);
+                self.leave_instance(Some(outer));
                 result
             }
             FnValue::Closure { params, body, captured, made } => {
@@ -683,7 +691,7 @@ impl<'d, 't> ConstEval<'d, 't> {
         }
         let function = self.called_function(expr, bindings)?;
         let arguments = self.bound_arguments(expr, args, bindings)?;
-        let outer = self.enter_instance(expr);
+        let outer = self.enter_instance(expr)?;
         let result = self.apply_value(expr, function, arguments, bindings);
         self.leave_instance(outer);
         result
@@ -718,11 +726,11 @@ impl<'d, 't> ConstEval<'d, 't> {
     /// Enters the instance the call `expr` of a generic function is: its body is evaluated for the arguments the checker
     /// recorded, read under the instance being evaluated, so its const parameters are values in the body. The
     /// substitution it replaces, for `leave_instance`; `None` for a call of no generic function.
-    pub(super) fn enter_instance(&mut self, expr: BodyExpressionId) -> Option<crate::types::Substitution> {
-        let instantiation = self.types.instantiation(expr).cloned()?;
+    pub(super) fn enter_instance(&mut self, expr: BodyExpressionId) -> Result<Option<crate::types::Substitution>, ConstFault> {
+        let Some(instantiation) = self.types.instantiation(expr).cloned() else { return Ok(None) };
         // a type argument can nest as deep as the instantiation chain does (D7): the walk over it has its own stack
-        let substitution = crate::stack::Stack::wide(|| self.instantiation_substitution(&instantiation));
-        Some(self.set_substitution(substitution))
+        let substitution = crate::stack::Stack::wide(|| self.instantiation_substitution(&instantiation))?;
+        Ok(Some(self.set_substitution(substitution)))
     }
 
     /// Leaves the instance `enter_instance` entered, back to the substitution `outer` it replaced.
@@ -840,21 +848,36 @@ impl<'d, 't> ConstEval<'d, 't> {
 
     /// What the parameters of the item of `instantiation` are replaced by: each argument under the substitution of the
     /// instance being evaluated, a const expression folded to its value.
-    pub(super) fn instantiation_substitution(&self, instantiation: &crate::types::Instantiation) -> crate::types::Substitution {
+    pub(super) fn instantiation_substitution(&mut self, instantiation: &crate::types::Instantiation) -> Result<crate::types::Substitution, ConstFault> {
         self.substitution_here(instantiation.item, &instantiation.arguments)
     }
 
     /// The substitution that gives the generic parameters of `item` the `arguments` the check recorded, each read under the
     /// instance being evaluated: a const argument the check wrote over the enclosing instance's parameters (`M = N` of an `impl`
     /// over `Int<M>` called inside `fn w<const N: usize>`) is the value it has here (§3.8.5).
-    pub(super) fn substitution_here(&self, item: DeclarationId, arguments: &[GenericValue]) -> crate::types::Substitution {
-        let arguments: Vec<GenericValue> = arguments
+    pub(super) fn substitution_here(&mut self, item: DeclarationId, arguments: &[GenericValue]) -> Result<crate::types::Substitution, ConstFault> {
+        let arguments = arguments
             .iter()
             .map(|argument| match self.substitution.apply_value(argument) {
-                GenericValue::Const(ConstTerm::Expression(expr)) => self.integer(expr).and_then(|count| i128::try_from(count).ok()).map_or(GenericValue::Const(ConstTerm::Expression(expr)), |count| GenericValue::Const(ConstTerm::Value(count))),
-                other => other,
+                GenericValue::Const(ConstTerm::Expression(expr)) => self.const_argument(expr).map(GenericValue::Const),
+                other => Ok(other),
             })
-            .collect();
-        crate::types::Substitution::of(&crate::types::GenericSignature::of(self.design, item), &arguments)
+            .collect::<Result<Vec<GenericValue>, ConstFault>>()?;
+        Ok(crate::types::Substitution::of(&crate::types::GenericSignature::of(self.design, item), &arguments))
+    }
+
+    /// The value the const expression `expr` has in the instance being evaluated (§3.8.5), the one rule for a const argument
+    /// and a width in every position: folded off its tokens, else evaluated (`{two() * N + 1}`). An expression over a
+    /// parameter nothing binds here stays the expression it is.
+    pub(super) fn const_argument(&mut self, expr: BodyExpressionId) -> Result<ConstTerm, ConstFault> {
+        if let Some(count) = self.integer(expr).and_then(|count| i128::try_from(count).ok()) {
+            return Ok(ConstTerm::Value(count));
+        }
+        match self.fold(expr, &Bindings::new()) {
+            Ok(TypeConstant::Integer(value)) => Ok(ConstTerm::Value(value)),
+            Ok(TypeConstant::Bool(flag)) => Ok(ConstTerm::Bool(flag)),
+            Ok(_) | Err(ConstFault::UnboundParam { .. }) => Ok(ConstTerm::Expression(expr)),
+            Err(fault) => Err(fault),
+        }
     }
 }

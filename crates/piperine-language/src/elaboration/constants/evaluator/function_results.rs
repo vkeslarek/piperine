@@ -21,7 +21,7 @@ impl ConstEval<'_, '_> {
                 let (receiver, written) = (*receiver, arguments.iter().map(|argument| argument.value).collect::<Vec<_>>());
                 self.method_function_result(expr, receiver, &written, bindings).map(Some)
             }
-            _ => match self.fn_value_of(expr, bindings) {
+            _ => match self.fn_value_of(expr, bindings)? {
                 Some(function) => Ok(Some(function)),
                 // any other form of a function type (`s.f`, `t.0`, `[f, g][i]`, `if c { f } else { g }`) folds as written, to the
                 // value that holds the function
@@ -43,7 +43,7 @@ impl ConstEval<'_, '_> {
         };
         let function = self.called_function(expr, bindings)?;
         let arguments = self.bound_arguments(expr, &written, bindings)?;
-        let outer = self.enter_instance(expr);
+        let outer = self.enter_instance(expr)?;
         let result = self.function_of_application(expr, function, arguments, bindings);
         self.leave_instance(outer);
         result

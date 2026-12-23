@@ -15,6 +15,15 @@ struct LengthTokens<'d> {
 }
 
 impl LengthTokens<'_> {
+    /// `expr` without the parentheses and the one-expression blocks around it.
+    fn undelimited(&self, expr: BodyExpressionId) -> BodyExpressionId {
+        match &self.design.expression_node(expr).kind {
+            BodyExpressionKind::Parenthesized(inner) => self.undelimited(*inner),
+            BodyExpressionKind::Block(block) if let [only] = block.statements.as_slice() && let BodyStatementKind::Expression { expression, semi: false } = &self.design.statement_node(*only).kind => self.undelimited(*expression),
+            _ => expr,
+        }
+    }
+
     /// The key of `expr`: equal for two expressions with the same tokens that name the same declarations, and never equal
     /// to the key of another expression. A form a length does not take has a key of its own id.
     fn key(&self, expr: BodyExpressionId) -> String {
@@ -86,8 +95,10 @@ impl LengthTokens<'_> {
 }
 
 impl GenericsSolver<'_, '_> {
-    /// The expression that stands for the length `expr`: the first one met with the same tokens and names (§1.2.3).
+    /// The expression that stands for the length `expr`: the first one met with the same tokens and names (§1.2.3). The
+    /// braces or parentheses around the whole of it delimit it (`[u8; {N + 1}]`, `S<{N + 1}>`) and are no tokens of it.
     pub(in crate::types) fn canonical_length(&mut self, expr: BodyExpressionId) -> BodyExpressionId {
+        let expr = LengthTokens { design: self.state.design }.undelimited(expr);
         let key = LengthTokens { design: self.state.design }.key(expr);
         *self.state.generics.canonical_lengths.entry(key).or_insert(expr)
     }

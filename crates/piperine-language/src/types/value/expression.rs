@@ -248,8 +248,19 @@ impl ExpressionTyping<'_, '_> {
         let decl = self.function_named(expr)?;
         self.require_visible_at(expr, decl);
         self.reach(decl);
+        // `f::<{N + 1}>`: the arguments written after the name instantiate it, as they do at a call (§3.8.5)
+        if self.generic_function_named(expr).is_some() && self.writes_generic_arguments(expr) {
+            return self.generics().generic_function_value(expr, decl, &[], None);
+        }
         let (params, ret) = self.signature(decl)?;
         Some(CheckedType::Fn(params, Box::new(ret), Capture::nothing()))
+    }
+
+    /// Whether the path `expr` writes generic arguments after the name it ends in.
+    fn writes_generic_arguments(&self, expr: BodyExpressionId) -> bool {
+        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(expr).kind else { return false };
+        let segment = self.state.design.path_node(*path).segments.last();
+        !GenericsSolver::angle_arguments(segment.and_then(|segment| segment.arguments.clone())).is_empty()
     }
 
     /// The generic function `expr` names, `None` for any other expression.
@@ -1107,6 +1118,7 @@ impl ExpressionTyping<'_, '_> {
         if annotated.is_none()
             && let Some(init) = init
             && self.generic_function_named(init).is_some()
+            && !self.writes_generic_arguments(init)
         {
             self.state.values.pending_functions.insert(*binding, init);
             return;

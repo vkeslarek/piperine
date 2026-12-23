@@ -202,6 +202,12 @@ impl<'d, 't> ConstEval<'d, 't> {
                     None => CheckedType::Array(element, Length::Generic(ConstTerm::Width(*parameter))),
                 }
             }
+            // `UInt<{N + 1}>` and `Int<{N + 1}>` of an instance have the width its arguments give
+            CheckedType::GenericInteger { signed, width: ConstTerm::Expression(expr) } => match self.integer(*expr).and_then(|count| u32::try_from(count).ok()).filter(|count| *count > 0) {
+                Some(count) if *signed => CheckedType::Integer(count),
+                Some(count) => CheckedType::UnsignedInteger(count),
+                None => ty.clone(),
+            },
             CheckedType::Array(element, length) => CheckedType::Array(Box::new(self.folded_lengths(element)), length.clone()),
             CheckedType::Tuple(items) => CheckedType::Tuple(items.iter().map(|item| self.folded_lengths(item)).collect()),
             CheckedType::Enum(nominal) => CheckedType::Enum(Nominal {
@@ -395,7 +401,7 @@ impl<'d, 't> ConstEval<'d, 't> {
             Some(lift) => {
                 let value = self.fold_written(expr, bindings)?;
                 // the `lift` of a generic impl reads the impl's parameters as the check recorded them for this argument
-                let outer = self.lift_substitution(&lift).map(|own| self.set_substitution(own));
+                let outer = self.lift_substitution(&lift)?.map(|own| self.set_substitution(own));
                 let lifted = self.apply_function(expr, lift.item, vec![control::ControlArgument { value }]);
                 if let Some(outer) = outer {
                     self.set_substitution(outer);
@@ -408,9 +414,9 @@ impl<'d, 't> ConstEval<'d, 't> {
 
     /// What the body of the `lift` of the instantiation `lift` reads the parameters of its generic `impl` as: the arguments the
     /// check recorded (`M = 32` of `impl<const M: usize> Lift<Int<M>> for L` given `7`). `None` for an `impl` with none.
-    fn lift_substitution(&self, lift: &crate::types::Instantiation) -> Option<crate::types::Substitution> {
-        let owner = self.design.declaration_data(lift.item).parent.filter(|owner| self.design.declaration_data(*owner).generics_span.is_some())?;
-        Some(self.substitution_here(owner, &lift.arguments))
+    fn lift_substitution(&mut self, lift: &crate::types::Instantiation) -> Result<Option<crate::types::Substitution>, ConstFault> {
+        let Some(owner) = self.design.declaration_data(lift.item).parent.filter(|owner| self.design.declaration_data(*owner).generics_span.is_some()) else { return Ok(None) };
+        self.substitution_here(owner, &lift.arguments).map(Some)
     }
 
     /// What `expr` folds to as it is written, before any lift.

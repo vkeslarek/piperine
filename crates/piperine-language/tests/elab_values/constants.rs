@@ -306,3 +306,22 @@ fn an_encode_of_a_str_or_a_function_is_a_type_error() {
         assert!(found.iter().all(|(code, _)| code != "P0004"), "{source}: {found:?}");
     }
 }
+
+#[test]
+fn a_const_argument_is_one_value_in_every_position() {
+    // §1.2.3, §3.8.5 (T753): a const argument written as an expression over a generic parameter is read by one rule: as the
+    // length of a field and of the array given to it (7, each was a length of its own), at a call from a const where it calls a
+    // function (1 + 2 * 3 + 1), and in a function value held by a `let`, given to a call and returned (1 + 3 + 1)
+    let items = "struct S<const N: usize> { a: [u8; N] }\nfn two() -> usize { 2 }\nfn f<const N: usize>(x: u8) -> u8 { x + N as u8 }\n\
+                 fn field<const N: usize>() -> u8 { let s: S<{N + 1}> = S { a: [7u8; {N + 1}] }; s.a[N] }\n\
+                 fn called<const N: usize>() -> u8 { f::<{two() * N + 1}>(1u8) }\n\
+                 fn held<const N: usize>() -> u8 { let h = f::<{N + 1}>; h(1u8) }\n\
+                 fn apply(h: fn(u8) -> u8) -> u8 { h(1u8) }\n\
+                 fn given<const N: usize>() -> u8 { apply(f::<{N + 1}>) }\n\
+                 fn chosen<const N: usize>() -> fn(u8) -> u8 { f::<{N + 1}> }\n\
+                 fn returned() -> u8 { let h = chosen::<3>(); h(1u8) }\n";
+    for (form, value) in [("field::<3>()", "7"), ("called::<3>()", "8"), ("held::<3>()", "5"), ("given::<3>()", "5"), ("returned()", "5")] {
+        let source = format!("{items}const K: usize = {form} as usize;\nmodule Top() {{ p: usize = K; }}");
+        assert_eq!(WrittenPosition::value_of(&source), Ok(value.to_string()), "{form}: {source}");
+    }
+}
