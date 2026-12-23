@@ -1,5 +1,5 @@
-* a p-channel floating-body device (the card of tests/bsim3soifd/pmosfd.mod, shmod 1)
-VD d 0 DC 0.0
+* a p-channel floating-body device (the card of tests/bsim3soifd/pmosfd.mod, shmod 1) at vds -3 V and vgs -2 V, 5.44385 K above the run's temperature: the values ngspice reports of the instance (b3soifdask.c), taken at the temperature it reaches
+VD d 0 DC -3.0
 VG g 0 DC -2.0
 VS s 0 DC 0.0
 VE e 0 DC 0.0
@@ -115,5 +115,5 @@ M1 d g s e P1 w=1e-05 l=2.5e-07
 + tt=3e-10
 + asd=0.3
 + csdesw=1e-12
-.dc vd -3 0 0.05
+.op
 .end

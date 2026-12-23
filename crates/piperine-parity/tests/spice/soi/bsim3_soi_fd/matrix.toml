@@ -201,10 +201,10 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "a p-channel floating-body device (the card of tests/bsim3soifd/pmosfd.mod, shmod 1): the drain current through the linear region into saturation"
-analysis = "dc"
+condition = "a p-channel floating-body device (the card of tests/bsim3soifd/pmosfd.mod, shmod 1) at vds -3 V and vgs -2 V, 5.44385 K above the run's temperature: the values ngspice reports of the instance (b3soifdask.c), taken at the temperature it reaches: the reported ids (the current that heats the device), gm, gds, vth and vdsat"
+analysis = "op"
 case = "pmos_self_heating"
-quantities = ["i(vd)"]
+quantities = ["@m1[ids=device.ids]", "@m1[gm=device.gm]", "@m1[gds=device.gds]", "@m1[vth=device.vth]", "@m1[vdsat=device.vdsat]"]
 contract = "DC_CURRENT"
 
 [[cell]]
@@ -671,6 +671,11 @@ reason = "the floating body is a signal inside the device module; the walker rea
 condition = "ngspice's tests/bsim3soifd/ring51.cir: the supply sweep"
 analysis = "dc"
 reason = "the deck comments its `.dc vdd 0 2 0.01` out (`*.dc`), so ngspice's own regression has no DC run of this model's ring; the transient is the case ring51_transient"
+
+[[cell]]
+condition = "the device of pmos_self_heating (p-channel, shmod 1) at vds -3 V and vgs -2 V: the drain current i(vd)"
+analysis = "op"
+reason = "a measured ngspice bug (ledger B3SOIFD-5): b3soifdld.c 3014-3018 put GmT delTemp inside the parenthesis multiplied by the polarity, with GmT already multiplied by it, so the converged current of a p-channel device is Ids + 2 gmT delTemp. ngspice gives i(vd) 2.298872e-3 A where the instance reports ids 2.390967e-3 A, 38.5 times the bound; the rise of 5.44385 K is the thermal resistance 758.95 K/W (that of the n-channel self_heating_* cases, at every point of their sweeps) times 3 V times the reported ids. The library draws the reported ids"
 
 [[cell]]
 condition = "the noise of noise_noimod1: the integrated output noise onoise_total"

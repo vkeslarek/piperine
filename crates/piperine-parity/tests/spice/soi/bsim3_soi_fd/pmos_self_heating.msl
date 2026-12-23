@@ -1,4 +1,4 @@
-//! Twin of `pmos_self_heating.cir`: a p-channel floating-body device (the card of tests/bsim3soifd/pmosfd.mod, shmod 1).
+//! Twin of `pmos_self_heating.cir`: a p-channel floating-body device (the card of tests/bsim3soifd/pmosfd.mod, shmod 1) at vds -3 V and vgs -2 V, 5.44385 K above the run's temperature: the values ngspice reports of the instance (b3soifdask.c), taken at the temperature it reaches.
 mod devices;
 use devices::*;
 use std::spice::mosfet::MosfetPolarity;
@@ -124,7 +124,7 @@ module PmosSelfHeating() {
     signal e: Electrical;
     signal g: Electrical;
     signal s: Electrical;
-    let vd = Source { dc: 0.0 }(d, gnd);
+    let vd = Source { dc: -3.0 }(d, gnd);
     let vg = Source { dc: -2.0 }(g, gnd);
     let vs = Source { dc: 0.0 }(s, gnd);
     let ve = Source { dc: 0.0 }(e, gnd);

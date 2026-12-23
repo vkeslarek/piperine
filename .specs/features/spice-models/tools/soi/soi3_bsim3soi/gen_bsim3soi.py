@@ -448,6 +448,22 @@ class Bench:
         c.cell('ac', ['v(g)', 'v(d)'], 'AC_MAGNITUDE', 'the gate and drain voltages, magnitude and phase')
         return c
 
+    def pmos_self_heating(self, card, heat):
+        """B3SOIFD's and B3SOIDD's p-channel device with self-heating. ngspice's terminal current is wrong there (deviations.md
+        B3SOIFD-5, B3SOIDD-4: the temperature term of the equivalent current is multiplied by the polarity twice), so no cell compares
+        it: the case compares the values the instance reports, which the load evaluates at the temperature the device reaches and
+        which are the current that heats it."""
+        key = self.m.key
+        ledger, lines, rise, wrong, right, bounds = {
+            'fd': ('B3SOIFD-5', 'b3soifdld.c 3014-3018', '5.44385', '2.298872e-3', '2.390967e-3', '38.5'),
+            'dd': ('B3SOIDD-4', 'b3soiddld.c 3894-3898', '5.88247', '2.480536e-3', '2.583493e-3', '39.9')}[key]
+        c = self.new('pmos_self_heating', 'a p-channel floating-body device (%s, shmod 1) at vds -3 V and vgs -2 V, %s K above the run\'s temperature: the values ngspice reports of the instance (b3soi%sask.c), taken at the temperature it reaches' % (card, rise, key))
+        self.bias(c, 'pmos', 'floating', -3.0, -2.0, changes=heat)
+        c.analysis = '.op'
+        c.cell('op', ['@m1[%s=device.%s]' % (q, q) for q in ('ids', 'gm', 'gds', 'vth', 'vdsat')], 'DC_CURRENT', 'the reported ids (the current that heats the device), gm, gds, vth and vdsat')
+        self.refusals.append(('the device of pmos_self_heating (p-channel, shmod 1) at vds -3 V and vgs -2 V: the drain current i(vd)', 'op',
+                              'a measured ngspice bug (ledger %s): %s put GmT delTemp inside the parenthesis multiplied by the polarity, with GmT already multiplied by it, so the converged current of a p-channel device is Ids + 2 gmT delTemp. ngspice gives i(vd) %s A where the instance reports ids %s A, %s times the bound; the rise of %s K is the thermal resistance 758.95 K/W (that of the n-channel self_heating_* cases, at every point of their sweeps) times 3 V times the reported ids. The library draws the reported ids' % (ledger, lines, wrong, right, bounds, rise)))
+
     def back_gate_transient(self, full, name='full_card_back_gate_transient', what='ad, as 2e-11 and pd, ps 1.4e-5', instance=None, binned=None, changes=None):
         """The full card's diffusion-to-back-gate charge in transient: the back gate driven through 100 kOhm across every branch
         of qse and qde (b3soifdld.c 2615-2723), the areas and perimeters given."""
@@ -534,7 +550,10 @@ class Bench:
         self.output('self_heating_port', 'an n-channel floating-body device with its temperature terminal (%s, shmod 1), vgs 1.8 V%s' % (nm, ', the deck the six-node list d g s e b t with b on a net of its own (b3soipddef.h 40-42: the sixth node is the temperature node, and with no seventh the body floats)' if m.key == 'pd' else ': ngspice keeps it inside, the twin leaves the terminal to the device'), variant='heating', vg=1.8, changes=heat)
         self.output('self_heating_contact', 'an n-channel tied-body device with its temperature terminal (%s, shmod 1), vgs 1.6 V' % nm, variant='contact_heating', vg=1.6, changes=heat)
         self.output('self_heating_node', 'an n-channel device of six terminals and the temperature terminal (%s, shmod 1), vgs 1.4 V' % nm, variant='node_heating', vg=1.4, changes=heat)
-        self.output('pmos_self_heating', 'a p-channel floating-body device (%s, shmod 1)' % pm, polarity='pmos', vg=2.0, changes=heat)
+        if m.key == 'pd':
+            self.output('pmos_self_heating', 'a p-channel floating-body device (%s, shmod 1)' % pm, polarity='pmos', vg=2.0, changes=heat)
+        else:
+            self.pmos_self_heating(pm, heat)
         # B3SOIDD: from a gate at 0 V ngspice-47 aborts at the first steps ('Timestep too small ... trouble with node ve#branch');
         # from 0.5 V it steps
         low = 0.5 if m.key == 'dd' else 0.0
