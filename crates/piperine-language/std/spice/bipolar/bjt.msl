@@ -11,6 +11,8 @@ use std::spice::junction::{critical_voltage, thermal_voltage};
 
 use std::spice::temperature::device_kelvin;
 
+use std::spice::multiplicity::parallel_count;
+
 /// The type of a transistor: the sign of its junction voltages.
 pub enum BjtPolarity {
     /// `npn`: the junction voltages are the node differences.
@@ -428,6 +430,10 @@ pub module Bjt(c: Electrical, b: Electrical, e: Electrical, s: Electrical) {
     signal ep: Electrical;
 }
 
+impl InstanceMultiplicity for Bjt {
+    fn count(self) -> f64 { parallel_count(self.m) }
+}
+
 analog for Bjt {
     let polarity_sign = match polarity {
         BjtPolarity::Npn => 1.0,
@@ -444,7 +450,6 @@ analog for Bjt {
     } else {
         -polarity_sign
     };
-    let multiplier = m.or(multiplicity()).unwrap_or(1.0);
     let emitter_area = area.unwrap_or(1.0);
     let base_area = areab.unwrap_or(emitter_area);
     let collector_area = areac.unwrap_or(emitter_area);
@@ -617,12 +622,12 @@ analog for Bjt {
 
     // the internal nodes: each resistance that is given and not zero has its node, the others are short
     if collector_conductance != 0.0 {
-        i(c, cx) +> multiplier * collector_conductance * v(c, cx);
+        i(c, cx) +> collector_conductance * v(c, cx);
     } else {
         v(c, cx) +> 0.0;
     }
     if emitter_conductance != 0.0 {
-        i(e, ep) +> multiplier * emitter_conductance * v(e, ep);
+        i(e, ep) +> emitter_conductance * v(e, ep);
     } else {
         v(e, ep) +> 0.0;
     }
@@ -660,7 +665,7 @@ analog for Bjt {
     let gx = base_conductance(cb, qb, base_resistance, minimum_base_resistance, half_current);
 
     if base_resistance != 0.0 {
-        i(b, bp) +> multiplier * gx * v(b, bp);
+        i(b, bp) +> gx * v(b, bp);
     } else {
         v(b, bp) +> 0.0;
     }
@@ -669,12 +674,12 @@ analog for Bjt {
     if icvbe.is_some() && held {
         v(bp, ep) +> polarity_sign * icvbe.unwrap();
     } else {
-        i(bp, ep) +> multiplier * polarity_sign * cb;
+        i(bp, ep) +> polarity_sign * cb;
     }
     if icvce.is_some() && held {
         v(cp, ep) +> polarity_sign * icvce.unwrap();
     } else {
-        i(cp, ep) +> multiplier * polarity_sign * cc;
+        i(cp, ep) +> polarity_sign * cc;
     }
 
     if has_epitaxial {
@@ -687,7 +692,7 @@ analog for Bjt {
             epitaxial_resistance,
             epitaxial_saturation_voltage,
         ) + gmin() * vrci;
-        i(cx, cp) +> multiplier * polarity_sign * current;
+        i(cx, cp) +> polarity_sign * current;
     } else {
         v(cx, cp) +> 0.0;
     }
@@ -703,7 +708,7 @@ analog for Bjt {
         } else {
             0.0
         }) + gmin() * vsub;
-        i(s, cp) +> multiplier * substrate_sign * current;
+        i(s, cp) +> substrate_sign * current;
     } else {
         let vsub = limit(
             substrate_sign * v(s, bp),
@@ -715,6 +720,6 @@ analog for Bjt {
         } else {
             0.0
         }) + gmin() * vsub;
-        i(s, bp) +> multiplier * substrate_sign * current;
+        i(s, bp) +> substrate_sign * current;
     }
 }

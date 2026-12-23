@@ -5,6 +5,8 @@
 
 use std::spice::constants::{SILICON_DIOXIDE_RELATIVE_PERMITTIVITY, VACUUM_PERMITTIVITY};
 
+use std::spice::multiplicity::parallel_count;
+
 use std::spice::temperature::device_kelvin;
 
 /// The factor of the capacitance at the device's temperature: `1 + tc1 ΔT + tc2 ΔT²`, with `ΔT` the device's temperature
@@ -14,7 +16,8 @@ fn capacitance_temperature_factor(temp: Option<f64>, dtemp: f64, tnom: f64, tc1:
     1.0 + tc1 * difference + tc2 * difference * difference
 }
 
-/// A capacitor by its value: the branch current is the derivative of `m` times the capacitance times the voltage.
+/// A capacitor by its value: the branch current of one copy is the derivative of the capacitance times the voltage, and
+/// `m` copies stand in parallel.
 /// Given `ic`, the branch is held at it in the operating point of a transient and released at the first step (§16 H7).
 /// From ngspice-47 `src/spicelib/devices/cap/capload.c, src/spicelib/devices/cap/capparam.c, src/spicelib/devices/cap/capsetup.c, src/spicelib/devices/cap/capsoachk.c, src/spicelib/devices/cap/captemp.c`; see `std/spice/NOTICE`.
 pub module Capacitor(p: Electrical, n: Electrical) {
@@ -40,13 +43,16 @@ pub module Capacitor(p: Electrical, n: Electrical) {
     bv_max: Option<f64>;
 }
 
+impl InstanceMultiplicity for Capacitor {
+    fn count(self) -> f64 { parallel_count(self.m) }
+}
+
 analog for Capacitor {
     let capacitance = c * capacitance_temperature_factor(temp, dtemp, tnom, tc1, tc2) * scale;
-    let multiplier = m.or(multiplicity()).unwrap_or(DEFAULT_MULTIPLICITY);
     if ic.is_some() && analysis(Analysis::Transient) && is_static() {
         v(p, n) +> ic.unwrap();
     } else {
-        i(p, n) +> multiplier * ddt(capacitance * v(p, n));
+        i(p, n) +> ddt(capacitance * v(p, n));
     }
 }
 
@@ -103,6 +109,10 @@ pub module SemiconductorCapacitor(p: Electrical, n: Electrical) {
     bv_max: Option<f64>;
 }
 
+impl InstanceMultiplicity for SemiconductorCapacitor {
+    fn count(self) -> f64 { parallel_count(self.m) }
+}
+
 analog for SemiconductorCapacitor {
     let width_correction = narrow.unwrap_or(2.0 * del);
     let length_correction = short.unwrap_or(2.0 * del);
@@ -116,11 +126,10 @@ analog for SemiconductorCapacitor {
     );
     let geometric = area_capacitance * (w - width_correction) * (l - length_correction) + cjsw * 2.0 * ((l - length_correction) + (w - width_correction));
     let capacitance = c.unwrap_or(geometric) * capacitance_temperature_factor(temp, dtemp, tnom, tc1, tc2) * scale;
-    let multiplier = m.or(multiplicity()).unwrap_or(DEFAULT_MULTIPLICITY);
     if ic.is_some() && analysis(Analysis::Transient) && is_static() {
         v(p, n) +> ic.unwrap();
     } else {
-        i(p, n) +> multiplier * ddt(capacitance * v(p, n));
+        i(p, n) +> ddt(capacitance * v(p, n));
     }
 }
 

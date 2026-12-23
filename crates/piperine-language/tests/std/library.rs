@@ -1772,3 +1772,64 @@ fn sm27_complex_is_read_only_by_a_design_that_names_it() {
     let misplaced = CheckedSource::standard_findings("#[on_demand]\nmod own { }\nmodule Top(a: Electrical) { }\n");
     assert_eq!(misplaced.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0904"], "{misplaced:?}");
 }
+
+/// The devices of `std::spice` that take a multiplicity `m`, and the row of §22.13 rule 11 each has.
+struct MultiplicityAdoption;
+
+impl MultiplicityAdoption {
+    /// The modules of `std::spice` with a param `m`.
+    const WITH_MULTIPLIER: [&str; 12] = [
+        "BehavioralCurrentSource",
+        "BehavioralVoltageSource",
+        "Bjt",
+        "Capacitor",
+        "CurrentControlledCurrentSource",
+        "CurrentSource",
+        "Diode",
+        "GeometricInductor",
+        "Inductor",
+        "SemiconductorCapacitor",
+        "SensingBehavioralCurrentSource",
+        "SensingBehavioralVoltageSource",
+    ];
+
+    /// The `.msl` sources under `directory`, their texts joined.
+    fn sources(directory: &std::path::Path) -> String {
+        let mut paths: Vec<PathBuf> = std::fs::read_dir(directory).expect("a directory of the library").map(|entry| entry.expect("an entry").path()).collect();
+        paths.sort();
+        paths.iter().map(|path| if path.is_dir() { Self::sources(path) } else if path.extension().is_some_and(|extension| extension == "msl") { std::fs::read_to_string(path).expect("a source") } else { String::new() }).collect()
+    }
+
+    /// The rows of the adoption table of §22.13 rule 11 as `(devices cell, adopts cell, reason cell)`.
+    fn rows() -> Vec<(String, String, String)> {
+        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/spec/part_vii_stdlib.md");
+        let page = std::fs::read_to_string(path).expect("part VII");
+        let from = page.find("| Device | Adopts `InstanceMultiplicity` | Why |").expect("the adoption table");
+        page[from..]
+            .lines()
+            .skip(2)
+            .map(str::trim)
+            .take_while(|line| line.starts_with('|'))
+            .filter_map(|line| {
+                let cells: Vec<&str> = line.trim_matches('|').split('|').map(str::trim).collect();
+                match cells[..] {
+                    [devices, adopts, why] => Some((devices.to_string(), adopts.to_string(), why.to_string())),
+                    _ => None,
+                }
+            })
+            .collect()
+    }
+}
+
+#[test]
+fn sm22_ac2_device_without_instancemultiplicity_has_row_reason() {
+    let sources = MultiplicityAdoption::sources(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("std/spice"));
+    let rows = MultiplicityAdoption::rows();
+    for device in MultiplicityAdoption::WITH_MULTIPLIER {
+        let adopts = sources.contains(&format!("InstanceMultiplicity for {device} ")) || sources.contains(&format!("InstanceMultiplicity for {device}<"));
+        let row = rows.iter().find(|(devices, _, _)| devices.contains(&format!("`{device}`"))).unwrap_or_else(|| panic!("`{device}` has no row of §22.13 rule 11"));
+        assert_eq!(row.1 == "yes", adopts, "`{device}`: the table and the sources differ");
+        assert!(!row.2.is_empty(), "`{device}` has no reason");
+    }
+}
+

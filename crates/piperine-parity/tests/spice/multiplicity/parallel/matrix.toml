@@ -1,0 +1,37 @@
+# The parity matrix of the devices of `std::spice` that implement `InstanceMultiplicity`, each at `m = 3` against ngspice-47
+# (§22.13 rule 11).
+
+[[cell]]
+condition = "three capacitors by value in parallel"
+analysis = "ac"
+case = "capacitor"
+quantities = ["v(out)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "three capacitors by a model in parallel"
+analysis = "ac"
+case = "semiconductor_capacitor"
+quantities = ["v(out)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "a voltage-controlled current source with a multiplier of three"
+analysis = "op"
+case = "vccs"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a DC current source with a multiplier of three"
+analysis = "op"
+case = "current_source"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "three transistors in parallel"
+analysis = "op"
+case = "bjt"
+quantities = ["v(c)", "v(b)"]
+contract = "DC_VOLTAGE"

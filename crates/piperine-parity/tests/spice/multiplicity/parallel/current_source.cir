@@ -1,0 +1,5 @@
+* a DC current source of 1 mA with a multiplier of three
+I1 0 out DC 1m m=3
+RL out 0 1000
+.op
+.end
