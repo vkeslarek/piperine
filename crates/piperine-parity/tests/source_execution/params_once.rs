@@ -195,6 +195,25 @@ fn a_value_a_test_keeps_from_faulting_faults_no_run_that_does_not_reach_it() {
 }
 
 #[test]
+fn a_nan_operand_of_min_and_max_gives_the_other_prepared_or_not() {
+    // H.2 rule 3: `(l - l) / (l - l)` is NaN. The first two blocks choose among params, in the computation; the others hold
+    // `v(a) - v(a)`, zero, in one operand, so the function Newton evaluates chooses, with the NaN on either side
+    let row = DeviceRow {
+        items: "",
+        params: "r: f64 = 2.0; l: f64 = 3.0;",
+        devices: &[
+            ("i(a, gnd) +> v(a) * (1.0e-3 * r.min((l - l) / (l - l)));", 2.0),
+            ("i(a, gnd) +> v(a) * (1.0e-3 * ((l - l) / (l - l)).max(r));", 2.0),
+            ("i(a, gnd) +> v(a) * 1.0e-3 * (v(a) - v(a) + r).min((l - l) / (l - l));", 2.0),
+            ("i(a, gnd) +> v(a) * 1.0e-3 * (v(a) - v(a) + r).max((l - l) / (l - l));", 2.0),
+            ("i(a, gnd) +> v(a) * 1.0e-3 * ((l - l) / (l - l)).min(v(a) - v(a) + l);", 3.0),
+            ("i(a, gnd) +> v(a) * 1.0e-3 * ((l - l) / (l - l)).max(v(a) - v(a) + l);", 3.0),
+        ],
+    };
+    row.assert(&mut row.running());
+}
+
+#[test]
 fn a_sensitivity_sees_what_the_cone_computes_from_the_param() {
     // the device conducts `g = 1 / r`, which a drive computes from the param: `v(o) = r / (r + 1000)`, so by `r` it is
     // `1000 / (r + 1000)^2 = 2.5e-4` at 1000. The block reads `g` alone, so an adjoint that moved only the param's own
