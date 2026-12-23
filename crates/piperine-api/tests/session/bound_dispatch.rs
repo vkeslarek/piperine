@@ -1279,3 +1279,27 @@ fn a_recursion_that_emits_in_analog_is_unrolled_or_e0126() {
         assert_eq!(codes, ["E0126"], "{found:?}");
     }
 }
+
+/// A path through an owner reaches the trait `impl` as the dot does (§3.7.8 rank 2): no inherent `impl` writes `k` for
+/// `G<u8>`, so `G::k(g)` and `G::<u8>::k(g)` run the trait's, 8, beside two inherent `impl`s that write `k`.
+#[test]
+fn a_trait_impl_is_reached_by_a_path_through_an_owner() {
+    let inherent = "struct G<T> { v: T }\nimpl G<f32> { fn k(self) -> f64 { 32.0 } }\nimpl G<f64> { fn k(self) -> f64 { 64.0 } }";
+    let by_trait = "trait Kt { fn k(self) -> f64; }\nimpl Kt for G<u8> { fn k(self) -> f64 { 8.0 } }";
+    for items in [format!("{inherent}\n{by_trait}"), format!("{by_trait}\n{inherent}")] {
+        for expression in ["G::k(G { v: 1u8 })", "G::<u8>::k(G { v: 1u8 })"] {
+            BoundDispatchDesign::assert_in_every_position(&items, expression, 8.0);
+        }
+    }
+}
+
+/// `Self` in an `impl` is the type it is written for (§3.7.9), so `Self::k(self)` is that `impl`'s `k`: 32 through
+/// `impl G<f32>` and 64 through `impl G<f64>`, 6432, whichever is written first.
+#[test]
+fn self_with_self_in_a_concrete_impl_calls_its_own_method() {
+    let narrow = "impl G<f32> { fn k(self) -> f64 { 32.0 } fn m(self) -> f64 { Self::k(self) } }";
+    let wide = "impl G<f64> { fn k(self) -> f64 { 64.0 } fn m(self) -> f64 { Self::k(self) } }";
+    for items in [format!("struct G<T> {{ v: T }}\n{narrow}\n{wide}"), format!("struct G<T> {{ v: T }}\n{wide}\n{narrow}")] {
+        BoundDispatchDesign::assert_in_every_position(&items, "(G { v: 1.0f32 }).m() + (G { v: 1.0 }).m() * 100.0", 6432.0);
+    }
+}
