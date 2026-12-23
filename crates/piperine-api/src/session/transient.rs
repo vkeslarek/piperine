@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use piperine_ir::Ir;
 use piperine_solver::prelude::{AnalogError, HostHands, LiveOptions, LiveReason, LiveStop, LiveTransient, Policy, StepObserver, Until};
-use piperine_solver::protocol::{SideObservation, Sink, SinkInterest};
+use piperine_solver::protocol::{RecordGradient, SideObservation, Sink, SinkInterest};
 
 use super::Session;
 use super::fourier_window::{FourierWindow, WindowTap};
@@ -92,6 +92,10 @@ impl Sink for CallSink<'_> {
         if delivery.finished.borrow().is_some() {
             self.finish.borrow_mut().get_or_insert_with(|| o.clone());
         }
+    }
+
+    fn record_gradient(&mut self, record: &SideObservation, gradient: RecordGradient<'_>) {
+        self.delivery.borrow_mut().record_gradient(record, gradient);
     }
 }
 

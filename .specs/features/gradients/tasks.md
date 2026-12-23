@@ -114,18 +114,26 @@ T31 -> T32
 T33 -> T34
 ```
 
-| Lane | Tasks | Executor | Files |
+Every path is whole; a folder stands for all under it. New files go under the lane's own paths.
+
+| Lane | Tasks | Executor | Files it owns |
 | --- | --- | --- | --- |
 | A devices | T9 to T12 | Opus | `crates/piperine-plan/`, `crates/piperine-transpile/` |
 | B analog | T13 to T15 | Opus | `crates/piperine-analog-solver/` |
 | C digital | T16 to T18 | Opus | `crates/piperine-digital-solver/` |
 | D solver | T19 to T22 | Opus | `crates/piperine-solver/` |
-| E host | T23 to T25 | Sonnet | `crates/piperine-api/src/{metadata,gradients,recorder,table}.rs`, `src/request/rules.rs`, `src/session/`, `src/batch/design_cache.rs`, `tests/session/gradients.rs` |
-| F search | T26 to T27 | Opus | `crates/piperine-api/src/batch/{linear_program,gradient_search,optimize}.rs`, `tests/host/batch_{gradient_search,optimize}.rs` |
-| G cli | T28 | Sonnet | `crates/piperine-cli/` |
-| H python | T29 | Sonnet | `crates/piperine-python/` |
-| I oracles | T30 to T32 | Sonnet | `crates/piperine-parity/tests/` |
-| J documents | T33 to T34 | Sonnet | `docs/spec/`, `docs/abi/`, `GAPS.md`, `ROADMAP.md`, `code_owners.tsv`, `crates/piperine-repository-guards/tests/documentation/` |
+| E host | T23 to T25 | Sonnet; the seeds of derived params Opus | in `crates/piperine-api/`: `src/{metadata,gradients,record,recorder,table,run_sink,compiled_design,params,outcome,fusion,session}.rs`, `src/gradients/`, `src/session/`, `src/request/rules.rs`, `src/batch/design_cache.rs`, `tests/session/{gradients,fusion,outcome,metadata}.rs` |
+| F search | T26 to T27 | Opus | in `crates/piperine-api/`: `src/batch/{linear_program,gradient_search,optimize}.rs`, `tests/host/{batch_gradient_search,batch_optimize}.rs` |
+| G cli | T28 | Sonnet | `crates/piperine-cli/`, except the flag table of `src/cli.rs` |
+| H python | T29 | Sonnet | `crates/piperine-python/`, both surface tables among them, except `KEYS` of `src/request.rs` |
+| I oracles | T30 to T32 | Sonnet | `crates/piperine-parity/tests/`, `tests/e2e/gradients/` |
+| J documents | T33 to T34 | Sonnet | `docs/spec/`, `docs/abi/`, `GAPS.md`, `ROADMAP.md`, `crates/piperine-language/tests/support/code_owners.tsv`, `crates/piperine-repository-guards/tests/documentation/gradients.rs` |
+
+**Closed to every lane** (phase 1 finished them; the merge lane alone may change one): `src/{request,lib,batch}.rs` and `src/request/{overrides,run_table}.rs` of `piperine-api`, `crates/piperine-parity/src/contract.rs`, the `main.rs` of every test target, `crates/piperine-repository-guards/data/dictionary.txt`, `design.md` and this file.
+
+- A word a guard's dictionary has not is **listed in the lane's hand back**, and the merge lane adds them all; so are the ticks of this file. Otherwise ten lanes meet there.
+- What a lane needs from another is a signature of design's contract, which exists and fails by name. Lane E alone calls three others (A: `GradientReach`, `GradientReads`; D: `GradientRequest`, `GradientView`, `record_gradient`).
+- The derived params (`GradientParam.moves`) are lane E's: a difference over `Params::changes`, in `src/gradients/seeds.rs`.
 
 No two lanes edit one file. Two lanes edit one crate only in `piperine-api` (E and F), by the files above. A lane that needs another's file stops and reports.
 
@@ -325,9 +333,9 @@ T40 -> T41
 **Executor**: Opus implements, another Opus verifies
 
 **Done when**:
-- [ ] design's contract block equals the code
-- [ ] the crate arrows are unchanged
-- [ ] each fix is listed in the commit body
+- [x] design's contract block equals the code
+- [x] the crate arrows are unchanged
+- [x] each fix is listed in the commit body
 
 **Tests**: review: the reading itself
 **Gate**: none: no cargo in phase 1; compiled in T35
@@ -368,7 +376,7 @@ T40 -> T41
 **What**: `BodyPlan` takes the body's `BodyGradientReads` and declares, in `terms`, the limits' inputs and `cross`, one partial per write and requested read that flows into it; the reads and slots of a plan with an empty request are unchanged.
 
 **Where**: `crates/piperine-plan/src/plan.rs`
-**Also touches**: `src/plan/builder.rs`, `src/digital/events.rs`, `tests/shape/gradient_reads.rs`
+**Also touches**: `src/plan/builder.rs`, `src/prepared.rs`, `src/prepared/constancy.rs`, `src/digital/events.rs`, `tests/shape/gradient_reads.rs`
 **Depends on**: T9
 **Requirement**: GRD-04, GRD-11
 **Lane**: A devices
@@ -387,10 +395,10 @@ T40 -> T41
 
 #### T11: The tangent instance of the block
 
-**What**: `ReadTangent`: for each wanted partial against a requested read, `terms` calls `terms_block::<RealDual<1>>` with that read seeded. A param-only `let` that reads a requested param enters the block for these calls; a requested real carrier is an `R`; a composite param is lifted by float leaf.
+**What**: `ReadTangent`: for each wanted partial against a requested read, `terms` calls `terms_block::<RealDual<1>>` with that read seeded. A requested param is not constant for `PreparedValues`, so what reads it is in the block (design D20); a requested real carrier is an `R`; a composite param is lifted by float leaf.
 
 **Where**: `crates/piperine-transpile/src/print/analog/read_tangent.rs`
-**Also touches**: `src/print/analog.rs`, `src/print/analog/{param_only,limit,chunks}.rs`, `src/transpiler.rs`, `tests/analog/param_partials.rs`
+**Also touches**: `src/print/analog.rs`, `src/print/analog/{limit,chunks}.rs`, `src/print/prepared.rs`, `src/transpiler.rs`, `tests/analog/param_partials.rs`
 **Depends on**: T10
 **Requirement**: GRD-04, GRD-05, GRD-11
 **Lane**: A devices
@@ -692,7 +700,7 @@ T40 -> T41
 **What**: The runners of `op`, `dc` and `transient` build with `GradientReads` and `FusionChoice::Members`, pass the request, and refuse the seven other analyses with `P0010`. `DesignStructure` carries the set.
 
 **Where**: `crates/piperine-api/src/session/run.rs`
-**Also touches**: `src/session/{operating_point,sweep,transient}.rs`, `src/batch/design_cache.rs`, `tests/session/gradients.rs`
+**Also touches**: `src/session.rs`, `src/{compiled_design,fusion}.rs`, `src/gradients/seeds.rs`, `src/session/{operating_point,sweep,transient,last_instant,live}.rs`, `src/batch/design_cache.rs`, `tests/session/gradients.rs`
 **Depends on**: T23
 **Requirement**: GRD-04, GRD-06, GRD-11, GRD-12
 **Lane**: E host
@@ -714,7 +722,7 @@ T40 -> T41
 **What**: The recorder fills `Gradients::entries` from `record_gradient` and the columns `d(<signal>)/d(<param>)` from `StepView::gradients`; a missing value prints its code; a `None` field has no entry.
 
 **Where**: `crates/piperine-api/src/gradients.rs`
-**Also touches**: `src/recorder.rs`, `src/table.rs`, `tests/session/gradients.rs`
+**Also touches**: `src/record.rs`, `src/recorder.rs`, `src/table.rs`, `tests/session/gradients.rs`
 **Depends on**: T24
 **Requirement**: GRD-06, GRD-12
 **Lane**: E host

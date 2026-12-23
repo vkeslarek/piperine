@@ -151,8 +151,8 @@ sensitivity analysis". What is missing is that `piperine-plan` declares none aga
   It is empty without `gradients`, and then the plan, the generated source and the cache key are today's bytes.
 - **The code is one more instance of the block.** `terms_block<R: RuntimeReal>` is generic, and `terms` already passes each real param as
   `RealDual::<N>::constant(r)`. For a wanted partial `terms` calls `terms_block::<RealDual<1>>` with that read seeded. The value path is
-  untouched, so the run's bytes are too (GRD-11). Three reads change form in such a build only: a param-only `let` that reads a
-  requested param goes into the block for this call; a real carrier is an `R`; `cross` and the limits' inputs do the same.
+  untouched, so the run's bytes are too (GRD-11). Three reads change form in such a build only: a value that reads a
+  requested param is not prepared (D20); a real carrier is an `R`; `cross` and the limits' inputs do the same.
 - **Cost in compile time**: one more monomorphic instance, of width 1, whatever the number of params, and one call and one shape row per wanted
   read. No line of the block is printed twice. T36 measures it; the budget is 1.6 × the `rustc` time of the same design without `gradients`.
 - **Rejected: a direction in the tangent pass of `piperine-ir`.** It prints a tangent statement beside each value statement, 2 to 3 times the slice
@@ -344,6 +344,15 @@ Written while the contract was read against the tree of the day. **PARA REVISAO*
 | D17 | `GradientSearch` holds `limits: Vec<WhereBox>`, not `bounded: Vec<bool>` | it is what the simplex search holds, and it clips |
 | D18 | the fixtures are a package of their own, `tests/e2e/gradients/` (`Piperine.toml`, one run per design), not files of `tests/e2e/integrated/` | the tests of `integrated` pin its six runs and its files exactly, and run them all in one batch |
 | D19 | no fixture sets the key `gradients` in its run table: a test gives it as an override | the same design is run with and without it, and an override cannot take a key away |
+| D20 | the values computed from params alone (`PreparedValues`, in the trunk since the plan): in a build with gradients a **requested param is not constant**, so what reads it stays in the block, and every other value is prepared as before. `PreparedValues` replaces `param_only.rs`, which is gone | `terms` reads such values from the pin `prepared:values`. A partial against the param with that pin held (ABI §7.4) would leave out most of a transistor's derivative; one that moved the pin along would not be exact by the same clause; one call per prepared real would be hundreds of calls. The price is that Newton computes those values again in a run with gradients: T36 measures it. `params-once.md` §5 suggested a dual of `prepared_block`, which breaks the clause |
+| D21 | the run's values stay the same bit for bit (GRD-11) only if a value prepared and the same value in the block are the same bits | `named_values` and `params_once` hold that for the trunk; T35 compares the ten fixtures with and without a request |
+| D22 | the finite difference of an undeclared param goes through `EngineDigital::definitions_at`, one net of `GradientParam.moves` at a time, times its derivative | a param moves nets that discrete functions compute; the method exists and `ParamStampCollector` uses it. It still gives 0 for a param read only through a derived one: GRD-17 stands |
+| D23 | only an `f64` leaf carries a tangent. A tangent that reaches an `f16`, `f32` or `f128` carrier is refused by name, never 0 (**a user of the API sees it**) | `LeafTangent` and `TangentSeed` name an `f64` by its byte (ABI §7.4) |
+| D24 | a run in pieces: `SolverParts` and `ProtocolParts` keep the state of the gradients over a pause (lane D). `set` or `replace` of a param, and a force, in a run with gradients are refused by name with `P0010`, and so is `analyze_here` with a request (lane E) (**a user of the API sees it**) | `host-iii` came after the plan. A param with two values in one run has no single derivative, and a force cuts what it holds from the params; neither is in the spec |
+| D25 | a run with gradients says why it is not fused by a reason of its own, `FusionOff::Gradients` (lane E, `fusion.rs`) (**a user of the API sees it**) | `Asked` would say the host asked for no fusion, which it did not |
+| D26 | a request with `exclude_gradients` alone is refused too until T24 | nothing reads the key yet |
+
+The reading of T8 was made by the lane that wrote T2 to T7, not by another Opus as the task asks, and nothing was compiled. T35 is the first proof that these signatures build.
 
 ## The run
 

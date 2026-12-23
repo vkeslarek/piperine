@@ -121,3 +121,17 @@ A run without `gradients`, and the same run with it, give the same bytes. T35 an
 | the generated source (`Transpiler::source`) and the key it is cached by, with no request | `gradient_divider`, `gradient_edge`, `gradient_sample` of T7; `tests/e2e/twins/{sens_divider,diode_iv}.msl`; `threshold` of `tests/e2e/integrated`; `idle` of `examples/buck` |
 | standard output and the CSV, on the merge base and on the head, with no request | the same designs |
 | standard output less the added columns and the gradient table, and the records file, with a request and without | the ten designs `gradient_*` of T7, and the first 50 us of `startup` of `examples/buck` |
+
+## 7. The tree after the contract
+
+The branch was taken from `3b7546972` and stands on `origin/all-join` at `9b403d0e9` (merges `946441d08` and `cd3d2ea18`). Read again at T8, nothing compiled. What moved in the areas above:
+
+| Moved | So |
+| ----- | -- |
+| `print/analog/param_only.rs` is gone; `crates/piperine-plan/src/prepared.rs` and `print/prepared.rs` compute every value of params alone once, in the pin `prepared:values` | design D20; sections 2 and 3 name a file that no longer exists |
+| `PlanMode::Prepared` is new | the exhaustive matches of section 4 already have it |
+| `EngineDigital::definitions_at` and `ParameterReach` are new: the adjoint moves the param on a copy of the store and follows the discrete functions | design D22. Step 3 of section 5 is out of date: the fallback asks no slot any more. It moves the net of `half.unit`, no function reads it, both evaluations are equal, and the answer is still a derivative of 0 |
+| the analog side: `limit_slopes`, `Assembly::chain_refusal`, `accepted_flow`, `is_companion_current` | read by T13; no signature of the contract changed |
+| records of one microstep are delivered in path order | `RecordPlace` counts within one statement, so an order between instances does not matter |
+
+One sink that forwards was missing in section 4: `CallSink` (`crates/piperine-api/src/session/transient.rs`). It would have dropped every derivative of a record in silence; it forwards since T8.

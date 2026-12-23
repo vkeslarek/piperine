@@ -121,12 +121,15 @@ impl From<Result<(), GradientObstacle>> for GradientAvailability {
 }
 
 impl Gradients {
-    /// `P0010` for a request with `gradients`, which no run computes yet: a run never leaves out in silence what it was asked.
+    /// `P0010` for a request with `gradients` or `exclude_gradients`, which nothing reads yet: a run never leaves out in silence
+    /// what it was asked.
     pub(crate) fn refuse(spec: &RunSpec) -> Result<(), Failure> {
-        if spec.gradients.is_empty() {
-            return Ok(());
-        }
-        let message = format!("run `{}`: `gradients` is not computed yet (gradients T24)", spec.name);
+        let key = match (spec.gradients.is_empty(), spec.exclude_gradients.is_empty()) {
+            (false, _) => "gradients",
+            (true, false) => "exclude_gradients",
+            (true, true) => return Ok(()),
+        };
+        let message = format!("run `{}`: `{key}` is not computed yet (gradients T24)", spec.name);
         Err(Failure::Host { code: "P0010", message })
     }
 }
