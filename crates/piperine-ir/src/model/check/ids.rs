@@ -77,7 +77,7 @@ impl IdCheck<'_> {
             let item = format!("function {}", function.name);
             self.expression_id(&item, &function.origin, function.body);
             if let Some(instance) = &function.instance
-                && !instance.names(&function.name)
+                && function.name != instance.name()
             {
                 self.findings.report(item, function.origin.clone(), format!("a generic instance of `{}` is named `{}`, not `{}`", instance.item, instance.name(), function.name));
             }

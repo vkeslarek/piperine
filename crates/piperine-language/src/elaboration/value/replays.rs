@@ -36,10 +36,10 @@ impl ValueLowering<'_, '_, '_> {
         }
     }
 
-    /// Whether the `let` `binding` holds a value a replay can bind to a local: no sequence, text, node or `Option`. A function
+    /// Whether the `let` `binding` holds a value a replay can bind to a local: no sequence, text or node. A function
     /// value is bound like an `f64`: the tangent of what it captured is carried through the loop as the tangent of any local.
     fn can_replay(&self, binding: DeclarationId) -> bool {
-        !self.is_sequence_binding(binding) && !self.typed_local(binding).is_some_and(|ty| matches!(ty, CheckedType::Str | CheckedType::Node(_) | CheckedType::AnyNode) || ty.is_optional(self.state.design))
+        !self.is_sequence_binding(binding) && !self.typed_local(binding).is_some_and(|ty| matches!(ty, CheckedType::Str | CheckedType::Node(_) | CheckedType::AnyNode))
     }
 
     /// The replay of the loop `looped` over the `let`s `assigned`; `None` after a diagnostic or a form it cannot hold.

@@ -47,11 +47,4 @@ impl GenericInstance {
         let own = self.name();
         name.strip_prefix(&own).is_some_and(|rest| rest.is_empty() || rest.starts_with('~'))
     }
-
-    /// Whether `name` is this instance's name, or that name followed by the half of an `Option`
-    /// result the function computes (`.is` or `.val`, `elab/variants.rs`).
-    pub fn names(&self, name: &str) -> bool {
-        let own = self.name();
-        name.strip_prefix(&own).is_some_and(|rest| matches!(rest, "" | ".is" | ".val"))
-    }
 }
