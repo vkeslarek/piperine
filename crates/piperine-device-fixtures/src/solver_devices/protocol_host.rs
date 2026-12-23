@@ -9,6 +9,8 @@ use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
 use piperine_abi::shape::index::FunctionIndex;
 use piperine_abi::shape::specification::{DiscretePinSpecification, Linkage};
 
+use crate::examples::ShapeParts;
+
 /// A device with a `SESSION_PARAMETER` pin and a `PARAMETER` pin, both laid out `{ v, known }`.
 pub struct KnownFlagDevice;
 
@@ -30,10 +32,10 @@ impl KnownFlagDevice {
         builder.freeze().expect("the knower shape freezes")
     }
 
-    /// The device type.
-    pub fn device_type() -> &'static RawDeviceType {
+    /// The module of the device, built once.
+    pub fn module() -> &'static RawDeviceType {
         static DEVICE_TYPE: OnceLock<RawDeviceType> = OnceLock::new();
-        DEVICE_TYPE.get_or_init(|| RawDeviceType::implemented_by::<KnownFlagDevice>("knower"))
+        ShapeParts::module_of::<KnownFlagDevice>(&DEVICE_TYPE, "knower")
     }
 }
 

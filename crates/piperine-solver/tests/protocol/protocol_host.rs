@@ -249,7 +249,7 @@ fn core04_ac4_solver_recognise_known_flag_layout_field_what() {
     // the same layout it is an ordinary field, which a value written to the first field leaves 0
     let mut builder = CircuitBuilder::new("known");
     builder.session_param("k", ParamValue::Real(7.0));
-    builder.device(KnownFlagDevice::device_type(), "x1", &[("p", ParamValue::Real(2.0))], &[]);
+    builder.device(KnownFlagDevice::module(), "x1", &[("p", ParamValue::Real(2.0))], &[]);
     let circuit = builder.build().expect("bind");
     let bound = circuit.bound();
     let plan = bound.digital.plan();
