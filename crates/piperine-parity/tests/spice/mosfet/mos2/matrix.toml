@@ -65,9 +65,39 @@ quantities = ["i(v1)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "the saturation voltage itself on the grid of the output curves, ngspice's @m1[vdsat] against the operating-point variable vdsat"
+condition = "the saturation voltage on the grid of an output curve: Grove-Frohman (no vmax)"
 analysis = "dc"
-reason = "needs SC3 of tasks.md: the walker and the host read no operating-point variable, so the reported vdsat (a named let of Mos2's analog block) cannot be compared with ngspice's @m1[vdsat]; the output curves of this matrix hold the current on each side of the saturation voltage meanwhile"
+case = "output_grove_frohman"
+quantities = ["@m1[vdsat]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the saturation voltage on the grid of an output curve: the scattering-limited velocity (vmax), the gate low"
+analysis = "dc"
+case = "output_scattering_low"
+quantities = ["@m1[vdsat]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the saturation voltage on the grid of an output curve: the scattering-limited velocity (vmax), the gate high"
+analysis = "dc"
+case = "output_scattering_high"
+quantities = ["@m1[vdsat]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the saturation voltage in the reverse mode"
+analysis = "dc"
+case = "reverse_mode"
+quantities = ["@m1[vdsat]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the saturation voltage of a p-channel transistor, with the sign of the polarity"
+analysis = "dc"
+case = "pmos_output"
+quantities = ["@m1[vdsat]"]
+contract = "DC_VOLTAGE"
 
 # Phase B: the rest of the matrix of T74 for Mos2.
 
@@ -562,49 +592,122 @@ quantities = ["v(vout)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
-condition = "the reported gm at the operating point of the smoke run, against ngspice's @m1[gm]"
+condition = "the quantities ngspice reports for a level-2 transistor in saturation under a reverse body bias: the voltages, the threshold, vdsat, the critical voltages and the resistances"
 analysis = "op"
-reason = "needs SC3 of tasks.md: the walker and the host read no operating-point variable, so the named let gm of Mos2 cannot be compared with ngspice's @m1[gm]"
+case = "reported_saturation"
+quantities = ["@m1[vgs]", "@m1[vds]", "@m1[vbs]", "@m1[vbd]", "@m1[von]", "@m1[vdsat]", "@m1[sourcevcrit]", "@m1[drainvcrit]", "@m1[rs=analog.rs]", "@m1[rd=analog.rd]"]
+contract = "DC_VOLTAGE"
 
 [[cell]]
-condition = "the reported gds at the operating point of the smoke run, against ngspice's @m1[gds]"
+condition = "the quantities ngspice reports for a level-2 transistor in saturation under a reverse body bias: the currents, the conductances and the power"
 analysis = "op"
-reason = "needs SC3 of tasks.md: the walker and the host read no operating-point variable, so the named let gds of Mos2 cannot be compared with ngspice's @m1[gds]"
+case = "reported_saturation"
+quantities = ["@m1[id]", "@m1[is=analog.is]", "@m1[ib]", "@m1[ibd]", "@m1[ibs]", "@m1[gm]", "@m1[gds]", "@m1[gmb]", "@m1[gbd]", "@m1[gbs]", "@m1[sourceconductance]", "@m1[drainconductance]", "@m1[p]"]
+contract = "DC_CURRENT"
 
 [[cell]]
-condition = "the reported gmb at the operating point of the smoke run, against ngspice's @m1[gmb]"
+condition = "the quantities ngspice reports for a level-2 transistor in saturation under a reverse body bias: the capacitances and the charges, of a million in parallel"
 analysis = "op"
-reason = "needs SC3 of tasks.md: the walker and the host read no operating-point variable, so the named let gmb of Mos2 cannot be compared with ngspice's @m1[gmb]"
+case = "reported_saturation"
+quantities = ["@m1[cgs]", "@m1[cgd]", "@m1[cgb]", "@m1[cbd=analog.cbd]", "@m1[cbs=analog.cbs]", "@m1[cbd0]", "@m1[cbdsw0]", "@m1[cbs0]", "@m1[cbssw0]", "@m1[qgs]", "@m1[qgd]", "@m1[qgb]", "@m1[qbd]", "@m1[qbs]"]
+contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "the reported cgs at the operating point of the smoke run, against ngspice's @m1[cgs]"
+condition = "the quantities ngspice reports for a level-2 transistor in the linear region: the voltages, the threshold, vdsat, the critical voltages and the resistances"
 analysis = "op"
-reason = "needs SC3 of tasks.md: the walker and the host read no operating-point variable, so the named let cgs of Mos2 cannot be compared with ngspice's @m1[cgs]"
+case = "reported_linear"
+quantities = ["@m1[vgs]", "@m1[vds]", "@m1[vbs]", "@m1[vbd]", "@m1[von]", "@m1[vdsat]", "@m1[sourcevcrit]", "@m1[drainvcrit]", "@m1[rs=analog.rs]", "@m1[rd=analog.rd]"]
+contract = "DC_VOLTAGE"
 
 [[cell]]
-condition = "the reported cgd at the operating point of the smoke run, against ngspice's @m1[cgd]"
+condition = "the quantities ngspice reports for a level-2 transistor in the linear region: the currents, the conductances and the power"
 analysis = "op"
-reason = "needs SC3 of tasks.md: the walker and the host read no operating-point variable, so the named let cgd of Mos2 cannot be compared with ngspice's @m1[cgd]"
+case = "reported_linear"
+quantities = ["@m1[id]", "@m1[is=analog.is]", "@m1[ib]", "@m1[ibd]", "@m1[ibs]", "@m1[gm]", "@m1[gds]", "@m1[gmb]", "@m1[gbd]", "@m1[gbs]", "@m1[sourceconductance]", "@m1[drainconductance]", "@m1[p]"]
+contract = "DC_CURRENT"
 
 [[cell]]
-condition = "the reported cgb at the operating point of the smoke run, against ngspice's @m1[cgb]"
+condition = "the quantities ngspice reports for a level-2 transistor in the linear region: the capacitances and the charges, of a million in parallel"
 analysis = "op"
-reason = "needs SC3 of tasks.md: the walker and the host read no operating-point variable, so the named let cgb of Mos2 cannot be compared with ngspice's @m1[cgb]"
+case = "reported_linear"
+quantities = ["@m1[cgs]", "@m1[cgd]", "@m1[cgb]", "@m1[cbd=analog.cbd]", "@m1[cbs=analog.cbs]", "@m1[cbd0]", "@m1[cbdsw0]", "@m1[cbs0]", "@m1[cbssw0]", "@m1[qgs]", "@m1[qgd]", "@m1[qgb]", "@m1[qbd]", "@m1[qbs]"]
+contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "the reported cbd at the operating point of the smoke run, against ngspice's @m1[cbd]"
+condition = "the quantities ngspice reports for a level-2 transistor in the reverse mode: the voltages, the threshold, vdsat, the critical voltages and the resistances"
 analysis = "op"
-reason = "needs SC3 of tasks.md: the walker and the host read no operating-point variable, so the named let cbd of Mos2 cannot be compared with ngspice's @m1[cbd]"
+case = "reported_reverse"
+quantities = ["@m1[vgs]", "@m1[vds]", "@m1[vbs]", "@m1[vbd]", "@m1[von]", "@m1[vdsat]", "@m1[sourcevcrit]", "@m1[drainvcrit]", "@m1[rs=analog.rs]", "@m1[rd=analog.rd]"]
+contract = "DC_VOLTAGE"
 
 [[cell]]
-condition = "the reported cbs at the operating point of the smoke run, against ngspice's @m1[cbs]"
+condition = "the quantities ngspice reports for a level-2 transistor in the reverse mode: the currents, the conductances and the power"
 analysis = "op"
-reason = "needs SC3 of tasks.md: the walker and the host read no operating-point variable, so the named let cbs of Mos2 cannot be compared with ngspice's @m1[cbs]"
+case = "reported_reverse"
+quantities = ["@m1[id]", "@m1[is=analog.is]", "@m1[ib]", "@m1[ibd]", "@m1[ibs]", "@m1[gm]", "@m1[gds]", "@m1[gmb]", "@m1[gbd]", "@m1[gbs]", "@m1[sourceconductance]", "@m1[drainconductance]", "@m1[p]"]
+contract = "DC_CURRENT"
 
 [[cell]]
-condition = "the reported von at the operating point of the smoke run, against ngspice's @m1[von]"
+condition = "the quantities ngspice reports for a level-2 transistor in the reverse mode: the capacitances and the charges, of a million in parallel"
 analysis = "op"
-reason = "needs SC3 of tasks.md: the walker and the host read no operating-point variable, so the named let von of Mos2 cannot be compared with ngspice's @m1[von]"
+case = "reported_reverse"
+quantities = ["@m1[cgs]", "@m1[cgd]", "@m1[cgb]", "@m1[cbd=analog.cbd]", "@m1[cbs=analog.cbs]", "@m1[cbd0]", "@m1[cbdsw0]", "@m1[cbs0]", "@m1[cbssw0]", "@m1[qgs]", "@m1[qgd]", "@m1[qgb]", "@m1[qbd]", "@m1[qbs]"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the quantities ngspice reports for a level-2 transistor whose bulk-source junction conducts: the voltages, the threshold, vdsat, the critical voltages and the resistances"
+analysis = "op"
+case = "reported_source_junction"
+quantities = ["@m1[vgs]", "@m1[vds]", "@m1[vbs]", "@m1[vbd]", "@m1[von]", "@m1[vdsat]", "@m1[sourcevcrit]", "@m1[drainvcrit]", "@m1[rs=analog.rs]", "@m1[rd=analog.rd]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for a level-2 transistor whose bulk-source junction conducts: the currents, the conductances and the power (without gm, gds and the bulk transconductance)"
+analysis = "op"
+case = "reported_source_junction"
+quantities = ["@m1[id]", "@m1[is=analog.is]", "@m1[ib]", "@m1[ibd]", "@m1[ibs]", "@m1[gbd]", "@m1[gbs]", "@m1[sourceconductance]", "@m1[drainconductance]", "@m1[p]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for a level-2 transistor whose bulk-source junction conducts: the capacitances and the charges, of a million in parallel"
+analysis = "op"
+case = "reported_source_junction"
+quantities = ["@m1[cgs]", "@m1[cgd]", "@m1[cgb]", "@m1[cbd=analog.cbd]", "@m1[cbs=analog.cbs]", "@m1[cbd0]", "@m1[cbdsw0]", "@m1[cbs0]", "@m1[cbssw0]", "@m1[qgs]", "@m1[qgd]", "@m1[qgb]", "@m1[qbd]", "@m1[qbs]"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the quantities ngspice reports for a level-2 transistor whose bulk-drain junction conducts in the reverse mode: the voltages, the threshold, vdsat, the critical voltages and the resistances"
+analysis = "op"
+case = "reported_drain_junction"
+quantities = ["@m1[vgs]", "@m1[vds]", "@m1[vbs]", "@m1[vbd]", "@m1[von]", "@m1[vdsat]", "@m1[sourcevcrit]", "@m1[drainvcrit]", "@m1[rs=analog.rs]", "@m1[rd=analog.rd]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for a level-2 transistor whose bulk-drain junction conducts in the reverse mode: the currents, the conductances and the power (without gm, gds and the bulk transconductance)"
+analysis = "op"
+case = "reported_drain_junction"
+quantities = ["@m1[id]", "@m1[is=analog.is]", "@m1[ib]", "@m1[ibd]", "@m1[ibs]", "@m1[gbd]", "@m1[gbs]", "@m1[sourceconductance]", "@m1[drainconductance]", "@m1[p]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for a level-2 transistor whose bulk-drain junction conducts in the reverse mode: the capacitances and the charges, of a million in parallel"
+analysis = "op"
+case = "reported_drain_junction"
+quantities = ["@m1[cgs]", "@m1[cgd]", "@m1[cgb]", "@m1[cbd=analog.cbd]", "@m1[cbs=analog.cbs]", "@m1[cbd0]", "@m1[cbdsw0]", "@m1[cbs0]", "@m1[cbssw0]", "@m1[qgs]", "@m1[qgd]", "@m1[qgb]", "@m1[qbd]", "@m1[qbs]"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the reported gds with xj given"
+analysis = "op"
+reason = "with xj ngspice-47's own gds is not the slope of the drain current it computes (deviations.md MOS2-1: 7.93057 S against 7.82369 S in saturation, 383.171 S against 417.013 S in the linear region of the reverse mode), while the library reports the derivative of its current; the reported_* cells hold it without xj"
+
+
+
+
+
+
+
+
 
 [[cell]]
 condition = "a p-channel transistor with icvds = -2 V, icvgs = -5 V and icvbs = 0.5 V held in the operating point of a transient and released: each hold is the node difference the param names, unsigned by the polarity (mos2load.c sets the device frame to type * icV); the drain capacitor discharges through the channel (ngspice: ic with uic and the nodes set by .ic)"

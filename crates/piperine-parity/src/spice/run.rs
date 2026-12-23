@@ -32,7 +32,8 @@ pub enum Quantity {
     /// its `analog` block, §11 rule 6), against what ngspice prints for the same instance parameter. `@<instance>[<name>=<twin>]`
     /// reads the twin's variable `twin` for ngspice's `name`, where the module could not take ngspice's name (a `let p` beside
     /// the port `p`); a `let` that shadows a param is `<twin>` = `analog.<let>` (§21 rule 5), and one of a device the module
-    /// places is `<placement>.<let>`.
+    /// places is `<placement>.<let>`. A parameter ngspice derives and keeps on the model card is `@<card>[<name>=<instance>:<twin>]`,
+    /// against the instance that takes the card.
     Variable {
         /// The instance, as the `.cir` names it.
         instance: String,
@@ -73,7 +74,10 @@ impl Quantity {
     /// The path below the top of the operating-point variable the quantity reads, when it reads one: `m1.gm`.
     pub fn variable_path(&self) -> Option<String> {
         match self {
-            Quantity::Variable { instance, twin, .. } => Some(format!("{}.{twin}", instance.to_ascii_lowercase())),
+            Quantity::Variable { instance, twin, .. } => {
+                let (instance, twin) = twin.split_once(':').unwrap_or((instance, twin));
+                Some(format!("{}.{twin}", instance.to_ascii_lowercase()))
+            }
             Quantity::Statistics(inner) | Quantity::Spectrum(inner) => inner.variable_path(),
             Quantity::Voltage(_) | Quantity::Current(_) => None,
         }
@@ -842,8 +846,9 @@ mod tests {
 
     #[test]
     fn the_variables_a_cell_reads_are_paths_below_the_top_and_other_quantities_read_none() {
-        let texts = ["v(a)", "@M1[is=analog.is]", "onoise", "@m2[vbs=device.vbs]", "i(v1)"].map(str::to_string);
-        assert_eq!(Quantity::observed(&texts), ["m1.analog.is", "m2.device.vbs"]);
+        let texts = ["v(a)", "@M1[is=analog.is]", "onoise", "@m2[vbs=device.vbs]", "i(v1)", "@card[vto=m1:analog.vto]"].map(str::to_string);
+        assert_eq!(Quantity::observed(&texts), ["m1.analog.is", "m2.device.vbs", "m1.analog.vto"]);
+        assert_eq!(Quantity::parse(&texts[5]).map(|quantity| quantity.vector()), Ok("@card[vto]".to_string()));
     }
 
     #[test]

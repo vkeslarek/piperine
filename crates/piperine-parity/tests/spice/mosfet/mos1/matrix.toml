@@ -100,9 +100,46 @@ quantities = ["i(v2)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "the derived vto, kp, gamma and phi read back by value against @m1[...] of ngspice"
+condition = "the quantities ngspice reports for a level-1 transistor in the linear region: the voltages, the threshold, vdsat, the critical voltages and the resistances, with the vto, gamma and phi the card derives from tox, nsub and nss"
 analysis = "op"
-reason = "blocked on need SC3 of tasks.md: the host reads no operating-point variable of an instance (E0801); the derived values are held by the drain currents of the derived_* cells"
+case = "reported_linear"
+quantities = ["@ncard[vto=m1:analog.vto]", "@ncard[gamma=m1:analog.gamma]", "@ncard[phi=m1:analog.phi]", "@m1[vgs]", "@m1[vds]", "@m1[vbs]", "@m1[vbd]", "@m1[von]", "@m1[vdsat]", "@m1[sourcevcrit]", "@m1[drainvcrit]", "@m1[rs=analog.rs]", "@m1[rd=analog.rd]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for a level-1 transistor in the linear region: the currents, the conductances and the power, with the derived kp"
+analysis = "op"
+case = "reported_linear"
+quantities = ["@ncard[kp=m1:analog.kp]", "@m1[id]", "@m1[is=analog.is]", "@m1[ib]", "@m1[ibd]", "@m1[ibs]", "@m1[gm]", "@m1[gds]", "@m1[gmb]", "@m1[gbd]", "@m1[gbs]", "@m1[sourceconductance]", "@m1[drainconductance]", "@m1[p]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for a level-1 transistor in the linear region: the capacitances and the charges, of a million in parallel"
+analysis = "op"
+case = "reported_linear"
+quantities = ["@m1[cgs]", "@m1[cgd]", "@m1[cgb]", "@m1[cbd=analog.cbd]", "@m1[cbs=analog.cbs]", "@m1[cbd0]", "@m1[cbdsw0]", "@m1[cbs0]", "@m1[cbssw0]", "@m1[qgs]", "@m1[qgd]", "@m1[qgb]", "@m1[qbd]", "@m1[qbs]"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the quantities ngspice reports for a level-1 transistor in the reverse mode: the voltages, the threshold, vdsat, the critical voltages and the resistances, with the vto, gamma and phi the card derives from tox, nsub and nss"
+analysis = "op"
+case = "reported_reverse"
+quantities = ["@pcard[vto=m1:analog.vto]", "@pcard[gamma=m1:analog.gamma]", "@pcard[phi=m1:analog.phi]", "@m1[vgs]", "@m1[vds]", "@m1[vbs]", "@m1[vbd]", "@m1[von]", "@m1[vdsat]", "@m1[sourcevcrit]", "@m1[drainvcrit]", "@m1[rs=analog.rs]", "@m1[rd=analog.rd]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for a level-1 transistor in the reverse mode: the currents, the conductances and the power, with the derived kp"
+analysis = "op"
+case = "reported_reverse"
+quantities = ["@pcard[kp=m1:analog.kp]", "@m1[id]", "@m1[is=analog.is]", "@m1[ib]", "@m1[ibd]", "@m1[ibs]", "@m1[gm]", "@m1[gds]", "@m1[gmb]", "@m1[gbd]", "@m1[gbs]", "@m1[sourceconductance]", "@m1[drainconductance]", "@m1[p]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for a level-1 transistor in the reverse mode: the capacitances and the charges, of a million in parallel"
+analysis = "op"
+case = "reported_reverse"
+quantities = ["@m1[cgs]", "@m1[cgd]", "@m1[cgb]", "@m1[cbd=analog.cbd]", "@m1[cbs=analog.cbs]", "@m1[cbd0]", "@m1[cbdsw0]", "@m1[cbs0]", "@m1[cbssw0]", "@m1[qgs]", "@m1[qgd]", "@m1[qgb]", "@m1[qbd]", "@m1[qbs]"]
+contract = "AC_MAGNITUDE"
 
 # Phase B of T74: the rest of the matrix of design §6.2.
 
@@ -434,9 +471,72 @@ analysis = "dc"
 reason = "the level-1 model has no subthreshold current: mos1load.c sets cdrain to 0 at vgst <= 0, so the row is the cutoff of transfer_linear_nmos, transfer_low_reverse_bias, transfer_low_forward_bias and transfer_pmos_low, where both sides read zero"
 
 [[cell]]
-condition = "the reported small-signal quantities gm, gds, gmb, gbd, gbs, cgs, cgd, cgb, cbd, cbs, von and vdsat against ngspice's @m1[...]"
+condition = "the quantities ngspice reports for a level-1 transistor in saturation under a reverse body bias: the voltages, the threshold, vdsat, the critical voltages and the resistances"
 analysis = "op"
-reason = "blocked on need SC3 of tasks.md: the host reads no operating-point variable of an instance (E0801); the AC cells of this matrix hold the capacitances and the conductances through the response meanwhile"
+case = "reported_saturation"
+quantities = ["@m1[vgs]", "@m1[vds]", "@m1[vbs]", "@m1[vbd]", "@m1[von]", "@m1[vdsat]", "@m1[sourcevcrit]", "@m1[drainvcrit]", "@m1[rs=analog.rs]", "@m1[rd=analog.rd]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for a level-1 transistor in saturation under a reverse body bias: the currents, the conductances and the power"
+analysis = "op"
+case = "reported_saturation"
+quantities = ["@m1[id]", "@m1[is=analog.is]", "@m1[ib]", "@m1[ibd]", "@m1[ibs]", "@m1[gm]", "@m1[gds]", "@m1[gmb]", "@m1[gbd]", "@m1[gbs]", "@m1[sourceconductance]", "@m1[drainconductance]", "@m1[p]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for a level-1 transistor in saturation under a reverse body bias: the capacitances and the charges, of a million in parallel"
+analysis = "op"
+case = "reported_saturation"
+quantities = ["@m1[cgs]", "@m1[cgd]", "@m1[cgb]", "@m1[cbd=analog.cbd]", "@m1[cbs=analog.cbs]", "@m1[cbd0]", "@m1[cbdsw0]", "@m1[cbs0]", "@m1[cbssw0]", "@m1[qgs]", "@m1[qgd]", "@m1[qgb]", "@m1[qbd]", "@m1[qbs]"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the quantities ngspice reports for a level-1 transistor whose bulk-source junction conducts: the voltages, the threshold, vdsat, the critical voltages and the resistances"
+analysis = "op"
+case = "reported_source_junction"
+quantities = ["@m1[vgs]", "@m1[vds]", "@m1[vbs]", "@m1[vbd]", "@m1[von]", "@m1[vdsat]", "@m1[sourcevcrit]", "@m1[drainvcrit]", "@m1[rs=analog.rs]", "@m1[rd=analog.rd]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for a level-1 transistor whose bulk-source junction conducts: the currents, the conductances and the power (without gm, gds and the bulk transconductance)"
+analysis = "op"
+case = "reported_source_junction"
+quantities = ["@m1[id]", "@m1[is=analog.is]", "@m1[ib]", "@m1[ibd]", "@m1[ibs]", "@m1[gbd]", "@m1[gbs]", "@m1[sourceconductance]", "@m1[drainconductance]", "@m1[p]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for a level-1 transistor whose bulk-source junction conducts: the capacitances and the charges, of a million in parallel"
+analysis = "op"
+case = "reported_source_junction"
+quantities = ["@m1[cgs]", "@m1[cgd]", "@m1[cgb]", "@m1[cbd=analog.cbd]", "@m1[cbs=analog.cbs]", "@m1[cbd0]", "@m1[cbdsw0]", "@m1[cbs0]", "@m1[cbssw0]", "@m1[qgs]", "@m1[qgd]", "@m1[qgb]", "@m1[qbd]", "@m1[qbs]"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the quantities ngspice reports for a level-1 transistor whose bulk-drain junction conducts in the reverse mode: the voltages, the threshold, vdsat, the critical voltages and the resistances"
+analysis = "op"
+case = "reported_drain_junction"
+quantities = ["@m1[vgs]", "@m1[vds]", "@m1[vbs]", "@m1[vbd]", "@m1[von]", "@m1[vdsat]", "@m1[sourcevcrit]", "@m1[drainvcrit]", "@m1[rs=analog.rs]", "@m1[rd=analog.rd]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for a level-1 transistor whose bulk-drain junction conducts in the reverse mode: the currents, the conductances and the power (without gm, gds and the bulk transconductance)"
+analysis = "op"
+case = "reported_drain_junction"
+quantities = ["@m1[id]", "@m1[is=analog.is]", "@m1[ib]", "@m1[ibd]", "@m1[ibs]", "@m1[gbd]", "@m1[gbs]", "@m1[sourceconductance]", "@m1[drainconductance]", "@m1[p]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for a level-1 transistor whose bulk-drain junction conducts in the reverse mode: the capacitances and the charges, of a million in parallel"
+analysis = "op"
+case = "reported_drain_junction"
+quantities = ["@m1[cgs]", "@m1[cgd]", "@m1[cgb]", "@m1[cbd=analog.cbd]", "@m1[cbs=analog.cbs]", "@m1[cbd0]", "@m1[cbdsw0]", "@m1[cbs0]", "@m1[cbssw0]", "@m1[qgs]", "@m1[qgd]", "@m1[qgb]", "@m1[qbd]", "@m1[qbs]"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the reported gmb under a forward body bias"
+analysis = "op"
+reason = "with the bulk-source junction of the mode forward biased, ngspice-47's own number is not the slope of the current it computes (deviations.md MOS1-1: measured gmb 175.915 S against the slope 138.324 S), while the library reports the derivative of its current; the cells above hold them in every other region, read by the case reported_source_junction without gmb"
 
 [[cell]]
 condition = "a p-channel transistor with icvds = -3 V, icvgs = -1 V and icvbs = 1 V held in the operating point of a transient and released: each hold is the node difference the param names, unsigned by the polarity (mos1load.c sets the device frame to type * icV); the gate charges through 100 kOhm, the bulk through 100 kOhm into the junction capacitance (ngspice: ic with uic and the nodes set by .ic)"

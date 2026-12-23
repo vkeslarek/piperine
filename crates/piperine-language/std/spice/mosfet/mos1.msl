@@ -648,8 +648,8 @@ analog for Mos1 {
     let drainconductance = drain_conductance;
     let gbd = polarity_sign * ddx(bulk_drain_current, v(b, source));
     let gbs = polarity_sign * ddx(bulk_source_current, v(b, source));
-    let cgs = 2.0 * gate_source_half;
-    let cgd = 2.0 * gate_drain_half;
+    let cgs = 2.0 * gate_source_half + gate_source_overlap;
+    let cgd = 2.0 * gate_drain_half + gate_drain_overlap;
     let cgb = 2.0 * gate_bulk_half + gate_bulk_overlap;
     let qgs = gate_source_charge;
     let qgd = gate_drain_charge;
@@ -679,4 +679,10 @@ analog for Mos1 {
     };
     let cbd = polarity_sign * ddx(bulk_drain_charge, v(b, source));
     let cbs = polarity_sign * ddx(bulk_source_charge, v(b, source));
+    // the parameters of the card at `tnom`, given or derived from the process (mos1temp.c), as ngspice reads them back from
+    // the model card (`@card[vto]`, mos1mask.c)
+    let vto = zero_bias_threshold;
+    let kp = transconductance;
+    let gamma = body_coefficient;
+    let phi = surface_potential;
 }

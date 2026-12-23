@@ -1074,10 +1074,10 @@ analog for Mos2 {
     let drainconductance = drain_conductance;
     let gbd = polarity_sign * ddx(bulk_drain_current, v(b, source));
     let gbs = polarity_sign * ddx(bulk_source_current, v(b, source));
-    // `cgs` and `cgd` are the first entries of that name in mos2.c 44-45 (`MOS2_CGS`, `MOS2_CGD`; mos2ask.c 35-40): twice
-    // the present half, without the overlap; `cgb` is `MOS2_CAPGB`, twice the half plus the overlap
-    let cgs = 2.0 * gate_source_half;
-    let cgd = 2.0 * gate_drain_half;
+    // ngspice reads `cgs` and `cgd` at the second entries of those names (`MOS2_CAPGS`, `MOS2_CAPGD` of mos2.c 71-72;
+    // mos2ask.c 182-201), and `cgb` at its one entry: twice the present half plus the overlap
+    let cgs = 2.0 * gate_source_half + gate_source_overlap;
+    let cgd = 2.0 * gate_drain_half + gate_drain_overlap;
     let cgb = 2.0 * gate_bulk_half + gate_bulk_overlap;
     let cbd0 = drain_bottom;
     let cbdsw0 = drain_side;
