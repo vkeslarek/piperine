@@ -520,7 +520,7 @@ not executed.
 | a discrete carrier, a param | constant | constant | constant: its change is why the solve runs | constant: no response |
 | `emit` | at every evaluation | the same | the same | not run |
 
-1. `noise` reads its `psd` only where it is a source, because a value input is evaluated where
+1. `noise` reads its `psd` only where it is a source, because an operand is evaluated where
    it is read (§8.3.1). `k / freq().powf(exp)` is never evaluated at `freq() == 0`.
 2. In a periodic analysis (§16.3) the last column is taken at each point of the trajectory.
    There `now()` is the point's time and a real carrier is as in §23.3.4.

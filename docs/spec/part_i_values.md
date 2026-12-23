@@ -1047,7 +1047,7 @@ that position.
 | calls `emit` | adds the effect *emits*, which the call carries | a reaction body and `analog` (`E0601` elsewhere) |
 
 - **§3 rule 0.** The "Callable where T1 admits" of the table is T1. A call whose stage exceeds its position has the code of that
-  position, whether it is written there or reached through a function, a `let` or a value input, and the message names the chain: a
+  position, whether it is written there or reached through a function, a `let` or an operand, and the message names the chain: a
   solve-reading function in a definition is `E0336`; in a param default, a bound param value or an array length it is
   `E0321`/`E0323` or `E0188`. `E0122` is retired.
 - **§3 rule 1.** Inside `analog`, calls are differentiated through
@@ -1120,7 +1120,7 @@ that position.
 **Dynamic semantics**
 
 - **§3 rule 13.** A call evaluates its arguments left to right, then the body.
-  A value input of a module is not an argument in this sense: it is a `let`
+  An operand of a module is not an argument in this sense: it is the placer's expression, read where the instance reads it
   ([§8.3.1](part_iii_structure.md#83-instances-inside-expressions)).
 - **§3 rule 14.** A function has the same meaning in every analysis. What differs between
   analyses is what the probes and the environment it reads return

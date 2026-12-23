@@ -4,7 +4,7 @@ Structure is what elaboration turns into a fixed netlist: modules, their ports a
 instances, named expressions and combinational definitions. A definition `y = expr;` is structure:
 it is a wire with a function on it. Behavior with time is Part IV.
 
-**Terms defined here:** module, port, value input, result, param, structural param, const context,
+**Terms defined here:** module, port, operand, result, param, structural param, const context,
 named expression, discrete expression, continuous expression, definition, delayed definition,
 anonymous definition, loop, relaxation, generation, instance, placement, direct dependence, template,
 implicit param, effective multiplicity, extern module, alias, target (of an alias), quantity.
@@ -135,19 +135,20 @@ argument, a generation range or condition, an array length, a param default and 
   is a port list, and names the carriers it is wired to. A module with a result is called: its list
   is an argument list, and after its carrier ports it takes operands, bound and typed as the
   arguments of a function are ([§3.2](part_i_values.md#32-parameters-and-calls)).**
-- **§8.1.5** A carrier port of a one-driver discrete nature (§4) **MUST** have a direction, `in` or
-  `out`. A carrier port of any other nature **MUST NOT** have one. A bundle port takes no direction,
-  `flip` in its type, or `in` (§7). A value input **MUST NOT** have a direction.
+- **§8.1.5** A carrier port of a discrete nature, that is, one whose type implements `Discrete<V>` (§4), and that does not
+  implement `Resolve` (rule 8 of §4), **MUST** have a direction, `in` or `out`. A carrier port of any other nature
+  **MUST NOT** have one. A bundle port takes no direction, `flip` in its type, or `in` (§7). An operand **MUST NOT** have a
+  direction. The half "does not implement `Resolve`" is prose: the language has no negative bound.
 - **§8.1.6** `in` is read. `out` is driven by this module and is read inside it like any of its
   carriers. A module **MUST NOT** write an `in` port (§5.2).
 - **§8.1.7** `= expr` in a port is the first commit of this module's drive of that port (§5.2). It
   is allowed on an `out` port and on a port of a resolved nature. It is an error on an `in` port, a
-  value input, a bundle port and a port of a continuous nature. It is an expression of stage `param`
+  operand, a bundle port and a port of a continuous nature. It is an expression of stage `param`
   (Appendix B.2.1, row 10) over constants, const generics and the module's params: `E0210` when it
   reads a carrier or a probe, `E0323` when it reads an `analysis`-stage function.
-- **§8.1.8** Every port **MUST** be connected at every instance, except a trailing value input of
-  type `Option<T>`, which reads `None` when left out (§3.2). A carrier port is never optional.
-- **§8.1.9** Connections are positional. After them, optional value inputs **MAY** be passed by
+- **§8.1.8** Every port **MUST** be connected at every instance, except a trailing operand whose type implements
+  `Omittable`, which reads `Omittable::omitted()` when left out (§3.2). A carrier port is never optional.
+- **§8.1.9** Connections are positional. After them, optional operands **MAY** be passed by
   name (§3.2).
 - **§8.1.10** A carrier port **MUST** be connected to a carrier of the same discrete nature, or
   of a compatible continuous nature (§6.1.3), with the same array shape, visible in the parent.
@@ -159,12 +160,13 @@ argument, a generation range or condition, an array length, a param default and 
   is an anonymous definition of the parent (§8.2.9). An expression of a stage later than `discrete`
   there is `E0316` at the call, written there or reached through a `let`, a function or a result
   (Appendix B.2.1, row 13): `transition(v(a), …)` is rejected. The rule is the one of §8.2.5.
-- **§8.1.13** A value input takes any expression of its type, discrete or continuous. It **MAY**
+- **§8.1.13** An operand takes any expression of its type, discrete or continuous. It **MAY**
   probe: `slew(v(a), …)` is accepted.
 - **§8.1.14** The ports of the top module are connected by the host (§23.1). The host drives
   each node port with a host source, a potential source to `gnd` with a DC value, an AC
-  stimulus and a piecewise-linear waveform (`E0810` when a run has none); a value input of the
-  top is refused (`E0811`).
+  stimulus and a piecewise-linear waveform (`E0810` when a run has none). A top module with no result takes no operand
+  (`E0324`); `E0811` is said of an **operator** named as the top, that is, a module with a result, whose operands the host
+  cannot drive as a source.
 
 > **Resolution.** §8.1.7 rejects `= expr` on a port of a continuous nature. A node's starting value
 > is given where the node is declared (§6) or by the host's nodeset (§18), so that it is given once.
@@ -243,7 +245,7 @@ argument, a generation range or condition, an array length, a param default and 
 - **§8.1.23** When a host `set` changes a param, every value bound from it (§8.1.19) is recomputed
   and every dependent `where` is checked again. A `set` that violates a `where` is refused (§23).
 - **§8.1.24** A host `set` of a structural param during a run is refused. The host re-elaborates.
-- **§8.1.25** A value input is evaluated as §8.3.1 states. It has no storage and no events.
+- **§8.1.25** An operand is evaluated as §8.3.1 states. It has no storage and no events.
 
 **Errors**
 
@@ -277,7 +279,7 @@ module AsyncFifo<T: Repr, const A: u32>(in wclk: Bit, in rclk: Bit, rx: flip Str
 
 ```rust,fragment
 let ramp = transition(vref * (code as f64) / 256.0, 0.0, tedge, tedge);   // in port: a discrete expression
-let lim  = slew(v(a), 1M, 1M);                                           // value input: may probe
+let lim  = slew(v(a), 1M, 1M);                                           // operand: may probe
 ```
 
 ### 8.2 The body
@@ -320,7 +322,7 @@ expression" survive only as a reading of that order: a **discrete expression** i
 - **§8.2.13** A `let` with a pattern names each component: `let (r, f) = (…);` names two
   expressions.
 - **§8.2.14** A `let` whose expression is the placement of a module **names the instance**, whether the module has a result
-  or not and whether it has a value input or not (§8.3.3, SM-11): `let v1 = VoltageSource { dc: Some(1.0) }(a, gnd, None);`
+  or not and whether it takes operands or not (§8.3.3, SM-11): `let v1 = VoltageSource(a, gnd) { dc: Some(1.0) };`
   names the instance `v1`. Its pattern **MUST** be an identifier. For a module with no result, the name is then used only as
   the head of `inst.name` (§8.2.8); for a module with a result, the name reads the result (P5.4) and member access applies to
   that value. The name is the instance's path component, which the host reads (§21).
@@ -364,7 +366,7 @@ expression" survive only as a reading of that order: a **discrete expression** i
   | an `in` port of `M`; a bundle field `M` consumes | error |
   | a one-driver carrier of an instance of `M`, `pub` or not | error: a parent never writes a child's drive |
   | a carrier already handed to an instance's `out` port (§8.1.11) | error (§5.2) |
-  | a node, a param, a value input, a `let` name | error |
+  | a node, a param, an operand, a `let` name | error |
 
 - **§8.2.19** The expression's type **MUST** be the value type of the levels the `place` names.
 - **§8.2.20** Within one module, a carrier is driven by definitions or by commits of reactions,
@@ -431,7 +433,7 @@ expression" survive only as a reading of that order: a **discrete expression** i
 
 - **§8.2.25** A read of a `let` name evaluates its expression in the reader's context, with what
   that context reads (§15, "What each kind of code reads"). In `analog` the expression is
-  differentiated (§11 rule 5). Read by another `let`, a value input or a result, it is evaluated
+  differentiated (§11 rule 5). Read by another `let`, an operand or a result, it is evaluated
   wherever that one is read.
 
 - **§8.2.26** A `let` over params and constants only is a constant. It is recomputed when a host
@@ -863,8 +865,8 @@ multiplicity, and a model reads them. An **extern module** is implemented outsid
 **Static semantics: extern modules**
 
 - **§8.5.7** An extern module is written `#[link(…)] extern "abi" module Name(ports) { params }`.
-  Its body lists params only: no signal, `let`, definition, generation or result. It has no value
-  inputs and no behavior blocks.
+  Its body lists params only: no signal, `let`, definition, generation or result. It has no operands: a value
+  type in its port list is `E0324` (§8.1.4). It has no behavior blocks.
 - **§8.5.8** The ABI string is `"osdi"`, `"cosim"` or, in the crate `std` only, `"intrinsic"`
   (§8.5.17). The set is closed. `"osdi"` is OSDI
   version 0.4: that document is normative for the descriptor and the calls of the ABI. The C
@@ -911,7 +913,7 @@ multiplicity, and a model reads them. An **extern module** is implemented outsid
 
 - **§8.5.17** An `extern "intrinsic"` module is a **core module** (§14): its body is the
   simulator's. It is declared in the crate `std` only (`E0125`, §3 rule 10), written
-  `extern "intrinsic" module name(value inputs) -> T {}`: its ports are value inputs, its
+  `extern "intrinsic" module name(operands) -> T {}`: its ports are operands, its
   `-> T` the type of its result, and its body is empty (`E0370`). It has no `#[link]`, and
   §8.5.7 and §8.5.9 to §8.5.11 do not apply to it. A port whose type is a type parameter bounded
   by `Fn(P) -> R` takes a function or a closure (`limit`'s `f`, §3.8.6). A placement of one
@@ -924,7 +926,7 @@ multiplicity, and a model reads them. An **extern module** is implemented outsid
 
 | Code | Condition | Phase |
 | --- | --- | --- |
-| `E0370` | an extern module with a body item that is not a param, with a result, or with a value input (§8.5.7); an `extern "intrinsic"` module whose body is not empty (§8.5.17) | elaboration |
+| `E0370` | an extern module with a body item that is not a param, or with a result (§8.5.7); an `extern "intrinsic"` module whose body is not empty (§8.5.17) | elaboration |
 | `E0371` | an ABI string other than `"osdi"` or `"cosim"` | elaboration |
 | `E0372` | `#[link]` missing, or its file or model cannot be loaded | elaboration |
 | `E0373` | ports or params that do not match the foreign descriptor (§8.5.10) | elaboration |
@@ -1077,7 +1079,7 @@ Every **quantity** a model uses is one of three: a param, a discrete carrier or 
 | discrete carrier | `signal r: Bit<f64> = 1k;` | at events | no: constant in every solve | none |
 | node | `signal n: Electrical;` | continuously | yes | `ddt` |
 
-A named expression and a value input are not quantities: they are expressions over these three.
+A named expression and an operand are not quantities: they are expressions over these three.
 
 **Static semantics**
 

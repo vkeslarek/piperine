@@ -59,3 +59,13 @@ SM-11	part_iii_structure.md	### 8.3 Instances inside expressions	**A placement i
 CALL-06	part_iii_structure.md	### 8.1 Ports and params	a value type in the port list of a module with no result is `E0324`	
 CALL-06	part_iii_structure.md	### 8.1 Ports and params	| operand, in a module with `-> T` only | `x: f64` | an expression (§8.3) |	
 CALL-06	part_iii_structure.md	### 8.1 Ports and params	a port whose type implements `Nature` is a carrier port	
+CALL-06	part_iv_behavior.md	## 14. Core primitives	The operands of `ddt`, `delay`, `limit`, `noise`, `convolve` and `last_accepted` are `f64` expressions read	value input
+CALL-06	part_vii_stdlib.md	#### 22.5.8 `inertial`	`tpd` is an operand.	value input
+CALL-06	part_i_values.md	## 3. Functions	An operand of a module is not an argument in this sense	value input
+CALL-06	part_v_execution.md	### 16.2 Every primitive in every solve	because an operand is evaluated where it is read	value input
+CALL-06	part_viii_host.md	### 23.1 Testbenches	A top that is a module with a result has operands with no host source and is refused at elaboration (`E0811`)	value input
+CALL-06	appendix_b_grammar.md	### B.3.3 Reading the grammar	| | an operand | `T` is a value type, in a module with a result |	value input
+CALL-06	appendix_c_implementation.md	### C.1.1 What elaboration removes	| operands, results, named expressions |	value input
+CALL-06	appendix_d_gallery_analog.md	## D.4 DAC with finite edges	`td`, `tr`, `tf` are operands of type `Option<f64>`	value input
+CALL-06	appendix_g_scope.md	## Summary	| G.74 | No type and no trait form for a continuous value: a device takes a closure, an operator takes operands | Closed |	value input
+CALL-06	index.md	### 0.9 Glossary index	| port, operand |	value input

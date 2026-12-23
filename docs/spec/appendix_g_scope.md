@@ -100,6 +100,7 @@ These are excluded by design. Each has no construct in the language (Appendix B.
 | G.71 | Value semantics: no reference, no move, no `mut` | Closed |
 | G.72 | Explicit unknowns: no value carries a flag; `Logic`, `Option` and `Default` say what a type may hold; the implementation meets it in every layer | Closed |
 | G.73 | Aliases: a module with some params bound, under a name | Closed |
+| G.74 | No type and no trait form for a continuous value: a device takes a closure, an operator takes operands | Closed |
 
 ## Open items
 
@@ -316,7 +317,7 @@ Each item is in force through the `Resolution` note cited, which refers back her
 | G.52 | §13 rule 16, §5.3.11 | `p.changed()` never fires at `(0, 0)`; a `set` made before the run binds the param | the design commits such a `set` at `(0, 0)` like an initial value |
 | G.53 | §8.4.4 | a placement through a template value takes no param block; a placement through an alias, a name, takes one (§8.6.6, §8.6.10, G.73) | removes `cell(c) { m: 2.0 }` |
 | G.54 | §8.5 | Superseded (generics phase D, 2026-11-23): `m` and `dtemp` are no implicit params; the run sets a temperature and a multiplicity that `temperature()` and `multiplicity()` return | the design had implicit params |
-| G.56 | §8.3.6 | every core result has a direct dependence on its value inputs | `let y = delay(f(y), td);` is an error |
+| G.56 | §8.3.6 | every core result has a direct dependence on its operands | `let y = delay(f(y), td);` is an error |
 | G.58 | §11 rule 3 | the selector rule also binds the flow contributions of a potential-capable branch; a probed short is not merged | extends the rule, with one exception clause |
 | G.59 | §6 rule 5 | `p.inflow()` includes the branches of child instances that end on `p` | the design says "this module's branches" |
 | G.60 | §15 T2, §15 T3 | a half-tick tie rounds to the later tick; a positive delay that rounds to no advance is the next microstep | observable at half-tick delays |
@@ -416,6 +417,11 @@ For review: that no primitive numeric type implements `Default`, which differs f
 **Status: Closed.** Decided (2026-11-27, user: "`alias CMim = SemiconductorCapacitor { cj: 2m, ... };` … at instantiation it requires only the necessary params, with replace allowed … It makes sense for all models. This would be a language amendment worth doing."; the feature `spice-models`): an `alias` item names a module with some of its params bound; a placement through it binds what is left and may replace what the alias bound.
 In force: §8.6, §8.1.18, §8.4.4, §21 rules 11 and 12, A.1, B.1 (row 59), B.2.3 note 3, B.3.2, B.3.5 amendment 10, B.3.6.
 The keyword is `alias`, not `template`: a template is already a value, complete and placed with connections only (§8.4); an alias may leave required params unbound, and a placement through it takes a block. G.53 stands for template values. The language keeps no type alias (B.3.6): an alias names a module. Four codes are new: `E0380` to `E0383`.
+
+### G.74 No type for a continuous value
+
+**Status: Closed.** Decided (amendment A4, 2026-12-11): there is no type `Analog<T>` for a continuous value and no trait form `impl Analog<Output = T>`. A device takes an expression as a closure param over its control ports; an operator keeps operands. `Analog<T>` is a closure under another name, and a lifted type would need every control form lifted over it (P3); the trait form needs `impl Trait` and associated types, which MSL does not have (B.3.6). The derivative of a carrier's potential is adopted apart from this (decision A4.7, HIST-01).
+In force: §8.1.4, §8.3, §22.13.
 
 ## Closed items
 

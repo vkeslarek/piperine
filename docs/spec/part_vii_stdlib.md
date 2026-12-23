@@ -636,7 +636,7 @@ digital for every {
 
 1. The `n`-th firing is at `t0 + n · period`, rounded to a tick (§15), for `n = 0, 1, …`.
 2. Each firing commits `k`, which re-arms the `at` (§13 rule 4).
-3. `t0` and `period` are value inputs. A change of a carrier or param they read re-arms the `at` with the current `k`.
+3. `t0` and `period` are operands. A change of a carrier or param they read re-arms the `at` with the current `k`.
 4. `every` never fires where time does not advance (§16.1.3).
 5. A continued transient keeps `k` and the armed time (§16.4). The sequence continues.
 
@@ -1026,7 +1026,7 @@ Static semantics:
 1. The branch `(y, gnd)` is a switch branch (§11 rule 2). Its selector is `hold`.
 2. `reset` **MUST NOT** depend on a probe (§11 rule 3). It may read params, discrete carriers and the environment.
 3. A discrete carrier read in `reset` or `ic` passes through `level` (§3.3.5).
-4. `ic` and `x` are value inputs. They **MAY** probe and are differentiated (§8.3.1).
+4. `ic` and `x` are operands. They **MAY** probe and are differentiated (§8.3.1).
 5. An instance **MAY** read its own result in `x`: `let y = idt(f(y));` is `y' = f(y)` (§8.3.5).
 6. `S` selects the tolerances: the potential `abstol` of `S` for the state, its flow `abstol` for the row.
 
@@ -1151,7 +1151,7 @@ digital for slew {
 
 | Argument | Meaning | Left out |
 | --- | --- | --- |
-| `x` | the input; a value input, so it **MAY** probe (§8.1) | required |
+| `x` | the input; an operand, so it **MAY** probe (§8.1) | required |
 | `rise` | the largest upward rate, a positive number | no bound |
 | `fall` | the largest downward rate, given as a positive number | no bound |
 
@@ -1300,7 +1300,7 @@ analog<N, D> for zi_nd<N, D> {
 
 > **Resolution.** The sample carrier is named `vout` here. The design names it `out`, which is a reserved word (Appendix A.1).
 
-> **Resolution.** At each placement, `period` **MUST** be a discrete expression that is constant during an analysis. `at` (§13 rule 11) and `delay` without `max` (§14.6.2) require it, per instance, after value inputs are substituted.
+> **Resolution.** At each placement, `period` **MUST** be a discrete expression that is constant during an analysis. `at` (§13 rule 11) and `delay` without `max` (§14.6.2) require it, per instance, after operands are substituted.
 
 1. The transfer function is `H(z) = Σ num[k]·z^−k / (1 + Σ den[k]·z^−(k+1))`. The leading denominator coefficient is 1 and is not written.
 2. `num` and `den` are params, given in a param block: `zi_nd(v(inp), 1u) { num: [0.5, 0.5], den: [] }`.
@@ -1496,7 +1496,7 @@ pub module laplace_np<const N: usize, const D: usize>(x: f64) -> f64 where N <= 
 3. A complex root **MUST** appear with its conjugate. The leading denominator coefficient of `laplace_nd` **MUST** be non-zero (`den[D - 1] != 0.0`): `den: [1.0, 0.0]` would give `H(s) = s`, improper, with fewer poles than the `D - 1` states of rule 5. A zero leading coefficient (so also a denominator that is identically zero) is an error. Each is a false `where` of the param: `E0317`.
 4. `laplace_nd` requires `D >= 1` and `N <= D`: a proper transfer function. A placement that breaks it is `E0304`.
 5. The filter is realized with `ddt` on internal `State` nodes, in the controllable canonical form. Its states obey the jump rule (§15.2.1). With `D == 1` there is no state and the result is `num[0] * x / den[0]`.
-6. `x` is a value input: it **MAY** probe and is differentiated.
+6. `x` is an operand: it **MAY** probe and is differentiated.
 7. Applied to a noise result, the filter is `H(jω)·n` (§11.1).
 
 > **Resolution.** The transfer function and the number of states are normative; the controllable canonical form is the definition above.
@@ -2110,7 +2110,7 @@ digital<T> for inertial<T> {
 
 1. The result follows `x` once `x` has been stable for `tpd`. A pulse shorter than `tpd` does not pass.
 2. Every change of `x` re-arms the `at` (§13 rule 4). Only the last pending change survives.
-3. `tpd` is a value input. It **MAY** depend on the value being delayed.
+3. `tpd` is an operand. It **MAY** depend on the value being delayed.
 4. The result is generic over `T`. It delays a `Bit` or the drive of a resolved net alike.
 5. The result reads a discrete carrier only. It **MAY** be read in a definition (§8.2.5).
 6. In an operating point there is no "before" to wait out: the result follows `x` at the next microstep.

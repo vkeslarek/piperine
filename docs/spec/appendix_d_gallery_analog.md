@@ -197,7 +197,7 @@ analog for DacRamp {
 | Aspect | Trace |
 | --- | --- |
 | The first argument | `x` is an `in` port of `transition`. The expression bound to it is an anonymous definition (§8.1): discrete and recomputed when `code` changes. It reads no probe (§8.2.5). |
-| The other arguments | `td`, `tr`, `tf` are value inputs of type `Option<f64>`; each `f64` argument becomes `Some` (§3.2). |
+| The other arguments | `td`, `tr`, `tf` are operands of type `Option<f64>`; each `f64` argument becomes `Some` (§3.2). |
 | Drives | The anonymous definition is the parent's drive of `x`. `transition` drives its own `xd`, `y0`, `y1`, `t0`, `dt`. `DacRamp` contributes potential to `(vout, gnd)`. |
 | `(0, 0)` | `x` settles to `vref · code / 256`; `x.changed()` fires (§13 rule 6). `xd = x after 0` makes its first commit for `(0, 1)` (§8.2.4). The reaction `on x.changed() && is_static()` commits `y0 <- x; y1 <- x`. |
 | Operating point | The result is `x` while `is_static()` holds. The output equals the code's level, with no ramp. |

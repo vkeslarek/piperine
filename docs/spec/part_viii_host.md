@@ -11,7 +11,7 @@ crossing.
 
 **Error codes.** This part owns `E08xx`. Their phase is *host* (§0.3): they are reported to
 the host program, not written to a stream, and the analysis continues. Two exceptions: `E0811` is
-of the *elaboration* phase (the top has a value input, which no run can start from), and `E0810`
+of the *elaboration* phase (the top is an operator, whose operands no run can drive), and `E0810`
 refuses the analysis (a run needs a host source for every node port of the top, rule 1).
 
 ---
@@ -63,8 +63,8 @@ param by path. A **host drive** writes one of the drives the host holds (rule 1)
    source**: a potential source between the port and `gnd` that holds a DC value, an optional
    AC stimulus (magnitude and phase) and a piecewise-linear waveform whose corners are
    strictly increasing in time. A run needs a host source for every node port of the top
-   (`E0810`). A value input of the top has no host source and is refused at elaboration
-   (`E0811`).
+   (`E0810`). A top that is a module with a result has operands with no host source and is refused at elaboration
+   (`E0811`); a top with no result has none (`E0324`).
 2. The host **MAY** wait for any event of the model, read any carrier and probe any node
    (§21). Reading never changes the result, except that a probe at a scheduled time makes it
    a time point (§17.2.6).
@@ -184,7 +184,7 @@ Nodesets and Monte Carlo distributions are given by path in the same way:
 | `E0805` | A subscription to a stream after the run has started (§21). | host |
 | `E0806` | A host action scheduled for a time already past or later than the end of the analysis, or a scheduled write of a leaf of a composite param. | host |
 | `E0810` | A run starts with a node port of the top that has no host source (rule 1). | host |
-| `E0811` | The top module has a value input, which the host cannot drive as a source (rule 1). | elaboration |
+| `E0811` | The top module is a module with a result, whose operands the host cannot drive as a source (rule 1). | elaboration |
 
 ### 23.2 Optimization
 
