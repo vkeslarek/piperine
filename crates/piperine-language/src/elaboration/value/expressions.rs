@@ -175,6 +175,12 @@ impl ValueLowering<'_, '_, '_> {
             }
             _ => {}
         }
+        // a field of a bundle the run chose is read of each under the test that chose it (`structure/bundle_references.rs`); under a
+        // probe a node field is the probe of it
+        let probed = scope.values.chosen_operand.as_ref().is_some_and(|chosen| chosen.value_type_of(expr).is_some());
+        if !probed && let Some(name) = self.structure().bundle_read_by(scope, expr) {
+            return self.structure().lower_over_bundle(scope, name, |structure, scope| structure.values().lower_expression(scope, expr));
+        }
         // Under a probe of a node chosen at run time, the choice gives the probe: an arm that names a node is the probe of it
         // (`node_choice.rs`).
         let chosen = scope.values.chosen_operand.as_ref().and_then(|chosen| chosen.value_type_of(expr));
@@ -1038,6 +1044,8 @@ impl ValueLowering<'_, '_, '_> {
                 self.bind_source(scope, binding, init);
                 true
             }
+            // A `let` of a bundle holds no value: the name stands for the bundle (§7 rule 9)
+            BodyPatternKind::Identifier { binding, sub: None, .. } if self.is_bundle(self.typed_local(binding).as_ref()) => self.structure().bind_bundle(scope, out, binding, init, true),
             // A `let` of a discrete reference type holds no value: the name stands for the carrier (§3.1.6)
             BodyPatternKind::Identifier { binding, sub: None, .. } if self.state.types.handle(binding) && matches!(self.typed_local(binding), Some(CheckedType::Carrier { .. })) => self.digital().lower_reference_let(scope, out, binding, init),
             // A `let` of an array of carriers or of nodes stands for the array it names (§3.1.6, §5.1.3)

@@ -473,13 +473,13 @@ impl DigitalLowering<'_, '_, '_> {
         }
         // a call of `function` lowered while another is (`f(a, f(b, c))`) binds the same names: it leaves those of the outer call
         // as they were
-        let outer = scope.digital.inlined.contains(&function).then(|| (scope.values.local_index.clone(), scope.digital.texts.clone(), scope.digital.handles.clone(), scope.digital.references.clone()));
+        let outer = scope.digital.inlined.contains(&function).then(|| (scope.values.local_index.clone(), scope.digital.texts.clone(), scope.digital.handles.clone(), scope.digital.references.clone(), scope.digital.bundles.clone()));
         scope.digital.inlined.push(function);
         let parts = self.inline_bound_parts(scope, (call, slots), function);
         scope.digital.inlined.pop();
-        if let Some((local_index, texts, handles, references)) = outer {
+        if let Some((local_index, texts, handles, references, bundles)) = outer {
             scope.values.local_index = local_index;
-            (scope.digital.texts, scope.digital.handles, scope.digital.references) = (texts, handles, references);
+            (scope.digital.texts, scope.digital.handles, scope.digital.references, scope.digital.bundles) = (texts, handles, references, bundles);
         }
         parts
     }
@@ -548,6 +548,9 @@ impl DigitalLowering<'_, '_, '_> {
             // a choice or a call gives the reference once, where the call stands (`references.rs`)
             if self.gives_a_reference(target) && matches!(self.typed_local(param), Some(CheckedType::Carrier { .. })) {
                 return self.lower_reference_let(scope, out, param, target);
+            }
+            if self.is_bundle(self.typed_local(param).as_ref()) {
+                return self.structure().bind_bundle(scope, out, param, target, false);
             }
             scope.digital.references.remove(&param);
             scope.digital.handles.insert(param, target);

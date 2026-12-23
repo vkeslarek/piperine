@@ -655,7 +655,10 @@ impl StructureLowering<'_, '_, '_> {
         let arrays = self.choices_of_array_references();
         for index in 0..self.state.design.expression_count() {
             let expr = BodyExpressionId(index as u32);
-            let gives_a_node = || matches!(self.typed(expr), Some(crate::types::CheckedType::Node(_) | crate::types::CheckedType::AnyNode));
+            let gives_a_node = || {
+                let given = self.typed(expr);
+                matches!(given, Some(crate::types::CheckedType::Node(_) | crate::types::CheckedType::AnyNode)) || self.is_bundle(given.as_ref())
+            };
             if probed.contains(&expr) || !owners.contains(&self.state.design.expression_node(expr).owner) || !(arrays.contains(&expr) || gives_a_node()) {
                 continue;
             }

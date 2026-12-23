@@ -49,6 +49,10 @@ impl ExpressionTyping<'_, '_> {
             if *expected == CheckedType::Event {
                 self.state.values.event_slot = Some(expr);
             }
+            // a position of a bundle type names the bundle (§7 rule 9, `bundle_references.rs`)
+            if self.modules().is_bundle_type(expected) {
+                self.modules().note_bundle_position(expr);
+            }
             // An item read through a template takes the value type the context wants (§8.4.8, `template_items.rs`).
             if self.modules().template_read_of(expr).is_some() && expected.is_value() {
                 self.infer(expr);
@@ -297,7 +301,7 @@ impl ExpressionTyping<'_, '_> {
                 let parts = self.event_position_parts(expr);
                 self.state.values.hand_event_position_to(parts);
             }
-            let mut ty = self.infer_kind(expr).map(|ty| self.resolved(&ty));
+            let mut ty = self.infer_kind(expr).map(|ty| self.resolved(&ty)).and_then(|ty| self.modules().bundle_result(expr, ty));
             if ty == Some(CheckedType::Event) && !in_event_position && !self.carriers().is_analog_event_placement(expr) {
                 ty = Some(self.carriers().event_out_of_place(expr));
             }
@@ -338,6 +342,7 @@ impl ExpressionTyping<'_, '_> {
         if matches!(self.state.values.context(), TypeCheckContext::Function | TypeCheckContext::Module) {
             self.state.values.set_event_slot(init);
         }
+        self.modules().note_bundle_position(init);
         self.infer(init)
     }
 
@@ -413,6 +418,8 @@ impl ExpressionTyping<'_, '_> {
             BodyExpressionKind::Tuple(items) => self.tuple_expression(items, None),
             BodyExpressionKind::Array(items) => self.array_expression(expr, items, None),
             BodyExpressionKind::ArrayRepeat { element: elem, len } => self.array_repeat(expr, *elem, *len, None),
+            // an element of an array of bundles named as a reference
+            BodyExpressionKind::Index { .. } if self.modules().stands_as_bundle_reference(expr) && self.state.design.bundle_named(expr).is_some() => self.modules().bundle_read(expr),
             BodyExpressionKind::Index { expression: base, index } => self.index_expression(expr, *base, *index),
             BodyExpressionKind::Range { low: lo, high: hi, .. } => self.range_expression(file, node.span, *lo, *hi),
             BodyExpressionKind::Struct { path, fields, class: StructClass::StructLiteral } => self.struct_expression(expr, *path, fields),
@@ -961,8 +968,8 @@ impl ExpressionTyping<'_, '_> {
                 self.report(file, Diagnostic::new("E0180", format!("mismatched types: expected a value, found the type parameter `{name}`, which names a type"), span, "a type where a value is"));
                 None
             }
-            // a bundle is no value (§7 rule 9)
-            DeclarationKind::Port(_) | DeclarationKind::Signal(_) if self.state.design.is_bundle_owner(decl) => self.modules().bundle_as_value(expr),
+            // a bundle is no value: it is named where a reference is (§7 rule 9)
+            DeclarationKind::Port(_) | DeclarationKind::Signal(_) if self.state.design.is_bundle_owner(decl) => self.modules().bundle_read(expr),
             DeclarationKind::Port(p) => self.carriers().read_type(decl, p.value_type),
             DeclarationKind::Signal(s) => self.carriers().read_type(decl, s.value_type).map(|read| self.modules().generated_read(expr, decl, read)),
             DeclarationKind::FnParam(FnParamData::Variadic { .. }) => self.variadic_read(file, span, decl),
@@ -1005,9 +1012,9 @@ impl ExpressionTyping<'_, '_> {
         // a handle read: the value of a discrete carrier, the node itself (§3.1.5, §3.1.6)
         let whole = self.modules().binding_type(decl);
         if let Some(read) = self.modules().handle_read(decl) {
-            // a bundle handle is named as a receiver or the base of a field, never read (§7 rule 9)
+            // a bundle handle is named as a receiver, the base of a field or a reference, never read (§7 rule 9)
             if self.modules().is_bundle_type(&read) && !self.state.design.is_method_receiver(expr) && !self.state.design.is_field_base(expr) {
-                return self.modules().bundle_as_value(expr);
+                return self.modules().bundle_read(expr);
             }
             return Some(read);
         }
@@ -1119,7 +1126,7 @@ impl ExpressionTyping<'_, '_> {
             }
         }
         let annotated = match ty {
-            Some(t) => match self.lower_type(t) {
+            Some(t) => match self.lower_reference_type(t) {
                 Some(t) => Some(t),
                 None => {
                     if let Some(init) = init {
@@ -1162,7 +1169,7 @@ impl ExpressionTyping<'_, '_> {
             return;
         }
         // a reference is bound where it is declared: it names what it stands for and is never assigned (§3.1.5)
-        if init.is_none() && annotated.as_ref().is_some_and(|ty| ty.is_carrier_element() && !matches!(ty, CheckedType::Node(_))) {
+        if init.is_none() && annotated.as_ref().is_some_and(|ty| (ty.is_carrier_element() && !matches!(ty, CheckedType::Node(_))) || self.modules().is_bundle_type(ty)) {
             let span = self.state.design.pattern_node(pat).span;
             self.coded(file, "E0133", span, "a `let` of a reference type binds its reference where it is declared".to_string(), "a reference with no initializer");
             self.state.values.poisoned.insert(*binding);
@@ -1200,6 +1207,7 @@ impl ExpressionTyping<'_, '_> {
                 if let (None, Some(init)) = (ty, init) {
                     self.modules().wait_for_template_use(*binding, init);
                 }
+                self.modules().note_bundle_binding(*binding, &t);
                 self.state.result.locals.insert(*binding, t);
             }
             None => {

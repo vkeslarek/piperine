@@ -2,7 +2,7 @@
 
 use crate::elaboration::constants::{Bindings};
 use crate::pom::{self, BlockNode, CallClass, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, GenerationData, BodyPatternKind, PomResolution, BodyStatementKind};
-use crate::types::{Callee};
+use crate::types::{Callee, CheckedType};
 use super::{Elaboration, ElaboratorScope};
 
 impl<'d, 't> Elaboration<'d, 't> {
@@ -12,6 +12,11 @@ impl<'d, 't> Elaboration<'d, 't> {
             expr = *inner;
         }
         expr
+    }
+
+    /// Whether `ty` is the type of a bundle.
+    pub(in crate::elaboration) fn is_bundle(&self, ty: Option<&CheckedType>) -> bool {
+        matches!(ty, Some(CheckedType::Struct(nominal)) if self.state.design.is_bundle_struct(nominal.declaration))
     }
 
     /// Whether `function` takes a handle: a parameter the checker found to be one.

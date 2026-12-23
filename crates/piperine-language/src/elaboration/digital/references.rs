@@ -23,8 +23,9 @@ use super::events::Disjunct;
 use piperine_ir::{BinaryOp, CarrierRole, EventSource, Expression, ExpressionId as LoweredExpr, IrOrigin, Statement, StatementId as LoweredStmt, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
+use crate::elaboration::structure::bundle_references::BundleStart;
 use crate::msl::Diagnostic;
-use crate::pom::{BlockNode, BodyExpressionId, BodyExpressionKind, BodyStatementKind, DeclarationId, DeclarationKind, PomResolution};
+use crate::pom::{BlockNode, BodyExpressionId, BodyExpressionKind, BodyStatementKind, BundlePlace, DeclarationId, DeclarationKind, PomResolution};
 use crate::refusal::forms::ValueForm;
 use crate::types::{Callee, CheckedType};
 
@@ -65,6 +66,8 @@ pub(in crate::elaboration) struct ReferenceSelection {
     positions: BTreeSet<BodyExpressionId>,
     /// The places named so far.
     places: Vec<ReferencePlace>,
+    /// The bundles named so far, where what is bound is a bundle (`structure/bundle_references.rs`).
+    bundles: Option<Vec<BundlePlace>>,
 }
 
 impl ReferenceSelection {
@@ -139,7 +142,7 @@ impl DigitalLowering<'_, '_, '_> {
         let peeled = self.peel_parentheses(init);
         let named = match self.analog().folded_node(scope, peeled) {
             None => peeled,
-            Some(Some(array)) => array,
+            Some(Some(array)) => array.expression,
             Some(None) => {
                 let message = "a `let` of an array of carriers chooses its array by a condition that does not fold at elaboration: an array of carriers is hardware, chosen at elaboration or named (§1.4.7)".to_string();
                 self.report(scope.values.file, Diagnostic::new("E0133", message, span, "an array of carriers chosen at run time"));
@@ -221,6 +224,35 @@ impl DigitalLowering<'_, '_, '_> {
         Some(BoundReference { selection: selected, places: selection?.places })
     }
 
+    /// The value of `init`, which names a bundle the run chooses, lowered as a pair whose first part numbers the bundle it takes, and
+    /// the bundles it chooses among. `None` after a diagnostic.
+    pub(in crate::elaboration) fn selected_bundles(&mut self, scope: &mut ElaboratorScope, init: BodyExpressionId) -> Option<(LoweredExpr, Vec<BundlePlace>)> {
+        let outer = scope.values.reference_selection.replace(ReferenceSelection { bundles: Some(Vec::new()), ..ReferenceSelection::default() });
+        self.note_reference_positions(scope, init);
+        let lowered = self.values().lower_expression(scope, init);
+        let selection = std::mem::replace(&mut scope.values.reference_selection, outer);
+        Some((lowered?, selection?.bundles?))
+    }
+
+    /// The pair that numbers the bundle `expr` names among those of the bundle being bound. `None` after a diagnostic.
+    fn lower_selected_bundle(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId) -> Option<LoweredExpr> {
+        let place = match self.structure().bundle_start(scope, expr) {
+            BundleStart::Place(place) => place,
+            // a bundle the run chose before, or a group of one: its places are numbered after those met so far
+            BundleStart::Chosen(name) => return self.structure().lower_over_bundle(scope, name, |structure, scope| structure.digital().lower_selected_bundle(scope, expr)),
+            BundleStart::NoBundle => {
+                self.unknown_reference(scope, expr);
+                return None;
+            }
+        };
+        let bundles = scope.values.reference_selection.as_mut()?.bundles.as_mut()?;
+        let which = bundles.len() as u64;
+        bundles.push(place);
+        let origin = self.expression_origin(expr);
+        let (which, element) = (self.count(which, &origin), self.count(0, &origin));
+        Some(self.emit(Expression::Tuple(vec![which, element]), ReferenceSelection::value_type(), origin))
+    }
+
     /// Records `root`, an expression that gives the reference being bound, and those that give it its value: through parentheses,
     /// blocks and the arms of choices.
     fn note_reference_positions(&self, scope: &mut ElaboratorScope, root: BodyExpressionId) {
@@ -282,6 +314,13 @@ impl DigitalLowering<'_, '_, '_> {
     /// The pair `(which, element)` of the carrier `expr`, a name or an element that gives the reference being bound. `None`
     /// after a diagnostic.
     pub(in crate::elaboration) fn lower_selected_place(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId) -> Option<LoweredExpr> {
+        if scope.values.reference_selection.as_ref().is_some_and(|selection| selection.bundles.is_some()) {
+            return self.lower_selected_bundle(scope, expr);
+        }
+        // a field of a bundle the run chose is that field of each
+        if let Some(name) = self.structure().run_chosen_bundle(scope, expr) {
+            return self.structure().lower_over_bundle(scope, name, |structure, scope| structure.digital().lower_selected_place(scope, expr));
+        }
         let origin = self.expression_origin(expr);
         if let Some(reference) = self.chosen_reference(scope, expr) {
             return self.selected_again(scope, &reference, &origin);

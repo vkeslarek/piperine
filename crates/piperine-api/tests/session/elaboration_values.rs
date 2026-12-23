@@ -39,6 +39,20 @@ impl ValueDesign {
         };
         record.fields.iter().map(|(name, field)| (name.clone(), real(name, field))).collect()
     }
+
+    /// Asserts the operating point of `design`: each potential of `expected`, by its name in the table.
+    fn assert_operating_point(design: &str, expected: &[(&str, f64)]) {
+        let (_directory, project) = ValueDesign::project(design);
+        let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), print: expected.iter().map(|(name, _)| name.trim_start_matches("Top.").to_string()).collect(), ..RequestOverrides::default() };
+        let spec = project.request(None, &overrides).unwrap_or_else(|failure| panic!("{failure}"));
+        let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|failure| panic!("{failure}"));
+        let table = session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|failure| panic!("{failure}"));
+        for (name, wanted) in expected {
+            let row = table.rows.iter().find(|row| row[0] == TableCell::Text((*name).into())).unwrap_or_else(|| panic!("no row {name} in {table:?}"));
+            let TableCell::Real(found) = &row[1] else { panic!("a real cell, found {:?}", row[1]) };
+            ToleranceContract::DC_VOLTAGE.assert(&Point::new("elaboration values", name, Coordinate::OperatingPoint), *wanted, *found);
+        }
+    }
 }
 
 #[test]
@@ -75,16 +89,7 @@ fn a_probe_of_the_node_a_function_gives_reads_the_node_chosen() {
     let design = "fn pick(s: bool, x: Electrical, y: Electrical) -> Electrical { if s { return x; } let z = y; z }\n\
                   module Top() { signal a: Electrical; signal b: Electrical; signal o: Electrical; signal p: Electrical; k: f64 = 1.0; }\n\
                   analog for Top { v(a) +> 3.0; v(b) +> 5.0; v(o) +> v(pick(k > 0.5, a, b)); v(p) +> v(pick(v(a) > 4.0, a, pick(v(a) > 4.0, a, b))); }\n";
-    let (_directory, project) = ValueDesign::project(design);
-    let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), print: vec!["o".into(), "p".into()], ..RequestOverrides::default() };
-    let spec = project.request(None, &overrides).unwrap_or_else(|failure| panic!("{failure}"));
-    let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|failure| panic!("{failure}"));
-    let table = session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|failure| panic!("{failure}"));
-    for (name, wanted) in [("Top.o", 3.0), ("Top.p", 5.0)] {
-        let row = table.rows.iter().find(|row| row[0] == TableCell::Text(name.into())).unwrap_or_else(|| panic!("no row {name} in {table:?}"));
-        let TableCell::Real(found) = &row[1] else { panic!("a real cell, found {:?}", row[1]) };
-        ToleranceContract::DC_VOLTAGE.assert(&Point::new("elaboration values", name, Coordinate::OperatingPoint), wanted, *found);
-    }
+    ValueDesign::assert_operating_point(design, &[("Top.o", 3.0), ("Top.p", 5.0)]);
 }
 
 #[test]
@@ -157,4 +162,31 @@ fn a_const_iterator_is_read_in_the_run() {
                   on at(1500n) { emit(\"r\", mapped: o[0] as f64, numbered: o[1] as f64, looped: o[2] as f64, zipped: o[3] as f64, none: o[4] as f64); }\n}\n";
     let wanted = [("mapped", 64.0), ("numbered", 34.0), ("looped", 20.0), ("zipped", 70.0), ("none", 4.0)];
     assert_eq!(ValueDesign::emitted(design), wanted.map(|(name, value)| (name.to_string(), value)));
+}
+
+#[test]
+fn a_bundle_the_run_chooses_is_read_field_by_field() {
+    // T883 (C123): `a.data` is 11, `b.data` 21, both valid, and `n` is 4. `c` is `a` (11); `d` is `b`: 21 + 11 = 32; `first(n > 3, ..)`
+    // is `a`, whose method gives 11; `e` is `d`: 21 + 1 = 22; `first(n > 5, c, e)` is `e`: 21 * 2 = 42
+    let design = "struct Word { out valid: Bit, out data: Bit<u8> }\nimpl Word { fn taken(self) -> u8 { if self.valid { self.data } else { 0 } } }\n\
+                  fn first(s: bool, a: Word, b: Word) -> Word { if s { return a; } b }\n\
+                  module Top() { signal a: Word; signal b: Word; signal n: Bit<u8> = 4; signal o: [Bit<u8>; 5] = [0; 5]; a.valid = true; a.data = 11; b.valid = true; b.data = 21; }\n\
+                  digital for Top {\n\
+                  on at(1u) { let c = a; let d = if n > 5 { a } else { b }; o[0] <- c.data; o[1] <- d.data + c.data; o[2] <- first(n > 3, a, b).taken();\n\
+                  let e = if n > 3 { d } else { c }; o[3] <- e.taken() + 1; let f = first(n > 5, c, e); o[4] <- f.data * 2; }\n\
+                  on at(1500n) { emit(\"r\", bound: o[0] as f64, chosen: o[1] as f64, returned: o[2] as f64, again: o[3] as f64, passed: o[4] as f64); }\n}\n";
+    let wanted = [("bound", 11.0), ("chosen", 32.0), ("returned", 11.0), ("again", 22.0), ("passed", 42.0)];
+    assert_eq!(ValueDesign::emitted(design), wanted.map(|(name, value)| (name.to_string(), value)));
+}
+
+#[test]
+fn a_probe_through_a_bundle_the_run_chooses_reads_the_nodes_chosen() {
+    // T883 (C123): `a` stands at 3 V over 1 V and `b` at 5 V over 1 V. `d` is `a` at elaboration (`o` 3 - 1 = 2); `v(a.p) > 4.0` is false
+    // in the run, so `r` is `b`: `p` is 5 - 1 + 5 = 9, and `q` the 4 V of the pair the function gives
+    let design = "struct Pair { p: Electrical, n: Electrical }\nfn volts(b: Pair) -> f64 { v(b.p, b.n) }\n\
+                  fn first(s: bool, a: Pair, b: Pair) -> Pair { if s { return a; } b }\n\
+                  module Top() { signal a: Pair; signal b: Pair; signal o: Electrical; signal p: Electrical; signal q: Electrical; k: f64 = 1.0; }\n\
+                  analog for Top { v(a.p) +> 3.0; v(a.n) +> 1.0; v(b.p) +> 5.0; v(b.n) +> 1.0; let d = if k > 0.5 { a } else { b }; let r = if v(a.p) > 4.0 { a } else { b };\n\
+                  v(o) +> volts(d); v(p) +> v(r.p, r.n) + v(r.p); v(q) +> volts(first(v(a.p) > 4.0, a, b)); }\n";
+    ValueDesign::assert_operating_point(design, &[("Top.o", 2.0), ("Top.p", 9.0), ("Top.q", 4.0)]);
 }

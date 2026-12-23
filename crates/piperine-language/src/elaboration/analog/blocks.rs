@@ -506,10 +506,19 @@ impl AnalogLowering<'_, '_, '_> {
         }
         // `if k > 0.5 { x } else { p }`: the node the choice folds to at elaboration (`node_choice.rs`)
         if let Some(chosen) = self.chosen_node(scope, arg) {
-            return self.lower_terminal(scope, chosen?);
+            let chosen = chosen?;
+            return match chosen.place {
+                Some(place) => self.structure().bundle_terminal(scope, &place),
+                None => self.lower_terminal(scope, chosen.expression),
+            };
         }
         let node = self.state.design.expression_node(arg).clone();
         let file = self.state.design.declaration_data(node.owner).file;
+        // what names one node here makes structure, or is read of each bundle the run may choose before (`node_choice.rs`)
+        if matches!(node.kind, BodyExpressionKind::Field { .. } | BodyExpressionKind::Index { .. }) && self.structure().run_chosen_bundle(scope, arg).is_some() {
+            self.structure().refuse_run_chosen_bundle(scope, arg);
+            return None;
+        }
         if let BodyExpressionKind::Field { .. } = &node.kind {
             // a node field of an element of an array of bundles (`d[k].p`) is that node of its leaf (struct of arrays, `bundles.rs`)
             if self.structure().bundle_leaf(scope, arg).is_some_and(|place| !place.elements.is_empty()) {

@@ -8,7 +8,7 @@ use crate::types::carrier::nature_identity::NatureIdentity;
 use crate::types::CheckedType;
 use crate::msl::ast::Direction;
 use crate::msl::Span;
-use crate::pom::{BundleLeaf, BundleView, BundlePlace, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, FileId, PomResolution, StructClass};
+use crate::pom::{BundleLeaf, BundleView, BundlePlace, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, BodyTypeKind, FileId, PomResolution, StructClass};
 
 impl ModuleTyping<'_, '_> {
     /// The argument `arg` of a placement at the bundle port `port`: a bundle carrier of the port's `struct`, or a literal.
@@ -23,13 +23,21 @@ impl ModuleTyping<'_, '_> {
             self.connect_literal(&fields, port, "", file);
             return;
         }
-        let Some(source) = self.bundle_carrier(arg) else {
+        let Some(sources) = self.connected_bundles(arg, self.drives_a_field(port)) else {
             let message = "a bundle port takes a bundle carrier or a literal of the bundle (§7 rule 8)".to_string();
             self.coded(file, "E0264", span, message, "not a bundle");
             self.expressions().infer(arg);
             return;
         };
-        self.element_indexes(&source);
+        for source in sources {
+            self.connect_source(&source, port, arg);
+        }
+    }
+
+    /// The bundle `source`, which the argument `arg` of a placement names, at the bundle port `port`.
+    fn connect_source(&mut self, source: &BundlePlace, port: DeclarationId, arg: BodyExpressionId) {
+        let (file, span) = (self.file_of_expression(arg), self.state.design.expression_node(arg).span);
+        self.element_indexes(source);
         if self.bundle_struct_of(source.declaration) != self.bundle_struct_of(port) {
             let message = format!("a bundle `{}` is connected to a port of `{}` (§7 rule 14)", self.struct_name(self.bundle_struct_of(source.declaration)), self.struct_name(self.bundle_struct_of(port)));
             self.coded(file, "E0251", span, message, "bundle of another type");
@@ -41,7 +49,7 @@ impl ModuleTyping<'_, '_> {
             self.coded(file, "E0251", span, message, "bundle of another shape");
             return;
         }
-        self.connect_fields(&source, port, "", arg, file, span);
+        self.connect_fields(source, port, "", arg, file, span);
     }
 
     /// The argument `arg` of a placement through a template at a bundle input `ty` of its `Fn` bound (§8.4.5): a bundle carrier of
@@ -62,14 +70,31 @@ impl ModuleTyping<'_, '_> {
             }
             return;
         }
-        match self.bundle_carrier(arg) {
-            Some(source) if self.bundle_struct_of(source.declaration) == wanted && self.state.design.element_levels(source.declaration) == source.elements.len() => {
-                self.element_indexes(&source);
-                self.hand_over_fields(&source, nominal.declaration, view, arg, file, span);
+        let drives = self.view_drives_a_field(nominal.declaration, view);
+        let Some(sources) = self.connected_bundles(arg, drives) else {
+            self.coded(file, "E0264", span, "a bundle input takes a bundle carrier or a literal of the bundle (§7 rule 8)".to_string(), "not a bundle");
+            return;
+        };
+        for source in sources {
+            if self.bundle_struct_of(source.declaration) != wanted || self.state.design.element_levels(source.declaration) != source.elements.len() {
+                self.coded(file, "E0251", span, format!("a bundle of another type or shape is connected to the input {} of `{}` (§7 rule 14)", position + 1, self.struct_name(wanted)), "bundle of another type");
+                return;
             }
-            Some(_) => self.checker.coded(file, "E0251", span, format!("a bundle of another type or shape is connected to the input {} of `{}` (§7 rule 14)", position + 1, self.struct_name(wanted)), "bundle of another type"),
-            None => self.coded(file, "E0264", span, "a bundle input takes a bundle carrier or a literal of the bundle (§7 rule 8)".to_string(), "not a bundle"),
+            self.element_indexes(&source);
+            self.hand_over_fields(&source, nominal.declaration, view, arg, file, span);
         }
+    }
+
+    /// Whether `view` makes a field of the bundle `bundle` the template's to drive.
+    fn view_drives_a_field(&self, bundle: DeclarationId, view: BundleView) -> bool {
+        let design = self.state.design;
+        design.declaration_data(bundle).children.iter().any(|child| match (&design.declaration_data(*child).kind, &design.declaration_data(*child).name) {
+            (DeclarationKind::Field(field), Some(name)) => match design.bundle_struct_of_type(field.value_type) {
+                Some(nested) => self.view_drives_a_field(nested, if matches!(design.type_node(field.value_type).kind, BodyTypeKind::Flip(_)) { view.flipped() } else { view }),
+                None => design.direction_at(bundle, view, &name.text) == Some(Direction::Out),
+            },
+            _ => false,
+        })
     }
 
     /// The fields of the bundle `source` that `view` makes the template's to drive are handed to it, as a placement hands them to
@@ -182,12 +207,14 @@ impl ModuleTyping<'_, '_> {
             match (self.state.design.expression_node(value).kind.clone(), leaf.nested) {
                 (BodyExpressionKind::Struct { fields: inner, class: StructClass::BundleLiteral, .. }, true) => self.connect_literal(&inner, port, &path, file),
                 (_, true) => {
-                    let Some(source) = self.bundle_carrier(value) else {
+                    let Some(sources) = self.connected_bundles(value, self.drives_a_field(port)) else {
                         self.literal_field_mismatch(file, field, &path, "a bundle of the field's type or a nested literal");
                         continue;
                     };
-                    self.element_indexes(&source);
-                    self.connect_fields(&source, port, &format!("{path}."), value, file, field.span);
+                    for source in sources {
+                        self.element_indexes(&source);
+                        self.connect_fields(&source, port, &format!("{path}."), value, file, field.span);
+                    }
                 }
                 (_, false) => self.connect_literal_leaf(field, &leaf, file),
             }
@@ -238,12 +265,6 @@ impl ModuleTyping<'_, '_> {
         }
     }
 
-    /// The bundle port, signal, nested group or element of an array of bundles `expr` names (`s`, `o.inner`, `lanes[k]`), through
-    /// parentheses.
-    fn bundle_carrier(&self, expr: BodyExpressionId) -> Option<BundlePlace> {
-        self.state.design.bundle_named(expr)
-    }
-
     /// The `struct` a bundle port, signal or group is of.
     fn bundle_struct_of(&self, decl: DeclarationId) -> Option<DeclarationId> {
         let ty = match &self.state.design.declaration_data(decl).kind {
@@ -281,7 +302,7 @@ impl ModuleTyping<'_, '_> {
     /// `E0264`: the bundle `what` is read as a value (§7 rule 9).
     pub(in crate::types) fn bundle_as_value(&mut self, expr: BodyExpressionId) -> Option<CheckedType> {
         let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
-        let message = "a bundle is not a value: it is no operand, argument or result, and has no `Repr` (§7 rule 9)".to_string();
+        let message = "a bundle is not a value: it is named as a reference, by a `let`, a parameter, a result or a connection, is no operand and has no `Repr` (§7 rule 9)".to_string();
         self.coded(file, "E0264", span, message, "a bundle is not a value");
         None
     }

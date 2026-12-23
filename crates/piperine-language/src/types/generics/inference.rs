@@ -557,6 +557,9 @@ impl GenericsSolver<'_, '_> {
                 if self.callable_bound_of(declared).is_some() || Self::closed(declared, &known) || (stage != ArgumentStage::Own && !self.mentions_open_parameter(declared, inference)) {
                     continue;
                 }
+                if self.modules().is_bundle_type(declared) {
+                    self.modules().note_bundle_position(*value);
+                }
                 let found = if self.modules().takes_reference(declared) { self.modules().infer_carrier(*value) } else { self.expressions().infer(*value) };
                 if let Some(found) = found {
                     inference.unify(declared, &found);

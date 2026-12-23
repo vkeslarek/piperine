@@ -69,6 +69,15 @@ impl CarrierTyping<'_, '_> {
         let file = self.file_of_expression(place);
         match &node.kind {
             BodyExpressionKind::Parenthesized(inner) => self.written_target(*inner, what),
+            // a field of a bundle through the name it is bound to: read-only (§7 rule 13); one of a parameter is reported with the
+            // other uses of its handle
+            BodyExpressionKind::Index { .. } | BodyExpressionKind::Field { .. } if self.modules().is_field_of_a_bundle_reference(place) => {
+                let parameter = self.modules().bound_bundle_root(place).is_some_and(|root| !self.modules().is_binding(root));
+                if !parameter {
+                    self.modules().written_through_a_bundle(place);
+                }
+                None
+            }
             BodyExpressionKind::Index { .. } | BodyExpressionKind::Field { resolution: PomResolution::Deferred(_) | PomResolution::Unresolved, .. } => {
                 let target = self.projected_target(place, what)?;
                 self.state.result.expressions[place.index()] = Some(target.held.clone());

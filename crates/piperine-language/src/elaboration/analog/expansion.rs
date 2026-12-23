@@ -18,6 +18,7 @@ use piperine_ir::{TypeConstant, ExpressionId as LoweredExpr};
 use crate::elaboration::constants::Bindings;
 use crate::elaboration::digital::event_values::EventSourceBinding;
 use crate::elaboration::elaborator::ElaboratorScope;
+use crate::elaboration::structure::bundle_references::{BoundBundle, BundleName};
 use crate::elaboration::value::environment::BoundEnvironment;
 use super::symbolic::ResultShape;
 use super::unroll::{DEPTH, Expansion};
@@ -36,6 +37,8 @@ pub(in crate::elaboration) struct Environment {
     texts: BTreeMap<DeclarationId, String>,
     /// A handle parameter: the caller's node.
     handles: BTreeMap<DeclarationId, BodyExpressionId>,
+    /// A name of a bundle: the place it stands for, or the one the run chose.
+    bundles: BTreeMap<BundleName, BoundBundle>,
     /// A name that folds to a constant here: a loop variable, a parameter whose argument folds.
     unrolled: Bindings,
     /// A `let` or a parameter read as its source expression: a closure or a function passed to the call.
@@ -49,7 +52,7 @@ pub(in crate::elaboration) struct Environment {
 impl Environment {
     /// The environment `scope` has now.
     pub(in crate::elaboration) fn of(scope: &ElaboratorScope) -> Environment {
-        Environment { values: scope.analog.values.clone(), texts: scope.digital.texts.clone(), handles: scope.digital.handles.clone(), unrolled: scope.values.unrolled.clone(), sources: scope.values.let_sources.clone(), closure_bindings: scope.values.let_environment.clone(), events: scope.digital.event_sources.clone() }
+        Environment { values: scope.analog.values.clone(), texts: scope.digital.texts.clone(), handles: scope.digital.handles.clone(), bundles: scope.digital.bundles.clone(), unrolled: scope.values.unrolled.clone(), sources: scope.values.let_sources.clone(), closure_bindings: scope.values.let_environment.clone(), events: scope.digital.event_sources.clone() }
     }
 
     /// Puts this environment back in `scope`.
@@ -57,6 +60,7 @@ impl Environment {
         scope.analog.values = self.values;
         scope.digital.texts = self.texts;
         scope.digital.handles = self.handles;
+        scope.digital.bundles = self.bundles;
         scope.values.unrolled = self.unrolled;
         scope.values.let_sources = self.sources;
         scope.values.let_environment = self.closure_bindings;
@@ -72,6 +76,8 @@ pub(in crate::elaboration) enum ExpansionArgument {
     Text { param: DeclarationId, text: String },
     /// A handle: the caller's node.
     Handle { param: DeclarationId, target: BodyExpressionId },
+    /// A bundle: what the caller's name of it stands for.
+    Bundle { param: DeclarationId, bound: BoundBundle },
     /// A function or a closure that holds a site: the parameter stands for the caller's expression, which each call of it
     /// expands.
     Callable { param: DeclarationId, source: BodyExpressionId },
@@ -96,7 +102,12 @@ impl ExpansionArgument {
                 scope.digital.texts.insert(param, text);
             }
             ExpansionArgument::Handle { param, target } => {
+                scope.digital.bundles.remove(&BundleName::Declared(param));
                 scope.digital.handles.insert(param, target);
+            }
+            ExpansionArgument::Bundle { param, bound } => {
+                scope.digital.handles.remove(&param);
+                scope.digital.bundles.insert(BundleName::Declared(param), bound);
             }
             ExpansionArgument::Callable { param, source } => {
                 let environment = std::rc::Rc::new(scope.current_environment());
@@ -298,7 +309,13 @@ impl AnalogLowering<'_, '_, '_> {
                 (_, None) => ExpansionArgument::Value { param: *param, value: self.values().lower_omitted(scope, call, index)?, folded: None },
                 (Some(held), Some(arg)) if self.digital().holds_event(held) => ExpansionArgument::Event { param: *param, binding: EventSourceBinding::here(scope, arg) },
                 (_, Some(arg)) if self.holds_site_callable(scope, arg) => ExpansionArgument::Callable { param: *param, source: arg },
-                (_, Some(arg)) if self.state.types.handle(*param) => ExpansionArgument::Handle { param: *param, target: self.functions().handle_argument_target(scope, arg) },
+                (_, Some(arg)) if self.state.types.handle(*param) => {
+                    let target = self.functions().handle_argument_target(scope, arg);
+                    match self.structure().bound_bundle(scope, target) {
+                        Some(bound) => ExpansionArgument::Bundle { param: *param, bound },
+                        None => ExpansionArgument::Handle { param: *param, target },
+                    }
+                }
                 (Some(CheckedType::Str), Some(arg)) => match self.digital().text_of(scope, arg) {
                     Some(text) => ExpansionArgument::Text { param: *param, text },
                     None => {

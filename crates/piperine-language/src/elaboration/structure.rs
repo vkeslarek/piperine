@@ -3,6 +3,7 @@
 pub(super) mod body;
 mod deferred_where;
 mod bundles;
+pub(super) mod bundle_references;
 mod children;
 mod conditional_arms;
 pub(super) mod generation;

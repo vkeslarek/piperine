@@ -233,35 +233,44 @@ impl Design {
     /// What the chain `expr` names of a bundle port or signal of the module: a leaf, a group or the bundle (an element of an
     /// array of bundles, `lanes[1]`), with its element indexes.
     pub(crate) fn bundle_place(&self, expr: BodyExpressionId) -> Option<BundlePlace> {
-        self.bundle_place_through(expr, &|root| Some(BundlePlace { declaration: root, elements: Vec::new() }))
+        self.bundle_place_through(expr, BundlePlace { declaration: self.bundle_chain_root(expr)?, elements: Vec::new() })
     }
 
-    /// The name a chain of fields and indexes (`rx[k].valid`) starts at, through parentheses: `None` when it starts at
-    /// anything else than a name.
-    pub(crate) fn bundle_chain_root(&self, expr: BodyExpressionId) -> Option<DeclarationId> {
+    /// What the chain of fields and indexes `expr` starts at (`rx` of `rx[k].valid`, the call of `pick(a, b).valid`), through
+    /// parentheses: `expr` itself when it is no chain.
+    pub(crate) fn bundle_chain_start(&self, expr: BodyExpressionId) -> BodyExpressionId {
         let mut at = expr;
         loop {
             match &self.expression_node(at).kind {
                 BodyExpressionKind::Parenthesized(inner) => at = *inner,
                 BodyExpressionKind::Field { expression: receiver, .. } => at = *receiver,
                 BodyExpressionKind::Index { expression: base, .. } => at = *base,
-                BodyExpressionKind::Path(root) => {
-                    return match self.path_node(*root).segments.last().map(|segment| segment.resolution) {
-                        Some(PomResolution::Declaration(named)) => Some(named),
-                        _ => None,
-                    };
-                }
-                _ => return None,
+                _ => return at,
             }
         }
     }
 
-    /// [`Design::bundle_place`] where the root name of the chain is first mapped by `root_bundle`: a name that stands for a
-    /// bundle port, signal or group gives what it stands for (a handle `self` an inlined function was given is the place the
-    /// call named, `elab/bundles.rs`), any other name `None`. Each index of the chain before its first field names an element
-    /// of an array of bundles, one per element level; the fields then need every level named (`tx.a` of `tx: [Lane; N]`
-    /// names no field), and an index after a field is the field's own, which the caller reads (`None` here).
-    pub(crate) fn bundle_place_through(&self, expr: BodyExpressionId, root_bundle: &dyn Fn(DeclarationId) -> Option<BundlePlace>) -> Option<BundlePlace> {
+    /// The name a chain of fields and indexes (`rx[k].valid`) starts at, through parentheses: `None` when it starts at
+    /// anything else than a name.
+    pub(crate) fn bundle_chain_root(&self, expr: BodyExpressionId) -> Option<DeclarationId> {
+        let BodyExpressionKind::Path(root) = &self.expression_node(self.bundle_chain_start(expr)).kind else { return None };
+        match self.path_node(*root).segments.last().map(|segment| segment.resolution) {
+            Some(PomResolution::Declaration(named)) => Some(named),
+            _ => None,
+        }
+    }
+
+    /// Whether the `struct` `declaration` is a bundle.
+    pub(crate) fn is_bundle_struct(&self, declaration: DeclarationId) -> bool {
+        matches!(&self.declaration_data(declaration).kind, DeclarationKind::Struct(data) if data.bundle == Some(true))
+    }
+
+    /// [`Design::bundle_place`] where what the chain starts at stands for the bundle port, signal or group `start` (a handle `self`
+    /// an inlined function was given is the place the call named, a call the place it gives,
+    /// `elaboration/structure/bundle_references.rs`). Each index of the chain before its first field names an element of an array
+    /// of bundles, one per element level; the fields then need every level named (`tx.a` of `tx: [Lane; N]` names no field), and
+    /// an index after a field is the field's own, which the caller reads (`None` here).
+    pub(crate) fn bundle_place_through(&self, expr: BodyExpressionId, start: BundlePlace) -> Option<BundlePlace> {
         let mut steps = Vec::new();
         let mut at = expr;
         loop {
@@ -275,10 +284,9 @@ impl Design {
                     steps.push(ChainStep::Index(*index));
                     at = *base;
                 }
-                BodyExpressionKind::Path(root) if !steps.is_empty() => {
-                    let Some(PomResolution::Declaration(named)) = self.path_node(*root).segments.last().map(|segment| segment.resolution) else { return None };
+                _ if !steps.is_empty() => {
                     steps.reverse();
-                    return self.walk_chain(root_bundle(named)?, steps);
+                    return self.walk_chain(start, steps);
                 }
                 _ => return None,
             }

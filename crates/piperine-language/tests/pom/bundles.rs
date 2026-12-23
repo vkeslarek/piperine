@@ -120,12 +120,11 @@ fn flip_out_and_nested_directions_are_e0262() {
 
 #[test]
 fn a_bundle_declared_as_a_value_is_e0264() {
-    // §7 rule 9: a bundle is no type argument of a nature and no function result (`E0264`); a param of bundle type is a bound
+    // §7 rule 9: a bundle is no type argument of a nature (`E0264`), and a function result as any reference is; a param of bundle type is a bound
     // param value that is no value (`E0321`, re-pinned by the §7 rule 9 text of spec-closure T233);
     // rule 10: a bundle signal or port has no initial value. Each case is one error at the position.
-    let cases: [(&str, &str, &str); 4] = [
+    let cases: [(&str, &str, &str); 3] = [
         ("a nature's type argument", "module Top(p: Bit<Stream>) { }", "Stream"),
-        ("a function result", "fn make() -> Stream { }\nmodule Top() { }", "Stream"),
         ("a signal's initial value", "module Top(s: Stream) { signal t: Stream = s; }", "s"),
         ("a port's initial value", "module Top(p: Stream = 0) { }", "0"),
     ];
@@ -136,8 +135,8 @@ fn a_bundle_declared_as_a_value_is_e0264() {
     let design = Bundles::design("struct Stream { out valid: Bit }\nmodule Top() { k: Stream; }\n");
     assert_eq!(Bundles::spans(&design, "E0321"), ["k"], "a param type: {:?}", design.diagnostics());
     assert!(Bundles::spans(&design, "E0264").is_empty(), "the param is no `E0264`: {:?}", design.diagnostics());
-    let plain = Bundles::design("struct Stream { out valid: Bit }\nmodule Top(p: Stream, in q: Stream) { signal t: Stream; }\n");
-    assert_eq!(Bundles::codes(&plain), Vec::<String>::new(), "a bundle port and signal without a value are accepted: {:?}", plain.diagnostics());
+    let plain = Bundles::design("struct Stream { out valid: Bit }\nfn same(s: Stream) -> Stream { s }\nmodule Top(p: Stream, in q: Stream) { signal t: Stream; }\n");
+    assert_eq!(Bundles::codes(&plain), Vec::<String>::new(), "a bundle port and signal without a value and a bundle a function returns are accepted: {:?}", plain.diagnostics());
 }
 
 #[test]

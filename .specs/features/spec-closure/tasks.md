@@ -10894,7 +10894,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C123 (ELAB-06 AC 1), but for a bundle bound by a `let`, returned or chosen (T883): `elaboration_values::elab06_ac1_bundle_array_carriers_template_str_range_iterator` passes (`lang-elab-values`)
+- [ ] C123 (ELAB-06 AC 1), the bundle by T883: `elaboration_values::elab06_ac1_bundle_array_carriers_template_str_range_iterator` passes (`lang-elab-values`)
 - [ ] `elaboration_values::ranges_and_iterators_are_values_of_their_types` passes (`api-session`)
 - [ ] `elaboration_values::a_range_assigned_or_reading_an_assigned_local_holds_its_own_value` passes (`api-session`)
 - [ ] C124 (ELAB-06 AC 2): `values::elab06_ac2_range_t_iterator_t_written_type_model` still passes (`lang-types-values`)
@@ -10907,8 +10907,8 @@ A function with no `self` and a constant of a trait reached through a type param
 
 #### T883: A bundle is bound, returned and chosen as a reference
 
-**What**: §7 rule 9, P2.8: a bundle is a function parameter and a function result as any reference is. Today a `let` of a bundle, a function that returns one and a choice of one are `E0264`, which `bundles::a_literal_outside_a_connection_or_a_bundle_operand_is_e0264` asserts for the `let`. The place of a bundle is what `Design::bundle_place_through` walks from a root, so a `let` binds its name to the place of its initializer (`digital.handles`), a choice made at elaboration folds to one place through the fold a node uses (`fold_returned_node`), and a field of a choice the run makes is the choice of that field in each arm, bound once at the `let`. `E0264` stays for an operand, a literal outside a connection and a signal's or a port's initial value; the `let` case of the test is re-pinned to accepted.
-**Where**: `crates/piperine-language/src/types/module/bundle.rs`
+**What**: §7 rule 9, P2.8: a bundle is a function parameter and a function result as any reference is. A `let` of a bundle, a function that returns one and a choice of one were `E0264`. A name of a bundle stands for the place of a port or a signal, resolved where the name is bound (`digital.bundles`); a choice elaboration makes folds to one place through the fold a node uses. One the run makes is bound once, as the number of the place it takes, and what reads a field through the name is lowered for each place under the test of that number; in a module body, a connection or the target of a contribution it is `E0133` (§1.4.7). Every field stays read-only through a bound name (§7 rule 13). `E0264` stays for an operand, a literal outside a connection and a signal's or a port's initial value; the `let` case of the test is re-pinned to accepted.
+**Where**: `crates/piperine-language/src/elaboration/structure/bundle_references.rs`
 **Depends on**: T882
 **Requirement**: ELAB-06
 **Touches**: front end
@@ -10919,9 +10919,13 @@ A function with no `self` and a constant of a trait reached through a type param
 
 - [ ] C123 (ELAB-06 AC 1), the bundle: `bundles::a_bundle_is_bound_returned_and_chosen_as_a_reference` passes (`lang-elab-digital`)
 - [ ] `bundles::a_literal_outside_a_connection_or_a_bundle_operand_is_e0264`, re-pinned, passes (`lang-types-carriers`)
+- [ ] `bundles::a_bundle_bound_by_a_name_connects_as_the_bundle` passes (`lang-elab-digital`)
+- [ ] `bundles::a_bundle_the_run_chooses_makes_no_structure` passes (`lang-types-carriers`)
+- [ ] `elaboration_values::a_bundle_the_run_chooses_is_read_field_by_field` passes (`api-session`)
+- [ ] `elaboration_values::a_probe_through_a_bundle_the_run_chooses_reads_the_nodes_chosen` passes (`api-session`)
 
-**Tests**: integration: `crates/piperine-language/tests/elab_digital/bundles.rs`, `types_carriers/bundles.rs`
-**Gate**: Build; Run lang-elab-digital; Run lang-types-carriers
+**Tests**: integration: `crates/piperine-language/tests/elab_digital/bundles.rs`, `types_carriers/bundles.rs`; `crates/piperine-api/tests/session/elaboration_values.rs`
+**Gate**: Build; Run lang-elab-digital; Run lang-types-carriers; Run api-session
 **Commit**: `feat(lang): a bundle is bound as a reference`
 
 ---

@@ -239,7 +239,7 @@ impl CarrierTyping<'_, '_> {
                 self.port_type(ty).map(|t| (decl, t))
             }
             // a field of a bundle handle: the carrier or node the `struct` field declares (`references.rs`)
-            BodyExpressionKind::Field { .. } if self.modules().bundle_handle_root(expr).is_some() => self.modules().bundle_handle_field(expr).filter(|(_, ty)| !self.modules().is_bundle_type(ty)),
+            BodyExpressionKind::Field { .. } if self.modules().is_field_of_a_bundle_reference(expr) => self.modules().bundle_handle_field(expr).filter(|(_, ty)| !self.modules().is_bundle_type(ty)),
             // a field of a bundle port or signal: the carrier or node its leaf stands for (§7 rule 12), at an element of an array of
             // bundles the element of the leaf (`rx[k].valid`)
             BodyExpressionKind::Field { .. } if let Some(place) = self.state.design.bundle_place(expr).filter(|place| self.state.design.leaf_owner(place.declaration).is_some()) => self.modules().bundle_field_type(&place),

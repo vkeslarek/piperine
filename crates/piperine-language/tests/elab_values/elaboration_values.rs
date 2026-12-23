@@ -308,8 +308,14 @@ impl ValuePositions {
          "let s = name(q > 1); s = \"high\"; let pair = (s, 1u8); q <- (pair.0 == match q { 0 => \"low\", _ => name(true) }) as u8;"),
     ];
 
-    /// A `Top` whose reaction binds, chooses and indexes an array of carriers, and one whose heads choose, pass and store events.
-    const MODULES: [(&'static str, &'static str); 3] = [
+    /// A `Top` whose `analog` block binds, passes, returns and chooses a bundle, one whose reaction binds, chooses and indexes an
+    /// array of carriers, one whose head chooses, passes and stores events, and one that places the template a function chooses.
+    const MODULES: [(&'static str, &'static str); 4] = [
+        ("bundle", "struct Pair { p: Electrical, n: Electrical }\nfn volts(b: Pair) -> f64 { v(b.p, b.n) }\n\
+          fn first(s: bool, a: Pair, b: Pair) -> Pair { if s { a } else { b } }\n\
+          module Top() { signal a: Pair; signal b: Pair; k: f64 = 1.0; }\n\
+          analog for Top { let c: Pair = a; let d = if k > 0.5 { a } else { b }; let e = first(k > 2.0, c, b); let f = if v(d.p) > 1.0 { d } else { e };\n\
+          i(a.p, a.n) +> volts(c) + volts(d); i(b.p, b.n) +> volts(e) + v(f.p) - v(f.n); }"),
         ("array of carriers", "const FIRST: bool = true;\nmodule Top(in clk: Bit) { signal m: [Bit<u8>; 2] = [0, 0]; signal o: [Bit<u8>; 2] = [0, 0]; }\n\
           digital for Top { on clk.rise() { let t: [Bit<u8>; 2] = if FIRST { m } else { o }; t[1] <- t[0] + 1; } }"),
         ("event", "fn other(e: Event) -> Event { e }\nmodule Top(in clk: Bit, in go: Bit) { signal q: Bit<u8> = 0; let pair = (clk.rise(), 1u8); }\n\
@@ -323,7 +329,7 @@ impl ValuePositions {
 #[test]
 fn elab06_ac1_bundle_array_carriers_template_str_range_iterator() {
     // C123 (ELAB-06 AC 1): each kind is accepted bound by a `let`, assigned, passed, returned, stored in an aggregate, matched and
-    // chosen by an `if`, and its IR checks (`SourceElaboration::ir`). A bundle bound by a `let`, returned or chosen is T883's.
+    // chosen by an `if`, and its IR checks (`SourceElaboration::ir`).
     for (kind, items, body) in ValuePositions::REACTIONS {
         let ir = SourceElaboration::ir(&ElaborationForms::reacting(items, body), "Top");
         assert!(ir.print_structural().contains("Top"), "{kind}");

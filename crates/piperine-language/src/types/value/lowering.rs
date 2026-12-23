@@ -20,6 +20,15 @@ impl ExpressionTyping<'_, '_> {
         lowered
     }
 
+    /// [`ExpressionTyping::lower_type`] where a reference may stand, a parameter, a result or the type of a `let`: a bundle there is
+    /// the type of a reference to it (§7 rule 9).
+    pub(in crate::types) fn lower_reference_type(&mut self, ty: BodyTypeId) -> Option<CheckedType> {
+        if self.state.design.bundle_struct_of_type(ty).is_some() {
+            return self.modules().bundle_type(ty);
+        }
+        self.lower_type(ty)
+    }
+
     /// Whether the path of a struct or enum type writes no generic argument where the declaration `decl`
     /// has no generic parameter: `Pair<4>` over a plain `struct Pair` is `P0001` (it would be read as `Pair`,
     /// silently ignoring `4`). A generic declaration is read by `generic_nominal`.

@@ -5,13 +5,14 @@
 //! child's own body.
 
 use super::StructureLowering;
+use super::bundle_references::BundleStart;
 use piperine_ir::{CarrierWindow, ExpressionId as LoweredExpr, IrOrigin, Terminal};
 
 use crate::elaboration::digital::drive_overlaps::{DriveSite, DriveWay, ElementReach};
 use crate::elaboration::digital::elements::ElementLookup;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::refusal::forms::DigitalForm;
-use crate::pom::{BundlePlace, DeclarationId, DeclarationKind, Direction, BodyExpressionId, BodyExpressionKind, PomResolution, StructClass};
+use crate::pom::{BundlePlace, DeclarationId, DeclarationKind, Direction, BodyExpressionId, BodyExpressionKind, StructClass};
 
 /// What a placement binds at the ports of the child so far: the terminals of its node ports, the carriers of its carrier ports
 /// and the window of an array of them each is given, each in port order.
@@ -36,12 +37,21 @@ enum LeafSource {
 
 impl StructureLowering<'_, '_, '_> {
     /// What the chain `expr` names of a bundle in `scope` (`tx.valid`, `rx[k]`, `self.valid` of a handle an inlined function was
-    /// given, `references.rs`, which is the place the call named, §7 rule 13): a leaf, a group or a bundle, with the element indexes
-    /// of the array of bundles it is in, left for the array machinery to fold over the iteration `scope` is in.
+    /// given, which is the place the call named, §7 rule 13; `bundle_references.rs`): a leaf, a group or a bundle, with the element
+    /// indexes of the array of bundles it is in, left for the array machinery to fold over the iteration `scope` is in.
     fn bundle_place_in(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<BundlePlace> {
-        let root = self.state.design.bundle_chain_root(expr)?;
-        let rooted = self.handled_bundle(scope, root);
-        self.state.design.bundle_place_through(expr, &|_| rooted.clone())
+        if !matches!(self.state.design.expression_node(expr).kind, BodyExpressionKind::Field { .. } | BodyExpressionKind::Index { .. }) {
+            return None;
+        }
+        self.place_named(scope, expr)
+    }
+
+    /// The one place `expr` stands for in `scope`, when it stands for one.
+    fn place_named(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<BundlePlace> {
+        match self.bundle_start(scope, expr) {
+            BundleStart::Place(place) => Some(place),
+            BundleStart::Chosen(_) | BundleStart::NoBundle => None,
+        }
     }
 
     /// The leaf the field access `expr` stands for in `scope` (`tx.valid`, `self.valid`, `rx[k].valid` at its element): the place
@@ -63,27 +73,10 @@ impl StructureLowering<'_, '_, '_> {
         }
     }
 
-    /// The bundle port, signal or group the name `root` stands for in `scope`: itself, or what the handle `root` is bound to.
-    fn handled_bundle(&mut self, scope: &ElaboratorScope, root: DeclarationId) -> Option<BundlePlace> {
-        match scope.digital.handles.get(&root) {
-            Some(bound) => self.named_bundle(scope, *bound),
-            None => Some(BundlePlace { declaration: root, elements: Vec::new() }),
-        }
-    }
-
     /// The bundle port, signal, group or element of an array of bundles the expression `expr` names in `scope` (`s`, `o.inner`,
-    /// `rx[k]`, a handle bound to either).
+    /// `rx[k]`, a name bound to one, a choice or a call that folds to one).
     pub(super) fn named_bundle(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<BundlePlace> {
-        let expr = self.peel_parentheses(expr);
-        let named = match &self.state.design.expression_node(expr).kind {
-            BodyExpressionKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution) {
-                Some(PomResolution::Declaration(decl)) => self.handled_bundle(scope, decl),
-                _ => None,
-            },
-            BodyExpressionKind::Field { .. } | BodyExpressionKind::Index { .. } => self.bundle_place_in(scope, expr),
-            _ => None,
-        };
-        named.filter(|place| self.state.design.is_bundle_owner(place.declaration) || self.state.design.is_bundle_group(place.declaration))
+        self.place_named(scope, expr).filter(|place| self.state.design.is_bundle_owner(place.declaration) || self.state.design.is_bundle_group(place.declaration))
     }
 
     /// The fields of the bundle port `port` given by `arg`, joined to what `arg` gives them. `false` after a diagnostic.
@@ -105,7 +98,7 @@ impl StructureLowering<'_, '_, '_> {
     /// The nodes the leaf `from` of a bundle of the frame gives at the element its place names: its node, every node of an
     /// array-of-nodes field, or those of the element of an array of bundles (`lanes[k]` of `lanes.p: [Electrical; N]`), one
     /// terminal each, in order. `None` after a diagnostic.
-    fn leaf_node_run(&mut self, scope: &ElaboratorScope, from: &BundlePlace) -> Option<Vec<Terminal>> {
+    pub(super) fn leaf_node_run(&mut self, scope: &ElaboratorScope, from: &BundlePlace) -> Option<Vec<Terminal>> {
         let terminal = self.frame_node(scope.values.frame, from.declaration)?;
         let Some(shape) = self.state.structure.frames.get(scope.values.frame).and_then(|frame| frame.node_shapes.get(&from.declaration)).cloned() else { return Some(vec![terminal]) };
         let Terminal::Node(first) = terminal else { return None };
@@ -135,7 +128,15 @@ impl StructureLowering<'_, '_, '_> {
             }
             return;
         }
-        let BodyExpressionKind::Struct { fields, class: StructClass::BundleLiteral, .. } = &self.state.design.expression_node(arg).kind else { return };
+        let written = self.peel_parentheses(arg);
+        let BodyExpressionKind::Struct { fields, class: StructClass::BundleLiteral, .. } = &self.state.design.expression_node(written).kind else {
+            // a connection is structure: the run chooses none, and what names no bundle connects nothing
+            match self.run_chosen_bundle(scope, written) {
+                Some(_) => self.refuse_run_chosen_bundle(scope, written),
+                None => self.refuse(scope.values.file, self.state.design.expression_node(written).span, DigitalForm::FieldOfBundleThatIsNoCarrier),
+            }
+            return;
+        };
         for field in fields {
             let path = if prefix.is_empty() { field.name.text.clone() } else { format!("{prefix}{}", field.name.text) };
             let nested = self.state.design.bundle_leaves(port).iter().any(|leaf| leaf.nested && leaf.path == path);

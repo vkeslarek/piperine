@@ -204,4 +204,6 @@ rows are in the ledger and in spec.md's tables, marked PARA REVISÃO.
   as H.7 rule 4 says. An iterator held as a value whose chain numbers filtered elements (`enumerate` or `zip` after a `filter`) gathers
   them where it is made: the closures before that point run there, once each, not when a consumer asks.
 - T885: a `const` of type `Iterator<T>` read in run code was `E0180` (a composite with no constant form); its elements are constants.
-- T883 (not written): a bundle bound by a `let`, returned or chosen is still `E0264`, against §7 rule 9.
+- T883: a bundle bound by a `let`, returned or chosen was `E0264`; it is a reference (§7 rule 9). A field is read-only through a bound
+  name, `E0133` (PARA REVISAO: §7 rule 13 says it of `self` and a parameter). A choice the run makes is `E0133` in a module body, a
+  connection and the target of a contribution, and so is a choice at a connection that hands the instance a drive.

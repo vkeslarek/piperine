@@ -11,6 +11,7 @@ use crate::msl::Span;
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, PomResolution, BodyStatementKind};
 
 use super::ModuleTyping;
+use crate::types::check::TypeCheckContext;
 use crate::types::GenericBound;
 use crate::types::CheckedType;
 
@@ -67,11 +68,6 @@ impl ModuleTyping<'_, '_> {
     /// A discrete carrier's read is its value (§3.1.6), so using it as a value is no handle kept.
     fn is_node_handle(&self, decl: DeclarationId) -> bool {
         !self.state.result.locals.get(&decl).is_some_and(|ty| matches!(ty.innermost(), CheckedType::Carrier { .. }))
-    }
-
-    /// Whether the handle `expr` names is one of a bundle.
-    fn holds_bundle(&self, expr: BodyExpressionId) -> bool {
-        self.handle_named(expr).and_then(|decl| self.handle_type(decl)).is_some_and(|ty| self.is_bundle_type(&ty))
     }
 
     /// The expression of a handle that `expr` evaluates to: the handle's own path, or the one a block's tail, an
@@ -150,7 +146,7 @@ impl ModuleTyping<'_, '_> {
     /// assignment or a commit writing through one. Passing it, returning it as a reference and binding it to a `let` keep it a
     /// reference.
     pub(in crate::types) fn check_handle_uses(&mut self, function: DeclarationId, ret: Option<&CheckedType>) {
-        let returns_reference = ret.is_some_and(Self::is_handle_type);
+        let returns_reference = ret.is_some_and(|ret| Self::is_handle_type(ret) || self.is_bundle_type(ret));
         if self.state.result.handles.is_empty() {
             return;
         }
@@ -185,17 +181,13 @@ impl ModuleTyping<'_, '_> {
                 continue;
             }
             match &node.kind {
-                // a bundle is named, never held: its reference is no `let`'s (§7 rule 9)
-                BodyStatementKind::Let { initial_value: Some(init), .. } if self.handle_held(*init).is_some_and(|held| self.holds_bundle(held)) => found.push((self.state.design.expression_node(*init).span, *init, "stored in a `let`")),
                 BodyStatementKind::Commit { place, .. } if self.handle_named(*place).is_some() => found.push((self.state.design.expression_node(*place).span, *place, "written through")),
                 BodyStatementKind::Commit { place, .. } if self.bundle_handle_root(*place).is_some() => written.push(*place),
                 _ => {}
             }
         }
         for place in written {
-            let (span, field) = (self.state.design.expression_node(place).span, self.field_chain_text(place));
-            let message = format!("the field `{field}` of a bundle handle is written through: every field is read-only through a handle, whatever the view (§7 rule 13)");
-            self.coded(file, "E0133", span, message, "a handle written through");
+            self.written_through_a_bundle(place);
         }
         for (span, expr, how) in found {
             let expr = self.handle_held(expr).unwrap_or(expr);
@@ -205,10 +197,17 @@ impl ModuleTyping<'_, '_> {
         }
     }
 
-    /// Records `expr`, of the type `ty`, when it is an `if` or a `match` whose result is a node: a choice of hardware, judged once
-    /// the whole design is typed (`judge_node_choices`), when every assignment is known. It is typed as the node meanwhile.
+    /// Records `expr`, of the type `ty`, when it is an `if` or a `match` whose result is a node, or in a module body a bundle: a
+    /// choice of hardware, judged once the whole design is typed (`judge_node_choices`), when every assignment is known. It is
+    /// typed as what it chooses meanwhile.
     pub(in crate::types) fn record_node_choice(&mut self, expr: BodyExpressionId, ty: Option<&CheckedType>) {
-        if matches!(ty, Some(CheckedType::Node(_) | CheckedType::AnyNode)) && matches!(self.state.design.expression_node(expr).kind, BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. }) {
+        let chooses_hardware = match ty {
+            Some(CheckedType::Node(_) | CheckedType::AnyNode) => true,
+            // in code that runs a bundle the run chooses is read field by field, as a reference to a carrier is
+            Some(ty) => self.state.values.context() == TypeCheckContext::Module && self.is_bundle_type(ty),
+            None => false,
+        };
+        if chooses_hardware && matches!(self.state.design.expression_node(expr).kind, BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. }) {
             self.state.modules.node_choices.push(expr);
         }
     }
@@ -226,10 +225,11 @@ impl ModuleTyping<'_, '_> {
             }
             let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
             let used = StructureUse::of(self.state.design, expr).described();
+            let chosen = if self.state.result.value_type(expr).is_some_and(|ty| self.is_bundle_type(ty)) { "a bundle" } else { "a node" };
             let message = format!(
-                "{form} whose result is a node chooses it by {read}{used}: a node is hardware, chosen at elaboration or named (§1.4.7)"
+                "{form} whose result is {chosen} chooses it by {read}{used}: {chosen} is hardware, chosen at elaboration or named (§1.4.7)"
             );
-            self.coded(file, "E0133", span, message, "a node chosen at run time");
+            self.coded(file, "E0133", span, message, &format!("{chosen} chosen at run time"));
             self.state.modules.chosen_nodes.insert(expr);
         }
     }
