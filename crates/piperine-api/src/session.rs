@@ -504,9 +504,9 @@ impl Session {
     }
 
     /// Sets `path` to `value` on `circuit` and, through `table`, every param derived from it, in
-    /// instance order (X9). A param no device pin holds is not written when nothing reads it on
-    /// a device: it is derived, others derive from it, or nothing does and it has no `where`
-    /// (CORE-03 AC 2); what derives from it is written. A refusal changes nothing (`E0802`).
+    /// instance order (X9). A param no device pin holds is not written on a device, whether it is derived,
+    /// others derive from it, or nothing reads it and it has no `where`; what derives from it is written. A refusal
+    /// changes nothing (`E0802`).
     pub(crate) fn set_param(table: &mut Params, derive: &dyn Derive, circuit: &mut dyn PinPins, path: &ParamPath, value: f64) -> Result<(), Failure> {
         let absorbed = table.absorbs(&path.instance, &path.param);
         let mut write = |change: &Changed| {

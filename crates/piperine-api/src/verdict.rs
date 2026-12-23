@@ -1,6 +1,6 @@
 //! `Verdict`: pass or fail of one run under `piperine test`. The records of the
 //! reserved `checks` stream are the checks; a check whose `pass` is not true fails
-//! the run, except a `cover`, which counts its hits by name and never fails (CORE-02 AC 1).
+//! the run, except a `cover`, which counts its hits by name and never fails.
 //! Every check record counts, a passing one too: what a terminal hides never reaches
 //! this type's input as a filter. A `sim` record with `failed = true` (what `fatal` writes) fails
 //! the run with its `msg`. The last

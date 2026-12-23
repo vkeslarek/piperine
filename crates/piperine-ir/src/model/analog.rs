@@ -14,7 +14,7 @@ pub struct AnalogSite {
     pub origin: IrOrigin,
     /// A `limit` read under a condition: the conjunction of the enclosing conditions, a `bool`
     /// lowered standalone (outside every condition). When it is false the limiter does not run
-    /// and the held value stays (ABI §6.2, §14.7.4). `None` for a `limit` at the top of the
+    /// and the held value stays (ABI §6.2; specification §14.7.4). `None` for a `limit` at the top of the
     /// `analog` block and for every `ac_stim` site, which needs none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub enabled: Option<ExpressionId>,

@@ -123,7 +123,7 @@ struct PlannedStep {
     bound: ProposalBound,
     /// What the discrete side found before it.
     advance: AdvanceOutcome,
-    /// The step must be solved at its tick exactly (§15 T7): the step clamp raised the proposal to it, or an instant is
+    /// The step must be solved at its tick exactly (§15): the step clamp raised the proposal to it, or an instant is
     /// due at it.
     exact: bool,
 }

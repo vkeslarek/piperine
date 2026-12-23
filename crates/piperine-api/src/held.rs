@@ -4,7 +4,7 @@
 //! its time.
 //!
 //! A composite param is always read from here, whether a pin holds it or not: the host is its only writer, and the
-//! value prints leaf by leaf (CORE-03 AC 1).
+//! value prints leaf by leaf.
 
 use piperine_ir::ValueType;
 
