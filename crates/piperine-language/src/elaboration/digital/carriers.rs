@@ -10,7 +10,7 @@
 use super::DigitalLowering;
 use std::collections::{BTreeMap, BTreeSet};
 
-use piperine_ir::{AggregateData, BodyId, BodyNode, Carrier, CarrierRole, ChildValue, TypeConstant, Derivative, Drive, Event, FrozenParam, Hoisted, Reach, DigitalReaction, Stream, Terminal, ValueType};
+use piperine_ir::{AggregateData, BodyId, BodyNode, Carrier, CarrierRole, ChildValue, TypeConstant, Derivative, Drive, Event, EventSource, FrozenParam, Hoisted, Projection, Reach, DigitalReaction, Stream, Terminal, ValueType};
 
 use crate::elaboration::structure::body::NodePlan;
 use crate::elaboration::constants::Bindings;
@@ -489,7 +489,8 @@ impl DigitalLowering<'_, '_, '_> {
             let built = self.state.builder.empty_array(body, array);
             self.built(built);
         }
-        for drive in std::mem::take(&mut structure.drives) {
+        for mut drive in std::mem::take(&mut structure.drives) {
+            self.own_each([&mut drive.value].into_iter().chain(&mut drive.after).chain(Projection::indexes_mut(&mut drive.path)));
             let built = self.state.builder.drive(body, drive);
             self.built(built);
         }
@@ -497,7 +498,13 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// The events, reactions and record streams of the body `body`.
     fn finish_events(&mut self, body: BodyId, structure: &mut Structure) {
-        for event in std::mem::take(&mut structure.events) {
+        for mut event in std::mem::take(&mut structure.events) {
+            let source = match &mut event.source {
+                EventSource::Cross { expression, ttol, etol } => [Some(expression), ttol.as_mut(), etol.as_mut()],
+                EventSource::At(instant) => [Some(instant), None, None],
+                EventSource::Changed(_) | EventSource::ParamChanged(_) | EventSource::Settle | EventSource::ElementChanged { .. } => [None, None, None],
+            };
+            self.own_each(source.into_iter().flatten().chain(&mut event.guard));
             let built = self.state.builder.event(body, event);
             self.built(built);
         }
@@ -513,19 +520,24 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// The sites of the body `body`: derivatives, delays, convolutions, traces, session parameters, noise sources, partial derivatives and whole `ddt`s.
     fn finish_sites(&mut self, body: BodyId, structure: &mut Structure) {
-        for derivative in std::mem::take(&mut structure.derivatives) {
+        for mut derivative in std::mem::take(&mut structure.derivatives) {
+            self.own_each([&mut derivative.state].into_iter().chain(&mut derivative.abstol));
             let built = self.state.builder.derivative(body, derivative);
             self.built(built);
         }
-        for delay in std::mem::take(&mut structure.delays) {
+        for mut delay in std::mem::take(&mut structure.delays) {
+            self.own_each([&mut delay.input, &mut delay.time].into_iter().chain(&mut delay.maximum));
             let built = self.state.builder.delay(body, delay);
             self.built(built);
         }
-        for convolution in std::mem::take(&mut structure.convolutions) {
+        for mut convolution in std::mem::take(&mut structure.convolutions) {
+            let inputs = [&mut convolution.input, &mut convolution.second_integral, &mut convolution.steady, &mut convolution.response];
+            self.own_each(inputs.into_iter().chain(&mut convolution.relative_tolerance).chain(&mut convolution.absolute_tolerance));
             let built = self.state.builder.convolution(body, convolution);
             self.built(built);
         }
-        for site in std::mem::take(&mut structure.last_accepted) {
+        for mut site in std::mem::take(&mut structure.last_accepted) {
+            self.own_each([&mut site.input]);
             let built = self.state.builder.last_accepted(body, site);
             self.built(built);
         }
@@ -537,7 +549,8 @@ impl DigitalLowering<'_, '_, '_> {
             let built = self.state.builder.session_parameter(body, parameter);
             self.built(built);
         }
-        for source in std::mem::take(&mut structure.noise_sources) {
+        for mut source in std::mem::take(&mut structure.noise_sources) {
+            self.own_each([&mut source.density]);
             let built = self.state.builder.noise_source(body, source);
             self.built(built);
         }
@@ -561,7 +574,10 @@ impl DigitalLowering<'_, '_, '_> {
             let built = self.state.builder.bind_child_windows(body, child, windows);
             self.built(built);
         }
-        for (child, param, value) in std::mem::take(&mut structure.child_params) {
+        for (child, param, mut value) in std::mem::take(&mut structure.child_params) {
+            if let ChildValue::Expression(expression) = &mut value {
+                self.own_each([expression]);
+            }
             let built = self.state.builder.child_param(body, child, param, value);
             self.built(built);
         }

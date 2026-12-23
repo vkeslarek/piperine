@@ -236,6 +236,7 @@ impl AnalogLowering<'_, '_, '_> {
             let (Some(kind), Some(ty), Some(origin)) = (self.state.builder.expression_kind(id).cloned(), self.state.builder.expression_type(id).cloned(), self.state.builder.expression_origin(id).cloned()) else { continue };
             let continuous = self.continuous_kind(&kind);
             self.state.values.expression_types.push(ty);
+            self.state.values.placed.push(true);
             self.state.values.expression_continuous.push(continuous);
             self.state.values.expression_origins.push(origin);
         }

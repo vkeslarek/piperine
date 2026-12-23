@@ -194,7 +194,8 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// Lists `observables` on the built `body`, the body's `let`s first so that an `analog` `let` of their name is the shadowing one.
     pub(in crate::elaboration) fn list_observables(&mut self, body: BodyId, observables: Vec<Observable>) {
-        for observable in observables {
+        for mut observable in observables {
+            self.own_each([&mut observable.expression]);
             let listed = self.state.builder.observable(body, observable);
             self.built(listed);
         }

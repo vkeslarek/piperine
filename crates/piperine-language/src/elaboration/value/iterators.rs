@@ -271,16 +271,6 @@ impl ValueLowering<'_, '_, '_> {
         self.emit(Expression::Local(local), scope.values.locals[local as usize].value_type.clone(), origin.clone())
     }
 
-    /// A second read of `value`, which computes a position or an element from locals, constants and fields: an expression has one
-    /// parent, so each reader has its own.
-    pub(in crate::elaboration) fn read_again(&mut self, value: LoweredExpr) -> LoweredExpr {
-        let Some(form) = self.state.builder.expression_kind(value).cloned() else { return value };
-        let operands: Vec<LoweredExpr> = form.operands().into_iter().map(|operand| self.read_again(operand)).collect();
-        let origin = self.state.values.expression_origins[value.index()].clone();
-        let value_type = self.type_of(value);
-        self.emit(form.with_operands(&operands).unwrap_or(form), value_type, origin)
-    }
-
     /// `value` to be read more than once with [`Self::read_again`]: itself when it reads a place or is a constant, else a read of a
     /// local that holds it, bound in `statements`, so it is computed once.
     pub(super) fn read_once(&mut self, scope: &mut ElaboratorScope, statements: &mut Vec<LoweredStmt>, what: &str, value: LoweredExpr, origin: &IrOrigin) -> LoweredExpr {
@@ -289,15 +279,6 @@ impl ValueLowering<'_, '_, '_> {
         }
         let local = self.hold(scope, statements, what, value);
         self.read(scope, local, origin)
-    }
-
-    /// Whether `value` is a constant, a param, a local or a field of one: reading it again computes nothing again.
-    fn reads_a_place(&self, value: LoweredExpr) -> bool {
-        match self.state.builder.expression_kind(value) {
-            Some(Expression::Local(_) | Expression::Param(_) | Expression::Integer(_) | Expression::Real(_) | Expression::Bool(_)) => true,
-            Some(Expression::Field { expression, .. } | Expression::VariantField { expression, .. }) => self.reads_a_place(*expression),
-            _ => false,
-        }
     }
 
     /// `value` after `statements`: a block when there are any.

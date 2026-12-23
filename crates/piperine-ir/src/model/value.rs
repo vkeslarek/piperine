@@ -703,6 +703,40 @@ impl Statement {
     }
 }
 
+impl Statement {
+    /// The operands of the statement ([`Statement::operands`]), each to be written over in place.
+    pub fn operands_mut(&mut self) -> Vec<&mut ExpressionId> {
+        match self {
+            Statement::Let { initial_value, .. } => vec![initial_value],
+            Statement::Expression(expression) => vec![expression],
+            Statement::Assign { place, value, .. } => [value].into_iter().chain(Projection::indexes_mut(&mut place.path)).collect(),
+            Statement::Contribute { addends, .. } => addends.iter_mut().map(|addend| &mut addend.value).collect(),
+            Statement::Commit { value, after, target, .. } => {
+                let target = target.iter_mut().flat_map(|target| target.element.iter_mut().chain(Projection::indexes_mut(&mut target.path)));
+                [value].into_iter().chain(after).chain(target).collect()
+            }
+            Statement::BoundStep { value, when, .. } => [value].into_iter().chain(when).collect(),
+            Statement::Emit { fields, .. } | Statement::Trace { fields, .. } => fields
+                .iter_mut()
+                .filter_map(|field| match field {
+                    EmitField::Value { value, .. } => Some(value),
+                    EmitField::Text { .. } => None,
+                })
+                .collect(),
+        }
+    }
+}
+
+impl Projection {
+    /// The index expressions of the steps `path`, outermost first, each to be written over in place.
+    pub fn indexes_mut(path: &mut [Projection]) -> impl Iterator<Item = &mut ExpressionId> {
+        path.iter_mut().filter_map(|step| match step {
+            Projection::Index(index) => Some(index),
+            Projection::Field(_) => None,
+        })
+    }
+}
+
 /// The branch quantity receiving a contribution.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum QuantityRole {

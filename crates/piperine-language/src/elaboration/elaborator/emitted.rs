@@ -8,7 +8,9 @@ impl<'d, 't> Elaboration<'d, 't> {
     /// Add an expression to the IR, remembering its type (the builder does not hand it back) and
     /// whether it is continuous (`events.rs`).
     pub(in crate::elaboration) fn emit(&mut self, kind: Expression, ty: ValueType, origin: IrOrigin) -> LoweredExpr {
+        let kind = self.with_own_operands(kind);
         self.state.values.expression_types.push(ty.clone());
+        self.state.values.placed.push(false);
         let continuous = self.continuous_kind(&kind);
         self.state.values.expression_continuous.push(continuous);
         self.state.values.expression_origins.push(origin.clone());
@@ -16,12 +18,65 @@ impl<'d, 't> Elaboration<'d, 't> {
     }
 
     /// Add a statement to the IR, remembering whether it reads a continuous value.
-    pub(in crate::elaboration) fn statement(&mut self, stmt: Statement) -> LoweredStmt {
+    pub(in crate::elaboration) fn statement(&mut self, mut stmt: Statement) -> LoweredStmt {
+        for operand in stmt.operands_mut() {
+            *operand = self.own(*operand);
+        }
         let continuous = stmt.operands().iter().any(|e| self.continuous(*e));
         self.state.values.statement_continuous.push(continuous);
         let id = self.state.builder.statement(stmt.clone());
         self.state.values.divergences.note_statement(id, &stmt);
         id
+    }
+
+    /// `kind` over operands that are its own.
+    fn with_own_operands(&mut self, kind: Expression) -> Expression {
+        let operands = kind.operands();
+        let own: Vec<LoweredExpr> = operands.iter().map(|operand| self.own(*operand)).collect();
+        if own == operands {
+            return kind;
+        }
+        kind.with_operands(&own).unwrap_or(kind)
+    }
+
+    /// `expression` for one place that reads it: itself the first time, and then a copy when it reads a place or is a constant,
+    /// which computes nothing again. An expression has one parent, so any other value read twice is held in a local by the code that
+    /// reads it, and `Ir::check` names the one that is not.
+    pub(in crate::elaboration) fn own(&mut self, expression: LoweredExpr) -> LoweredExpr {
+        if !std::mem::replace(&mut self.state.values.placed[expression.index()], true) || !self.reads_a_place(expression) {
+            return expression;
+        }
+        let copy = self.read_again(expression);
+        self.state.values.placed[copy.index()] = true;
+        copy
+    }
+
+    /// Each of `places`, the expressions a table of the body holds, made its own ([`Self::own`]).
+    pub(in crate::elaboration) fn own_each<'a>(&mut self, places: impl IntoIterator<Item = &'a mut LoweredExpr>) {
+        for place in places {
+            *place = self.own(*place);
+        }
+    }
+
+    /// A second read of `expression`, a value made of reads and arithmetic, with no statement in it.
+    pub(in crate::elaboration) fn read_again(&mut self, expression: LoweredExpr) -> LoweredExpr {
+        let Some(form) = self.state.builder.expression_kind(expression).cloned() else { return expression };
+        let operands: Vec<LoweredExpr> = form.operands().into_iter().map(|operand| self.read_again(operand)).collect();
+        let (value_type, origin) = (self.type_of(expression), self.state.values.expression_origins[expression.index()].clone());
+        self.emit(form.with_operands(&operands).unwrap_or(form), value_type, origin)
+    }
+
+    /// Whether `expression` is a constant, a local, a param, a carrier, a probe or a part of one: a second read of it computes
+    /// nothing again and places no site.
+    pub(in crate::elaboration) fn reads_a_place(&self, expression: LoweredExpr) -> bool {
+        let Some(form) = self.state.builder.expression_kind(expression) else { return false };
+        match form {
+            Expression::Noise(_) | Expression::Block { .. } | Expression::Loop { .. } | Expression::Break(_) | Expression::Return(_) | Expression::Continue => false,
+            Expression::Field { .. } | Expression::VariantField { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::CarrierElement { .. } | Expression::ElementPrevious { .. } => {
+                form.operands().iter().all(|operand| self.reads_a_place(*operand))
+            }
+            form => form.operands().is_empty(),
+        }
     }
 
     /// The type of an expression already added.

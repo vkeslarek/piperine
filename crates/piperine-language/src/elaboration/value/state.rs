@@ -20,6 +20,8 @@ use crate::pom::{DeclarationId, BodyExpressionId, FileId};
 pub(in crate::elaboration) struct ExpressionTables {
     /// The type of every IR expression added so far, by id.
     pub(in crate::elaboration) expression_types: Vec<ValueType>,
+    /// Whether each IR expression added so far has a parent, by id (`Elaboration::own`).
+    pub(in crate::elaboration) placed: Vec<bool>,
     /// Whether each IR expression added so far is continuous (part III §8.2), by id.
     pub(in crate::elaboration) expression_continuous: Vec<bool>,
     /// Whether each IR statement added so far reads a continuous value, by id.
