@@ -54,3 +54,16 @@ A test whose expected text named an operand (`ddt(c * v(a))`) keeps the text it 
 lowered term is the one of the expression. A loop that placed `ddt` per copy holds one signal per copy (`signal q: [Charge; N]`), whose
 elements keep their unknowns (Appendix C.1.2, note 7), and its expected texts name the elements. Tests that used `ddt` only as an example
 of a core module (a placement in a const position, a cycle, the name of a declaration) use `noise` or `at`, which stay core modules.
+
+**T493, the sites of the parity tests, the host, the root tests and the examples.** Expression operands before and after (the ones left
+are comments, but for the self-describing `ddt(q, tol)` that T497 moves to a nature): `piperine-parity` 187 to 51, `piperine-api` 35 to 0,
+`piperine-cli` 20 to 0, `examples` 5 to 0, `tests/e2e` 7 to 0. No expected number moves. What a reader sees move:
+
+- The structural goldens of the core twins and of the buck (`tests/fixtures/elab/*.txt`) gain one `observable "q" Signal = ..` (or `"phi"`)
+  line for each device with a charge or a flux: the body lists its explicit nodes (T489). No node, branch, statement or site moves.
+- A `limit` of the difference with a value an arm limited before it (the forward and reverse arms of `vdmos`, `hisim_hv1`, `hisim_hv2` and
+  `soi3`) cannot contribute its operand inside the arm (§11 rule 3, `E0414`: the condition reads a probe). It is written with one signal
+  contributed at the top of the block, `potential(drop) +> if forward { gate - vgd } else { vgs - gate };`, and the limits stay in the arms:
+  `guarded_limits` holds the three forms to the same operating point. The signal is explicit, so it costs no unknown.
+- A `limit` in an unrolled loop under a `ddx` reads the branch and scales the result: an element of an array of signals is an unknown of
+  its own, and a `ddx` against another potential holds it constant.

@@ -21,12 +21,14 @@ pub fn run_on_time(pos: f64) -> f64 {
 
 /// A small 12 V DC pump: 5 W at 12 V (28.8 ohm) with a little winding inductance.
 pub module Pump(p: Electrical, n: Electrical) {
+    signal phi: Flux;
     r: f64 = 28.8 where r > 0.0;
     l: f64 = 5m where l > 0.0;
 }
 
 analog for Pump {
-    v(p, n) +> ddt(l * i(p, n)) + r * i(p, n);
+    flux(phi) +> l * i(p, n);
+    v(p, n) +> ddt(flux(phi)) + r * i(p, n);
 }
 
 /// The controller. Four wires leave the board besides the supply:

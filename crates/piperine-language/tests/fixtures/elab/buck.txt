@@ -92,6 +92,7 @@ body Capacitor
   node mid: Electrical signal
   branch b0 (p, mid) flow
   branch b1 (mid, n) flow
+  observable "q" Signal = (c * probe(mid, n))
   analog
     b0.flow +> direct (probe(p, mid) / esr)
     b1.flow +> ddt (c * probe(mid, n))
@@ -207,6 +208,7 @@ body Inductor
   node p: Electrical port
   node n: Electrical port
   branch b0 (p, n) potential
+  observable "phi" Signal = (l * flow(b0))
   analog
     b0.potential +> ddt (l * flow(b0)), direct (dcr * flow(b0))
 body Load
@@ -334,6 +336,7 @@ body PowerSwitch
   carrier gate.t0: f64 signal init 0.0
   carrier gate.dt: f64 signal init 0.0
   branch b0 (d, s) flow
+  observable "q" Signal = (coss * probe(d, s))
   observable "gch" Analog = gch
   unlisted "gate" module "transition"
   local gch: f64

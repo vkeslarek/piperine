@@ -14,8 +14,8 @@ analog for Src { v(p, gnd) +> lv + now() * 1e7; }
 module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
 analog for Resistor { i(p, n) +> v(p, n) / r; }
 
-module Cap(p: Electrical, n: Electrical) { c: f64; }
-analog for Cap { i(p, n) +> ddt(c * v(p, n)); }
+module Cap(p: Electrical, n: Electrical) { signal q: Charge; c: f64; }
+analog for Cap { charge(q) +> c * v(p, n); i(p, n) +> ddt(charge(q)); }
 
 module Hold(p: Electrical, q: Electrical) {}
 analog for Hold { v(q, gnd) +> last_accepted(v(p, gnd)).unwrap_or(-1.0); }

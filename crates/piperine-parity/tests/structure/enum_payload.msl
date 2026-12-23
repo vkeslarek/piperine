@@ -9,9 +9,10 @@ pub module Src(p: Electrical, n: Electrical) { dc: f64 = 0.7; }
 analog for Src { v(p, n) +> dc; }
 
 /// `q` is the delayed `t + v(a)` of the payload `t` of the param `mode`: 2.7 V at 0.7 V, 2.3 V at 0.3 V.
-module DelayedPayload(a: Electrical, q: Electrical) { mode: Mode = Mode::After(2.0); }
+module DelayedPayload(a: Electrical, q: Electrical) { signal held: Tracked; mode: Mode = Mode::After(2.0); }
 analog for DelayedPayload {
-    v(q, gnd) +> delay(match mode { Mode::After(t) => t + v(a, gnd), Mode::Never => 0.0 }, 1n);
+    potential(held) +> match mode { Mode::After(t) => t + v(a, gnd), Mode::Never => 0.0 };
+    v(q, gnd) +> delay(potential(held), 1n);
 }
 
 /// `a` at 0.7 V.

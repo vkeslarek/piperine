@@ -16,30 +16,41 @@ analog for Contact {
 
 /// The tank: filled at 25 uA, emptied at 80 uA while `pumping`; `full` is its float.
 module Tank(in pumping: Bit, out full: Bit = false) {
+    signal q: Charge;
+    signal above_high: Tracked;
+    signal below_low: Tracked;
     pub signal lvl: Electrical = 0.85;
 }
 
 analog for Tank {
-    i(lvl) +> ddt(1m * v(lvl)) - 25u + if pumping { 80u } else { 0.0 };
+    charge(q) +> 1m * v(lvl);
+    i(lvl) +> ddt(charge(q)) - 25u + if pumping { 80u } else { 0.0 };
+    potential(below_low) +> 0.88 - v(lvl);
+    potential(above_high) +> v(lvl) - 0.9;
 }
 
 digital for Tank {
-    on above(v(lvl) - 0.9) {
+    on above(potential(above_high)) {
         full <- true;
     }
-    on above(0.88 - v(lvl)) && now() > 0.0 {
+    on above(potential(below_low)) && now() > 0.0 {
         full <- false;
     }
 }
 
 /// Runs the pump while `sw` is pulled low, stops it once `sw` is back high.
-module Latch(sw: Electrical, out pumping: Bit = false) {}
+module Latch(sw: Electrical, out pumping: Bit = false) { signal under: Tracked; signal over: Tracked; }
+
+analog for Latch {
+    potential(over) +> v(sw) - 10.0;
+    potential(under) +> 6.0 - v(sw);
+}
 
 digital for Latch {
-    on above(6.0 - v(sw)) {
+    on above(potential(under)) {
         pumping <- true;
     }
-    on above(v(sw) - 10.0) && now() > 0.0 {
+    on above(potential(over)) && now() > 0.0 {
         pumping <- false;
     }
 }

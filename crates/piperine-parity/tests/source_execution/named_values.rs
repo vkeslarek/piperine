@@ -61,6 +61,7 @@ impl ReadTwice {
         let lets = if bound { format!("let k = {}; let w = k * k + k;", Self::K) } else { String::new() };
         format!(
             "module Device(a: Electrical, out level: Bit<f64>) {{
+    signal q: Charge;
                 g: f64 = 2.0;
                 r: f64 = 1000.0;
                 {lets}
@@ -69,7 +70,8 @@ impl ReadTwice {
             analog for Device {{
                 i(a, gnd) +> v(a) / ({w} * r);
                 if v(a) > 0.5 {{ i(a, gnd) +> v(a) * {k} * 1.0e-5; }} else {{ i(a, gnd) +> v(a) * {w} * 1.0e-6; }}
-                i(a, gnd) +> ddt(v(a) * {k} * 1.0e-12);
+                charge(q) +> v(a) * {k} * 1.0e-12;
+                i(a, gnd) +> ddt(charge(q));
             }}
             module Bench() {{
                 signal s: Electrical;
@@ -194,13 +196,15 @@ impl ParamOnlyChain {
         }
         format!(
             "module Device(a: Electrical) {{
+    signal q: Charge;
                 g: f64 = 2.0;
                 r: f64 = 1500.0;
                 {}
             }}
             analog for Device {{
                 i(a, gnd) +> v(a) / ({previous} * 1000.0);
-                i(a, gnd) +> ddt(v(a) * {previous} * 1.0e-12);
+                charge(q) +> v(a) * {previous} * 1.0e-12;
+                i(a, gnd) +> ddt(charge(q));
             }}
             module Bench() {{
                 signal s: Electrical;

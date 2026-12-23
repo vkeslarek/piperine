@@ -122,7 +122,7 @@ fn device_bodies_match_the_ir_goldens() {
     let ir = Elaborator::new(&design).run("Top").unwrap_or_else(|d| panic!("{d:?}"));
     assert!(ir.check().is_empty(), "{:?}", ir.check());
     let (text, observables) = ObservableLines::split(&ir.print_structural());
-    assert_eq!(observables, ObservableLines::diode(), "the named `let`s of the diode");
+    assert_eq!(observables, ObservableLines::devices(), "the charge of the capacitor, the named `let`s of the diode and its charge");
     // a reference to the type arena is compared by the path of its type: the design holds the types of `std` its nets read
     // before the `Option<f64>` of the diode, the hand-built golden only that one (T250, C148)
     let text = ArenaPaths::named(&text);

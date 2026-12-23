@@ -9,6 +9,9 @@ use crate::parts::Contact;
 /// guaranteed limits, the worst case for the driver: must-operate at 75 % of 12 V, must-release
 /// at 10 %.
 pub module Relay(a: Electrical, b: Electrical, com: Electrical, no: Electrical) {
+    signal phi: Flux;
+    signal above_pick: Tracked;
+    signal below_drop: Tracked;
     r_coil: f64 = 400.0 where r_coil > 0.0;
     l_coil: f64 = 0.4 where l_coil > 0.0;
     v_pick: f64 = 9.0 where v_pick > 0.0;
@@ -26,15 +29,18 @@ pub module Relay(a: Electrical, b: Electrical, com: Electrical, no: Electrical) 
 
 analog for Relay {
     i(a, mid) +> v(a, mid) / r_coil;
-    v(mid, b) +> ddt(l_coil * i(mid, b));
+    flux(phi) +> l_coil * i(mid, b);
+    v(mid, b) +> ddt(flux(phi));
+    potential(below_drop) +> i_drop - v(a, mid) / r_coil;
+    potential(above_pick) +> v(a, mid) / r_coil - i_pick;
 }
 
 digital for Relay {
-    on above(v(a, mid) / r_coil - i_pick) {
+    on above(potential(above_pick)) {
         closed <- true after t_operate;
         emit("relay", t: now(), event: "pick-up", i_coil: v(a, mid) / r_coil);
     }
-    on above(i_drop - v(a, mid) / r_coil) {
+    on above(potential(below_drop)) {
         closed <- false after t_release;
     }
 }

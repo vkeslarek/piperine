@@ -14,25 +14,35 @@ use piperine_parity::sinks::Ignore;
 struct GuardedLimits;
 
 impl GuardedLimits {
-    /// The reverse arm that limits `raw_gs - gd` through a closure that negates the limiter (`vdmos`).
-    const CLOSURE: &'static str = "let gd = limit(raw_gd, |new, old| damp(new, old), 0.0); let ds = limit(raw_gs - gd, |new, old| -damp(-new, -old), 0.0); (gd + ds, ds)";
+    /// What the reverse arm that limits `raw_gs - gd` through a closure that negates the limiter reads, and the arm (`vdmos`).
+    const CLOSURE: [&'static str; 2] = ["raw_gs - gate", "let ds = limit(potential(drop), |new, old| -damp(-new, -old), 0.0); (gate + ds, ds)"];
 
-    /// The reverse arm that negates the limited `gd - raw_gs` (`hisim_hv1`, `soi3`).
-    const NEGATED: &'static str = "let gd = limit(raw_gd, |new, old| damp(new, old), 0.0); let ds = -limit(gd - raw_gs, |new, old| damp(new, old), 0.0); (gd + ds, ds)";
+    /// What the reverse arm that negates the limited `gd - raw_gs` reads, and the arm (`hisim_hv1`, `soi3`).
+    const NEGATED: [&'static str; 2] = ["gate - raw_gs", "let ds = -limit(potential(drop), |new, old| damp(new, old), 0.0); (gate + ds, ds)"];
+
+    /// The gate voltage of the arm, limited, and the signal `drop` of the drain voltage the arm limits after it: `reversed` in the
+    /// reverse arm.
+    fn gate(reversed: &str) -> String {
+        format!(
+            "let gate = if raw_ds >= 0.0 {{ limit(v(g), |new, old| damp(new, old), 0.0) }} else {{ limit(v(g, d), |new, old| damp(new, old), 0.0) }};
+    potential(drop) +> if raw_ds >= 0.0 {{ gate - raw_gd }} else {{ {reversed} }};"
+        )
+    }
 
     /// The `analog` block of a form whose reverse arm is `reverse`, its voltages `let`s of the arm.
-    fn bound(reverse: &str) -> String {
-        format!(
-            "let (gs, ds) = if raw_ds >= 0.0 {{ let gs = limit(raw_gs, |new, old| damp(new, old), 0.0); let ds = limit(gs - raw_gd, |new, old| damp(new, old), 0.0); (gs, ds) }} else {{ {reverse} }};"
-        )
+    fn bound([reversed, reverse]: [&str; 2]) -> String {
+        let gate = Self::gate(reversed);
+        format!("{gate}\n    let (gs, ds) = if raw_ds >= 0.0 {{ let ds = limit(potential(drop), |new, old| damp(new, old), 0.0); (gate, ds) }} else {{ {reverse} }};")
     }
 
     /// The `analog` block whose voltages are assigned in the arms (`hisim_hv2`).
     fn assigned() -> String {
-        "let gs = 0.0; let ds = 0.0;\n\
-         if raw_ds >= 0.0 { gs = limit(raw_gs, |new, old| damp(new, old), 0.0); ds = limit(gs - raw_gd, |new, old| damp(new, old), 0.0); } \
-         else { let gd = limit(raw_gd, |new, old| damp(new, old), 0.0); ds = -limit(-(raw_gs - gd), |new, old| damp(new, old), 0.0); gs = ds + gd; }"
-            .to_string()
+        let gate = Self::gate("-(raw_gs - gate)");
+        format!(
+            "{gate}\n    let gs = 0.0; let ds = 0.0;\n    \
+             if raw_ds >= 0.0 {{ gs = gate; ds = limit(potential(drop), |new, old| damp(new, old), 0.0); }} \
+             else {{ ds = -limit(potential(drop), |new, old| damp(new, old), 0.0); gs = ds + gate; }}"
+        )
     }
 
     /// The design whose device has the block `voltages`, its drain held at `drain`.
@@ -41,7 +51,7 @@ impl GuardedLimits {
             "fn damp(new: f64, old: f64) -> f64 {{ if new > old + 0.5 {{ old + 0.5 }} else if new < old - 0.5 {{ old - 0.5 }} else {{ new }} }}
 pub module Vsource(p: Electrical, n: Electrical) {{ dc: f64 = 1.0; }}
 analog for Vsource {{ v(p, n) +> dc; }}
-pub module M(d: Electrical, g: Electrical, og: Electrical, od: Electrical) {{ }}
+pub module M(d: Electrical, g: Electrical, og: Electrical, od: Electrical) {{ signal drop: Tracked; }}
 analog for M {{
     let raw_gs = v(g);
     let raw_ds = v(d);

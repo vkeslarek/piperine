@@ -59,7 +59,7 @@ impl PowerStageSource {
 
 #[test]
 fn a_flow_probe_of_a_potential_branch_lowers() {
-    // DIG-13 AC 1, C117: `Inductor`'s `v(p, n) +> ddt(l * i(p, n)) + dcr * i(p, n);` reads the flow
+    // DIG-13 AC 1, C117: `Inductor`'s `flux(phi) +> l * i(p, n); v(p, n) +> ddt(flux(phi)) + dcr * i(p, n);` reads the flow
     // of its own potential branch `(p, n)` twice.
     let ir = SourceElaboration::ir(&PowerStageSource::power(&["Inductor"], "module Top() { signal a: Electrical; signal b: Electrical; let l = Inductor(a, b) { l: 1u }; }"), "Top");
     let inductor = AnalogReading::body(&ir, "Inductor");
@@ -110,7 +110,7 @@ fn analog_reads_a_hoisted_result() {
     // DIG-13 AC 6 (elaboration half), C126: `PowerSwitch`'s `analog` block reads `gate`, the
     // hoisted result of `transition` (the carriers `gate.*`, `now()` and
     // `is_static()`), and contributes `gch * v(d, s) - body_diode(v(s, d), vf, rd)` with
-    // `ddt(coss * v(d, s))` (power.msl).
+    // the `ddt` of its charge `coss * v(d, s)` (power.msl).
     let ir = SourceElaboration::ir(&PowerStageSource::power(&["PowerSwitch"], "module Top() { signal d: Electrical; signal s: Electrical; signal g: Bit = false; let p = PowerSwitch(d, s, g); }"), "Top");
     let ps = AnalogReading::body(&ir, "PowerSwitch");
     let lines = AnalogReading::analog_lines(&ir, "PowerSwitch");

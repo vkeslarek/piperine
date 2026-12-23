@@ -19,19 +19,23 @@ const SOURCE: &str = "pub module Vsource(p: Electrical, n: Electrical) { dc: f64
 analog for Vsource { v(p, n) +> dc; }
 fn cube_rate(a: Electrical) -> f64 { ddx(0.5 * v(a) * v(a) * v(a), v(a)) }
 pub module D(a: Electrical) {
+    signal held: Tracked;
+    signal q: Charge;
     let current = 0.5 * v(a) * v(a) * v(a);
     let rate = ddx(current, v(a));
     let curvature = ddx(rate, v(a));
     let through = cube_rate(a);
     let carried = rate * v(a);
-    let charge = match last_accepted(carried) {
+    let kept = match last_accepted(potential(held)) {
         Some(previous) => previous,
         None => carried,
     };
 }
 analog for D {
     let inline = ddx(current, v(a));
-    i(a) +> current + ddt(charge);
+    potential(held) +> carried;
+    charge(q) +> kept;
+    i(a) +> current + ddt(charge(q));
 }
 module Top() {
     signal a: Electrical;
@@ -73,8 +77,8 @@ fn sm23_ac1_ddx_in_body_let_is_the_partial_at_the_iterate() {
 #[test]
 fn sm23_ac2_last_accepted_let_reads_ddx_outer_ddx_is_second() {
     // SM-23 AC 2: `curvature = ddx(rate, v(a))` is the second partial `3 v`, 6; `last_accepted` carries `carried`, which reads
-    // `rate`, and the `analog` block integrates it (`ddt(charge)`): the design elaborates and runs, and `carried` is `rate · v`
-    // = 12 at the operating point and at every step of a transient where `v` holds. `charge` itself reads the site of
+    // `rate`, and the `analog` block integrates it (`ddt(charge(q))`): the design elaborates and runs, and `carried` is `rate · v`
+    // = 12 at the operating point and at every step of a transient where `v` holds. `kept` itself reads the site of
     // `last_accepted`, so the host does not list it (L105)
     assert_eq!(IntrinsicRun::operating_point(&["curvature", "carried"]), [TableCell::Real(6.0), TableCell::Real(12.0)]);
     let print = vec!["Top.d.carried".to_string(), "Top.d.curvature".to_string()];

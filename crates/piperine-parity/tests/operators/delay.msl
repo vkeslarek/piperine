@@ -56,13 +56,15 @@ analog for NonPositiveMaxBench {
 /// `delay(x, 1 ms)` of a `let` that reads a `limit`: the input is read at a solution, where the limited
 /// iterate is the unlimited one, so it gives what `ConstantDelayBench` gives.
 module LimitedDelayBench() {
+    signal held: Tracked;
     signal src: Electrical;
     signal o: Electrical;
 }
 analog for LimitedDelayBench {
     v(src, gnd) +> 1.0 + 1000.0 * now();
     let seen = limit(v(src, gnd), |new, old| new, 1.0);
-    v(o, gnd) +> delay(seen, 1m);
+    potential(held) +> seen;
+    v(o, gnd) +> delay(potential(held), 1m);
 }
 
 /// `delay` of a stimulus (§14.3.1, §11.1.5): in a sweep the response is `exp(-j w td)` times the phasor of the
@@ -77,76 +79,90 @@ analog for DelayedStimulusBench {
 
 /// `delay` of `F + { let q = v(src); q * 2.0 }`: a block with a `let` is any `f64` expression (§14.6.1), so the input is `3 F`.
 module BlockLetDelayBench() {
+    signal held: Tracked;
     signal src: Electrical;
     signal o: Electrical;
 }
 analog for BlockLetDelayBench {
     v(src, gnd) +> 1.0 + 1000.0 * now();
-    v(o, gnd) +> delay(v(src, gnd) + { let q = v(src, gnd); q * 2.0 }, 1m);
+    potential(held) +> v(src, gnd) + { let q = v(src, gnd); q * 2.0 };
+    v(o, gnd) +> delay(potential(held), 1m);
 }
 
 /// `delay` of a closure called on the ramp, the closure bound by a `let`: the input is `2 F`.
 module ClosureDelayBench() {
+    signal held: Tracked;
     signal src: Electrical;
     signal o: Electrical;
 }
 analog for ClosureDelayBench {
     let twice = |x: f64| 2.0 * x;
     v(src, gnd) +> 1.0 + 1000.0 * now();
-    v(o, gnd) +> delay(twice(v(src, gnd)), 1m);
+    potential(held) +> twice(v(src, gnd));
+    v(o, gnd) +> delay(potential(held), 1m);
 }
 
 /// `delay` of an `Option` param bound by a `match`: the input is `2 F`.
 module OptionDelayBench() {
+    signal held: Tracked;
     signal src: Electrical;
     signal o: Electrical;
     scale: Option<f64> = Some(2.0);
 }
 analog for OptionDelayBench {
     v(src, gnd) +> 1.0 + 1000.0 * now();
-    v(o, gnd) +> delay(match scale { Some(k) => k * v(src, gnd), None => v(src, gnd) }, 1m);
+    potential(held) +> match scale { Some(k) => k * v(src, gnd), None => v(src, gnd) };
+    v(o, gnd) +> delay(potential(held), 1m);
 }
 
 /// `delay` of an `Option` compared with `None`: the input is `F`, the ramp (`Some(F) == None` is false).
 module OptionComparedDelayBench() {
+    signal held: Tracked;
     signal src: Electrical;
     signal o: Electrical;
 }
 analog for OptionComparedDelayBench {
     v(src, gnd) +> 1.0 + 1000.0 * now();
-    v(o, gnd) +> delay(if Some(v(src, gnd)) == None { 1.0 } else { v(src, gnd) }, 1m);
+    potential(held) +> if Some(v(src, gnd)) == None { 1.0 } else { v(src, gnd) };
+    v(o, gnd) +> delay(potential(held), 1m);
 }
 
 /// `delay` of a sum over an array: the input is `F + 2`.
 module ArraySumDelayBench() {
+    signal held: Tracked;
     signal src: Electrical;
     signal o: Electrical;
 }
 analog for ArraySumDelayBench {
     v(src, gnd) +> 1.0 + 1000.0 * now();
-    v(o, gnd) +> delay([v(src, gnd), 2.0].iter().sum(), 1m);
+    potential(held) +> [v(src, gnd), 2.0].iter().sum();
+    v(o, gnd) +> delay(potential(held), 1m);
 }
 
 /// `delay` of an `Option` mapped by a closure: the input is `2 F`.
 module OptionMapDelayBench() {
+    signal held: Tracked;
     signal src: Electrical;
     signal o: Electrical;
 }
 analog for OptionMapDelayBench {
     v(src, gnd) +> 1.0 + 1000.0 * now();
-    v(o, gnd) +> delay(Some(v(src, gnd)).map(|y: f64| y * 2.0).unwrap_or(0.0), 1m);
+    potential(held) +> Some(v(src, gnd)).map(|y: f64| y * 2.0).unwrap_or(0.0);
+    v(o, gnd) +> delay(potential(held), 1m);
 }
 
 /// The three forms in one input, the delayed value read under a `ddx`: the input is `4 F + 2` and the `ddx` of
 /// the delayed value times `F` by `F` holds the delayed value constant, so `v(o)` is the delayed input.
 module MixedDelayDdxBench() {
+    signal operand: Tracked;
     signal src: Electrical;
     signal o: Electrical;
 }
 analog for MixedDelayDdxBench {
     v(src, gnd) +> 1.0 + 1000.0 * now();
+    potential(operand) +> Some(v(src, gnd)).map(|y: f64| y * 2.0).unwrap_or(0.0) + [v(src, gnd), 2.0].iter().sum() + (if Some(v(src, gnd)) == None { 1.0 } else { v(src, gnd) });
     let held = delay(
-        Some(v(src, gnd)).map(|y: f64| y * 2.0).unwrap_or(0.0) + [v(src, gnd), 2.0].iter().sum() + (if Some(v(src, gnd)) == None { 1.0 } else { v(src, gnd) }),
+        potential(operand),
         1m,
     );
     v(o, gnd) +> ddx(held * v(src, gnd), v(src, gnd));

@@ -8,9 +8,16 @@ struct Energy;
 nature Heat;
 impl Potential<Energy> for Heat { const UNITS: str = "J"; const ABSTOL: f64 = 1m; }
 impl Flow<Power> for Heat { const UNITS: str = "W"; const ABSTOL: f64 = 1n; }
+// the heat stored in the water over time: a signal-flow nature, with the tolerance a `ddt` has in no nature
+nature Stored;
+impl Potential<Energy> for Stored { const UNITS: str = "J"; const ABSTOL: f64 = 1e-14; }
 fn joules<N: Potential<Energy>>(a: N, b: Option<N>) -> f64 { potential(a, b) }
 
 module Water(t: Thermal) {
+    signal heat_liquid: Stored;
+    signal heat_vapor: Stored;
+    signal superheat: Tracked;
+    signal boiled_off: Tracked;
     mass: f64 = 1.0;     // kg
     tb:   f64 = 373.15;  // K
     cl:   f64 = 4.18k;   // J/(kg·K)
@@ -22,16 +29,20 @@ module Water(t: Thermal) {
 }
 
 analog for Water {
+    potential(heat_vapor) +> mass * cv * temp(t);
+    potential(heat_liquid) +> mass * cl * temp(t);
     match ph {
-        Phase::Liquid  => { pwr(t) +> ddt(mass * cl * temp(t)); }
+        Phase::Liquid  => { pwr(t) +> ddt(potential(heat_liquid)); }
         Phase::Boiling => { temp(t) +> tb; }                 // held; the heat vaporizes
-        Phase::Vapor   => { pwr(t) +> ddt(mass * cv * temp(t)); }
+        Phase::Vapor   => { pwr(t) +> ddt(potential(heat_vapor)); }
     }
+    potential(boiled_off) +> absorbed - mass * hv;
+    potential(superheat) +> temp(t) - tb;
 }
 
 digital for Water {
-    on above(temp(t) - tb) && phase == Phase::Liquid { phase <- Phase::Boiling; }   // also at time 0 if hot
-    on above(absorbed - mass * hv) { phase <- Phase::Vapor; }
+    on above(potential(superheat)) && phase == Phase::Liquid { phase <- Phase::Boiling; }   // also at time 0 if hot
+    on above(potential(boiled_off)) { phase <- Phase::Vapor; }
 }
 
 digital for Water {

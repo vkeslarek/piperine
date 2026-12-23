@@ -48,9 +48,9 @@ impl RampDesign {
 fn a_cross_whose_tolerance_is_a_function_of_params_fires_at_the_crossing() {
     // row 17: `span(tol)` as the `ttol` of a `cross`, written in the head and given to a value input of `Det`: the design runs
     // and fires once, where the ramp crosses 0.5 V (500 ns), to the 2 ps the tolerance `span(1p)` allows
-    let det = "module Det(a: Electrical, tt: f64) -> Event { cross(v(a) - 0.5, tt) }\n";
-    for head in ["cross(v(p) - 0.5, span(tol))", "Det(p, span(tol))"] {
-        let top = format!("module Top() {{ tol: f64 = 1p; signal p: Electrical; let r = Ramp(p); }}\ndigital for Top {{ on {head} {{ emit(\"hit\", t: now()); }} }}\n");
+    let det = "module Det(a: Electrical, tt: f64) -> Event { signal over: Tracked; cross(potential(over), tt) }\nanalog for Det { potential(over) +> v(a) - 0.5; }\n";
+    for head in ["cross(potential(over), span(tol))", "Det(p, span(tol))"] {
+        let top = format!("module Top() {{ tol: f64 = 1p; signal p: Electrical; signal over: Tracked; let r = Ramp(p); }}\nanalog for Top {{ potential(over) +> v(p) - 0.5; }}\ndigital for Top {{ on {head} {{ emit(\"hit\", t: now()); }} }}\n");
         let hits = RampDesign::records(det, &top, "hit", "t");
         assert_eq!(hits.len(), 1, "{head}: {hits:?}");
         assert!((hits[0].1 - 500e-9).abs() <= 2e-12, "{head}: fired at {:e}", hits[0].1);
@@ -64,12 +64,17 @@ impl DelayedRamp {
     /// The functions of the designs: one of constants, one of the temperature, a pair of tolerances and one that varies.
     const ITEMS: &'static str = "fn span() -> f64 { 0.25m }\nfn warm() -> f64 { if temperature().unwrap_or(300.0) > 0.0 { 0.25m } else { 1m } }\n\
         fn rel() -> f64 { 1e-3 }\nfn abs() -> f64 { 1e-9 }\nfn twice(x: f64) -> f64 { 2.0 * x }\n\
-        module Lag(x: f64, m: f64) -> f64 { delay(x, 0.5m, m) }\n\
-        module Kernel(x: f64, r: f64) -> f64 { convolve(x, |lag| (lag - 0.25m).max(0.0), 1.0, |f| (1.0, 0.0), r, abs()) }\n";
+        module Lag(x: f64, m: f64) -> f64 { signal held: Tracked; delay(potential(held), 0.5m, m) }\nanalog for Lag { potential(held) +> x; }\n\
+        module Kernel(x: f64, r: f64) -> f64 { signal held: Tracked; convolve(potential(held), |lag| (lag - 0.25m).max(0.0), 1.0, |f| (1.0, 0.0), r, abs()) }\nanalog for Kernel { potential(held) +> x; }\n";
 
     /// `v(b)` at 1 ms, `b` driven by `value` over the ramp `v(a) = 1000 * now()`.
     fn at_one_millisecond(value: &str) -> f64 {
-        let top = format!("module Top() {{ signal a: Electrical; signal b: Electrical; }}\nanalog for Top {{ v(a) +> 1000.0 * now(); v(b) +> {value}; }}\n");
+        Self::at_one_millisecond_over("v(a)", value)
+    }
+
+    /// `v(b)` at 1 ms, `b` driven by `value` over the ramp `v(a) = 1000 * now()` and over the signal `held` of `operand`.
+    fn at_one_millisecond_over(operand: &str, value: &str) -> f64 {
+        let top = format!("module Top() {{ signal a: Electrical; signal b: Electrical; signal held: Tracked; }}\nanalog for Top {{ v(a) +> 1000.0 * now(); potential(held) +> {operand}; v(b) +> {value}; }}\n");
         Self::run(&top, Vec::new())
     }
 
@@ -132,7 +137,10 @@ fn a_convolve_whose_tolerances_are_functions_runs() {
 fn a_function_inside_a_site_runs() {
     // a function of the solve inside what a site evaluates on its own (a delay's input), and a function of params as the
     // `td` of a `delay` beside the `max`: `twice(v(a))` 0.25 ms back is 1.5 V at 1 ms
-    DelayedRamp::assert_reads(&["delay(twice(v(a)), 0.25m)", "delay(twice(v(a)), span())"], 1.5);
+    for value in ["delay(potential(held), 0.25m)", "delay(potential(held), span())"] {
+        let found = DelayedRamp::at_one_millisecond_over("twice(v(a))", value);
+        assert!((found - 1.5).abs() < 1e-9, "{value}: {found} at 1 ms, wanted 1.5");
+    }
 }
 
 #[test]
@@ -164,7 +172,7 @@ fn a_quadratic_delay_reads_a_quadratic_input_back_in_a_run() {
     // accepted points 10 us apart at most, where the line is off by up to `h²/4` of the curvature, 5e-5; `Mixed` keeps the
     // quadratic, which never leaves the range of three points of a rising input
     for order in ["Quadratic", "Mixed"] {
-        let found = DelayedRamp::at_one_millisecond(&format!("delay(v(a) * v(a), 0.25m, None, Some(DelayInterpolation::{order}))"));
+        let found = DelayedRamp::at_one_millisecond_over("v(a) * v(a)", &format!("delay(potential(held), 0.25m, None, Some(DelayInterpolation::{order}))"));
         assert!((found - 0.5625).abs() < 1e-9, "{order}: {found} at 1 ms, wanted 0.5625");
     }
 }
@@ -186,7 +194,7 @@ fn sm26_ac1_kernel_with_unbounded_step_response_runs() {
 fn sm26_ac2_square_root_kernel_on_a_ramp_is_k_of_t() {
     // SM-26 AC 2: `K(τ) = 2 sqrt(τ / π)` convolves a ramp of slope 1 from the operating point (`v(a) / 1000`) into `K(t)`:
     // `2 sqrt(1 ms / π)` at 1 ms
-    let found = DelayedRamp::at_one_millisecond("convolve(0.001 * v(a), |lag| 2.0 * (lag / PI).sqrt(), 0.0, |f| ((PI * f).sqrt(), (PI * f).sqrt()))");
+    let found = DelayedRamp::at_one_millisecond_over("0.001 * v(a)", "convolve(potential(held), |lag| 2.0 * (lag / PI).sqrt(), 0.0, |f| ((PI * f).sqrt(), (PI * f).sqrt()))");
     let wanted = 2.0 * (1e-3 / std::f64::consts::PI).sqrt();
     assert!((found - wanted).abs() < 1e-9 * wanted, "{found} at 1 ms, wanted {wanted}");
 }

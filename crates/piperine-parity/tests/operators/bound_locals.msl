@@ -27,8 +27,8 @@ module G9(a: Electrical, o: Electrical) {}
 analog for G9 { let m = v(a, gnd); let d = m * m; m *= 10.0; d += m; v(o, gnd) +> ddx(d, v(a, gnd)); }
 module BenchG9() { signal a: Electrical; signal o: Electrical; let m = G9(a, o); }
 analog for BenchG9 { v(a, gnd) +> 0.7; }
-module G10(a: Electrical, o: Electrical) {}
-analog for G10 { let m = v(a, gnd); let d = limit(m * m, |new, old| new); m = m * 10.0; v(o, gnd) +> ddx(d, v(a, gnd)); }
+module G10(a: Electrical, o: Electrical) { signal drive: Tracked; }
+analog for G10 { let m = v(a, gnd); potential(drive) +> m * m; let d = limit(potential(drive), |new, old| new); m = m * 10.0; v(o, gnd) +> ddx(d, v(a, gnd)); }
 module BenchG10() { signal a: Electrical; signal o: Electrical; let m = G10(a, o); }
 analog for BenchG10 { v(a, gnd) +> 0.7; }
 module G11(a: Electrical, o: Electrical) {}
@@ -99,8 +99,8 @@ module G52(a: Electrical, o: Electrical) {}
 analog for G52 { let m = v(a, gnd); let s = 0.0; for j in 0..2 { let d = m * m; s = s + ddx(d, v(a, gnd)); m = m * 3.0; } v(o, gnd) +> s; }
 module BenchG52() { signal a: Electrical; signal o: Electrical; let m = G52(a, o); }
 analog for BenchG52 { v(a, gnd) +> 0.7; }
-module G54(a: Electrical, o: Electrical) {}
-analog for G54 { let m = v(a, gnd); let d = limit(m * m, |new, old| new); m = m * 10.0; v(o, gnd) +> d; }
+module G54(a: Electrical, o: Electrical) { signal drive: Tracked; }
+analog for G54 { let m = v(a, gnd); potential(drive) +> m * m; let d = limit(potential(drive), |new, old| new); m = m * 10.0; v(o, gnd) +> d; }
 module BenchG54() { signal a: Electrical; signal o: Electrical; let m = G54(a, o); }
 analog for BenchG54 { v(a, gnd) +> 0.7; }
 module G55(a: Electrical, o: Electrical) {}
@@ -115,20 +115,20 @@ module G62(a: Electrical, o: Electrical) {}
 analog for G62 { v(o, gnd) +> ddx({ let m = v(a, gnd); let n = 0; while n < 2 { m = m * v(a, gnd); n += 1; } m }, v(a, gnd)); }
 module BenchG62() { signal a: Electrical; signal o: Electrical; let m = G62(a, o); }
 analog for BenchG62 { v(a, gnd) +> 0.7; }
-module G66(a: Electrical, o: Electrical) {}
-analog for G66 { let m = v(a, gnd); let d = limit(m * m, |new, old| new); m = m * 10.0; v(o, gnd) +> delay(d, 1n); }
+module G66(a: Electrical, o: Electrical) { signal drive: Tracked; signal held: Tracked; }
+analog for G66 { let m = v(a, gnd); potential(drive) +> m * m; let d = limit(potential(drive), |new, old| new); m = m * 10.0; potential(held) +> d; v(o, gnd) +> delay(potential(held), 1n); }
 module BenchG66() { signal a: Electrical; signal o: Electrical; let m = G66(a, o); }
 analog for BenchG66 { v(a, gnd) +> 0.7; }
 module G68(a: Electrical, o: Electrical) {}
 analog for G68 { let m = 1.0; let n = 0; while n < 2 { m = m * v(a, gnd); emit("t", v: m); n += 1; } v(o, gnd) +> ddx(m, v(a, gnd)); }
 module BenchG68() { signal a: Electrical; signal o: Electrical; let m = G68(a, o); }
 analog for BenchG68 { v(a, gnd) +> 0.7; }
-module H11(a: Electrical, o: Electrical) {}
-analog for H11 { let k = 0.0; k = i(a, gnd) * 2.0; v(o, gnd) +> ddt(k) + delay(k, 1n); i(a, gnd) +> 1.5; }
+module H11(a: Electrical, o: Electrical) { signal q: Charge; signal held: Tracked; }
+analog for H11 { let k = 0.0; k = i(a, gnd) * 2.0; charge(q) +> k; potential(held) +> k; v(o, gnd) +> ddt(charge(q)) + delay(potential(held), 1n); i(a, gnd) +> 1.5; }
 module BenchH11() { signal a: Electrical; signal o: Electrical; let m = H11(a, o); }
 analog for BenchH11 { v(a, gnd) +> 0.7; }
-module H12(a: Electrical, o: Electrical) {}
-analog for H12 { let k = 0.0; k = i(a, gnd) * 2.0; v(o, gnd) +> delay(k, 1n); i(a, gnd) +> 1.5; }
+module H12(a: Electrical, o: Electrical) { signal held: Tracked; }
+analog for H12 { let k = 0.0; k = i(a, gnd) * 2.0; potential(held) +> k; v(o, gnd) +> delay(potential(held), 1n); i(a, gnd) +> 1.5; }
 module BenchH12() { signal a: Electrical; signal o: Electrical; let m = H12(a, o); }
 analog for BenchH12 { v(a, gnd) +> 0.7; }
 module H13(a: Electrical, o: Electrical) {}
@@ -139,12 +139,12 @@ module H14(a: Electrical, o: Electrical) {}
 analog for H14 { let k = 0.0; k = i(a, gnd) * v(a, gnd); v(o, gnd) +> ddx(k, v(a, gnd)); i(a, gnd) +> 2.0; }
 module BenchH14() { signal a: Electrical; signal o: Electrical; let m = H14(a, o); }
 analog for BenchH14 { v(a, gnd) +> 0.7; }
-module H15(a: Electrical, o: Electrical) {}
-analog for H15 { let k = 1.0; if v(a, gnd) > 0.5 { k = i(a, gnd); } v(o, gnd) +> delay(k, 1n); i(a, gnd) +> 1.5; }
+module H15(a: Electrical, o: Electrical) { signal held: Tracked; }
+analog for H15 { let k = 1.0; if v(a, gnd) > 0.5 { k = i(a, gnd); } potential(held) +> k; v(o, gnd) +> delay(potential(held), 1n); i(a, gnd) +> 1.5; }
 module BenchH15() { signal a: Electrical; signal o: Electrical; let m = H15(a, o); }
 analog for BenchH15 { v(a, gnd) +> 0.7; }
-module H16(a: Electrical, o: Electrical) {}
-analog for H16 { let k = i(a, gnd); k = k * 2.0; v(o, gnd) +> delay(k, 1n); i(a, gnd) +> 1.5; }
+module H16(a: Electrical, o: Electrical) { signal held: Tracked; }
+analog for H16 { let k = i(a, gnd); k = k * 2.0; potential(held) +> k; v(o, gnd) +> delay(potential(held), 1n); i(a, gnd) +> 1.5; }
 module BenchH16() { signal a: Electrical; signal o: Electrical; let m = H16(a, o); }
 analog for BenchH16 { v(a, gnd) +> 0.7; }
 module G70(a: Electrical, o: Electrical) {}
@@ -155,36 +155,36 @@ module TangentBodyMap(a: Electrical, o: Electrical) {}
 analog for TangentBodyMap { v(o, gnd) +> ddx(Some(v(a, gnd)).map(|y: f64| y * y).unwrap_or(0.0), v(a, gnd)); }
 module BenchTangentBodyMap() { signal a: Electrical; signal o: Electrical; let m = TangentBodyMap(a, o); }
 analog for BenchTangentBodyMap { v(a, gnd) +> 0.7; }
-module TangentDelayMap(a: Electrical, o: Electrical) {}
-analog for TangentDelayMap { v(o, gnd) +> delay(ddx(Some(v(a, gnd)).map(|y: f64| y * y).unwrap_or(0.0), v(a, gnd)), 1n); }
+module TangentDelayMap(a: Electrical, o: Electrical) { signal held: Tracked; }
+analog for TangentDelayMap { potential(held) +> ddx(Some(v(a, gnd)).map(|y: f64| y * y).unwrap_or(0.0), v(a, gnd)); v(o, gnd) +> delay(potential(held), 1n); }
 module BenchTangentDelayMap() { signal a: Electrical; signal o: Electrical; let m = TangentDelayMap(a, o); }
 analog for BenchTangentDelayMap { v(a, gnd) +> 0.7; }
-module TangentConvolveMap(a: Electrical, o: Electrical) {}
-analog for TangentConvolveMap { v(o, gnd) +> convolve(ddx(Some(v(a, gnd)).map(|y: f64| y * y).unwrap_or(0.0), v(a, gnd)), |lag| lag - 1m * (1.0 - (-lag / 1m).exp()), 1.0, |f| { let wt = 2.0 * PI * f * 1m; (1.0 / (1.0 + wt * wt), -wt / (1.0 + wt * wt)) }); }
+module TangentConvolveMap(a: Electrical, o: Electrical) { signal held: Tracked; }
+analog for TangentConvolveMap { potential(held) +> ddx(Some(v(a, gnd)).map(|y: f64| y * y).unwrap_or(0.0), v(a, gnd)); v(o, gnd) +> convolve(potential(held), |lag| lag - 1m * (1.0 - (-lag / 1m).exp()), 1.0, |f| { let wt = 2.0 * PI * f * 1m; (1.0 / (1.0 + wt * wt), -wt / (1.0 + wt * wt)) }); }
 module BenchTangentConvolveMap() { signal a: Electrical; signal o: Electrical; let m = TangentConvolveMap(a, o); }
 analog for BenchTangentConvolveMap { v(a, gnd) +> 0.7; }
 module TangentBodySum(a: Electrical, o: Electrical) {}
 analog for TangentBodySum { v(o, gnd) +> ddx([v(a, gnd), v(a, gnd) * v(a, gnd)].iter().sum(), v(a, gnd)); }
 module BenchTangentBodySum() { signal a: Electrical; signal o: Electrical; let m = TangentBodySum(a, o); }
 analog for BenchTangentBodySum { v(a, gnd) +> 0.7; }
-module TangentDelaySum(a: Electrical, o: Electrical) {}
-analog for TangentDelaySum { v(o, gnd) +> delay(ddx([v(a, gnd), v(a, gnd) * v(a, gnd)].iter().sum(), v(a, gnd)), 1n); }
+module TangentDelaySum(a: Electrical, o: Electrical) { signal held: Tracked; }
+analog for TangentDelaySum { potential(held) +> ddx([v(a, gnd), v(a, gnd) * v(a, gnd)].iter().sum(), v(a, gnd)); v(o, gnd) +> delay(potential(held), 1n); }
 module BenchTangentDelaySum() { signal a: Electrical; signal o: Electrical; let m = TangentDelaySum(a, o); }
 analog for BenchTangentDelaySum { v(a, gnd) +> 0.7; }
-module TangentConvolveSum(a: Electrical, o: Electrical) {}
-analog for TangentConvolveSum { v(o, gnd) +> convolve(ddx([v(a, gnd), v(a, gnd) * v(a, gnd)].iter().sum(), v(a, gnd)), |lag| lag - 1m * (1.0 - (-lag / 1m).exp()), 1.0, |f| { let wt = 2.0 * PI * f * 1m; (1.0 / (1.0 + wt * wt), -wt / (1.0 + wt * wt)) }); }
+module TangentConvolveSum(a: Electrical, o: Electrical) { signal held: Tracked; }
+analog for TangentConvolveSum { potential(held) +> ddx([v(a, gnd), v(a, gnd) * v(a, gnd)].iter().sum(), v(a, gnd)); v(o, gnd) +> convolve(potential(held), |lag| lag - 1m * (1.0 - (-lag / 1m).exp()), 1.0, |f| { let wt = 2.0 * PI * f * 1m; (1.0 / (1.0 + wt * wt), -wt / (1.0 + wt * wt)) }); }
 module BenchTangentConvolveSum() { signal a: Electrical; signal o: Electrical; let m = TangentConvolveSum(a, o); }
 analog for BenchTangentConvolveSum { v(a, gnd) +> 0.7; }
 module TangentBodyCmp(a: Electrical, o: Electrical) {}
 analog for TangentBodyCmp { v(o, gnd) +> ddx(if Some(v(a, gnd)) == None { 1.0 } else { v(a, gnd) * v(a, gnd) }, v(a, gnd)); }
 module BenchTangentBodyCmp() { signal a: Electrical; signal o: Electrical; let m = TangentBodyCmp(a, o); }
 analog for BenchTangentBodyCmp { v(a, gnd) +> 0.7; }
-module TangentDelayCmp(a: Electrical, o: Electrical) {}
-analog for TangentDelayCmp { v(o, gnd) +> delay(ddx(if Some(v(a, gnd)) == None { 1.0 } else { v(a, gnd) * v(a, gnd) }, v(a, gnd)), 1n); }
+module TangentDelayCmp(a: Electrical, o: Electrical) { signal held: Tracked; }
+analog for TangentDelayCmp { potential(held) +> ddx(if Some(v(a, gnd)) == None { 1.0 } else { v(a, gnd) * v(a, gnd) }, v(a, gnd)); v(o, gnd) +> delay(potential(held), 1n); }
 module BenchTangentDelayCmp() { signal a: Electrical; signal o: Electrical; let m = TangentDelayCmp(a, o); }
 analog for BenchTangentDelayCmp { v(a, gnd) +> 0.7; }
-module TangentConvolveCmp(a: Electrical, o: Electrical) {}
-analog for TangentConvolveCmp { v(o, gnd) +> convolve(ddx(if Some(v(a, gnd)) == None { 1.0 } else { v(a, gnd) * v(a, gnd) }, v(a, gnd)), |lag| lag - 1m * (1.0 - (-lag / 1m).exp()), 1.0, |f| { let wt = 2.0 * PI * f * 1m; (1.0 / (1.0 + wt * wt), -wt / (1.0 + wt * wt)) }); }
+module TangentConvolveCmp(a: Electrical, o: Electrical) { signal held: Tracked; }
+analog for TangentConvolveCmp { potential(held) +> ddx(if Some(v(a, gnd)) == None { 1.0 } else { v(a, gnd) * v(a, gnd) }, v(a, gnd)); v(o, gnd) +> convolve(potential(held), |lag| lag - 1m * (1.0 - (-lag / 1m).exp()), 1.0, |f| { let wt = 2.0 * PI * f * 1m; (1.0 / (1.0 + wt * wt), -wt / (1.0 + wt * wt)) }); }
 module BenchTangentConvolveCmp() { signal a: Electrical; signal o: Electrical; let m = TangentConvolveCmp(a, o); }
 analog for BenchTangentConvolveCmp { v(a, gnd) +> 0.7; }
 module LoopFor(a: Electrical, o: Electrical) {}
@@ -195,20 +195,20 @@ module LoopCross(a: Electrical, o: Electrical) {}
 analog for LoopCross { let p = v(a, gnd); let q = v(a, gnd); let s = 0.0; let n = 0; while n < 2 { let t = p; p = p * v(a, gnd) + q; q = t * 2.0; s = s + ddx(p, v(a, gnd)) + ddx(q, v(a, gnd)); n += 1; } v(o, gnd) +> s; }
 module BenchLoopCross() { signal a: Electrical; signal o: Electrical; let m = LoopCross(a, o); }
 analog for BenchLoopCross { v(a, gnd) +> 0.7; }
-module LoopLimit(a: Electrical, o: Electrical) {}
-analog for LoopLimit { let m = v(a, gnd); let d = limit(m * m, |new, old| new); let s = 0.0; let n = 0; while n < 2 { m = m * 3.0; s = s + ddx(d * m, v(a, gnd)); n += 1; } v(o, gnd) +> s; }
+module LoopLimit(a: Electrical, o: Electrical) { signal drive: Tracked; }
+analog for LoopLimit { let m = v(a, gnd); potential(drive) +> m * m; let d = limit(potential(drive), |new, old| new); let s = 0.0; let n = 0; while n < 2 { m = m * 3.0; s = s + ddx(d * m, v(a, gnd)); n += 1; } v(o, gnd) +> s; }
 module BenchLoopLimit() { signal a: Electrical; signal o: Electrical; let m = LoopLimit(a, o); }
 analog for BenchLoopLimit { v(a, gnd) +> 0.7; }
-module LimitUnderIf(a: Electrical, o: Electrical) {}
-analog for LimitUnderIf { let m = v(a, gnd); let c = 1.0; let r = 0.0; if v(a, gnd) > 0.5 { let d = limit(m * m, |new, old| new); r = d + ddx(d, v(a, gnd)); } v(o, gnd) +> r; }
+module LimitUnderIf(a: Electrical, o: Electrical) { signal drive: Tracked; }
+analog for LimitUnderIf { let m = v(a, gnd); let c = 1.0; let r = 0.0; potential(drive) +> m * m; if v(a, gnd) > 0.5 { let d = limit(potential(drive), |new, old| new); r = d + ddx(d, v(a, gnd)); } v(o, gnd) +> r; }
 module BenchLimitUnderIf() { signal a: Electrical; signal o: Electrical; let m = LimitUnderIf(a, o); }
 analog for BenchLimitUnderIf { v(a, gnd) +> 0.7; }
-module LimitAnd(a: Electrical, o: Electrical) {}
-analog for LimitAnd { let m = v(a, gnd); let ok = v(a, gnd) > 0.5 && limit(m * m, |new, old| new) > 0.4; v(o, gnd) +> if ok { 1.0 } else { 0.0 }; }
+module LimitAnd(a: Electrical, o: Electrical) { signal drive: Tracked; }
+analog for LimitAnd { let m = v(a, gnd); potential(drive) +> m * m; let ok = v(a, gnd) > 0.5 && limit(potential(drive), |new, old| new) > 0.4; v(o, gnd) +> if ok { 1.0 } else { 0.0 }; }
 module BenchLimitAnd() { signal a: Electrical; signal o: Electrical; let m = LimitAnd(a, o); }
 analog for BenchLimitAnd { v(a, gnd) +> 0.7; }
 module LimitInUnrolledLoop(a: Electrical, o: Electrical) {}
-analog for LimitInUnrolledLoop { let m = v(a, gnd); let s = 0.0; for j in 0..2 { let d = limit(m * m, |new, old| new); s = s + d + ddx(d, v(a, gnd)); m = m * 3.0; } v(o, gnd) +> s; }
+analog for LimitInUnrolledLoop { let k = 1.0; let s = 0.0; for j in 0..2 { let m = k * limit(v(a, gnd), |new, old| new); let d = m * m; s = s + d + ddx(d, v(a, gnd)); k = k * 3.0; } v(o, gnd) +> s; }
 module BenchLimitInUnrolledLoop() { signal a: Electrical; signal o: Electrical; let m = LimitInUnrolledLoop(a, o); }
 analog for BenchLimitInUnrolledLoop { v(a, gnd) +> 0.7; }
 module LoopStruct(a: Electrical, o: Electrical) {}
@@ -345,8 +345,8 @@ analog for LoopAssignsClosureCall { let r = 0.0; let n = 0; let m = 1.0; let c =
 module BenchLoopAssignsClosureCall() { signal a: Electrical; signal o: Electrical; let m = LoopAssignsClosureCall(a, o); }
 analog for BenchLoopAssignsClosureCall { v(a, gnd) +> 0.7; }
 
-module LimitInConstantFor(a: Electrical, o: Electrical) {}
-analog for LimitInConstantFor { let s = 0.0; for j in 0..2 { s = s + limit(v(a, gnd) * (j as f64 + 1.0), |new, old| new); } v(o, gnd) +> s; }
+module LimitInConstantFor(a: Electrical, o: Electrical) { signal drive: [Tracked; 2]; }
+analog for LimitInConstantFor { let s = 0.0; for j in 0..2 { potential(drive[j]) +> v(a, gnd) * (j as f64 + 1.0); s = s + limit(potential(drive[j]), |new, old| new); } v(o, gnd) +> s; }
 module BenchLimitInConstantFor() { signal a: Electrical; signal o: Electrical; let m = LimitInConstantFor(a, o); }
 analog for BenchLimitInConstantFor { v(a, gnd) +> 0.7; }
 
@@ -435,40 +435,40 @@ module PatternOverAssignedThenLoop(a: Electrical, o: Electrical) {}
 analog for PatternOverAssignedThenLoop { let r = 0.0; let n = 0; let s = 0.0; let t = (v(a, gnd), 2.0); t = (v(a, gnd) * v(a, gnd), 3.0); let (p, q) = t; while n < 2 { s = s + p * q; r = r + ddx(s, v(a, gnd)); n += 1; } v(o, gnd) +> r; }
 module BenchPatternOverAssignedThenLoop() { signal a: Electrical; signal o: Electrical; let m = PatternOverAssignedThenLoop(a, o); }
 analog for BenchPatternOverAssignedThenLoop { v(a, gnd) +> 0.7; }
-module DelayInConstantFor(a: Electrical, o: Electrical) {}
-analog for DelayInConstantFor { let s = 0.0; for j in 0..2 { s = s + delay(v(a, gnd) * (j as f64 + 1.0), 1n); } v(o, gnd) +> s; }
+module DelayInConstantFor(a: Electrical, o: Electrical) { signal held: [Tracked; 2]; }
+analog for DelayInConstantFor { let s = 0.0; for j in 0..2 { potential(held[j]) +> v(a, gnd) * (j as f64 + 1.0); s = s + delay(potential(held[j]), 1n); } v(o, gnd) +> s; }
 module BenchDelayInConstantFor() { signal a: Electrical; signal o: Electrical; let m = DelayInConstantFor(a, o); }
 analog for BenchDelayInConstantFor { v(a, gnd) +> 0.7; }
-module DelayOfLetInConstantFor(a: Electrical, o: Electrical) {}
-analog for DelayOfLetInConstantFor { let s = 0.0; for j in 0..2 { let k = j as f64 + 1.0; s = s + delay(v(a, gnd) * k, 1n); } v(o, gnd) +> s; }
+module DelayOfLetInConstantFor(a: Electrical, o: Electrical) { signal held: [Tracked; 2]; }
+analog for DelayOfLetInConstantFor { let s = 0.0; for j in 0..2 { let k = j as f64 + 1.0; potential(held[j]) +> v(a, gnd) * k; s = s + delay(potential(held[j]), 1n); } v(o, gnd) +> s; }
 module BenchDelayOfLetInConstantFor() { signal a: Electrical; signal o: Electrical; let m = DelayOfLetInConstantFor(a, o); }
 analog for BenchDelayOfLetInConstantFor { v(a, gnd) +> 0.7; }
-module DelayInThreeCopies(a: Electrical, o: Electrical) {}
-analog for DelayInThreeCopies { let s = 0.0; for j in 0..3 { s = s + delay(v(a, gnd) * (j as f64 + 1.0), 1n); } v(o, gnd) +> s; }
+module DelayInThreeCopies(a: Electrical, o: Electrical) { signal held: [Tracked; 3]; }
+analog for DelayInThreeCopies { let s = 0.0; for j in 0..3 { potential(held[j]) +> v(a, gnd) * (j as f64 + 1.0); s = s + delay(potential(held[j]), 1n); } v(o, gnd) +> s; }
 module BenchDelayInThreeCopies() { signal a: Electrical; signal o: Electrical; let m = DelayInThreeCopies(a, o); }
 analog for BenchDelayInThreeCopies { v(a, gnd) +> 0.7; }
-module ConvolveInConstantFor(a: Electrical, o: Electrical) {}
-analog for ConvolveInConstantFor { let s = 0.0; for j in 0..2 { s = s + convolve(v(a, gnd) * (j as f64 + 1.0), |lag| lag - 1m * (1.0 - (-lag / 1m).exp()), 1.0, |f| { let wt = 2.0 * PI * f * 1m; (1.0 / (1.0 + wt * wt), -wt / (1.0 + wt * wt)) }); } v(o, gnd) +> s; }
+module ConvolveInConstantFor(a: Electrical, o: Electrical) { signal held: [Tracked; 2]; }
+analog for ConvolveInConstantFor { let s = 0.0; for j in 0..2 { potential(held[j]) +> v(a, gnd) * (j as f64 + 1.0); s = s + convolve(potential(held[j]), |lag| lag - 1m * (1.0 - (-lag / 1m).exp()), 1.0, |f| { let wt = 2.0 * PI * f * 1m; (1.0 / (1.0 + wt * wt), -wt / (1.0 + wt * wt)) }); } v(o, gnd) +> s; }
 module BenchConvolveInConstantFor() { signal a: Electrical; signal o: Electrical; let m = ConvolveInConstantFor(a, o); }
 analog for BenchConvolveInConstantFor { v(a, gnd) +> 0.7; }
-module LastAcceptedInConstantFor(a: Electrical, o: Electrical) {}
-analog for LastAcceptedInConstantFor { let s = 0.0; for j in 0..2 { s = s + last_accepted(v(a, gnd) * (j as f64 + 1.0)).unwrap_or(5.0); } v(o, gnd) +> s; }
+module LastAcceptedInConstantFor(a: Electrical, o: Electrical) { signal held: [Tracked; 2]; }
+analog for LastAcceptedInConstantFor { let s = 0.0; for j in 0..2 { potential(held[j]) +> v(a, gnd) * (j as f64 + 1.0); s = s + last_accepted(potential(held[j])).unwrap_or(5.0); } v(o, gnd) +> s; }
 module BenchLastAcceptedInConstantFor() { signal a: Electrical; signal o: Electrical; let m = LastAcceptedInConstantFor(a, o); }
 analog for BenchLastAcceptedInConstantFor { v(a, gnd) +> 0.7; }
 module RegionTwoBranches(a: Electrical, b: Electrical, c: Electrical) {}
 analog for RegionTwoBranches { if v(c, gnd) > 0.1 { let x = v(a, gnd) * v(a, gnd); i(a, gnd) +> x; let y = v(b, gnd) * 2.0; i(b, gnd) +> y; } else { i(a, gnd) +> v(a, gnd); i(b, gnd) +> v(b, gnd); } }
 module BenchRegionTwoBranches() { signal a: Electrical; signal b: Electrical; signal c: Electrical; let m = RegionTwoBranches(a, b, c); }
 analog for BenchRegionTwoBranches { i(a, gnd) +> 1m; i(b, gnd) +> 1m; v(c, gnd) +> 1.0; }
-module DdtOfLoopVariable(a: Electrical, o: Electrical) {}
-analog for DdtOfLoopVariable { let s = 0.0; for j in 0..2 { s = s + ddt(v(a, gnd) * 1m * (j as f64 + 1.0)); } v(o, gnd) +> s; }
+module DdtOfLoopVariable(a: Electrical, o: Electrical) { signal q: [Charge; 2]; }
+analog for DdtOfLoopVariable { let s = 0.0; for j in 0..2 { charge(q[j]) +> v(a, gnd) * 1m * (j as f64 + 1.0); s = s + ddt(charge(q[j])); } v(o, gnd) +> s; }
 module BenchDdtOfLoopVariable() { signal a: Electrical; signal o: Electrical; let m = DdtOfLoopVariable(a, o); }
 analog for BenchDdtOfLoopVariable { v(a, gnd) +> 1.0 + 1000.0 * now(); }
-module DdtOfLetOfLoopVariable(a: Electrical, o: Electrical) {}
-analog for DdtOfLetOfLoopVariable { let s = 0.0; for j in 0..3 { let k = j as f64 + 1.0; s = s + ddt(v(a, gnd) * 1m * k); } v(o, gnd) +> s; }
+module DdtOfLetOfLoopVariable(a: Electrical, o: Electrical) { signal q: [Charge; 3]; }
+analog for DdtOfLetOfLoopVariable { let s = 0.0; for j in 0..3 { let k = j as f64 + 1.0; charge(q[j]) +> v(a, gnd) * 1m * k; s = s + ddt(charge(q[j])); } v(o, gnd) +> s; }
 module BenchDdtOfLetOfLoopVariable() { signal a: Electrical; signal o: Electrical; let m = DdtOfLetOfLoopVariable(a, o); }
 analog for BenchDdtOfLetOfLoopVariable { v(a, gnd) +> 1.0 + 1000.0 * now(); }
-module DdtOfAssignedLocalInFor(a: Electrical, o: Electrical) {}
-analog for DdtOfAssignedLocalInFor { let s = 0.0; let k = 1.0; for j in 0..2 { s = s + ddt(v(a, gnd) * 1m * k); k = k + 1.0; } v(o, gnd) +> s; }
+module DdtOfAssignedLocalInFor(a: Electrical, o: Electrical) { signal q: [Charge; 2]; }
+analog for DdtOfAssignedLocalInFor { let s = 0.0; let k = 1.0; for j in 0..2 { charge(q[j]) +> v(a, gnd) * 1m * k; s = s + ddt(charge(q[j])); k = k + 1.0; } v(o, gnd) +> s; }
 module BenchDdtOfAssignedLocalInFor() { signal a: Electrical; signal o: Electrical; let m = DdtOfAssignedLocalInFor(a, o); }
 analog for BenchDdtOfAssignedLocalInFor { v(a, gnd) +> 1.0 + 1000.0 * now(); }
 module DelayTimeInConstantFor(a: Electrical, o: Electrical) {}

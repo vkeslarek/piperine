@@ -2,11 +2,16 @@ use rc::{Capacitor, Resistor, Vsource};
 
 /// Writes a record when `a` rises through `level`.
 module Monitor(a: Electrical) {
+    signal over: Tracked;
     level: f64 = 0.5;
 }
 
+analog for Monitor {
+    potential(over) +> v(a) - level;
+}
+
 digital for Monitor {
-    on cross(v(a) - level) {
+    on cross(potential(over)) {
         emit("trip", v: v(a));
         require("crossed_upward", v(a) >= level);
     }

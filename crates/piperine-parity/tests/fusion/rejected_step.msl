@@ -21,8 +21,8 @@ module Gate(p: Electrical, n: Electrical, in r: Bit<f64>) {}
 analog for Gate { i(p, n) +> v(p, n) / r; }
 
 /// A capacitor.
-module Cap(p: Electrical, n: Electrical) { c: f64 = 10p; }
-analog for Cap { i(p, n) +> ddt(c * v(p, n)); }
+module Cap(p: Electrical, n: Electrical) { signal q: Charge; c: f64 = 10p; }
+analog for Cap { charge(q) +> c * v(p, n); i(p, n) +> ddt(charge(q)); }
 
 /// A diode to the other terminal: a stiff exponential the solver rejects steps over when the current jumps.
 module Diode(p: Electrical, n: Electrical) { is: f64 = 1e-14; }

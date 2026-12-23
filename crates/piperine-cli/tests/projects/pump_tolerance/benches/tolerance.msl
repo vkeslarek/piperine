@@ -15,6 +15,8 @@ use pump_action::{Pump, PumpAction};
 
 /// Measures one run: times of the pump's edges, the coil voltage, the supply's power.
 module Meter(pump: Electrical, tp: Electrical, src: Electrical, vcc: Electrical) {
+    signal over: Tracked;
+    signal under: Tracked;
     rs: f64 = 0.2;
     t_empty: f64 = 3.0;
     t_end: f64 = 44.9;
@@ -32,12 +34,17 @@ module Meter(pump: Electrical, tp: Electrical, src: Electrical, vcc: Electrical)
     signal p_idle: Bit<f64> = 0.0;
 }
 
+analog for Meter {
+    potential(under) +> 6.0 - v(pump);
+    potential(over) +> v(pump) - 6.0;
+}
+
 digital for Meter {
-    on above(v(pump) - 6.0) {
+    on above(potential(over)) {
         starts <- starts + 1;
         t_on <- now();
     }
-    on above(6.0 - v(pump)) && now() > 0.0 {
+    on above(potential(under)) && now() > 0.0 {
         stops <- stops + 1;
         t_off <- now();
     }

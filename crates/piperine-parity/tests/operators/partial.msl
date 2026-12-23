@@ -196,12 +196,14 @@ analog for StimulusAloneDdxBench {
 /// `ac_stim` read by the state of a `ddt` that is no whole addend (a derivative site): a value input like the
 /// others (§14.3.1), whose derivative is 0 at the operating point.
 module StimulusStateBench() {
+    signal q: Charge;
     signal a: Electrical;
     signal o: Electrical;
 }
 analog for StimulusStateBench {
     v(a, gnd) +> 0.4;
-    v(o, gnd) +> ddt(ac_stim(2.0) + v(a, gnd)) * v(a, gnd);
+    charge(q) +> ac_stim(2.0) + v(a, gnd);
+    v(o, gnd) +> ddt(charge(q)) * v(a, gnd);
 }
 
 /// `ddx(5 i(a), i(a))` of a flow branch the module gives no potential contribution: a probe of the same flow
@@ -457,10 +459,11 @@ module ReassignedLimitBench() {
 analog for ReassignedLimitBench { v(a, gnd) +> 0.7; }
 
 /// A `limit` whose argument reads another `let`: `z = 2 v(a)` is read by the `ddx` as the one site, `d(z z)/dv = 2 z 2 = 8 v(a)`.
-module LimitOfLocal(a: Electrical, o: Electrical) {}
+module LimitOfLocal(a: Electrical, o: Electrical) { signal drive: Tracked; }
 analog for LimitOfLocal {
     let y = v(a, gnd);
-    let z = limit(y * 2.0, |n, o| n);
+    potential(drive) +> y * 2.0;
+    let z = limit(potential(drive), |n, o| n);
     v(o, gnd) +> ddx(z * z, v(a, gnd));
 }
 module LimitOfLocalBench() {
