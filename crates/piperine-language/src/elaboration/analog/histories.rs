@@ -16,6 +16,7 @@ use super::AnalogLowering;
 use super::node_choice::{NodeOperand, NodeProbe, ProbePurpose};
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::pom::{BodyExpressionId, BodyExpressionKind, DeclarationKind, LanguageItem};
+use crate::types::CheckedType;
 
 /// The branch whose potential a function over a carrier reads: its two ends, the second the reference for one carrier.
 pub(in crate::elaboration) type HistoryBranch = (Terminal, Terminal);
@@ -108,8 +109,13 @@ impl AnalogLowering<'_, '_, '_> {
         let end = if plus == Terminal::Ground { minus } else { plus };
         let nature = match (self.state.digital.structure.explicit_nodes.at(end), end) {
             (Some(node), _) => {
-                let DeclarationKind::Signal(signal) = &self.state.design.declaration_data(node.signal.declaration).kind else { return None };
-                let nature = self.state.design.nature_of(signal.value_type)?;
+                let declaration = node.signal.declaration;
+                let elements = self.state.constants.typed_node_array(declaration).map(|array| array.innermost().clone());
+                let nature = match (elements, &self.state.design.declaration_data(declaration).kind) {
+                    (Some(CheckedType::Node(nature)), _) => nature,
+                    (None, DeclarationKind::Signal(signal)) => self.state.design.nature_of(signal.value_type)?,
+                    _ => return None,
+                };
                 self.nature(nature)?
             }
             (None, Terminal::Node(number)) => self.state.digital.structure.nodes.get(number as usize)?.0.nature,

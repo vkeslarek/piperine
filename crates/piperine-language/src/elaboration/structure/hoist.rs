@@ -535,11 +535,7 @@ impl StructureLowering<'_, '_, '_> {
             }
             if self.state.types.node_array(signal).is_some() {
                 // an array of nodes: one node of the body per element, its shape kept for `w[k]` (`carrier_arrays.rs`)
-                if let Some((shape, first)) = self.digital().add_node_array(signal, NodeRole::Signal, &prefix, frame) {
-                    self.state.structure.frames[frame].nodes.insert(signal, first);
-                    self.state.structure.frames[frame].node_shapes.insert(signal, shape);
-                    gained += 1;
-                }
+                gained += usize::from(self.digital().open_node_array(signal, NodeRole::Signal, &prefix, frame) == Some(true));
             } else if let Some(terminal) = self.add_node(signal, NodeRole::Signal, &prefix, frame) {
                 self.state.structure.frames[frame].nodes.insert(signal, terminal);
                 gained += 1;

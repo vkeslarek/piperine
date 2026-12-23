@@ -337,7 +337,7 @@ fn a_placement_a_site_and_a_contribution_in_a_loop_with_no_trip_count_are_one_co
 #[test]
 fn each_copy_of_an_unrolled_for_makes_its_own_ddt_and_noise_reading_the_loop_variable() {
     // §11 rule 12 and §14.8.2: each copy is an instance of its own, its input read with the copy's constant `j`; the values a
-    // `ddt` keeps the past of are one node each, the elements of an array of signals
+    // `ddt` keeps the past of are the elements of an array of signals, each its own expression (§6 rule 19)
     let src = "module Top() { signal a: Electrical; signal o: Electrical; signal q: [Charge; 2]; }\nanalog for Top { let s = 0.0; for j in 0..2 { charge(q[j]) +> v(a) * 1m * (j as f64 + 1.0); s = s + ddt(q[j]) + noise(1e-16 * (j as f64 + 1.0), None); } v(o) +> s; }";
     let printed = format!("{}", SourceElaboration::run(src, "Top").unwrap_or_else(|report| panic!("{report:?}")));
     for site in ["d0", "d1", "noise0", "noise1"] {
@@ -348,18 +348,15 @@ fn each_copy_of_an_unrolled_for_makes_its_own_ddt_and_noise_reading_the_loop_var
 
 #[test]
 fn each_copy_of_an_unrolled_for_makes_its_own_delay_convolve_and_last_accepted_site() {
-    // §11 rule 12, "one copy per iteration": a site is made per copy over that copy's node, never the first copy's read by both
+    // §11 rule 12, "one copy per iteration": a site is made per copy over that copy's input, never the first copy's read by both:
+    // the element each iteration contributes is an explicit node (§6 rule 19), so its past is that of its expression
     let sites = [("delay(held[j], 1n)", "delay"), ("convolve(held[j], |lag| lag, 1.0, |f| (1.0, 0.0))", "convolution"), ("last_accepted(held[j]).unwrap_or(0.0)", "last_accepted")];
     for (call, site) in sites {
         let src = format!("module Top() {{ signal a: Electrical; signal o: Electrical; signal held: [Tracked; 2]; }}\nanalog for Top {{ let s = 0.0; for j in 0..2 {{ potential(held[j]) +> v(a) * (j as f64 + 1.0); s = s + {call}; }} v(o) +> s; }}");
         let printed = format!("{}", SourceElaboration::run(&src, "Top").unwrap_or_else(|report| panic!("{site}: {report:?}")));
-        let first = format!("{site}0(probe(held[0], gnd)");
-        let second = format!("{site}1(probe(held[1], gnd)");
+        let first = format!("{site}0((probe(a, gnd) * ((0i32 as f64) + 1.0))");
+        let second = format!("{site}1((probe(a, gnd) * ((1i32 as f64) + 1.0))");
         assert!(printed.contains(&first) && printed.contains(&second) && !printed.contains(&format!("{site}2(")), "{printed}");
-        // each node holds the value of its own copy
-        for copy in ["0i32", "1i32"] {
-            assert!(printed.contains(&format!("direct (probe(a, gnd) * (({copy} as f64) + 1.0))")), "{copy}: {printed}");
-        }
     }
 }
 

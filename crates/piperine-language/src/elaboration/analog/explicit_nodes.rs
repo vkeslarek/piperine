@@ -6,6 +6,9 @@
 //! placement, so a parent that counts the nodes of a child (`reach/fields.rs`) finds the same answer as the child's own body. A
 //! signal the search does not prove explicit keeps its node and its unknown: the meaning is the same (Appendix C.1.2, note 7).
 //!
+//! An element of an array of signals is judged by the same rule, each element apart (`explicit_elements.rs`), over the explicit
+//! signals found here.
+//!
 //! An explicit node stands in the tables of a frame as a terminal numbered from [`ExplicitNodes::FIRST`], where no node of a
 //! body reaches. Every read of a potential goes through `probe_read`, which replaces it; one that reached the IR would be
 //! refused by the builder as a node the body does not have.
@@ -16,10 +19,13 @@ use std::rc::Rc;
 use piperine_ir::{BinaryOp, Expression, ExpressionId as LoweredExpr, IrOrigin, Local, StatementId as LoweredStmt, Terminal, UnaryOp, ValueType};
 
 use super::AnalogLowering;
+use super::explicit_elements::ExplicitElement;
+use crate::elaboration::constants::Bindings;
+use crate::elaboration::digital::carriers::CallSites;
 use crate::elaboration::elaborator::{Elaboration, ElaboratorScope};
 use crate::elaboration::structure::reach::analog_slice::AnalogSlice;
 use crate::msl::Span;
-use crate::pom::{BehaviorKind, BodyExpressionId, BodyExpressionKind, BodyStatementId, BodyStatementKind, BodyWalk, DeclarationId, DeclarationKind, LanguageItem, NatureKind, PomResolution, ProbeRole};
+use crate::pom::{BehaviorKind, BodyExpressionId, BodyExpressionKind, BodyStatementId, BodyStatementKind, BodyWalk, DeclarationId, Design, DeclarationKind, LanguageItem, NatureKind, PomResolution, ProbeRole};
 use crate::types::{Callee, CheckedType};
 
 /// How the value of an explicit node reaches its readers.
@@ -34,8 +40,8 @@ pub(in crate::elaboration) enum Holding {
     },
 }
 
-/// A signal of a module that is an explicit node.
-#[derive(Debug, Clone, Copy)]
+/// A signal of a module, or an element of an array of them, that is an explicit node.
+#[derive(Debug, Clone)]
 pub(in crate::elaboration) struct ExplicitSignal {
     /// The `signal`.
     pub(in crate::elaboration) declaration: DeclarationId,
@@ -45,64 +51,109 @@ pub(in crate::elaboration) struct ExplicitSignal {
     pub(in crate::elaboration) value: BodyExpressionId,
     /// How a reader gets the value.
     pub(in crate::elaboration) holding: Holding,
+    /// The element of the array `declaration` declares that the node is; `None` for a signal that is one node.
+    pub(in crate::elaboration) element: Option<Rc<ExplicitElement>>,
 }
 
 /// An explicit node of the body being lowered.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub(in crate::elaboration) struct ExplicitNode {
     /// The signal.
     pub(in crate::elaboration) signal: ExplicitSignal,
     /// The frame that declares it, in which its value is lowered.
     pub(in crate::elaboration) frame: usize,
+    /// The name of its value in the tables that hold one entry per `let`: the signal, or for an element of an array a number of its
+    /// own, where no declaration of a design reaches.
+    pub(in crate::elaboration) key: DeclarationId,
 }
 
 /// The explicit nodes of the body being lowered, in the order their frames were opened.
 #[derive(Debug, Default)]
 pub(in crate::elaboration) struct ExplicitNodes {
+    /// The nodes.
     nodes: Vec<ExplicitNode>,
+    /// The first node of each key: two frames of one module hold the same value under it.
+    keys: BTreeMap<DeclarationId, usize>,
+    /// The nodes the contribution to each target defines, by frame: one, or one for each iteration of the loops around it.
+    definitions: BTreeMap<(usize, BodyExpressionId), Vec<usize>>,
+    /// The targets of the contributions that define a node.
+    targets: BTreeSet<BodyExpressionId>,
+    /// The terminal of each element of an array of signals, by frame, array and index in flat order.
+    elements: BTreeMap<(usize, DeclarationId, u64), Terminal>,
+    /// The sites the calls in the value of each element made (`explicit_elements.rs`).
+    pub(super) sites: BTreeMap<DeclarationId, CallSites>,
 }
 
 impl ExplicitNodes {
-    /// The number of the first explicit node: above the number of any node a body has.
+    /// The number of the first explicit node: above the number of any node a body has and of any declaration of a design.
     const FIRST: u32 = 1 << 31;
 
-    /// Adds `node`; the terminal that stands for it.
-    fn add(&mut self, node: ExplicitNode) -> Terminal {
-        self.nodes.push(node);
-        Terminal::Node(Self::FIRST + self.nodes.len() as u32 - 1)
+    /// Adds the explicit node `signal` of the frame `frame`; the terminal that stands for it.
+    fn add(&mut self, frame: usize, signal: ExplicitSignal) -> Terminal {
+        let index = self.nodes.len();
+        let number = Self::FIRST + index as u32;
+        let terminal = Terminal::Node(number);
+        let key = match &signal.element {
+            Some(element) => {
+                self.elements.insert((frame, signal.declaration, element.index), terminal);
+                DeclarationId(number)
+            }
+            None => signal.declaration,
+        };
+        self.keys.entry(key).or_insert(index);
+        self.definitions.entry((frame, signal.target)).or_default().push(index);
+        self.targets.insert(signal.target);
+        self.nodes.push(ExplicitNode { signal, frame, key });
+        terminal
     }
 
     /// The explicit node `terminal` stands for; `None` for a node of the body and for ground.
-    pub(in crate::elaboration) fn at(&self, terminal: Terminal) -> Option<ExplicitNode> {
+    pub(in crate::elaboration) fn at(&self, terminal: Terminal) -> Option<&ExplicitNode> {
         match terminal {
-            Terminal::Node(number) if number >= Self::FIRST => self.nodes.get((number - Self::FIRST) as usize).copied(),
+            Terminal::Node(number) if number >= Self::FIRST => self.nodes.get((number - Self::FIRST) as usize),
             _ => None,
         }
     }
 
-    /// The node the contribution to `target`, written in the frame `frame`, defines.
-    fn defined_by(&self, frame: usize, target: BodyExpressionId) -> Option<ExplicitNode> {
-        self.nodes.iter().find(|node| node.frame == frame && node.signal.target == target).copied()
+    /// The terminal of the element `index`, in flat order, of the array `array` of the frame `frame`; `None` for one that has a node.
+    pub(in crate::elaboration) fn element(&self, frame: usize, array: DeclarationId, index: u64) -> Option<Terminal> {
+        self.elements.get(&(frame, array, index)).copied()
+    }
+
+    /// Whether the array `array` of the frame `frame` has an element that is an explicit node.
+    pub(in crate::elaboration) fn has_elements(&self, frame: usize, array: DeclarationId) -> bool {
+        self.elements.range((frame, array, 0)..=(frame, array, u64::MAX)).next().is_some()
+    }
+
+    /// The node the contribution to `target`, written in the frame `frame`, defines where the loops around it hold `unrolled`.
+    fn defined_by(&self, frame: usize, target: BodyExpressionId, unrolled: &Bindings) -> Option<&ExplicitNode> {
+        let defined = self.definitions.get(&(frame, target))?;
+        defined.iter().map(|index| &self.nodes[*index]).find(|node| node.signal.element.as_ref().is_none_or(|element| element.pass.holds_in(unrolled)))
     }
 
     /// Whether the contribution to `target` defines a node.
     pub(in crate::elaboration) fn defines(&self, target: BodyExpressionId) -> bool {
-        self.nodes.iter().any(|node| node.signal.target == target)
+        self.targets.contains(&target)
     }
 
-    /// The value of the signal `declaration` when it is an explicit node that reads as a module-body `let` does.
-    pub(in crate::elaboration) fn body_value(&self, declaration: DeclarationId) -> Option<BodyExpressionId> {
-        self.nodes.iter().find(|node| node.signal.declaration == declaration && node.signal.holding == Holding::Body).map(|node| node.signal.value)
+    /// The first node of the key `key`.
+    pub(super) fn keyed(&self, key: DeclarationId) -> Option<&ExplicitNode> {
+        self.keys.get(&key).map(|index| &self.nodes[*index])
+    }
+
+    /// The value of the explicit node of the key `key` when it reads as a module-body `let` does.
+    pub(in crate::elaboration) fn body_value(&self, key: DeclarationId) -> Option<BodyExpressionId> {
+        self.keyed(key).filter(|node| node.signal.holding == Holding::Body).map(|node| node.signal.value)
     }
 
     /// The explicit nodes of the body's own module that read as module-body `let`s do.
-    pub(in crate::elaboration) fn of_the_body(&self) -> Vec<ExplicitNode> {
-        self.nodes.iter().filter(|node| node.frame == 0 && node.signal.holding == Holding::Body).copied().collect()
+    pub(in crate::elaboration) fn of_the_body(&self) -> impl Iterator<Item = &ExplicitNode> {
+        self.nodes.iter().filter(|node| node.frame == 0 && node.signal.holding == Holding::Body)
     }
 
     /// The values of the nodes of the body's own module that read as module-body `let`s do.
     pub(in crate::elaboration) fn body_values(&self) -> Vec<BodyExpressionId> {
-        self.of_the_body().into_iter().map(|node| node.signal.value).collect()
+        self.of_the_body().map(|node| node.signal.value).collect()
     }
 }
 
@@ -115,9 +166,16 @@ pub(in crate::elaboration) struct ReachedItems {
     names: BTreeSet<String>,
 }
 
+impl ReachedItems {
+    /// Whether another module may read `item` by its name.
+    pub(super) fn names_item(&self, design: &Design, item: DeclarationId) -> bool {
+        self.items.contains(&item) || design.declaration_data(item).name.as_ref().is_some_and(|name| self.names.contains(&name.text))
+    }
+}
+
 /// One place where a module names a node.
 #[derive(Debug, Clone, Copy)]
-enum NodeUse {
+pub(super) enum NodeUse {
     /// The argument of a probe that reads the potential, or of a function that reads its past.
     Read,
     /// The argument of the left side of the contribution to the probe held.
@@ -134,26 +192,26 @@ enum NodeUse {
 }
 
 /// Every place where a module names each of its nodes.
-struct NodeUses {
+pub(super) struct NodeUses {
     /// The uses of each port and signal, each with the expression that names it.
-    uses: BTreeMap<DeclarationId, Vec<(BodyExpressionId, NodeUse)>>,
+    pub(super) uses: BTreeMap<DeclarationId, Vec<(BodyExpressionId, NodeUse)>>,
     /// The expressions evaluated more than once for one evaluation of what holds them: those in a loop or a closure.
     repeated: BTreeSet<BodyExpressionId>,
     /// The expressions in the arguments of a hoisted placement, which are read where the placed module reads its input.
-    placed: BTreeSet<BodyExpressionId>,
+    pub(super) placed: BTreeSet<BodyExpressionId>,
 }
 
 /// The one contribution of a candidate.
 #[derive(Clone, Copy)]
-struct Definition {
-    /// The `analog` block that holds the contribution, at its top level.
-    block: DeclarationId,
+pub(super) struct Definition {
+    /// The `analog` block that holds the contribution: at its top level, or for an element of an array in a loop there too.
+    pub(super) block: DeclarationId,
     /// The left side.
-    target: BodyExpressionId,
+    pub(super) target: BodyExpressionId,
     /// The right side.
-    value: BodyExpressionId,
+    pub(super) value: BodyExpressionId,
     /// Where the statement is written.
-    span: Span,
+    pub(super) span: Span,
 }
 
 /// What an expression names, followed through the `let`s it reads and the candidates whose potential it reads.
@@ -166,13 +224,13 @@ struct Reached {
 }
 
 /// The search for the explicit nodes of one module.
-struct ExplicitSearch<'s, 'd, 't> {
+pub(super) struct ExplicitSearch<'s, 'd, 't> {
     /// The run, only read.
     elaboration: &'s Elaboration<'d, 't>,
     /// The module.
     module: DeclarationId,
     /// Its `analog` blocks.
-    blocks: Vec<DeclarationId>,
+    pub(super) blocks: Vec<DeclarationId>,
     /// Where it names each node.
     uses: NodeUses,
     /// The candidates left, each with its contribution.
@@ -180,13 +238,20 @@ struct ExplicitSearch<'s, 'd, 't> {
 }
 
 impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
+    /// The search in `module`, whose nodes are named by `uses`, with no candidate.
+    pub(super) fn over(elaboration: &'s Elaboration<'d, 't>, module: DeclarationId, uses: NodeUses) -> Self {
+        let design = elaboration.state.design;
+        let is_analog = |block: &DeclarationId| matches!(&design.declaration_data(*block).kind, DeclarationKind::Behavior(behavior) if behavior.kind == BehaviorKind::Analog);
+        let blocks = match &design.declaration_data(module).kind {
+            DeclarationKind::Module(data) => data.behaviors.iter().copied().filter(is_analog).collect(),
+            _ => Vec::new(),
+        };
+        ExplicitSearch { elaboration, module, blocks, uses, definitions: BTreeMap::new() }
+    }
+
     /// The explicit nodes of `module` among its signals `candidates`, in declaration order.
     fn run(elaboration: &'s Elaboration<'d, 't>, module: DeclarationId, candidates: &[DeclarationId], reached: &ReachedItems) -> Vec<ExplicitSignal> {
-        let DeclarationKind::Module(data) = &elaboration.state.design.declaration_data(module).kind else { return Vec::new() };
-        let is_analog = |block: &DeclarationId| matches!(&elaboration.state.design.declaration_data(*block).kind, DeclarationKind::Behavior(behavior) if behavior.kind == BehaviorKind::Analog);
-        let blocks = data.behaviors.iter().copied().filter(is_analog).collect();
-        let uses = NodeUses::of(elaboration, module);
-        let mut search = ExplicitSearch { elaboration, module, blocks, uses, definitions: BTreeMap::new() };
+        let mut search = ExplicitSearch::over(elaboration, module, NodeUses::of(elaboration, module));
         for candidate in candidates {
             if let Some(definition) = search.definition_of(*candidate) {
                 search.definitions.insert(*candidate, definition);
@@ -236,7 +301,7 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
     }
 
     /// Whether the node argument `argument` is the reference: `gnd`, or `None` in the place of a second node.
-    fn is_ground(&self, argument: BodyExpressionId) -> bool {
+    pub(super) fn is_ground(&self, argument: BodyExpressionId) -> bool {
         let design = self.elaboration.state.design;
         let argument = self.elaboration.peel_parentheses(argument);
         design.names_none(argument) || matches!(&design.expression_node(argument).kind, BodyExpressionKind::Path(path) if matches!(design.path_node(*path).segments.last().map(|segment| segment.resolution), Some(PomResolution::Ground)))
@@ -244,7 +309,7 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
 
     /// Whether `module` reads the potential of its node port `port` and does nothing else with it. `visited` holds the ports being
     /// asked about: a module that places itself is refused elsewhere (`E0341`).
-    fn only_reads(&self, module: DeclarationId, port: DeclarationId, visited: &mut BTreeSet<DeclarationId>) -> bool {
+    pub(super) fn only_reads(&self, module: DeclarationId, port: DeclarationId, visited: &mut BTreeSet<DeclarationId>) -> bool {
         if !visited.insert(port) {
             return true;
         }
@@ -257,9 +322,9 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
     }
 
     /// The candidates another module reads: named by a field expression, or by the value of a `let` of this module that one names.
-    fn read_by_others(&self, reached: &ReachedItems) -> BTreeSet<DeclarationId> {
+    pub(super) fn read_by_others(&self, reached: &ReachedItems) -> BTreeSet<DeclarationId> {
         let design = self.elaboration.state.design;
-        let is_reached = |declaration: DeclarationId| reached.items.contains(&declaration) || design.declaration_data(declaration).name.as_ref().is_some_and(|name| reached.names.contains(&name.text));
+        let is_reached = |declaration: DeclarationId| reached.names_item(design, declaration);
         let mut read: BTreeSet<DeclarationId> = self.definitions.keys().copied().filter(|signal| is_reached(*signal)).collect();
         for child in &design.declaration_data(self.module).children {
             for binding in design.declaration_data(*child).children.iter().filter(|binding| is_reached(**binding)) {
@@ -331,7 +396,7 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
     }
 
     /// Whether `value` itself holds a placement of a module, or a core form that has one place in the block.
-    fn makes_a_place(&self, value: BodyExpressionId) -> bool {
+    pub(super) fn makes_a_place(&self, value: BodyExpressionId) -> bool {
         self.inside(value).into_iter().any(|expression| match self.elaboration.state.types.callee(expression) {
             Some(Callee::Module(_)) => true,
             Some(Callee::Core(item)) => matches!(item, LanguageItem::Limit | LanguageItem::Noise | LanguageItem::AcStim | LanguageItem::BoundStep),
@@ -351,7 +416,7 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
     }
 
     /// `expression` and every expression below it.
-    fn inside(&self, expression: BodyExpressionId) -> Vec<BodyExpressionId> {
+    pub(super) fn inside(&self, expression: BodyExpressionId) -> Vec<BodyExpressionId> {
         let mut inside = Vec::new();
         BodyWalk::new(self.elaboration.state.design).descendants_depth_first(expression, &mut inside);
         inside
@@ -397,7 +462,7 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
                 return candidates.iter().filter_map(|signal| {
                     let definition = self.definitions.get(signal)?;
                     let holding = if in_block.contains(signal) { Holding::Block { local: self.needs_a_local(*signal, definition.value) } } else { Holding::Body };
-                    Some(ExplicitSignal { declaration: *signal, target: definition.target, value: definition.value, holding })
+                    Some(ExplicitSignal { declaration: *signal, target: definition.target, value: definition.value, holding, element: None })
                 }).collect();
             };
             self.definitions.remove(&unreachable);
@@ -423,7 +488,7 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
 
     /// Whether `name` is a `let` of the block around the contribution `definition`: neither one of the module's body nor one the
     /// expression binds itself.
-    fn is_block_let(&self, name: DeclarationId, definition: &Definition) -> bool {
+    pub(super) fn is_block_let(&self, name: DeclarationId, definition: &Definition) -> bool {
         let design = self.elaboration.state.design;
         let data = design.declaration_data(name);
         let expression = design.expression_node(definition.value).span;
@@ -459,8 +524,14 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
 }
 
 impl NodeUses {
-    /// Every place where `module` names a node.
-    fn of(elaboration: &Elaboration<'_, '_>, module: DeclarationId) -> NodeUses {
+    /// No use.
+    pub(super) fn none() -> NodeUses {
+        NodeUses { uses: BTreeMap::new(), repeated: BTreeSet::new(), placed: BTreeSet::new() }
+    }
+
+    /// Every place where `module` names a node; an element of an array is named by the whole expression `q[j][k]`, and its use is the
+    /// one of that expression.
+    pub(super) fn of(elaboration: &Elaboration<'_, '_>, module: DeclarationId) -> NodeUses {
         let design = elaboration.state.design;
         let walk = BodyWalk::new(design);
         let targets: BTreeSet<BodyExpressionId> = (0..design.statement_count() as u32).filter_map(|index| match &design.statement_node(BodyStatementId(index)).kind {
@@ -470,7 +541,7 @@ impl NodeUses {
         let expressions = elaboration.module_expressions(module);
         let mut roles: BTreeMap<BodyExpressionId, NodeUse> = BTreeMap::new();
         let mut against: Vec<BodyExpressionId> = Vec::new();
-        let mut found = NodeUses { uses: BTreeMap::new(), repeated: BTreeSet::new(), placed: BTreeSet::new() };
+        let mut found = NodeUses::none();
         for expression in &expressions {
             let kind = &design.expression_node(*expression).kind;
             if matches!(kind, BodyExpressionKind::Loop { .. } | BodyExpressionKind::While { .. } | BodyExpressionKind::For { .. } | BodyExpressionKind::Closure { .. }) {
@@ -511,7 +582,8 @@ impl NodeUses {
         for expression in expressions {
             let Some(node) = elaboration.declaration_of_path(expression) else { continue };
             if matches!(design.declaration_data(node).kind, DeclarationKind::Port(_) | DeclarationKind::Signal(_)) {
-                found.uses.entry(node).or_default().push((expression, roles.get(&expression).copied().unwrap_or(NodeUse::Node)));
+                let (named, _) = elaboration.element_named(expression);
+                found.uses.entry(node).or_default().push((expression, roles.get(&named).copied().unwrap_or(NodeUse::Node)));
             }
         }
         found
@@ -525,14 +597,14 @@ impl NodeUses {
             None => elaboration.call_arguments(call).into_iter().map(Some).collect(),
         };
         let ports = design.declaration_data(module).children.iter().copied().filter(|child| matches!(design.declaration_data(*child).kind, DeclarationKind::Port(_)));
-        let is_node = |port: &DeclarationId| elaboration.state.types.carrier(*port).is_none() && elaboration.state.types.node_array(*port).is_none() && !elaboration.is_value_input(*port) && !design.is_bundle_owner(*port);
+        let is_node = |port: &DeclarationId| (elaboration.state.types.carrier(*port).is_none() || elaboration.state.types.node_array(*port).is_some()) && !elaboration.is_value_input(*port) && !design.is_bundle_owner(*port);
         ports.zip(slots).filter(|(port, _)| is_node(port)).filter_map(|(port, slot)| Some((elaboration.peel_parentheses(slot?), NodeUse::Passed { module, port }))).collect()
     }
 }
 
 impl Elaboration<'_, '_> {
     /// The arguments of the call `call` as the checker bound them, those left out omitted.
-    fn call_arguments(&self, call: BodyExpressionId) -> Vec<BodyExpressionId> {
+    pub(super) fn call_arguments(&self, call: BodyExpressionId) -> Vec<BodyExpressionId> {
         match (self.state.types.binding(call), &self.state.design.expression_node(call).kind) {
             (Some(slots), _) => slots.iter().flatten().copied().collect(),
             (None, BodyExpressionKind::Call { arguments, .. }) => arguments.iter().map(|argument| argument.value).collect(),
@@ -541,17 +613,36 @@ impl Elaboration<'_, '_> {
     }
 
     /// The declaration the name `expression`, in parentheses or not, stands for.
-    fn declaration_named(&self, expression: BodyExpressionId) -> Option<DeclarationId> {
+    pub(super) fn declaration_named(&self, expression: BodyExpressionId) -> Option<DeclarationId> {
         self.declaration_of_path(self.peel_parentheses(expression))
     }
 
     /// The declaration the path `expression` stands for; `None` for any other expression.
-    fn declaration_of_path(&self, expression: BodyExpressionId) -> Option<DeclarationId> {
+    pub(super) fn declaration_of_path(&self, expression: BodyExpressionId) -> Option<DeclarationId> {
         let BodyExpressionKind::Path(path) = &self.state.design.expression_node(expression).kind else { return None };
         match self.state.design.path_node(*path).segments.last()?.resolution {
             PomResolution::Declaration(declaration) => Some(declaration),
             _ => None,
         }
+    }
+
+    /// The expression that names an element, or a sub-array, of the array the path `path` names, and its indexes, outermost first: the
+    /// path itself and no index where none is written.
+    pub(super) fn element_named(&self, path: BodyExpressionId) -> (BodyExpressionId, Vec<BodyExpressionId>) {
+        let design = self.state.design;
+        let (mut named, mut indexes, mut at) = (path, Vec::new(), path);
+        while let Some(around) = design.parent_expression(at) {
+            match &design.expression_node(around).kind {
+                BodyExpressionKind::Index { expression, index } if *expression == at => {
+                    indexes.push(*index);
+                    named = around;
+                }
+                BodyExpressionKind::Parenthesized(_) => {}
+                _ => break,
+            }
+            at = around;
+        }
+        (named, indexes)
     }
 }
 
@@ -601,7 +692,7 @@ impl AnalogLowering<'_, '_, '_> {
     }
 
     /// What the field reads of the design name, gathered once for a run.
-    fn reached_items(&mut self) -> Rc<ReachedItems> {
+    pub(super) fn reached_items(&mut self) -> Rc<ReachedItems> {
         if let Some(reached) = &self.state.structure.reached_items {
             return reached.clone();
         }
@@ -623,11 +714,15 @@ impl AnalogLowering<'_, '_, '_> {
         reached
     }
 
-    /// Gives the frame `frame` of `module` its explicit nodes: each named by a terminal that is no node of the body.
+    /// Gives the frame `frame` of `module` its explicit nodes: each named by a terminal that is no node of the body. The elements of an
+    /// array take their places when its nodes are made (`open_node_array`).
     pub(in crate::elaboration) fn open_explicit_nodes(&mut self, frame: usize, module: DeclarationId) {
         for signal in self.explicit_signals(module).iter() {
-            let terminal = self.state.digital.structure.explicit_nodes.add(ExplicitNode { signal: *signal, frame });
+            let terminal = self.state.digital.structure.explicit_nodes.add(frame, signal.clone());
             self.state.structure.frames[frame].nodes.insert(signal.declaration, terminal);
+        }
+        for element in self.explicit_elements(frame).iter() {
+            self.state.digital.structure.explicit_nodes.add(frame, element.clone());
         }
     }
 
@@ -635,32 +730,36 @@ impl AnalogLowering<'_, '_, '_> {
     /// here, as a `let` is; any other is read where its readers stand. `None` for a contribution to a branch, `Some(false)` after
     /// a diagnostic.
     pub(super) fn lower_explicit_definition(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, target: BodyExpressionId, span: Span) -> Option<bool> {
-        let node = self.state.digital.structure.explicit_nodes.defined_by(scope.values.frame, target)?;
+        let node = self.state.digital.structure.explicit_nodes.defined_by(scope.values.frame, target, &scope.values.unrolled)?.clone();
         let Holding::Block { local } = node.signal.holding else { return Some(true) };
-        let ExplicitSignal { declaration, value, .. } = node.signal;
-        self.values().bind_source(scope, declaration, value);
+        let (key, value) = (node.key, node.signal.value);
+        match &node.signal.element {
+            Some(_) => self.hold_names(scope, &node),
+            None => self.values().bind_source(scope, key, value),
+        }
         // the local is numbered before those the value binds, as that of a `let` is
         let held = local.then(|| {
-            let name = self.state.design.declaration_data(declaration).name.as_ref().map_or_else(String::new, |name| name.text.clone());
+            let name = self.name_of_value(key);
             scope.values.locals.push(Local { name, value_type: ValueType::F64, mutable: false });
             scope.values.locals.len() as u32 - 1
         });
         let Some(lowered) = self.values().lower_expression(scope, value) else { return Some(false) };
-        let origin = self.state.locator.declaration(declaration);
+        self.keep_sites(&node);
+        let origin = self.state.locator.declaration(node.signal.declaration);
         let expression = match held {
             Some(local) => {
-                scope.values.local_index.insert(declaration, local);
+                scope.values.local_index.insert(key, local);
                 scope.values.local_initializers.insert(local, lowered);
                 self.values().bind_let(scope, out, local, lowered, span);
                 self.emit(Expression::Local(local), ValueType::F64, origin)
             }
             None => {
-                scope.values.node_values.insert(declaration, lowered);
+                scope.values.node_values.insert(key, lowered);
                 lowered
             }
         };
         if node.frame == 0 {
-            self.note_explicit_node(scope, node, expression);
+            self.note_explicit_node(scope, &node, expression);
         }
         Some(true)
     }
@@ -686,7 +785,7 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// The potential of `terminal` against the reference; `None` for the reference itself and after a diagnostic.
     fn lower_side(&mut self, scope: &mut ElaboratorScope, terminal: Terminal, origin: &IrOrigin) -> Option<LoweredExpr> {
-        match self.state.digital.structure.explicit_nodes.at(terminal) {
+        match self.state.digital.structure.explicit_nodes.at(terminal).cloned() {
             Some(node) => self.lower_explicit_value(scope, node, origin.clone()),
             None if terminal == Terminal::Ground => None,
             None => Some(self.emit(Expression::Probe { plus: terminal, minus: Terminal::Ground }, ValueType::F64, origin.clone())),
@@ -696,13 +795,14 @@ impl AnalogLowering<'_, '_, '_> {
     /// The value of `node` where `scope` reads it, lowered in the frame that declares it.
     pub(super) fn lower_explicit_value(&mut self, scope: &mut ElaboratorScope, node: ExplicitNode, origin: IrOrigin) -> Option<LoweredExpr> {
         let entered = (scope.values.frame != node.frame).then(|| self.structure().enter_frame(scope, node.frame));
-        let ExplicitSignal { declaration, value, holding, .. } = node.signal;
-        let lowered = match holding {
-            Holding::Body => self.values().lower_named_value(scope, declaration, value, origin),
-            Holding::Block { .. } => match (scope.values.local_index.get(&declaration).copied(), scope.values.node_values.get(&declaration).copied()) {
+        let (key, value) = (node.key, node.signal.value);
+        let lowered = match node.signal.holding {
+            Holding::Body => self.within_element(scope, &node, |analog, scope| analog.values().lower_named_value(scope, key, value, origin)),
+            Holding::Block { .. } => match (scope.values.local_index.get(&key).copied(), scope.values.node_values.get(&key).copied()) {
                 (Some(local), _) => Some(self.emit(Expression::Local(local), ValueType::F64, origin)),
                 (None, Some(held)) => Some(held),
-                (None, None) if scope.values.let_sources.contains_key(&declaration) => self.values().read_let_source(scope, declaration, origin),
+                (None, None) if scope.values.let_sources.contains_key(&key) => self.values().read_let_source(scope, key, origin),
+                (None, None) if scope.values.element_names.contains_key(&key) => self.read_element_source(scope, &node, origin),
                 // the search admits a read only after the contribution, in its block
                 (None, None) => {
                     self.internal_error("an explicit node held in its `analog` block is read where the block does not reach");

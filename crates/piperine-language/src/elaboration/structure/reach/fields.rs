@@ -386,7 +386,7 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// The index the first node of `decl`, a node or an array of nodes of the module of the reach frame `frame`, takes among the
-    /// nodes of the child's body: the nodes its node ports and node signals have before it, an array counting each element.
+    /// nodes of the child's body: the nodes its node ports, then its node signals, in declaration order (`lower_nodes`), have before it.
     fn own_node_offset(&mut self, frame: usize, decl: DeclarationId) -> Option<u32> {
         let module = self.state.structure.frames[frame].module;
         let children = self.state.design.declaration_data(module).children.clone();
@@ -401,12 +401,21 @@ impl StructureLowering<'_, '_, '_> {
             if earlier == decl {
                 return Some(offset);
             }
-            offset += match self.state.constants.typed_node_array(earlier) {
-                Some(array) => self.digital().shape_in(&array, frame)?.count() as u32,
-                None => 1,
-            };
+            offset += self.nodes_of(frame, earlier)?;
         }
         None
+    }
+
+    /// How many nodes the body of the module of the reach frame `frame` has for its node port or signal `decl`: one, one for each
+    /// element of an array, and none for a signal or an element that is an explicit node (`explicit_nodes.rs`).
+    fn nodes_of(&mut self, frame: usize, decl: DeclarationId) -> Option<u32> {
+        let module = self.state.structure.frames[frame].module;
+        if self.analog().explicit_signals(module).iter().any(|signal| signal.declaration == decl) {
+            return Some(0);
+        }
+        let Some(array) = self.state.constants.typed_node_array(decl) else { return Some(1) };
+        let explicit = self.analog().explicit_elements(frame).iter().filter(|element| element.declaration == decl).count() as u32;
+        Some(self.digital().shape_in(&array, frame)?.count() as u32 - explicit)
     }
 
     /// Whether the module of the reach frame `frame` declares a node or a carrier in generation, which only the module's own
@@ -430,17 +439,11 @@ impl StructureLowering<'_, '_, '_> {
             return None;
         }
         let module = self.state.structure.frames[frame].module;
-        let explicit = self.analog().explicit_signals(module);
         let mut total = 0u32;
         for child in self.state.design.declaration_data(module).children.clone() {
-            match &self.state.design.declaration_data(child).kind {
-                DeclarationKind::Signal(_) if explicit.iter().any(|signal| signal.declaration == child) => {}
-                DeclarationKind::Port(_) | DeclarationKind::Signal(_) if self.state.types.carrier(child).is_none() => total += 1,
-                DeclarationKind::Port(_) | DeclarationKind::Signal(_) if self.state.types.node_array(child).is_some() => {
-                    let array = self.state.constants.typed_node_array(child)?;
-                    total += self.digital().shape_in(&array, frame)?.count() as u32;
-                }
-                _ => {}
+            let declares = matches!(self.state.design.declaration_data(child).kind, DeclarationKind::Port(_) | DeclarationKind::Signal(_));
+            if declares && (self.state.types.carrier(child).is_none() || self.state.types.node_array(child).is_some()) {
+                total += self.nodes_of(frame, child)?;
             }
         }
         Some(total)
@@ -551,8 +554,7 @@ impl StructureLowering<'_, '_, '_> {
         let origin = self.state.locator.declaration(decl);
         let (child, child_node) = match self.state.structure.frames[frame].child {
             Some(child) => {
-                let module = self.state.structure.frames[frame].module;
-                (child, self.own_node_slot(module, decl)?)
+                (child, self.own_node_offset(frame, decl)?)
             }
             None => self.nested_slot(frame, decl, ReachedKind::Node)?,
         };
@@ -628,19 +630,6 @@ impl StructureLowering<'_, '_, '_> {
             Some(PlaceTarget { carrier, element: None, constant: None, path: Vec::new() })
         });
         Some(target)
-    }
-
-    /// The index the node `decl` of `module` takes among the nodes of the module's body: its node
-    /// ports, then its node signals but the explicit ones, in declaration order (`lower_nodes`).
-    fn own_node_slot(&mut self, module: DeclarationId, decl: DeclarationId) -> Option<u32> {
-        let explicit = self.analog().explicit_signals(module);
-        let children = &self.state.design.declaration_data(module).children;
-        let is = |c: &DeclarationId, port: bool| match self.state.design.declaration_data(*c).kind {
-            DeclarationKind::Port(_) => port && self.state.types.carrier(*c).is_none(),
-            DeclarationKind::Signal(_) => !port && self.state.types.carrier(*c).is_none() && !explicit.iter().any(|signal| signal.declaration == *c),
-            _ => false,
-        };
-        children.iter().filter(|c| is(c, true)).chain(children.iter().filter(|c| is(c, false))).position(|c| *c == decl).map(|p| p as u32)
     }
 
     /// The index the carrier `decl` of `module` takes among the carriers of the module's body: its

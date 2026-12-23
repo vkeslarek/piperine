@@ -10,7 +10,8 @@ use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
 
 /// `Cell` contributes `2e-3 · u` to `q` over a `let` of its block and `q²` to `squared`, which it reads twice; `Top` holds `a` at
-/// 1.5 V and contributes `2 · v(a)` to `twice`, which nothing in the design reads.
+/// 1.5 V and contributes `2 · v(a)` to `twice`, which nothing in the design reads. `Row` holds an array whose elements 0 and 2 are
+/// explicit nodes and whose element 1 reads itself, an unknown of the solve: `0.5 · q + 1.5 = q` gives 3.
 const SOURCE: &str = "pub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }
 analog for Vsource { v(p, n) +> dc; }
 pub module Cell(p: Electrical) { signal q: VSignal; signal squared: VSignal; }
@@ -27,19 +28,26 @@ module Top() {
     let c = Cell(a);
 }
 analog for Top { v(twice) +> 2.0 * v(a, gnd); }
+module Row() {
+    signal a: Electrical;
+    signal q: [VSignal; 3];
+    let v1 = Vsource(a, gnd) { dc: 1.5 };
+}
+analog for Row { v(q[0]) +> v(a, gnd); v(q[1]) +> 0.5 * v(q[1]) + v(a, gnd); v(q[2]) +> 3.0 * v(a, gnd); }
 ";
 
 /// The runs of `SOURCE`.
 struct Nodes;
 
 impl Nodes {
-    /// The table of the run `overrides` describes, its top `Top`; the refusal of its opening.
+    /// The table of the run `overrides` describes, its top `Top` when it names none; the refusal of its opening.
     fn table(overrides: RequestOverrides) -> Result<Table, Failure> {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, SOURCE).expect("write");
         let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
-        let spec = project.request(None, &RequestOverrides { top: Some("Top".into()), ..overrides }).unwrap_or_else(|f| panic!("{f}"));
+        let top = overrides.top.clone().or(Some("Top".into()));
+        let spec = project.request(None, &RequestOverrides { top, ..overrides }).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings())?;
         session.run(Rc::new(RefCell::new(Ignore)))
     }
@@ -101,4 +109,23 @@ fn a_name_that_is_no_explicit_node_is_still_e0801() {
             other => panic!("E0801 for `{entry}`, found {other:?}"),
         }
     }
+}
+
+#[test]
+fn an_array_with_explicit_elements_is_read_whole_and_by_element() {
+    let row = |print: &[&str]| {
+        let print = print.iter().map(|name| name.to_string()).collect();
+        Nodes::table(RequestOverrides { top: Some("Row".into()), analysis: Some("op".into()), print, ..RequestOverrides::default() }).unwrap_or_else(|f| panic!("{f}"))
+    };
+    let labels = |table: &Table| table.rows.iter().map(|row| row[0].clone()).collect::<Vec<_>>();
+    let named = |names: &[&str]| names.iter().map(|name| TableCell::Text(name.to_string())).collect::<Vec<_>>();
+    // by its name, one row for each element, whether the solver holds an unknown for it or not
+    let whole = row(&["q"]);
+    assert_eq!(labels(&whole), named(&["Row.q[0]", "Row.q[1]", "Row.q[2]"]));
+    for (row, expected) in whole.rows.iter().zip([1.5, 3.0, 4.5]) {
+        assert!(Nodes::holds(&row[1], expected), "{row:?}");
+    }
+    assert_eq!(labels(&row(&["q[2]", "Row.q[1]"])), named(&["Row.q[2]", "Row.q[1]"]));
+    // the default table lists them in the order of their indexes
+    assert_eq!(labels(&row(&[])), named(&["Row.a", "Row.q[0]", "Row.q[1]", "Row.q[2]"]));
 }

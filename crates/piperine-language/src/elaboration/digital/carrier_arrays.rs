@@ -228,10 +228,47 @@ impl DigitalLowering<'_, '_, '_> {
         }
     }
 
+    /// Gives the frame `frame` its array of nodes `decl`: a node of the body for each element, but for the elements that are explicit
+    /// nodes, which stand for their expressions (`explicit_elements.rs`). Whether the body gained an array or a node; `None` after a
+    /// diagnostic.
+    pub(in crate::elaboration) fn open_node_array(&mut self, decl: DeclarationId, role: piperine_ir::NodeRole, prefix: &str, frame: usize) -> Option<bool> {
+        if self.state.digital.structure.explicit_nodes.has_elements(frame, decl) {
+            return self.add_nodes_beside_explicit(decl, role, prefix, frame);
+        }
+        let (shape, first) = self.add_node_array(decl, role, prefix, frame)?;
+        self.state.structure.frames[frame].nodes.insert(decl, first);
+        self.state.structure.frames[frame].node_shapes.insert(decl, shape);
+        Some(true)
+    }
+
+    /// [`Self::open_node_array`] for an array with an element that is an explicit node: its nodes are no run of the body's, so each
+    /// element has its terminal. Whether an element has a node.
+    fn add_nodes_beside_explicit(&mut self, decl: DeclarationId, role: piperine_ir::NodeRole, prefix: &str, frame: usize) -> Option<bool> {
+        let array = self.state.constants.typed_node_array(decl)?;
+        let shape = self.declared_shape(&array, frame, decl, "nodes")?;
+        let name = format!("{prefix}{}", self.state.design.declaration_data(decl).name.as_ref().map_or("", |n| n.text.as_str()));
+        let before = self.state.digital.structure.nodes.len();
+        let mut elements = Vec::new();
+        for flat in 0..shape.count() {
+            elements.push(match self.state.digital.structure.explicit_nodes.element(frame, decl, flat) {
+                Some(explicit) => explicit,
+                None => {
+                    let element = format!("{name}{}", shape.subscripts(flat));
+                    let node = self.structure().lower_node_named(decl, role, &element, frame)?;
+                    self.state.digital.structure.nodes.push(node);
+                    piperine_ir::Terminal::Node(self.state.digital.structure.nodes.len() as u32 - 1)
+                }
+            });
+        }
+        self.state.structure.frames[frame].node_shapes.insert(decl, shape);
+        self.state.structure.frames[frame].node_elements.insert(decl, elements);
+        Some(self.state.digital.structure.nodes.len() > before)
+    }
+
     /// The nodes of the array `decl` of nodes in `role`, named `name[0]` to `name[K-1]` (row-major for a nested array):
     /// added to the body's nodes with the array's name, `K` consecutive terminals (the first is returned). `None` after
     /// a diagnostic.
-    pub(in crate::elaboration) fn add_node_array(&mut self, decl: DeclarationId, role: piperine_ir::NodeRole, prefix: &str, frame: usize) -> Option<(crate::elaboration::digital::carrier_arrays::ArrayShape, piperine_ir::Terminal)> {
+    fn add_node_array(&mut self, decl: DeclarationId, role: piperine_ir::NodeRole, prefix: &str, frame: usize) -> Option<(ArrayShape, piperine_ir::Terminal)> {
         let data = self.state.design.declaration_data(decl).clone();
         let array = self.state.constants.typed_node_array(decl)?;
         let shape = self.declared_shape(&array, frame, decl, "nodes")?;

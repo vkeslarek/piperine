@@ -276,9 +276,42 @@ impl Probe {
                 if let Some(array) = found.body().node_arrays().iter().find(|a| a.name == name) {
                     return (0..array.count).map(|k| Probe::resolve(ir, top, &format!("{path}[{k}]"))).collect();
                 }
+                let elements = Probe::signal_elements(found.body(), name);
+                if !elements.is_empty() {
+                    return elements.into_iter().map(|element| Probe::resolve(ir, top, &format!("{instance}.{element}"))).collect();
+                }
             }
         }
         Probe::resolve(ir, top, entry).map(|probe| vec![probe])
+    }
+
+    /// The names of the elements of the array of signals `name` of `body`, in order, when one of them is an explicit node (Part II §6
+    /// rule 19): the body holds no run of nodes for such an array, but a node or an expression for each element. Empty otherwise.
+    fn signal_elements<'ir>(body: piperine_ir::Body<'ir>, name: &str) -> Vec<&'ir str> {
+        let is_element = |named: &&'ir str| named.strip_prefix(name).is_some_and(|rest| rest.starts_with('['));
+        let explicit = body.observables().iter().filter(|value| value.scope == piperine_ir::ObservableScope::Signal).map(|value| value.name.as_str());
+        let mut elements: Vec<&'ir str> = explicit.filter(is_element).collect();
+        if !elements.is_empty() {
+            elements.extend(body.nodes().iter().map(|node| node.name.as_str()).filter(is_element));
+            elements.sort_by_key(|element| Probe::element_indexes(element));
+        }
+        elements
+    }
+
+    /// Puts the elements of each array among `names`, which one declaration gives, in the order of their indexes, and the arrays (one for
+    /// each placement of the module that declares it) in the order each is first named.
+    fn order_elements(names: &mut [(&piperine_ir::IrOrigin, &str)]) {
+        let array = |name: &str| name.split('[').next().unwrap_or(name).to_string();
+        let mut first = std::collections::BTreeMap::new();
+        for (place, (_, name)) in names.iter().enumerate() {
+            first.entry(array(name)).or_insert(place);
+        }
+        names.sort_by_key(|(_, name)| (first.get(&array(name)).copied(), Probe::element_indexes(name)));
+    }
+
+    /// The indexes written in the name of an element: `[1, 0]` of `q[1][0]`; none for a name that is no element.
+    fn element_indexes(name: &str) -> Vec<u64> {
+        name.split('[').skip(1).filter_map(|index| index.split(']').next()?.parse().ok()).collect()
     }
 
     /// Whether `net` is the net of a carrier the elaborator made for its own use (`CarrierRole::Internal`): a host never
@@ -363,6 +396,10 @@ impl Probe {
         // an explicit node is a signal of the source, though the body holds no node for it (Part II §6 rule 19)
         declared.extend(body.observables().iter().filter(|value| value.scope == piperine_ir::ObservableScope::Signal).map(|value| (&value.origin, value.name.as_str())));
         declared.sort_by_key(|(o, _)| (o.file.clone(), o.line, o.column));
+        // the elements of an array share a declaration: they stand in the order of their indexes, a node and an explicit node alike
+        for shared in declared.chunk_by_mut(|(first, _), (second, _)| (&first.file, first.line, first.column) == (&second.file, second.line, second.column)) {
+            Probe::order_elements(shared);
+        }
         declared.into_iter().filter_map(|(_, name)| Probe::resolve(ir, top, name).ok()).collect()
     }
 

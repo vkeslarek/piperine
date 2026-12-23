@@ -391,7 +391,8 @@ impl DigitalLowering<'_, '_, '_> {
             return Some(None);
         };
         let span = self.state.design.expression_node(arg).span;
-        // an array port of a placement whose elements the placer connects one by one (`[a, gnd]`) is not a run of the body's nodes
+        // an array port of a placement whose elements the placer connects one by one (`[a, gnd]`), and an array of signals with an
+        // element that is an explicit node, are no run of the body's nodes
         let connected = self.state.structure.frames.get(frame).and_then(|f| f.node_elements.get(&decl)).cloned();
         let first = match &connected {
             Some(_) => 0,

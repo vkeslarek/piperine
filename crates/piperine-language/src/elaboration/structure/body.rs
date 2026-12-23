@@ -418,10 +418,7 @@ impl StructureLowering<'_, '_, '_> {
             }
             if self.state.types.node_array(decl).is_some() {
                 self.generated_items_complete(decl);
-                if let Some((shape, first)) = self.digital().add_node_array(decl, role, "", 0) {
-                    self.state.structure.frames[0].nodes.insert(decl, first);
-                    self.state.structure.frames[0].node_shapes.insert(decl, shape);
-                }
+                self.digital().open_node_array(decl, role, "", 0);
             } else if let Some(terminal) = self.add_node(decl, role, "", 0) {
                 self.state.structure.frames[0].nodes.insert(decl, terminal);
             }

@@ -33,7 +33,7 @@ use crate::types::Callee;
 
 /// The most iterations one loop is unrolled into, and the deepest call an expansion follows
 /// (Q5, §1 rule 11).
-const TRIPS: i128 = 1 << 24;
+pub(super) const TRIPS: i128 = 1 << 24;
 pub(super) const DEPTH: usize = 1024;
 
 /// Why an `analog` loop is unrolled.
@@ -204,6 +204,7 @@ impl AnalogLowering<'_, '_, '_> {
             }
         }
         let mut lets = self.writes_of_lets(module);
+        lets.extend(self.contributed_elements(module));
         let explicit = self.state.structure.explicit_signals.get(&module);
         lets.extend(explicit.into_iter().flat_map(|signals| signals.iter()).map(|signal| (signal.declaration, signal.value)));
         loop {
@@ -236,8 +237,13 @@ impl AnalogLowering<'_, '_, '_> {
     /// stands alone is any of these.
     pub(in crate::elaboration) fn writes_of_lets(&self, module: DeclarationId) -> Vec<(DeclarationId, BodyExpressionId)> {
         let mut writes = self.initializers_of_lets(module);
-        writes.extend(self.module_expressions(module).into_iter().filter_map(|expression| self.assigned_root(expression).map(|binding| (binding, expression))));
+        writes.extend(self.assignments_of_lets(module));
         writes
+    }
+
+    /// The assignments of `module` to a `let` or to a part of it, each with the `let`.
+    pub(super) fn assignments_of_lets(&self, module: DeclarationId) -> Vec<(DeclarationId, BodyExpressionId)> {
+        self.module_expressions(module).into_iter().filter_map(|expression| self.assigned_root(expression).map(|binding| (binding, expression))).collect()
     }
 
     /// The `let`s written in the behaviors of `module` that bind a name, each with its initializer.

@@ -12,7 +12,9 @@
 use super::ValueLowering;
 use piperine_ir::ExpressionId as LoweredExpr;
 use std::collections::BTreeMap;
+use std::rc::Rc;
 
+use crate::elaboration::analog::state::LimitCall;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::pom::{BodyExpressionId, DeclarationId, DeclarationKind, DesignDiagnostic};
 use crate::types::CheckedType;
@@ -29,6 +31,45 @@ pub(in crate::elaboration) struct BoundEnvironment {
     pub(in crate::elaboration) replay_held: BTreeMap<DeclarationId, Vec<DesignDiagnostic>>,
     /// The `let`s bound to the result of a `limit` (`AnalogScope::limit_results`).
     pub(in crate::elaboration) limit_results: BTreeMap<DeclarationId, LoweredExpr>,
+}
+
+/// What the names of a block stand for at one point of it, for an expression written there and read where another iteration of a loop
+/// has given them others: the sources of the `let`s, what each read where it was bound, what they hold, and the sites of the `limit`s.
+pub(in crate::elaboration) struct HeldNames {
+    /// The source of each `let` (`ValueScope::let_sources`).
+    sources: BTreeMap<DeclarationId, BodyExpressionId>,
+    /// What each `let` read where it was bound (`ValueScope::let_environment`).
+    environments: BTreeMap<DeclarationId, Rc<BoundEnvironment>>,
+    /// The `Limit` node of each call (`AnalogScope::limit_calls`).
+    limit_calls: BTreeMap<LimitCall, LoweredExpr>,
+    /// What the `let`s hold.
+    pub(in crate::elaboration) environment: Rc<BoundEnvironment>,
+}
+
+impl HeldNames {
+    /// The names as `scope` has them now.
+    pub(in crate::elaboration) fn of(scope: &ElaboratorScope) -> HeldNames {
+        HeldNames {
+            sources: scope.values.let_sources.clone(),
+            environments: scope.values.let_environment.clone(),
+            limit_calls: scope.analog.limit_calls.clone(),
+            environment: Rc::new(scope.current_environment()),
+        }
+    }
+
+    /// What `read` gives where the names of `scope` stand for these; `scope` has its own again after it.
+    pub(in crate::elaboration) fn during<T>(&self, scope: &mut ElaboratorScope, read: impl FnOnce(&mut ElaboratorScope) -> T) -> T {
+        let sources = std::mem::replace(&mut scope.values.let_sources, self.sources.clone());
+        let environments = std::mem::replace(&mut scope.values.let_environment, self.environments.clone());
+        let limit_calls = std::mem::replace(&mut scope.analog.limit_calls, self.limit_calls.clone());
+        let outer = scope.enter_environment(&self.environment);
+        let given = read(scope);
+        scope.restore_environment(Some(outer));
+        scope.values.let_sources = sources;
+        scope.values.let_environment = environments;
+        scope.analog.limit_calls = limit_calls;
+        given
+    }
 }
 
 impl ValueLowering<'_, '_, '_> {

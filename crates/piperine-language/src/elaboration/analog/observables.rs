@@ -39,11 +39,9 @@ impl AnalogLowering<'_, '_, '_> {
         scope.analog.observables.push(Observable { name, scope: ObservableScope::Analog, expression, origin, observed: false, shadowed: false });
     }
 
-    /// Lists the explicit node `node` under the name of its signal, its potential held by `expression`.
-    pub(super) fn note_explicit_node(&mut self, scope: &mut ElaboratorScope, node: ExplicitNode, expression: piperine_ir::ExpressionId) {
-        let declaration = node.signal.declaration;
-        let Some(name) = self.state.design.declaration_data(declaration).name.as_ref().map(|name| name.text.clone()) else { return };
-        let origin = self.state.locator.declaration(declaration);
+    /// Lists the explicit node `node` under the name of its signal, `q[1]` for an element of an array, its potential held by `expression`.
+    pub(super) fn note_explicit_node(&mut self, scope: &mut ElaboratorScope, node: &ExplicitNode, expression: piperine_ir::ExpressionId) {
+        let (name, origin) = (self.name_of_value(node.key), self.origin_of_value(node.key));
         scope.analog.observables.push(Observable { name, scope: ObservableScope::Signal, expression, origin, observed: false, shadowed: false });
     }
 
@@ -94,17 +92,17 @@ impl AnalogLowering<'_, '_, '_> {
             }
         }
         // an explicit node is read by its name as the node it is written as (§6 rule 19); one held in its `analog` block was noted there
-        for node in self.state.digital.structure.explicit_nodes.of_the_body() {
-            let declaration = node.signal.declaration;
-            let expression = match self.bound_observable(scope, declaration, &CheckedType::F64) {
+        let nodes: Vec<ExplicitNode> = self.state.digital.structure.explicit_nodes.of_the_body().cloned().collect();
+        for node in nodes {
+            let expression = match self.bound_observable(scope, node.key, &CheckedType::F64) {
                 Some(bound) => Some(bound),
                 None => {
-                    let name = self.state.design.declaration_data(declaration).name.as_ref().map_or_else(String::new, |name| name.text.clone());
-                    self.observable_value(scope, &name, node.signal.value, &CheckedType::F64, &mut shared)
+                    let name = self.name_of_value(node.key);
+                    self.within_element(scope, &node, |analog, scope| analog.observable_value(scope, &name, node.signal.value, &CheckedType::F64, &mut shared))
                 }
             };
             if let Some(expression) = expression {
-                self.note_explicit_node(scope, node, expression);
+                self.note_explicit_node(scope, &node, expression);
             }
         }
         (listed, unlisted)
@@ -120,7 +118,7 @@ impl AnalogLowering<'_, '_, '_> {
         if self.value_type(checked).as_ref() != Some(&value_type) {
             return None;
         }
-        let origin = self.state.locator.declaration(binding);
+        let origin = self.origin_of_value(binding);
         Some(self.emit(Expression::Local(local), value_type, origin))
     }
 

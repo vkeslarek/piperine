@@ -116,8 +116,9 @@ pub(in crate::elaboration) struct CarrierFrame {
     pub(in crate::elaboration) nodes: BTreeMap<DeclarationId, Terminal>,
     /// The shape of each array of nodes of `nodes`: its first terminal is element 0 (`carrier_arrays.rs`).
     pub(in crate::elaboration) node_shapes: BTreeMap<DeclarationId, super::carrier_arrays::ArrayShape>,
-    /// The terminal of each element of an array port of nodes that the placer connects, in flat order: the elements of a placement's
-    /// array port need not be consecutive nodes (`[a, gnd]`), so its shape is in `node_shapes` and its elements are here, not in `nodes`.
+    /// The terminal of each element of an array whose elements need not be consecutive nodes, in flat order: an array port of nodes that
+    /// the placer connects (`[a, gnd]`), an array of signals with an element that is an explicit node (`explicit_elements.rs`). Its shape
+    /// is in `node_shapes` and its elements are here, not in `nodes`.
     pub(in crate::elaboration) node_elements: BTreeMap<DeclarationId, Vec<Terminal>>,
     /// The arrays of carriers declared with length 0 (§1.2.3): no carrier of the body, since no element exists to hold
     /// (`carrier_arrays.rs`). Every element of one is out of range, and read whole it is the empty array.
@@ -125,6 +126,9 @@ pub(in crate::elaboration) struct CarrierFrame {
     /// The params of a hoisted module or of a reach frame's, bound to constants by the placement or their defaults
     /// (`reach/placement_params.rs`).
     pub(in crate::elaboration) params: BTreeMap<DeclarationId, TypeConstant>,
+    /// The elements of the arrays of signals of `module` that are explicit nodes under the params of the frame, found once
+    /// (`explicit_elements.rs`).
+    pub(in crate::elaboration) explicit_elements: Option<std::rc::Rc<Vec<crate::elaboration::analog::explicit_nodes::ExplicitSignal>>>,
     /// The params of a reach frame's module whose value does not fold (a value over a param of the reader that is not a key): the
     /// expression each is read as, where a `let` of the child reads it (`reach/placement_params.rs`).
     pub(in crate::elaboration) deferred_params: BTreeMap<DeclarationId, crate::elaboration::structure::reach::placement_params::DeferredParam>,
@@ -163,7 +167,37 @@ pub(in crate::elaboration) struct CarrierFrame {
     pub(in crate::elaboration) substitution: crate::types::Substitution,
 }
 
+/// The sites some calls of a frame made, taken out of its tables.
+#[derive(Debug, Clone, Default)]
+pub(in crate::elaboration) struct CallSites {
+    /// The delay sites (`CarrierFrame::delays`).
+    delays: BTreeMap<(BodyExpressionId, HistoryBranch), u32>,
+    /// The convolution sites (`CarrierFrame::convolutions`).
+    convolutions: BTreeMap<(BodyExpressionId, HistoryBranch), u32>,
+    /// The noise sources (`CarrierFrame::noise_sources`).
+    noise_sources: BTreeMap<BodyExpressionId, u32>,
+}
+
 impl CarrierFrame {
+    /// The sites the calls `calls` made and still read.
+    pub(in crate::elaboration) fn sites_of(&self, calls: &[BodyExpressionId]) -> CallSites {
+        CallSites {
+            delays: self.delays.iter().filter(|((call, _), _)| calls.contains(call)).map(|(read, site)| (*read, *site)).collect(),
+            convolutions: self.convolutions.iter().filter(|((call, _), _)| calls.contains(call)).map(|(read, site)| (*read, *site)).collect(),
+            noise_sources: self.noise_sources.iter().filter(|(call, _)| calls.contains(call)).map(|(call, site)| (*call, *site)).collect(),
+        }
+    }
+
+    /// Makes `sites` the ones the calls `calls` read, and gives the ones it replaces.
+    pub(in crate::elaboration) fn exchange_sites(&mut self, calls: &[BodyExpressionId], sites: CallSites) -> CallSites {
+        let replaced = self.sites_of(calls);
+        self.forget_sites_of(calls);
+        self.delays.extend(sites.delays);
+        self.convolutions.extend(sites.convolutions);
+        self.noise_sources.extend(sites.noise_sources);
+        replaced
+    }
+
     /// Whether the frame names a placed child (`reach/fields.rs`) rather than the body's own module or a hoisted placement: a child of the
     /// body, or a child of such a child.
     pub(in crate::elaboration) fn is_reached(&self) -> bool {
@@ -188,7 +222,7 @@ impl CarrierFrame {
 
     /// The frame of the body's own module.
     pub(in crate::elaboration) fn root(module: DeclarationId) -> CarrierFrame {
-        CarrierFrame { module, parent: None, call: None, prefix: String::new(), carriers: BTreeMap::new(), nodes: BTreeMap::new(), node_shapes: BTreeMap::new(), node_elements: BTreeMap::new(), empty_arrays: BTreeSet::new(), params: BTreeMap::new(), deferred_params: BTreeMap::new(), inputs: BTreeMap::new(), placements: BTreeMap::new(), failed: BTreeSet::new(), delays: BTreeMap::new(), convolutions: BTreeMap::new(), noise_sources: BTreeMap::new(), child: None, placement: None, unrolled: Bindings::new(), generated: crate::elaboration::structure::generation::GeneratedItems::default(), ordinals: Vec::new(), substitution: crate::types::Substitution::new() }
+        CarrierFrame { module, parent: None, call: None, prefix: String::new(), carriers: BTreeMap::new(), nodes: BTreeMap::new(), node_shapes: BTreeMap::new(), node_elements: BTreeMap::new(), empty_arrays: BTreeSet::new(), params: BTreeMap::new(), explicit_elements: None, deferred_params: BTreeMap::new(), inputs: BTreeMap::new(), placements: BTreeMap::new(), failed: BTreeSet::new(), delays: BTreeMap::new(), convolutions: BTreeMap::new(), noise_sources: BTreeMap::new(), child: None, placement: None, unrolled: Bindings::new(), generated: crate::elaboration::structure::generation::GeneratedItems::default(), ordinals: Vec::new(), substitution: crate::types::Substitution::new() }
     }
 }
 

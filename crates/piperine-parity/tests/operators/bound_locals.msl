@@ -349,6 +349,18 @@ module LimitInConstantFor(a: Electrical, o: Electrical) { signal drive: [Tracked
 analog for LimitInConstantFor { let s = 0.0; for j in 0..2 { potential(drive[j]) +> v(a, gnd) * (j as f64 + 1.0); s = s + limit(drive[j], |new, old| new); } v(o, gnd) +> s; }
 module BenchLimitInConstantFor() { signal a: Electrical; signal o: Electrical; let m = LimitInConstantFor(a, o); }
 analog for BenchLimitInConstantFor { v(a, gnd) +> 0.7; }
+module DdxThroughSignal(a: Electrical, o: Electrical) { signal q: VSignal; }
+analog for DdxThroughSignal { v(q) +> 2.0 * v(a, gnd); v(o, gnd) +> ddx(v(q) * v(q), v(a, gnd)); }
+module BenchDdxThroughSignal() { signal a: Electrical; signal o: Electrical; let m = DdxThroughSignal(a, o); }
+analog for BenchDdxThroughSignal { v(a, gnd) +> 1.5; }
+module DdxThroughElement(a: Electrical, o: Electrical) { signal q: [VSignal; 2]; }
+analog for DdxThroughElement { let s = 0.0; for j in 0..2 { v(q[j]) +> (j as f64 + 1.0) * v(a, gnd); s = v(q[j]) * v(q[j]); } v(o, gnd) +> ddx(s, v(a, gnd)); }
+module BenchDdxThroughElement() { signal a: Electrical; signal o: Electrical; let m = DdxThroughElement(a, o); }
+analog for BenchDdxThroughElement { v(a, gnd) +> 1.5; }
+module DdxThroughMixedElements(a: Electrical, o: Electrical) { signal q: [VSignal; 2]; }
+analog for DdxThroughMixedElements { v(q[0]) +> 0.5 * v(q[0]) + v(a, gnd); v(q[1]) +> 2.0 * v(a, gnd); v(o, gnd) +> ddx(v(q[0]) * v(q[1]), v(a, gnd)); }
+module BenchDdxThroughMixedElements() { signal a: Electrical; signal o: Electrical; let m = DdxThroughMixedElements(a, o); }
+analog for BenchDdxThroughMixedElements { v(a, gnd) +> 1.5; }
 
 module PatternStructDdx(a: Electrical, o: Electrical) {}
 analog for PatternStructDdx { let Pair { a: qa, b: qb } = Pair { a: v(a, gnd), b: 2.0 }; v(o, gnd) +> ddx(qa * qb, v(a, gnd)); }

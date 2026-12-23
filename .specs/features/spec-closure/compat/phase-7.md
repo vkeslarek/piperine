@@ -51,8 +51,8 @@ Its cost is one unknown per derivative a reaction reads, the cost of the same re
 The outcomes that change with T497 and T498 are the six `refused-after` rows of `compat_ledger.tsv` under "amendment A4, decision A4.7",
 the `behaves-otherwise` row of the explicit node and the `legal-after` row of the nine in a `fn`; no other outcome of the suite moves.
 A test whose expected text named an operand (`ddt(c * v(a))`) keeps the text it had: the signal is an explicit node (§6 rule 19), so the
-lowered term is the one of the expression. A loop that placed `ddt` per copy holds one signal per copy (`signal q: [Charge; N]`), whose
-elements keep their unknowns (Appendix C.1.2, note 7), and its expected texts name the elements. Tests that used `ddt` only as an example
+lowered term is the one of the expression. A loop that placed `ddt` per copy holds one signal per copy (`signal q: [Charge; N]`), each
+element an explicit node as a signal is (T800), and its expected texts are the ones it had. Tests that used `ddt` only as an example
 of a core module (a placement in a const position, a cycle, the name of a declaration) use `noise` or `at`, which stay core modules.
 
 **T493, the sites of the parity tests, the host, the root tests and the examples.** Expression operands before and after (the ones left
@@ -65,8 +65,8 @@ are comments, but for the self-describing `ddt(q, tol)` that T497 moves to a nat
   `soi3`) cannot contribute its operand inside the arm (§11 rule 3, `E0414`: the condition reads a probe). It is written with one signal
   contributed at the top of the block, `potential(drop) +> if forward { gate - vgd } else { vgs - gate };`, and the limits stay in the arms:
   `guarded_limits` holds the three forms to the same operating point. The signal is explicit, so it costs no unknown.
-- A `limit` in an unrolled loop under a `ddx` reads the branch and scales the result: an element of an array of signals is an unknown of
-  its own, and a `ddx` against another potential holds it constant.
+- A `limit` in an unrolled loop under a `ddx` reads the branch and scales the result. When it was written so an element of an array of
+  signals was an unknown of its own, which a `ddx` against another potential holds constant; since T800 the element is its expression.
 
 **T495, the Book's listings.** 31 blocks in the chapters `welcome`, `modules`, `analog`, `mixed`, `simulation`, `packages`, `core-std`,
 `cli`, `cheatsheet`, `pom`, `solver` and `compiler` write their charges, fluxes and crossings as signals. No printed number moves. One printed
@@ -129,3 +129,12 @@ holds what does not change. No refusal row names `E0350` for one of the nine; th
 `LanguageItem::PATHS` holds the six that are core items (`ddt`, `delay`, `convolve`, `last_accepted`, `cross`, `limit`) as functions;
 `above`, `absdelta` and `last_crossing` are modules of `std::analog` written in MSL, which no language item names. `at` and `noise` are the
 core modules left (`library::hist01_ac6_declare_cross_limit_functions_and_above_absdelta_last_crossing_modules`).
+
+**T800, the elements of an array of signals.** An element whose index folds, a variable of an unrolled `for` included, is judged by §6
+rule 19 as a signal is, each apart. A body with `signal q: [Charge; N]` contributed in a loop has no node, no row and no unknown for `q`
+(`explicit_nodes::an_array_of_charges_contributed_in_a_loop_adds_no_unknown`), the host reads `q[k]` and `q` as before
+(`explicit_nodes::an_array_with_explicit_elements_is_read_whole_and_by_element`), and `ddx` goes through the element as through a signal:
+`ddx(v(q[0]) * v(q[0]), v(x))` over `v(q[0]) +> 2.0 * v(x)` is `8 x`, 12 at 1.5 V, where the element held constant gave 0
+(`bound_locals::a_ddx_through_an_element_of_an_array_of_signals_is_the_one_through_a_signal`). That is the one value that changes, and only
+between sub-phase 7d's own commits: `main` has no array of signals under these functions. An element that reads itself, or an array another
+instance reads, keeps its unknowns.

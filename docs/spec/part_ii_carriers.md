@@ -575,7 +575,8 @@ the flow of a branch.
   the node's last two solutions and keeps one state per crossing (§14.9); `limit` keeps one last value per limiting site
   (§14.7.2a). `last_accepted(q)` has no direct dependence on `q` (§14.15.3), so a node defined from its own
   last value is explicit. A node whose contribution reads the node's own potential within the solve keeps its unknown. The test
-  is the one `E0353` uses. An explicit node has no error code of its own: the one-driver rule is rule 2
+  is the one `E0353` uses. An element of an array of nodes is a node, judged apart from the other elements: one may be explicit and
+  the next keep its unknown. An explicit node has no error code of its own: the one-driver rule is rule 2
   (`E0242`, `E0413`). An explicit node is a value over time and is read by the host as any named node is, at the accepted
   solution ([§21](part_vi_io.md#21-metadata)).
 

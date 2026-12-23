@@ -212,6 +212,14 @@ fn a_limit_in_a_for_with_a_constant_trip_count_runs_one_site_per_copy() {
 }
 
 #[test]
+fn a_ddx_through_an_element_of_an_array_of_signals_is_the_one_through_a_signal() {
+    // §6 rule 19: `q = 2x` is its expression, so `ddx(q^2, x)` = 8x = 12 at `x` = 1.5 V, through a signal and through the element 1 of
+    // an array contributed in a loop (`q[j] = (j + 1) x`); an element that reads itself (`q[0] = 0.5 q[0] + x` = 3) is an unknown
+    // `ddx` holds constant, beside one that is not (`q[1] = 2x`): `ddx(q[0] q[1], x)` = 2 q[0] = 6
+    BoundLocals::assert_all(&[("BenchDdxThroughSignal", 12.0), ("BenchDdxThroughElement", 12.0), ("BenchDdxThroughMixedElements", 6.0)]);
+}
+
+#[test]
 fn a_ddx_reads_a_name_a_pattern_binds_as_the_part_it_was_bound_to_and_what_assignments_left() {
     // `Pair { a: qa, b: qb } = Pair { a: x, b: 2 }`: ddx(qa qb) = 2; after `qa = qa x`, ddx(2 x^2) = 4x = 2.8; summed twice in a
     // runtime loop, r = ddx(2 x^2) + ddx(4 x^2) = 2.8 + 5.6 = 8.4; `(p, q) = (x^2, 3)`: ddx(3 x^2) = 4.2; a match arm `(p, q)` of

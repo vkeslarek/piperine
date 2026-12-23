@@ -1,6 +1,7 @@
 //! Scope: the explicit nodes of a module (Part II §6 rule 19): a signal-flow `signal` whose one potential contribution does not
 //! read it is its expression, so the body has no node, no branch and no contribution for it. Each source is a module `M` placed
-//! by `Top`; the node that keeps its unknown (it reads itself, or an instance compiled apart reads it) is pinned beside it.
+//! by `Top`; the node that keeps its unknown (it reads itself, or an instance compiled apart reads it) is pinned beside it. An element
+//! of an array of signals is judged as a signal is, each element apart.
 
 use piperine_ir::Ir;
 use piperine_language_fixtures::elaboration::SourceElaboration;
@@ -99,4 +100,43 @@ fn a_node_no_lowering_can_replace_keeps_its_unknown() {
     let source = "module M(a: Electrical, o: Electrical) { pub signal q: VSignal; }\nanalog for M { v(q) +> 2.0 * v(a, gnd); i(o, gnd) +> v(q); }\n\
                   module Top() { signal a: Electrical; signal o: Electrical; let m = M(a, o); let seen = v(m.q); }\nanalog for Top { i(o, gnd) +> 1n * seen; }";
     assert_eq!(Signals::nodes(&SourceElaboration::ir(source, "Top")), ["a", "o", "q"], "a parent that reads the node reads an unknown of the child");
+}
+
+#[test]
+fn an_element_of_an_array_of_signals_is_explicit_as_a_signal_is() {
+    // the same block over a signal and over the one element of an array: the bodies differ in the name of the value alone
+    let block = |q: &str| format!("v({q}) +> 2.0 * v(a, gnd); i(a, o) +> c * ddx(v({q}) * v({q}), v(a, gnd));");
+    let scalar = Signals::design("signal q: VSignal;", &block("q"));
+    let element = Signals::design("signal q: [VSignal; 1];", &block("q[0]"));
+    assert_eq!(Signals::nodes(&element), ["a", "o"], "the element is no node of the body");
+    assert_eq!(Signals::solved(&element).replace("q[0]", "q"), Signals::solved(&scalar));
+}
+
+#[test]
+fn an_array_of_charges_contributed_in_a_loop_adds_no_unknown() {
+    let bank = Signals::design("signal q: [Charge; 8];", "let total = 0.0; for k in 0..8 { charge(q[k]) +> c * (k as f64 + 1.0) * v(a, o); total += ddt(q[k]); } i(a, o) +> total;");
+    assert_eq!(Signals::nodes(&bank), ["a", "o"], "none of the 8 charges is a node");
+    let body = bank.bodies().find(|body| body.name() == "M").expect("the body M");
+    assert_eq!(body.branches().len(), 1, "the one branch is `(a, o)`");
+    // each element over the one before it, contributed by an earlier iteration
+    let ladder = Signals::design("signal q: [VSignal; 4];", "v(q[0]) +> v(a, gnd); for k in 1..4 { v(q[k]) +> 2.0 * v(q[k - 1]); } i(a, o) +> c * v(q[3]);");
+    assert_eq!(Signals::nodes(&ladder), ["a", "o"]);
+}
+
+#[test]
+fn each_element_of_an_array_is_judged_apart() {
+    let mixed = Signals::design("signal q: [VSignal; 3];", "v(q[0]) +> c * v(a, gnd); v(q[1]) +> 0.5 * v(q[1]) + v(a, gnd); v(q[2]) +> 2.0 * v(q[1]); i(a, o) +> c * (v(q[0]) + v(q[2]));");
+    assert_eq!(Signals::nodes(&mixed), ["a", "o", "q[1]"], "the element that reads itself is the one that keeps its unknown");
+    let mutual = Signals::design("signal q: [VSignal; 3];", "v(q[0]) +> 0.5 * v(q[1]); v(q[1]) +> v(q[0]) + v(a, gnd); v(q[2]) +> v(a, gnd); i(a, o) +> c * (v(q[0]) + v(q[2]));");
+    assert_eq!(Signals::nodes(&mutual), ["a", "o", "q[0]", "q[1]"], "two elements that read each other keep their unknowns");
+    let before = Signals::design("signal q: [VSignal; 2];", "for k in 0..2 { i(a, o) +> c * v(q[k]); let u = v(a, gnd); v(q[k]) +> u; }");
+    assert_eq!(Signals::nodes(&before), ["a", "o", "q[0]", "q[1]"], "elements over a `let` of the block, read before their contributions");
+}
+
+#[test]
+fn an_array_given_whole_to_an_instance_compiled_apart_keeps_its_unknowns() {
+    let source = "module Reader(q: [VSignal; 2], o: Electrical) { }\nanalog for Reader { v(o, gnd) +> v(q[0]) + v(q[1]); }\n\
+                  module M(a: Electrical, o: Electrical) { signal q: [VSignal; 2]; let r = Reader(q, o); }\nanalog for M { v(q[0]) +> 2.0 * v(a, gnd); v(q[1]) +> 3.0 * v(a, gnd); }\n\
+                  module Top() { signal a: Electrical; signal o: Electrical; let m = M(a, o); }";
+    assert_eq!(Signals::nodes(&SourceElaboration::ir(source, "Top")), ["a", "o", "q[0]", "q[1]"]);
 }
