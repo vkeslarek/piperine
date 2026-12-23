@@ -982,9 +982,15 @@ impl SiteGrowth {
         let design = SourceElaboration::design(source);
         let (result, run) = piperine_language::elaboration::Elaborator::new(&design).run_with_statistics("Top", &piperine_language::elaboration::StructuralOverrides::none());
         let ir = result.unwrap_or_else(|diagnostics| panic!("{diagnostics:?} for {source}"));
-        let (expressions, statements, functions) = (ir.expressions().count() as i64, ir.statements().count() as i64, ir.functions().count() as i64);
+        let (expressions, statements, functions) = (ir.expressions().count() as i64, Self::statements(&ir).len() as i64, ir.functions().count() as i64);
         let rust = piperine_transpile::Transpiler::new(std::sync::Arc::new(ir)).expect("a transpiler").source().unwrap_or_else(|error| panic!("{error:?} for {source}"));
         Counts { expressions, statements, functions, bytes: rust.len() as i64, run }
+    }
+
+    /// The statements of every `analog` block, block and loop of `ir`.
+    fn statements(ir: &piperine_ir::Ir) -> Vec<piperine_ir::StatementId> {
+        let top = ir.bodies().flat_map(|body| body.analog().unwrap_or_default().iter().copied().collect::<Vec<_>>());
+        top.chain(ir.expressions().flat_map(|expression| expression.statements().to_vec())).collect()
     }
 
     /// `Top` with the node `a` and the `analog` block `block`, after `items`.
@@ -1059,6 +1065,18 @@ fn a_site_under_an_if_shadows_each_statement_once() {
         let block = format!("if v(a) > 0.5 {{ {} {charges} }}", SiteGrowth::squares("v(a)", links).replace("let x0 = v(a);", "let x0 = v(a) * 2.0;"));
         assert_eq!(SiteGrowth::of(&SiteGrowth::top("", &block)).run.shadow_statements, links + 1, "an arm of {} `let`s", links + 1);
     }
+}
+
+#[test]
+fn the_shadow_of_an_arm_makes_no_site_of_its_own() {
+    // T776: the statements a site of an arm reads run once more before the `if`; what they place, record or limit stands once
+    let block = "if v(a) > 0.5 { let x = v(a) * 2.0; print(\"x = {}\", x); let l = limit(x, |new, old| if new > old + 1.0 { old + 1.0 } else { new }, 0.0); let y = l * x + noise(x * x * 1.0e-20, \"first\"); \
+                 i(a, gnd) +> ddt(y * 1.0e-12) + noise(y * y * 1.0e-20, \"second\"); }";
+    let ir = SourceElaboration::ir(&SiteGrowth::top("", block), "Top");
+    let body = ir.bodies().find(|body| body.name() == "Top").expect("the body of `Top`");
+    assert_eq!((body.limits().len(), body.noise_sources().len(), body.derivatives().len(), body.traces().len()), (1, 2, 1, 1));
+    let written = SiteGrowth::statements(&ir).into_iter().filter(|at| matches!(ir.statement(*at), piperine_ir::Statement::Trace { .. })).count();
+    assert_eq!(written, 1, "one statement records the text");
 }
 
 #[test]

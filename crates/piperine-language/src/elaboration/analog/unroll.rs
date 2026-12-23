@@ -34,7 +34,7 @@ use crate::types::Callee;
 
 /// The most iterations one loop is unrolled into, and the deepest call an expansion follows
 /// (Q5, §1 rule 11).
-const TRIPS: i128 = 1 << 24;
+pub(super) const TRIPS: i128 = 1 << 24;
 pub(super) const DEPTH: usize = 1024;
 
 /// One recursive call being expanded: the function, and how many decisions that did not fold the

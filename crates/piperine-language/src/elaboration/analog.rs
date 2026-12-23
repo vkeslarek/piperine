@@ -13,6 +13,7 @@ pub(super) mod host_sources;
 mod inflow;
 pub(super) mod intrinsic_reach;
 mod last_accepted;
+mod loop_passes;
 mod nature;
 pub(super) mod node_choice;
 pub(crate) mod probe_choices;
