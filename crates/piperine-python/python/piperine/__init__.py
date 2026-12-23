@@ -22,7 +22,8 @@ from .errors import (
     SolverError,
     StructureError,
 )
-from .metadata import AliasInfo, Metadata, ParamInfo, PortInfo, StreamInfo
+from .fourier import Fourier, FourierTable, Harmonic
+from .metadata import AliasInfo, Metadata, OperatingPointVariableInfo, ParamInfo, PortInfo, StreamInfo
 from .project import Checked, CompiledDesign, Project
 from .record import Record
 from .session import AnalogCounts, NoiseReport, Outcome, Session, StepCounts, TransientStatistics
@@ -48,12 +49,16 @@ __all__ = [
     "Draw",
     "ExactFloat",
     "Failure",
+    "Fourier",
+    "FourierTable",
+    "Harmonic",
     "HostError",
     "InfeasibleError",
     "IoError",
     "Metadata",
     "MonteCarloReport",
     "NoRunError",
+    "OperatingPointVariableInfo",
     "NodeSource",
     "NoiseReport",
     "OptimizeReport",

@@ -20,6 +20,7 @@ from types import MappingProxyType
 
 from . import _piperine
 from .built import Built
+from .fourier import FourierTable
 from .metadata import Metadata
 from .record import Record
 from .source import NodeSource
@@ -90,16 +91,17 @@ class Outcome:
     """What a run gives beside its table: ``noise`` of a noise run, ``fourier`` by signal, ``statistics`` of a transient."""
 
     noise: NoiseReport | None
-    fourier: Mapping[str, object]
+    fourier: Mapping[str, FourierTable]
     statistics: TransientStatistics | None
 
     @classmethod
     def _from_native(cls, sections: tuple[object, ...]) -> Outcome:
-        """The outcome of the native ``(noise, counts)`` of a session or of a point of a batch."""
-        report, counts = sections
+        """The outcome of the native ``(noise, tables, counts)`` of a session or of a point of a batch."""
+        report, tables, counts = sections
         noise = NoiseReport._from_native(report) if report is not None else None
         statistics = TransientStatistics(StepCounts(**counts[0]), AnalogCounts(**counts[1])) if counts is not None else None
-        return cls(noise, MappingProxyType({}), statistics)
+        fourier = {table.signal: table for table in map(FourierTable._from_native, tables)}
+        return cls(noise, MappingProxyType(fourier), statistics)
 
 
 class Session:

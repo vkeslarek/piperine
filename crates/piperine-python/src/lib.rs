@@ -14,7 +14,7 @@
 //! - `table`: the typed result table as columns of cells.
 //! - `value`: one typed cell or record field as its Python value.
 //! - `verdict`: the Rust verdict of a completed run.
-//! - `analyses`: the nine analyses and the noise report of a session.
+//! - `analyses`: the noise report and the Fourier tables of a session.
 //! - `metadata`: the params, ports and record streams of a session's design.
 //! - `source`: the node sources a session schedules.
 //!
@@ -105,6 +105,7 @@ mod binding {
         crate::metadata::NativeAliasInfo::register(module)?;
         crate::source::NativeNodeSource::register(module)?;
         crate::analyses::NativeNoiseReport::register(module)?;
+        crate::analyses::NativeFourier::register(module)?;
         crate::table::NativeTable::register(module)?;
         crate::verdict::NativeVerdict::register(module)?;
         Ok(())
