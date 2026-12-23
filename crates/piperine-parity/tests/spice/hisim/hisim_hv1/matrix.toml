@@ -5403,9 +5403,9 @@ quantities = ["v(n1)", "v(n2)", "v(n3)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
-condition = "ic with junction areas, conqs 1 or series resistances, in a transient with uic"
+condition = "ic with junction areas, conqs 1, series resistances or self-heating, in a transient with uic"
 analysis = "tran"
-reason = "ngspice starts such a transient from no state of the device (ledger HSM-8): the first load sets the voltage of the drain junction to 0 V whatever ic says (hsmhvld.c 447, hsmhv2ld.c 493) and the two non-quasi-static charges to 0, and the inner nodes start at their terminals, where the library starts from the operating point held at ic. Measured against ngspice's own transient from an operating point held at the same voltages: 651 times the bound with ad, as, pd, ps given, 1970 with conqs 1, 42 with corsrd 3. initial_conditions compares ic without the three"
+reason = "ngspice starts such a transient from no state of the device (ledger HSM-8): the first load sets the voltage of the drain junction to 0 V whatever ic says (hsmhvld.c 447, hsmhv2ld.c 493) and the two non-quasi-static charges and the temperature rise (hsmhvld.c 456, hsmhv2ld.c 503) to 0, and the inner nodes start at their terminals, where the library starts from the operating point held at ic. Measured against ngspice's own transient from an operating point held at the same voltages: 651 times the bound with ad, as, pd, ps given, 1970 with conqs 1, 27.7 with corsrd 3 (nmos), 12 to 39 with coselfheat 1 and rth0 10. initial_conditions compares ic without the four"
 
 [[cell]]
 condition = "well-proximity and stress parameters of the BSIM kind"

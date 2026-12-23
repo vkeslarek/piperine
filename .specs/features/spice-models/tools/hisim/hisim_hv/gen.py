@@ -15,10 +15,10 @@ import os, sys, shutil
 POINT_OPTIONS = '.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500'
 
 
-def transient_options(reltol, vntol='1e-9'):
+def transient_options(reltol, vntol='1e-9', abstol='1e-12'):
     """The tolerances of a transient deck. ngspice's own (reltol 1e-3, abstol 1e-12, vntol 1e-6) leave it up to tens of times the
     bound from its own limit at the corners of a pulse; each deck takes the tightest at which ngspice ends the run."""
-    return f'.options reltol={reltol} abstol=1e-12 vntol={vntol}'
+    return f'.options reltol={reltol} abstol={abstol} vntol={vntol}'
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from params import read, modules
 from card import card
@@ -246,7 +246,7 @@ for temp, ttag in ((None, 'room'), (150.0, 'hot')):
     add(f'self_heating_params_{ttag}', 'self-heating with rth0, cth0, powrat, rthtemp1-2, prattemp1-2, rth0w, rth0wp, rth0nf, shemax, rth0r moved at nf = 2: id-vds at vgs = 10 V' + (' at 150 C' if temp else ''), variant='heating', bias=dict(vg=10.0), analysis=VD_SWEEP,
         overrides=HEAT, instance={'nf': 2.0}, temp=temp, cells=DC_I('i(vd)'))
 add('ac_self_heating', 'self-heating with cth0 moved: the admittances from the drain at vgs = vds = 10 V (the thermal pole)', variant='heating', bias=dict(vg=10.0, vd=10.0), analysis=('ac', 'dec 5 1e1 1e9'), ac='vd', overrides=perturb('cth0'), cells=AC_I('i(vd)', 'i(vg)'))
-add('transient_self_heating', 'self-heating in a transient: the gate steps to 10 V, the drain behind 1 kOhm from 20 V heats over rth0 cth0 (cth0 = 3e-5, a time constant of 3 us)', kind='tran_step', variant='heating', bias=dict(vd=20.0), analysis=('tran', '5e-09 4e-06 0 5e-09'), overrides={'cth0': 3e-5}, cells=[(['v(d)'], 'TRAN_VOLTAGE')])
+add('transient_self_heating', 'self-heating in a transient: the gate steps to 10 V, the drain behind 1 kOhm from 20 V heats over rth0 cth0 (cth0 = 3e-5, a time constant of 3 us)', kind='tran_step', variant='heating', bias=dict(vd=20.0), analysis=('tran', '5e-09 4e-06 0 5e-11'), tolerances=transient_options('1e-6', abstol='1e-10') + ' trtol=1', overrides={'cth0': 3e-5}, cells=[(['v(d)'], 'TRAN_VOLTAGE')])
 add('noise_self_heating', 'the output noise under self-heating (coselfheat 1, cothrml 1) at vgs = 5 V', kind='noise', variant='heating', bias=dict(vg=5.0, vd=20.0), analysis=NOISE_GRID, overrides={'cothrml': 1}, cells=NOISE)
 
 # ---------------------------------------------------------------- the substrate node
@@ -285,9 +285,9 @@ add('ac_body_network', 'the body resistance network (corbnet 1, rbpb, rbpd, rbps
 add('body_network_idvd', 'the body resistance network (corbnet 1): id-vds at vgs = 5 V, drain and bulk currents', bias=dict(vg=5.0), analysis=VD_SWEEP, overrides=RBNET | {'coisub': 1}, cells=DC_I('i(vd)', 'i(vb)'))
 NQS = perturb('dly1', 'dly2', 'dly3', 'dlyov', conqs=1)
 add('ac_nqs', 'the non-quasi-static model (conqs 1, dly1, dly2, dly3, dlyov moved): the admittances from the gate at vgs = 5 V, vds = 10 V', bias=dict(vg=5.0, vd=10.0), analysis=('ac', 'dec 5 1e3 1e10'), ac='vg', overrides=NQS, cells=AC_I('i(vg)', 'i(vd)', 'i(vs)'))
-add('transient_nqs', 'the non-quasi-static model in a transient: the gate steps to 10 V in 1 ns, the drain behind 1 kOhm from 20 V', kind='tran_step', bias=dict(vd=20.0), analysis=('tran', '1e-10 1.2e-08 0 1e-11'), overrides=NQS,
+add('transient_nqs', 'the non-quasi-static model in a transient: the gate steps to 10 V in 1 ns, the drain behind 1 kOhm from 20 V', kind='tran_step', bias=dict(vd=20.0), analysis=('tran', '1e-10 1.2e-08 0 4e-12'), overrides=NQS,
     pulse=(1e-9, 1e-9, 1e-9, 4e-9, 1.0), tolerances=transient_options('3e-6', '3e-9'), cells=[(['v(d)'], 'TRAN_VOLTAGE')])
-add('transient_quasi_static', 'the quasi-static model in the same transient (conqs 0): the gate steps to 10 V in 1 ns, the drain behind 1 kOhm from 20 V', kind='tran_step', bias=dict(vd=20.0), analysis=('tran', '1e-10 1.2e-08 0 1e-11'),
+add('transient_quasi_static', 'the quasi-static model in the same transient (conqs 0): the gate steps to 10 V in 1 ns, the drain behind 1 kOhm from 20 V', kind='tran_step', bias=dict(vd=20.0), analysis=('tran', '1e-10 1.2e-08 0 4e-12'),
     pulse=(1e-9, 1e-9, 1e-9, 4e-9, 1.0), tolerances=transient_options('3e-6', '3e-9'), cells=[(['v(d)'], 'TRAN_VOLTAGE')])
 for coqovsm in (0, 2):
     add(f'ac_overlap_smoothing_{coqovsm}', f'coqovsm {coqovsm} (the smoothing of the overlap charge, which acts with the overlap in accumulation): the admittances from the gate at vgs = -2 V, vds = 10 V', bias=dict(vg=-2.0, vd=10.0), analysis=AC_GRID, ac='vg', overrides=perturb('qovsm', 'rd26', coqovsm=coqovsm), cells=AC_I('i(vg)', 'i(vd)', 'i(vs)'))
@@ -778,7 +778,7 @@ def write_circuits():
     for nm, a, o in (('1', 'input', 'a'), ('2', 'a', 'z')):
         c, m = pair(nm, a, o); cir += c; msl += m
     load('1e-12', ('a', 'z'))
-    cir += cards + [transient_options('1e-7') + ' trtol=1', '.tran 5e-10 3e-07 0 5e-11', '.end']
+    cir += cards + [transient_options('1e-6', abstol='1e-10') + ' trtol=1', '.tran 5e-10 3e-07 0 2.5e-12', '.end']
     text = [f'//! Twin of `{name}.cir`: {cond}.', 'mod devices;', 'use devices::*;'] + uses + ['use std::spice::source::{VoltageSource, pulse};', '', f'module {camel(name)}() {{'] + [f'    signal {x}: Electrical;' for x in ('a', 'input', 'supply', 'z')] + [f'    {l}' for l in msl] + ['}']
     open(f'{OUT}/{name}.cir', 'w').write('\n'.join(cir) + '\n'); open(f'{OUT}/{name}.msl', 'w').write('\n'.join(text) + '\n')
     rows.append((name, cond, 'tran', ['v(a)', 'v(z)'], 'TRAN_VOLTAGE'))
@@ -789,7 +789,7 @@ def write_circuits():
     for nm, a, o in (('1', 'n1', 'n2'), ('2', 'n2', 'n3'), ('3', 'n3', 'n1')):
         c, m = pair(nm, a, o); cir += c; msl += m
     load('1e-12', ('n1', 'n2', 'n3'))
-    cir += cards + [transient_options('1e-8'), '.tran 5e-10 1e-07 0 5e-11', '.end']
+    cir += cards + [transient_options('1e-9'), '.tran 5e-10 1e-07 0 2.5e-12', '.end']
     text = [f'//! Twin of `{name}.cir`: {cond}.', 'mod devices;', 'use devices::*;'] + uses + ['use std::spice::source::{CurrentSource, pulse};', '', f'module {camel(name)}() {{'] + [f'    signal {x}: Electrical;' for x in ('n1', 'n2', 'n3', 'supply')] + [f'    {l}' for l in msl] + ['}']
     open(f'{OUT}/{name}.cir', 'w').write('\n'.join(cir) + '\n'); open(f'{OUT}/{name}.msl', 'w').write('\n'.join(text) + '\n')
     rows.append((name, cond, 'tran', ['v(n1)', 'v(n2)', 'v(n3)'], 'TRAN_VOLTAGE'))
@@ -833,7 +833,7 @@ BIN_SELECTION = {g: ('the choice among the cards hm.1, hm.2, ... of the one whos
                      'parameters of one card, and the range parameters are set in `instance_flags_op`')
                  for g, a, b in ((1, '-1.4477062657e-02', '-7.9289016987e-03'), (2, '-2.8465581851e-02', '-8.6576653270e-03'))}
 REFUSED = [
-    ('ic with junction areas, conqs 1 or series resistances, in a transient with uic', 'tran', 'ngspice starts such a transient from no state of the device (ledger HSM-8): the first load sets the voltage of the drain junction to 0 V whatever ic says (hsmhvld.c 447, hsmhv2ld.c 493) and the two non-quasi-static charges to 0, and the inner nodes start at their terminals, where the library starts from the operating point held at ic. Measured against ngspice\'s own transient from an operating point held at the same voltages: 651 times the bound with ad, as, pd, ps given, 1970 with conqs 1, 42 with corsrd 3. initial_conditions compares ic without the three'),
+    ('ic with junction areas, conqs 1, series resistances or self-heating, in a transient with uic', 'tran', 'ngspice starts such a transient from no state of the device (ledger HSM-8): the first load sets the voltage of the drain junction to 0 V whatever ic says (hsmhvld.c 447, hsmhv2ld.c 493) and the two non-quasi-static charges and the temperature rise (hsmhvld.c 456, hsmhv2ld.c 503) to 0, and the inner nodes start at their terminals, where the library starts from the operating point held at ic. Measured against ngspice\'s own transient from an operating point held at the same voltages: 651 times the bound with ad, as, pd, ps given, 1970 with conqs 1, 27.7 with corsrd 3 (nmos), 12 to 39 with coselfheat 1 and rth0 10. initial_conditions compares ic without the four'),
     ('well-proximity and stress parameters of the BSIM kind', 'dc', 'HiSIM_HV has no well-proximity effect: hsmhv{0}.c names no `sca`/`scb`/`scc`/`web`/`wec`; its stress is the STI/LOD model (`coisti`, sa, sb, sd, the *sti* parameters), which the rows `sti` and `binned_features` cover'),
     ('binned cards selected by geometry (lmin, lmax, wmin, wmax)', 'dc', '{1}'),
 ]

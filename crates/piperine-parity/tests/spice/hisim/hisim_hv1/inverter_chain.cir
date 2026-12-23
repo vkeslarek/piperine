@@ -585,6 +585,6 @@ Cz z 0 1e-12
 + vbisub=0.7
 + nsubsub=1e+15
 + shemax=500
-.options reltol=1e-7 abstol=1e-12 vntol=1e-9 trtol=1
-.tran 5e-10 3e-07 0 5e-11
+.options reltol=1e-6 abstol=1e-10 vntol=1e-9 trtol=1
+.tran 5e-10 3e-07 0 2.5e-12
 .end
