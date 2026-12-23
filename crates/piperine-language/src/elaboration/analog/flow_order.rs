@@ -9,7 +9,8 @@ use std::collections::BTreeSet;
 use piperine_ir::{BinaryOp, Expression, ExpressionId as LoweredExpr, IrBuilder, Statement, StatementId as LoweredStmt};
 
 use super::AnalogLowering;
-use crate::elaboration::elaborator::ElaboratorScope;
+use crate::elaboration::digital::carriers::Structure;
+use crate::elaboration::elaborator::{ElaborationState, ElaboratorScope};
 use crate::msl::{Diagnostic, Span};
 use crate::refusal::forms::AnalogForm;
 
@@ -34,6 +35,8 @@ struct StatementFacts {
 struct FactsWalk<'a> {
     /// The builder that holds the lowered code.
     builder: &'a IrBuilder,
+    /// The sites of the body: a read of what one computes depends on its inputs.
+    sites: &'a Structure,
     /// The locals that are flow sums.
     flows: &'a [u32],
     /// What the walk found so far.
@@ -44,8 +47,8 @@ struct FactsWalk<'a> {
 
 impl FactsWalk<'_> {
     /// The facts of the statement `id`.
-    fn of(builder: &IrBuilder, flows: &[u32], id: LoweredStmt) -> StatementFacts {
-        let mut walk = FactsWalk { builder, flows, facts: StatementFacts::default(), path_reads: BTreeSet::new() };
+    fn of(state: &ElaborationState<'_, '_>, flows: &[u32], id: LoweredStmt) -> StatementFacts {
+        let mut walk = FactsWalk { builder: &state.builder, sites: &state.digital.structure, flows, facts: StatementFacts::default(), path_reads: BTreeSet::new() };
         walk.statement(id);
         walk.facts
     }
@@ -87,10 +90,24 @@ impl FactsWalk<'_> {
                 for operand in kind.operands() {
                     self.expression(operand);
                 }
+                for input in self.site_inputs(&kind) {
+                    self.expression(input);
+                }
                 for statement in kind.statements() {
                     self.statement(*statement);
                 }
             }
+        }
+    }
+
+    /// The inputs of the site whose result `kind` reads. The result of `last_accepted` depends on no value of the solve (§14.15.3).
+    fn site_inputs(&self, kind: &Expression) -> Vec<LoweredExpr> {
+        match kind {
+            Expression::Derivative(site) => self.sites.derivatives.get(*site as usize).map(|site| vec![site.state]).unwrap_or_default(),
+            Expression::Delay(site) => self.sites.delays.get(*site as usize).map(|site| vec![site.input, site.time]).unwrap_or_default(),
+            Expression::Convolution(site) => self.sites.convolutions.get(*site as usize).map(|site| vec![site.input]).unwrap_or_default(),
+            Expression::Noise(site) => self.sites.noise_sources.get(*site as usize).map(|site| vec![site.density]).unwrap_or_default(),
+            _ => Vec::new(),
         }
     }
 
@@ -176,7 +193,7 @@ impl AnalogLowering<'_, '_, '_> {
         for statement in statements {
             inside.push(self.order_inside(scope, flows, *statement, span)?);
         }
-        let facts: Vec<StatementFacts> = inside.iter().map(|id| FactsWalk::of(&self.state.builder, flows, *id)).collect();
+        let facts: Vec<StatementFacts> = inside.iter().map(|id| FactsWalk::of(&self.state, flows, *id)).collect();
         if facts.iter().all(|fact| fact.adds.is_empty()) {
             return Some(inside);
         }
@@ -198,7 +215,7 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// `statement` with the blocks nested in it ordered; itself when it adds to no flow.
     fn order_inside(&mut self, scope: &ElaboratorScope, flows: &[u32], statement: LoweredStmt, span: Span) -> Option<LoweredStmt> {
-        if FactsWalk::of(&self.state.builder, flows, statement).adds.is_empty() {
+        if FactsWalk::of(&self.state, flows, statement).adds.is_empty() {
             return Some(statement);
         }
         let Some(Statement::Expression(expression)) = self.state.builder.statement_kind(statement).cloned() else { return Some(statement) };

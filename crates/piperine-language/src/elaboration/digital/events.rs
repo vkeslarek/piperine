@@ -132,7 +132,9 @@ impl DigitalLowering<'_, '_, '_> {
     pub(in crate::elaboration) fn conjunction(&mut self, operands: &[LoweredExpr]) -> Option<LoweredExpr> {
         let mut iter = operands.iter().copied();
         let first = iter.next()?;
+        let first = self.own_copy(first);
         Some(iter.fold(first, |acc, next| {
+            let next = self.own_copy(next);
             let origin = self.ir_origin(next);
             self.emit(Expression::Binary { operator: BinaryOp::And, left: acc, right: next }, ValueType::Bool, origin)
         }))

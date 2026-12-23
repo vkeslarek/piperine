@@ -30,7 +30,8 @@ fn eval08_ac5_argument_tangent_not_identically_zero_passes_through() {
 fn a_ddx_above_the_highest_order_is_refused_with_its_order_and_its_pass() {
     // §14.2.3, "The highest order": the unrolled `y = ddx(y) * v * y` forms the order `k` in its pass `k`: 8 passes stand, the ninth does not
     let passes = |count: usize| PointerSource::design(&format!("let y = v(a, gnd); for k in 0..{count} {{ y = ddx(y, v(a, gnd)) * v(a, gnd) * y; }} v(o, gnd) +> y;"));
-    assert!(SourceElaboration::run(&passes(8), "Top").is_ok(), "the order 8 is taken");
+    let taken = SourceElaboration::run(&passes(8), "Top").map(|_| ()).map_err(|refused| refused.iter().map(|found| found.diagnostic.message.clone()).collect::<Vec<_>>());
+    assert_eq!(taken, Ok(()), "the order 8 is taken");
     let refused = SourceElaboration::run(&passes(9), "Top").map(|_| ()).expect_err("the order 9");
     assert_eq!(SourceElaboration::codes(&refused), ["E0459"]);
     let message = &refused[0].diagnostic.message;

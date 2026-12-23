@@ -66,18 +66,20 @@ fn a_chain_of_body_lets_read_twice_elaborates_in_linear_expressions() {
 }
 
 #[test]
-fn a_body_let_read_once_lowers_as_before() {
-    // FS-25: a body `let` the block reads once (over params, over a probe, under a condition) is lowered where it is
-    // read: the design prints the IR of its twin that writes each expression at its read
-    let named = SourceElaboration::ir(&NamedValueSources::read_once(false), "Top");
-    let twin = SourceElaboration::ir(&NamedValueSources::read_once(true), "Top");
-    // the named design lists its three `let`s as operating-point variables (§21 rule 5), each its expression where it stands,
-    // which the twin, with no `let`, does not: the rest of the print is the twin's
-    let (named, observables) = ObservableLines::split(&named.print_structural());
-    let (twin, none) = ObservableLines::split(&twin.print_structural());
-    assert_eq!(named, twin, "a `let` read once lowers as its inlined twin");
+fn a_body_let_read_once_is_bound_once_where_the_block_reads_it() {
+    // T777: a body `let` the block reads once (over params, over a probe, under a condition) is a `let` of the block, bound once as
+    // one read twice is: the value its twin writes at the read stands in that `let`
+    let named = SourceElaboration::ir(&NamedValueSources::read_once(false), "Top").print_structural();
+    let twin = SourceElaboration::ir(&NamedValueSources::read_once(true), "Top").print_structural();
+    for name in ["k", "p", "q"] {
+        let bound: Vec<&str> = named.lines().filter_map(|line| line.trim().strip_prefix(&format!("let {name} = "))).collect();
+        assert_eq!(bound.len(), 1, "`{name}` is bound once: {named}");
+        assert!(twin.contains(bound[0]), "`{name}` is the value its twin writes: {twin}");
+    }
+    // the three `let`s are operating-point variables (§21 rule 5); the twin, with no `let`, has none
+    let (_, observables) = ObservableLines::split(&named);
+    let (_, none) = ObservableLines::split(&twin);
     assert!(none.is_empty(), "the twin has no `let`: {none:?}");
     let names: Vec<&str> = observables.iter().filter_map(|line| line.split('"').nth(1)).collect();
-    assert_eq!(names, ["k", "p", "q"], "each `let` read once is an operating-point variable of the body: {observables:?}");
-    assert!(observables.iter().all(|line| line.contains("\" Body = ")), "{observables:?}");
+    assert_eq!(names, ["k", "p", "q"], "{observables:?}");
 }

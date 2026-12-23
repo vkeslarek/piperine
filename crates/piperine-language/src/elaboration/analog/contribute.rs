@@ -71,13 +71,12 @@ impl AnalogLowering<'_, '_, '_> {
         true
     }
 
-    /// Binds the value of each of `addends` to a local, by a `let` of `out`, for the contribution and the sum of the flow of its
-    /// branch to read: each value is computed once.
+    /// Makes the value of each of `addends` one that is computed once, by a `let` of `out` when it computes anything: the
+    /// contribution and the sum of the flow of its branch both read it.
     fn hold_addends(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, addends: &mut [Addend]) {
         for addend in addends {
-            let local = self.digital().store_local(scope, out, "term".to_string(), addend.value);
-            let (value_type, origin) = (self.type_of(addend.value), self.state.values.expression_origins[addend.value.index()].clone());
-            addend.value = self.emit(Expression::Local(local), value_type, origin);
+            let origin = self.state.values.expression_origins[addend.value.index()].clone();
+            addend.value = self.values().read_once(scope, out, "term", addend.value, &origin);
         }
     }
 

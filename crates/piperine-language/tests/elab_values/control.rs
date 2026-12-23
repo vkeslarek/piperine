@@ -282,7 +282,7 @@ fn a_ddx_that_reads_its_own_result_through_a_runtime_loop_is_refused_by_name() {
     let src = "module Top() { signal a: Electrical; signal o: Electrical; }\nanalog for Top { let n = 0; let d = v(a) * v(a) * v(a); while n < 2 { d = ddx(d, v(a)); n += 1; } v(o) +> d; }";
     let refused = SourceElaboration::run(src, "Top").expect_err("a ddx of its own result in a while has no fixed order");
     assert_eq!(SourceElaboration::codes(&refused), ["E0416"]);
-    assert_eq!(refused[0].diagnostic.message, "a `ddx` that reads its own result through what a loop carries needs a loop with a constant trip count: each iteration would read a tangent one order higher than the last, so the loop is unrolled, and a `while`, a `loop` or a `for` whose trip count does not fold cannot be (§14.2.3, §11 rule 12)");
+    assert_eq!(refused[0].diagnostic.message, "a `ddx` in a loop reads, through a local the loop assigns, a value made from its own result: its order grows with the iterations (§14.2.3, \"The loop rule\")");
 }
 
 #[test]
@@ -352,9 +352,13 @@ fn each_copy_of_an_unrolled_for_makes_its_own_delay_convolve_and_last_accepted_s
     for (call, site) in sites {
         let src = format!("module Top() {{ signal a: Electrical; signal o: Electrical; }}\nanalog for Top {{ let s = 0.0; for j in 0..2 {{ s = s + {call}; }} v(o) +> s; }}");
         let printed = format!("{}", SourceElaboration::run(&src, "Top").unwrap_or_else(|report| panic!("{site}: {report:?}")));
-        let first = format!("{site}0((probe(a, gnd) * ((0i32 as f64) + 1.0))");
-        let second = format!("{site}1((probe(a, gnd) * ((1i32 as f64) + 1.0))");
-        assert!(printed.contains(&first) && printed.contains(&second) && !printed.contains(&format!("{site}2(")), "{printed}");
+        // the block computes each copy's input, and the site of the copy reads it
+        for copy in 0..2 {
+            let input = printed.split_once(&format!("  {site}{copy}(")).and_then(|(_, rest)| rest.split([',', ')']).next()).expect(&printed);
+            let computed = printed.lines().map(str::trim).filter(|line| line.starts_with(&format!("let {input}")) && line.ends_with(&format!(" = (probe(a, gnd) * (({copy}i32 as f64) + 1.0))"))).count();
+            assert_eq!(computed, 1, "copy {copy}: {printed}");
+        }
+        assert!(!printed.contains(&format!("  {site}2(")), "{printed}");
     }
 }
 
@@ -400,7 +404,7 @@ fn name12_ac4_model_implements_try_type_crate_value_type() {
     let twice = IrReading::function_text(&ir, "twice");
     // re-pinned at merge point 4g: T533 qualifies the IR name of a trait item by the trait's path
     assert!(twice.contains("let branch = \"Reading.std::traits::Try.branch::<f64, Failed>\"(r);"), "the call of the impl, held in a local: {twice}");
-    assert!(twice.contains("if matches!(branch, \"ControlFlow<f64, Failed>\"::Continue) {") && twice.contains("(return (^5 as variant 1 .0 : t1) : f64)"), "`Continue` gives its payload and `Break` returns its own: {twice}");
+    assert!(twice.contains("if matches!(branch, \"ControlFlow<f64, Failed>\"::Continue) {") && twice.contains("(return (branch as variant 1 .0 : t1) : f64)"), "`Continue` gives its payload and `Break` returns its own: {twice}");
 }
 
 /// The three places a value is lowered or folded: a param value, an analog body and a digital reaction, each calling `call`.
@@ -460,7 +464,7 @@ fn a_try_in_the_right_operand_of_a_logical_operator_leaves_its_closure() {
         let option = format!("t{}", ir.types().iter().position(|ty| ty.path == "std::option::Option<f64>").expect("`Option<f64>` is in the arena"));
         let pick = IrReading::function_text(&ir, "pick");
         let branch = "let branch = \"std::option::Option<T>.std::traits::Try.branch::<T, std::option::Option<U>>::<f64, f64>\"(x); if matches!(branch, \"ControlFlow<f64, std::option::Option<f64>>\"::Continue)";
-        let closure = format!("|| (\"Option<f64>\"::Some(({{ {branch} {{ (^12 as variant 0 .0 : f64) }} else {{ (return (^12 as variant 1 .0 : {option}) : f64) }} }} * 2.0)) : {option}))");
+        let closure = format!("|| (\"Option<f64>\"::Some(({{ {branch} {{ (branch as variant 0 .0 : f64) }} else {{ (return (branch as variant 1 .0 : {option}) : f64) }} }} * 2.0)) : {option}))");
         assert!(pick.contains(&closure) && pick.trim_end().ends_with(&format!("\n  (\"Option<f64>\"::Some((w + 100.0)) : {option})")), "{position}: {pick}");
         assert!(IrReading::function_text(&ir, "b").contains("let r = (c || || { (return false : bool) }())"), "{position}: {}", ir.print_structural());
     }

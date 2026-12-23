@@ -910,14 +910,15 @@ impl LetChain {
 
 #[test]
 fn a_chain_of_module_body_lets_is_read_once_per_name() {
-    // T759, T777: a drive, a `ddt` state and a closure bind each name of the chain once in the root that reads it, and all the
-    // operating-point variables of the chain are one root: a link is `a + a` in each root and the read each variable is
+    // T759, T777: each root that reads the chain binds each name of it once, which is the three expressions of `a + a`, and each
+    // operating-point variable is one read. The variables read what the `analog` block bound; a drive and a closure held as a value
+    // are roots of their own, beside the one of the variables
     let drive = |links| LetChain::top(links, &format!("signal y: Bit<f64>; y = a{links};"), "");
     let state = |links| LetChain::top(links, "", &format!("i(a, gnd) +> v(a) * ddt(a{links} * v(a)) * 1.0e-12;"));
     let closure = |links| LetChain::top(links, "", &format!("let scaled = |x: f64| x * a{links}; i(a, gnd) +> scaled(v(a));"));
     // the same chain over a probe, read by the `analog` block itself
     let probes = |links| format!("module Top() {{ signal a: Electrical; {} }}\nanalog for Top {{ i(a, gnd) +> a{links} * 1.0e-12; }}", LetChain::lets("v(a)", links));
-    assert_eq!([LetChain::cost_of_a_link(drive), LetChain::cost_of_a_link(state), LetChain::cost_of_a_link(closure), LetChain::cost_of_a_link(probes)], [7, 7, 7, 7]);
+    assert_eq!([LetChain::cost_of_a_link(drive), LetChain::cost_of_a_link(state), LetChain::cost_of_a_link(closure), LetChain::cost_of_a_link(probes)], [7, 4, 7, 4]);
 }
 
 #[test]
@@ -957,7 +958,7 @@ fn a_chain_of_module_body_lets_is_evaluated_once_per_name() {
 #[test]
 fn a_chain_of_analog_lets_is_lowered_once_in_each_value_that_stands_alone() {
     // T761, T776: a `ddx` value, a `ddt` state and a noise density read an `analog` `let` as the local it is, so a link costs its
-    // own statement and nothing more; under the `ddx` it also costs the statement of its tangent
+    // own statement and the read its operating-point variable is; under the `ddx` it also costs the statement of its tangent
     let chain = |contribution: fn(usize) -> String| {
         move |count: usize| {
             let links: String = (1..=count).map(|link| format!("let x{link} = (x{previous} + x{previous}) * 0.5; ", previous = link - 1)).collect();
@@ -967,7 +968,7 @@ fn a_chain_of_analog_lets_is_lowered_once_in_each_value_that_stands_alone() {
     let derivative = LetChain::cost_of_a_link(chain(|end| format!("i(a, gnd) +> ddx(x{end} * x{end}, v(a));")));
     let state = LetChain::cost_of_a_link(chain(|end| format!("i(a, gnd) +> ddt(x{end}) * 1.0e-12;")));
     let density = LetChain::cost_of_a_link(chain(|end| format!("i(a, gnd) +> noise(x{end} * x{end}, \"chain\");")));
-    assert_eq!([derivative, state, density], [10, 5, 5]);
+    assert_eq!([derivative, state, density], [15, 6, 6]);
 }
 
 #[test]
@@ -1057,7 +1058,7 @@ fn an_assignment_lowers_its_value_once() {
     // T776: `y = x_n;` reads the local `x_n`; its value is not lowered again: 5 expressions and 1 statement a link
     let cost = |links: usize| SiteGrowth::of(&SiteGrowth::top("", &format!("{} let y = 0.0; y = x{links}; i(a, gnd) +> y;", SiteGrowth::squares("v(a)", links))));
     let (short, long) = (cost(20), cost(40));
-    assert_eq!(long.expressions - short.expressions, 100);
+    assert_eq!(long.expressions - short.expressions, 120, "the five of `x * x + x` and the read its operating-point variable is");
     assert_eq!(long.statements - short.statements, 20);
 }
 
@@ -1085,7 +1086,7 @@ fn a_limit_at_the_head_of_a_chain_is_read_as_a_local() {
         let block = format!("{} i(a, gnd) +> ddt(x{links} * 1.0e-12) + noise(x{links} * x{links}, \"n\");", SiteGrowth::squares("limit(v(a), |new, old| if new > old + 1.0 { old + 1.0 } else { new }, 0.0)", links));
         SiteGrowth::of(&SiteGrowth::top("", &block)).expressions
     };
-    assert_eq!(cost(40) - cost(20), 100);
+    assert_eq!(cost(40) - cost(20), 120, "the five of `x * x + x` and the read its operating-point variable is");
 }
 
 #[test]
@@ -1101,13 +1102,13 @@ fn a_site_under_an_if_shadows_each_statement_once() {
 #[test]
 fn the_shadow_of_an_arm_makes_no_site_of_its_own() {
     // T776: the statements a site of an arm reads run once more before the `if`; what they place, record or limit stands once
-    let block = "if v(a) > 0.5 { let x = v(a) * 2.0; print(\"x = {}\", x); let l = limit(x, |new, old| if new > old + 1.0 { old + 1.0 } else { new }, 0.0); let y = l * x + noise(x * x * 1.0e-20, \"first\"); \
+    let block = "if v(a) > 0.5 { let x = v(a) * 2.0; emit(\"seen\", x: x); let l = limit(x, |new, old| if new > old + 1.0 { old + 1.0 } else { new }, 0.0); let y = l * x + noise(x * x * 1.0e-20, \"first\"); \
                  i(a, gnd) +> ddt(y * 1.0e-12) + noise(y * y * 1.0e-20, \"second\"); }";
     let ir = SourceElaboration::ir(&SiteGrowth::top("", block), "Top");
     let body = ir.bodies().find(|body| body.name() == "Top").expect("the body of `Top`");
     assert_eq!((body.limits().len(), body.noise_sources().len(), body.derivatives().len(), body.traces().len()), (1, 2, 1, 1));
     let written = SiteGrowth::statements(&ir).into_iter().filter(|at| matches!(ir.statement(*at), piperine_ir::Statement::Trace { .. })).count();
-    assert_eq!(written, 1, "one statement records the text");
+    assert_eq!(written, 1, "one statement writes the record");
 }
 
 #[test]

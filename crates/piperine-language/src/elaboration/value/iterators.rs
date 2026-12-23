@@ -273,11 +273,11 @@ impl ValueLowering<'_, '_, '_> {
 
     /// `value` to be read more than once with [`Self::read_again`]: itself when it reads a place or is a constant, else a read of a
     /// local that holds it, bound in `statements`, so it is computed once.
-    pub(super) fn read_once(&mut self, scope: &mut ElaboratorScope, statements: &mut Vec<LoweredStmt>, what: &str, value: LoweredExpr, origin: &IrOrigin) -> LoweredExpr {
+    pub(in crate::elaboration) fn read_once(&mut self, scope: &mut ElaboratorScope, statements: &mut Vec<LoweredStmt>, what: &str, value: LoweredExpr, origin: &IrOrigin) -> LoweredExpr {
         if self.reads_a_place(value) {
             return value;
         }
-        let local = self.hold(scope, statements, what, value);
+        let local = self.digital().store_local(scope, statements, what.to_string(), value);
         self.read(scope, local, origin)
     }
 
