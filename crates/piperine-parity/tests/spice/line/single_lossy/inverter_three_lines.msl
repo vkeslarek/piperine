@@ -1,4 +1,4 @@
-//! Twin of `inverter_three_lines.cir`: the circuit of ngspice's txl2_3_line deck, two MOS inverters each driving a lossy line and a third line at the input, driven by a pulse of 2.36 V to 2.5 V with 8 ns edges, which keeps both stages between the rails.
+//! Twin of `inverter_three_lines.cir`: the circuit of ngspice's txl2_3_line deck, two MOS inverters each driving a lossy line and a third line at the input, driven by a pulse of 2.40 V to 2.42 V with 8 ns edges.
 mod devices;
 use devices::*;
 use std::spice::line::SingleLossyTransmissionLine;
@@ -28,5 +28,5 @@ module InverterThreeLines() {
     let y2 = SingleLossyTransmissionLine { r: 12.45, l: 8.972e-9, g: 0.0, c: 0.468e-12, length: 16.0 }(c, d);
     let y3 = SingleLossyTransmissionLine { r: 12.45, l: 8.972e-9, g: 0.0, c: 0.468e-12, length: 16.0 }(e, g);
     let vsupply = Source { dc: 5.0 }(vdd, gnd);
-    let vs = VoltageSource(g, gnd) { waveform: pulse { v1: 2.36, v2: 2.5, td: 1n, tr: 8n, tf: 8n, pw: Some(8n), per: Some(60n) } };
+    let vs = VoltageSource(g, gnd) { waveform: pulse { v1: 2.4, v2: 2.42, td: 1n, tr: 8n, tf: 8n, pw: Some(8n), per: Some(60n) } };
 }

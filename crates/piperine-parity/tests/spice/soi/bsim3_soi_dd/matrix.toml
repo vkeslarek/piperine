@@ -805,7 +805,7 @@ quantities = ["i(vd1)", "i(vd2)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "ngspice's tests/bsim3soidd/RampVg2.cir: the body potential @m1[vbs] its print line reads, over one pulse of the gate; it has a bend where the body leaves its floor, which the step cap of 0.05 ps resolves"
+condition = "ngspice's tests/bsim3soidd/RampVg2.cir: the body potential @m1[vbs] its print line reads, over the rising edge of the gate; it has a bend where the body leaves its floor, which the step cap of 0.025 ps resolves"
 analysis = "tran"
 case = "ramp_vg2_body"
 quantities = ["@m1[vbs=device.vbs]"]

@@ -1,4 +1,4 @@
-* the circuit of ngspice's ltra2_2_line deck, two MOS inverters each driving an RLC line, with the pulse of the deck, from 19.6 ns to 23 ns
+* the circuit of ngspice's ltra2_2_line deck, two MOS inverters each driving an RLC line, driven by a pulse of 2.3 V to 2.6 V with 8 ns edges
 M5 a g 0 0 mn0p9 w=18u l=0.9u
 M6 a g vdd vdd mp1p0 w=36u l=1.0u
 M1 c b 0 0 mn0p9 w=18u l=0.9u
@@ -10,10 +10,10 @@ CN5 d 0 0.007398e-12
 O1 a 0 b 0 lline
 O2 c 0 d 0 lline
 VSUPPLY vdd 0 DC 5.0
-VS g 0 PULSE(0 5 15.9n 0.2n 0.2n 15.8n 32n)
+VS g 0 PULSE(2.3 2.6 1n 8n 8n 4n 60n)
 .model mn0p9 nmos (level=1 vto=0.8 kp=48u gamma=0.3 phi=0.55 lambda=0.00 cgso=0 cgdo=0 cj=0 cjsw=0 tox=18000n ld=0.0)
 .model mp1p0 pmos (level=1 vto=-0.8 kp=21u gamma=0.45 phi=0.61 lambda=0.00 cgso=0 cgdo=0 cj=0 cjsw=0 tox=18000n ld=0.0)
 .model lline ltra rel=1 r=12.45 g=0 l=8.972e-9 c=0.468e-12 len=16 steplimit compactrel=1.0e-3 compactabs=1.0e-14
 .options interp reltol=1e-6
-.tran 0.2n 23n 19.6n 2p
+.tran 0.2n 18n 0 4p
 .end

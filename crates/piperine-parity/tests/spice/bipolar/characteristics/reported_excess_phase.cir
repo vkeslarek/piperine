@@ -1,9 +1,9 @@
 * the excess-phase state cexbc ngspice reports in a transient (ptf 40), with the terminal currents
 VC c 0 PULSE(4.0 1.5 0.02 3 1 10 20)
-VB b 0 PULSE(-0.5 0.76 0.02 3 1 10 20)
+VB b 0 PULSE(0.66 0.76 0.02 3 1 10 20)
 VS s 0 DC -1
 Q1 c b 0 s ncard area=2 m=3
 .model ncard npn (bf=120 br=2 nf=1.02 nr=1.01 vaf=60 var=15 ikf=20m ikr=5m ise=1e-14 ne=1.6 isc=2e-14 nc=1.8 cje=1 vje=0.8 mje=0.35 tf=0.2 xtf=2 vtf=4 itf=0.05 ptf=40 cjc=0.5 vjc=0.7 mjc=0.4 xcjc=0.6 tr=0.3 cjs=0.3 vjs=0.6 mjs=0.3 iss=1e-16 ns=1.1 fc=0.45 is=1e-13)
 .options interp reltol=1e-6
-.tran 0.02 3 1 0.0005
+.tran 0.02 3 1 0.0002
 .end

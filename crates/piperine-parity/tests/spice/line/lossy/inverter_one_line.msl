@@ -1,4 +1,4 @@
-//! Twin of `inverter_one_line.cir`: the circuit of ngspice's ltra1_1_line deck, a MOS inverter driving the RLC line into a capacitor, with the pulse of the deck, to 22 ns.
+//! Twin of `inverter_one_line.cir`: the circuit of ngspice's ltra1_1_line deck, a MOS inverter driving the RLC line into a capacitor, with the pulse of the deck 15 ns earlier, to 5 ns.
 mod devices;
 use devices::*;
 use std::spice::line::{LineStepControl, LossyTransmissionLine};
@@ -17,5 +17,5 @@ module InverterOneLine() {
     let cn3 = Capacitor { c: 0.007398e-12 }(b, gnd);
     let o1 = LossyTransmissionLine { rel: 1.0, r: 12.45, g: 0.0, l: 8.972e-9, c: 0.468e-12, len: 16.0, step_control: LineStepControl::StepLimit, compactrel: Some(1.0e-3), compactabs: Some(1.0e-14) }(a, gnd, b, gnd);
     let vsupply = Source { dc: 5.0 }(vdd, gnd);
-    let vs = VoltageSource(g, gnd) { waveform: pulse { v1: 0.0, v2: 5.0, td: 15.9n, tr: 0.2n, tf: 0.2n, pw: Some(15.8n), per: Some(32n) } };
+    let vs = VoltageSource(g, gnd) { waveform: pulse { v1: 0.0, v2: 5.0, td: 0.9n, tr: 0.2n, tf: 0.2n, pw: Some(15.8n), per: Some(32n) } };
 }

@@ -1,4 +1,4 @@
-//! Twin of `ramp_vg2_body.cir`: ngspice's tests/bsim3soidd/RampVg2.cir with debug=-1 (no charge is loaded), its options left out and the drain fed from 1.5 V through 1 kOhm so its current is read as a voltage: an n-channel floating-body device under a gate pulse: the body potential over one pulse.
+//! Twin of `ramp_vg2_body.cir`: ngspice's tests/bsim3soidd/RampVg2.cir with debug=-1 (no charge is loaded), its options left out and the drain fed from 1.5 V through 1 kOhm so its current is read as a voltage: an n-channel floating-body device under a gate pulse: the body potential over the rising edge of the gate.
 mod devices;
 use devices::*;
 use std::spice::mosfet::MosfetPolarity;
