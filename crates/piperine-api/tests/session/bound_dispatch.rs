@@ -1444,3 +1444,12 @@ fn a_function_takes_a_range_or_an_iterator_in_every_position() {
     }
 }
 
+
+/// A `str` pattern and the name of a unit struct as a pattern (§1.6.3, §1.6.6) match in every position.
+#[test]
+fn a_str_and_a_unit_struct_pattern_match_in_every_position() {
+    let items = "struct U;\nfn pick(s: str) -> f64 { match s { \"off\" => 1.0, \"on\" => 2.0, _ => 3.0 } }\nfn one(u: U) -> f64 { match u { U => 4.0 } }";
+    for (expression, wanted) in [("pick(\"on\")", 2.0), ("pick(\"idle\")", 3.0), ("one(U)", 4.0)] {
+        BoundDispatchDesign::assert_in_every_position(items, expression, wanted);
+    }
+}

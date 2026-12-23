@@ -119,6 +119,10 @@ impl ValueLowering<'_, '_, '_> {
 
     /// `subject == the value the path names`: a unit variant or a `const`.
     fn test_named_value(&mut self, scope: &mut ElaboratorScope, subject: &PatternSubject, res: PomResolution, origin: IrOrigin) -> Option<PatternTest> {
+        // a unit struct has one value, so its name matches every one
+        if let PomResolution::Declaration(declaration) = res && matches!(self.state.design.declaration_data(declaration).kind, DeclarationKind::Struct(_)) {
+            return Some(PatternTest::everything());
+        }
         let read = self.read_subject(scope, subject, origin.clone())?;
         let base = self.type_of(read);
         // An enum value is tested for its variant.

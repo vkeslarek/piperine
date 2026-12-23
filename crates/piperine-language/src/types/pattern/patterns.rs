@@ -5,7 +5,7 @@
 //! An identifier pattern that resolves to a unit variant or a constant is a path and binds
 //! nothing (§1 rule 14); one that resolves to nothing binds, at any depth (§1.6.2).
 
-use crate::refusal::forms::{PatternForm, ValueForm};
+use crate::refusal::forms::PatternForm;
 use crate::refusal::RefusedForm;
 use crate::msl::Span;
 use crate::pom::{BlockNode, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, LiteralKind, Name, PatternId, BodyPatternKind, PomResolution, SyntaxUnaryOperator};
@@ -56,8 +56,19 @@ enum PatternNumber {
 
 impl PatternTyping<'_, '_> {
     /// What pattern `pat` covers of a scrutinee of type `scrut`, its bindings typed. `None` after
-    /// a diagnostic.
+    /// a diagnostic, the names it would have bound then poisoned so that a read of one says nothing more.
     pub(in crate::types) fn pattern(&mut self, file: FileId, pat: PatternId, scrut: &CheckedType) -> Option<Matched> {
+        let matched = self.pattern_of(file, pat, scrut);
+        if matched.is_none() {
+            for binding in self.state.design.pattern_bindings(pat) {
+                self.state.values.poison(binding);
+            }
+        }
+        matched
+    }
+
+    /// [`PatternTyping::pattern`] without the poisoning.
+    fn pattern_of(&mut self, file: FileId, pat: PatternId, scrut: &CheckedType) -> Option<Matched> {
         let node = self.state.design.pattern_node(pat).clone();
         match &node.kind {
             BodyPatternKind::Wild => Some(Matched::covering(Covers::All)),
@@ -185,23 +196,17 @@ impl PatternTyping<'_, '_> {
         Some(Matched { covers, bound: first.unwrap_or_default() })
     }
 
-    /// A literal pattern: a `bool`, an integer or a float matched against its own type.
+    /// A literal pattern: a `bool`, an integer, a float or a `str` matched against its own type.
     fn literal_pattern(&mut self, file: FileId, span: Span, expr: BodyExpressionId, scrut: &CheckedType) -> Option<Matched> {
         match scrut {
             // a float of any width, a float literal's open one included: the pattern's literal meets it (§1.4.4)
             float if float.is_float() => self.expressions().check(expr, scrut),
-            CheckedType::Bool | CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) => self.expressions().check(expr, scrut),
+            CheckedType::Bool | CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) | CheckedType::Str => self.expressions().check(expr, scrut),
             // an integer literal's open type: the pattern's literal meets it (§1.4.9)
             open if open.is_open_integer() => self.expressions().check(expr, scrut),
             other => {
                 let found = self.expressions().infer(expr)?;
-                // a `str` literal over a `str` is no type error: matching a `str` is a form not written yet, refused by name
-                if *other == CheckedType::Str && found == CheckedType::Str {
-                    let written = other.name(self.checker.state.design);
-                    self.refuse_with(file, span, ValueForm::MatchExpressionOver, [written]);
-                } else {
-                    self.mismatch(file, span, other, &found);
-                }
+                self.mismatch(file, span, other, &found);
                 return None;
             }
         }
@@ -295,6 +300,7 @@ impl PatternTyping<'_, '_> {
                     }
                     Some(Matched::covering(Covers::Opaque))
                 }
+                DeclarationKind::Struct(_) => self.unit_struct_pattern(file, span, d, scrut),
                 other => {
                     self.refuse_with(file, span, PatternForm::AsPattern, [RefusedForm::declaration_name(&other).to_string()]);
                     None
@@ -305,6 +311,17 @@ impl PatternTyping<'_, '_> {
                 None
             }
         }
+    }
+
+    /// The name of the unit struct `declaration` as a pattern (§1.6.6): it matches the one value of that struct.
+    fn unit_struct_pattern(&mut self, file: FileId, span: Span, declaration: crate::pom::DeclarationId, scrut: &CheckedType) -> Option<Matched> {
+        if matches!(scrut, CheckedType::Struct(nominal) if nominal.declaration == declaration) && self.generics().instance_layout(declaration, scrut)?.is_empty() {
+            return Some(Matched::covering(Covers::All));
+        }
+        let written = self.state.design.declaration_data(declaration).name.as_ref().map_or_else(String::new, |name| name.text.clone());
+        let expected = scrut.name(self.state.design);
+        self.coded(file, "E0180", span, format!("mismatched types: expected `{expected}`, found the unit struct pattern `{written}`"), "no unit struct of this type");
+        None
     }
 
     /// What a literal pattern covers: a `bool`, or an integer by its value; a float covers nothing
