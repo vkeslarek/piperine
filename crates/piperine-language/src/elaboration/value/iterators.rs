@@ -11,6 +11,7 @@
 //! A chain is read where it is used: a `let` of an iterator or a range binds no value, the name
 //! stands for the chain written there, whose closures capture by value (§1.4.6).
 
+use super::patterns::PatternSubject;
 use super::ValueLowering;
 use piperine_ir::{BinaryOp, Expression, ExpressionId as LoweredExpr, Local, IrOrigin, Place, Statement, StatementId as LoweredStmt, UnaryOp, ValueType};
 
@@ -404,8 +405,8 @@ impl ValueLowering<'_, '_, '_> {
         lowered
     }
 
-    /// The pattern `pat` bound to `value`: a name, `_` or a tuple of those, the bindings added to
-    /// `stmts`. `None` after a diagnostic.
+    /// The irrefutable pattern `pat` bound to `value` (§1.6.11, checked by `irrefutable_pattern`),
+    /// the bindings added to `stmts`. `None` after a diagnostic.
     fn bind_pattern(&mut self, scope: &mut ElaboratorScope, pat: PatternId, value: LoweredExpr, stmts: &mut Vec<LoweredStmt>) -> Option<()> {
         let node = self.state.design.pattern_node(pat).clone();
         match node.kind {
@@ -429,9 +430,15 @@ impl ValueLowering<'_, '_, '_> {
                 }
                 Some(())
             }
+            // any other shape is matched over the value held once, as a `let` matches it
             _ => {
-                self.refuse(scope.values.file, node.span, ValueForm::PatternOtherThanNameOrTupleOf);
-                None
+                let ty = self.type_of(value);
+                let local = self.hold(scope, stmts, "element", value, node.span);
+                let matched = self.test_pattern(scope, &PatternSubject::Local(local, ty), pat)?;
+                let names = self.bind_names(scope, &matched.bindings)?;
+                let lets = self.binding_lets(scope, &names, node.span);
+                stmts.extend(lets);
+                Some(())
             }
         }
     }

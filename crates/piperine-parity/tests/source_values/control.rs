@@ -575,3 +575,19 @@ fn an_option_assigned_in_a_loop_has_its_derivative() {
         assert!((got - want).abs() <= SOLVE * want, "output {node}: {want:?}, the operating point has {got:?}");
     }
 }
+
+#[test]
+fn a_for_takes_every_irrefutable_pattern() {
+    // T272 (C164, §1.6.11): at x = 0.5 by hand, the tuple loop 1 + 12 = 13, the struct loop 13 more (26), the tuple structs
+    // 1 + 2 (29), the arrays 12 + 34 (75), the `@` binding 2 + 1 + 2 (80), the range 0 + 1 + 2 (83)
+    let [walked] = RUN.operating_point("for_patterns.msl", "Bench", &["o"])[..] else { panic!("one output") };
+    assert!((walked - 83.0).abs() <= SOLVE * 83.0, "walk(0.5) is 83, the operating point has {walked}");
+}
+
+#[test]
+fn a_for_takes_every_irrefutable_pattern() {
+    // T272 (C164, §1.6.11): at x = 0.5 by hand, the tuple loop 1 + 12 = 13, the struct loop 13 more (26), the tuple structs
+    // 1 + 2 (29), the arrays 12 + 34 (75), the `@` binding 2 + 1 + 2 (80), the range 0 + 1 + 2 (83)
+    let [walked] = RUN.operating_point("for_patterns.msl", "Bench", &["o"])[..] else { panic!("one output") };
+    assert!((walked - 83.0).abs() <= SOLVE * 83.0, "walk(0.5) is 83, the operating point has {walked}");
+}

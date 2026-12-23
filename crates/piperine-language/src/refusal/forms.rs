@@ -137,8 +137,6 @@ pub enum ValueForm {
     ForLoop,
     /// a `for` over anything but an array, a range or an iterator chain
     ForOverAnythingButArrayRangeOr,
-    /// a `for` pattern that is not a name
-    ForPatternThatIsNotName,
     /// function type
     FunctionType,
     /// function without a body
@@ -283,8 +281,6 @@ pub enum ValueForm {
     PartOfArrayOfGeneratedInstancesAs,
     /// path expression
     PathExpression,
-    /// a pattern other than a name, `_` or a tuple of them here
-    PatternOtherThanNameOrTupleOf,
     /// a pattern with fields that names no variant
     PatternWithFieldsThatNamesNoVariant,
     /// a placement used as a value
@@ -459,7 +455,6 @@ impl ValueForm {
         ValueForm::FlipType,
         ValueForm::ForLoop,
         ValueForm::ForOverAnythingButArrayRangeOr,
-        ValueForm::ForPatternThatIsNotName,
         ValueForm::FunctionType,
         ValueForm::FunctionWithoutBody,
         ValueForm::GenericArgumentsOnWhichHasNoGeneric,
@@ -532,7 +527,6 @@ impl ValueForm {
         ValueForm::ParenthesizedExpression,
         ValueForm::PartOfArrayOfGeneratedInstancesAs,
         ValueForm::PathExpression,
-        ValueForm::PatternOtherThanNameOrTupleOf,
         ValueForm::PatternWithFieldsThatNamesNoVariant,
         ValueForm::PlacementUsedAsValue,
         ValueForm::PresenceReadThroughFormProbeDoesNotFollow,
@@ -654,7 +648,6 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::FlipType), text: "`flip` type", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ForLoop), text: "`for` loop", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ForOverAnythingButArrayRangeOr), text: "a `for` over anything but an array, a range or an iterator chain", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::ForPatternThatIsNotName), text: "a `for` pattern that is not a name", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::FunctionType), text: "function type", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::FunctionWithoutBody), text: "function without a body", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::GenericArgumentsOnWhichHasNoGeneric), text: "generic arguments on `{}`, which has no generic parameter", owner: RefusalOwner::Unswept },
@@ -727,7 +720,6 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::ParenthesizedExpression), text: "parenthesized expression", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::PartOfArrayOfGeneratedInstancesAs), text: "a part of an array of generated instances as the receiver of a field: name an instance", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::PathExpression), text: "path expression", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::PatternOtherThanNameOrTupleOf), text: "a pattern other than a name, `_` or a tuple of them here", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::PatternWithFieldsThatNamesNoVariant), text: "a pattern with fields that names no variant", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::PlacementUsedAsValue), text: "a placement used as a value", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::PresenceReadThroughFormProbeDoesNotFollow), text: "whether an `Option` is given, read through {}", owner: RefusalOwner::Gap("L111") },

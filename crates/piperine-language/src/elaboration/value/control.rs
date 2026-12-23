@@ -151,12 +151,18 @@ impl ValueLowering<'_, '_, '_> {
     /// `for k in low..high { body }` (or `..=`) over an integer range: a `ForRange`.
     pub(super) fn lower_for(&mut self, scope: &mut ElaboratorScope, pat: PatternId, iter: BodyExpressionId, body: &BlockNode, origin: IrOrigin) -> Option<LoweredExpr> {
         let node = self.state.design.expression_node(self.peel_parentheses(iter)).clone();
-        // an array, an iterator chain or a named range runs as the loop of `iterators.rs`
-        let BodyExpressionKind::Range { low: Some(lo), high: Some(hi), inclusive } = node.kind else {
+        // the variable the loop itself writes: a name or `_`
+        let binding = match self.state.design.pattern_node(pat).kind {
+            BodyPatternKind::Identifier { binding, sub: None, .. } => Some(Some(binding)),
+            BodyPatternKind::Wild => Some(None),
+            _ => None,
+        };
+        // an array, an iterator chain, a named range or a pattern that takes its element apart runs as the loop of `iterators.rs`
+        let (BodyExpressionKind::Range { low: Some(lo), high: Some(hi), inclusive }, Some(binding)) = (node.kind, binding) else {
             return self.lower_sequence_for(scope, pat, iter, body, origin);
         };
         let (low, high) = (self.lower_expression(scope, lo)?, self.lower_expression(scope, hi)?);
-        let (variable, binding) = self.for_variable(scope, pat)?;
+        let variable = self.for_variable(scope, binding)?;
         scope.values.locals[variable as usize].value_type = self.type_of(low);
         let copy = self.assignable_copy(scope, binding, variable);
         let mut body = self.lower_loop_body(scope, body)?;
@@ -164,21 +170,13 @@ impl ValueLowering<'_, '_, '_> {
         Some(self.emit(Expression::ForRange { local: variable, low, high, inclusive, reverse: false, body }, ValueType::Unit, origin))
     }
 
-    /// The local the pattern of a `for` binds, never assignable (the loop writes it), and the name
-    /// it binds: a name, or a fresh local for `_`.
-    fn for_variable(&mut self, scope: &mut ElaboratorScope, pat: PatternId) -> Option<(u32, Option<DeclarationId>)> {
-        let node = self.state.design.pattern_node(pat).clone();
-        match node.kind {
-            BodyPatternKind::Identifier { binding, sub: None, .. } => Some((self.bind_local_as(scope, binding, false)?, Some(binding))),
-            BodyPatternKind::Wild => {
-                scope.values.locals.push(Local { name: "_".to_string(), value_type: ValueType::Unit, mutable: false });
-                Some((scope.values.locals.len() as u32 - 1, None))
-            }
-            _ => {
-                self.refuse(scope.values.file, node.span, ValueForm::ForPatternThatIsNotName);
-                None
-            }
+    /// The local the loop of a `for` writes, never assignable: the one of the name it binds, or a fresh one for `_`.
+    fn for_variable(&mut self, scope: &mut ElaboratorScope, binding: Option<DeclarationId>) -> Option<u32> {
+        if let Some(binding) = binding {
+            return self.bind_local_as(scope, binding, false);
         }
+        scope.values.locals.push(Local { name: "_".to_string(), value_type: ValueType::Unit, mutable: false });
+        Some(scope.values.locals.len() as u32 - 1)
     }
 
     /// `break` or `break value`: leaves the innermost loop.

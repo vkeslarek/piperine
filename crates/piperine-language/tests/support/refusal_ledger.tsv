@@ -65,7 +65,6 @@ Value	FieldOfTypeInValueType	types	implemented or the code of the type rule	6
 Value	FlipType	syntax kinds not typed here	unreachable, deleted	6
 Value	ForLoop	syntax kinds not typed here	unreachable, deleted	6
 Value	ForOverAnythingButArrayRangeOr	control flow and let forms	implemented; break/continue/return outside its target E0185	6
-Value	ForPatternThatIsNotName	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	FunctionType	syntax kinds not typed here	unreachable, deleted	6
 Value	FunctionWithoutBody	syntax kinds not typed here	unreachable, deleted	6
 Value	GenericArgumentsOnWhichHasNoGeneric	types	implemented or the code of the type rule	6
@@ -138,7 +137,6 @@ Value	ParamOfChildThatNoPlacementValue	reach	implemented; no such item E0161, no
 Value	ParenthesizedExpression	syntax kinds not typed here	unreachable, deleted	6
 Value	PartOfArrayOfGeneratedInstancesAs	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
 Value	PathExpression	syntax kinds not typed here	unreachable, deleted	6
-Value	PatternOtherThanNameOrTupleOf	unnamed by any sub-family (design D-1)	implemented (T302)	6
 Value	PatternWithFieldsThatNamesNoVariant	unnamed by any sub-family (design D-1)	E0161 (T302)	6
 Value	PlacementUsedAsValue	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
 Value	PresenceReadThroughFormProbeDoesNotFollow	all	unimplemented; L111 (T660)	6
