@@ -537,6 +537,32 @@ pub module Bjt(c: Electrical, b: Electrical, e: Electrical, s: Electrical) {
     signal bp: Electrical;
     /// The emitter behind its resistance `re`.
     signal ep: Electrical;
+    /// The base-emitter voltage of an NPN of the device, before the limit.
+    signal base_emitter: Tracked;
+    /// The base-collector voltage of an NPN of the device, before the limit.
+    signal base_collector: Tracked;
+    /// The forward voltage of the substrate junction, before the limit.
+    signal substrate_junction: Tracked;
+    /// The time of the solve, kept for the last accepted point.
+    signal moment: Tracked;
+    /// The step of the solve, kept for its last accepted value.
+    signal step_history: Tracked;
+    /// The state of Weil's excess phase (`cexbc`), stepped from its last accepted values.
+    signal excess_state: Tracked;
+    /// The state of the excess phase one accepted point before, kept for its last accepted value.
+    signal excess_previous_history: Tracked;
+    /// The limited base-emitter voltage, whose past the excess phase of a small-signal sweep reads.
+    signal limited_base_emitter: Tracked;
+    /// The charge of the base-emitter branch, kept for its rate.
+    signal stored_base_emitter_charge: Charge;
+    /// The charge of the internal base-collector branch, kept for its rate.
+    signal stored_base_collector_charge: Charge;
+    /// The charge of the external base-collector branch, kept for its rate.
+    signal stored_base_external_charge: Charge;
+    /// The charge of the substrate junction, kept for its rate.
+    signal stored_substrate_charge: Charge;
+    /// The epitaxial charge at the external collector, kept for its rate.
+    signal stored_epitaxial_charge: Charge;
 
     // the load computation of `bjtload.c`, in ngspice's order, as body `let`s the `analog` and the `digital` blocks share
     let polarity_sign = match polarity {
@@ -806,12 +832,8 @@ pub module Bjt(c: Electrical, b: Electrical, e: Electrical, s: Electrical) {
     };
 
     // the junction voltages, limited as `bjtload.c` limits them
-    let vbe = limit(
-        polarity_sign * v(bp, ep),
-        |new, old| pnjlim(new, old, vt, critical),
-        seed_base_emitter,
-    );
-    let vbc = limit(polarity_sign * v(bp, cp), |new, old| pnjlim(new, old, vt, critical), 0.0);
+    let vbe = limit(base_emitter, |new, old| pnjlim(new, old, vt, critical), seed_base_emitter);
+    let vbc = limit(base_collector, |new, old| pnjlim(new, old, vt, critical), 0.0);
     let vbcx = polarity_sign * v(bp, cx);
     let vrci = vbc - vbcx;
     let vbx = polarity_sign * v(b, cp);
@@ -820,11 +842,7 @@ pub module Bjt(c: Electrical, b: Electrical, e: Electrical, s: Electrical) {
     } else {
         v(s, bp)
     };
-    let vsub = limit(
-        substrate_sign * substrate_reference,
-        |new, old| pnjlim(new, old, vt, critical_substrate),
-        0.0,
-    );
+    let vsub = limit(substrate_junction, |new, old| pnjlim(new, old, vt, critical_substrate), 0.0);
 
     // the currents of the junctions and the base charge
     let vtn_forward = vt * emission_forward;
@@ -878,25 +896,16 @@ pub module Bjt(c: Electrical, b: Electrical, e: Electrical, s: Electrical) {
     // Weil's excess phase in a transient step: ngspice's second-order filter of `cbe / qb`, stepped by backward Euler over
     // the two accepted points before (`CKTstate1`, `CKTstate2` of `cexbc`) and the two steps (`CKTdelta`, `CKTdeltaOld[1]`);
     // the state reads its own accepted past through `last_accepted` (§14.15.3)
-    let step = match last_accepted(now()) {
+    let step = match last_accepted(moment) {
         Some(time) => now() - time,
         None => 0.0,
     };
-    let step_before = last_accepted(step);
+    let step_before = last_accepted(step_history);
     let excess_previous = last_accepted(excess_state).unwrap_or(cbe / qb);
-    let excess_state = if excess_phase_factor != 0.0 {
-        match (last_accepted(excess_state), last_accepted(excess_previous), step_before) {
-            (Some(last), Some(before), Some(previous_step)) =>
-                excess_phase_state(cbe, qb, last, before, step, previous_step, excess_phase_factor),
-            _ => cbe / qb,
-        }
-    } else {
-        cbe / qb
-    };
     // `false` without excess phase and where no accepted point precedes: nothing is filtered there
     let excess_filtered = excess_phase_factor != 0.0 && step_before.is_some();
     let transport = if excess_filtered {
-        excess_state - cbc / qb
+        potential(excess_state) - cbc / qb
     } else {
         (cbe - cbc) / qb
     };
@@ -908,7 +917,7 @@ pub module Bjt(c: Electrical, b: Electrical, e: Electrical, s: Electrical) {
     // delayed by `td`, `(gm + go) exp(-j omega td)`; the part that follows `vbc` is not (§11.1.6)
     let excess_phase_in_sweep = excess_phase_factor != 0.0 && !analysis(Analysis::Transient);
     let vbe_delayed = if excess_phase_in_sweep {
-        delay(vbe, excess_phase_factor)
+        delay(limited_base_emitter, excess_phase_factor)
     } else {
         vbe
     };
@@ -972,11 +981,11 @@ pub module Bjt(c: Electrical, b: Electrical, e: Electrical, s: Electrical) {
     } else {
         0.0
     };
-    let base_emitter_charge_current = ddt(base_emitter_charge);
-    let base_collector_charge_current = ddt(base_collector_charge);
-    let base_external_charge_current = ddt(base_external_charge);
-    let substrate_charge_current = ddt(substrate_junction_charge);
-    let epitaxial_charge_current = ddt(epitaxial_external_charge);
+    let base_emitter_charge_current = ddt(stored_base_emitter_charge);
+    let base_collector_charge_current = ddt(stored_base_collector_charge);
+    let base_external_charge_current = ddt(stored_base_external_charge);
+    let substrate_charge_current = ddt(stored_substrate_charge);
+    let epitaxial_charge_current = ddt(stored_epitaxial_charge);
 
     // the six noise sources of `bjtnoise.c`, with ngspice's names: the thermal noise of the three resistances at the device's
     // temperature, the shot noise of the collector and the base currents and the flicker noise of the base current
@@ -1003,6 +1012,29 @@ pub module Bjt(c: Electrical, b: Electrical, e: Electrical, s: Electrical) {
 }
 
 analog for Bjt {
+    // the values the module body limits, or reads the past of: each is an explicit signal, with no unknown (§6 rule 19)
+    potential(base_emitter) +> polarity_sign * v(bp, ep);
+    potential(base_collector) +> polarity_sign * v(bp, cp);
+    potential(substrate_junction) +> substrate_sign * substrate_reference;
+    potential(moment) +> now();
+    potential(step_history) +> step;
+    potential(excess_previous_history) +> excess_previous;
+    potential(excess_state) +> if excess_phase_factor != 0.0 {
+        match (last_accepted(excess_state), last_accepted(excess_previous_history), step_before) {
+            (Some(last), Some(before), Some(previous_step)) =>
+                excess_phase_state(cbe, qb, last, before, step, previous_step, excess_phase_factor),
+            _ => cbe / qb,
+        }
+    } else {
+        cbe / qb
+    };
+    potential(limited_base_emitter) +> vbe;
+    charge(stored_base_emitter_charge) +> base_emitter_charge;
+    charge(stored_base_collector_charge) +> base_collector_charge;
+    charge(stored_base_external_charge) +> base_external_charge;
+    charge(stored_substrate_charge) +> substrate_junction_charge;
+    charge(stored_epitaxial_charge) +> epitaxial_external_charge;
+
     // the internal nodes: each resistance that is given and not zero has its node and its thermal noise, the others are short
     if collector_conductance != 0.0 {
         i(c, cx) +> multiplier * collector_conductance * v(c, cx) + collector_resistance_noise;
@@ -1118,7 +1150,7 @@ analog for Bjt {
         multiplier * substrate_charge_current
     };
     let cexbc = multiplier * if excess_filtered {
-        excess_state
+        potential(excess_state)
     } else {
         polarity_sign * ddx(base_emitter_charge, v(bp, cp))
     };

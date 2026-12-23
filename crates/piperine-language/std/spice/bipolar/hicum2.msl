@@ -16,7 +16,7 @@
 use std::spice::bipolar::bjt::BjtPolarity;
 use std::spice::constants::{BOLTZMANN, BOLTZMANN_OVER_CHARGE, CHARGE};
 use std::spice::junction::limitlog;
-use std::spice::temperature::device_kelvin;
+use std::spice::temperature::{device_kelvin, StoredHeat};
 
 /// The largest argument of the junction exponential before it turns linear (`Dexp_lim`, `Cexp_lim` of `hicumL2.cpp`).
 const EXPONENT_LIMIT: f64 = 80.0;
@@ -2120,6 +2120,52 @@ pub module Hicum2(c: Electrical, b: Electrical, e: Electrical, s: Electrical) {
     /// The temperature rise of the device over its ambient temperature (HICUM's `dT`, ngspice's `tempNode`), inside the
     /// device; not named `dt`, which is the instance param of the temperature offset.
     signal tj: Thermal;
+    /// The charge of `csu` across the substrate resistance, kept for its rate.
+    signal substrate_shunt_charge: Charge;
+    /// The internal base-emitter voltage of an npn device before its limit.
+    signal unlimited_internal_base_emitter: Tracked;
+    /// The internal base-collector voltage of an npn device before its limit.
+    signal unlimited_internal_base_collector: Tracked;
+    /// The peripheral base-emitter voltage of an npn device before its limit.
+    signal unlimited_peripheral_base_emitter: Tracked;
+    /// The external base-collector voltage of an npn device before its limit.
+    signal unlimited_external_base_collector: Tracked;
+    /// The substrate-collector voltage of an npn device before its limit.
+    signal unlimited_substrate_collector: Tracked;
+    /// The perimeter base to internal base voltage of an npn device before its limit.
+    signal unlimited_base_resistance: Tracked;
+    /// The charge of the first node of the delayed transfer current, kept for its rate.
+    signal first_transfer_charge: Charge;
+    /// The charge of the second node of the delayed transfer current, kept for its rate.
+    signal second_transfer_charge: Charge;
+    /// The charge of the node of the delayed minority charge, kept for its rate.
+    signal delayed_minority_charge: Charge;
+    /// The outer part of the parasitic base-emitter charge, kept for its rate.
+    signal outer_parasitic_base_emitter_charge: Charge;
+    /// The internal base-emitter charge, depletion and diffusion, kept for its rate.
+    signal internal_base_emitter_charge: Charge;
+    /// The peripheral base-emitter charge, kept for its rate.
+    signal peripheral_base_emitter_charge: Charge;
+    /// The internal base-collector charge, depletion and reverse diffusion, kept for its rate.
+    signal internal_base_collector_charge: Charge;
+    /// The inner part of the external base-collector charge with that of the substrate transistor, kept for its rate.
+    signal external_base_collector_charge: Charge;
+    /// The inner part of the parasitic base-collector charge, kept for its rate.
+    signal inner_parasitic_base_collector_charge: Charge;
+    /// The outer part of the external base-collector charge, kept for its rate.
+    signal outer_base_collector_charge: Charge;
+    /// The outer part of the parasitic base-collector charge, kept for its rate.
+    signal outer_parasitic_base_collector_charge: Charge;
+    /// The peripheral substrate charge, kept for its rate.
+    signal peripheral_substrate_charge: Charge;
+    /// The charge of the substrate junction, kept for its rate.
+    signal substrate_junction_charge: Charge;
+    /// The inner part of the parasitic base-emitter charge, kept for its rate.
+    signal inner_parasitic_base_emitter_charge: Charge;
+    /// The charge across the internal base resistance, kept for its rate.
+    signal base_shunt_charge: Charge;
+    /// The heat of the thermal capacitance, kept for its rate.
+    signal stored_heat: StoredHeat;
 }
 
 analog for Hicum2 {
@@ -2137,7 +2183,7 @@ analog for Hicum2 {
     // the temperature rise of the thermal node, limited by limitlog (hicumL2.cpp 1781-1784), and the update at the
     // device temperature of 1799-1811
     let rise = if selfheat {
-        limit(potential(tj, gnd), |new, old| limitlog(new, old, TEMPERATURE_STEP_LIMIT), 0.0)
+        limit(tj, |new, old| limitlog(new, old, TEMPERATURE_STEP_LIMIT), 0.0)
     } else {
         0.0
     };
@@ -2175,8 +2221,9 @@ analog for Hicum2 {
     } else {
         v(b, bp) +> 0.0;
     }
+    charge(substrate_shunt_charge) +> csu * v(si, s);
     if rsu != 0.0 {
-        i(si, s) +> v(si, s) * (1.0 / rsu * multiplier) + ddt(csu * v(si, s)) + white_noise(thermal_density(noise_kelvin, 1.0 / rsu * multiplier), "rsu");
+        i(si, s) +> v(si, s) * (1.0 / rsu * multiplier) + ddt(substrate_shunt_charge) + white_noise(thermal_density(noise_kelvin, 1.0 / rsu * multiplier), "rsu");
     } else {
         v(si, s) +> 0.0;
     }
@@ -2184,16 +2231,22 @@ analog for Hicum2 {
     // the limiting of hicumL2.cpp 1756-1785, the polarity applied once: 1462-1500 read every branch voltage as
     // type · (node difference); ngspice's second product by type (1790-1797) is not restated, so a pnp is the npn mirrored
     // (deviations.md HICUM-1)
-    let vbiei = limit(polarity_sign * v(bi, ei), |new, old| pnjlim(new, old, vt, critical), seed_base_emitter);
+    potential(unlimited_internal_base_emitter) +> polarity_sign * v(bi, ei);
+    let vbiei = limit(unlimited_internal_base_emitter, |new, old| pnjlim(new, old, vt, critical), seed_base_emitter);
+    potential(unlimited_internal_base_collector) +> polarity_sign * v(bi, ci);
     let vbici = limit(
-        polarity_sign * v(bi, ci),
+        unlimited_internal_base_collector,
         |new, old| base_collector_limit(new, old, vt, critical, avalanche_voltage, avalanche_given),
         0.0,
     );
-    let vbpei = limit(polarity_sign * v(bp, ei), |new, old| pnjlim(new, old, vt, critical), 0.0);
-    let vbpci = limit(polarity_sign * v(bp, ci), |new, old| pnjlim(new, old, vt, critical), 0.0);
-    let vsici = limit(polarity_sign * v(si, ci), |new, old| pnjlim(new, old, vt, critical), 0.0);
-    let vbpbi = limit(polarity_sign * v(bp, bi), |new, old| pnjlim(new, old, vt, critical), 0.0);
+    potential(unlimited_peripheral_base_emitter) +> polarity_sign * v(bp, ei);
+    let vbpei = limit(unlimited_peripheral_base_emitter, |new, old| pnjlim(new, old, vt, critical), 0.0);
+    potential(unlimited_external_base_collector) +> polarity_sign * v(bp, ci);
+    let vbpci = limit(unlimited_external_base_collector, |new, old| pnjlim(new, old, vt, critical), 0.0);
+    potential(unlimited_substrate_collector) +> polarity_sign * v(si, ci);
+    let vsici = limit(unlimited_substrate_collector, |new, old| pnjlim(new, old, vt, critical), 0.0);
+    potential(unlimited_base_resistance) +> polarity_sign * v(bp, bi);
+    let vbpbi = limit(unlimited_base_resistance, |new, old| pnjlim(new, old, vt, critical), 0.0);
     let vciei = vbiei - vbici;
     let voltages = JunctionVoltages { vbiei, vbici, vbpei, vbpci, vsici, vbpbi };
     // the voltages read unlimited (hicumL2.cpp 1216-1246): the external B-C and C-S voltages of the charges and the
@@ -2217,10 +2270,13 @@ analog for Hicum2 {
     } else {
         currents.transfer.forward_charge
     };
+    charge(first_transfer_charge) +> alit * t0 * v(xf1, gnd);
+    charge(second_transfer_charge) +> alit * t0 * v(xf2, gnd) / 3.0;
+    charge(delayed_minority_charge) +> alqf * t0 * v(xf, gnd);
     if nqs {
-        i(xf1, gnd) +> (v(xf2, gnd) - currents.transfer.forward) / currents.transfer.transit_time * t0 + ddt(alit * t0 * v(xf1, gnd));
-        i(xf2, gnd) +> (v(xf2, gnd) - v(xf1, gnd)) / currents.transfer.transit_time * t0 + ddt(alit * t0 * v(xf2, gnd) / 3.0);
-        i(xf, gnd) +> (v(xf, gnd) - currents.transfer.forward_charge) * t0 / currents.transfer.transit_time + ddt(alqf * t0 * v(xf, gnd));
+        i(xf1, gnd) +> (v(xf2, gnd) - currents.transfer.forward) / currents.transfer.transit_time * t0 + ddt(first_transfer_charge);
+        i(xf2, gnd) +> (v(xf2, gnd) - v(xf1, gnd)) / currents.transfer.transit_time * t0 + ddt(second_transfer_charge);
+        i(xf, gnd) +> (v(xf, gnd) - currents.transfer.forward_charge) * t0 / currents.transfer.transit_time + ddt(delayed_minority_charge);
     } else {
         v(xf1, gnd) +> 0.0;
         v(xf2, gnd) +> 0.0;
@@ -2278,16 +2334,19 @@ analog for Hicum2 {
     let collector_emitter_held = held && ic[1].is_some();
     let substrate_collector_held = held && ic[2].is_some();
     // the holds are between the terminals, the nodes `hicum2getic.c` reads; the flows between the inner nodes stay beside them
+    charge(outer_parasitic_base_emitter_charge) +> device.parasitic_base_emitter_outer * v(b, e);
     if base_emitter_held {
         v(b, e) +> ic[0].unwrap();
     } else {
-        i(b, e) +> ddt(device.parasitic_base_emitter_outer * v(b, e));
+        i(b, e) +> ddt(outer_parasitic_base_emitter_charge);
     }
+    charge(internal_base_emitter_charge) +> currents.internal_emitter.charge + emitter_diffusion_charge;
     i(bi, ei) +> polarity_sign * (internal_base_emitter + gmin() * vbiei)
-        + polarity_sign * ddt(currents.internal_emitter.charge + emitter_diffusion_charge)
+        + polarity_sign * ddt(internal_base_emitter_charge)
         + white_noise(shot_density(ibei), "ibei");
+    charge(peripheral_base_emitter_charge) +> currents.peripheral_emitter.charge;
     i(bp, ei) +> polarity_sign * (peripheral_base_emitter + gmin() * vbpei)
-        + polarity_sign * ddt(currents.peripheral_emitter.charge)
+        + polarity_sign * ddt(peripheral_base_emitter_charge)
         + white_noise(shot_density(peripheral_state), "ibep");
     // the B-E flicker noise lies across the internal junction with cfbe -1, else across the peripheral one
     if cfbe == -1 {
@@ -2295,8 +2354,9 @@ analog for Hicum2 {
     } else {
         i(bp, ei) +> flicker_noise(emitter_flicker, 1.0, "1overfbe");
     }
+    charge(internal_base_collector_charge) +> currents.transfer.reverse_charge + currents.internal_collector.charge;
     i(bi, ci) +> polarity_sign * (internal_base_collector + gmin() * vbici)
-        + polarity_sign * ddt(currents.transfer.reverse_charge + currents.internal_collector.charge)
+        + polarity_sign * ddt(internal_base_collector_charge)
         + white_noise(shot_density(ibci + iavl), "ibci");
     i(ci, bi) +> white_noise(shot_density(iavl), "iavl");
     if collector_emitter_held {
@@ -2305,21 +2365,29 @@ analog for Hicum2 {
         i(c, e) +> 0.0;
     }
     i(ci, ei) +> polarity_sign * internal_collector_emitter + white_noise(shot_density(it), "it");
+    charge(external_base_collector_charge) +> charges.external_inner.charge + currents.substrate.charge;
+    charge(inner_parasitic_base_collector_charge) +> device.parasitic_base_collector_inner * v(bp, ci);
     i(bp, ci) +> polarity_sign * (currents.external_collector_current + gmin() * vbpci)
-        + polarity_sign * ddt(charges.external_inner.charge + currents.substrate.charge)
-        + ddt(device.parasitic_base_collector_inner * v(bp, ci))
+        + polarity_sign * ddt(external_base_collector_charge)
+        + ddt(inner_parasitic_base_collector_charge)
         + white_noise(shot_density(external_collector_state), "ijbcx");
-    i(b, ci) +> polarity_sign * ddt(charges.external_outer.charge) + ddt(device.parasitic_base_collector_outer * v(b, ci));
+    charge(outer_base_collector_charge) +> charges.external_outer.charge;
+    charge(outer_parasitic_base_collector_charge) +> device.parasitic_base_collector_outer * v(b, ci);
+    i(b, ci) +> polarity_sign * ddt(outer_base_collector_charge) + ddt(outer_parasitic_base_collector_charge);
     i(bp, si) +> polarity_sign * currents.substrate.current;
+    charge(peripheral_substrate_charge) +> charges.substrate_peripheral.charge;
     if substrate_collector_held {
         v(s, c) +> ic[2].unwrap();
     } else {
-        i(s, c) +> polarity_sign * ddt(charges.substrate_peripheral.charge);
+        i(s, c) +> polarity_sign * ddt(peripheral_substrate_charge);
     }
+    charge(substrate_junction_charge) +> charges.substrate_junction.charge;
     i(si, ci) +> polarity_sign * (currents.substrate_collector_current + gmin() * vsici)
-        + polarity_sign * ddt(charges.substrate_junction.charge)
+        + polarity_sign * ddt(substrate_junction_charge)
         + white_noise(shot_density(substrate_collector_state), "ijsc");
-    i(bp, e) +> ddt(device.parasitic_base_emitter_inner * v(bp, e));
+    charge(inner_parasitic_base_emitter_charge) +> device.parasitic_base_emitter_inner * v(bp, e);
+    i(bp, e) +> ddt(inner_parasitic_base_emitter_charge);
+    charge(base_shunt_charge) +> charges.base_shunt * vbpbi;
     if rbi0 != 0.0 {
         let base_conductance = if currents.base_resistance > 0.0 {
             1.0 / currents.base_resistance
@@ -2327,7 +2395,7 @@ analog for Hicum2 {
             0.0
         };
         i(bp, bi) +> polarity_sign * vbpbi * base_conductance
-            + polarity_sign * ddt(charges.base_shunt * vbpbi)
+            + polarity_sign * ddt(base_shunt_charge)
             + white_noise(thermal_density(noise_kelvin, base_conductance), "rbi");
     } else {
         v(bp, bi) +> 0.0;
@@ -2335,13 +2403,14 @@ analog for Hicum2 {
 
     // the thermal network of hicumL2.cpp 3272-3324: the power into the node, rth and cth (raised to 1e-12 F before the
     // scaling when rth is given, hicum2setup.c 460-461) to the reference
+    let heat_capacity = if cth < MINIMUM_HEAT_CAPACITY {
+        MINIMUM_HEAT_CAPACITY * area * multiplier
+    } else {
+        device.cth_scaled
+    };
+    potential(stored_heat) +> heat_capacity * rise;
     if selfheat {
-        let heat_capacity = if cth < MINIMUM_HEAT_CAPACITY {
-            MINIMUM_HEAT_CAPACITY * area * multiplier
-        } else {
-            device.cth_scaled
-        };
-        flow(tj, gnd) +> rise / device.rth_t + ddt(heat_capacity * rise) - p;
+        flow(tj, gnd) +> rise / device.rth_t + ddt(stored_heat) - p;
     } else {
         potential(tj, gnd) +> 0.0;
     }
@@ -2731,6 +2800,52 @@ pub module Hicum2SelfHeating(c: Electrical, b: Electrical, e: Electrical, s: Ele
     signal xf1: Electrical;
     /// The delayed transfer current (ngspice `xf2`).
     signal xf2: Electrical;
+    /// The charge of `csu` across the substrate resistance, kept for its rate.
+    signal substrate_shunt_charge: Charge;
+    /// The internal base-emitter voltage of an npn device before its limit.
+    signal unlimited_internal_base_emitter: Tracked;
+    /// The internal base-collector voltage of an npn device before its limit.
+    signal unlimited_internal_base_collector: Tracked;
+    /// The peripheral base-emitter voltage of an npn device before its limit.
+    signal unlimited_peripheral_base_emitter: Tracked;
+    /// The external base-collector voltage of an npn device before its limit.
+    signal unlimited_external_base_collector: Tracked;
+    /// The substrate-collector voltage of an npn device before its limit.
+    signal unlimited_substrate_collector: Tracked;
+    /// The perimeter base to internal base voltage of an npn device before its limit.
+    signal unlimited_base_resistance: Tracked;
+    /// The charge of the first node of the delayed transfer current, kept for its rate.
+    signal first_transfer_charge: Charge;
+    /// The charge of the second node of the delayed transfer current, kept for its rate.
+    signal second_transfer_charge: Charge;
+    /// The charge of the node of the delayed minority charge, kept for its rate.
+    signal delayed_minority_charge: Charge;
+    /// The outer part of the parasitic base-emitter charge, kept for its rate.
+    signal outer_parasitic_base_emitter_charge: Charge;
+    /// The internal base-emitter charge, depletion and diffusion, kept for its rate.
+    signal internal_base_emitter_charge: Charge;
+    /// The peripheral base-emitter charge, kept for its rate.
+    signal peripheral_base_emitter_charge: Charge;
+    /// The internal base-collector charge, depletion and reverse diffusion, kept for its rate.
+    signal internal_base_collector_charge: Charge;
+    /// The inner part of the external base-collector charge with that of the substrate transistor, kept for its rate.
+    signal external_base_collector_charge: Charge;
+    /// The inner part of the parasitic base-collector charge, kept for its rate.
+    signal inner_parasitic_base_collector_charge: Charge;
+    /// The outer part of the external base-collector charge, kept for its rate.
+    signal outer_base_collector_charge: Charge;
+    /// The outer part of the parasitic base-collector charge, kept for its rate.
+    signal outer_parasitic_base_collector_charge: Charge;
+    /// The peripheral substrate charge, kept for its rate.
+    signal peripheral_substrate_charge: Charge;
+    /// The charge of the substrate junction, kept for its rate.
+    signal substrate_junction_charge: Charge;
+    /// The inner part of the parasitic base-emitter charge, kept for its rate.
+    signal inner_parasitic_base_emitter_charge: Charge;
+    /// The charge across the internal base resistance, kept for its rate.
+    signal base_shunt_charge: Charge;
+    /// The heat of the thermal capacitance, kept for its rate.
+    signal stored_heat: StoredHeat;
 }
 
 analog for Hicum2SelfHeating {
@@ -2748,7 +2863,7 @@ analog for Hicum2SelfHeating {
     // the temperature rise of the thermal node, limited by limitlog (hicumL2.cpp 1781-1784), and the update at the
     // device temperature of 1799-1811
     let rise = if selfheat {
-        limit(potential(tj, gnd), |new, old| limitlog(new, old, TEMPERATURE_STEP_LIMIT), 0.0)
+        limit(tj, |new, old| limitlog(new, old, TEMPERATURE_STEP_LIMIT), 0.0)
     } else {
         0.0
     };
@@ -2786,8 +2901,9 @@ analog for Hicum2SelfHeating {
     } else {
         v(b, bp) +> 0.0;
     }
+    charge(substrate_shunt_charge) +> csu * v(si, s);
     if rsu != 0.0 {
-        i(si, s) +> v(si, s) * (1.0 / rsu * multiplier) + ddt(csu * v(si, s)) + white_noise(thermal_density(noise_kelvin, 1.0 / rsu * multiplier), "rsu");
+        i(si, s) +> v(si, s) * (1.0 / rsu * multiplier) + ddt(substrate_shunt_charge) + white_noise(thermal_density(noise_kelvin, 1.0 / rsu * multiplier), "rsu");
     } else {
         v(si, s) +> 0.0;
     }
@@ -2795,16 +2911,22 @@ analog for Hicum2SelfHeating {
     // the limiting of hicumL2.cpp 1756-1785, the polarity applied once: 1462-1500 read every branch voltage as
     // type · (node difference); ngspice's second product by type (1790-1797) is not restated, so a pnp is the npn mirrored
     // (deviations.md HICUM-1)
-    let vbiei = limit(polarity_sign * v(bi, ei), |new, old| pnjlim(new, old, vt, critical), seed_base_emitter);
+    potential(unlimited_internal_base_emitter) +> polarity_sign * v(bi, ei);
+    let vbiei = limit(unlimited_internal_base_emitter, |new, old| pnjlim(new, old, vt, critical), seed_base_emitter);
+    potential(unlimited_internal_base_collector) +> polarity_sign * v(bi, ci);
     let vbici = limit(
-        polarity_sign * v(bi, ci),
+        unlimited_internal_base_collector,
         |new, old| base_collector_limit(new, old, vt, critical, avalanche_voltage, avalanche_given),
         0.0,
     );
-    let vbpei = limit(polarity_sign * v(bp, ei), |new, old| pnjlim(new, old, vt, critical), 0.0);
-    let vbpci = limit(polarity_sign * v(bp, ci), |new, old| pnjlim(new, old, vt, critical), 0.0);
-    let vsici = limit(polarity_sign * v(si, ci), |new, old| pnjlim(new, old, vt, critical), 0.0);
-    let vbpbi = limit(polarity_sign * v(bp, bi), |new, old| pnjlim(new, old, vt, critical), 0.0);
+    potential(unlimited_peripheral_base_emitter) +> polarity_sign * v(bp, ei);
+    let vbpei = limit(unlimited_peripheral_base_emitter, |new, old| pnjlim(new, old, vt, critical), 0.0);
+    potential(unlimited_external_base_collector) +> polarity_sign * v(bp, ci);
+    let vbpci = limit(unlimited_external_base_collector, |new, old| pnjlim(new, old, vt, critical), 0.0);
+    potential(unlimited_substrate_collector) +> polarity_sign * v(si, ci);
+    let vsici = limit(unlimited_substrate_collector, |new, old| pnjlim(new, old, vt, critical), 0.0);
+    potential(unlimited_base_resistance) +> polarity_sign * v(bp, bi);
+    let vbpbi = limit(unlimited_base_resistance, |new, old| pnjlim(new, old, vt, critical), 0.0);
     let vciei = vbiei - vbici;
     let voltages = JunctionVoltages { vbiei, vbici, vbpei, vbpci, vsici, vbpbi };
     // the voltages read unlimited (hicumL2.cpp 1216-1246): the external B-C and C-S voltages of the charges and the
@@ -2828,10 +2950,13 @@ analog for Hicum2SelfHeating {
     } else {
         currents.transfer.forward_charge
     };
+    charge(first_transfer_charge) +> alit * t0 * v(xf1, gnd);
+    charge(second_transfer_charge) +> alit * t0 * v(xf2, gnd) / 3.0;
+    charge(delayed_minority_charge) +> alqf * t0 * v(xf, gnd);
     if nqs {
-        i(xf1, gnd) +> (v(xf2, gnd) - currents.transfer.forward) / currents.transfer.transit_time * t0 + ddt(alit * t0 * v(xf1, gnd));
-        i(xf2, gnd) +> (v(xf2, gnd) - v(xf1, gnd)) / currents.transfer.transit_time * t0 + ddt(alit * t0 * v(xf2, gnd) / 3.0);
-        i(xf, gnd) +> (v(xf, gnd) - currents.transfer.forward_charge) * t0 / currents.transfer.transit_time + ddt(alqf * t0 * v(xf, gnd));
+        i(xf1, gnd) +> (v(xf2, gnd) - currents.transfer.forward) / currents.transfer.transit_time * t0 + ddt(first_transfer_charge);
+        i(xf2, gnd) +> (v(xf2, gnd) - v(xf1, gnd)) / currents.transfer.transit_time * t0 + ddt(second_transfer_charge);
+        i(xf, gnd) +> (v(xf, gnd) - currents.transfer.forward_charge) * t0 / currents.transfer.transit_time + ddt(delayed_minority_charge);
     } else {
         v(xf1, gnd) +> 0.0;
         v(xf2, gnd) +> 0.0;
@@ -2889,16 +3014,19 @@ analog for Hicum2SelfHeating {
     let collector_emitter_held = held && ic[1].is_some();
     let substrate_collector_held = held && ic[2].is_some();
     // the holds are between the terminals, the nodes `hicum2getic.c` reads; the flows between the inner nodes stay beside them
+    charge(outer_parasitic_base_emitter_charge) +> device.parasitic_base_emitter_outer * v(b, e);
     if base_emitter_held {
         v(b, e) +> ic[0].unwrap();
     } else {
-        i(b, e) +> ddt(device.parasitic_base_emitter_outer * v(b, e));
+        i(b, e) +> ddt(outer_parasitic_base_emitter_charge);
     }
+    charge(internal_base_emitter_charge) +> currents.internal_emitter.charge + emitter_diffusion_charge;
     i(bi, ei) +> polarity_sign * (internal_base_emitter + gmin() * vbiei)
-        + polarity_sign * ddt(currents.internal_emitter.charge + emitter_diffusion_charge)
+        + polarity_sign * ddt(internal_base_emitter_charge)
         + white_noise(shot_density(ibei), "ibei");
+    charge(peripheral_base_emitter_charge) +> currents.peripheral_emitter.charge;
     i(bp, ei) +> polarity_sign * (peripheral_base_emitter + gmin() * vbpei)
-        + polarity_sign * ddt(currents.peripheral_emitter.charge)
+        + polarity_sign * ddt(peripheral_base_emitter_charge)
         + white_noise(shot_density(peripheral_state), "ibep");
     // the B-E flicker noise lies across the internal junction with cfbe -1, else across the peripheral one
     if cfbe == -1 {
@@ -2906,8 +3034,9 @@ analog for Hicum2SelfHeating {
     } else {
         i(bp, ei) +> flicker_noise(emitter_flicker, 1.0, "1overfbe");
     }
+    charge(internal_base_collector_charge) +> currents.transfer.reverse_charge + currents.internal_collector.charge;
     i(bi, ci) +> polarity_sign * (internal_base_collector + gmin() * vbici)
-        + polarity_sign * ddt(currents.transfer.reverse_charge + currents.internal_collector.charge)
+        + polarity_sign * ddt(internal_base_collector_charge)
         + white_noise(shot_density(ibci + iavl), "ibci");
     i(ci, bi) +> white_noise(shot_density(iavl), "iavl");
     if collector_emitter_held {
@@ -2916,21 +3045,29 @@ analog for Hicum2SelfHeating {
         i(c, e) +> 0.0;
     }
     i(ci, ei) +> polarity_sign * internal_collector_emitter + white_noise(shot_density(it), "it");
+    charge(external_base_collector_charge) +> charges.external_inner.charge + currents.substrate.charge;
+    charge(inner_parasitic_base_collector_charge) +> device.parasitic_base_collector_inner * v(bp, ci);
     i(bp, ci) +> polarity_sign * (currents.external_collector_current + gmin() * vbpci)
-        + polarity_sign * ddt(charges.external_inner.charge + currents.substrate.charge)
-        + ddt(device.parasitic_base_collector_inner * v(bp, ci))
+        + polarity_sign * ddt(external_base_collector_charge)
+        + ddt(inner_parasitic_base_collector_charge)
         + white_noise(shot_density(external_collector_state), "ijbcx");
-    i(b, ci) +> polarity_sign * ddt(charges.external_outer.charge) + ddt(device.parasitic_base_collector_outer * v(b, ci));
+    charge(outer_base_collector_charge) +> charges.external_outer.charge;
+    charge(outer_parasitic_base_collector_charge) +> device.parasitic_base_collector_outer * v(b, ci);
+    i(b, ci) +> polarity_sign * ddt(outer_base_collector_charge) + ddt(outer_parasitic_base_collector_charge);
     i(bp, si) +> polarity_sign * currents.substrate.current;
+    charge(peripheral_substrate_charge) +> charges.substrate_peripheral.charge;
     if substrate_collector_held {
         v(s, c) +> ic[2].unwrap();
     } else {
-        i(s, c) +> polarity_sign * ddt(charges.substrate_peripheral.charge);
+        i(s, c) +> polarity_sign * ddt(peripheral_substrate_charge);
     }
+    charge(substrate_junction_charge) +> charges.substrate_junction.charge;
     i(si, ci) +> polarity_sign * (currents.substrate_collector_current + gmin() * vsici)
-        + polarity_sign * ddt(charges.substrate_junction.charge)
+        + polarity_sign * ddt(substrate_junction_charge)
         + white_noise(shot_density(substrate_collector_state), "ijsc");
-    i(bp, e) +> ddt(device.parasitic_base_emitter_inner * v(bp, e));
+    charge(inner_parasitic_base_emitter_charge) +> device.parasitic_base_emitter_inner * v(bp, e);
+    i(bp, e) +> ddt(inner_parasitic_base_emitter_charge);
+    charge(base_shunt_charge) +> charges.base_shunt * vbpbi;
     if rbi0 != 0.0 {
         let base_conductance = if currents.base_resistance > 0.0 {
             1.0 / currents.base_resistance
@@ -2938,7 +3075,7 @@ analog for Hicum2SelfHeating {
             0.0
         };
         i(bp, bi) +> polarity_sign * vbpbi * base_conductance
-            + polarity_sign * ddt(charges.base_shunt * vbpbi)
+            + polarity_sign * ddt(base_shunt_charge)
             + white_noise(thermal_density(noise_kelvin, base_conductance), "rbi");
     } else {
         v(bp, bi) +> 0.0;
@@ -2946,13 +3083,14 @@ analog for Hicum2SelfHeating {
 
     // the thermal network of hicumL2.cpp 3272-3324: the power into the node, rth and cth (raised to 1e-12 F before the
     // scaling when rth is given, hicum2setup.c 460-461) to the reference
+    let heat_capacity = if cth < MINIMUM_HEAT_CAPACITY {
+        MINIMUM_HEAT_CAPACITY * area * multiplier
+    } else {
+        device.cth_scaled
+    };
+    potential(stored_heat) +> heat_capacity * rise;
     if selfheat {
-        let heat_capacity = if cth < MINIMUM_HEAT_CAPACITY {
-            MINIMUM_HEAT_CAPACITY * area * multiplier
-        } else {
-            device.cth_scaled
-        };
-        flow(tj, gnd) +> rise / device.rth_t + ddt(heat_capacity * rise) - p;
+        flow(tj, gnd) +> rise / device.rth_t + ddt(stored_heat) - p;
     }
 
     // the reported quantities of hicum2ask.c, named as ngspice names them
