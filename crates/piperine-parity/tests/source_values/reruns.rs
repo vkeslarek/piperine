@@ -61,3 +61,16 @@ fn proof01_ac1_ackwithin_limvds_function_value_integers_wider_than() {
     Reruns::ack_within();
     Reruns::limiter_as_a_function_value();
 }
+
+#[test]
+fn d3_runs_from_source() {
+    // GAPS D3, §8.2.14: the checker refuses the model with the spec's own code, `E0333`
+    match RERUNS.project("instance_value.msl").compile("Bench") {
+        Ok(_) => panic!("an instance without a result read as a value was accepted"),
+        Err(refused) => {
+            assert_eq!(refused.stage, "typeck", "{refused}");
+            let codes: Vec<String> = refused.diagnostics.iter().map(|found| found.diagnostic.code.to_string()).collect();
+            assert_eq!(codes, ["E0333"], "{refused}");
+        }
+    }
+}
