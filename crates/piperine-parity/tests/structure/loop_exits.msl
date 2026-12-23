@@ -115,3 +115,60 @@ module GuardedExitsLow() {
     let s = Src(a, gnd) { dc: 0.3 };
     let d = GuardedSlopes(a, s1, s2);
 }
+
+/// A `break`, a `continue`, two assignments with no exit and a `break` under a guarded `match` arm, each under a condition that
+/// reads the `let` its arm assigns: the exit is the one taken where it stands, whatever the `let` holds afterwards. At
+/// `v(a)` = 0.5 V they hold 2, 202, 12 and 2.
+module AssignedExits(a: Electrical, o1: Electrical, o2: Electrical, o3: Electrical, o4: Electrical) {}
+analog for AssignedExits {
+    let b = v(a, gnd);
+    for k in 0..3 { if b < 1.0 { b = 2.0; break; } b = b + 100.0; }
+    v(o1, gnd) +> b;
+    let c = v(a, gnd);
+    for k in 0..3 { if c < 1.0 { c = 2.0; continue; } c = c + 100.0; }
+    v(o2, gnd) +> c;
+    let d = v(a, gnd);
+    for k in 0..3 { if d < 1.0 { d = 2.0; d = d + 10.0; } }
+    v(o3, gnd) +> d;
+    let one = 1.0;
+    let e = v(a, gnd);
+    for k in 0..3 { match one { n if e < n => { e = 2.0; break; } _ => {} } e = e + 100.0; }
+    v(o4, gnd) +> e;
+}
+
+/// The loops of `AssignedExits` unrolled, `ddx` reading each result: the values are constants, their slopes 0.
+module AssignedExitsUnrolled(a: Electrical, o1: Electrical, o2: Electrical, o3: Electrical, o4: Electrical, s1: Electrical, s2: Electrical, s3: Electrical, s4: Electrical) {}
+analog for AssignedExitsUnrolled {
+    let b = v(a, gnd);
+    for k in 0..3 { if b < 1.0 { b = 2.0; break; } b = b + 100.0; }
+    v(o1, gnd) +> b;
+    v(s1, gnd) +> ddx(b, v(a, gnd));
+    let c = v(a, gnd);
+    for k in 0..3 { if c < 1.0 { c = 2.0; continue; } c = c + 100.0; }
+    v(o2, gnd) +> c;
+    v(s2, gnd) +> ddx(c, v(a, gnd));
+    let d = v(a, gnd);
+    for k in 0..3 { if d < 1.0 { d = 2.0; d = d + 10.0; } }
+    v(o3, gnd) +> d;
+    v(s3, gnd) +> ddx(d, v(a, gnd));
+    let one = 1.0;
+    let e = v(a, gnd);
+    for k in 0..3 { match one { n if e < n => { e = 2.0; break; } _ => {} } e = e + 100.0; }
+    v(o4, gnd) +> e;
+    v(s4, gnd) +> ddx(e, v(a, gnd));
+}
+
+/// `a` at 0.5 V under the exits whose conditions read what their arms assign.
+module AssignedExitsRun() {
+    signal a: Electrical; signal o1: Electrical; signal o2: Electrical; signal o3: Electrical; signal o4: Electrical;
+    let s = Src(a, gnd) { dc: 0.5 };
+    let d = AssignedExits(a, o1, o2, o3, o4);
+}
+
+/// `a` at 0.5 V under the same, unrolled.
+module AssignedExitsUnrolledRun() {
+    signal a: Electrical; signal o1: Electrical; signal o2: Electrical; signal o3: Electrical; signal o4: Electrical;
+    signal s1: Electrical; signal s2: Electrical; signal s3: Electrical; signal s4: Electrical;
+    let s = Src(a, gnd) { dc: 0.5 };
+    let d = AssignedExitsUnrolled(a, o1, o2, o3, o4, s1, s2, s3, s4);
+}

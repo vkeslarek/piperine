@@ -9,7 +9,7 @@ use super::state::{RuntimeExit, UnrolledExit};
 use super::ValueLowering;
 use crate::elaboration::analog::selectors::ArmCondition;
 use crate::elaboration::analog::AnalogLowering;
-use piperine_ir::{Expression, ExpressionId as LoweredExpr, Local, IrOrigin, Statement, StatementId as LoweredStmt, ValueType};
+use piperine_ir::{Expression, ExpressionId as LoweredExpr, Local, IrOrigin, Place, Statement, StatementId as LoweredStmt, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::refusal::forms::ValueForm;
@@ -223,9 +223,48 @@ impl ValueLowering<'_, '_, '_> {
         if scope.analog.guards[unrolled.guards..].iter().any(|guard| matches!(guard, ArmCondition::IfLet)) {
             return self.refuse_under(scope, span, ValueForm::UnderIfLet, what);
         }
-        let taken = self.exit_taken_when(&scope.analog.conditions[unrolled.conditions..].to_vec(), origin.clone())?;
-        scope.values.unrolled_loops.last_mut()?.exits.push(RuntimeExit { taken, exit, origin: origin.clone() });
-        Some(self.emit(Expression::Unit, ValueType::Unit, origin))
+        // the conditions are read again after the arm: where one reads a `let` the body assigns, that would read what the arm
+        // and what followed it left there, so the exit holds that it was taken in a flag of its own
+        let flagged = self.reads_assigned_let(&scope.analog.guards[unrolled.guards..]);
+        let (taken, lowered) = if flagged {
+            self.flag_exit(scope, origin.clone())?
+        } else {
+            let taken = self.exit_taken_when(&scope.analog.conditions[unrolled.conditions..].to_vec(), origin.clone())?;
+            (taken, self.emit(Expression::Unit, ValueType::Unit, origin.clone()))
+        };
+        scope.values.unrolled_loops.last_mut()?.exits.push(RuntimeExit { taken, flagged, exit, origin });
+        Some(lowered)
+    }
+
+    /// Whether a test of one of the arms `guards` reads a `let` some statement assigns.
+    fn reads_assigned_let(&self, guards: &[ArmCondition]) -> bool {
+        let mut read: Vec<BodyExpressionId> = Vec::new();
+        for guard in guards {
+            match guard {
+                ArmCondition::If { condition, .. } => read.push(*condition),
+                ArmCondition::MatchArm { scrutinee, earlier, arm, .. } => {
+                    read.push(*scrutinee);
+                    read.extend(earlier.iter().chain(arm.iter()).filter_map(|selector| selector.guard));
+                }
+                ArmCondition::Lowered { .. } | ArmCondition::IfLet => {}
+            }
+        }
+        read.into_iter().any(|condition| self.read_bindings(condition).into_iter().any(|binding| self.state.types.is_assigned(binding)))
+    }
+
+    /// The flag of an exit: a `bool` local declared unset before the iteration and set where the exit stands. Gives the read
+    /// of the flag and the expression that sets it.
+    fn flag_exit(&mut self, scope: &mut ElaboratorScope, origin: IrOrigin) -> Option<(LoweredExpr, LoweredExpr)> {
+        scope.values.locals.push(Local { name: format!("exit${}", scope.values.locals.len()), value_type: ValueType::Bool, mutable: true });
+        let local = scope.values.locals.len() as u32 - 1;
+        let unset = self.emit(Expression::Bool(false), ValueType::Bool, origin.clone());
+        let declaration = self.statement(Statement::Let { local, initial_value: unset });
+        scope.values.unrolled_loops.last_mut()?.flags.push(declaration);
+        let set = self.emit(Expression::Bool(true), ValueType::Bool, origin.clone());
+        let assignment = self.statement(Statement::Assign { place: Place { local, path: Vec::new() }, operator: None, value: set });
+        let lowered = self.emit(Expression::Block { statements: vec![assignment], value: None }, ValueType::Unit, origin.clone());
+        let taken = self.emit(Expression::Local(local), ValueType::Bool, origin);
+        Some((taken, lowered))
     }
 
     /// The refusal of `form` for `what`, `None`.
@@ -249,7 +288,7 @@ impl ValueLowering<'_, '_, '_> {
         let exits: Vec<RuntimeExit> = unrolled.exits.get(from..).unwrap_or_default().iter().filter(|exit| !breaks_only || exit.exit == UnrolledExit::Break).cloned().collect();
         for exit in &exits {
             AnalogLowering::enter_arm(scope, Some(exit.taken), false);
-            scope.analog.guards.push(ArmCondition::Lowered { condition: exit.taken, holds: false, origin: exit.origin.clone() });
+            scope.analog.guards.push(ArmCondition::Lowered { condition: exit.taken, holds: false, flagged: exit.flagged, origin: exit.origin.clone() });
         }
         exits
     }

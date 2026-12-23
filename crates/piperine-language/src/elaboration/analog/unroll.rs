@@ -343,7 +343,7 @@ impl AnalogLowering<'_, '_, '_> {
         let inside = self.body_expressions(body);
         let placements: Vec<BodyExpressionId> = inside.iter().copied().filter(|e| self.hoisted_callee(*e).is_some()).collect();
         let mut ok = true;
-        scope.values.unrolled_loops.push(UnrolledLoop { decisions: scope.values.decisions, loops: scope.values.loops.len(), conditions: scope.analog.conditions.len(), guards: scope.analog.guards.len(), exits: Vec::new() });
+        scope.values.unrolled_loops.push(UnrolledLoop { decisions: scope.values.decisions, loops: scope.values.loops.len(), conditions: scope.analog.conditions.len(), guards: scope.analog.guards.len(), exits: Vec::new(), flags: Vec::new() });
         let outer_exit = scope.values.unrolled_exit.take();
         let mut earlier_breaks: Vec<RuntimeExit> = Vec::new();
         for value in first..end {
@@ -359,6 +359,9 @@ impl AnalogLowering<'_, '_, '_> {
                 ok = false;
                 break;
             };
+            if let Some(unrolled) = scope.values.unrolled_loops.last_mut() {
+                out.append(&mut unrolled.flags);
+            }
             // after a `break` decided in the run the iteration does not run: its statements are one `if` over the test that none happened
             if earlier_breaks.is_empty() || stmts.is_empty() {
                 out.extend(stmts);

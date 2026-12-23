@@ -63,7 +63,7 @@ pub(in crate::elaboration) enum ArmCondition {
     MatchArm { scrutinee: BodyExpressionId, earlier: Vec<ArmSelector>, arm: Option<ArmSelector>, environment: Rc<BoundEnvironment> },
     /// The arm of a test already lowered, taken when it `holds`: the arm after a `break` or a `continue` of an unrolled loop that is
     /// decided in the run, which a later iteration cannot lower again from the source (its loop variable has another value there).
-    Lowered { condition: piperine_ir::ExpressionId, holds: bool, origin: piperine_ir::IrOrigin },
+    Lowered { condition: piperine_ir::ExpressionId, holds: bool, flagged: bool, origin: piperine_ir::IrOrigin },
     /// An arm of `if let`, whose test is the pair of an `Option` read once.
     IfLet,
 }
@@ -260,7 +260,12 @@ impl AnalogLowering<'_, '_, '_> {
                     let origin = self.expression_origin(*condition);
                     tests.push(if *holds { test } else { self.emit(Expression::Unary { operator: piperine_ir::UnaryOp::Not, expression: test }, piperine_ir::ValueType::Bool, origin) });
                 }
-                ArmCondition::Lowered { condition, holds, origin } => {
+                // the flag of an exit is a local of the body: a test that reads it cannot stand alone
+                ArmCondition::Lowered { flagged: true, .. } => {
+                    self.refuse_with(scope.values.file, span, ValueForm::UnderConditionThatBindsLocal, [what.to_string()]);
+                    return None;
+                }
+                ArmCondition::Lowered { condition, holds, origin, .. } => {
                     tests.push(if *holds { *condition } else { self.emit(Expression::Unary { operator: piperine_ir::UnaryOp::Not, expression: *condition }, piperine_ir::ValueType::Bool, origin.clone()) });
                 }
                 ArmCondition::MatchArm { scrutinee, earlier, arm, environment } => {
