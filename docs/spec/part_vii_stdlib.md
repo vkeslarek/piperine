@@ -3978,8 +3978,11 @@ impl<const N: usize> Repr for Float<N> {
 `std::complex`, file `complex.msl`, declares the complex number `Complex { re: f64, im: f64 }` and the functions of square complex matrices `[[Complex; N]; N]`; the prelude re-exports them, and its file is read only when a file names it or one of its items (`#[on_demand]`, §3.6.2). Everything in it is ordinary MSL, with no intrinsic and no privilege (§22 rule 3).
 
 1. **The operators.** `Complex` implements the operator traits of §22.7 a complex number has: `+`, `-`, `*`, `/` between two `Complex` and the unary `-`. Equality is the structural `==` of a struct (P1.12). A product with a real is `z.scale(x)` or `z * Complex::new(x, 0.0)`; a `Complex` meets no `f64` operand.
-2. **The methods.** `new(re, im)` and `from_polar(modulus, argument)` make one; `conj`, `abs` (the modulus), `arg` (the argument, in `[-pi, pi]`), `exp`, `ln` and `sqrt` are the principal values: `ln` is the logarithm of the modulus and the argument, `sqrt` has a real part at least 0 and an imaginary part of the sign of `im`. A quotient by zero is the quotient of the parts by zero, as for `f64` (§1.4).
-3. **The matrices.** `matrix_product(a, b)` is `a b`; `matrix_inverse(a)` is the inverse by Gauss-Jordan elimination with partial pivoting, `None` where a pivot's modulus is under `1e-300`; `matrix_square_root(a)` is the root whose eigenvalues have a positive real part, by the iteration of Denman and Beavers, `None` where a step meets a singular matrix or 100 steps do not settle it to a relative change of `1e-14`; `matrix_exponential(a)` is the exponential by scaling and squaring over a Taylor series of 18 terms. They are evaluated where they are called, as every `fn` (§3): folded when their arguments are constant, run otherwise.
+2. **The methods.** `new(re, im)` and `from_polar(modulus, argument)` make one; `conj`, `abs` (the modulus), `arg` (the argument, in `[-pi, pi]`), `exp`, `ln` and `sqrt` are the principal values: `ln` is the logarithm of the modulus and the argument, `sqrt` has a real part at least 0 and an imaginary part of the sign of `im`, and neither part loses its digits to a cancellation. A quotient takes no square of a part (Smith's algorithm), so it is in range where the result is; a quotient by zero is the quotient of each part of the dividend by the real part of the zero divisor, as for `f64` (§1.4).
+3. **The matrices.** `matrix_product(a, b)` is `a b`. `matrix_inverse(a)` is the inverse by Gauss-Jordan elimination with partial pivoting of the matrix equilibrated by powers of 2, so entries near either end of the range of `f64` invert where the inverse is in range; `None` where a pivot's modulus, of the equilibrated matrix, is under `1e-300`, and where an entry of the matrix or of the inverse is not finite. `matrix_square_root(a)` is the **principal** square root, from the Schur decomposition of `a`: each eigenvalue takes the root `sqrt` of rule 2 gives it, and one on the negative real axis, within the rounding of its computation, takes the root of its limit from above, `+j` times the root of its modulus, equal eigenvalues the same; `None` where `a` has no square root (a defective eigenvalue 0), where an entry of `a` or of the root is not finite, and where the decomposition does not settle. `matrix_exponential(a)` is the exponential by scaling and squaring over a Taylor series of 18 terms. They are evaluated where they are called, as every `fn` (§3): folded when their arguments are constant, run otherwise.
+
+> PARA REVISÃO (SC27, sub-phase 6i, the coordinator's ruling of 2026-12-23): the root on the negative real axis. The `Z Y` of a lossless line has every eigenvalue there, and the function exists for lines, so it gives a root rather than `None`; the limit from above makes scalar and matrix agree. An imaginary part of `-0.0` or of the size of the rounding is on the axis too, so the matrix root takes `+j` where the scalar `sqrt` of a `-0.0` gives `-j`.
+
 4. **The pairs of the core.** The response of `convolve` (§14.14) and the roots of `laplace_zp`, `laplace_np`, `laplace_zd`, `zi_zp`, `zi_np` and `zi_zd` (§22.2.13, §22.2.14) stay `(f64, f64)`, the real and the imaginary part: they are a signature the elaborator and the transpiler read by position, and the corpora of the twins write them.
 
 ```rust
@@ -4352,44 +4355,55 @@ fn schur_of<const N: usize>(matrix: [[Complex; N]; N]) -> Option<Schur<N>> {
     Some(Schur { triangle: t, basis: basis, rotated: rotated })
 }
 
-/// Whether every eigenvalue of `schur`, of a matrix of norm `norm`, has a principal square root: none is 0 and none lies
-/// on the negative real axis, each within its rounding. Eigenvalues that are coupled and lie within the rounding their
-/// coupling gives them of each other are those of a defective one, whose rounding is the square root of the matrix's.
-fn has_principal_root<const N: usize>(schur: Schur<N>, norm: f64) -> bool {
+/// The rounding of the eigenvalue at `i` of the triangle, of a matrix whose computation rounds by `tolerance`: more where
+/// it is coupled to another within what the coupling gives them, the two of a defective one, whose rounding is the square
+/// root of the matrix's.
+fn eigenvalue_rounding<const N: usize>(triangle: [[Complex; N]; N], i: usize, tolerance: f64) -> f64 {
+    let rounding = tolerance;
+    for j in 0..N {
+        if j != i {
+            let coupling = if i < j {
+                triangle[i][j].abs()
+            } else {
+                triangle[j][i].abs()
+            };
+            let spread = (tolerance * coupling).sqrt();
+            if (triangle[i][i] - triangle[j][j]).abs() <= 4.0 * spread {
+                rounding = rounding.max(spread);
+            }
+        }
+    }
+    rounding
+}
+
+/// The square root of the eigenvalue `eigenvalue`, known to `rounding`: 0 for one that is 0 within it, else the root
+/// `Complex.sqrt` gives, and for one on the negative real axis the one of its limit from above, so that eigenvalues that
+/// differ by their rounding take one root.
+fn eigenvalue_root(eigenvalue: Complex, rounding: f64) -> Complex {
+    if eigenvalue.abs() <= rounding {
+        Complex::new(0.0, 0.0)
+    } else {
+        let root = eigenvalue.sqrt();
+        if eigenvalue.re < 0.0 && eigenvalue.im.abs() <= rounding && root.im < 0.0 {
+            -root
+        } else {
+            root
+        }
+    }
+}
+
+/// The square root of the triangle of `schur`, of a matrix of norm `norm`, column by column (Björck and Hammarling), the
+/// root of each eigenvalue from `eigenvalue_root`. Where two roots sum to 0, both of an eigenvalue 0, the entry between
+/// them is 0 when nothing couples them, and there is no square root when something does: a defective eigenvalue 0.
+fn triangle_square_root<const N: usize>(schur: Schur<N>, norm: f64) -> Option<[[Complex; N]; N]> {
     let tolerance = if schur.rotated {
         ROUNDING * norm
     } else {
         0.0
     };
-    let principal = true;
-    for i in 0..N {
-        let eigenvalue = schur.triangle[i][i];
-        let rounding = tolerance;
-        for j in 0..N {
-            if j != i {
-                let coupling = if i < j {
-                    schur.triangle[i][j].abs()
-                } else {
-                    schur.triangle[j][i].abs()
-                };
-                let spread = (tolerance * coupling).sqrt();
-                if (eigenvalue - schur.triangle[j][j]).abs() <= 4.0 * spread {
-                    rounding = rounding.max(spread);
-                }
-            }
-        }
-        if eigenvalue.abs() <= tolerance || (eigenvalue.re <= 0.0 && eigenvalue.im.abs() <= rounding) {
-            principal = false;
-        }
-    }
-    principal
-}
-
-/// The principal square root of the upper triangle `triangle`, column by column (Björck and Hammarling).
-fn triangle_square_root<const N: usize>(triangle: [[Complex; N]; N]) -> [[Complex; N]; N] {
     let root = [[Complex::new(0.0, 0.0); N]; N];
     for j in 0..N {
-        root[j][j] = triangle[j][j].sqrt();
+        root[j][j] = eigenvalue_root(schur.triangle[j][j], eigenvalue_rounding(schur.triangle, j, tolerance));
         let below: usize = j;
         while below > 0 {
             let i: usize = below - 1;
@@ -4397,11 +4411,17 @@ fn triangle_square_root<const N: usize>(triangle: [[Complex; N]; N]) -> [[Comple
             for k in i + 1..j {
                 sum = sum + root[i][k] * root[k][j];
             }
-            root[i][j] = (triangle[i][j] - sum) / (root[i][i] + root[j][j]);
+            let rest = schur.triangle[i][j] - sum;
+            let denominator = root[i][i] + root[j][j];
+            if denominator.re != 0.0 || denominator.im != 0.0 {
+                root[i][j] = rest / denominator;
+            } else if rest.abs() > tolerance {
+                return None;
+            }
             below -= 1;
         }
     }
-    root
+    Some(root)
 }
 
 /// The conjugate transpose of `matrix`.
@@ -4517,10 +4537,11 @@ pub fn matrix_inverse<const N: usize>(matrix: [[Complex; N]; N]) -> Option<[[Com
     Some(inverse)
 }
 
-/// The principal square root of `matrix`, the root whose eigenvalues have a positive real part, from its Schur
-/// decomposition: the principal root of the triangle, turned back to the basis. A matrix with an eigenvalue that is 0 or
-/// on the negative real axis, within the rounding of its computation, has none: `None`, and so is an eigenvalue that does
-/// not settle. The matrix is first scaled by a power of 4, whose root scales the result back.
+/// The principal square root of `matrix`, from its Schur decomposition: the root of the triangle, turned back to the
+/// basis. Each eigenvalue takes the root `Complex.sqrt` gives it, one on the negative real axis the root of its limit from
+/// above, `j` times the root of its modulus: a lossless line's `Z Y` has every eigenvalue there. `None` for a matrix with
+/// no square root (a defective eigenvalue 0), for one whose root is not of finite numbers, and where the decomposition
+/// does not settle. The matrix is first scaled by a power of 4, whose root scales the result back.
 pub fn matrix_square_root<const N: usize>(matrix: [[Complex; N]; N]) -> Option<[[Complex; N]; N]> {
     let largest = 0.0;
     for i in 0..N {
@@ -4543,17 +4564,18 @@ pub fn matrix_square_root<const N: usize>(matrix: [[Complex; N]; N]) -> Option<[
         Some(found) => found,
         None => return None,
     };
-    if !has_principal_root(schur, row_norm(balanced)) {
-        return None;
-    }
-    let turned = matrix_product(
-        matrix_product(schur.basis, triangle_square_root(schur.triangle)),
-        adjoint(schur.basis),
-    );
+    let triangle = match triangle_square_root(schur, row_norm(balanced)) {
+        Some(found) => found,
+        None => return None,
+    };
+    let turned = matrix_product(matrix_product(schur.basis, triangle), adjoint(schur.basis));
     let root = turned;
     for i in 0..N {
         for j in 0..N {
             root[i][j] = Complex::new(shifted(turned[i][j].re, half), shifted(turned[i][j].im, half));
+            if !finite(root[i][j]) {
+                return None;
+            }
         }
     }
     Some(root)
