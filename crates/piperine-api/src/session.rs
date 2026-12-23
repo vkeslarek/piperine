@@ -14,6 +14,7 @@ use std::sync::Arc;
 
 use piperine_abi::raw::leaf;
 use piperine_digital_solver::net::DigitalNetId;
+use piperine_digital_solver::plan::DigitalPlan;
 use piperine_ir::{BodyId, CarrierRole, ChildValue, Ir};
 use piperine_language::elaboration::Elaborator;
 use piperine_language::pom::{Design, DesignDiagnostic, Reflect};
@@ -975,18 +976,23 @@ impl Session {
     /// The params `print` names that no net of the circuit holds, and every composite param it names, each with the
     /// value the table gives it and the changes of `timed`: a row reads them from here.
     fn held_params(&self, circuit: &CircuitInstance, timed: &[TimedChange]) -> Result<Vec<Held>, Failure> {
-        let nets = circuit.bound().digital.plan().nets.iter().map(|n| n.name.as_str()).collect::<Vec<_>>();
-        self.probes
+        self.held_in(&self.probes, &self.params, circuit.bound().digital.plan(), timed)
+    }
+
+    /// [`Session::held_params`] of the entries `probes`, with the values of `table` and the nets of `plan`.
+    pub(crate) fn held_in(&self, probes: &[Probe], table: &Params, plan: &DigitalPlan, timed: &[TimedChange]) -> Result<Vec<Held>, Failure> {
+        let nets = plan.nets.iter().map(|n| n.name.as_str()).collect::<Vec<_>>();
+        probes
             .iter()
             .filter_map(|probe| match probe {
                 Probe::Param { path, value_type: ty } if !nets.contains(&path.as_str()) => {
                     let (instance, param) = path.rsplit_once('.')?;
                     let changes = timed.iter().filter(|t| t.change.instance == instance && t.change.param == param).map(|t| (t.at, t.change.value)).collect();
-                    Some(Ok(Held::new(path.clone(), ty.clone(), self.params.get(instance, param)?, changes)))
+                    Some(Ok(Held::new(path.clone(), ty.clone(), table.get(instance, param)?, changes)))
                 }
                 Probe::Shaped { path, shape, leaf, .. } => {
                     let (instance, param) = path.rsplit_once('.')?;
-                    let initial = self.params.composite_bytes(instance, param)?.to_vec();
+                    let initial = table.composite_bytes(instance, param)?.to_vec();
                     let ty = self.ir().instance_at(instance)?.body().params().iter().find(|p| p.name == param)?.value_type.clone();
                     let changes = timed.iter().filter(|t| t.change.instance == instance && t.change.param == param).filter_map(|t| Some((t.at, t.change.bytes.clone()?))).collect();
                     Some(Held::composite(path.clone(), ty, shape, leaf.as_deref(), initial, changes))

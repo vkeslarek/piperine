@@ -1,10 +1,10 @@
 //! The analyses over frequency: the small-signal `ac` sweep and the `noise` density.
 
-use piperine_solver::prelude::{NodeIdentifier, NoiseAnalysisOptions, Solver};
+use piperine_solver::prelude::Solver;
 
 use super::run::AnalysisRun;
 use crate::failure::Failure;
-use crate::noise::{NoiseOutput, NoiseReport};
+use crate::noise::NoiseReport;
 use crate::request::RequestGrid;
 use crate::table::Table;
 
@@ -38,11 +38,7 @@ impl<'s> FrequencyRunner<'s> {
     pub(super) fn noise(self, from: f64, to: f64, grid: RequestGrid) -> Result<Table, Failure> {
         let AnalysisRun { session, circuit, delivery, design, .. } = self.run;
         let probe = session.noise.as_ref().ok_or_else(|| Failure::Backend("a noise run resolved no output".into()))?;
-        let (output_node, reference_node, output_flow) = match &probe.output {
-            NoiseOutput::Potential { plus, minus } => (plus.clone(), minus.clone(), None),
-            NoiseOutput::Flow(flow) => (NodeIdentifier::Gnd, NodeIdentifier::Gnd, Some(flow.clone())),
-        };
-        let options = NoiseAnalysisOptions { sweep_options: grid.sweep(from, to), output_node, reference_node, input_source_name: probe.input.clone(), output_flow };
+        let options = probe.options(grid.sweep(from, to));
         let unit = probe.unit();
         let mut solver = Solver::new(circuit).with_context(session.context.clone()).with_sink(delivery).build();
         let result = solver.noise(options).and_then(|mut noise| noise.solve()).map_err(|error| Failure::from_fault("noise", error, None, &design))?;

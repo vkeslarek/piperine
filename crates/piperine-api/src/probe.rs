@@ -441,16 +441,19 @@ impl Probe {
 
     /// [`Probe::column`], a param the circuit has no net for read from `held`.
     pub fn column_with(&self, circuit: &CircuitInstance, held: &[Held]) -> Result<Column, Failure> {
-        match self {
-            Probe::Param { path, .. } => match held.iter().find(|h| h.path == *path) {
-                Some(found) => Ok(Column::Held { held: found.clone() }),
-                None => self.column(circuit),
-            },
-            Probe::Shaped { path, leaf, .. } => match held.iter().find(|h| h.shows(path, leaf.as_deref())) {
-                Some(found) => Ok(Column::Held { held: found.clone() }),
-                None => self.column(circuit),
-            },
-            _ => self.column(circuit),
+        self.column_with_in(circuit, circuit.bound().digital.plan(), held)
+    }
+
+    /// [`Probe::column_with`] with the digital plan given, as [`Probe::column_in`] takes it.
+    pub(crate) fn column_with_in(&self, circuit: &CircuitInstance, plan: &DigitalPlan, held: &[Held]) -> Result<Column, Failure> {
+        let found = match self {
+            Probe::Param { path, .. } => held.iter().find(|h| h.path == *path),
+            Probe::Shaped { path, leaf, .. } => held.iter().find(|h| h.shows(path, leaf.as_deref())),
+            _ => None,
+        };
+        match found {
+            Some(found) => Ok(Column::Held { held: found.clone() }),
+            None => self.column_in(circuit, plan),
         }
     }
 

@@ -188,12 +188,14 @@ impl Table {
     /// The operating point: columns `signal` and `value`, one row per probe in order. `net`
     /// gives the bytes of a discrete net by its path; `flows` and `term` are those of [`Table::point`].
     pub fn operating_point(probes: &[Probe], result: &DcAnalysisResult, flows: &[Vec<FlowTerm>], net: &dyn Fn(&str) -> Option<Vec<u8>>, term: &dyn Fn(&str, &str) -> Option<f64>, variable: &dyn Fn(&str, &str) -> Option<Vec<u8>>) -> Result<Table, Failure> {
-        let rows = probes
-            .iter()
-            .zip(Table::point(probes, result, flows, net, term, variable)?)
-            .map(|(probe, value)| vec![TableCell::Text(probe.label()), value])
-            .collect();
-        Ok(Table { columns: vec!["signal".into(), "value".into()], rows })
+        Ok(Table::signals(probes, Table::point(probes, result, flows, net, term, variable)?))
+    }
+
+    /// The shape of an operating point's table: columns `signal` and `value`, one row per probe, `values` holding the
+    /// value of each probe in order.
+    pub(crate) fn signals(probes: &[Probe], values: Vec<TableCell>) -> Table {
+        let rows = probes.iter().zip(values).map(|(probe, value)| vec![TableCell::Text(probe.label()), value]).collect();
+        Table { columns: vec!["signal".into(), "value".into()], rows }
     }
 
     /// The value of every probe at one operating point, in order. The current of a branch that is no potential branch is the sum
