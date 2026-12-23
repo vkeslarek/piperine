@@ -1,84 +1,37 @@
 # The cells of the matrices: spice-models
 
-The matrices under `crates/piperine-parity/tests/spice` hold **6,205 cells** in 63 files (counted 2026-12-23 on `sm-merge`).
-The number 6,191, used in the plans while the lanes were being merged, is superseded by it.
-6,046 cells have a twin, and the twins are 5,868 cases, since a case may serve several analyses; 159 have none. Every cell without a twin
+The matrices under `crates/piperine-parity/tests/spice` hold **6,450 cells** in 63 files (counted 2026-12-23 on `sm-op-twins`; 6,205 on
+`sm-merge` before it, and 6,191 in the plans while the lanes were being merged).
+6,320 cells have a twin, and the twins are 5,986 cases, since a case may serve several analyses; 130 have none. Every cell without a twin
 writes its `reason` in its `matrix.toml`; the full text is there. The groups, and each cell by its condition and analysis:
 
 | Group | Cells |
 | --- | --- |
-| Reported quantities | 38 |
-| Waiting for something that has since arrived | 4 |
-| ngspice-47 is wrong, unstable or less exact than the bound | 63 |
-| ngspice-47 has nothing to compare | 39 |
+| ngspice-47 is wrong, unstable or less exact than the bound | 82 |
+| ngspice-47 has nothing to compare | 41 |
 | Path only | 6 |
-| The walker does not read it | 9 |
-| Total | 159 |
+| The language has no such analysis | 1 |
+| Total | 130 |
 
-## Reported quantities (38)
+The 38 cells of reported quantities, the 4 that waited for `Mos1`, the source stepping and a swept source, and 8 of the 9 the walker did not read have
+their twins (lane sm-op-twins, written and not yet built): the walker reads the operating-point variables at every analysis that keeps them, the
+warnings of the safe operating area as the records of the module (`limits(<instance>)`), a pole-zero run from a current source, and a DC sweep
+that carries the state of a switch. The parts of them where ngspice's own number is wrong are cells of the first group below.
 
-The reason written is "needs SC3": the host read no operating-point variable when the cell was written. It reads them now (SC22; the SOI matrices compare `@m1[name=device.name]` at an operating point), so **the reason no longer holds and the cell is open**, as SPM-34 has it.
-
-| Matrix | Condition | Analysis |
-| --- | --- | --- |
-| bipolar/characteristics | the reported voltages vbe and vbc against ngspice's @q1[vbe], @q1[vbc] | `op` |
-| bipolar/characteristics | the reported currents and power ic, ib, ie, p against ngspice's @q1[ic], @q1[ib], @q1[ie], @q1[p] | `op` |
-| bipolar/characteristics | the reported conductances gm, gpi, gmu, go, gx, gdsub against ngspice's @q1[gm] and the others | `op` |
-| bipolar/characteristics | the reported capacitances cpi, cmu, cbx, csub against ngspice's @q1[cpi] and the others | `op` |
-| bipolar/characteristics | the reported charges and charge slots qbe, qbc, qbx, qsub, cqbe, cqbc, cqbx, cqsub, cexbc against ngspice's @q1[qbe] and the ... | `tran` |
-| bipolar/characteristics | the reported substrate current is, and the companion conductances geqcb, gcsub, geqbx | `op` |
-| bipolar/hicum2 | the operating-point variables of hicum2ask.c (gmi, ft, betadc, cpii, cmui, the reported currents and conductances) | `op` |
-| bsim/bsim3 | the reported quantities of b3ask.c (id, ibs, ibd, vth, vdsat, gm, gds, gmbs, gbd, gbs, qg, qd, qb, cqg, cqd, cqb, cgg to cbs, ... | `op` |
-| bsim/bsim3_v0 | the reported quantities of b3v0ask.c against ngspice's @m1[...] after a plain .op: the 13 that the table of b3v0.c (25-37) ... | `op` |
-| bsim/bsim3_v1 | the reported quantities gm, gds, gmbs, vth, vdsat, id, vbs, vgs and vds of b3v1ask.c against ngspice's @m1[...], in the normal ... | `op` |
-| bsim/bsim3_v32 | the reported gm, gds and gmbs of an instance with a multiplier, scaled by m as b3v32ask.c 132-143 scales them | `op` |
-| jfet/jfet | the reported quantities gm, gds, ggs, ggd, ig, id, igd, is, qgs, qgd, p compared with ngspice's @j1[...] | `op` |
-| jfet/jfet2 | the reported quantities (vgs, vgd, ig, id, is, igd, gm, gds, ggs, ggd, qgs, qgd, cqgs, cqgd, p, vtrap, vpave) against ... | `op` |
-| mesfet/hfet1 | the reported quantities (vgs, vgd, cg, cd, cgd, gm, gds, ggs, ggd, qgs, cqgs, qgd, cqgd, cs, p) against ngspice's @z1[...] | `op` |
-| mesfet/hfet2 | the reported quantities (vgs, vgd, cg, cd, cgd, gm, gds, ggs, ggd, qgs, cqgs, qgd, cqgd, cs, p) against ngspice's @z1[...] | `op` |
-| mesfet/mesa | the reported quantities gm, gds, ggs, ggd, cg, cd, cgd, qgs, qgd, cqgs, cqgd, cs and p against ngspice's @z1[...] | `op` |
-| mesfet/mesfet | the reported conductances and voltages: gm, gds, ggs, ggd, vgs, vgd | `op` |
-| mesfet/mesfet | the reported currents and power: cg, cd, p | `op` |
-| mesfet/mesfet | the reported gate-drain current cgd and source current is | `op` |
-| mesfet/mesfet | the reported charges and charge currents: qgs, qgd, cqgs, cqgd | `tran` |
-| mosfet/mos1 | the derived vto, kp, gamma and phi read back by value against @m1[...] of ngspice | `op` |
-| mosfet/mos1 | the reported small-signal quantities gm, gds, gmb, gbd, gbs, cgs, cgd, cgb, cbd, cbs, von and vdsat against ngspice's @m1[...] | `op` |
-| mosfet/mos2 | the saturation voltage itself on the grid of the output curves, ngspice's @m1[vdsat] against the operating-point variable vdsat | `dc` |
-| mosfet/mos2 | the reported gm at the operating point of the smoke run, against ngspice's @m1[gm] | `op` |
-| mosfet/mos2 | the reported gds at the operating point of the smoke run, against ngspice's @m1[gds] | `op` |
-| mosfet/mos2 | the reported gmb at the operating point of the smoke run, against ngspice's @m1[gmb] | `op` |
-| mosfet/mos2 | the reported cgs at the operating point of the smoke run, against ngspice's @m1[cgs] | `op` |
-| mosfet/mos2 | the reported cgd at the operating point of the smoke run, against ngspice's @m1[cgd] | `op` |
-| mosfet/mos2 | the reported cgb at the operating point of the smoke run, against ngspice's @m1[cgb] | `op` |
-| mosfet/mos2 | the reported cbd at the operating point of the smoke run, against ngspice's @m1[cbd] | `op` |
-| mosfet/mos2 | the reported cbs at the operating point of the smoke run, against ngspice's @m1[cbs] | `op` |
-| mosfet/mos2 | the reported von at the operating point of the smoke run, against ngspice's @m1[von] | `op` |
-| mosfet/mos3 | the saturation voltage vdsat on the grid of the drain and gate sweeps | `dc` |
-| mosfet/mos3 | the derived vto, kp, gamma, phi and the small-signal quantities gm, gds, gmb, gbd, gbs, cgs, cgd, cgb, cbd, cbs, von and vdsat ... | `op` |
-| mosfet/mos6 | the reported quantities: gm, gds, gmbs, gbd, gbs, cgs, cgd, cgb, cbd, cbs, von, vdsat, id, vgs, vds, vbs | `op` |
-| mosfet/mos9 | the saturation voltage vdsat on the grid of the drain and gate sweeps | `dc` |
-| mosfet/mos9 | the derived vto, kp, gamma, phi and the small-signal quantities gm, gds, gmb, gbd, gbs, cgs, cgd, cgb, cbd, cbs, von and vdsat ... | `op` |
-| mosfet/vdmos | the reported quantities id, ig, vgs, vds, cgd, cds, idio, qdio, von, sourceconductance, drainconductance, gm, gds, cqgs, cqgd, ... | `op` |
-
-## Waiting for something that has since arrived (4)
-
-The decks driven by `Mos1`, the source stepping of a diode circuit, the sweep of a source with a value input (SC11). **Open** as the group above.
-
-| Matrix | Condition | Analysis |
-| --- | --- | --- |
-| line/lossy | ngspice's ltra1_1_line and ltra2_2_line decks | `tran` |
-| line/single_lossy | ngspice's txl1_1_line and txl2_3_line decks | `tran` |
-| source/independent | source stepping | `op` |
-| source/independent | a swept source | `dc` |
-
-## ngspice-47 is wrong, unstable or less exact than the bound (63)
+## ngspice-47 is wrong, unstable or less exact than the bound (82)
 
 The reason names the lines of ngspice; most are entries of `deviations.md`, and the library is held to a closed form or to the cases beside it.
 
 | Matrix | Condition | Analysis |
 | --- | --- | --- |
 | bipolar/characteristics | the quasi-saturation of an npn driven deeper by a base step, conducting throughout (vrci > 0): rco, vo, gamma and the ... | `tran` |
+| bipolar/characteristics | the reported substrate current is at an operating point | `op` |
+| bipolar/characteristics | the safe-operating-area warning of a power derated by rth0 above a given tnom | `op` |
 | bipolar/hicum2 | the forward Gummel plot of the full card as a pnp | `dc` |
+| bipolar/hicum2 | the reported voltages between the terminals vbe, vbbp, vbc, vce, vsc | `op` |
+| bipolar/hicum2 | the reported base and emitter currents ib, ie and the gain betadc with the peripheral diode, the recombination or the tunnelling | `op` |
+| bipolar/hicum2 | the reported transit frequency ft | `op` |
+| bipolar/hicum2 | the reported gmi, roi and betaac at low injection (the reverse region of reported_reverse) | `op` |
 | bipolar/vbic | a pnp with excess phase (td above zero): the decks of ngspice's tests/vbic diffamp.cir and FG.cir and the smoke twins as ... | `op` |
 | bipolar/vbic | ngspice's tests/vbic/noise_scale_test.cir: ngspice's own output and input densities, onoise_spectrum and inoise_spectrum | `noise` |
 | bipolar/vbic | the epitaxial charge qco in a transient: an npn switch driven into saturation, where the extrinsic charge Qbcx moves | `tran` |
@@ -92,15 +45,17 @@ The reason names the lines of ngspice; most are entries of `deviations.md`, and 
 | bsim/bsim2 | the circuit of gate_ac with the bulk at -1 V: saturation under reverse body bias in AC | `ac` |
 | bsim/bsim3 | acnqsmod = 1 with the four terminals driven by one AC source at vgs = vds = 1.8 V: no terminal current | `ac` |
 | bsim/bsim3 | the non-quasi-static charge nqsmod = 1 against ngspice's own tconst, the card's elm as written | `tran` |
+| bsim/bsim3 | the reported cgs, cds and cbs of capmod 3 in saturation | `op` |
+| bsim/bsim3_v0 | the reported gbs and gbd of a junction above 0.5 V | `op` |
 | bsim/bsim3_v1 | the small-signal response with the substrate current (alpha0 above zero) | `ac` |
 | bsim/bsim3_v32 | the small-signal gain where the bulk charge factor is clamped, release 3.2, against ngspice 3.2's own matrix | `ac` |
 | bsim/bsim3_v32 | the small-signal gain with nqsmod 1 against ngspice's own tconst, the card's elm as written | `ac` |
 | hisim/hisim2 | ic with conqs 1 or series resistances, in a transient with uic | `tran` |
-| hisim/hisim2 | the admittances from the gate below Vbs = -10.5 V (nmos, m = 1000, vgs = 1.2 V, vds = 1 V, vbs = -11 V, the gate driven, i(vd) ... | `ac` |
+| hisim/hisim2 | the admittances from the gate below Vbs = -10.5 V (nmos, m = 1000, vgs = 1.2 V, vds = 1 V, vbs = -11 V, the gate driven ... | `ac` |
 | hisim/hisim2 | the induced gate noise with corsrd 1, rd = 1e-3 and rs = 0 (nmos, the output noise at the drain behind 100 Ohm from 1 V, the ... | `noise` |
 | hisim/hisim_hv1 | ic with junction areas, conqs 1, series resistances or self-heating, in a transient with uic | `tran` |
 | hisim/hisim_hv2 | ic with junction areas, conqs 1, series resistances or self-heating, in a transient with uic | `tran` |
-| jfet/jfet2 | the frequency dispersion in inverse mode: the module swaps the gate voltages of the trap and the power as PSids does; ... | `ac` |
+| jfet/jfet2 | the frequency dispersion in inverse mode: the module swaps the gate voltages of the trap and the power as PSids does ... | `ac` |
 | line/coupled | ngspice's cpl3_4_line deck: four coupled lines, a pulse into line 1 through 1 kohm, the other ends to ground through 1 kohm ... | `tran` |
 | line/coupled | one line of the cpl model, the line of the single_lossy step | `tran` |
 | line/coupled | ngspice's cpl_ibm2 deck: a coupled pair, a pulse into line 1 through 50 ohms, line 2 held by 10 ohms, 100 ohm loads | `tran` |
@@ -110,15 +65,26 @@ The reason names the lines of ngspice; most are entries of `deviations.md`, and 
 | line/coupled | the operating point of a pair whose R has a mutual entry | `op` |
 | line/lossless | a shorted end | `tran` |
 | line/lossless | a step into the line | `tran` |
-| line/lossy | an RLC line started from initial conditions with uic (rlc_initial_conditions: r = 5 ohm/m, 0.2 V and 2 mA at end 1, 0.3 V and ... | `tran` |
+| line/lossy | an RLC line started from initial conditions with uic (rlc_initial_conditions: r = 5 ohm/m, 0.2 V and 2 mA at end 1, 0.3 V ... | `tran` |
 | line/lossy | the RLC h2 and h3' kernels against ngspice's grid integral | `tran` |
 | line/lossy | compactrel, compactabs, steplimit, nosteplimit, truncdontcut, rel and abs, which change only the step ngspice takes | `tran` |
 | line/single_lossy | a 50 MHz sine into the lossy line, a 50 ohm load | `tran` |
 | line/single_lossy | AC of the line | `ac` |
-| mesfet/mesa | level 4 amplifier with ri and rf: its gate charges with cas, cbs and epsi, and lambdahf around flo at the trap temperature tf: ... | `ac` |
-| mesfet/mesa | level 4 amplifier with ri and rf: its gate charges with cas, cbs and epsi, and lambdahf around flo at the trap temperature tf: ... | `ac` |
+| line/single_lossy | ngspice's txl1_1_line and txl2_3_line decks with their own pulse, 0 to 5 V with edges of 0.2 ns | `tran` |
+| mesfet/hfet1 | the reported ggs and ggd of gatemod 0 | `op` |
+| mesfet/hfet1 | the reported gm in the inverse mode | `op` |
+| mesfet/hfet2 | the reported gm in the inverse mode | `op` |
+| mesfet/mesa | the reported ggs and ggd with the gate leakage ggr | `op` |
+| mesfet/mesa | level 4 amplifier with ri and rf: its gate charges with cas, cbs and epsi, and lambdahf around flo at the trap temperature ... | `ac` |
+| mesfet/mesa | level 4 amplifier with ri and rf: its gate charges with cas, cbs and epsi, and lambdahf around flo at the trap temperature ... | `ac` |
 | mesfet/mesa | ngspice's deck tests/mesa/mesa12.cir as written: the gate pulse from -3 V | `tran` |
 | mesfet/mesa | ngspice's deck tests/mesa/mesa12.cir as written: the dc sweep of the gate from -2 V | `dc` |
+| mosfet/mos1 | the reported gmb under a forward body bias | `op` |
+| mosfet/mos2 | the reported gds with xj given | `op` |
+| mosfet/mos3 | the reported gm, gds and gmb in saturation with vmax or kappa, and gmb under a forward body bias | `op` |
+| mosfet/mos6 | the reported cgd with cgdo different from cgso | `op` |
+| mosfet/mos9 | the reported gm, gds and gmb in saturation with vmax or kappa, and gmb under a forward body bias | `op` |
+| mosfet/vdmos | the reported gds in the reverse mode with lambda | `op` |
 | soi/bsim3_soi_dd | ngspice's tests/bsim3soidd/ring51.cir: the oscillation of the 51-stage ring | `tran` |
 | soi/bsim3_soi_dd | the drain sweep of self_heating_contact (n-channel, shmod 1), vds 0 to 3 V in steps of 0.05 V: the drain current i(vd) | `dc` |
 | soi/bsim3_soi_dd | the device of pmos_self_heating (p-channel, shmod 1) at vds -3 V and vgs -2 V: the drain current i(vd) | `op` |
@@ -141,14 +107,16 @@ The reason names the lines of ngspice; most are entries of `deviations.md`, and 
 | switch/switches | the thermal noise of a closed switch (noise_switch) | `noise` |
 | switch/switches | the thermal noise of a closed current-controlled switch (noise_csw) | `noise` |
 
-## ngspice-47 has nothing to compare (39)
+## ngspice-47 has nothing to compare (41)
 
-The device has no such param, effect, noise source or analysis routine, the netlist reader and not the device does it, or ngspice cannot write the terminals.
+The device has no such param, effect, noise source, name in its table or analysis routine, the netlist reader and not the device does it, or ngspice cannot write the terminals.
 
 | Matrix | Condition | Analysis |
 | --- | --- | --- |
+| bipolar/characteristics | the reported companion conductances geqcb, gcsub, geqbx | `tran` |
 | bsim/bsim1 | a sensitivity analysis | `sens` |
 | bsim/bsim2 | a sensitivity analysis | `sens` |
+| bsim/bsim3_v0 | the charges and capacitances b3v0ask.c computes (qb, qg, qd, cgg to cbsb, capbd, capbs) | `op` |
 | hisim/hisim2 | binned cards selected by geometry (lmin, lmax, wmin, wmax) | `dc` |
 | hisim/hisim_hv1 | well-proximity and stress parameters of the BSIM kind | `dc` |
 | hisim/hisim_hv1 | binned cards selected by geometry (lmin, lmax, wmin, wmax) | `dc` |
@@ -200,37 +168,29 @@ The device has no such param, effect, noise source or analysis routine, the netl
 | bsim/bsim3_v32 | off on M1 of the latch together with a .nodeset of the other state | `op` |
 | bsim/bsim3_v32 | the initial voltages ic=1.8,0,0 of M1 of the latch in an operating point that is not a transient's | `op` |
 
-## The walker does not read it (9)
+## The language has no such analysis (1)
 
-Warnings printed as text, a pole-zero run with a current input, `.disto`, a reported value inside a transient, a hysteresis carried from point to point of a DC sweep; the reason names the test or the case that holds the behavior.
+MSL has no small-signal distortion analysis, by design (§16.3): distortion is measured from a transient, and the walker holds that route to ngspice's `.four`.
 
 | Matrix | Condition | Analysis |
 | --- | --- | --- |
-| bipolar/characteristics | the safe-operating-area warnings of bjtsoachk.c | `op` |
-| bipolar/hicum2 | the safe-operating-area check of vbe_max, vbc_max and vce_max | `op` |
-| bipolar/vbic | ngspice's tests/vbic/CEamp.cir: the poles and zeros from the current source I1 to the load | `pz` |
 | diode/diodes | disto_diode: the small-signal distortion analysis (.disto) | `distortion` |
-| mosfet/vdmos | the safe-operating-area warnings themselves (vgs, vgd, vds, id, idr, pd derated and fixed, te) against ngspice's soa_printf lines | `op` |
-| soi/bsim3_soi_dd | ngspice's tests/bsim3soidd/RampVg2.cir: the body potential @m1[vbs] its print line reads | `tran` |
-| soi/bsim3_soi_fd | ngspice's tests/bsim3soifd/RampVg2.cir: the body potential @m1[vbs] its print line reads | `tran` |
-| soi/bsim3_soi_pd | ngspice's tests/bsim3soipd/RampVg2.cir: the body potential @m1[vbs] its print line reads | `tran` |
-| switch/switches | a DC sweep of the control up and down through the band | `dc` |
 
 ## Cells per matrix
 
 | Matrix | Cells | With a twin |
 | --- | --- | --- |
-| bipolar/characteristics | 29 | 21 |
+| bipolar/characteristics | 44 | 40 |
 | bipolar/charges | 12 | 12 |
 | bipolar/currents | 26 | 26 |
-| bipolar/hicum2 | 66 | 63 |
-| bipolar/vbic | 60 | 53 |
+| bipolar/hicum2 | 89 | 84 |
+| bipolar/vbic | 60 | 54 |
 | bsim/bsim1 | 45 | 42 |
 | bsim/bsim2 | 50 | 46 |
-| bsim/bsim3 | 156 | 152 |
-| bsim/bsim3_v0 | 62 | 60 |
-| bsim/bsim3_v1 | 100 | 97 |
-| bsim/bsim3_v32 | 119 | 113 |
+| bsim/bsim3 | 172 | 168 |
+| bsim/bsim3_v0 | 71 | 68 |
+| bsim/bsim3_v1 | 107 | 105 |
+| bsim/bsim3_v32 | 131 | 126 |
 | bsim/bsim4 | 283 | 283 |
 | bsim/bsim4_v5 | 185 | 185 |
 | bsim/bsim4_v6 | 200 | 200 |
@@ -245,32 +205,32 @@ Warnings printed as text, a pole-zero run with a current input, `.disto`, a repo
 | hisim/smoke_hisim2 | 15 | 15 |
 | hisim/smoke_hisim_hv1 | 8 | 8 |
 | hisim/smoke_hisim_hv2 | 8 | 8 |
-| jfet/jfet | 32 | 31 |
-| jfet/jfet2 | 34 | 32 |
+| jfet/jfet | 40 | 40 |
+| jfet/jfet2 | 42 | 41 |
 | line/coupled | 12 | 3 |
 | line/lossless | 14 | 10 |
-| line/lossy | 25 | 19 |
-| line/single_lossy | 16 | 11 |
+| line/lossy | 26 | 21 |
+| line/single_lossy | 18 | 13 |
 | line/uniform_rc | 16 | 15 |
-| mesfet/hfet1 | 25 | 24 |
-| mesfet/hfet2 | 22 | 21 |
-| mesfet/mesa | 48 | 43 |
-| mesfet/mesfet | 22 | 17 |
+| mesfet/hfet1 | 36 | 34 |
+| mesfet/hfet2 | 31 | 30 |
+| mesfet/mesa | 75 | 70 |
+| mesfet/mesfet | 27 | 26 |
 | mosfet/gate_charging | 2 | 2 |
-| mosfet/mos1 | 70 | 67 |
-| mosfet/mos2 | 95 | 85 |
-| mosfet/mos3 | 71 | 69 |
-| mosfet/mos6 | 47 | 42 |
-| mosfet/mos9 | 67 | 65 |
-| mosfet/vdmos | 38 | 35 |
+| mosfet/mos1 | 84 | 82 |
+| mosfet/mos2 | 106 | 105 |
+| mosfet/mos3 | 89 | 88 |
+| mosfet/mos6 | 62 | 57 |
+| mosfet/mos9 | 85 | 84 |
+| mosfet/vdmos | 52 | 50 |
 | passive/capacitor | 13 | 13 |
 | passive/inductor | 19 | 19 |
 | passive/resistor | 22 | 21 |
 | scaffold/analyses | 10 | 10 |
 | scaffold/divider | 2 | 1 |
-| soi/bsim3_soi_dd | 119 | 113 |
-| soi/bsim3_soi_fd | 108 | 100 |
-| soi/bsim3_soi_pd | 134 | 130 |
+| soi/bsim3_soi_dd | 119 | 114 |
+| soi/bsim3_soi_fd | 108 | 101 |
+| soi/bsim3_soi_pd | 134 | 131 |
 | soi/bsim4_soi | 616 | 609 |
 | soi/smoke_bsim3_soi_dd | 16 | 16 |
 | soi/smoke_bsim3_soi_fd | 24 | 24 |
@@ -279,7 +239,7 @@ Warnings printed as text, a pole-zero run with a current input, `.disto`, a repo
 | soi/smoke_soi3 | 12 | 12 |
 | soi/soi3 | 85 | 83 |
 | source/behavioral | 15 | 14 |
-| source/independent | 10 | 8 |
+| source/independent | 11 | 11 |
 | source/statistics | 9 | 6 |
 | source/waveform | 24 | 22 |
-| switch/switches | 23 | 19 |
+| switch/switches | 24 | 21 |

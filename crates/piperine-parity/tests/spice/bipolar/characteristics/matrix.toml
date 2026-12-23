@@ -298,5 +298,5 @@ contract = "DC_CURRENT"
 [[cell]]
 condition = "the safe-operating-area warning of a power derated by rth0 above a given tnom"
 analysis = "op"
-reason = "ngspice-47 prints no number to compare: bjtsoachk.c 123-125 pass the function `pow` where the power `pd` belongs, and every number of the line is shifted (an npn of 0.227 W at 77 C, pd_max 60m, rth0 1000: `Pd=0.01 W has exceeded Pd_max=5 W at Vce=0.000454 V ... Te=nan C`)"
+reason = "ngspice-47 prints no number to compare: bjtsoachk.c 123-125 pass the function `pow` where the power `pd` belongs, and every number of the line is shifted (an npn of 0.227 W at 77 C, pd_max 60m, rth0 1000: `Pd=0.01 W has exceeded Pd_max=5 W at Vce=0.000454 V ... Te=nan C`; deviations.md BJT-3)"
 
