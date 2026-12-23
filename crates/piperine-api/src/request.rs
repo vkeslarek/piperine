@@ -239,6 +239,11 @@ struct Keys {
     record_file: Option<PathBuf>,
     ttol: Option<RequestGiven<f64>>,
     dt_min: Option<RequestGiven<f64>>,
+    /// The batch flags as given, which `BatchKeys` types.
+    sweeps: Vec<String>,
+    mc: Option<String>,
+    vary: Vec<String>,
+    jobs: Option<usize>,
 }
 
 /// The names `simparam` may not set: each has its own key (a solver option or the temperatures).

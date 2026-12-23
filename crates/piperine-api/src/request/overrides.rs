@@ -89,6 +89,15 @@ pub struct RequestOverrides {
     pub table_file: Option<PathBuf>,
     /// A file the run's records are appended to as they are delivered (`RequestOptions::record_file`): a host field, no run key and no flag.
     pub record_file: Option<PathBuf>,
+    /// `--sweeps`, repeatable: one axis of a sweep, `<path>=<from>:<to>:<step>` or `<path>=<v1>,<v2>,..`; a flag list replaces the key.
+    pub sweeps: Vec<String>,
+    /// `--mc draws=<n>,seed=<s>`: the Monte Carlo run.
+    pub mc: Option<String>,
+    /// `--vary`, repeatable: a param drawn, `<param>=<dist>,<key>=<value>,..`; a flag list replaces the key.
+    pub vary: Vec<String>,
+    /// `--jobs <n>`: how many points of a batch run at once. Without it, one for each core, and one alone for a design that places
+    /// an `extern "cosim"` device, whose firmware's mutable `static`s every session of the process shares (`BatchOptions::jobs`).
+    pub jobs: Option<usize>,
 }
 
 impl<T: Clone> RequestGiven<T> {
@@ -108,6 +117,22 @@ impl Keys {
         }
         if o.record_file.is_some() {
             self.record_file = o.record_file.clone();
+        }
+    }
+
+    /// The batch flags of `o`, each over the key it shares when given.
+    fn batch_flags(&mut self, o: &RequestOverrides) {
+        if !o.sweeps.is_empty() {
+            self.sweeps = o.sweeps.clone();
+        }
+        if o.mc.is_some() {
+            self.mc = o.mc.clone();
+        }
+        if !o.vary.is_empty() {
+            self.vary = o.vary.clone();
+        }
+        if o.jobs.is_some() {
+            self.jobs = o.jobs;
         }
     }
 
@@ -160,6 +185,7 @@ impl Keys {
             self.streams = o.streams.clone();
         }
         self.host_files(o);
+        self.batch_flags(o);
         for (entry, value) in &o.simparam {
             match self.simparam.iter_mut().find(|(n, _)| n == entry) {
                 Some(found) => found.1 = *value,
@@ -169,5 +195,28 @@ impl Keys {
         self.params.extend(o.params.iter().cloned());
         self.param_texts.extend(o.param_texts.iter().cloned());
         self
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::request::RunSpec;
+
+    #[test]
+    fn a_request_without_a_batch_flag_has_no_batch() {
+        let none = RequestOverrides::default();
+        assert!(none.sweeps.is_empty() && none.mc.is_none() && none.vary.is_empty() && none.jobs.is_none());
+        let spec = RunSpec::from_flags("a", &RequestOverrides { analysis: Some("op".into()), ..RequestOverrides::default() }).unwrap_or_else(|f| panic!("{f}"));
+        assert_eq!(spec.merged(&none).unwrap_or_else(|f| panic!("{f}")), spec);
+    }
+
+    #[test]
+    fn a_batch_flag_replaces_the_one_given_before() {
+        let first = RequestOverrides { sweeps: vec!["r=1,2".into()], mc: Some("draws=5".into()), vary: vec!["r=normal,rel=0.1".into()], jobs: Some(2), ..RequestOverrides::default() };
+        let second = RequestOverrides { sweeps: vec!["c=1,2".into()], jobs: Some(4), ..RequestOverrides::default() };
+        let keys = Keys::default().with(&first).with(&second);
+        assert_eq!((keys.sweeps, keys.jobs), (vec!["c=1,2".to_string()], Some(4)));
+        assert_eq!((keys.mc, keys.vary), (Some("draws=5".to_string()), vec!["r=normal,rel=0.1".to_string()]));
     }
 }
