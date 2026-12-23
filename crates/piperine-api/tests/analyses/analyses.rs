@@ -327,7 +327,7 @@ fn a_param_of_the_top_is_its_bare_name_or_its_full_path() {
             near(TableReading::real(TableReading::value(&table, "Top.mid")), 5.0, path);
         }
         let swept = AnalysisRun::run_text(PARAM_OF_THE_TOP, AnalysisOverrides::dc(path, 1000.0, 3000.0, 2000.0, &["mid"])).unwrap_or_else(|f| panic!("{path}: {f}"));
-        let mid = AnalysisRun::column_of(&swept, "Top.mid");
+        let mid = TableReading::column_of(&swept, "Top.mid");
         near(TableReading::real(&swept.rows[0][mid]), 7.5, path);
         near(TableReading::real(&swept.rows[1][mid]), 5.0, path);
     }
