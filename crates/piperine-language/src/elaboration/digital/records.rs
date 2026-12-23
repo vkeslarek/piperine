@@ -497,7 +497,7 @@ impl DigitalLowering<'_, '_, '_> {
             if self.typed_local(*param).is_some_and(|ty| matches!(ty.optional_payload(self.state.design), Some(CheckedType::Carrier { .. } | CheckedType::Node(_) | CheckedType::AnyNode))) {
                 let declared = self.state.design.declaration_data(*param);
                 let (file, span) = (declared.file, declared.span);
-                self.refuse(file, span, ValueForm::OptionParameterWhosePayloadHasNoValue);
+                self.refuse(file, span, ValueForm::TypeThatHasNoValueInIr);
                 return None;
             }
             ok &= match slot {

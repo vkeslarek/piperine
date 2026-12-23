@@ -42,16 +42,6 @@ pub(in crate::elaboration) enum BoundReference {
     },
 }
 
-impl BoundReference {
-    /// The first place of the reference: all have the type a write through it has.
-    fn first(&self) -> &PlaceTarget {
-        match self {
-            BoundReference::Place(place) => place,
-            BoundReference::Choice { then, .. } => then.first(),
-        }
-    }
-}
-
 impl FunctionLowering<'_, '_, '_> {
     /// What the reference parameter of a call is bound to for the argument `arg`: the argument itself (a name in the frame of
     /// the call), or, when it names a reference parameter of the function being inlined, what that one is bound to. A call that
@@ -223,8 +213,7 @@ impl DigitalLowering<'_, '_, '_> {
         if carried.count.is_some() {
             return self.unknown_reference(scope, expr);
         }
-        let value_type = carried.value_type.clone();
-        Some(BoundReference::Place(PlaceTarget { carrier, element: None, constant: None, path: Vec::new(), value_type }))
+        Some(BoundReference::Place(PlaceTarget { carrier, element: None, constant: None, path: Vec::new() }))
     }
 
     /// The place of the element `element`, an index the run computes held in a local.
@@ -237,8 +226,7 @@ impl DigitalLowering<'_, '_, '_> {
                 self.held(scope, out, "reference.index", guarded, origin)
             }
         };
-        let value_type = self.state.digital.structure.carriers[element.carrier as usize].value_type.clone();
-        PlaceTarget { carrier: element.carrier, element: Some(index), constant: element.constant, path: Vec::new(), value_type }
+        PlaceTarget { carrier: element.carrier, element: Some(index), constant: element.constant, path: Vec::new() }
     }
 
     /// `value` where `guard` holds, else `otherwise`; `value` itself with no guard.
@@ -299,9 +287,8 @@ impl DigitalLowering<'_, '_, '_> {
             self.elaboration.refuse(scope.values.file, span, ValueForm::ReferenceOfUnknownCarriers);
             return false;
         }
-        let wanted = reference.first().value_type.clone();
         let origin = self.expression_origin(place);
-        let Some(value) = self.values().lower_stored(scope, value, &wanted) else { return false };
+        let Some(value) = self.values().lower_expression(scope, value) else { return false };
         let value = self.held(scope, out, "reference.value", value, &origin);
         let after = match after {
             Some(after) => {

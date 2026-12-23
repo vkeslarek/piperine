@@ -17,7 +17,7 @@
 
 use crate::elaboration::analog::AnalogLowering;
 use super::ValueLowering;
-use piperine_ir::{BinaryOp, BuildFunctionSpec, Expression, ExpressionId as LoweredExpr, FunctionId, Local, ValueMethod as IrMethod, IrOrigin, StatementId, UnaryOp, ValueType};
+use piperine_ir::{BinaryOp, BuildFunctionSpec, Expression, ExpressionId as LoweredExpr, FunctionId, Local, ValueMethod as IrMethod, IrOrigin, StatementId, UnaryOp, ValueType, Derives, ModelTypeKind, TypeData, TypeFieldsForm, TypeVariantData};
 
 use super::patterns::PatternSubject;
 use crate::elaboration::analog::selectors::{ArmCondition, ArmSelector};
@@ -271,13 +271,19 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// The function a deferred `let` of a function type holds before its assignment. No program calls it, a call before
-    /// assignment being `E0183`; one that did would stop the run by name, never a silent value. `None` when the result
-    /// has no zero.
+    /// assignment being `E0183`; one that did would stop the run by name, never a silent value.
     fn unassigned_function(&mut self, params: &[ValueType], result: &ValueType, origin: &IrOrigin) -> Option<FunctionId> {
-        let zero = self.zero(result, origin.clone())?;
-        let never = self.emit(Expression::Bool(false), ValueType::Bool, origin.clone());
-        let message = Some("a function pointer was called before any assignment".to_string());
-        let body = self.emit(Expression::Unwrap { is: never, value: zero, message }, result.clone(), origin.clone());
+        // the body is the `unwrap` of a variant that is not the one it asks: a fault of the run, of the result's type
+        let spelling = format!("UnassignedResult{}", self.state.values.type_arena.shapes.len());
+        let variant = |name: &str, discriminant, form, fields| TypeVariantData { name: name.to_string(), discriminant, form, fields };
+        let kind = ModelTypeKind::Enum {
+            tag_levels: 1,
+            variants: vec![variant("Held", 0, TypeFieldsForm::Tuple, vec![("0".to_string(), result.clone())]), variant("Unassigned", 1, TypeFieldsForm::Unit, Vec::new())],
+        };
+        let outcome = self.add_type_entry(TypeData { name: spelling.clone(), path: spelling, origin: origin.clone(), kind, derives: Derives::default(), instance: None, repr: Default::default() });
+        let absent = self.emit(Expression::VariantOf { value_type: outcome, variant: 1, fields: Vec::new() }, ValueType::Enum(outcome), origin.clone());
+        let message = "a function pointer was called before any assignment".to_string();
+        let body = self.emit(Expression::Unwrap { expression: absent, variant: 0, field: 0, message }, result.clone(), origin.clone());
         let id = self.state.functions.variants.reserve_synthetic(result.clone());
         let locals: Vec<Local> = params.iter().enumerate().map(|(at, ty)| Local { name: format!("unused{at}"), value_type: ty.clone(), mutable: false }).collect();
         let name = format!("unassigned$fn{}", id.index());
