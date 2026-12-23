@@ -272,7 +272,7 @@ impl StructureLowering<'_, '_, '_> {
 
     /// Lowers a module placement to a child and its plan, recording carrier bindings and windows.
     /// Returns `None` when the placement or its bindings cannot be lowered.
-    fn lower_child(&mut self, scope: &ElaboratorScope, call: BodyExpressionId, module: DeclarationId, ordinal: u32, index: u32) -> Option<(Child, ChildPlan)> {
+    fn lower_child(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, module: DeclarationId, ordinal: u32, index: u32) -> Option<(Child, ChildPlan)> {
         let node = self.state.design.expression_node(call).clone();
         let file = self.state.design.declaration_data(node.owner).file;
         let BodyExpressionKind::Call { arguments: args, class, .. } = &node.kind else { return None };
@@ -329,7 +329,7 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// The bindings of the child `name`'s `ports` to the placement's arguments, and whether every port bound (`false` after a diagnostic).
-    fn bind_child_ports(&mut self, scope: &ElaboratorScope, name: &str, ports: &[DeclarationId], args: &[crate::pom::BodyArgument]) -> (PortBindings, bool) {
+    fn bind_child_ports(&mut self, scope: &mut ElaboratorScope, name: &str, ports: &[DeclarationId], args: &[crate::pom::BodyArgument]) -> (PortBindings, bool) {
         let mut ok = true;
         let mut bound = PortBindings { terminals: Vec::new(), carriers: Vec::new(), windows: Vec::new() };
         for (port, arg) in ports.iter().zip(args) {
@@ -424,7 +424,7 @@ impl StructureLowering<'_, '_, '_> {
     /// The carrier of the parent an argument at the carrier port `port` of the placement
     /// `instance` is bound to: the carrier it names, or for an expression at an `in` port the
     /// carrier of its anonymous definition (§8.2.9). `None` after a diagnostic.
-    pub(super) fn lower_carrier_argument(&mut self, scope: &ElaboratorScope, instance: &str, port: DeclarationId, arg: BodyExpressionId) -> Option<(u32, Option<piperine_ir::CarrierWindow>)> {
+    pub(super) fn lower_carrier_argument(&mut self, scope: &mut ElaboratorScope, instance: &str, port: DeclarationId, arg: BodyExpressionId) -> Option<(u32, Option<piperine_ir::CarrierWindow>)> {
         let node = self.state.design.expression_node(arg).clone();
         // a carrier declared inside generation, named inside its loops, is the iteration's element (§8.2.23)
         let generated = !self.digital().generated_carrier_levels(scope, arg).is_empty();

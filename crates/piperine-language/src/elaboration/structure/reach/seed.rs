@@ -181,7 +181,7 @@ impl StructureLowering<'_, '_, '_> {
             let named = reads.names.get(&let_decl).into_iter().flatten().filter_map(|read| {
                 let text = self.declaration_name(*read);
                 let own = self.item_named(holder, &text) == Some(*read);
-                let item = matches!(self.state.design.declaration_data(*read).kind, DeclarationKind::Port(_) | DeclarationKind::Signal(_)) || (self.body_let_value(*read).is_some() && !self.is_placement_binding(*read));
+                let item = matches!(self.state.design.declaration_data(*read).kind, DeclarationKind::Port(_) | DeclarationKind::Signal(_)) || (self.body_let_source(*read).is_some() && !self.is_placement_binding(*read));
                 (own && item).then_some(text)
             });
             Rc::new(named.collect())
@@ -204,7 +204,7 @@ impl StructureLowering<'_, '_, '_> {
         }
         let holder = self.holder_of_last(base, names)?;
         let item = self.item_named(holder, &names.last()?.text)?;
-        if self.is_placement_binding(item) || self.body_let_value(item).is_none() {
+        if self.is_placement_binding(item) || self.body_let_source(item).is_none() {
             return None;
         }
         Some((holder, self.state.design.declaration_data(item).parent?, names.len() - 1))
