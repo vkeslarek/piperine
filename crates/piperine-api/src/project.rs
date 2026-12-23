@@ -34,7 +34,7 @@ pub struct Checked {
 }
 
 /// A package, or a lone file, ready to run.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Project {
     name: String,
     /// The package directory; a lone file's own directory when it has no package.

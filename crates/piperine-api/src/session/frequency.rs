@@ -38,7 +38,7 @@ impl<'s> FrequencyRunner<'s> {
 
     /// The `noise` density of the output the run resolved, from `from` to `to` hertz.
     pub(super) fn noise(self, from: f64, to: f64, grid: RequestGrid) -> Result<Table, Failure> {
-        let AnalysisRun { session, circuit, delivery, .. } = self.run;
+        let AnalysisRun { session, circuit, delivery, design, .. } = self.run;
         let probe = session.noise.as_ref().ok_or_else(|| Failure::Backend("a noise run resolved no output".into()))?;
         let (output_node, reference_node, output_flow) = match &probe.output {
             NoiseOutput::Potential { plus, minus } => (plus.clone(), minus.clone(), None),
@@ -47,7 +47,7 @@ impl<'s> FrequencyRunner<'s> {
         let options = NoiseAnalysisOptions { sweep_options: Self::sweep(from, to, grid), output_node, reference_node, input_source_name: probe.input.clone(), output_flow };
         let unit = probe.unit();
         let mut solver = Solver::new(circuit).with_context(session.context.clone()).with_sink(delivery).build();
-        let result = solver.noise(options).and_then(|mut noise| noise.solve()).map_err(|error| Failure::Solver { analysis: "noise", error })?;
+        let result = solver.noise(options).and_then(|mut noise| noise.solve()).map_err(|error| Failure::from_fault("noise", error, None, &design))?;
         let report = NoiseReport::of(&result, unit);
         let circuit = solver.circuit();
         let variable = |instance: &str, name: &str| circuit.bound().analog.var(instance, name).map(<[u8]>::to_vec);

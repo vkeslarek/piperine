@@ -78,6 +78,12 @@ impl CompileTiming {
         self.compiler_ran
     }
 
+    /// This timing with `binding`, the open of one session, added to its bind stage: the design's build and that session.
+    pub(crate) fn with_bind(mut self, binding: Duration) -> CompileTiming {
+        self.stages[CompileStage::Bind as usize] += binding;
+        self
+    }
+
     /// Notes the time of `stage`.
     pub(crate) fn set(&mut self, stage: CompileStage, time: Duration) {
         self.stages[stage as usize] = time;

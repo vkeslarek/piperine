@@ -16,6 +16,7 @@
 //! - [`table`]: the result of an analysis as columns of typed cells.
 //! - [`record`]: an `emit` record and its decoding.
 //! - [`run_sink`]: what a host lends a run to observe it.
+//! - [`compiled_design`]: a design built once that opens many sessions.
 //! - [`cancel`]: how another thread asks a run or a batch to stop.
 //! - [`host_value`]: a value a host gives a param or a port, of any kind.
 //! - [`verdict`]: pass or fail of a run, from its `checks` records.
@@ -31,11 +32,12 @@
 //! - [`metadata`], [`noise`], [`recorder`], [`prelude`]: what a design declares, what a noise run names, the rows of a transient
 //!   as it runs, and the names a host imports.
 //!
-//! Data path: `Project` → `RunSpec` → `Session` → `Table`, whose failures are a `Failure`.
+//! Data path: `Project` → `RunSpec` → `CompiledDesign` → `Session` → `Table`, whose failures are a `Failure`.
 
 #![deny(missing_docs)]
 
 pub mod cancel;
+pub mod compiled_design;
 pub mod composite;
 mod csv_table;
 pub mod failure;
@@ -72,6 +74,7 @@ mod table_file;
 pub mod verdict;
 
 pub use cancel::CancelToken;
+pub use compiled_design::CompiledDesign;
 pub use composite::{CellShape, CompositeCell, VariantShape};
 pub use csv_table::CsvTable;
 pub use json_record::JsonRecord;

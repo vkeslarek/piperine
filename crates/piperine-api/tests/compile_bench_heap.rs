@@ -89,7 +89,7 @@ fn the_elaborated_ir_holds_what_its_clone_holds() {
 
 /// A real open does not hold the transpiler's plans while it binds the circuit: its peak is at most 0.9 times the peak
 /// of the staged open's bind, which holds the plans, the build and the circuit together, at `grid100000` (`memory.md`,
-/// M3: 1.01 times while `Session::bind` kept the transpiler).
+/// M3: 1.01 times while `CompiledDesign::compile` kept the transpiler).
 #[test]
 fn the_open_binds_without_the_plans() {
     let _turn = HEAP.alone();

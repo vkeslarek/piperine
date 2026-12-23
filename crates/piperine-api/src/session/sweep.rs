@@ -32,7 +32,7 @@ impl<'s> DcSweepRunner<'s> {
         let mut solver = Solver::new(circuit).with_context(session.context.clone()).with_sink(delivery).build();
         for k in 0..count {
             let value = from + k as f64 * step;
-            Session::set_swept(&mut session.params, &session.compiled, solver.circuit_mut(), &design, swept, value)?;
+            Session::set_swept(&mut session.params, session.design.compiled(), solver.circuit_mut(), &design, swept, value)?;
             let result = solver
                 .dc()
                 // the settle commits of a point land at the next one (§15 S6)

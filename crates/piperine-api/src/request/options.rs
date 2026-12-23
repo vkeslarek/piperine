@@ -59,7 +59,7 @@ pub struct RequestOptions {
     /// A file the run's records are appended to as the solver delivers them, as JSON Lines in the layout of `--records`;
     /// the host's own sink receives them too. A host field, as `table_file` is.
     pub record_file: Option<PathBuf>,
-    /// The token another thread cancels to end the run: a transient stops after the step it is accepting, with
-    /// `Failure::Cancelled`. A host field: no run key, no flag names it, so a run table never gives it.
+    /// The token another thread cancels to end the run with `Failure::Cancelled`: a transient stops after the step it is
+    /// accepting, any other analysis between two solves. A host field: no run key, no flag names it, so a run table never gives it.
     pub cancel: Option<CancelToken>,
 }
