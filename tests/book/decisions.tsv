@@ -1,0 +1,65 @@
+# The sentences of the Book that state the decisions CD-121 to CD-148 of spec-closure (TEXT-03 AC 1).
+# decision<TAB>chapter<TAB>sentence, as `Book::sentences` of `support/book.rs` reads it. A decision that corrects several
+# places has a row for each place whose correction is a sentence. `claims_guard` holds every row to the Book's text.
+CD-121	mixed	When it changes, the analog side sees a jump: the next step reads the change.
+CD-121	mixed	And the microstep is 1, not 0.
+CD-121	mixed	At a time the solver lands on, the analog side goes first: it is solved once, on the digital values from just before that time.
+CD-121	mixed	What they change is not solved again at t: the next step reads it.
+CD-121	mixed	The crossing fires.
+CD-121	mixed	All three microsteps happen at the same time t.
+CD-121	mixed	This is the question behind every mixed-signal debug print, and it has one answer: every reaction at (t, n) reads the solution of t.
+CD-122	types	E0184
+CD-123	generics	In clip.msl, change gain to 1.0 and predict amplified and held before you run. (Both 2.1: the reading is below the limit, so min leaves it.) Then read larger again and say why larger(3u8, 2.5) cannot be accepted. (Both arguments have the one type T, and a u8 and an f64 are two types.) Last, write the header of a function that takes a table of any length and any ordered type and yields its largest element. (fn largest<T: PartialOrd, const N: usize>(xs: [T; N]) -> T where N >= 1.)
+CD-124	types	And the impl of a module holds functions of its params, never behavior: what the blocks of a module share is written in its body (chapter 7).
+CD-125	solver	A definition may read only temperature(), the one that stays the same for a whole analysis.
+CD-126	cli	Such a port starts at its = value, else at the value a host program gave it, else at the Default of its type; with none of the three the run is refused with E0187.
+CD-127	solver	A step that lands on a scheduled event is tested like any other.
+CD-127	solver	The step that reads a jump has no slope from before it to compare with, so it is tested with a first-order estimate.
+CD-127	solver	Only a step taken again at the same instant is exempt.
+CD-128	simulation	The rule of the language is about what can happen, and is decided from the structure of the design before the run: a time is a time point when a reaction that runs in it can probe a voltage, or can change a carrier that an analog model reads.
+CD-128	simulation	It runs the instant ahead, and lands on it only when a carrier that an analog model reads really changed, or when a reaction that ran reads a voltage.
+CD-128	simulation	A reaction on settle() could tell, since it runs once per time point, and so could a host program that waits or probes at that time: with one of those the solver lands on every time point the rule gives.
+CD-128	simulation	The solver runs those edges ahead and steps over them.
+CD-129	core-std	The previous value of a carrier, and what the other drivers put on it.
+CD-129	cli	A failing check, or one without the field pass, always prints.
+CD-129	cli	A curve breaks where the value is absent.
+CD-129	compiler	Digital and mixed-signal models also run from source: type checking and elaboration take definitions, carriers, events, reactions, commits, enums, match and Logic with its X and Z into the intermediate form, and a full buck converter runs with its loop closed.
+CD-130	core-std	Only a type with a Default, such as Logic or Option, may leave the value out.
+CD-131	packages	One name needs nothing at all: gnd, the reference node, the one name the language reserves.
+CD-131	packages	Everything else that looks built in, Nature, str and the core primitives like ddt and cross, is an ordinary item of std that reaches you through the prelude.
+CD-132	types	An alias (chapter 7) names a configured module, not a type.
+CD-132	generics	There are no type aliases: an alias (chapter 7) names a configured module, not a type.
+CD-132	language	Some words are keywords only where they open something, and ordinary names anywhere else: analog and digital in front of for or <, where they open a behavior block; alias at the start of an item; and potential, flow and value as the fields of a nature.
+CD-132	language	A few more words are reserved although no construct uses them, among them mut, type, static, async and unsafe.
+CD-133	values	If you want the new value in the record, emit the expression you committed: count: count + 1.
+CD-133	values	A stream name (a literal or a const) and named fields: name: value.
+CD-133	values	if z != zone { emit(…) } prints only when the zone changes. zone on the right still reads the old value (the commit one line up has not applied yet), which is exactly what makes from: zone, to: z correct.
+CD-133	values	In Counter, move the emit line above the commit.
+CD-133	mixed	emit("loop", …) is the window into the loop: one record per period with the sample, the error and the duty just decided. duty: d prints the new value; duty: duty would print the old one.
+CD-134	values	It takes the name of a stream, a text known when the design is built (a literal or a const), and then any number of fields, each written name: value.
+CD-135	types	A field of a local may be assigned, r.volts = 2.0;.
+CD-135	types	A function does not change its argument, which is a copy, so one that yields a changed reading builds a new one, as scaled does.
+CD-136	digital	like Verilog's posedge and negedge, but rise() counts only a change that ends at 1, and fall() one that ends at 0 (stdlib)
+CD-137	digital	settle()
+CD-137	mixed	On settle() the reaction is an oscilloscope: one sample per time point, beside the final digital state.
+CD-138	language	A point, or an exponent.
+CD-138	language	1. is 1.0, and a suffix makes a float of a whole number: 2f64.
+CD-139	abi	Twenty aspects are facets of the eleven tables: the value of a continuous pin; the value, previous value and changed mark of a discrete pin; the fired mark of an event pin; the value and the delay of a term, and the four of a convolution's kernel, which are the lag asked for, the kernel's value there, its steady gain and its response at a frequency; the four facets of a limit; the value and the strength of a small-signal source; the value of a crossing, of an operating-point variable, and the record of a trace.
+CD-139	abi	past values of what is differentiated in time, delayed or convolved
+CD-139	abi	Written out, the equation the solver keeps for an unknown is the sum of its direct terms, plus the time derivative of the sum of its time-derivative terms, plus the sum of its delay terms, plus the sum of its convolution terms, plus the sum of its last-accepted terms, equal to zero.
+CD-139	abi	The fields after negative are each used by one operator only. state_tolerance is the tolerance against which a time-derivative term is tested for a step that was too long. maximum_delay is how far back a delay term may look, so that the solver knows how much history to keep. compaction_relative_tolerance and compaction_absolute_tolerance say how close to a straight line a sample of a convolution term's history must lie to be dropped, so that a long history stays short.
+CD-140	abi	In MSL the first five of the call environment are now(), freq(), is_static(), gmin() and source_scale(), and the step bound is bound_step(dt).
+CD-140	abi	now(), freq(), is_static(), gmin(), source_scale()
+CD-141	packages	That is the whole format: [package] with name and version (required), authors and description (optional), [dependencies], and [run], which belongs to the command (chapter 15).
+CD-141	packages	Only [package], [dependencies] and [run], which belongs to the command, exist.
+CD-142	packages	There is no textual include of source either: code is shared through mod and use, and there is no form with !: a text file is read by the function include_str.
+CD-143	simulation	This is the locating of the section above: the step is taken, the sign has changed inside it, the solver goes back to the checkpoint and retakes the step so that it ends at the crossing, on the first tick at or after it.
+CD-144	solver	A limiter (limit in MSL) keeps an exponential junction from jumping too far.
+CD-145	cli	Seeds the first guess of the operating point, which every analysis takes, a transient before its first step.
+CD-146	solver	A third test looks at the devices: no limit is still holding a value (chapter 19).
+CD-147	solver	The = 0.0 on vout is not a constraint here: it only gives Newton's starting guess, and this circuit has one answer whatever the guess.
+CD-147	solver	An initial value is not an option of a run: it belongs to the design. signal vout: Electrical = 0.0; starts a transient with that node at 0 V, as the transient above shows in its first row, and the operating point uses it only as Newton's starting guess (a nodeset takes precedence), which is why the first listing does not show 0 V.
+CD-148	simulation	A model can see them happen through gmin() and source_scale() (chapter 13), which is how a junction model follows the ramp.
+CD-148	simulation	A loop of commits with no delay never gets there; chapter 20 gives the bound and the error.
+CD-148	compiler	The compiled code of a body runs at every Newton iteration.
+CD-148	solver	The library does not do all of it: the last part of chapter 23, "What the host does not do yet", says what is missing.

@@ -132,11 +132,11 @@ impl CapabilityLedger {
         self.rows.iter().filter(|row| row.identifier.starts_with('C') && row.tests.is_empty()).map(|row| row.identifier.clone()).collect()
     }
 
-    /// The unimplemented capabilities (`S`) whose gap names no row of `GAPS.md` (a row starts `| <id> |`).
+    /// The unimplemented capabilities (an `S` with no test) whose gap names no row of `GAPS.md` (a row starts `| <id> |`).
     fn unimplemented_without_a_gap(&self, gaps: &str) -> Vec<String> {
         self.rows
             .iter()
-            .filter(|row| row.identifier.starts_with('S'))
+            .filter(|row| row.identifier.starts_with('S') && row.tests.is_empty())
             .filter(|row| row.gap == "-" || !gaps.lines().any(|line| line.starts_with(&format!("| {} |", row.gap))))
             .map(|row| row.identifier.clone())
             .collect()
@@ -206,4 +206,5 @@ fn a_ledger_whose_unimplemented_row_names_no_gap_is_refused() {
     assert_eq!(CapabilityLedger::parse("S1\tc\tm\t-\t-\n").unimplemented_without_a_gap(gaps), ["S1".to_string()]);
     assert_eq!(CapabilityLedger::parse("S1\tc\tm\t-\tH99\n").unimplemented_without_a_gap(gaps), ["S1".to_string()]);
     assert!(CapabilityLedger::parse("S1\tc\tm\t-\tH19\n").unimplemented_without_a_gap(gaps).is_empty());
+    assert!(CapabilityLedger::parse("S1\tc\tm\tpiperine-api/host::force::a_test\t-\n").unimplemented_without_a_gap(gaps).is_empty(), "a capability with a test is implemented");
 }
