@@ -115,3 +115,17 @@ fn a_generic_alias_gives_its_module_the_arguments_its_target_writes() {
     let found = AliasNames::checked(&wrong);
     assert!(found.iter().any(|(code, message)| code == "E0187" && message.contains("`str` does not satisfy the bound `Repr` of `T` in `Fifo8`")), "{found:?}");
 }
+
+#[test]
+fn call05_ac2_impl_attribute_written_alias_accept_module() {
+    // CALL-05 AC 2 (§8.6.2, §8.6.11): an `impl` and a doc comment written on an alias are accepted as on a module, and the
+    // `impl` is one of the alias's module: its placements satisfy the bound
+    let items = format!(
+        "{}pub trait Tagged {{}}\n/// The big cell.\nalias Big = Cell {{ r: 1k }};\nalias Bigger = Big {{ a: 2.0 }};\nimpl Tagged for Bigger {{}}\nimpl Big {{ fn twice(x: f64) -> f64 {{ 2.0 * x }} }}\nmodule Bank<C: Tagged + Fn()>() {{ cell: C; let first = cell(); }}\n",
+        AliasNames::CELL
+    );
+    let placed = AliasNames::checked(&format!("{items}module Top() {{ let a = Bank {{ cell: Big {{}} }}(); let b = Bank {{ cell: Cell {{ r: 1.0 }} }}(); }}"));
+    assert_eq!(placed, [], "the bound is met through the alias and through the module");
+    let twice = AliasNames::checked(&format!("{items}impl Tagged for Cell {{}}\nmodule Top() {{ let a = Big(); }}"));
+    assert!(twice.iter().map(|(code, _)| code.as_str()).eq(["E0187"]), "the `impl` of the alias and the module's overlap: {twice:?}");
+}

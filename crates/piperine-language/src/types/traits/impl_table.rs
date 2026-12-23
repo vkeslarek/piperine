@@ -352,7 +352,12 @@ impl<'d> ImplTable<'d> {
             BodyTypeKind::Optional(_) => return design.language_items().optional_type_declaration().map_or(ImplTarget::Other, ImplTarget::Declared),
             _ => return ImplTarget::Other,
         };
-        match design.path_node(*path).segments.last().map(|segment| segment.resolution) {
+        // an alias heading an `impl` is its module (§8.6.11)
+        let written = design.path_node(*path).segments.last().map(|segment| match segment.resolution {
+            PomResolution::Declaration(alias) if matches!(design.declaration_data(alias).kind, DeclarationKind::Alias(_)) => design.type_resolution(self_ty),
+            resolution => resolution,
+        });
+        match written {
             Some(resolution) if let Some(primitive) = design.language_items().primitive(resolution) => match primitive {
                 PrimitiveType::Number { family: NumberFamily::Unsigned, width: None } => ImplTarget::Integer { signed: false },
                 PrimitiveType::Number { family: NumberFamily::Signed, width: None } => ImplTarget::Integer { signed: true },

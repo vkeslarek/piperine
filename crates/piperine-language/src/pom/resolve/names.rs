@@ -122,12 +122,8 @@ impl Names<'_, '_> {
             DeclarationKind::Impl(i) => {
                 let implemented = i.trait_.map(|t| self.path(t, Prefer::Types));
                 let self_res = match &design.type_node(i.self_value_type).kind {
-                    // the type an `impl` is written for is a type position: an alias there is `E0382` (§8.6.11, §8.6.14)
-                    BodyTypeKind::Path(p) => {
-                        let named = self.path(*p, Prefer::Types);
-                        self.no_alias_as_type(*p, named);
-                        named
-                    }
+                    // an alias heads an `impl` as its module does (§8.6.11); in every other type position it is `E0382`
+                    BodyTypeKind::Path(p) => self.path(*p, Prefer::Types),
                     _ => {
                         self.value_type(i.self_value_type);
                         PomResolution::Unresolved

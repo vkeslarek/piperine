@@ -86,7 +86,12 @@ impl Design {
     /// What the path of a type names, under arrays and `flip`.
     pub(crate) fn type_resolution(&self, ty: BodyTypeId) -> PomResolution {
         match &self.type_node(self.peel_type(ty)).kind {
-            BodyTypeKind::Path(p) => self.path_node(*p).segments.last().map_or(PomResolution::Unresolved, |s| s.resolution),
+            BodyTypeKind::Path(p) => match self.path_node(*p).segments.last().map_or(PomResolution::Unresolved, |s| s.resolution) {
+                // an alias stands in a type position only as the head of an `impl` (§8.6.11), where it is its module: the walk
+                // is derived here, the path stays linked to the alias
+                PomResolution::Declaration(alias) if matches!(self.declaration_data(alias).kind, DeclarationKind::Alias(_)) => PomResolution::Declaration(self.alias_module(alias).unwrap_or(alias)),
+                resolution => resolution,
+            },
             _ => PomResolution::Unresolved,
         }
     }

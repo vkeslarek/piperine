@@ -3,7 +3,7 @@
 //! primitive type or on a type form (an array, a tuple, an `Option`) belongs to `std` alone, which declares them. Anything
 //! else is `E0187`; a crate that wants a function on a foreign type writes a trait of its own and implements it (§3.7.4).
 
-use crate::pom::{Declaration, DeclarationId, DeclarationKind, PomResolution, Reflect};
+use crate::pom::{Declaration, DeclarationId, DeclarationKind, Reflect};
 use crate::types::ImplTarget;
 
 use super::TraitTyping;
@@ -20,13 +20,11 @@ impl TraitTyping<'_, '_> {
         let DeclarationKind::Impl(data) = &design.declaration_data(decl).kind else { return };
         let own_crate = Declaration::new(design, decl).owning_crate().id();
         let declared_here = |target: DeclarationId| Declaration::new(design, target).owning_crate().id() == own_crate;
-        let written_for = match (&entry.target, design.type_resolution(data.self_value_type)) {
-            (ImplTarget::Declared(target), _) if declared_here(*target) => return,
-            // an alias is written in the crate that declares it; the chain to its type is a walk, never stored
-            (_, PomResolution::Declaration(alias)) if matches!(design.declaration_data(alias).kind, DeclarationKind::Alias(_)) && declared_here(alias) => return,
-            (ImplTarget::Declared(target), _) => format!("the type `{}` of another crate", design.declaration_data(*target).name.as_ref().map_or("", |name| name.text.as_str())),
-            (ImplTarget::Primitive(_) | ImplTarget::Integer { .. } | ImplTarget::Float, _) => "a primitive type".to_string(),
-            (ImplTarget::Array | ImplTarget::Tuple(_) | ImplTarget::Other | ImplTarget::Blanket(_), _) => "a type form".to_string(),
+        let written_for = match &entry.target {
+            ImplTarget::Declared(target) if declared_here(*target) => return,
+            ImplTarget::Declared(target) => format!("the type `{}` of another crate", design.declaration_data(*target).name.as_ref().map_or("", |name| name.text.as_str())),
+            ImplTarget::Primitive(_) | ImplTarget::Integer { .. } | ImplTarget::Float => "a primitive type".to_string(),
+            ImplTarget::Array | ImplTarget::Tuple(_) | ImplTarget::Other | ImplTarget::Blanket(_) => "a type form".to_string(),
         };
         let item = design.declaration_data(decl);
         let (file, span) = (item.file, design.type_node(data.self_value_type).span);
