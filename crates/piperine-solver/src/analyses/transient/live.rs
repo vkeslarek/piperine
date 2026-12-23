@@ -260,6 +260,9 @@ pub struct LiveTransient {
     /// What the host did before the run and the circuit cannot keep, in order: nothing of it is lost, for the engine starts
     /// empty and is given it after.
     given: Vec<GivenAction>,
+    /// The params the host wrote at the instant the run is at, due at its next microstep: a later write there is judged with
+    /// them in place.
+    due_params: param_writes::WriteTargets,
     /// The largest step the host wrote; `None` for the default, which follows the stop.
     pub(super) written_step: Option<f64>,
     /// The run between two calls; `None` before the first.
@@ -279,7 +282,7 @@ impl LiveTransient {
         }
         TransientSolver::new(&mut circuit, options.clone(), context.clone())?;
         let written_step = options.writes_max_time_step().then_some(options.max_time_step);
-        Ok(LiveTransient { circuit, options, context, policy, given: Vec::new(), written_step, parts: None, failure: None, left_stop: None })
+        Ok(LiveTransient { circuit, options, context, policy, given: Vec::new(), due_params: Vec::new(), written_step, parts: None, failure: None, left_stop: None })
     }
 
     /// Runs until one of the waits of `until` fires, its stop, the stop of the run or its finish. The first call begins
@@ -329,6 +332,7 @@ impl LiveTransient {
             }
             AdvanceEnd::Ended(ended) => {
                 self.parts = Some(parts);
+                self.due_params.clear();
                 match ended {
                     Ok(ended) => Ok(LiveStop { at: self.at(), reason: LiveTransient::reason(ended, records) }),
                     Err(error) => Err(self.fail(error)),

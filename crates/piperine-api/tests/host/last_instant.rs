@@ -4,7 +4,7 @@
 use piperine_api::{At, Failure, HostValue, Project, RequestAnalysis, RequestGrid, RequestOverrides, Session, Table, TableCell};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
-use piperine_parity::sinks::Ignore;
+use piperine_parity::sinks::{Ignore, Kept};
 
 /// The temperature and the Boltzmann constant the noisy resistor of the designs writes into its density.
 const THERMAL_DENSITY: f64 = 4.0 * 1.380649e-23 * 300.15;
@@ -58,6 +58,10 @@ impl LastInstantBench {
 
     /// A mixed design: a source over 1 kOhm, beside a flag the clock raises at 0.5 us.
     const MIXED: &'static str = "module Top() {\n signal out: Electrical;\n signal armed: Bit = false;\n let clock = Arm(armed);\n let v1 = Source(out, gnd) { dc: 1.0 };\n let r1 = Resistor(out, gnd) { r: 1k };\n}\n";
+
+    /// A source over 1 kOhm and a guard that records the voltage at each settled point and ends the run past 2.5 V.
+    const GUARDED: &'static str = "module Guard(a: Electrical) {}\ndigital for Guard { on settle() { emit(\"seen\", v: v(a)); if v(a) > 2.5 { finish(); } } }\n\
+        module Top() {\n signal out: Electrical;\n let v1 = Source(out, gnd) { dc: 1.0 };\n let r1 = Resistor(out, gnd) { r: 1k };\n let guard = Guard(out);\n}\n";
 
     /// A session over `top` with the request of `analysis`.
     fn open(top: &str, analysis: &str, extra: RequestOverrides) -> Session {
@@ -298,4 +302,16 @@ fn an_action_due_at_the_instant_is_p0012() {
         session.continue_to(2e-6).and_then(|()| session.run(&mut Ignore)).unwrap_or_else(|f| panic!("{f}"));
         LastInstantOutput::here(&mut session, RequestAnalysis::Op);
     }
+}
+
+#[test]
+fn a_finish_ends_a_sweep_there_and_its_records_carry_the_point() {
+    // §19 rules 1 and 5: the sweep asks for 1, 2, 3 and 4 V and the guard ends it at 3 V; each record has the point and no time
+    let (mut session, _) = LastInstantBench::finished(LastInstantBench::GUARDED);
+    let sweep = RequestAnalysis::Dc { sweep: "v1.dc".into(), from: 1.0, to: 4.0, step: 1.0 };
+    let mut kept = Kept::default();
+    let table = session.analyze_here(sweep, &[], &mut kept).unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!(table.rows.len(), 3, "{table:?}");
+    let stamps: Vec<_> = kept.0.iter().filter(|record| record.stream == "seen").map(|record| (record.time, record.point.as_ref().map(|point| point.value))).collect();
+    assert_eq!(stamps, [(None, Some(1.0)), (None, Some(2.0)), (None, Some(3.0))]);
 }

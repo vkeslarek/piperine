@@ -178,3 +178,29 @@ fn a_refused_write_undoes_every_param_it_moves() {
         [Reals::of(&[("x", 1.0)]), Reals::of(&[("lo", 1.0), ("hi", 2.0)]), Reals::of(&[("v", 1.0)])]
     );
 }
+
+#[test]
+fn a_set_inside_a_run_is_judged_on_every_param_it_moves() {
+    // §23.1 rule 6: `x = 5` moves `lo` to 5, false against the old `hi = 2`, and `hi` to 6; one write where the run is
+    // suspended, and one for a later time
+    for at in [At::Now, At::Time(8e-8)] {
+        let mut host = WhereHost::open(MOVED);
+        host.session.run_until(&[], Some(5e-8), &mut Kept::default()).unwrap_or_else(|f| panic!("{f}"));
+        host.session.set("Top.x", HostValue::Real(5.0), at).unwrap_or_else(|f| panic!("{at:?}: {f}"));
+        assert_eq!(host.records_of(&["seen", "band"]), [Reals::of(&[("x", 5.0)]), Reals::of(&[("lo", 5.0), ("hi", 6.0)])], "{at:?}");
+    }
+}
+
+#[test]
+fn a_second_set_of_one_stop_is_judged_after_the_first() {
+    // §23.1 rule 6: `high = 10` is due at the next microstep, and `low = 5` holds beside it; `high = 4` does not
+    let mut host = WhereHost::open(DESIGN);
+    host.session.run_until(&[], Some(5e-8), &mut Kept::default()).unwrap_or_else(|f| panic!("{f}"));
+    host.session.set("Top.high", HostValue::Real(10.0), At::Now).expect("high above low");
+    host.session.set("Top.low", HostValue::Real(5.0), At::Now).expect("low below the high set before it");
+    match host.session.set("Top.high", HostValue::Real(4.0), At::Now) {
+        Err(Failure::Host { code: "E0802", .. }) => {}
+        other => panic!("E0802, found {other:?}"),
+    }
+    assert_eq!(host.seen()[..2], Reals::of(&[("low", 5.0), ("high", 10.0)]));
+}

@@ -8,14 +8,15 @@ use super::{ActAt, GivenAction, HostWork, LiveAction, LiveTransient, NetId};
 use crate::circuit::instance::{ParamWrite, WriteRefusal};
 
 /// The net and the bytes of each param of a write.
-type WriteTargets = Vec<(DigitalNetId, Vec<u8>)>;
+pub(super) type WriteTargets = Vec<(DigitalNetId, Vec<u8>)>;
 
 impl LiveTransient {
     /// Whether `writes` can be made now as one, changing nothing: each value fits its param, every `where` passes over the
-    /// final values and no instance needs another shape.
+    /// final values, those written at this instant before and not committed yet among them, and no instance needs another shape.
     pub fn check_together(&self, writes: &[ParamWrite]) -> Result<(), WriteRefusal> {
         let targets = self.write_targets(writes)?;
-        let judged: Vec<(DigitalNetId, u32, &[u8])> = targets.iter().map(|(net, bytes)| (*net, 0, bytes.as_slice())).collect();
+        let due = self.due_params.iter().filter(|(net, _)| !targets.iter().any(|(written, _)| written == net));
+        let judged: Vec<(DigitalNetId, u32, &[u8])> = due.chain(&targets).map(|(net, bytes)| (*net, 0, bytes.as_slice())).collect();
         match self.engine().shadow_together(&judged).map_err(|error| WriteRefusal::Failed(LiveTransient::refused(error.to_string())))? {
             EngineShadow::Accept => Ok(()),
             EngineShadow::Refused { check } => Err(WriteRefusal::Where { check }),
@@ -48,7 +49,19 @@ impl LiveTransient {
         };
         let (outcome, parts) = self.with_protocol(parts, None, |protocol| protocol.act_judged(&works, time));
         self.parts = Some(parts);
-        outcome.map_err(WriteRefusal::Failed)
+        outcome.map_err(WriteRefusal::Failed)?;
+        if at == ActAt::Now {
+            self.keep_due(writes)?;
+        }
+        Ok(())
+    }
+
+    /// Keeps `writes` as due at the next microstep, in place of what the same params were given at this instant before.
+    fn keep_due(&mut self, writes: &[ParamWrite]) -> Result<(), WriteRefusal> {
+        let targets = self.write_targets(writes)?;
+        self.due_params.retain(|(net, _)| !targets.iter().any(|(written, _)| written == net));
+        self.due_params.extend(targets);
+        Ok(())
     }
 
     /// [`LiveTransient::set_together`] before the first call: for the start the circuit keeps the writes, for a later time the
