@@ -33,6 +33,8 @@ use crate::circuit::result::Result;
 use piperine_analog_solver::error::{AnalogError, SolverDomain};
 use piperine_analog_solver::math::linear::Stamp;
 
+pub use piperine_analog_solver::device::SensitivityEngine;
+
 /// One parameter-derivative request: differentiate element `label`'s residual
 /// w.r.t. its parameter `param`, at the converged operating point.
 #[derive(Debug, Clone)]
@@ -41,18 +43,6 @@ pub struct ParamRequest {
     pub label: String,
     /// Name of the instance parameter to differentiate against.
     pub param: String,
-}
-
-/// How a parameter derivative was computed (— always reported).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SensitivityEngine {
-    /// Analytic `∂F/∂p` from the partials the shape declares against the param.
-    Analytic,
-    /// Stamp perturbation at the operating point — no declared path reaches a term.
-    StampPerturbation,
-    /// The declared partials, and a central difference of the steady gain of a `CONVOLUTION` term whose kernel
-    /// functions declare none (ABI §7.3, condition 4): analytic but for that one difference.
-    SteadyGainDifference,
 }
 
 /// The collected `∂F/∂param` for one request: residual-shaped stamps plus the

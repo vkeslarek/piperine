@@ -1174,6 +1174,7 @@ extractor
 extrapolation
 extreme
 extremes
+extremum
 facade
 facet
 fact
@@ -1405,6 +1406,7 @@ grandchild
 graph
 graphical
 graphs
+grazes
 greater
 greatest
 green
@@ -2037,6 +2039,7 @@ mos
 mosfet
 mosfets
 most
+motion
 move
 moved
 moves

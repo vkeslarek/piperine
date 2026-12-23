@@ -214,8 +214,8 @@ T40 -> T41
 **Executor**: Opus implements, another Opus verifies
 
 **Done when**:
-- [ ] the signatures are design's
-- [ ] each unwritten body fails by name
+- [x] the signatures are design's
+- [x] each unwritten body fails by name
 
 **Tests**: the existing suites, unmoved
 **Gate**: none: no cargo in phase 1; compiled in T35

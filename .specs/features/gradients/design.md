@@ -209,24 +209,34 @@ impl Transpiler { pub fn gradient_reads(&self) -> &GradientReads; }
 
 // piperine-analog-solver, src/device/tangent.rs
 #[derive(Clone, Copy)] pub struct StepMotion { pub start: f64, pub end: f64, pub previous_start: f64 }  // dt/dp of the ends
-pub struct ReadTangents<'a> { pub params: &'a [f64], pub carriers: &'a [f64] }                         // by analog slot
-pub struct StageTangent<'a> { pub stage: &'a DdtStage, pub motion: StepMotion, pub reads: ReadTangents<'a> }
+pub struct LeafTangent { pub byte: u32, pub value: f64 }                                               // the f64 at a byte of a value (ABI §7.4)
+pub struct ReadTangents<'a> { pub slots: &'a [Vec<LeafTangent>] }                                      // by discrete slot, params and carriers alike
+pub struct StageTangent<'a> { pub stage: DdtStage, pub solution: &'a [f64], pub ambient: SolveEnvironment, pub motion: StepMotion, pub reads: ReadTangents<'a> }
+pub struct PointTangent<'a> { pub solution: &'a [f64], pub ambient: SolveEnvironment, pub time: f64, pub reads: ReadTangents<'a> }
+pub enum ObservedValue<'a> { Flow { instance: &'a str, term: &'a str }, Variable { instance: &'a str, name: &'a str, byte: u32 } }
 impl Assembly {
+    // each is called where the solve stood: before `push_stage` or `accept` of the same point
     pub fn stage_tangent(&mut self, at: &StageTangent<'_>, history: &HistoryTangents, right_side: &mut [f64]) -> Result<SensitivityEngine, AnalogError>;
     pub fn keep_stage_tangent(&mut self, at: &StageTangent<'_>, unknowns: &[f64], history: &mut HistoryTangents) -> Result<(), AnalogError>;
-    pub fn equilibrium_tangent(&mut self, reads: &ReadTangents<'_>, right_side: &mut [f64]) -> Result<SensitivityEngine, AnalogError>;
+    pub fn keep_accepted_tangent(&mut self, at: &PointTangent<'_>, unknowns: &[f64], history: &mut HistoryTangents) -> Result<(), AnalogError>;
+    pub fn start_tangent(&mut self, at: &PointTangent<'_>, unknowns: &[f64]) -> Result<HistoryTangents, AnalogError>;
+    pub fn equilibrium_tangent(&mut self, at: &PointTangent<'_>, right_side: &mut [f64]) -> Result<SensitivityEngine, AnalogError>;
+    pub fn observed_tangent(&mut self, observed: ObservedValue<'_>, at: &PointTangent<'_>, unknowns: &[f64], history: &HistoryTangents) -> Result<f64, AnalogError>;
+    pub fn equations_reading(&self, slots: &[u32]) -> Result<Vec<usize>, AnalogError>;
 }
-#[derive(Clone)] pub struct HistoryTangents { /* derivative, delay, convolution, last-accepted */ }
+#[derive(Clone)] pub struct HistoryTangents { /* derivative, delay, convolution, last-accepted; one direction */ }
+impl HistoryTangents { pub fn still(assembly: &Assembly) -> HistoryTangents; pub fn is_still(&self) -> bool; }
 pub enum SensitivityEngine { .. }  // moves here from piperine-solver, which re-exports it
 
 // piperine-analog-solver, src/device/crossing_motion.rs
+pub struct CrossingSlope { pub time: f64, pub slope: f64 }
 pub struct CrossingMotion { pub watch: (usize, usize), pub slope: f64, pub curvature: f64, pub value: f64, pub fixed: f64 }
 impl CrossingMotion {
     pub fn time_tangent(&self) -> f64;                       // -fixed / slope
     pub fn grazes(&self, ttol: f64) -> bool;
     pub fn extremum_within(&self, param_change: f64) -> bool;
 }
-impl Assembly { pub fn crossing_motion(&mut self, watch: (usize, usize), base: &[f64], direction: &[f64], reads: &ReadTangents<'_>) -> Result<CrossingMotion, AnalogError>; }
+impl Assembly { pub fn crossing_motion(&mut self, watch: (usize, usize), at: &PointTangent<'_>, base: &[f64], direction: &[f64], before: Option<CrossingSlope>) -> Result<CrossingMotion, AnalogError>; }
 
 // piperine-digital-solver, src/tangent.rs
 #[derive(Clone, Copy, PartialEq)] pub enum Tangent { Known(f64), Missing(u32) }   // the index the owner gave the cause
