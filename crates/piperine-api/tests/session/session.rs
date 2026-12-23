@@ -878,6 +878,26 @@ fn a_transient_ends_at_the_tick_of_a_stop_off_the_grid() {
 }
 
 #[test]
+fn a_stop_under_one_tick_is_a_named_error_and_a_stop_of_a_few_ticks_runs() {
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let settings = CompileCache::shared().settings();
+    for (name, source, signal) in StopDesigns::all() {
+        let refused = StopDesigns::times(&source, signal, 6e-16, None, &settings).expect_err("no step fits under one tick").to_string();
+        assert!(refused.contains("6e-16") && refused.contains("no step reaches it"), "{name}: {refused}");
+        for stop in [1e-15, 2e-15, 3e-15] {
+            let times = StopDesigns::times(&source, signal, stop, None, &settings).unwrap_or_else(|failure| panic!("{name} to {stop:e}: {failure}"));
+            assert!((times.last().expect("rows") - stop).abs() <= HALF_TICK, "{name} to {stop:e}: {times:?}");
+        }
+    }
+    let overrides = RequestOverrides { stop: Some(1e-9), max_step: Some(1e-16), ..SessionOpening::flags("transient", Some("Top")) };
+    match SessionOpening::open(&StopDesigns::analog(), &overrides, &settings) {
+        Err(Failure::Host { code: "P0010", message }) => assert!(message.contains("`max_step`"), "{message}"),
+        Err(other) => panic!("P0010 naming max_step, found {other}"),
+        Ok(_) => panic!("a max_step under one tick is accepted"),
+    }
+}
+
+#[test]
 fn core03_ac3_where_run_key_ttol_dt_min_given() {
     // CORE-03 AC 3, Appendix C.2.1: `dt_min` is the smallest step the transient takes and `ttol` the session's
     // crossing time tolerance. An RC to 1 us with `dt_min = max_step = 0.1 us` takes no step under 0.1 us;

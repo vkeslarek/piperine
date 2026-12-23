@@ -502,6 +502,7 @@ impl TransientSolver<'_> {
         let stop = self.options.stop_time;
         let ticks = stop / spt;
         let nearest = ticks.round();
+        self.refuse_stop_under_one_tick(spt)?;
         if !nearest.is_finite() || nearest >= i64::MAX as f64 {
             return Err(AnalogError::run(
                 piperine_analog_solver::error::RunCode::E0502,
@@ -514,6 +515,19 @@ impl TransientSolver<'_> {
         if !on_grid && rounded > self.options.start_time {
             self.options.stop_time = rounded;
             self.system.tfinal = rounded;
+        }
+        Ok(())
+    }
+
+    /// Refuses a stop that lies after the start of a run from an operating point by less than one tick: no step
+    /// fits there.
+    fn refuse_stop_under_one_tick(&self, spt: f64) -> Result<()> {
+        let (start, stop) = (self.options.start_time, self.options.stop_time);
+        if self.reentry_state.is_none() && stop > start && (stop - start) / spt < 1.0 - 1e-9 {
+            return Err(AnalogError::simple(
+                SolverDomain::Transient,
+                format!("the stop {stop:e} s lies less than one tick of {spt:e} s after t = {start:e} s: no step reaches it"),
+            ));
         }
         Ok(())
     }

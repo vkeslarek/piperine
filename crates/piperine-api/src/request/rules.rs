@@ -2,6 +2,7 @@
 //! of the options, and one reader per analysis that types its keys into an [`RequestAnalysis`].
 
 use piperine_language::msl::Span;
+use piperine_solver::prelude::TransientAnalysisOptions;
 
 use super::{ABSOLUTE_ZERO, ANALYSIS_KEYS, RequestAnalysis, RequestGiven, RequestGrid, Keys, OPTION_NAMES, RequestOptions, RunSpec, RequestSource};
 use crate::failure::Failure;
@@ -128,14 +129,23 @@ impl Rules<'_> {
     }
 
     /// The smallest step of a transient, `dt_min`, may not lie above its largest: `max_step`, else the stop time over
-    /// 100 (Appendix C.2.1).
+    /// 100 (Appendix C.2.1). A written `max_step` may not lie under the smallest step either, given or not.
     fn floor_under_ceiling(&self) -> Result<(), Failure> {
         let keys = self.keys;
-        let (Some(floor), Some(stop)) = (&keys.dt_min, &keys.stop) else { return Ok(()) };
-        let ceiling = keys.max_step.as_ref().map_or(stop.value / 100.0, |step| step.value);
-        if floor.value > ceiling {
-            let message = format!("run `{}`: `dt_min` is {:e} s, above the largest step of the transient, {ceiling:e} s", self.name, floor.value);
-            return Err(self.fault(floor.at, message, "above the largest step"));
+        let (floor, Some(stop)) = (keys.dt_min.as_ref(), &keys.stop) else { return Ok(()) };
+        match (floor, &keys.max_step) {
+            (Some(floor), step) => {
+                let ceiling = step.as_ref().map_or(stop.value / 100.0, |step| step.value);
+                if floor.value > ceiling {
+                    let message = format!("run `{}`: `dt_min` is {:e} s, above the largest step of the transient, {ceiling:e} s", self.name, floor.value);
+                    return Err(self.fault(floor.at, message, "above the largest step"));
+                }
+            }
+            (None, Some(step)) if step.value < TransientAnalysisOptions::SMALLEST_STEP => {
+                let message = format!("run `{}`: `max_step` is {:e} s, below the smallest step of a transient, {:e} s", self.name, step.value, TransientAnalysisOptions::SMALLEST_STEP);
+                return Err(self.fault(step.at, message, "below the smallest step"));
+            }
+            _ => {}
         }
         Ok(())
     }

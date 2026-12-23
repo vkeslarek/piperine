@@ -106,9 +106,14 @@ pub struct TransientAnalysisOptions {
 }
 
 impl TransientAnalysisOptions {
+    /// The smallest step of a transient that gives no `dt_min`: one tick of the default resolution.
+    pub const SMALLEST_STEP: f64 = 1e-15;
+
     /// The `dt` bounds the stepper strategy clamps into.
     pub fn step_limits(&self) -> piperine_analog_solver::convergence::StepLimits {
-        piperine_analog_solver::convergence::StepLimits { min_time_step: self.min_time_step, max_time_step: self.max_time_step }
+        // a default largest step (the stop over 100) under the smallest step is the smallest step
+        let max_time_step = self.max_time_step.max(self.min_time_step);
+        piperine_analog_solver::convergence::StepLimits { min_time_step: self.min_time_step, max_time_step }
     }
 
     /// Create transient options. The integrator is always adaptive (PI
@@ -117,7 +122,7 @@ impl TransientAnalysisOptions {
         Self {
             stop_time,
             time_step,
-            min_time_step: 1e-15,
+            min_time_step: Self::SMALLEST_STEP,
             max_steps: 2_000_000,
             max_time_step: (stop_time / 100.0),
             record_from: 0.0,
