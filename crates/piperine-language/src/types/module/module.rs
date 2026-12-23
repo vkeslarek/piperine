@@ -496,6 +496,7 @@ impl ModuleTyping<'_, '_> {
             }
             // a length the port declares is read through this placement; the ports of a core module have the types its declaration gives
             let kind = if is_core { kind } else { kind.and_then(|_| self.generics().port_type_given(written, Some(value))) };
+            self.note_given_terms(value, kind.as_ref());
             match kind {
                 Some(carrier @ CheckedType::Carrier { .. }) => self.connect_carrier(value, dir, &carrier),
                 Some(array @ CheckedType::Array(..)) if array.is_carrier_element() => self.while_given(value, |this| this.connect_array(value, dir, &array)),
@@ -537,6 +538,14 @@ impl ModuleTyping<'_, '_> {
         let file = self.file_of_expression(value);
         let span = self.state.design.expression_node(value).span;
         self.checker.warn(file, "W0301", span, message, "gives the port's value");
+    }
+
+    /// Notes the lengths `wanted`, the type of the param or the port `value` is given to, reads through the placement.
+    fn note_given_terms(&mut self, value: BodyExpressionId, wanted: Option<&CheckedType>) {
+        let terms = wanted.map_or_else(Vec::new, CheckedType::placed_terms);
+        if !terms.is_empty() {
+            self.state.result.given_terms.insert(value, terms);
+        }
     }
 
     /// `check` with `given` as the value being given to a param or a port, whose lengths are compared where the module is placed.
@@ -882,6 +891,7 @@ impl ModuleTyping<'_, '_> {
             if self.state.values.context() != TypeCheckContext::Function && !matches!(declared, Some(CheckedType::Module(_))) {
                 self.state.positions.note(field.value, 8, "a bound param value");
             }
+            self.note_given_terms(field.value, declared.as_ref());
             let outer = self.state.generics.replace_given(Some(field.value));
             match declared {
                 Some(ty @ (CheckedType::F64 | CheckedType::Bool | CheckedType::Str | CheckedType::Module(_) | CheckedType::Fn(..))) => self.expressions().check(field.value, &ty),

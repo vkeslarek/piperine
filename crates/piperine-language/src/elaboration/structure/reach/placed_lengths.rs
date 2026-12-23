@@ -2,11 +2,12 @@
 //! lowered: each under the params and the generic arguments its placement gives, whatever module it is of, the one that reads it
 //! included. A placement in generation is one instance per iteration, and a read of any of them has one length only when they agree.
 
-use crate::elaboration::constants::{Bindings, PlacedLength, PlacedLengths};
+use crate::elaboration::constants::{Bindings, GivenParams, PlacedLength, PlacedLengths};
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::structure::StructureLowering;
 use crate::elaboration::structure::generation::Iteration;
-use crate::pom::{BodyExpressionId, BodyExpressionKind, DeclarationId, PomResolution};
+use crate::elaboration::structure::templates::TemplateValue;
+use crate::pom::{BodyArgument, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, DeclarationId, PomResolution};
 use crate::types::{ConstTerm, PlacedTerm, Substitution};
 
 /// What the params and the generic arguments of one instance stand for.
@@ -20,6 +21,35 @@ struct InstanceReading {
 }
 
 impl StructureLowering<'_, '_, '_> {
+    /// Folds the lengths wanted of what a placement gives, its block `fields` and its `arguments`, when it goes through the
+    /// template `through` over what that binds: the frame being lowered knows them while it folds and lowers those values. `substitution` is
+    /// that of the module placed, `caller` what the caller's names stand for.
+    pub(in crate::elaboration::structure) fn hold_wanted_lengths(&mut self, (fields, arguments): (&[BodyFieldInitializer], &[BodyArgument]), through: Option<&TemplateValue>, substitution: &Substitution, caller: &Bindings) -> PlacedLengths {
+        let values = fields.iter().map(|field| field.value).chain(arguments.iter().map(|argument| argument.value));
+        if values.clone().all(|value| self.state.types.given_terms(value).is_empty()) {
+            return PlacedLengths::new();
+        }
+        let known = through.map_or_else(Bindings::new, |template| self.state.constants.block_bindings(template, fields));
+        let lengths = self.state.constants.wanted_lengths(values, &GivenParams { fields, known: &known, substitution, caller });
+        self.state.constants.hold_placed(lengths.clone());
+        lengths
+    }
+
+    /// The frame `frame` reads `lengths` whenever a value its hoisted placement gives is lowered in it. The iterations of a generation
+    /// share the value, so one with different lengths there has none.
+    pub(in crate::elaboration::structure) fn keep_wanted_lengths(&mut self, frame: usize, lengths: PlacedLengths) {
+        let mut kept = PlacedLengths::new();
+        for (placed, length) in lengths {
+            let before = self.state.structure.frames[frame].placed.get(&placed).copied();
+            kept.insert(placed, if before.is_none_or(|before| before == length) { length } else { PlacedLength::Several });
+        }
+        if frame == 0 {
+            self.state.structure.body_keys.hold_placed(kept.clone());
+        }
+        self.state.constants.hold_placed(kept.clone());
+        self.state.structure.frames[frame].placed.extend(kept);
+    }
+
     /// The value of each length `module`, whose body is being lowered, reads through an instance; none for an instance of an arm the
     /// elaboration does not take.
     pub(in crate::elaboration::structure) fn placed_lengths(&mut self, module: DeclarationId) -> PlacedLengths {

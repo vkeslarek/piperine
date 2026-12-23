@@ -51,6 +51,16 @@ impl ConstTerm {
 }
 
 impl CheckedType {
+    /// The terms of placed modules the type reads.
+    pub(in crate::types) fn placed_terms(&self) -> Vec<PlacedTerm> {
+        let found = std::cell::RefCell::new(Vec::new());
+        self.replacing_terms(&|term| {
+            found.borrow_mut().extend(term.placed_terms());
+            None
+        });
+        found.into_inner()
+    }
+
     /// The type of an item of the instance `placement` names: each const term but a number is read through it.
     pub(in crate::types) fn read_through(&self, placement: BodyExpressionId) -> CheckedType {
         // an array of instances is no value: its length is the trips of its generation

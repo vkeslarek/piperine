@@ -273,6 +273,11 @@ impl StructureLowering<'_, '_, '_> {
                 return None;
             }
         };
+        // what the placement gives is read as the caller reads it
+        let placed = self.state.constants.set_substitution(outer.clone());
+        let wanted = self.hold_wanted_lengths((&fields, args), through.as_ref(), &substitution, &caller_values);
+        self.keep_wanted_lengths(parent, wanted);
+        self.state.constants.set_substitution(placed);
         let site = PlacementSite { fields: &fields, template: through.as_ref(), caller: &caller_values, caller_substitution: &outer, host: None };
         let folded = self.hoisted_placement_params(module, &site, file, node.span);
         self.state.constants.set_substitution(outer);

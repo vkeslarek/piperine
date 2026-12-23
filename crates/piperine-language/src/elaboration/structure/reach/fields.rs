@@ -449,6 +449,7 @@ impl StructureLowering<'_, '_, '_> {
         let Ok(through) = self.template_through(scope, call, &class) else { return None };
         let fields = self.placement_fields(call, module);
         let caller = scope.values.keys.overlaid(&scope.values.unrolled);
+        self.hold_wanted_lengths((&fields, &[]), through.as_ref(), substitution, &caller);
         let outer = self.state.constants.set_substitution(substitution.clone());
         let site = PlacementSite { fields: &fields, template: through.as_ref(), caller: &caller, caller_substitution: &outer, host };
         let folded = self.fold_placement_params(module, &site);

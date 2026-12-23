@@ -372,6 +372,7 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The value each of `fields`, a template's block, binds its param to, folded over `bindings`.
     fn fold_template_fields(&mut self, fields: &[crate::pom::BodyFieldInitializer], bindings: &Bindings) -> Result<Vec<(DeclarationId, ConstTree, BodyExpressionId)>, ConstFault> {
+        self.state.constants.hold_template_lengths(fields, bindings);
         let mut folded = Vec::new();
         for field in fields {
             let PomResolution::Declaration(param) = field.resolution else { continue };

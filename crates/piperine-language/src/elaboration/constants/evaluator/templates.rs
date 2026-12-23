@@ -63,6 +63,7 @@ impl ConstEval<'_, '_> {
     /// it names and the value of each param its block binds, interned. The literal is a value of the elaboration, so every
     /// param value folds here; a template folded this way and one the placement folds are the same number.
     pub(in crate::elaboration) fn template_literal(&mut self, expr: BodyExpressionId, module: DeclarationId, fields: &[BodyFieldInitializer], bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+        self.hold_template_lengths(fields, bindings);
         let mut folded = Vec::new();
         for field in fields {
             let PomResolution::Declaration(param) = field.resolution else { continue };
@@ -160,6 +161,17 @@ impl ConstEval<'_, '_> {
             return Err(ConstFault::mistyped(expr, &format!("a param `{}` the template's module does not have", name)));
         };
         self.template_bindings(&template)?.get(param).ok_or(ConstFault::mistyped(expr, &format!("the param `{}` of a template, which has no value", name)))
+    }
+
+    /// The values the block of `template` gives its params, those a placement's own block `over` binds again left out (P5.5).
+    pub(in crate::elaboration) fn block_bindings(&mut self, template: &TemplateValue, over: &[BodyFieldInitializer]) -> Bindings {
+        let mut bindings = Bindings::new();
+        for (param, tree, _) in &template.fields {
+            if !over.iter().any(|field| field.resolution == PomResolution::Declaration(*param)) {
+                self.bind_tree(&mut bindings, *param, tree);
+            }
+        }
+        bindings
     }
 
     /// The value of every param of the module of `template` that has one: what its block binds, else the default, folded over

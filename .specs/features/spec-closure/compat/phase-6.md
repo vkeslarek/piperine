@@ -276,6 +276,8 @@ the head pins the earlier behaviour (grep of the `if` and `match` selectors of e
   is `E0180` at the value written.
 - T907, accepted-after: `[1.0; m]` in a template or a block (`P0001`, or `E0180` in a module that places itself), and an item of an
   instance whose length is over a param, held by a `let` (`P0001`).
+- T908, accepted-after: a const argument inferred from the length a param or a port of a placed module declares (`C { n: 3, t: make() }`),
+  which was `P0001`.
 - T907, PARA REVISAO: a length read through the instances of a generation is one length: where they have different ones it is `E0180`.
   A length written in an arm of a generation `if` that a body does not elaborate is not compared.
 - T905, PARA REVISAO: §1.5.16 says that a form one of whose operands never produces a value never produces one, and §1.8.10 that the
