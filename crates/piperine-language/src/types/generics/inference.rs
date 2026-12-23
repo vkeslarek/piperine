@@ -545,7 +545,8 @@ impl GenericsSolver<'_, '_> {
             let PomResolution::Declaration(param) = field.resolution else { return true };
             let DeclarationKind::Param(data) = &self.state.design.declaration_data(param).kind else { return true };
             let value_type = data.value_type;
-            !self.expressions().lower_type_quietly(value_type).is_some_and(|declared| self.mentions_open_parameter(&declared, &inference))
+            let declared = self.expressions().lower_type_quietly(value_type);
+            !declared.is_some_and(|declared| self.mentions_open_parameter(&declared, &inference))
         }).cloned().collect();
         (inference.found().clone(), checkable)
     }
