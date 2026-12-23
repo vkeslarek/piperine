@@ -19,8 +19,9 @@ use crate::session::ParamPath;
 use crate::verdict::Verdict;
 
 impl Optimize {
-    /// The iterations a search takes at most for each varied param, when `max_iterations` is 0.
-    const ITERATIONS_FOR_EACH_PARAM: u32 = 200;
+    /// The iterations a search takes at most for each varied param, when `max_iterations` is 0 and when a run table
+    /// gives none.
+    pub const ITERATIONS_FOR_EACH_PARAM: u32 = 200;
 
     /// The candidate that makes the margins of `objectives` largest while every margin of `constraints` is at least 0 and every
     /// `require` passes, searched from the values `spec` gives inside the box each `where` gives. Every candidate reaches `sink`,
@@ -91,12 +92,12 @@ impl Optimize {
 
     /// The search over `space`.
     fn search(&self, space: &SearchSpace) -> SimplexSearch {
-        let bounded = space.bounded();
+        let limits = space.limits();
         let max_iterations = match self.max_iterations {
-            0 => Optimize::ITERATIONS_FOR_EACH_PARAM.saturating_mul(bounded.len() as u32),
+            0 => Optimize::ITERATIONS_FOR_EACH_PARAM.saturating_mul(limits.len() as u32),
             asked => asked,
         };
-        SimplexSearch { bounded, max_iterations }
+        SimplexSearch { limits, max_iterations }
     }
 
     /// `P0010` for a request an optimization cannot take.
@@ -146,9 +147,14 @@ impl SearchSpace {
         self.coordinates.iter().map(|coordinate| coordinate.origin).collect()
     }
 
-    /// For each coordinate, whether the search holds it between 0 and 1.
-    fn bounded(&self) -> Vec<bool> {
-        self.coordinates.iter().map(|coordinate| coordinate.span().is_some()).collect()
+    /// The bounds of each coordinate.
+    fn limits(&self) -> Vec<WhereBox> {
+        self.coordinates.iter().map(Coordinate::range).collect()
+    }
+
+    /// The params `point` puts on a bound, by full path.
+    fn at_bounds(&self, point: &[f64]) -> Vec<String> {
+        self.coordinates.iter().zip(point).filter(|(coordinate, at)| coordinate.is_at_bound(**at)).map(|(coordinate, _)| coordinate.label.clone()).collect()
     }
 
     /// The value of each param at `point`, by full path.
@@ -194,10 +200,30 @@ impl Coordinate {
         if self.start == 0.0 { 1.0 } else { self.start.abs() }
     }
 
-    /// The value at the coordinate `at`: the start itself at the origin, with no rounding, and never outside the bounds.
+    /// The bounds in this coordinate: 0 and 1 for a param with both, the one bound in the unit of the start for one with one.
+    fn range(&self) -> WhereBox {
+        match self.span() {
+            Some(_) => WhereBox { lo: Some(0.0), hi: Some(1.0) },
+            None => WhereBox { lo: self.limits.lo.map(|lo| lo / self.scale()), hi: self.limits.hi.map(|hi| hi / self.scale()) },
+        }
+    }
+
+    /// Whether the coordinate `at` is one of the bounds.
+    fn is_at_bound(&self, at: f64) -> bool {
+        let range = self.range();
+        range.lo == Some(at) || range.hi == Some(at)
+    }
+
+    /// The value at the coordinate `at`: the start itself at the origin and a bound itself at its end, with no rounding, and never
+    /// outside the bounds.
     fn value(&self, at: f64) -> f64 {
         if at == self.origin {
             return self.start;
+        }
+        let range = self.range();
+        let end = [(range.lo, self.limits.lo), (range.hi, self.limits.hi)].into_iter().find(|(end, _)| *end == Some(at));
+        if let Some(bound) = end.and_then(|(_, bound)| bound) {
+            return bound;
         }
         self.limits.clip(match self.span() {
             Some((lo, width)) => lo + at * width,
@@ -405,6 +431,7 @@ impl<'a> Candidates<'a> {
     /// the first candidate when none ran.
     fn report(self, end: &SearchEnd) -> Result<OptimizeReport, Failure> {
         let values = self.space.values(&end.best);
+        let at_bounds = self.space.at_bounds(&end.best);
         let best = self.judged.into_iter().find(|candidate| candidate.values == values && candidate.rank == end.rank);
         let unjudged = || Failure::Backend("the search ended at a candidate that was not judged".into());
         let best = best.ok_or_else(unjudged)?;
@@ -414,7 +441,7 @@ impl<'a> Candidates<'a> {
         if let Some(infeasible) = best.infeasible() {
             return Err(infeasible);
         }
-        Ok(OptimizeReport { best: best.values, margins: best.margins, candidates: self.ran, stopped: end.stopped })
+        Ok(OptimizeReport { best: best.values, margins: best.margins, at_bounds, candidates: self.ran, stopped: end.stopped })
     }
 }
 
@@ -519,6 +546,11 @@ mod tests {
         let above = Coordinate::new("Top.r".into(), -4.0, WhereBox { lo: Some(-6.0), hi: None });
         assert_eq!((above.origin, above.span()), (-1.0, None));
         assert_eq!([-1.0, -0.5, -9.0].map(|at| above.value(at)), [-4.0, -2.0, -6.0]);
+        assert_eq!(above.range(), WhereBox { lo: Some(-1.5), hi: None });
+        // a bound is known as one, on either kind
+        assert_eq!([0.0, 0.5, 1.0].map(|at| boxed.is_at_bound(at)), [true, false, true]);
+        assert_eq!([-1.5, -1.0].map(|at| above.is_at_bound(at)), [true, false]);
+        assert_eq!(above.value(-1.5), -6.0);
         let zero = Coordinate::new("Top.r".into(), 0.0, WhereBox::default());
         assert_eq!([0.0, 0.05].map(|at| zero.value(at)), [0.0, 0.05]);
         // a `where` that allows one value alone

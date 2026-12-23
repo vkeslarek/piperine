@@ -250,7 +250,13 @@ impl MonteCarloReport {
     pub fn table(&self) -> Table;      // `draw`, each varied param, each target, each require (a flag); an absent cell where a draw failed
     pub fn passed(&self) -> bool;      // every draw ran, with no failing require and no fatal (SMO-08 AC 16)
 }
-pub struct OptimizeReport { pub best: Vec<(String, f64)>, pub margins: Vec<(String, f64)>, pub candidates: u32, pub stopped: OptimizeStop }
+pub struct OptimizeReport { pub best: Vec<(String, f64)>, pub margins: Vec<(String, f64)>, pub at_bounds: Vec<String>, pub candidates: u32, pub stopped: OptimizeStop }
+impl Optimize {
+    /// The iterations for each varied param when `max_iterations` is not given: the one place the default is written.
+    pub const ITERATIONS_FOR_EACH_PARAM: u32 = 200;
+    /// The candidate with the largest yield of `monte_carlo`; a Monte Carlo run for each candidate, all with its seed.
+    pub fn run_yield(&self, monte_carlo: &MonteCarlo, design: &CompiledDesign, spec: &RunSpec, options: &BatchOptions, sink: &mut dyn BatchSink) -> Result<OptimizeReport, Failure>;
+}
 pub enum OptimizeStop { Converged, MaxIterations }
 
 pub enum Batch {
@@ -432,7 +438,7 @@ impl WhereBox {
 #[derive(PartialEq, PartialOrd)]
 pub(crate) struct CandidateRank { pub class: u8, pub score: f64 }     // compared by class, then score; larger is better
 pub(crate) struct SearchEnd { pub best: Vec<f64>, pub rank: CandidateRank, pub stopped: OptimizeStop }
-pub(crate) struct SimplexSearch { pub bounded: Vec<bool>, pub max_iterations: u32 }
+pub(crate) struct SimplexSearch { pub limits: Vec<WhereBox>, pub max_iterations: u32 }
 impl SimplexSearch {
     /// From `start`, in normalized coordinates; `judge` ranks a list of candidates, in order.
     pub(crate) fn run(&self, start: &[f64], judge: &mut dyn FnMut(&[Vec<f64>]) -> Result<Vec<CandidateRank>, Failure>) -> Result<SearchEnd, Failure>;
@@ -441,8 +447,10 @@ impl SimplexSearch {
 
 - **The order of candidates** (the approved "constraint handling by penalty", made free of a weight): class 0, not simulated or its run failed; class 1, simulated and infeasible, scored by minus the sum of the constraint shortfalls plus one per failing `require` and one for a `fatal`; class 2, feasible, scored by the objectives combined (the smallest, or the sum). Any feasible candidate beats any infeasible one. Nelder-Mead only compares, so the order is all it needs.
 - **Coordinates.** A param with both bounds: `(x - lo) / (hi - lo)`, clipped to `[0, 1]` before it is judged. Otherwise `x / |x0|` (`x` itself when `x0` is 0), clipped at its one bound when it has one.
-- **The search**: reflection 1, expansion 2, contraction 0.5, shrink 0.5; the first simplex is the start and one vertex per coordinate moved by 0.05 (inward when that leaves the box). It stops when every vertex is within `1e-6` of the best in every coordinate, or at `max_iterations` iterations in all. A search that converged starts again from its best vertex and ends when a restart finds nothing better; this is what frees a simplex that flattened against a constraint.
-- **The oracle** is `reference/nelder_mead.py`, the same search in Python on the two problems the tests run: `size_rc` ends at `r = 10000.40`, `c = 9.9996e-10` (4e-5 from the optimum) after 266 candidates; the yield search ends with a yield of 0.8575 against a closed form of 0.8664 (0.5 standard errors).
+- **The search**: reflection 1, expansion 2, contraction 0.5, shrink 0.5; the first simplex is the start and one vertex per coordinate moved by 0.05 (inward when that leaves the box). It stops when every vertex is within `1e-6` of the best in every coordinate, or at `max_iterations` iterations in all. A search that converged starts again from its best vertex; when that finds nothing better it polls.
+- **The poll**: the best moved along each coordinate in turn, up then down, clipped to its bounds, at five sizes: a quarter of the box (a quarter of the first step, 0.0125, where there is no box), then each a quarter of the last. A size is one list; at the first size with a better candidate the search starts again from the best of them. `Converged` is said only after a whole poll that found nothing. `max_iterations` bounds the whole search: the iterations of every simplex and one for each candidate of a poll; a poll it cuts short is `MaxIterations`.
+- **A local optimum stays possible, and so does an end that is no optimum.** The search compares candidates and sees no slope. A higher top further than the poll reaches is not found. Nor is a way up that moves two params at once along a constraint: from `r = 1e5`, `c = 2e-10` the search of `size_rc` ends at `r = 1.999e4`, `c = 1e-12` with `bw_margin = -0.9975`, where a larger `c` alone or a larger `r` alone breaks `area_margin`, a smaller `r` alone lowers `bw_margin`, `c` can go no lower, and the margin rises only by trading `r` for `c` along `area_margin = 0`. `OptimizeReport::at_bounds` names each param whose best value lies on a bound of its `where` (here `SizeRc.c`), so a reader sees that the bound decides the answer; another start is the remedy.
+- **The oracle** is `reference/nelder_mead.py`, the same search in Python on the two problems the tests run: `size_rc` ends at `r = 10000.40`, `c = 9.9996e-10` (4e-5 from the optimum) after 286 candidates (266 before the poll, whose last pass adds 20); the yield search ends with a yield of 0.8575 against a closed form of 0.8664 (0.5 standard errors).
 - `Optimize::run` checks the request (`P0010`: `method = "gradient"` first, by name; no `vary`, no objective, a param twice, a param that is not `f64`), reads the boxes and the start from the base design, and gives the search a `judge` that turns each candidate into a `BatchPoint` and runs the list through `BatchRunner` (the first simplex and a shrink run in parallel). A name of `objectives` or `constraints` the first candidate that ran does not write is `E0801`. With `Objective::Yield`, the rank of a candidate is `(2, yield_share)` of `MonteCarlo::run` on `spec.with_values(candidate)`.
 - With no feasible candidate at the end: `Failure::Infeasible`, naming the constraint with the most negative margin at the best candidate.
 
@@ -500,10 +508,10 @@ draw  Top.r1.r  Top.r2.r  vout_margin  vout_window
 yield: 86.3 % (863 of 1000 draws)
 $ piperine run size_rc
 run size_rc: transient, top SizeRc, optimize 2 params
-candidate 0: Top.r = 2000, Top.c = 2e-10 | bw_margin = -0.9497, area_margin = 0.8 | feasible
+candidate 0: SizeRc.r = 2000, SizeRc.c = 2e-10 | bw_margin = -0.9497, area_margin = 0.8 | feasible
 ...
-best: Top.r = 10000.4, Top.c = 9.9996e-10 | bw_margin = 0.25664, area_margin = 3.6e-11
-stopped: converged after 266 candidates
+best: SizeRc.r = 10000.4, SizeRc.c = 9.9996e-10 | bw_margin = 0.25664, area_margin = 3.6e-11
+stopped: converged after 286 candidates
 ```
 
 - A point that did not run prints one line where its rows would be: `point 2 (Top.r1.r = 4000): E0802: ...`.
@@ -648,7 +656,7 @@ No grammar changes and no error code is added: the feature raises `E0801`, `E080
 | Each structure's library stays loaded for the life of the process | `crates/piperine-transpile/src/load.rs:39` (`&'static RawLibrary`) | a sweep over thousands of structures grows the process and the cache directory (`~/.cache/piperine`, bounded by `PIPERINE_CACHE_LIMIT`) | the count is printed before the first build; the tests set `PIPERINE_CACHE_DIR` under `/var/tmp` |
 | `BodyParam::check`'s form changes in `spec-closure` phase 8b | `crates/piperine-ir/src/model/body.rs:150` | `WhereBox` reads no bound and a bounded search becomes unbounded | T31 is written against the tree of the day; a `where` it cannot read gives no bound, and the `set` still refuses every bad candidate, so a wrong box costs candidates, never a wrong result |
 | `Module::param` matches instances by body name; a generic or aliased module has a derived body name | `VaryTargets::of` | an entry matches no instance, or too few | T28 matches the module's declared name through the IR's own reading of an instance's module, tests a generic and an alias, and refuses (`E0801`) an entry that matches nothing |
-| Nelder-Mead stalls on a constraint boundary | `SimplexSearch` | a wrong optimum reported as converged | the restart from the best vertex; `reference/nelder_mead.py` shows 4e-5 on `size_rc`; SMO-14 holds it to 1 % |
+| Nelder-Mead stalls on a constraint boundary | `SimplexSearch` | a wrong optimum reported as converged | the restart from the best vertex, then the poll; `reference/nelder_mead.py` shows 4e-5 on `size_rc` from its defaults, held to 1 % by SMO-14, and a false end from `r = 1e5` that neither frees; `at_bounds` names the bound it lies on |
 | `rustc` runs of several structures and `jobs` simulations at once | `DesignCache`, `BatchRunner` | memory of a build on top of `jobs` sessions (the laptop has 24 GB) | builds are serial and on the coordinator; while a build runs, the workers only finish what they hold |
 | Tests written without a compiler in the parallel batch | every lane of phase 2 | names that do not match across lanes | the contract of phase 1 lands first with every signature of this file; the build lane (T50) owns the fixes |
 | The fixtures are MSL written before the lanes | T19 | a fixture that does not elaborate blocks five lanes' tests | the fixtures land in phase 1, a build lane: T19 runs each alone and pins its values before any lane opens |

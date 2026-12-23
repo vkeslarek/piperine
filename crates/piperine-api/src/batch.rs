@@ -266,6 +266,9 @@ pub struct OptimizeReport {
     pub best: Vec<(String, f64)>,
     /// The margin of each objective and constraint there.
     pub margins: Vec<(String, f64)>,
+    /// The varied params whose best value lies on a bound of their `where`, by full path: there the bound decides the answer, not
+    /// the objectives.
+    pub at_bounds: Vec<String>,
     /// How many candidates were judged.
     pub candidates: u32,
     /// Why the search ended.
@@ -275,7 +278,8 @@ pub struct OptimizeReport {
 /// Why an optimization ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OptimizeStop {
-    /// The candidates came together, and a new start from the best found nothing better.
+    /// The candidates came together, and neither a new start from the best nor a poll along each param found anything better. A
+    /// local optimum ends a search too.
     Converged,
     /// `Optimize::max_iterations` was reached.
     MaxIterations,

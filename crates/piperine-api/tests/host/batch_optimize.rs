@@ -198,6 +198,7 @@ fn smo11_ac5_the_report_gives_best_margins_candidates_and_stop() {
     assert_eq!(names(&report.margins), ["bw_margin", "area_margin"]);
     assert_eq!(report.candidates as usize, seen.ran());
     assert_eq!(report.stopped, OptimizeStop::Converged);
+    assert!(report.at_bounds.is_empty(), "the optimum is inside the box: {report:?}");
     // the best is one of the candidates, each handed over once, in order, the first at the design's own values
     assert!(seen.0.iter().any(|candidate| candidate.values == [report.best[0].1, report.best[1].1]), "{report:?}");
     assert!(seen.0.iter().map(|candidate| candidate.index).eq(0..seen.0.len() as u32), "{seen:?}");
@@ -205,6 +206,13 @@ fn smo11_ac5_the_report_gives_best_margins_candidates_and_stop() {
 
     let (report, _) = sizing.report(&Optimize { max_iterations: 3, ..Sizing::bandwidth() });
     assert_eq!(report.stopped, OptimizeStop::MaxIterations);
+}
+
+#[test]
+fn smo11_ac5_a_param_the_best_leaves_on_its_bound_is_named() {
+    // from `r = 1e5` the search ends where `c` is at its lowest and only `r` and `c` moved together would do better
+    let (report, _) = Sizing::of("batch_size_rc.msl", &[("SizeRc.r", 1e5)]).report(&Sizing::bandwidth());
+    assert_eq!((report.at_bounds.as_slice(), report.best[1].1), (["SizeRc.c".to_string()].as_slice(), 1e-12), "{report:?}");
 }
 
 #[test]

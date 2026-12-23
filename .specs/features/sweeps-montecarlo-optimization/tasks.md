@@ -919,7 +919,7 @@ T58 -> T59
 
 **Done when**:
 
-- [ ] Reflection 1, expansion 2, contraction 0.5, shrink 0.5; the first simplex is the start plus one vertex per coordinate moved by 0.05, inward when that leaves `[0, 1]` of a bounded coordinate; candidates are clipped before they are judged; it stops when every vertex is within 1e-6 of the best in every coordinate or at `max_iterations`; a converged search restarts from its best vertex and ends when a restart finds no better rank
+- [ ] Reflection 1, expansion 2, contraction 0.5, shrink 0.5; the first simplex is the start plus one vertex per coordinate moved by 0.05, inward when that leaves `[0, 1]` of a bounded coordinate; candidates are clipped before they are judged; it stops when every vertex is within 1e-6 of the best in every coordinate or at `max_iterations`; a converged search restarts from its best vertex then polls along each coordinate (design, "The poll"), and ends when neither finds a better rank
 - [ ] The first simplex and a shrink are handed to `judge` as one list
 - [ ] Unit tests in the file: ranks order as `(0, 0.0) < (1, -5.0) < (1, -0.1) < (2, -3.0) < (2, 0.5)`; on the bowl `(2, -((x - 0.3)^2 + (y - 0.6)^2))` from `(0.9, 0.1)`, both bounded, the end is `Converged` with both coordinates within 1e-5 of (0.3, 0.6); on the same bowl with class 1 for `x + y > 0.5` (score `0.5 - x - y`) the end is within 1e-4 of (0.1, 0.4); with `max_iterations = 3` the end is `MaxIterations`
 - [ ] The constrained optimum (0.1, 0.4) is the projection of (0.3, 0.6) on `x + y = 0.5`; run `reference/nelder_mead.py`'s search on it first and report if it does not reach 1e-4
@@ -1251,7 +1251,7 @@ T58 -> T59
 
 - [ ] C50 (SMO-14, Optimization AC 12): `batches::smo14_ac12_size_rc_reaches_its_closed_form_optimum` passes (`parity-host`)
 - [ ] C51 (SMO-15, Yield optimization AC 1): `batches::smo15_ac1_centring_raises_the_yield_to_its_closed_form` passes (`parity-host`)
-- [ ] C50: `Optimize { vary: [r, c], objectives: [bw_margin], constraints: [area_margin], .. }` from the fixture's defaults; `best` agrees with (1e4, 1e-9) under `ToleranceContract::OPTIMUM` (`reference/nelder_mead.py` ends 4e-5 away after 266 candidates)
+- [ ] C50: `Optimize { vary: [r, c], objectives: [bw_margin], constraints: [area_margin], .. }` from the fixture's defaults; `best` agrees with (1e4, 1e-9) under `ToleranceContract::OPTIMUM` (`reference/nelder_mead.py` ends 4e-5 away after 286 candidates)
 - [ ] C51: `Optimize { vary: [vth], objective: Yield, .. }` with `MonteCarlo { draws: 400, seed: 11, vary: [cmp.offset normal sigma 0.01] }`; yield at the best candidate >= yield at `vth = 0.49`, and within `STATISTICAL_STANDARD_ERRORS * sqrt(p * (1 - p) / 400)` of `p = 0.8663855974622838` (`reference/nelder_mead.py` gives 0.8575 at `vth = 0.5023`, from 0.6875)
 - [ ] If U3 is answered (b), `OPTIMUM` is replaced by the class the user names
 
@@ -1678,7 +1678,7 @@ Proof: run api-host | test batch_optimize::smo10_ac3_no_candidate_leaves_the_box
 **C42** - On `batch_gap` from `x = 0.39`: every candidate with `x` strictly between 0.4 and 0.6 reaches the sink with an `E0802` failure, at least one does, and `candidates` equals the number of points that carry a table. (SMO-10, Optimization AC 4)
 Proof: run api-host | test batch_optimize::smo10_ac4_a_candidate_failing_where_is_never_simulated ... ok
 
-**C43** - The report of `batch_size_rc` has `best` for `Top.r` and `Top.c`, `margins` for `bw_margin` then `area_margin`, `candidates` equal to the points that ran, and `Converged`; with `max_iterations = 3` it has `MaxIterations`. (SMO-11, Optimization AC 5)
+**C43** - The report of `batch_size_rc` has `best` for `SizeRc.r` and `SizeRc.c`, `margins` for `bw_margin` then `area_margin`, `candidates` equal to the points that ran, and `Converged`; with `max_iterations = 3` it has `MaxIterations`. (SMO-11, Optimization AC 5)
 Proof: run api-host | test batch_optimize::smo11_ac5_the_report_gives_best_margins_candidates_and_stop ... ok
 
 **C44** - `objectives = ["speed"]` on `batch_size_rc` fails with `E0801` naming `speed` after exactly one point. (SMO-11, Optimization AC 6)
@@ -1696,7 +1696,7 @@ Proof: run api-host | test batch_optimize::smo12_ac9_no_feasible_candidate_names
 **C48** - Maximizing `push` on `batch_stall` (`push` is `gain`, runs fail at `gain >= 0`): at least one candidate carries a `Failure::Solver`, the batch ends with a report, and its best `gain` is below 0. (SMO-12, Optimization AC 10)
 Proof: run api-host | test batch_optimize::smo12_ac10_a_candidate_whose_run_fails_ranks_below_one_that_ran ... ok
 
-**C49** - `piperine run size_rc` prints as many lines starting `candidate ` as the report's `candidates` plus the candidates not simulated, the first for index 0 with `Top.r = 2000`, then a line `best:` and a line `stopped: converged after`. (SMO-13, Optimization AC 11)
+**C49** - `piperine run size_rc` prints as many lines starting `candidate ` as the report's `candidates` plus the candidates not simulated, the first for index 0 with `SizeRc.r = 2000`, then a line `best:` and a line `stopped: converged after`. (SMO-13, Optimization AC 11)
 Proof: run cli-commands | test batches::smo13_ac11_one_line_per_candidate ... ok
 
 **C50** - The best `r` and `c` of `batch_size_rc` agree with 1e4 and 1e-9 under `ToleranceContract::OPTIMUM`. (SMO-14, Optimization AC 12)
