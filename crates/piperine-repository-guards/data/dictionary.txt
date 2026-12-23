@@ -1100,6 +1100,7 @@ extrapolation
 extreme
 extremes
 facade
+facet
 fact
 factor
 factorization
