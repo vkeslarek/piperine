@@ -54,7 +54,7 @@ the crate `piperine-interp` was removed by the feature `interpreter-removal` (T3
 | `piperine-abi` | 2 | 101 | 101 | 0 | 4884 | 0 |
 | `piperine-abi-macros` | 1 | 4 | 77 | 0 | 2817 | 0 |
 | `piperine-analog-solver` | 3 | 90 | 58 | 0 | 2859 | 0 |
-| `piperine-api` | 6 | 822 | 192 | 0 | 24705 | 172 |
+| `piperine-api` | 6 | 825 | 192 | 0 | 25022 | 172 |
 | `piperine-cli` | 3 | 169 | 19 | 0 | 4396 | 87 |
 | `piperine-device-fixtures` | 1 | 4 | 0 | 0 | 546 | 0 |
 | `piperine-digital-solver` | 3 | 245 | 8 | 0 | 7667 | 0 |
@@ -62,7 +62,7 @@ the crate `piperine-interp` was removed by the feature `interpreter-removal` (T3
 | `piperine-interp` | 0 | 0 | 0 | 0 | 0 | 0 |
 | `piperine-ir` | 2 | 245 | 1 | 0 | 12676 | 0 |
 | `piperine-ir-fixtures` | 1 | 2 | 0 | 1 | 60 | 0 |
-| `piperine-language` | 17 | 2287 | 12 | 0 | 55865 | 249 |
+| `piperine-language` | 17 | 2284 | 12 | 0 | 55474 | 249 |
 | `piperine-language-fixtures` | 1 | 7 | 0 | 0 | 64 | 0 |
 | `piperine-mcu` | 1 | 21 | 57 | 0 | 1021 | 0 |
 | `piperine-mcu-fixtures` | 0 | 0 | 6 | 0 | 0 | 0 |
@@ -75,7 +75,7 @@ the crate `piperine-interp` was removed by the feature `interpreter-removal` (T3
 | `piperine-solver` | 7 | 432 | 43 | 1 | 14282 | 1 |
 | `piperine-transpile` | 6 | 239 | 88 | 1 | 13923 | 60 |
 | `piperine-python` | 0 | 0 | 5 | 0 | 0 | 0 |
-| **total** | **84** | **6609** | **856** | **5** | **206079** | **1377** |
+| **total** | **84** | **6609** | **856** | **5** | **206005** | **1377** |
 
 ## Difference
 
@@ -87,7 +87,7 @@ After minus before, for the three columns the feature set out to move: targets, 
 | `piperine-abi` | -9 | +49 | +0 |
 | `piperine-abi-macros` | +1 | +4 | +0 |
 | `piperine-analog-solver` | -10 | +24 | +0 |
-| `piperine-api` | -20 | +594 | -211 |
+| `piperine-api` | -20 | +597 | -211 |
 | `piperine-cli` | -7 | -26 | -72 |
 | `piperine-device-fixtures` | +1 | +4 | +0 |
 | `piperine-digital-solver` | -13 | +81 | +0 |
@@ -95,7 +95,7 @@ After minus before, for the three columns the feature set out to move: targets, 
 | `piperine-interp` | -7 | -57 | +0 |
 | `piperine-ir` | -13 | +83 | +0 |
 | `piperine-ir-fixtures` | +1 | +2 | +0 |
-| `piperine-language` | -64 | +767 | -39 |
+| `piperine-language` | -64 | +764 | -39 |
 | `piperine-language-fixtures` | +1 | +7 | +0 |
 | `piperine-mcu` | +1 | +21 | +0 |
 | `piperine-mcu-fixtures` | +0 | +0 | +0 |

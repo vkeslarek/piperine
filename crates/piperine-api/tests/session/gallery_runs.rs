@@ -5,6 +5,7 @@
 use std::path::PathBuf;
 
 use piperine_api::{Project, CompositeCell, RequestOverrides, Session, TableCell};
+use piperine_language_fixtures::gallery::GalleryText;
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
 
@@ -22,6 +23,15 @@ pub(super) struct GalleryRun {
 }
 
 impl GalleryRun {
+    /// The program that runs the fence number `index` of `section`: the fence, the fixtures of its row, then the harness.
+    pub(super) fn program(section: &str, index: usize, harness: &str) -> String {
+        let fence = GalleryText::galleries().into_iter().filter(|g| g.section == section).nth(index).unwrap_or_else(|| panic!("fence {index} of {section}"));
+        let mut text = GalleryText::assemble(&fence.block.text, GalleryText::fixtures_of(section));
+        text.push('\n');
+        text.push_str(&GalleryRun::harness(harness));
+        text
+    }
+
     /// The harness `name` of `tests/fixtures/gallery_runs/`.
     pub(super) fn harness(name: &str) -> String {
         let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/gallery_runs").join(format!("{name}.msl"));
