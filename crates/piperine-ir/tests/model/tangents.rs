@@ -6,8 +6,8 @@
 use crate::machine::{Machine, Point, Value};
 use crate::tangent_pass::{Program, TangentPass};
 use piperine_ir::{
-    BinaryOp, BodyId, BodyNode, BodySpec, Branch, BranchKind, BuildFunctionSpec, Derives, Differentiation, EmitField, Expression, ExpressionId, FunctionId, InstanceSpec, Ir, IrBuilder, IrOrigin, IrReal, IrTypeId, Local, MathFn,
-    ModelTypeKind, NodeRef, NodeRole, BodyParam, Place, Projection, Statement, StatementId, TypeConstant, TypeData, TypeFieldsForm, TypeVariantData, Terminal, ValueMethod, ValueType, Variable,
+    BinaryOp, BodyNode, BodySpec, Branch, BranchKind, BuildFunctionSpec, Derives, Differentiation, EmitField, Expression, ExpressionId, FunctionId, InstanceSpec, Ir, IrBuilder, IrOrigin, IrReal, IrTypeId, Local, MathFn,
+    ModelTypeKind, NotDifferentiable, NodeRef, NodeRole, BodyParam, Place, Projection, Statement, StatementId, TypeConstant, TypeData, TypeFieldsForm, TypeVariantData, Terminal, ValueMethod, ValueType, Variable,
 };
 use piperine_ir_fixtures::devices::Devices;
 use piperine_ir_fixtures::operators::Operators;
@@ -160,10 +160,18 @@ impl Bench {
         Point { abscissa: x, other: 0.3, factor: 1.5, flow: 0.0 }
     }
 
-    /// `ddx(expression, v(a, gnd))` as an expression of `builder`.
-    pub(crate) fn tangent(builder: &mut IrBuilder, expression: ExpressionId) -> ExpressionId {
-        let variable = Variable::Potential { plus: Terminal::Node(0), minus: Terminal::Ground };
-        Differentiation::new(builder, BodyId(0), variable).of(expression).expect("differentiable")
+    /// `ddx(expression, variable)` as an expression of `builder` on its own, and the locals the pass bound for it; or why the pass
+    /// refuses it.
+    pub(crate) fn resolved(builder: &mut IrBuilder, expression: ExpressionId, variable: Variable) -> Result<(ExpressionId, Vec<Local>), NotDifferentiable> {
+        let value_type = builder.expression_type(expression).cloned().expect("the value is in the builder");
+        let derivative = Writer::new(builder).add(Expression::Ddx { value: expression, variable }, value_type);
+        let code = Differentiation::of_value(builder, vec![], derivative)?;
+        Ok((derivative, code.locals))
+    }
+
+    /// [`Bench::resolved`] against `v(a, gnd)`, of an expression with a derivative.
+    pub(crate) fn tangent(builder: &mut IrBuilder, expression: ExpressionId) -> (ExpressionId, Vec<Local>) {
+        Self::resolved(builder, expression, TangentPass::OWN).expect("differentiable")
     }
 
     /// The design whose `analog` block contributes `root` (an `f64`) or evaluates it (a composite), checked.
@@ -204,14 +212,7 @@ impl Bench {
 
     /// The tangent of the expression `build` writes, evaluated at `v(a) = x`.
     pub(crate) fn value(x: f64, build: impl Fn(&mut IrBuilder) -> ExpressionId) -> Value {
-        let mut builder = IrBuilder::new();
-        let expression = build(&mut builder);
-        let tangent = Self::tangent(&mut builder, expression);
-        let ir = Self::finished(builder, tangent);
-        let value = Machine::new(&ir, Self::at(x)).value(tangent);
-        let in_the_block = TangentPass::derivative(x, |b| Program { locals: vec![], statements: vec![], value: build(b) });
-        in_the_block.assert_close(&value, 1e-12, "the tangent pass of the block and the tangent of the expression");
-        value
+        TangentPass::derivative(x, |b| Program { locals: vec![], statements: vec![], value: build(b) })
     }
 
     /// The value of the expression `build` writes at `v(a) = x`, not differentiated.
@@ -645,19 +646,24 @@ fn eval08_ac3_function_called_under_ddx_call_tangent_function() {
     let f = Callees::product(&mut s);
     let (argument, gain) = (s.variable(), s.gain());
     let call = s.call(f, vec![argument, gain], ValueType::F64);
-    let tangent = Bench::tangent(&mut b, call);
-    let Some(Expression::Field { expression: pair, index: 1 }) = b.expression_kind(tangent).cloned() else { panic!("the tangent is the second half of the tangent function's result") };
-    let Some(Expression::Call { function: tangent_function, .. }) = b.expression_kind(pair).cloned() else { panic!("the pair is a call of the tangent function") };
-    let value = b.expression(Expression::Field { expression: pair, index: 0 }, ValueType::F64, Bench::origin());
-    let both = b.expression(Expression::Tuple(vec![value, tangent]), ValueType::Tuple(vec![ValueType::F64, ValueType::F64]), Bench::origin());
-    let ir = Bench::finished(b, both);
+    let (tangent, locals) = Bench::tangent(&mut b, call);
+    let count = locals.len();
+    let ir = Bench::finished_in(b, tangent, locals, vec![]);
     let machine = Machine::new(&ir, Bench::at(x));
-    assert_eq!(machine.value(tangent), Value::Real(2.0 * x * k), "d f(x, k) / dx = 2xk");
+    assert_eq!(machine.value_in_block(tangent, count), Value::Real(2.0 * x * k), "d f(x, k) / dx = 2xk");
     assert_eq!((machine.calls_of("f$tangent"), machine.calls_of("f")), (1, 0), "the tangent function runs once, the function never");
-    assert_eq!(machine.value(value), Value::Real(x * x * k), "the tangent function returns the value of f with its tangent");
-    let handle = ir.function(tangent_function);
+    let handle = ir.functions().find(|function| function.name() == "f$tangent").expect("the tangent function of f");
     assert_eq!(handle.return_type(), &ValueType::Tuple(vec![ValueType::F64, ValueType::F64]), "f'(args, dargs) returns the value and its tangent");
     assert_eq!(handle.params().len(), 4, "f'(u, w, du, dw)");
+    // the call and its tangent read together are one call, which returns the value of `f` with its tangent
+    let (pass, at) = TangentPass::derivatives(&[TangentPass::OWN], |b| {
+        let mut s = Writer::new(b);
+        let f = Callees::product(&mut s);
+        let (argument, gain) = (s.variable(), s.gain());
+        Program { locals: vec![], statements: vec![], value: s.call(f, vec![argument, gain], ValueType::F64) }
+    });
+    assert_eq!(pass.locals_at(x)[at..=at + 1], [Value::Real(x * x * k), Value::Real(2.0 * x * k)], "the value of f with its tangent");
+    assert_eq!(pass.calls(x, ["f$tangent", "f"]), [1, 0], "one call gives both");
     // `ddx(g(x))`, `g(u) = f(u, u) * u` = u⁴: the tangent function of `g` calls that of `f` once, and neither function runs
     let mut b = IrBuilder::new();
     let mut s = Writer::new(&mut b);
@@ -665,10 +671,11 @@ fn eval08_ac3_function_called_under_ddx_call_tangent_function() {
     let g = Callees::caller(&mut s, f);
     let argument = s.variable();
     let call = s.call(g, vec![argument], ValueType::F64);
-    let tangent = Bench::tangent(&mut b, call);
-    let ir = Bench::finished(b, tangent);
+    let (tangent, locals) = Bench::tangent(&mut b, call);
+    let count = locals.len();
+    let ir = Bench::finished_in(b, tangent, locals, vec![]);
     let machine = Machine::new(&ir, Bench::at(x));
-    assert_eq!(machine.value(tangent), Value::Real(4.0 * x * x * x), "d g(x) / dx = 4x³");
+    assert_eq!(machine.value_in_block(tangent, count), Value::Real(4.0 * x * x * x), "d g(x) / dx = 4x³");
     let counts = ["g$tangent", "f$tangent", "g", "f"].map(|name| machine.calls_of(name));
     assert_eq!(counts, [1, 1, 0, 0], "each tangent function runs once, no function runs beside it");
     // two calls of `f` have one tangent function: `f(x, k) + f(k, x)` is 2xk + k²
@@ -678,12 +685,13 @@ fn eval08_ac3_function_called_under_ddx_call_tangent_function() {
     let (p, q, k1, k2) = (s.variable(), s.variable(), s.gain(), s.gain());
     let (first, second) = (s.call(f, vec![p, k1], ValueType::F64), s.call(f, vec![k2, q], ValueType::F64));
     let sum = s.binary(BinaryOp::Add, first, second);
-    let tangent = Bench::tangent(&mut b, sum);
-    let ir = Bench::finished(b, tangent);
+    let (tangent, locals) = Bench::tangent(&mut b, sum);
+    let count = locals.len();
+    let ir = Bench::finished_in(b, tangent, locals, vec![]);
     let machine = Machine::new(&ir, Bench::at(x));
     let made = ir.functions().filter(|function| function.name() == "f$tangent").count();
     assert_eq!(made, 1, "one tangent function per function");
-    assert_eq!(machine.value(tangent), Value::Real(2.0 * x * k + k * k), "d (f(x, k) + f(k, x)) / dx = 2xk + k²");
+    assert_eq!(machine.value_in_block(tangent, count), Value::Real(2.0 * x * k + k * k), "d (f(x, k) + f(k, x)) / dx = 2xk + k²");
     assert_eq!(machine.calls_of("f$tangent"), 2, "each call site calls the tangent function once");
     // a struct passed to a function carries its tangent in: `norm(Pair { a: x, n: 1 })` is 2x
     Bench::agrees("norm(Pair { a: x, n: 1 })", x, 2.0 * x, |b| {
@@ -723,23 +731,25 @@ impl Block {
         let t_squared = s.binary(BinaryOp::Mul, t, again);
         let sum = s.binary(BinaryOp::Add, m, t_squared);
         let bind_u = s.bind(2, sum);
-        let contribute = Operators::contribute(builder, t);
-        let bound = builder.statement(Statement::BoundStep { site: 0, value: t, when: None });
+        let [contributed, step] = [(); 2].map(|()| Writer::new(builder).local(0, ValueType::F64));
+        let contribute = Operators::contribute(builder, contributed);
+        let bound = builder.statement(Statement::BoundStep { site: 0, value: step, when: None });
         let local = |name: &str, mutable: bool| Local { name: name.into(), value_type: ValueType::F64, mutable };
         let u = Writer::new(builder).local(2, ValueType::F64);
         Block { prefix: vec![bind_t, bind_m, contribute, bound, scale, bind_u], value: u, locals: vec![local("t", false), local("m", true), local("u", false)] }
     }
 
-    /// The tangent of `u` against `variable` at `v(a) = x`, the design checked.
+    /// The block as a program whose value is `u`.
+    fn program(builder: &mut IrBuilder) -> Program {
+        let block = Block::new(builder);
+        Program { locals: block.locals, statements: block.prefix, value: block.value }
+    }
+
+    /// The tangent of `u` against `variable` at `v(a) = x`, the design checked, and how many locals the pass added.
     fn tangent(variable: Variable, x: f64) -> (f64, usize) {
-        let mut builder = IrBuilder::new();
-        let block = Block::new(&mut builder);
-        let mut differentiation = Differentiation::new(&mut builder, BodyId(0), variable).with_locals(block.locals.clone());
-        let tangent = differentiation.of_after(&block.prefix, block.value).expect("differentiable");
-        let added = differentiation.added_locals().to_vec();
-        let locals: Vec<Local> = block.locals.iter().cloned().chain(added.iter().cloned()).collect();
-        let ir = Bench::finished_in(builder, tangent, locals.clone(), block.prefix.clone());
-        (Machine::new(&ir, Bench::at(x)).value_in_block(tangent, locals.len()).real(), added.len())
+        let (pass, at) = TangentPass::derivatives(&[variable], Block::program);
+        let locals = pass.locals_at(x);
+        (locals[at + 1].real(), locals.len() - (at + 2))
     }
 }
 
@@ -763,42 +773,23 @@ fn eval08_ac1_compute_ddx_e_p_forward_tangent_residual() {
 #[test]
 fn eval08_ac4_ddx_applied_name_holds_ddx_give_second() {
     let (x, k) = (0.7f64, 1.5f64);
-    let own = Variable::Potential { plus: Terminal::Node(0), minus: Terminal::Ground };
     // u = x²k + x²k², so u'' = 2k + 2k²
     let closed = 2.0 * k + 2.0 * k * k;
-    let local = |name: &str, mutable: bool| Local { name: name.into(), value_type: ValueType::F64, mutable };
     // `ddx(ddx(u, v(a)), v(a))`: the second tangent takes the tangent of the tangent statements of the first
-    let mut builder = IrBuilder::new();
-    let block = Block::new(&mut builder);
-    let mut differentiation = Differentiation::new(&mut builder, BodyId(0), own).with_locals(block.locals.clone());
-    let first = differentiation.of_after(&block.prefix, block.value).expect("the first derivative");
-    let second = differentiation.of_after(&[], first).expect("the second derivative");
-    let locals: Vec<Local> = block.locals.iter().cloned().chain(differentiation.added_locals().iter().cloned()).collect();
-    let count = locals.len();
-    let ir = Bench::finished_in(builder, second, locals, block.prefix.clone());
-    let actual = Machine::new(&ir, Bench::at(x)).value_in_block(second, count).real();
+    let (pass, at) = TangentPass::derivatives(&[TangentPass::OWN; 2], Block::program);
+    let actual = pass.locals_at(x)[at + 1].real();
     assert!((actual - closed).abs() <= 1e-12 * closed, "ddx(ddx(u)): {actual}, closed form {closed}");
     // `let d = ddx(u, v(a)); ddx(d, v(a))`: a name that holds a `ddx`
-    let mut builder = IrBuilder::new();
-    let block = Block::new(&mut builder);
-    let mut base = block.locals.clone();
-    base.push(local("d", false));
-    let mut differentiation = Differentiation::new(&mut builder, BodyId(0), own).with_locals(base.clone());
-    let first = differentiation.of_after(&block.prefix, block.value).expect("the first derivative");
-    let mut all = base;
-    all.extend(differentiation.added_locals().iter().cloned());
-    let (bind, held) = {
-        let mut s = Writer::new(&mut builder);
-        (s.bind(3, first), s.local(3, ValueType::F64))
-    };
-    let mut prefix = block.prefix.clone();
-    prefix.push(bind);
-    let mut differentiation = Differentiation::new(&mut builder, BodyId(0), own).with_locals(all.clone());
-    let second = differentiation.of_after(&prefix, held).expect("the derivative of the name");
-    let locals: Vec<Local> = all.iter().cloned().chain(differentiation.added_locals().iter().cloned()).collect();
-    let count = locals.len();
-    let ir = Bench::finished_in(builder, second, locals, prefix);
-    let actual = Machine::new(&ir, Bench::at(x)).value_in_block(second, count).real();
+    let (pass, at) = TangentPass::derivatives(&[TangentPass::OWN], |b| {
+        let Program { mut locals, mut statements, value } = Block::program(b);
+        let held = locals.len() as u32;
+        let mut s = Writer::new(b);
+        let first = s.add(Expression::Ddx { value, variable: TangentPass::OWN }, ValueType::F64);
+        statements.push(s.bind(held, first));
+        locals.push(Program::local("d", ValueType::F64, false));
+        Program { locals, statements, value: s.local(held, ValueType::F64) }
+    });
+    let actual = pass.locals_at(x)[at + 1].real();
     assert!((actual - closed).abs() <= 1e-12 * closed, "let d = ddx(u); ddx(d): {actual}, closed form {closed}");
 }
 
@@ -821,13 +812,14 @@ fn a_recursive_function_has_its_closed_form_derivative() {
     assert_eq!(f, FunctionId(0));
     let argument = s.variable();
     let call = s.call(f, vec![argument], ValueType::F64);
-    let tangent = Bench::tangent(&mut b, call);
+    let (tangent, locals) = Bench::tangent(&mut b, call);
+    let count = locals.len();
     // a recursion `analog` reaches, the tangent function's included, is a residual recursive function (§3 rule 12)
-    let ir = Bench::design(b, tangent, vec![], vec![]);
+    let ir = Bench::design(b, tangent, locals, vec![]);
     assert_eq!(ir.check(), vec![]);
     let machine = Machine::new(&ir, Bench::at(x));
     let closed = 3.0 * x * x / 8.0;
-    assert_eq!(machine.value(tangent), Value::Real(closed), "d f(x) / dx = 3x²/8");
+    assert_eq!(machine.value_in_block(tangent, count), Value::Real(closed), "d f(x) / dx = 3x²/8");
     assert_eq!((machine.calls_of("f$tangent"), machine.calls_of("f")), (3, 0), "the tangent function calls itself, the function never runs");
     assert_eq!(ir.functions().filter(|function| function.name() == "f$tangent").count(), 1, "one tangent function for the recursive function");
 }
@@ -865,27 +857,11 @@ impl Captured {
 
     /// The tangent of the expression `build` writes after the block, at `v(a) = x`.
     pub(crate) fn tangent(x: f64, build: impl Fn(&mut IrBuilder) -> ExpressionId) -> f64 {
-        let value = Self::tangent_after(x, &build);
-        let in_the_block = TangentPass::derivative(x, |b| {
+        let derivative = TangentPass::derivative(x, |b| {
             let block = Captured::new(b);
             Program { locals: block.locals, statements: block.prefix, value: build(b) }
         });
-        in_the_block.assert_close(&Value::Real(value), 1e-12, "the tangent pass of the block and the tangent after its statements");
-        value
-    }
-
-    /// [`Captured::tangent`] of `Differentiation::of_after` alone.
-    fn tangent_after(x: f64, build: impl Fn(&mut IrBuilder) -> ExpressionId) -> f64 {
-        let mut builder = IrBuilder::new();
-        let block = Captured::new(&mut builder);
-        let expression = build(&mut builder);
-        let variable = Variable::Potential { plus: Terminal::Node(0), minus: Terminal::Ground };
-        let mut differentiation = Differentiation::new(&mut builder, BodyId(0), variable).with_locals(block.locals.clone());
-        let tangent = differentiation.of_after(&block.prefix, expression).expect("differentiable");
-        let locals: Vec<Local> = block.locals.iter().cloned().chain(differentiation.added_locals().iter().cloned()).collect();
-        let count = locals.len();
-        let ir = Bench::finished_in(builder, tangent, locals, block.prefix);
-        Machine::new(&ir, Bench::at(x)).value_in_block(tangent, count).real()
+        derivative.real()
     }
 }
 
@@ -1152,14 +1128,23 @@ fn the_tangent_of_abs_is_signum_times_the_tangent_at_negative_zero_and_nan() {
 
 #[test]
 fn a_call_through_a_fn_pointer_has_a_tangent_only_when_no_argument_moves() {
-    // `f(1.5)` with `f` a `fn` pointer the block does not know: its argument is constant, so the call is constant
-    let constant = Captured::tangent_after(0.7, |b| {
+    // `g(1.5)` with `g` a `fn` pointer the run chooses: its argument is constant, so the call is constant; the call whose argument
+    // moves is refused (`a_ddx_in_a_closure_and_an_argument_through_a_pointer_are_refused`)
+    let constant = TangentPass::derivative(0.7, |b| {
         let mut s = Writer::new(b);
-        let callee = s.local(2, ValueType::Fn(vec![ValueType::F64], Box::new(ValueType::F64)));
-        let argument = s.real(1.5);
-        s.add(Expression::CallValue { callee, arguments: vec![argument] }, ValueType::F64)
+        let functions = [Callees::product(&mut s), Callees::product(&mut s)];
+        let pointer = ValueType::Fn(vec![ValueType::F64, ValueType::F64], Box::new(ValueType::F64));
+        let [first, second] = functions.map(|function| s.add(Expression::FunctionRef(function), pointer.clone()));
+        let (x, zero) = (s.variable(), s.real(0.0));
+        let positive = s.binary(BinaryOp::GreaterThan, x, zero);
+        let chosen = s.choice(positive, first, second);
+        let bind = s.bind(0, chosen);
+        let callee = s.local(0, pointer.clone());
+        let (left, right) = (s.real(1.5), s.real(2.0));
+        let value = s.add(Expression::CallValue { callee, arguments: vec![left, right] }, ValueType::F64);
+        Program { locals: vec![Program::local("g", pointer, false)], statements: vec![bind], value }
     });
-    assert_eq!(constant, 0.0, "a call whose arguments do not move has the tangent 0");
+    assert_eq!(constant.real(), 0.0, "a call whose arguments do not move has the tangent 0");
 }
 
 #[test]
@@ -1176,8 +1161,9 @@ fn sm05_ac2_fn_emits_record_record_written_once_per() {
     let f = s.function("f", &[("u", ValueType::F64)], &[], ValueType::F64, body);
     let argument = s.variable();
     let call = s.call(f, vec![argument], ValueType::F64);
-    let tangent = Bench::tangent(&mut b, call);
-    let ir = Bench::design(b, tangent, vec![], vec![]);
+    let (tangent, locals) = Bench::tangent(&mut b, call);
+    let count = locals.len();
+    let ir = Bench::design(b, tangent, locals, vec![]);
     let emits = |name: &str| {
         let function = ir.functions().find(|function| function.name() == name).unwrap_or_else(|| panic!("the function {name}"));
         let Expression::Block { statements, .. } = ir.expression(function.body()) else { panic!("the body of {name} is a block") };
@@ -1185,7 +1171,7 @@ fn sm05_ac2_fn_emits_record_record_written_once_per() {
     };
     assert_eq!((emits("f"), emits("f$tangent")), (1, 1), "the function and its tangent function write the record once each, and the analog block calls only the tangent");
     let machine = Machine::new(&ir, Bench::at(3.0));
-    assert_eq!(machine.value(tangent), Value::Real(6.0), "d (u * u) / du at 3");
+    assert_eq!(machine.value_in_block(tangent, count), Value::Real(6.0), "d (u * u) / du at 3");
     assert_eq!((machine.calls_of("f$tangent"), machine.calls_of("f")), (1, 0), "the function itself does not run beside its tangent");
     assert_eq!(machine.records(), [[Value::Real(3.0)]], "a record is written once per evaluation, not once more for the derivative");
 }

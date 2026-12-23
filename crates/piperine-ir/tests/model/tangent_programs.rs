@@ -4,10 +4,10 @@
 //! held to the block before the pass, the first derivative to the central difference of the value, the second to that of the
 //! first.
 
-use crate::machine::Value;
+use crate::machine::{Point, Value};
 use crate::tangent_pass::{Program, TangentPass};
 use crate::tangents::{Bodies, Types, Writer};
-use piperine_ir::{BinaryOp, Expression, ExpressionId, FunctionId, IrBuilder, Local, Projection, Statement, StatementId, ValueMethod, ValueType};
+use piperine_ir::{BinaryOp, Expression, ExpressionId, FunctionId, IrBuilder, Local, Projection, Statement, StatementId, Terminal, ValueMethod, ValueType};
 
 /// The names in scope at one point of a program.
 #[derive(Debug, Clone, Default)]
@@ -55,6 +55,22 @@ impl<'b> Author<'b> {
         author.statements(count, 3, &mut scope, &mut statements);
         let value = author.expression(2, &scope);
         Program { locals: author.locals, statements, value }
+    }
+
+    /// [`Author::program`], whose second and third locals start from `v(b)`, so its value moves with two variables.
+    fn program_of_two(builder: &'b mut IrBuilder, seed: u64) -> Program {
+        let program = Author::program(&mut *builder, seed, false);
+        for statement in &program.statements[1..3] {
+            let mut open = builder.statement_kind(*statement).map(Statement::operands).unwrap_or_default();
+            while let Some(at) = open.pop() {
+                let Some(kind) = builder.expression_kind(at).cloned() else { continue };
+                if matches!(kind, Expression::Probe { .. }) {
+                    builder.replace_expression(at, Expression::Probe { plus: Terminal::Node(1), minus: Terminal::Ground });
+                }
+                open.extend(kind.operands());
+            }
+        }
+        program
     }
 
     /// The next number under `bound`.
@@ -491,4 +507,31 @@ fn programs_that_read_a_ddx_have_the_derivatives_of_their_values() {
     let points = [0.7, -0.4];
     let tally = Tally::of(1000..1200, &points, true);
     assert_eq!(tally, Tally { first: 380, second: 380, refused: 10 });
+}
+
+#[test]
+fn a_program_of_two_variables_has_its_gradient_and_its_mixed_derivatives() {
+    // each round against one variable reads the code the rounds against the other wrote: `v(a)` and `v(b)` in one block, the
+    // first derivatives, the mixed one in both orders and the second against `v(b)`
+    let (own, other) = (TangentPass::OWN, TangentPass::OTHER);
+    let rows: [&[piperine_ir::Variable]; 5] = [&[own], &[other], &[own, other], &[other, own], &[other, other]];
+    let mut held = [0; 5];
+    for seed in 0..300 {
+        let (pass, at) = TangentPass::gradient(&rows, |b| Author::program_of_two(b, seed));
+        for point in [Point { abscissa: 0.7, other: 0.3, factor: 1.5, flow: 0.0 }, Point { abscissa: -0.4, other: 0.9, factor: 1.5, flow: 0.0 }] {
+            let read = |point: Point, row: usize| pass.locals_at_point(point)[at + row].real();
+            let along = |row: usize, own: bool| {
+                let from = if own { point.abscissa } else { point.other };
+                Neighbourhood::around(from, |x| read(if own { Point { abscissa: x, ..point } } else { Point { other: x, ..point } }, row)).slope()
+            };
+            // each row of `rows` against the difference of the row it is the derivative of
+            for (row, (of, own, tolerance)) in [(0, true, 2e-4), (0, false, 2e-4), (1, false, 2e-3), (2, true, 2e-3), (2, false, 2e-3)].into_iter().enumerate() {
+                if let Some(difference) = along(of, own) {
+                    Value::Real(read(point, row + 1)).assert_close(&Value::Real(difference), tolerance, &format!("seed {seed} at {point:?}, row {row}"));
+                    held[row] += 1;
+                }
+            }
+        }
+    }
+    assert_eq!(held, [600; 5]);
 }

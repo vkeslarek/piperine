@@ -16,9 +16,10 @@ use crate::build::IrBuilder;
 use crate::ids::{ExpressionId, StatementId};
 use crate::model::{Expression, IrOrigin, Local};
 
-use super::need::{Demands, Need};
+use super::need::{Demands, TangentNeed};
 use super::orders::Orders;
 use super::statements::{TangentFrame, TangentStatement};
+use super::widening::PairLocal;
 use super::{Differentiation, NotDifferentiable, Variable};
 
 /// The code of a body after the tangent pass.
@@ -43,6 +44,9 @@ pub(crate) struct Written {
     pub(crate) known: BTreeSet<u32>,
     /// The statements whose tangent statement stands beside them.
     pub(crate) beside: BTreeMap<StatementId, TangentStatement>,
+    /// The part that holds the tangent of each part of a pair that has one (`widening`), as a local and a part of it; `None` for a
+    /// tangent that is 0.
+    pub(crate) parts: BTreeMap<(u32, u32), Option<(u32, u32)>>,
 }
 
 /// The rounds over one body.
@@ -57,6 +61,8 @@ struct BlockTangents<'b> {
     locals: Vec<Local>,
     /// What was written against each variable.
     written: Vec<(Variable, Written)>,
+    /// The locals that hold a value and its tangents (`widening`).
+    pairs: BTreeMap<u32, PairLocal>,
     /// How many tangent statements were written.
     tangent_statements: usize,
 }
@@ -90,25 +96,27 @@ impl BlockTangents<'_> {
     }
 
     /// What the `ddx` against `variable`, or every `ddx`, read in the code as it stands.
-    fn need(&self, variable: Option<Variable>) -> Need {
+    fn need(&self, variable: Option<Variable>) -> TangentNeed {
         let held = TangentFrame::held_in(self.builder, &self.locals, &self.statements, self.last);
-        Demands::of(self.builder, &self.locals, &held, &self.statements, self.last, variable)
+        Demands::of(self.builder, &self.locals, (&held, &self.pairs), &self.statements, self.last, variable)
     }
 
     /// One walk of the code against `variable`.
     fn round(&mut self, variable: Variable) -> Result<(), NotDifferentiable> {
         let need = self.need(Some(variable));
         let written = self.written.iter().position(|(of, _)| *of == variable).map(|at| self.written.swap_remove(at).1).unwrap_or_default();
-        let frame = TangentFrame::of_body(self.builder, std::mem::take(&mut self.locals), &self.statements, self.last, need, written);
-        let mut differentiation = Differentiation { builder: &mut *self.builder, variable, frame: Some(frame), block_locals: Vec::new(), body_locals: 0, limit_arguments: BTreeMap::new(), unwritable: None };
+        let frame = TangentFrame::of_body(self.builder, std::mem::take(&mut self.locals), &self.statements, self.last, need, written, self.pairs.clone());
+        let mut differentiation = Differentiation { builder: &mut *self.builder, variable, frame: Some(frame), unwritable: None };
         let walked = differentiation.walk_block(&self.statements, self.last);
         differentiation.written(walked)?;
         if let Some(frame) = differentiation.frame.take() {
-            let (locals, statements, written, count) = frame.into_block();
+            frame.retype_reads(differentiation.builder, self.last);
+            let TangentFrame { locals, written: statements, tangent_of, written_tangents, pairs, tangent_statements, .. } = frame;
             self.locals = locals;
             self.statements = statements;
-            self.written.push((variable, written));
-            self.tangent_statements += count;
+            self.pairs.extend(pairs);
+            self.written.push((variable, Written { tangent_of, ..written_tangents }));
+            self.tangent_statements += tangent_statements;
         }
         Ok(())
     }
@@ -141,13 +149,13 @@ impl Differentiation<'_> {
     /// `ddx` read stand beside the statements they are the tangent of, and each `ddx` is the tangent of its value. Every
     /// expression given is read by one parent.
     pub fn of_block(builder: &mut IrBuilder, locals: Vec<Local>, statements: &[StatementId]) -> Result<TangentCode, NotDifferentiable> {
-        BlockTangents { builder, statements: statements.to_vec(), last: None, locals, written: Vec::new(), tangent_statements: 0 }.run()
+        BlockTangents { builder, statements: statements.to_vec(), last: None, locals, written: Vec::new(), pairs: BTreeMap::new(), tangent_statements: 0 }.run()
     }
 
     /// Resolves every `ddx` of `value`, an expression evaluated on its own over the locals `locals`. The tangent statements it
     /// needs run before it: the form at `value` is then the block of them.
     pub fn of_value(builder: &mut IrBuilder, locals: Vec<Local>, value: ExpressionId) -> Result<TangentCode, NotDifferentiable> {
-        let mut code = BlockTangents { builder: &mut *builder, statements: Vec::new(), last: Some(value), locals, written: Vec::new(), tangent_statements: 0 }.run()?;
+        let mut code = BlockTangents { builder: &mut *builder, statements: Vec::new(), last: Some(value), locals, written: Vec::new(), pairs: BTreeMap::new(), tangent_statements: 0 }.run()?;
         let statements = std::mem::take(&mut code.statements);
         if !statements.is_empty()
             && let Some(data) = builder.expression_data(value).cloned()
@@ -174,6 +182,6 @@ impl Differentiation<'_> {
 
     /// The origin of a place no expression names.
     pub(crate) fn no_origin() -> IrOrigin {
-        IrOrigin { file: String::new(), line: 0, column: 0 }
+        IrOrigin { file: "".into(), line: 0, column: 0 }
     }
 }

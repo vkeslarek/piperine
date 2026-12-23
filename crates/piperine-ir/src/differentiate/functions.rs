@@ -17,7 +17,7 @@ use crate::build::BuildFunctionSpec;
 use crate::ids::{ExpressionId, FunctionId, StatementId};
 use crate::model::{DispatchArm, EmitField, Expression, IrOrigin, Local, Place, Projection, Statement, ValueType};
 
-use super::shape::{Part, Tangent};
+use super::shape::Tangent;
 use super::statements::TangentFrame;
 use super::{Differentiation, NotDifferentiable};
 
@@ -80,18 +80,6 @@ impl Differentiation<'_> {
         self.builder.function_data(function).is_some_and(|data| self.carries(&data.return_type) && data.params.iter().any(|param| self.carries(&param.value_type)))
     }
 
-    /// The tangent of `function(args)`: the second half of the call of its tangent function, `Zero` when the result
-    /// holds no `f64` or every argument's tangent is 0.
-    pub(crate) fn call(&mut self, function: FunctionId, args: &[ExpressionId], origin: &IrOrigin) -> Result<Tangent, NotDifferentiable> {
-        // a call that moves was bound with its tangent (`flat_call`): one that stands is constant
-        if self.writes_trees() {
-            return Ok(Tangent::Zero);
-        }
-        let Some(pair) = self.tangent_call(function, args, origin)? else { return Ok(Tangent::Zero) };
-        let return_type = self.builder.function_data(function).map_or(ValueType::F64, |data| data.return_type.clone());
-        Ok(Tangent::Of(self.part_of(pair, Part::Field(1), &return_type, origin)))
-    }
-
     /// The call `function'(args, dargs)` of the tangent function of `function`, the pair of the value and its tangent;
     /// `None` when the call has the tangent 0.
     pub(crate) fn tangent_call(&mut self, function: FunctionId, args: &[ExpressionId], origin: &IrOrigin) -> Result<Option<ExpressionId>, NotDifferentiable> {
@@ -152,7 +140,7 @@ impl Differentiation<'_> {
         let body = self.moved(original_body, parts.layout)?;
         let mut frame = TangentFrame::of_function(self.builder, parts.locals, body);
         frame.tangent_of.extend(parts.tangent_params.iter().copied());
-        let mut inner = Differentiation { builder: &mut *self.builder, variable: self.variable, frame: Some(frame), block_locals: Vec::new(), body_locals: 0, limit_arguments: Default::default(), unwritable: None };
+        let mut inner = Differentiation { builder: &mut *self.builder, variable: self.variable, frame: Some(frame), unwritable: None };
         let body = inner.function_body(body, Vec::new(), pair_type);
         let body = inner.written(body)?;
         let locals = inner.frame.take().map(|frame| frame.locals).unwrap_or_default();
@@ -162,6 +150,11 @@ impl Differentiation<'_> {
     /// A copy of `expression` over the same locals.
     pub(crate) fn copied(&mut self, expression: ExpressionId) -> Result<ExpressionId, NotDifferentiable> {
         self.moved(expression, TangentLayout::IN_PLACE)
+    }
+
+    /// A copy of `expression` whose locals sit `first` places further on.
+    pub(crate) fn copied_past(&mut self, expression: ExpressionId, first: u32) -> Result<ExpressionId, NotDifferentiable> {
+        self.moved(expression, TangentLayout { params: 0, tangent_params: first })
     }
 
     /// A copy of `statement` over the same locals.
