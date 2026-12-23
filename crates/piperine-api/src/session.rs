@@ -791,12 +791,22 @@ impl Session {
 
     /// The request's analysis on the bound circuit, its result as a table; `sink` is lent for this call, and the records of the
     /// run reach it as the solver delivers them. A session runs once: the analysis takes its
-    /// circuit.
+    /// circuit. A request with a batch key is refused (`P0010`): `Batch::run` runs it.
     pub fn run(&mut self, sink: &mut dyn RunSink) -> Result<Table, Failure> {
+        self.refuse_batch()?;
         let entered = std::time::Instant::now();
         let table = self.run_to_table(sink);
         self.run_timing = self.step_stamps.take().and_then(|stamps| stamps.borrow().timing(entered, std::time::Instant::now()));
         table
+    }
+
+    /// `P0010` when the request asks a batch: many runs, which one session is not.
+    fn refuse_batch(&self) -> Result<(), Failure> {
+        let given = [("sweeps", self.spec.sweep.is_some()), ("mc", self.spec.monte_carlo.is_some()), ("optimize", self.spec.optimize.is_some())];
+        match given.iter().find(|(_, given)| *given) {
+            Some((key, _)) => Err(Failure::Host { code: "P0010", message: format!("this run is a batch (`{key}`): run it with `Batch::run`") }),
+            None => Ok(()),
+        }
     }
 
     /// `run` without its timing: the checks, the analysis and the files.
