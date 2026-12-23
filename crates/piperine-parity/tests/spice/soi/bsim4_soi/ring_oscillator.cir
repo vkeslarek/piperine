@@ -364,6 +364,6 @@ Cn3 n3 0 1e-14
 + ef=1.119
 + kf=1.67e-026
 + w0flk=0.001
-.options reltol=1e-6 abstol=1e-15 vntol=1e-9 trtol=1
+.options reltol=1e-6 abstol=1e-12 vntol=1e-9 trtol=1
 .tran 5p 1n 0 0.5p
 .end

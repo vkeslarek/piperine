@@ -1,4 +1,4 @@
-//! Twin of `nmos_turned_body_diode_drain_reverse.cir`: nmos, the drain diode by its own parameters, reverse (recombination nrecr0d, vrec0d, idrec; tunnelling ntund), w = 10 um: vbs from 0 to -2 V at vds = 0: drain and body currents; the drain and the source of the device exchanged, so the sources of the drain drive its source; vds = -0.2 V of the device, the current of its drain read at vs.
+//! Twin of `nmos_turned_body_diode_drain_reverse.cir`: nmos, the drain diode by its own parameters, reverse (recombination nrecr0d, vrec0d, idrec; tunnelling ntund), w = 10 um: vbs from 0 to -2 V at vds = 0: drain and body currents; the drain and the source of the device exchanged, so the sources of the drain drive its source; for that mode vds is -0.2 V of the device and not 0, and the current of its drain is read at vs.
 mod devices;
 use devices::*;
 use std::spice::soi::Bsim4SoiBodyContact;

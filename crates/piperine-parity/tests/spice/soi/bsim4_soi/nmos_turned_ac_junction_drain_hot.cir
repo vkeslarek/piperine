@@ -1,4 +1,4 @@
-* nmos, the drain sidewall junction capacitance with its own parameters (cjswgd, mjswgd, pbswgd, tcjswgd, tpbswgd) at 150 C, the body tied to the source: the admittances from the drain at vgs = 0, vds = 0.6 V; the drain and the source of the device exchanged, so the sources of the drain drive its source; driven from the body contact at -0.3 V, the admittance of its drain read at vs
+* nmos, the drain sidewall junction capacitance with its own parameters (cjswgd, mjswgd, pbswgd, tcjswgd, tpbswgd) at 150 C, the body tied to the source: the admittances from the drain at vgs = 0, vds = 0.6 V; the drain and the source of the device exchanged, so the sources of the drain drive its source; driven from the body contact, 0.3 V in reverse and not tied to the source, the admittance of its drain read at vs
 VD d 0 DC 0.6
 VG g 0 DC 0.0
 VS s 0 DC 0.0

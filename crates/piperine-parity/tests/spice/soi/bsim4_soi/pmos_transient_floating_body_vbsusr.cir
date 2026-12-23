@@ -182,6 +182,6 @@ M1 d g s e mch l=4e-08 w=2e-07 vbsusr=0.1
 + ef=1.119
 + kf=1.67e-026
 + w0flk=0.001
-.options reltol=1e-6 abstol=1e-15 vntol=1e-9 trtol=1
-.tran 2n 1u 0 0.2n
+.options reltol=1e-6 abstol=1e-12 vntol=1e-9 trtol=1
+.tran 2n 1u 0 0.1n
 .end

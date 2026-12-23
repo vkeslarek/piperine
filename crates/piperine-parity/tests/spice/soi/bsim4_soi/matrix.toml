@@ -3448,28 +3448,28 @@ quantities = ["i(vd)", "i(vp)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the drain diode by its own parameters, reverse (recombination nrecr0d, vrec0d, idrec; tunnelling ntund), w = 10 um: vbs from 0 to -2 V at vds = 0: drain and body currents; the drain and the source of the device exchanged, so the sources of the drain drive its source; vds = -0.2 V of the device, the current of its drain read at vs"
+condition = "nmos, the drain diode by its own parameters, reverse (recombination nrecr0d, vrec0d, idrec; tunnelling ntund), w = 10 um: vbs from 0 to -2 V at vds = 0: drain and body currents; the drain and the source of the device exchanged, so the sources of the drain drive its source; for that mode vds is -0.2 V of the device and not 0, and the current of its drain is read at vs"
 analysis = "dc"
 case = "nmos_turned_body_diode_drain_reverse"
 quantities = ["i(vs)", "i(vp)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the drain diode by its own parameters, reverse (recombination nrecr0d, vrec0d, idrec; tunnelling ntund), w = 10 um: vbs from 0 to -2 V at vds = 0: drain and body currents; the drain and the source of the device exchanged, so the sources of the drain drive its source; vds = -0.2 V of the device, the current of its drain read at vs"
+condition = "pmos, the drain diode by its own parameters, reverse (recombination nrecr0d, vrec0d, idrec; tunnelling ntund), w = 10 um: vbs from 0 to -2 V at vds = 0: drain and body currents; the drain and the source of the device exchanged, so the sources of the drain drive its source; for that mode vds is -0.2 V of the device and not 0, and the current of its drain is read at vs"
 analysis = "dc"
 case = "pmos_turned_body_diode_drain_reverse"
 quantities = ["i(vs)", "i(vp)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the drain sidewall junction capacitance with its own parameters (cjswgd, mjswgd, pbswgd, tcjswgd, tpbswgd) at 150 C, the body tied to the source: the admittances from the drain at vgs = 0, vds = 0.6 V; the drain and the source of the device exchanged, so the sources of the drain drive its source; driven from the body contact at -0.3 V, the admittance of its drain read at vs"
+condition = "nmos, the drain sidewall junction capacitance with its own parameters (cjswgd, mjswgd, pbswgd, tcjswgd, tpbswgd) at 150 C, the body tied to the source: the admittances from the drain at vgs = 0, vds = 0.6 V; the drain and the source of the device exchanged, so the sources of the drain drive its source; driven from the body contact, 0.3 V in reverse and not tied to the source, the admittance of its drain read at vs"
 analysis = "ac"
 case = "nmos_turned_ac_junction_drain_hot"
 quantities = ["i(vs)", "i(vp)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "pmos, the drain sidewall junction capacitance with its own parameters (cjswgd, mjswgd, pbswgd, tcjswgd, tpbswgd) at 150 C, the body tied to the source: the admittances from the drain at vgs = 0, vds = 0.6 V; the drain and the source of the device exchanged, so the sources of the drain drive its source; driven from the body contact at -0.3 V, the admittance of its drain read at vs"
+condition = "pmos, the drain sidewall junction capacitance with its own parameters (cjswgd, mjswgd, pbswgd, tcjswgd, tpbswgd) at 150 C, the body tied to the source: the admittances from the drain at vgs = 0, vds = 0.6 V; the drain and the source of the device exchanged, so the sources of the drain drive its source; driven from the body contact, 0.3 V in reverse and not tied to the source, the admittance of its drain read at vs"
 analysis = "ac"
 case = "pmos_turned_ac_junction_drain_hot"
 quantities = ["i(vs)", "i(vp)"]
@@ -4273,7 +4273,7 @@ reason = "ngspice-47 stamps a current that leaves the device through no terminal
 [[cell]]
 condition = "the self-heating of a p-channel device in a transient (nmos_transient_self_heating with every voltage turned)"
 analysis = "tran"
-reason = "a measured ngspice bug (ledger B4SOI-6): b4soild.c takes each charge's term gcxT delTemp from the current before it turns that current by the polarity (9885-9895, 10269-10281) and stamps the same gcxT in the matrix (10666), with the polarity in it for the body and the back gate (9552, 9592) and without it for the gate, drain and source (9529-9546, under the comment of Wagner): either way the two do not cancel for a p-channel device, which conducts 2 dQ/dT delTemp / h beside its charges' currents, more as the step h shrinks. On the mirror of the nmos deck ngspice gives v(d) -0.622357 V where the nmos has 0.414928 V, 333 times the bound, and another waveform at each step. The library integrates the charges with one sign for both polarities"
+reason = "a measured ngspice bug (ledger B4SOI-6): b4soild.c takes each charge's term gcxT delTemp from the current before it turns that current by the polarity (9885-9895, 10269-10281) and stamps the same gcxT in the matrix (10666), with the polarity in it for the body and the back gate (9552, 9592) and without it for the gate, drain and source (9529-9546, under the comment of Wagner): either way the two do not cancel for a p-channel device, which conducts 2 dQ/dT delTemp / h beside its charges' currents, more as the step h shrinks. On the mirror of the nmos deck ngspice gives v(d) -0.6209 V where the nmos has 0.4149 V at 0.56 us, 333 times the bound, and another waveform at each step. The library integrates the charges with one sign for both polarities"
 
 [[cell]]
 condition = "the initial conditions `ic` in a transient with uic"

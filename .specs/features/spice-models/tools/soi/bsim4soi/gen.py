@@ -8,7 +8,7 @@ import copy, os, re, sys, shutil
 
 # ngspice's own tolerances (reltol 1e-3, abstol 1e-12, vntol 1e-6) leave a transient up to tens of times the bound from its own limit
 # at the corners of a pulse: every transient deck solves each step to these
-TRANSIENT_OPTIONS = '.options reltol=1e-6 abstol=1e-15 vntol=1e-9 trtol=1'
+TRANSIENT_OPTIONS = '.options reltol=1e-6 abstol=1e-12 vntol=1e-9 trtol=1'
 # an operating point, a sweep and the point a small-signal analysis stands on: ngspice's own tolerances leave a current up to 0.99 of the
 # bound from the solution, and with its own iteration limits it would step the sources where Newton ends
 POINT_OPTIONS = '.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500'
@@ -253,6 +253,8 @@ add('body_node_resistive_idvg', 'six terminals, rbody = 200 with rhalo = 1e9: th
 add('self_heating_idvd', 'self-heating (shmod 1, rth0, cth0, wth0): id-vds at vgs = 1.2 V', variant='heating', bias=dict(vg=1.2), analysis=VD_SWEEP, overrides={'shmod': 1, 'wth0': 1e-7}, cells=DC_I('i(vd)'))
 add('self_heating_contact_idvd', 'self-heating with the body contact: id-vds at vgs = 1.2 V', variant='contact_heating', bias=dict(vg=1.2), analysis=VD_SWEEP, overrides={'shmod': 1}, cells=DC_I('i(vd)', 'i(vp)'))
 add('self_heating_node_idvd', 'self-heating with the body node, the contact at vbs = -0.2 V: id-vds at vgs = 1.2 V', variant='node_heating', bias=dict(vg=1.2, vp=-0.2), analysis=VD_SWEEP, overrides={'shmod': 1}, cells=DC_I('i(vd)', 'i(vp)'))
+# at abstol 1e-15 ngspice ends four points of this sweep only by stepping its sources, which leaves 1e-12 S from every node to ground (cktop.c 643)
+CASES[-1].point_options = POINT_OPTIONS.replace('abstol=1e-15', 'abstol=1e-13')
 
 # ---------------------------------------------------------------- stress, pocket, mtrlmod
 # The LOD exponents and wlod scale lku0, wku0, pku0 and lkvth0, wkvth0, pkvth0 (b4soitemp.c 1491-1505), 0 by default: each is set to a
@@ -440,12 +442,12 @@ add('noise_gate_current', 'the shot noise of the gate currents (igs, igd, igb) a
 
 # ---------------------------------------------------------------- transient: self-heating step
 # the p-channel device has no self-heating transient in ngspice (ledger B4SOI-6, the reason cell below)
-add('transient_self_heating', 'self-heating in a transient: the gate steps to 1.2 V, the drain behind 10 kOhm heats over rth0 cth0 (cth0 = 2e-6)', kind='tran_step', variant='heating', bias=dict(vd=1.2), analysis=('tran', '2n 1u 0 0.2n'), overrides={'shmod': 1, 'cth0': 2e-6}, polarities=('nmos',), cells=[(['v(d)'], 'TRAN_VOLTAGE')])
-add('transient_floating_body', 'the floating body in a transient: the gate steps to 1.2 V, the drain behind 10 kOhm', kind='tran_step', bias=dict(vd=1.2), analysis=('tran', '2n 1u 0 0.2n'), cells=[(['v(d)'], 'TRAN_VOLTAGE')])
-add('transient_no_charges', 'debug = -1, which leaves every charge out of the load (b4soild.c 1593, 9451), the floating body in a transient: the gate steps to 1.2 V, the drain behind 10 kOhm', kind='tran_step', bias=dict(vd=1.2), analysis=('tran', '2n 1u 0 0.2n'), instance={'debug': -1.0}, cells=[(['v(d)'], 'TRAN_VOLTAGE')])
+add('transient_self_heating', 'self-heating in a transient: the gate steps to 1.2 V, the drain behind 10 kOhm heats over rth0 cth0 (cth0 = 2e-6)', kind='tran_step', variant='heating', bias=dict(vd=1.2), analysis=('tran', '2n 1u 0 0.1n'), overrides={'shmod': 1, 'cth0': 2e-6}, polarities=('nmos',), cells=[(['v(d)'], 'TRAN_VOLTAGE')])
+add('transient_floating_body', 'the floating body in a transient: the gate steps to 1.2 V, the drain behind 10 kOhm', kind='tran_step', bias=dict(vd=1.2), analysis=('tran', '2n 1u 0 0.1n'), cells=[(['v(d)'], 'TRAN_VOLTAGE')])
+add('transient_no_charges', 'debug = -1, which leaves every charge out of the load (b4soild.c 1593, 9451), the floating body in a transient: the gate steps to 1.2 V, the drain behind 10 kOhm', kind='tran_step', bias=dict(vd=1.2), analysis=('tran', '2n 1u 0 0.1n'), instance={'debug': -1.0}, cells=[(['v(d)'], 'TRAN_VOLTAGE')])
 # b4soild.c 545-575 and 9797-9815: with vbsusr given, the first step integrates from the charges of a load at vbs = vbsusr
 # (ledger B4SOI-3: the module's evaluation vbsusr_load, its charges the ddt arguments at the operating point)
-add('transient_floating_body_vbsusr', 'the floating body in a transient with vbsusr = 0.1 V: the first step starts from the charges at vbs = vbsusr; the gate steps to 1.2 V, the drain behind 10 kOhm', kind='tran_step', bias=dict(vd=1.2), analysis=('tran', '2n 1u 0 0.2n'), instance={'vbsusr': 0.1}, cells=[(['v(d)'], 'TRAN_VOLTAGE')])
+add('transient_floating_body_vbsusr', 'the floating body in a transient with vbsusr = 0.1 V: the first step starts from the charges at vbs = vbsusr; the gate steps to 1.2 V, the drain behind 10 kOhm', kind='tran_step', bias=dict(vd=1.2), analysis=('tran', '2n 1u 0 0.1n'), instance={'vbsusr': 0.1}, cells=[(['v(d)'], 'TRAN_VOLTAGE')])
 
 # ---------------------------------------------------------------- the card's values that equal the defaults, moved
 add('gate_current_tunnelling_params', 'the gate tunnelling parameters moved from the card (ebg, vevb, vgb1 = 10), w = 10 um: id-vgs at vds = 0.05 V, the gate and drain currents', bias=dict(vd=0.05), analysis=GATE_SWEEP, w=W_GATE,
@@ -582,9 +584,9 @@ turn('rdsmod1', words='; rswmin = 50 and rdwmin = 60, so each moves the current'
 turn('self_heating_contact_idvd', words='; rth0 = 0.05', overrides={'shmod': 1, 'rth0': 0.05})
 # at vds = 0 the device is in its forward mode and its drain is the ground: 0.2 V on its source turn it, and the current of the drain junction
 # is read at vs, which the source junction does not reach
-turn('body_diode_drain_reverse', words='; vds = -0.2 V of the device, the current of its drain read at vs', bias={'vd': 0.2}, cells=DC_I('i(vs)', 'i(vp)'))
+turn('body_diode_drain_reverse', words='; for that mode vds is -0.2 V of the device and not 0, and the current of its drain is read at vs', bias={'vd': 0.2}, cells=DC_I('i(vs)', 'i(vp)'))
 # driven from the contact: with the drain of the device at the ground, a stimulus at its source reaches no drain sidewall
-turn('ac_junction_drain_hot', words='; driven from the body contact at -0.3 V, the admittance of its drain read at vs', bias={'vd': 0.6, 'vp': -0.3}, ac='vp', cells=AC_I('i(vs)', 'i(vp)'))
+turn('ac_junction_drain_hot', words='; driven from the body contact, 0.3 V in reverse and not tied to the source, the admittance of its drain read at vs', bias={'vd': 0.6, 'vp': -0.3}, ac='vp', cells=AC_I('i(vs)', 'i(vp)'))
 
 # ---------------------------------------------------------------- ngspice's tests/bsimsoi, translated
 QA_DC = {'dcSweep01': {'soimod': 0, 'mobmod': 1}, 'dcSweep02': {'soimod': 1, 'mobmod': 2}, 'dcSweep03': {'soimod': 3, 'mobmod': 3}}
@@ -838,7 +840,7 @@ REFUSED = [
     ('binned cards selected by geometry (lmin, lmax, wmin, wmax)', 'dc', 'b4soi.c names no `lmin`/`lmax`/`wmin`/`wmax`, so ngspice selects no bin by size for level 10; the binned rows are the l, w, p parameters of one card at two geometries and both binunits'),
     ('rbodymod 1 with the body floating (four terminals)', 'dc', 'ngspice-47 finds no DC solution: gmin and source stepping fail and only the `Transient op` fallback ends (at rbdb = 50 ohm the log also has `Warning: singular matrix:  check node m1#Body`) (b4soild.c 6287-6289, 6310-6311; ledger B4SOI-2), so the rbodymod 1 cells tie the body to the contact at the source'),
     ('rbodymod 1 with the body tied, DC: the body current i(vp)', 'dc', 'ngspice-47 stamps a current that leaves the device through no terminal (b4soild.c 6289, 9582, 9867, 10550-10558; ledger B4SOI-2): at vgs = 1.0 V the five terminal currents of the nmos card add up to -2.07669e-12 A at vds = 0.6 V and -5.83459e-11 A at 1.2 V in .op with rbdb 1e7, to half of each in a transient at the same bias, and to under 1e-19 A with rbodymod 0; i(vp) is off by the same amount. The library stamps the junction currents alone; the AC twins ac_rbodymod1 and ac_rbodymod1_reverse hold the network and the junction charges; the node of each junction current is held by reading, in both modes'),
-    ('the self-heating of a p-channel device in a transient (nmos_transient_self_heating with every voltage turned)', 'tran', 'a measured ngspice bug (ledger B4SOI-6): b4soild.c takes each charge\'s term gcxT delTemp from the current before it turns that current by the polarity (9885-9895, 10269-10281) and stamps the same gcxT in the matrix (10666), with the polarity in it for the body and the back gate (9552, 9592) and without it for the gate, drain and source (9529-9546, under the comment of Wagner): either way the two do not cancel for a p-channel device, which conducts 2 dQ/dT delTemp / h beside its charges\' currents, more as the step h shrinks. On the mirror of the nmos deck ngspice gives v(d) -0.622357 V where the nmos has 0.414928 V, 333 times the bound, and another waveform at each step. The library integrates the charges with one sign for both polarities'),
+    ('the self-heating of a p-channel device in a transient (nmos_transient_self_heating with every voltage turned)', 'tran', 'a measured ngspice bug (ledger B4SOI-6): b4soild.c takes each charge\'s term gcxT delTemp from the current before it turns that current by the polarity (9885-9895, 10269-10281) and stamps the same gcxT in the matrix (10666), with the polarity in it for the body and the back gate (9552, 9592) and without it for the gate, drain and source (9529-9546, under the comment of Wagner): either way the two do not cancel for a p-channel device, which conducts 2 dQ/dT delTemp / h beside its charges\' currents, more as the step h shrinks. On the mirror of the nmos deck ngspice gives v(d) -0.6209 V where the nmos has 0.4149 V at 0.56 us, 333 times the bound, and another waveform at each step. The library integrates the charges with one sign for both polarities'),
     ('the initial conditions `ic` in a transient with uic', 'tran', 'the two runs start from different states: a uic run of ngspice-47 starts the drain, gate, body and back gate at 0 V to the source whatever the five elements of ic say: of an ic of five elements it keeps the fifth alone, the body contact to the source (each case of b4soipar.c 218-239 ends in break; ledger B4SOI-5), and the contact holds no charge, so that element only seeds the first iteration (b4soild.c 583-587; measured on a tied nmos with rbody 1000: ic = 0,0,0,0,0.5 and 0.7,0.6,0.3,0.2,0.5 and 0,0,0,0,0 give the same waveforms to the last digit), while the twin starts from its operating point; the param ic is set in the operating-point twin `instance_flags_op`, where both sides ignore it'),
 ]
 
