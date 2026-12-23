@@ -362,7 +362,7 @@ impl LiveTransient {
     pub fn view(&self) -> StepView<'_> {
         let guess = self.parts.as_ref().and_then(|parts| parts.solver.solver.current_guess());
         let solution = guess.and_then(|guess| guess.to_slice()).unwrap_or(&[]);
-        StepView::new(self.at().time, solution, self).with_variables(self).with_terms(self)
+        StepView::new(self.at().time, solution, self).with_microstep(self.at().microstep).with_variables(self).with_terms(self)
     }
 
     /// The circuit the run is over.

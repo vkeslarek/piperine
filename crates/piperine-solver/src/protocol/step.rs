@@ -91,6 +91,7 @@ pub struct StepView<'a> {
     nets: &'a dyn NetRead,
     variables: &'a dyn VariableRead,
     terms: &'a dyn TermRead,
+    microstep: u32,
 }
 
 impl<'a> StepView<'a> {
@@ -105,13 +106,23 @@ impl<'a> StepView<'a> {
             let nets = StepNets(discrete);
             let (variables, terms) = (StepVariables(analog), StepTerms(analog));
             let step = StepView::new(analog.step_time().unwrap_or(time), analog.solution(), &nets);
-            observer.step(&step.with_variables(&variables).with_terms(&terms));
+            observer.step(&step.with_microstep(discrete.last_microstep()).with_variables(&variables).with_terms(&terms));
         }
     }
 
     /// Borrows the analog solution and discrete nets at an accepted time.
     pub(crate) fn new(time: f64, solution: &'a [f64], nets: &'a dyn NetRead) -> StepView<'a> {
-        StepView { time, solution, nets, variables: &NoVariables, terms: &NoVariables }
+        StepView { time, solution, nets, variables: &NoVariables, terms: &NoVariables, microstep: 0 }
+    }
+
+    /// The same view, of an instant whose last microstep is `microstep`.
+    pub(crate) fn with_microstep(self, microstep: u32) -> StepView<'a> {
+        StepView { microstep, ..self }
+    }
+
+    /// The last microstep of the instant of the step.
+    pub fn microstep(&self) -> u32 {
+        self.microstep
     }
 
     /// The same view, reading operating-point variables through `variables`.
