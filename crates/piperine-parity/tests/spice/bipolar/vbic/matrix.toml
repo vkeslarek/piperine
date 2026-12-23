@@ -9,9 +9,12 @@ quantities = ["i(vmeas)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "ngspice's tests/vbic/CEamp.cir: the poles and zeros from the current source I1 to the load"
+condition = "ngspice's tests/vbic/CEamp.cir: the poles and zeros from the current source I1 to the load, `.pz 1 0 4 0 cur pz` as the deck writes it; roots of a transistor at its bias, held as its small-signal response is"
 analysis = "pz"
-reason = "the deck's `.pz 1 0 4 0 cur pz` takes a current input, and the walker reads the input of a pole-zero cell as a voltage source (`TransferInput::Voltage` in `src/spice/run.rs`); the same stage is held in AC by `deck_ceamp_ac`"
+case = "deck_ceamp_pz"
+quantities = ["poles", "zeros"]
+input = "i1"
+contract = "AC_MAGNITUDE"
 
 [[cell]]
 condition = "ngspice's tests/vbic/diffamp.cir: the differential pair with its pnp mirror loads, `.op`; td on the npn card only, as ngspice-47 solves no pnp with td (deviations.md VBIC-2)"

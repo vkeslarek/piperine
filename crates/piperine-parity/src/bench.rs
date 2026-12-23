@@ -5,12 +5,12 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use piperine_abi::raw::leaf;
-use piperine_ir::{BranchKind, Ir, ValueType};
+use piperine_ir::{BranchKind, InstanceHandle, Ir, NodeRef, Terminal, ValueType};
 use piperine_language::elaboration::{Elaborator, StructuralOverrides};
 use piperine_language::types::Types;
 use piperine_language::pom::{Design, DesignDiagnostic, Reflect};
 use piperine_plan::CompositeLayout;
-use piperine_solver::prelude::{BranchIdentifier, CircuitInstance, NodeIdentifier, ParamValue};
+use piperine_solver::prelude::{BranchIdentifier, CircuitInstance, NodeIdentifier, ParamValue, TransferInput};
 use piperine_transpile::{Compiled, Settings, Transpiler};
 
 use crate::compile_cache::CompileCache;
@@ -162,6 +162,31 @@ impl Bench {
             .position(|b| b.kind == BranchKind::Potential)
             .unwrap_or_else(|| panic!("{}: `{path}` has no potential branch", self.fixture));
         BranchIdentifier::new(path, format!("b{branch}.flow"))
+    }
+
+    /// The stimulus of the source instance `name` as the input of a transfer analysis: the flow unknown of its potential branch, or
+    /// for a current source, which has none, the two nodes of its one flow branch.
+    pub fn stimulus(&self, name: &str) -> TransferInput {
+        let path = self.path(name);
+        let instance = self.ir.instance_at(&path).unwrap_or_else(|| panic!("{}: no instance `{path}`", self.fixture));
+        match instance.body().branches() {
+            [only] if only.kind == BranchKind::Flow => TransferInput::Current { plus: self.bound(&instance, only.plus), minus: self.bound(&instance, only.minus) },
+            _ => TransferInput::Voltage(self.source(name)),
+        }
+    }
+
+    /// The solver node the terminal `terminal` of the body of `instance` is bound to.
+    fn bound(&self, instance: &InstanceHandle<'_>, terminal: Terminal) -> NodeIdentifier {
+        let node = match terminal {
+            Terminal::Ground => Some(NodeRef::Ground),
+            Terminal::Node(index) => instance.binding(index as usize),
+            Terminal::Own(_) => None,
+        };
+        match node {
+            Some(NodeRef::Node(node)) => NodeIdentifier::Anonymous(node.index()),
+            Some(NodeRef::Ground) => NodeIdentifier::Gnd,
+            None => panic!("{}: a branch of `{}` ends on no node of the design", self.fixture, instance.path()),
+        }
     }
 
     /// Sets a param of an instance of the top module, as `CircuitInstance::set` does; an `Option<f64>`, as the `dc` of the

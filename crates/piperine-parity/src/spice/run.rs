@@ -746,7 +746,7 @@ impl RootsComparison<'_> {
     pub fn compare(&mut self) -> Result<usize, String> {
         let output = self.run.card.argument(2)?.to_string();
         let input = self.run.input.clone().ok_or_else(|| format!("{}: a pole-zero cell names the stimulus of the twin by `input`", self.run.label))?;
-        let options = PoleZeroOptions { input: TransferInput::Voltage(self.run.bench.source(&input)), output: AnalogVariable::Node(self.run.bench.node(&output)), output_ref: None };
+        let options = PoleZeroOptions { input: self.run.bench.stimulus(&input), output: AnalogVariable::Node(self.run.bench.node(&output)), output_ref: None };
         let context = self.run.context();
         let solver = self.run.bench.circuit().pz(options, context).map_err(|error| format!("{}: the pencil does not extract: {error}", self.run.label))?;
         let mut comparisons = 0;
