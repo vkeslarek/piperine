@@ -50,7 +50,7 @@ impl TypeCheck<'_> {
             self.site_claims(&walk);
             block_locals = walk.bound;
         }
-        self.observables(body);
+        self.observables(body, &block_locals);
         self.drives(body);
         self.events(body);
         self.primitive_inputs(body, &block_locals);
@@ -68,21 +68,30 @@ impl TypeCheck<'_> {
 
     /// The observables of a body: the expression of each is well formed where the host reads it (at the accepted
     /// solution), has a type a `Repr` can hold, and an `analog` one reads one local of the body.
-    /// One walk serves every observable of a kind (an `analog` one, one of the body), so an expression two observables share
-    /// is checked once.
-    fn observables(&mut self, body: &BodyData) {
+    /// Those of the body read what the `analog` block bound (`block_locals`) and what the statements run for them bind; one walk
+    /// serves every observable of a kind (an `analog` one, one of the body).
+    fn observables(&mut self, body: &BodyData, block_locals: &[bool]) {
         let ir = self.reader.ir;
-        let mut walks: [Option<CodeWalk>; 2] = [None, None];
+        let mut owner = Owner::of_body(ir, body, false, format!("body {} observation", body.name));
+        owner.value_input = true;
+        let mut of_body = CodeWalk::at_block_end(owner, block_locals);
+        for &statement in &body.observation {
+            self.walk_from(&mut of_body, WalkStep::Statement(statement, WalkPosition::top(), true));
+        }
+        let mut of_analog: Option<CodeWalk> = None;
         for observable in &body.observables {
             let item = format!("body {} observable {}", body.name, observable.name);
             let Some(data) = ir.expressions.get(observable.expression.index()) else { continue };
             let analog = observable.scope == ObservableScope::Analog;
-            let reads_locals = analog && body.analog.is_some();
-            let walk = walks[usize::from(reads_locals)].get_or_insert_with(|| {
-                let mut owner = Owner::of_body(ir, body, reads_locals, item.clone());
-                owner.value_input = true;
-                CodeWalk::new(owner, body.locals.len())
-            });
+            let walk = if analog {
+                of_analog.get_or_insert_with(|| {
+                    let mut owner = Owner::of_body(ir, body, body.analog.is_some(), item.clone());
+                    owner.value_input = true;
+                    CodeWalk::new(owner, body.locals.len())
+                })
+            } else {
+                &mut of_body
+            };
             walk.owner.item = item.clone();
             if analog && !self.reads_locals_only(&data.kind) {
                 self.findings.report(item.clone(), observable.origin.clone(), "an `analog` observable reads a local of the body".to_string());

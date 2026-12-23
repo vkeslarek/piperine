@@ -75,6 +75,10 @@ pub struct BodyData {
     /// The named `let`s of the body and of its `analog` block the host reads by path (§21 rule 5): one per name.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) observables: Vec<Observable>,
+    /// The statements run after the `analog` block, at an accepted solution only, for the values the observables of the body
+    /// read: the `let`s that no `analog` statement reads. They write no branch and no site.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) observation: Vec<StatementId>,
     /// The named `let`s of the body the host cannot read by path, because their value places a primitive: named, so the refusal names them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) unlisted_observables: Vec<UnlistedObservable>,

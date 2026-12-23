@@ -15,12 +15,12 @@
 
 use super::AnalogLowering;
 use super::node_choice::{NodeOperand, NodeProbe, ProbePurpose};
-use piperine_ir::{Differentiation, Expression, ExpressionId as LoweredExpr, IrOrigin, Local, NotDifferentiable, PartialDerivative, StatementId as LoweredStmt, Terminal, Variable};
+use piperine_ir::{Differentiation, Expression, ExpressionId as LoweredExpr, IrOrigin, NotDifferentiable, PartialDerivative, StatementId as LoweredStmt, Terminal, Variable};
 
 use super::site_uses::SiteUses;
 use super::state::UndifferentiatedCall;
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::msl::Diagnostic;
+use crate::msl::{Diagnostic, Span};
 use crate::refusal::forms::AnalogForm;
 use crate::pom::{BodyExpressionId, BodyExpressionKind, ProbeRole};
 
@@ -80,6 +80,24 @@ impl AnalogLowering<'_, '_, '_> {
         let reached = self.expressions_of_statements(&code.statements);
         self.read_leaves_as_flow_sums(scope, &reached);
         Some(code.statements)
+    }
+
+    /// The `analog` statements of a body and those run after them for its observables, each `ddx` differentiated by one pass over both:
+    /// an observable that differentiates a value the block computed reads the tangents the pass writes in the block.
+    pub(in crate::elaboration) fn differentiate_body(&mut self, scope: &mut ElaboratorScope, analog: Option<Vec<LoweredStmt>>, observation: Vec<LoweredStmt>) -> (Option<Vec<LoweredStmt>>, Vec<LoweredStmt>) {
+        let first = self.state.analog.undifferentiated.first().and_then(|call| self.state.builder.expression_origin(call.derivative)).cloned();
+        let Some(origin) = first else { return (analog, observation) };
+        let has_block = analog.is_some();
+        let mut statements = analog.unwrap_or_default();
+        // a statement keeps its id through the pass, so an empty one tells where the block ends
+        let nothing = self.emit(Expression::Unit, piperine_ir::ValueType::Unit, origin);
+        let end = self.statement(piperine_ir::Statement::Expression(nothing));
+        statements.push(end);
+        statements.extend(observation);
+        let mut statements = self.differentiate_statements(scope, statements).unwrap_or_default();
+        let at = statements.iter().position(|statement| *statement == end).unwrap_or(statements.len());
+        let observation = statements.split_off(at).into_iter().skip(1).collect();
+        (has_block.then_some(statements), observation)
     }
 
     /// The value `lower` lowers outside every `analog` block, as a root of its own (`bound_lets.rs`), with every `ddx` in it

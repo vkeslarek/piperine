@@ -9,7 +9,7 @@ use piperine_ir::{Addend, BinaryOp, Expression, ExpressionId as LoweredExpr, IrO
 
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyStatementKind, DeclarationId, DeclarationKind, ProbeRole};
+use crate::pom::{BodyExpressionKind, BodyStatementKind, DeclarationId, DeclarationKind, ProbeRole};
 
 impl AnalogLowering<'_, '_, '_> {
     /// The flow of the branch between `plus` and `minus` as a read of its local, negated when the read names the branch

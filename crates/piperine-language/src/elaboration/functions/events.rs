@@ -18,7 +18,7 @@ use crate::elaboration::analog::expansion::Environment;
 use crate::elaboration::analog::selectors::ArmSelector;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::value::patterns::PatternSubject;
-use crate::elaboration::analog::symbolic::{ExpandedBody, SymbolicFlow, SymbolicStep};
+use crate::elaboration::analog::symbolic::{SymbolicFlow, SymbolicStep};
 use crate::elaboration::analog::unroll::Expansion;
 use crate::refusal::forms::EventFunctionForm;
 use crate::msl::Span;

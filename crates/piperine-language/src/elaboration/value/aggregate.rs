@@ -452,7 +452,6 @@ impl ValueLowering<'_, '_, '_> {
         let Some(matched) = self.test_pattern(scope, &subject, pat) else { return false };
         let Some(names) = self.bind_names(scope, &matched.bindings) else { return false };
         out.extend(prelude);
-        let span = self.state.design.pattern_node(pat).span;
         let lets = self.binding_lets(&names);
         out.extend(lets);
         true

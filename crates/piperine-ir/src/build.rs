@@ -275,6 +275,7 @@ impl IrBuilder {
             partial_derivatives: Vec::new(),
             whole_derivatives: Vec::new(),
             observables: Vec::new(),
+            observation: Vec::new(),
             unlisted_observables: Vec::new(),
             hoisted: Vec::new(),
             merges: Vec::new(),
@@ -478,6 +479,12 @@ impl IrBuilder {
         let index = self.observable_indexes.entry(body).or_default();
         index.reserve(data);
         Ok(index.list(&mut data.observables, observable))
+    }
+
+    /// Gives `body` the statements its observables read, run after its `analog` block at an accepted solution (`Body::observation`).
+    pub fn observation(&mut self, body: BodyId, statements: Vec<StatementId>) -> Result<(), BuildError> {
+        self.body_data(body)?.observation = statements;
+        Ok(())
     }
 
     /// How many listed named `let`s the listings of [`observable`](Self::observable) read, over every body: the work they did.

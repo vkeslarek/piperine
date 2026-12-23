@@ -10,7 +10,7 @@ use piperine_ir::{TypeConstant, Expression, ExpressionId as LoweredExpr};
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::refusal::forms::AnalogForm;
 use crate::msl::Span;
-use crate::pom::{BlockNode, DeclarationId, BodyExpressionId, BodyExpressionKind, BodyPatternKind, LanguageItem, PomResolution, BodyStatementId, BodyStatementKind};
+use crate::pom::{BlockNode, DeclarationId, BodyExpressionId, BodyExpressionKind, BodyPatternKind, PomResolution, BodyStatementId, BodyStatementKind};
 use crate::types::CheckedType;
 
 /// The most iterations one loop of an expanded body is unrolled into.

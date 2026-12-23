@@ -273,8 +273,15 @@ impl<'a> DependencyWalk<'a> {
         }
     }
 
-    /// What each observable `let` reads, where the `analog` block ended.
+    /// What each observable `let` reads, where the statements run for them after the `analog` block end. No sum and no fault of the
+    /// block is theirs.
     fn observable_sources(&mut self, data: &BodyData) -> Vec<Sources> {
+        for &statement in &data.observation {
+            self.evaluated = Some(Sources::default());
+            self.run(Task::Statement(statement));
+            let evaluated = self.evaluated.take().unwrap_or_default();
+            self.reach_writes(statement, evaluated);
+        }
         data.observables.iter().map(|observable| self.block_end_sources(observable.expression)).collect()
     }
 

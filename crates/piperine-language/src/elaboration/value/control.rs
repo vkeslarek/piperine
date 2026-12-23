@@ -184,7 +184,7 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// `continue`: starts the innermost loop's next iteration.
-    pub(super) fn lower_continue(&mut self, scope: &mut ElaboratorScope, span: crate::msl::Span, origin: IrOrigin) -> Option<LoweredExpr> {
+    pub(super) fn lower_continue(&mut self, scope: &mut ElaboratorScope, origin: IrOrigin) -> Option<LoweredExpr> {
         if self.innermost_loop_is_unrolled(scope) {
             return self.lower_unrolled_exit(scope, UnrolledExit::Continue, origin);
         }

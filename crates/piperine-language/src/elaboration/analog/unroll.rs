@@ -19,7 +19,7 @@
 use super::AnalogLowering;
 use std::collections::{BTreeMap, BTreeSet};
 
-use piperine_ir::{TypeConstant, Expression, ExpressionId as LoweredExpr, Local, IrOrigin, Statement, StatementId as LoweredStmt};
+use piperine_ir::{TypeConstant, Expression, ExpressionId as LoweredExpr, IrOrigin, Statement, StatementId as LoweredStmt};
 
 use crate::elaboration::constants::{Bindings, ConstFault};
 use super::core_sites::CoreSite;
@@ -443,6 +443,4 @@ impl AnalogLowering<'_, '_, '_> {
         let ty = value.map_or(piperine_ir::ValueType::Unit, |v| self.type_of(v));
         Some(self.emit(Expression::Block { statements: stmts, value }, ty, origin))
     }
-
-}
 }

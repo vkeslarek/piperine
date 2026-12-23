@@ -71,6 +71,8 @@ pub enum ValueForm {
     CallThatIsNotFunctionCall,
     /// a call the type checker did not resolve
     CallTypeCheckerDidNotResolve,
+    /// a call whose arguments the type checker did not bind
+    CallWhoseArgumentsTypeCheckerDidNot,
     /// a callee whose function value has no function type once lowered
     CalleeWhoseFunctionValueHasNoFunction,
     /// a carrier of a child read by its parent that the child's body could not place where the parent expects it
@@ -1261,8 +1263,6 @@ pub enum StructureForm {
     ArrayOfTemplatesThatIsNotWritten,
     /// a `bool` initial value
     BoolInitialValue,
-    /// a call whose arguments the type checker did not bind, inside a `ddx`
-    CallWhoseArgumentsTypeCheckerDidNot,
     /// a choice of arrays of templates with no array in the arm it takes
     ChoiceOfArraysOfTemplatesWithNo,
     /// a composite initial value

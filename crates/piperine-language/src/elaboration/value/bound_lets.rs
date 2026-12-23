@@ -67,6 +67,16 @@ impl NamedValues {
         self.blocks.push(LetBlock { first_local: locals as u32, statements: Vec::new(), bound: Vec::new() });
     }
 
+    /// Opens a root where the table holds `locals` locals and each `let` of `bound` is held by its local, whose value is the expression
+    /// given, by code that runs before the root.
+    pub(in crate::elaboration) fn open_root_over(&mut self, locals: usize, bound: impl Iterator<Item = (DeclarationId, u32, LoweredExpr)>) {
+        self.open_root(locals);
+        for (binding, local, value) in bound {
+            self.held.insert((0, binding), HeldLet { local, value });
+            self.holders.insert(local, 0);
+        }
+    }
+
     /// Opens a block of the root being lowered. Code of no root (a param, the guard of an event) binds nothing: a body `let` it reads
     /// is lowered at the read.
     pub(in crate::elaboration) fn open(&mut self, locals: usize) {

@@ -8,7 +8,7 @@ use piperine_ir::{BinaryOp, UnaryOp, ValueAnalysisKind, Branch, BranchKind, Valu
 
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::refusal::forms::AnalogForm;
-use crate::pom::{BehaviorKind, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, LanguageItem, PomResolution, BodyStatementId, BodyStatementKind, PathId};
+use crate::pom::{BehaviorKind, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, LanguageItem, PomResolution, BodyStatementKind, PathId};
 
 impl AnalogLowering<'_, '_, '_> {
     /// The statements of the `analog` block bound to `module`, in source order; `None` when it

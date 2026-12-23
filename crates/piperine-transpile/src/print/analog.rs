@@ -297,7 +297,17 @@ impl<'a> AnalogPrinter<'a> {
     /// read where the block ends (the elaborator binds one that reads the block's locals to a local of its own where the
     /// call stands). An input that reads no local reaches none.
     pub(crate) fn input_slice(&self, mode: PlanMode, exprs: &[ExpressionId]) -> Slice {
-        self.slice_before(mode, exprs, self.body.analog().map_or(0, <[StatementId]>::len), |_| false)
+        self.slice_before(mode, exprs, self.block(mode).len(), |_| false)
+    }
+
+    /// The statements a function of `mode` runs a slice of: the `analog` block, then, for the operating-point variables, the
+    /// statements of the body's observation.
+    fn block(&self, mode: PlanMode) -> Vec<StatementId> {
+        let mut block = self.body.analog().unwrap_or(&[]).to_vec();
+        if mode == PlanMode::OperatingPoint {
+            block.extend_from_slice(self.body.observation());
+        }
+        block
     }
 
     /// The lines of `slice` in a function of its own of `mode`: the sums, flags and trace buffer its statements name, then the
@@ -326,7 +336,7 @@ impl<'a> AnalogPrinter<'a> {
 
     /// The backward slice of the selected roots and expressions before the given statement.
     pub(crate) fn slice_before(&self, mode: PlanMode, exprs: &[ExpressionId], before: usize, roots: impl Fn(StatementId) -> bool) -> Slice {
-        let block = self.body.analog().unwrap_or(&[]);
+        let block = self.block(mode);
         let mut needed = BTreeSet::new();
         let mut kept = Vec::new();
         let mut sources = BTreeSet::new();

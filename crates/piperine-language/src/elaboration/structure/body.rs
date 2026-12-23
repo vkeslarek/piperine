@@ -5,6 +5,7 @@
 use super::StructureLowering;
 use piperine_ir::{BodyId, BodyNode, BodySpec, Carrier, Child, TypeConstant, NatureId, NodeRole, IrOrigin, Merge, BodyParam, IrReal, Terminal, ValueType};
 
+use crate::elaboration::analog::observables::BodyObservables;
 use crate::elaboration::digital::carriers::{CarrierFrame, Structure};
 use super::children::ChildPlan;
 use crate::elaboration::constants::{Bindings, ConstFault};
@@ -247,10 +248,9 @@ impl StructureLowering<'_, '_, '_> {
         if let Some(hoisted) = self.lower_hoisted_analog(&mut scope) {
             analog.get_or_insert_with(Vec::new).extend(hoisted);
         }
-        // every `ddx` of the block is differentiated by one pass over the whole of it (`partial.rs`)
-        if let Some(statements) = analog.take() {
-            analog = Some(self.analog().differentiate_statements(&mut scope, statements).unwrap_or_default());
-        }
+        let BodyObservables { listed: mut observables, unlisted, observation } = self.analog().body_observables(&mut scope, module);
+        // every `ddx` of the body's code is differentiated by one pass over the whole of it (`partial.rs`)
+        let (analog, observation) = self.analog().differentiate_body(&mut scope, analog, observation);
         self.join_deferred_conditions(&mut scope, &mut param_specs);
         self.analog().decide_branch_kinds(&mut scope);
         self.analog().check_selector_rule(&scope);
@@ -265,7 +265,6 @@ impl StructureLowering<'_, '_, '_> {
         let reaches = self.state.digital.structure.reaches.clone();
         let merged = scope.analog.merged.clone();
         let (node_specs, node_plans): (Vec<BodyNode>, Vec<NodePlan>) = std::mem::take(&mut self.state.digital.structure.nodes).into_iter().unzip();
-        let (mut observables, unlisted) = self.analog().body_observables(&mut scope, module);
         observables.append(&mut scope.analog.observables);
         let body = self.elaboration.state.builder.body(BodySpec {
             name,
@@ -286,6 +285,8 @@ impl StructureLowering<'_, '_, '_> {
         }
         self.analog().list_observables(body, observables);
         self.analog().list_unlisted(body, unlisted);
+        let built = self.state.builder.observation(body, observation);
+        self.built(built);
         self.digital().finish_structure(body);
         for (plus, minus) in &merged {
             let built = self.state.builder.merge(body, Merge { plus: *plus, minus: *minus });

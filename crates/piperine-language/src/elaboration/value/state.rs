@@ -147,7 +147,7 @@ pub(in crate::elaboration) struct ValueScope {
     /// before the statement being lowered so every read sees them bound.
     pub(in crate::elaboration) pending: Vec<LoweredStmt>,
     /// The inlined functions being lowered that leave early, innermost last (`returns.rs`).
-    pub(super) inline_exits: Vec<InlineExit>,
+    pub(in crate::elaboration) inline_exits: Vec<InlineExit>,
     /// The probe the run-time choice being lowered gives the value of (`node_choice.rs`); `None` elsewhere.
     pub(in crate::elaboration) chosen_operand: Option<ChosenOperand>,
     /// The body `let`s the root being lowered binds, each once (`bound_lets.rs`).

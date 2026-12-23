@@ -5,13 +5,26 @@
 //! a body `let` (D-14).
 
 use super::AnalogLowering;
-use piperine_ir::{BodyId, Expression, Observable, ObservableScope, UnlistedPlacement, ValueType};
+use piperine_ir::{BodyId, Expression, Observable, ObservableScope, StatementId as LoweredStmt, UnlistedPlacement, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
 use std::collections::BTreeSet;
 
 use crate::types::{Callee, CheckedType, ImplTarget};
 use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyStatementId, BodyStatementKind, DeclarationId, DeclarationKind, LanguageItem};
+
+/// A named `let` of a body that is no operating-point variable: its name, what its value places, where it is written.
+type UnlistedLet = (String, UnlistedPlacement, piperine_ir::IrOrigin);
+
+/// The named `let`s of a body (§21 rule 5).
+pub(in crate::elaboration) struct BodyObservables {
+    /// The operating-point variables, in source order.
+    pub(in crate::elaboration) listed: Vec<Observable>,
+    /// The `let`s whose value places a primitive or a module.
+    pub(in crate::elaboration) unlisted: Vec<UnlistedLet>,
+    /// The statements that bind what the listed ones read and no `analog` statement binds.
+    pub(in crate::elaboration) observation: Vec<LoweredStmt>,
+}
 
 impl AnalogLowering<'_, '_, '_> {
     /// The initializers of the `let`s among `statements`, the statements of an `analog` block.
@@ -54,7 +67,24 @@ impl AnalogLowering<'_, '_, '_> {
     /// added to every design that never reads it or a second inlined copy, so the host that names it is refused by name
     /// (`UnlistedObservable`, with what it places). A value of a type with `Repr` only: a closure, a module, an event or a string is no
     /// operating-point variable.
-    pub(in crate::elaboration) fn body_observables(&mut self, scope: &mut ElaboratorScope, module: DeclarationId) -> (Vec<Observable>, Vec<(String, UnlistedPlacement, piperine_ir::IrOrigin)>) {
+    ///
+    /// They are one root, whose statements run after the `analog` block (`Body::observation`): a `let` the block holds is read
+    /// from its local, any other is bound there once, however many read it.
+    pub(in crate::elaboration) fn body_observables(&mut self, scope: &mut ElaboratorScope, module: DeclarationId) -> BodyObservables {
+        let mut solution = Self::solution_scope(scope);
+        // a variable stands in the body: a local its value binds is one of the body's
+        solution.values.locals = std::mem::take(&mut scope.values.locals);
+        let bound = scope.analog.bound_body_lets.iter().filter_map(|(binding, local)| scope.values.local_initializers.get(local).map(|value| (*binding, *local, *value)));
+        solution.values.named.open_root_over(solution.values.locals.len(), bound);
+        let (listed, unlisted) = self.lower_body_observables(&mut solution, module);
+        let mut observation = solution.values.named.close();
+        observation.append(&mut solution.values.pending);
+        scope.values.locals = std::mem::take(&mut solution.values.locals);
+        BodyObservables { listed, unlisted, observation }
+    }
+
+    /// The `let`s [`Self::body_observables`] lists and those it names, each value lowered in the root `solution` has open.
+    fn lower_body_observables(&mut self, solution: &mut ElaboratorScope, module: DeclarationId) -> (Vec<Observable>, Vec<UnlistedLet>) {
         let lets = self.state.design.declaration_data(module).children.clone();
         let bindings: Vec<DeclarationId> = lets.iter().flat_map(|declared| self.state.design.declaration_data(*declared).children.clone()).collect();
         let mut listed = Vec::new();
@@ -73,47 +103,25 @@ impl AnalogLowering<'_, '_, '_> {
                 unlisted.push((name, placement, origin));
                 continue;
             }
-            if let Some(expression) = self.bound_observable(scope, child, &checked) {
-                listed.push(Observable { name, scope: ObservableScope::Body, expression, origin, observed: false, shadowed: false });
-                continue;
-            }
-            if let Some(expression) = self.observable_value(scope, &name, value, &checked) {
+            if let Some(expression) = self.observable_value(solution, &name, (child, value), &checked) {
                 listed.push(Observable { name, scope: ObservableScope::Body, expression, origin, observed: false, shadowed: false });
             }
         }
         (listed, unlisted)
     }
 
-    /// The local of the `analog` block that holds the body `let` `binding`, when the block bound it once (`bound_lets.rs`) with
-    /// the stored type of `checked`: at the accepted solution the block's local holds the value the `let` has there, so the
-    /// operating-point variable reads it, and a chain of `let`s each read twice by the next costs one expression a link, not
-    /// its whole expansion.
-    fn bound_observable(&mut self, scope: &ElaboratorScope, binding: DeclarationId, checked: &CheckedType) -> Option<piperine_ir::ExpressionId> {
-        let local = *scope.analog.bound_body_lets.get(&binding)?;
-        let value_type = scope.values.locals.get(local as usize)?.value_type.clone();
-        if self.value_type(checked).as_ref() != Some(&value_type) {
-            return None;
-        }
-        let origin = self.state.locator.declaration(binding);
-        Some(self.emit(Expression::Local(local), value_type, origin))
-    }
-
-    /// The value of the body `let` `name`, written `value` and checked as `checked` (a type with `Repr`), lowered where it stands at
-    /// the accepted solution, its locals those of the body of `scope`; `None` after a diagnostic, never silently. A type with `Repr` has a stored value type and lowers to an
-    /// IR type with `Repr` (the IR's types mirror the checked ones), so a miss of either is a broken invariant, `P0004`; a lowering
-    /// that gives no value has reported why, and one that has not is `P0004` too.
-    fn observable_value(&mut self, scope: &mut ElaboratorScope, name: &str, value: BodyExpressionId, checked: &CheckedType) -> Option<piperine_ir::ExpressionId> {
+    /// The value of the body `let` `binding`, named `name`, written `value` and checked as `checked` (a type with `Repr`): a read of the
+    /// local that holds it, or its value where no local does; `None` after a diagnostic, never silently. A type with `Repr` has a stored
+    /// value type and lowers to an IR type with `Repr` (the IR's types mirror the checked ones), so a miss of either is a broken
+    /// invariant, `P0004`; a lowering that gives no value has reported why, and one that has not is `P0004` too.
+    fn observable_value(&mut self, solution: &mut ElaboratorScope, name: &str, (binding, value): (DeclarationId, BodyExpressionId), checked: &CheckedType) -> Option<piperine_ir::ExpressionId> {
         if self.value_type(checked).is_none() {
             self.internal_error(&format!("the body `let` `{name}` has a type with `Repr` and no stored value type"));
             return None;
         }
-        let mut solution = Self::solution_scope(scope);
-        // a variable stands in the body: a local its value binds is one of the body's
-        solution.values.locals = std::mem::take(&mut scope.values.locals);
         let reported = self.state.diagnostics.len();
-        let lowered = self.lower_differentiated_root(&mut solution, |values, solution| values.lower_expression(solution, value));
-        scope.values.locals = std::mem::take(&mut solution.values.locals);
-        let Some(expression) = lowered else {
+        let origin = self.state.locator.declaration(binding);
+        let Some(expression) = self.values().lower_named_value(solution, binding, value, origin) else {
             if self.state.diagnostics.len() == reported {
                 self.internal_error(&format!("the body `let` `{name}` lowered to no value and reported nothing"));
             }
@@ -177,7 +185,7 @@ impl AnalogLowering<'_, '_, '_> {
     }
 
     /// Names on the built `body` the `let`s that are not listed because their value places a primitive or a module.
-    pub(in crate::elaboration) fn list_unlisted(&mut self, body: BodyId, unlisted: Vec<(String, UnlistedPlacement, piperine_ir::IrOrigin)>) {
+    pub(in crate::elaboration) fn list_unlisted(&mut self, body: BodyId, unlisted: Vec<UnlistedLet>) {
         for (name, placement, origin) in unlisted {
             let built = self.state.builder.unlisted_observable(body, name, placement, origin);
             self.built(built);

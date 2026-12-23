@@ -363,6 +363,12 @@ impl<'a> Body<'a> {
         self.data().analog.as_deref()
     }
 
+    /// The statements run after the `analog` block, at an accepted solution only, for the observables of the body; empty when
+    /// none needs one.
+    pub fn observation(&self) -> &'a [StatementId] {
+        &self.data().observation
+    }
+
     /// Every contribution of the `analog` block, nested ones included, each with the conditions
     /// that enclose it, in source order. Empty for a body with no `analog` block.
     pub fn contributions(&self) -> Vec<IrContribution<'a>> {

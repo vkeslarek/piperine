@@ -223,13 +223,13 @@ impl ValueLowering<'_, '_, '_> {
             // selects is lowered (`structural.rs`, §11 rule 3).
             BodyExpressionKind::If { condition: cond, then, else_ } if let Some(holds) = self.analog().folded_decision(scope, *cond).or_else(|| self.structure().reduced_arm_of(scope, expr).map(|taken| taken == 0)) => self.lower_folded_if(scope, expr, holds, &then.statements, *else_, origin),
             BodyExpressionKind::If { condition: cond, then, else_ } => self.lower_if(scope, expr, *cond, &then.statements, *else_, ty, origin),
-            BodyExpressionKind::Block(block) => self.lower_block_expression(scope, file, &block.statements, node.span),
+            BodyExpressionKind::Block(block) => self.lower_block(scope, file, &block.statements, node.span),
             BodyExpressionKind::Assign { .. } => self.lower_assignment_expression(scope, expr, origin),
             BodyExpressionKind::While { condition: cond, body } => self.lower_while(scope, *cond, body, origin),
             BodyExpressionKind::Loop { body } => self.lower_loop(scope, body, ty, matches!(self.typed(expr), Some(CheckedType::Never)), origin),
             BodyExpressionKind::For { pattern: pat, iter, body } => self.lower_for(scope, *pat, *iter, body, origin),
             BodyExpressionKind::Break(value) => self.lower_break(scope, *value, node.span, origin),
-            BodyExpressionKind::Continue => self.lower_continue(scope, node.span, origin),
+            BodyExpressionKind::Continue => self.lower_continue(scope, origin),
             BodyExpressionKind::Return(value) => self.lower_return(scope, *value, node.span, origin),
             // `?` the checker resolved to the `impl` function of `Try` for a model's own type is the call of it
             BodyExpressionKind::Try(inner) if let Some(Callee::Method(function)) = self.state.types.callee(expr) => self.lower_try_impl(scope, expr, function, *inner, node.span, origin),
@@ -429,14 +429,6 @@ impl ValueLowering<'_, '_, '_> {
                 None
             }
         }
-    }
-
-    /// A block as an expression, one level deeper in the analog block it sits in.
-    fn lower_block_expression(&mut self, scope: &mut ElaboratorScope, file: FileId, stmts: &[BodyStatementId], span: Span) -> Option<LoweredExpr> {
-        scope.analog.block_depth += 1;
-        let lowered = self.lower_block(scope, file, stmts, span);
-        scope.analog.block_depth -= 1;
-        lowered
     }
 
     /// An `as` cast of `operand` to the type of the expression.

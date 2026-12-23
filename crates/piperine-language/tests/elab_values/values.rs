@@ -957,3 +957,167 @@ fn a_generic_struct_of_a_module_parameter_is_read_in_its_analog_block() {
         assert_eq!(ir.check(), vec![], "{value}; {read}: {ir}");
     }
 }
+
+/// What a design costs, counted: designs whose code reads each name twice, whose cost must grow by the same step for each link.
+struct SiteGrowth;
+
+/// The counts of one design.
+#[derive(Debug, Clone, Copy)]
+struct Counts {
+    /// The expressions of the IR.
+    expressions: i64,
+    /// The statements of the IR.
+    statements: i64,
+    /// The functions of the IR.
+    functions: i64,
+    /// The bytes of the printed Rust.
+    bytes: i64,
+    /// What the elaboration counted.
+    run: piperine_language::elaboration::RunStatistics,
+}
+
+impl SiteGrowth {
+    /// The counts of `source`, whose IR is well formed.
+    fn of(source: &str) -> Counts {
+        let design = SourceElaboration::design(source);
+        let (result, run) = piperine_language::elaboration::Elaborator::new(&design).run_with_statistics("Top", &piperine_language::elaboration::StructuralOverrides::none());
+        let ir = result.unwrap_or_else(|diagnostics| panic!("{diagnostics:?} for {source}"));
+        let (expressions, statements, functions) = (ir.expressions().count() as i64, ir.statements().count() as i64, ir.functions().count() as i64);
+        let rust = piperine_transpile::Transpiler::new(std::sync::Arc::new(ir)).expect("a transpiler").source().unwrap_or_else(|error| panic!("{error:?} for {source}"));
+        Counts { expressions, statements, functions, bytes: rust.len() as i64, run }
+    }
+
+    /// `Top` with the node `a` and the `analog` block `block`, after `items`.
+    fn top(items: &str, block: &str) -> String {
+        format!("{items}\nmodule Top() {{ signal a: Electrical; }}\nanalog for Top {{ {block} }}")
+    }
+
+    /// `let x0 = first;` and `links` links `let x1 = x0 * x0 + x0;`.
+    fn squares(first: &str, links: usize) -> String {
+        let rest: String = (1..=links).map(|link| format!(" let x{link} = x{previous} * x{previous} + x{previous};", previous = link - 1)).collect();
+        format!("let x0 = {first};{rest}")
+    }
+
+    /// The bytes of the design `source` gives for each number of passes; `name{digits}` differs in width between passes of one and two
+    /// digits, so the lengths are read with every decimal number as one byte.
+    fn printed(source: impl Fn(usize) -> String, passes: usize) -> i64 {
+        let design = SourceElaboration::design(&source(passes));
+        let (result, _) = piperine_language::elaboration::Elaborator::new(&design).run_with_statistics("Top", &piperine_language::elaboration::StructuralOverrides::none());
+        let ir = result.unwrap_or_else(|diagnostics| panic!("{diagnostics:?}"));
+        let rust = piperine_transpile::Transpiler::new(std::sync::Arc::new(ir)).expect("a transpiler").source().expect("the printed Rust");
+        let mut length = 0;
+        let mut in_number = false;
+        for character in rust.chars() {
+            length += i64::from(!(in_number && character.is_ascii_digit()));
+            in_number = character.is_ascii_digit();
+        }
+        length
+    }
+}
+
+#[test]
+fn an_assignment_lowers_its_value_once() {
+    // T776: `y = x_n;` reads the local `x_n`; its value is not lowered again: 5 expressions and 1 statement a link
+    let cost = |links: usize| SiteGrowth::of(&SiteGrowth::top("", &format!("{} let y = 0.0; y = x{links}; i(a, gnd) +> y;", SiteGrowth::squares("v(a)", links))));
+    let (short, long) = (cost(20), cost(40));
+    assert_eq!(long.expressions - short.expressions, 100);
+    assert_eq!(long.statements - short.statements, 20);
+}
+
+#[test]
+fn sites_do_not_copy_the_chain() {
+    // T776: `K` sites that read the end of a chain of `n` `let`s cost `K` plus `n`, never `K` times `n`
+    let sites: [fn(usize) -> String; 3] = [
+        |k| format!("i(a, gnd) +> ddt(x_end * {}.0e-12);", k + 1),
+        |k| format!("i(a, gnd) +> noise(x_end * x_end * {}.0e-20, \"n{k}\");", k + 1),
+        |k| format!("i(a, gnd) +> delay(x_end * {}.0e-3, 1.0e-6);", k + 1),
+    ];
+    for site in sites {
+        let cost = |links: usize, count: usize| {
+            let calls: Vec<String> = (0..count).map(site).collect();
+            SiteGrowth::of(&SiteGrowth::top("", &format!("{} let x_end = x{links}; {}", SiteGrowth::squares("v(a)", links), calls.join(" ")))).expressions
+        };
+        assert_eq!(cost(40, 8) - cost(40, 4), cost(20, 8) - cost(20, 4), "{}", site(0));
+    }
+}
+
+#[test]
+fn a_limit_at_the_head_of_a_chain_is_read_as_a_local() {
+    // T776: a charge and a noise density at the end of a chain that starts from a `limit` read the block's own chain
+    let cost = |links: usize| {
+        let block = format!("{} i(a, gnd) +> ddt(x{links} * 1.0e-12) + noise(x{links} * x{links}, \"n\");", SiteGrowth::squares("limit(v(a), |new, old| if new > old + 1.0 { old + 1.0 } else { new }, 0.0)", links));
+        SiteGrowth::of(&SiteGrowth::top("", &block)).expressions
+    };
+    assert_eq!(cost(40) - cost(20), 100);
+}
+
+#[test]
+fn a_site_under_an_if_shadows_each_statement_once() {
+    // T776: the inputs of 4 sites of one arm read `n` `let`s of the arm: each `let` is written once more, before the `if`
+    for links in [5, 10, 20] {
+        let charges: String = (0..4).map(|k| format!("i(a, gnd) +> ddt(x{links} * {}.0e-12); ", k + 1)).collect();
+        let block = format!("if v(a) > 0.5 {{ {} {charges} }}", SiteGrowth::squares("v(a)", links).replace("let x0 = v(a);", "let x0 = v(a) * 2.0;"));
+        assert_eq!(SiteGrowth::of(&SiteGrowth::top("", &block)).run.shadow_statements, links + 1, "an arm of {} `let`s", links + 1);
+    }
+}
+
+#[test]
+fn a_loop_exit_read_by_a_ddt_is_linear_in_its_passes() {
+    // T776: a `ddt` after an unrolled loop with an exit a pass reads the local the loop leaves; the source grows by the same step a pass
+    let source = |passes: usize| SiteGrowth::top("", &format!("let w = v(a); for k in 0..{passes} {{ if w > 90.0 {{ break; }} w = w * 1.5; i(a, gnd) +> ddt(w * 1.0e-15); }} i(a, gnd) +> ddt(w * 1.0e-12);"));
+    let [few, some, many] = [4, 8, 16].map(|passes| SiteGrowth::printed(source, passes));
+    assert_eq!(many - some, 2 * (some - few), "{few}, {some}, {many} bytes");
+    assert!(SiteGrowth::of(&source(8)).bytes < 32 * 1024);
+}
+
+#[test]
+fn a_chain_of_differentiated_calls_is_expanded_once_per_function() {
+    // T757: 40 functions, each calling the next twice, under one `ddx`: each is one function and one tangent function
+    let source = |depth: usize| {
+        let functions: String = (1..depth).map(|k| format!("fn f{k}(x: f64) -> f64 {{ f{next}(x) * 0.5 + f{next}(x) * 0.25 }}\n", next = k + 1)).collect();
+        SiteGrowth::top(&format!("{functions}fn f{depth}(x: f64) -> f64 {{ x * x }}\n"), "i(a, gnd) +> ddx(f1(v(a)), v(a));")
+    };
+    let [few, some, many] = [20, 40, 60].map(|depth| SiteGrowth::of(&source(depth)));
+    assert_eq!(some.functions - few.functions, 40, "one function and its tangent a level");
+    assert_eq!(many.expressions - some.expressions, some.expressions - few.expressions);
+}
+
+#[test]
+fn ifs_in_a_differentiated_fn_do_not_fork() {
+    // T292: a function of `k` `if`s in a row under a `ddx` is its tangent function, not one run a path
+    let source = |ifs: usize| {
+        let body: String = (0..ifs).map(|k| format!("if x > {k}.5 {{ y = y * 1.5; }} ")).collect();
+        SiteGrowth::top(&format!("fn f(x: f64) -> f64 {{ let y = x; {body} y }}"), "i(a, gnd) +> ddx(f(v(a)), v(a));")
+    };
+    let [few, some, many, most] = [20, 40, 60, 80].map(|ifs| SiteGrowth::of(&source(ifs)).expressions);
+    assert_eq!(some - few, many - some);
+    assert_eq!(some - few, most - many);
+}
+
+#[test]
+fn a_ddx_over_assignments_under_ifs_is_linear() {
+    // T292: each assignment under an `if` has one tangent statement beside it
+    let source = |ifs: usize| {
+        let body: String = (0..ifs).map(|k| format!("if y > {k}.5 {{ y = y * 2.0; }} ")).collect();
+        SiteGrowth::top("", &format!("let y = v(a); {body} i(a, gnd) +> ddx(y, v(a)) * 1.0e-3;"))
+    };
+    let [few, some, many] = [20, 40, 60].map(|ifs| SiteGrowth::of(&source(ifs)));
+    assert_eq!(some.expressions - few.expressions, many.expressions - some.expressions);
+    assert_eq!(some.statements - few.statements, many.statements - some.statements);
+}
+
+#[test]
+fn a_loop_exit_under_ddx_is_linear_in_its_passes() {
+    // T292: a `ddx` of what an unrolled loop leaves, with one exit a pass and with two, prints the same number of bytes more for each pass
+    let one = |passes: usize| SiteGrowth::top("", &format!("let w = v(a); for k in 0..{passes} {{ if w > 90.0 {{ break; }} w = w * 1.5; }} i(a, gnd) +> ddx(w, v(a)) * 1.0e-3;"));
+    let two = |passes: usize| {
+        SiteGrowth::top("", &format!("let w = v(a); for k in 0..{passes} {{ if w < -90.0 {{ continue; }} w = w * 1.5; if w > 90.0 {{ break; }} w = w + 0.1; }} i(a, gnd) +> ddx(w, v(a)) * 1.0e-3;"))
+    };
+    let sources: [&dyn Fn(usize) -> String; 2] = [&one, &two];
+    for source in sources {
+        let [few, some, many] = [4, 8, 16].map(|passes| SiteGrowth::printed(source, passes));
+        assert_eq!(many - some, 2 * (some - few), "{few}, {some}, {many} bytes for {}", source(4));
+        assert!(SiteGrowth::of(&source(8)).bytes < 32 * 1024);
+        assert!(SiteGrowth::of(&source(10)).bytes < 40 * 1024);
+    }
+}

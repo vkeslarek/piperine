@@ -337,11 +337,18 @@ impl<'a> IrPrinter<'a> {
         }
     }
 
-    /// The `analog` block and the reactions.
+    /// The `analog` block, the statements run for the observables and the reactions.
     fn behavior(&mut self, scope: PrintScope<'_>, body: &BodyData) {
         if let Some(analog) = &body.analog {
             self.line(1, "analog");
             for &statement in analog {
+                let text = self.render(scope, PrintPiece::Statement(statement));
+                self.line(2, &text);
+            }
+        }
+        if !body.observation.is_empty() {
+            self.line(1, "observation");
+            for &statement in &body.observation {
                 let text = self.render(scope, PrintPiece::Statement(statement));
                 self.line(2, &text);
             }
