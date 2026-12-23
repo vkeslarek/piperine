@@ -1,6 +1,6 @@
 //! The check of a crate (S3): every declaration of every crate, `std` included, is driven, reached from a top or
 //! not, so a library with no `[run]` and an item nothing places are checked as a run would check them: a module, a function,
-//! a `const`, an `impl`, a struct, an enum, and the functions and constants a trait declares.
+//! an alias, a `const`, an `impl`, a struct, an enum, and the functions and constants a trait declares.
 //!
 //! [`Types::check`](super::Types::check) stays the reach of one top: it builds the table the
 //! elaborator reads. This check builds none; it keeps the diagnostics of one [`Checker`] seeded
@@ -36,7 +36,7 @@ impl<'d> CrateCheck<'d> {
         (0..self.design.declaration_count()).map(|i| DeclarationId(i as u32)).filter(|decl| self.is_seed(*decl)).collect()
     }
 
-    /// Whether `decl` is a module, a function, a `const`, a struct or an enum of any crate, `std` too, a trait's function and
+    /// Whether `decl` is a module, an alias, a function, a `const`, a struct or an enum of any crate, `std` too, a trait's function and
     /// constant included (a trait function without a body has its signature checked; the default body a trait gives is
     /// checked once, in the trait). A generic function, a method of
     /// a generic `impl`, a generic struct and a generic enum are checked once at their definition (Q1 (c)).
@@ -46,6 +46,6 @@ impl<'d> CrateCheck<'d> {
         if matches!(data.kind, DeclarationKind::Impl(_)) {
             return true;
         }
-        matches!(data.kind, DeclarationKind::Module(_) | DeclarationKind::Fn(_) | DeclarationKind::Const(_) | DeclarationKind::Struct(_) | DeclarationKind::Enum(_))
+        matches!(data.kind, DeclarationKind::Module(_) | DeclarationKind::Alias(_) | DeclarationKind::Fn(_) | DeclarationKind::Const(_) | DeclarationKind::Struct(_) | DeclarationKind::Enum(_))
     }
 }

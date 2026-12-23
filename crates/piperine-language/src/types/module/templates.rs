@@ -54,6 +54,25 @@ impl ModuleTyping<'_, '_> {
         Some(ty)
     }
 
+    /// The block of the alias `decl` checked where it is declared (§8.6.4, CALL-05 AC 4): each value it binds against the
+    /// declared type of its param, under the alias's own generic parameters, which stay opaque, and the arguments the targets
+    /// of its chain write. A param whose type names a module parameter no target writes is judged at each placement, which
+    /// gives it. An alias with no module (`E0380`, `E0381`) has no block to hold.
+    pub(in crate::types) fn alias_declaration(&mut self, decl: DeclarationId) {
+        let Some(module) = self.state.design.alias_module(decl) else { return };
+        let data = self.state.design.declaration_data(decl).clone();
+        let DeclarationKind::Alias(alias) = &data.kind else { return };
+        let generic_item = data.generics_span.map(|_| decl);
+        let outer = self.state.generics.replace_generic_item(generic_item);
+        if generic_item.is_some() {
+            self.generics().generic_signature(decl);
+        }
+        let (substitution, fields) = self.generics().alias_block_arguments(decl, module, alias.bindings.as_deref().unwrap_or_default());
+        self.param_block(&fields, Some(&substitution), true);
+        self.require_const_params(&fields);
+        self.state.generics.replace_generic_item(outer);
+    }
+
     /// Generic arguments written on a head that has no generic list are `E0187` (CALL-05 AC 3). `item` is what the head names:
     /// the module, or the value applied again; an alias is judged as the alias. A generic module's arguments are judged
     /// where they are inferred.

@@ -49,6 +49,9 @@ pub(super) struct Checker<'d> {
     pub(super) state: CheckState<'d>,
     /// The declarations reached and not checked yet.
     worklist: DeclarationWorklist,
+    /// Whether this check judges the declarations themselves (the crate check and the pass of its own a top starts), where an
+    /// alias's block is checked; the check of a top types an alias's bindings at each placement through it.
+    judges_declarations: bool,
 }
 
 /// Everything one check holds, one table per concern: what a form of one concern learns is read from that concern's
@@ -136,7 +139,7 @@ impl<'d> CheckState<'d> {
 impl<'d> Checker<'d> {
     /// A check of `design` with nothing reached yet.
     pub(super) fn new(design: &'d Design) -> Self {
-        Checker { state: CheckState::new(design), worklist: DeclarationWorklist::default() }
+        Checker { state: CheckState::new(design), worklist: DeclarationWorklist::default(), judges_declarations: false }
     }
 
     /// The view that types value expressions.
@@ -190,7 +193,7 @@ impl<'d> Checker<'d> {
         self.state.result.settle_float_widths(&settled);
         let headers = Checker::new(self.state.design).every_impl_header();
         self.state.result.adopt_impl_headers(headers);
-        for found in Checker::new(self.state.design).impl_diagnostics() {
+        for found in Checker::new(self.state.design).declaration_diagnostics() {
             self.report(found.file, found.diagnostic);
         }
         self.modules().report_unread_template_locals();
@@ -227,6 +230,7 @@ impl<'d> Checker<'d> {
     /// Check every declaration of `items`, and what they reach, and keep only the diagnostics, in
     /// source order: the whole-model check (`crate_check.rs`), which builds no table.
     pub(super) fn run_model(mut self, items: &[DeclarationId]) -> Vec<DesignDiagnostic> {
+        self.judges_declarations = true;
         self.report_misplaced_attributes();
         for item in items {
             self.reach(*item);
@@ -237,13 +241,15 @@ impl<'d> Checker<'d> {
         self.sorted_diagnostics()
     }
 
-    /// The diagnostics of the rules of §3.1 and §3.7 for every `impl` written outside `std` (overlap among them), reached from
-    /// a top or not, as the whole-model check holds them: a header that overlaps another is a fault of the design, not of one
-    /// top. A checker of their own judges them, so the table of the top lists nothing they read.
-    fn impl_diagnostics(mut self) -> Vec<DesignDiagnostic> {
+    /// The diagnostics of the declarations written outside `std` that are judged whether or not a top reaches them, as the
+    /// whole-model check holds them: the rules of §3.1 and §3.7 for every `impl` (overlap among them) and the block of every
+    /// alias (§8.6.4, CALL-05 AC 4). Such a fault is one of the design, not of one top; a checker of its own judges them, so
+    /// the table of the top lists nothing they read.
+    fn declaration_diagnostics(mut self) -> Vec<DesignDiagnostic> {
+        self.judges_declarations = true;
         for index in 0..self.state.design.declaration_count() {
             let decl = DeclarationId(index as u32);
-            if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Impl(_)) && !self.state.design.is_declared_in_std(decl) {
+            if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Impl(_) | DeclarationKind::Alias(_)) && !self.state.design.is_declared_in_std(decl) {
                 self.reach(decl);
             }
         }
@@ -349,7 +355,9 @@ impl<'d> Checker<'d> {
             DeclarationKind::Impl(_) => self.trait_typing().coherence(decl),
             // a struct and an enum are typed where they are declared, used or not (VIS-03): its fields, variants, derives and repr
             DeclarationKind::Struct(_) | DeclarationKind::Enum(_) => self.expressions().declared_type(decl),
-            // an alias is checked at each placement and template written through it, with its bindings (§8.6.6, §8.6.9)
+            // an alias's block is checked where it is declared (§8.6.4); its bindings are typed again at each placement and
+            // template written through it, with the arguments given there (§8.6.6, §8.6.9)
+            DeclarationKind::Alias(_) if self.judges_declarations => self.modules().alias_declaration(decl),
             DeclarationKind::Alias(_) => {}
             other => self.refuse_declaration(decl, RefusedForm::item(other)),
         }

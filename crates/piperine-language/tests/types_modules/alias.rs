@@ -129,3 +129,26 @@ fn call05_ac2_impl_attribute_written_alias_accept_module() {
     let twice = AliasNames::checked(&format!("{items}impl Tagged for Cell {{}}\nmodule Top() {{ let a = Big(); }}"));
     assert!(twice.iter().map(|(code, _)| code.as_str()).eq(["E0187"]), "the `impl` of the alias and the module's overlap: {twice:?}");
 }
+
+#[test]
+fn call05_ac4_alias_declared_check_block_where_declared_under() {
+    // CALL-05 AC 4 (§8.6.4): the block of an alias is checked where the alias is declared, under the alias's own generics,
+    // though nothing places through it; a param whose type names a module parameter no target writes waits for a placement
+    let good = format!(
+        "{}module Sized<const N: u32>() {{ depth: u32 = 1; }}\nmodule Reg<T: Repr>() {{ reset: T; }}\nalias Deep<const D: u32> = Sized::<1> {{ depth: D }};\nalias Cleared = Reg {{ reset: 0 }};\nmodule Top() {{}}\n",
+        AliasNames::CELL
+    );
+    assert_eq!(AliasNames::checked(&good), []);
+    let bad = format!("{}alias Good = Cell {{ r: 1k }};\nalias Flag = Cell {{ r: true }};\nalias Over = Good {{ a: false }};\nalias Own<const N: u32> = Cell {{ r: N > 0 }};\nmodule Top() {{}}\n", AliasNames::CELL);
+    let codes: Vec<String> = AliasNames::checked(&bad).into_iter().map(|(code, _)| code).collect();
+    assert_eq!(codes, ["E0180", "E0180", "E0180"]);
+    let model = Types::check_model(&AliasNames::design(&bad)).err().unwrap_or_default();
+    assert_eq!(model.iter().map(|d| d.diagnostic.code.to_string()).collect::<Vec<_>>(), ["E0180", "E0180", "E0180"], "the check of the crate holds them too");
+}
+
+#[test]
+fn call05_ac5_target_alias_intrinsic_module_function_type_nature() {
+    // CALL-05 AC 5 (§8.6.2): a core module, a function, a type and a nature are no targets of an alias
+    let design = AliasNames::design("nature Heat;\nfn helper() -> f64 { 1.0 }\nalias D = ddt {};\nalias C = cross;\nalias F = helper;\nalias T = f64;\nalias N = Heat;\n");
+    assert_eq!(AliasNames::at(&design, "E0380"), ["ddt", "cross", "helper", "f64", "Heat"]);
+}

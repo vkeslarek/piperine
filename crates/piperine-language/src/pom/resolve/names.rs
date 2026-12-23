@@ -229,7 +229,10 @@ impl Names<'_, '_> {
         let kind = match target {
             PomResolution::Unresolved => return,
             PomResolution::Declaration(d) => match &design.declaration_data(d).kind {
-                DeclarationKind::Module(_) | DeclarationKind::Alias(_) => return,
+                DeclarationKind::Module(module) if !module.is_intrinsic() => return,
+                DeclarationKind::Alias(_) => return,
+                // a core module is no target (§8.6.2): its body is the simulator's and it has no params a block binds
+                DeclarationKind::Module(_) => "core module".to_string(),
                 other => crate::refusal::RefusedForm::declaration_name(other).to_string(),
             },
             _ => "built-in name".to_string(),
