@@ -109,6 +109,8 @@ impl RequestSource {
             "tstab" => keys.tstab = Some(real()?),
             "ports" => keys.ports = Some(RequestGiven { value: strings()?, at }),
             "z0" => keys.z0 = Some(RequestGiven { value: Keys::numbers_of(v).ok_or_else(|| wrong("a number or an array of numbers"))?, at }),
+            "gradients" => keys.gradients = Some(RequestGiven { value: strings()?, at }),
+            "exclude_gradients" => keys.exclude_gradients = Some(RequestGiven { value: strings()?, at }),
             "fourier" => keys.fourier = Some(real()?),
             "harmonics" => keys.harmonics = Some(count()?),
             "nodeset" => keys.nodeset.extend(self.numbers(v, "a table of node paths and numbers", &wrong)?),

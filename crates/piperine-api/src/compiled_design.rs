@@ -12,6 +12,7 @@ use piperine_transpile::{Compiled, Settings, Transpiler};
 
 use crate::compile_timing::CompileTiming;
 use crate::failure::Failure;
+use crate::gradients::Gradients;
 use crate::host_value::HostValue;
 use crate::metadata::DeclaredItems;
 use crate::project::Project;
@@ -61,6 +62,8 @@ pub(crate) struct DesignStructure {
     top: Option<String>,
     /// The printed signals, which the build marks observed.
     print: Vec<String>,
+    /// The params the request differentiates by, in order: another set is another build.
+    gradients: Vec<String>,
     /// Each structural param the request binds, by full path, with its value as text; sorted by path.
     structural: Vec<(String, String)>,
 }
@@ -183,6 +186,7 @@ impl CompiledDesign {
     /// The design of `spec`, with the names of `spec` as the build resolved them: every one of them is resolved before anything
     /// compiles, so a typo costs no `rustc`.
     fn build_resolved<'r>(origin: Arc<DesignOrigin>, spec: &'r RunSpec, compiling: &mut dyn FnMut(&str)) -> Result<(CompiledDesign, ResolvedRequest<'r>), Failure> {
+        Gradients::refuse(spec)?;
         let opening = Instant::now();
         let FrontEnd { ir, top, declared, warnings, timing: front } = Session::elaborate(&origin.project, spec)?;
         let probes = Session::probes_of(&ir, spec)?;
@@ -235,20 +239,21 @@ impl DesignStructure {
         Ok(DesignStructure { structural: bound.into_iter().collect(), ..DesignStructure::named(spec) })
     }
 
-    /// The first key that differs: `bench`, `top`, `print` or `params`.
+    /// The first key that differs: `bench`, `top`, `print`, `gradients` or `params`.
     pub(crate) fn differs(&self, other: &DesignStructure) -> Option<&'static str> {
         [
             ("bench", self.bench != other.bench),
             ("top", self.top != other.top),
             ("print", self.print != other.print),
+            ("gradients", self.gradients != other.gradients),
             ("params", self.structural != other.structural),
         ]
         .into_iter()
         .find_map(|(key, differs)| differs.then_some(key))
     }
 
-    /// The three keys of `spec` that need no design to be read, and no structural param.
+    /// The four keys of `spec` that need no design to be read, and no structural param.
     fn named(spec: &RunSpec) -> DesignStructure {
-        DesignStructure { bench: spec.bench.clone(), top: spec.top.clone(), print: spec.print.clone(), structural: Vec::new() }
+        DesignStructure { bench: spec.bench.clone(), top: spec.top.clone(), print: spec.print.clone(), gradients: spec.gradients.clone(), structural: Vec::new() }
     }
 }

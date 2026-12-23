@@ -197,6 +197,10 @@ pub struct RunSpec {
     pub plot: Option<PathBuf>,
     /// Whether the terminal shows the passing `checks` records too.
     pub all_checks: bool,
+    /// The params to differentiate by (`gradients`), in order; empty for a run with no gradient.
+    pub gradients: Vec<String>,
+    /// The params this session gives no gradient (`exclude_gradients`).
+    pub exclude_gradients: Vec<String>,
     /// The session options, read for every analysis.
     pub options: RequestOptions,
     /// The Fourier table asked of each printed analog signal of a transient or a periodic run.
@@ -285,6 +289,8 @@ struct Keys {
     z0: Option<RequestGiven<Vec<f64>>>,
     fourier: Option<RequestGiven<f64>>,
     harmonics: Option<RequestGiven<u32>>,
+    gradients: Option<RequestGiven<Vec<String>>>,
+    exclude_gradients: Option<RequestGiven<Vec<String>>>,
     /// The batch keys of the run table, typed as they were read.
     batch: BatchKeys,
     /// The batch flags as given, which `BatchKeys` types.
@@ -302,15 +308,15 @@ const ABSOLUTE_ZERO: f64 = -273.15;
 
 /// The keys of a run table, in the order of the request spec, then the session options of
 /// a session.
-const RUN_KEYS: [&str; 46] = [
+const RUN_KEYS: [&str; 48] = [
     "bench", "top", "analysis", "stop", "max_step", "print_step", "sweep", "from", "to", "step", "per_decade", "points", "print", "streams",
     "params", "csv", "records", "plot", "all_checks", "reltol", "abstol", "vntol", "trtol", "temp", "resolution", "maxrounds",
     "maxmicro", "nodeset", "max_steps", "ttol", "dt_min", "input", "output", "wrt", "period", "tstab", "simparam",
-    "ports", "z0", "fourier", "harmonics", "sweeps", "mc", "vary", "optimize", "jobs",
+    "ports", "z0", "fourier", "harmonics", "sweeps", "mc", "vary", "optimize", "jobs", "gradients", "exclude_gradients",
 ];
 
 /// The keys whose meaning belongs to an analysis; each analysis reads the ones `reads` lists.
-const ANALYSIS_KEYS: [&str; 17] = ["stop", "max_step", "print_step", "sweep", "from", "to", "step", "per_decade", "points", "plot", "input", "output", "wrt", "period", "tstab", "ports", "z0"];
+const ANALYSIS_KEYS: [&str; 18] = ["stop", "max_step", "print_step", "sweep", "from", "to", "step", "per_decade", "points", "plot", "input", "output", "wrt", "period", "tstab", "ports", "z0", "gradients"];
 
 impl RunSpec {
     /// Every `[run.<name>]` of the manifest `text` (the content of `file`), in source order. A
@@ -535,21 +541,21 @@ points = 5
         assert_eq!(runs[3].analysis, RequestAnalysis::Ac { from: 1e3, to: 5e3, grid: RequestGrid::Points(5) });
         // the nineteen keys of CLI-03 AC 1 but the removed `backend` (a design is always compiled), `all_checks`
         // (CLI-06 AC 7), the nine session options of HII-01, `max_steps` (HII-01 amendment), the four of `sp` and `fourier` and the five batch
-        // keys (SMO), no more
-        assert_eq!(RUN_KEYS.len(), 46);
+        // keys (SMO), and the two of gradients (B5), no more
+        assert_eq!(RUN_KEYS.len(), 48);
         // a manifest with no run table has no run
         assert_eq!(RunManifest::read("").map(|r| r.len()).ok(), Some(0));
     }
 
     #[test]
     fn a_run_key_named_backend_is_an_unknown_key() {
-        // IR-P2 AC 4: a design is always compiled, so `backend` is a key no run takes: P0010 at the key, listing the 46 keys
+        // IR-P2 AC 4: a design is always compiled, so `backend` is a key no run takes: P0010 at the key, listing the 48 keys
         let f = RunManifest::fault("[run.x]\nanalysis = \"op\"\nbackend = \"rust\"\n");
         let (code, message, at) = RunManifest::located(&f);
         assert_eq!((code, at), ("P0010", "backend"));
         assert!(message.contains("unknown key `backend`"), "{message}");
         assert!(message.ends_with(&format!("a run takes {}", RUN_KEYS.join(", "))), "{message}");
-        assert_eq!(RUN_KEYS.len(), 46);
+        assert_eq!(RUN_KEYS.len(), 48);
         assert!(!RUN_KEYS.contains(&"backend"), "{message}");
     }
 

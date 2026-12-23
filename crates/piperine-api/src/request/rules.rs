@@ -37,6 +37,7 @@ impl Keys {
             "tstab" => self.tstab.as_ref().and_then(|g| g.at),
             "ports" => self.ports.as_ref().and_then(|g| g.at),
             "z0" => self.z0.as_ref().and_then(|g| g.at),
+            "gradients" => self.gradients.as_ref().and_then(|g| g.at),
             _ => None,
         }
     }
@@ -61,6 +62,7 @@ impl Keys {
             "tstab" => self.tstab.is_some(),
             "ports" => self.ports.is_some(),
             "z0" => self.z0.is_some(),
+            "gradients" => self.gradients.is_some(),
             _ => false,
         }
     }
@@ -99,6 +101,8 @@ impl Keys {
             records: self.records.as_ref().map(|g| g.value.clone()),
             plot: self.plot.as_ref().map(|g| g.value.clone()),
             all_checks: self.all_checks.as_ref().is_some_and(|g| g.value),
+            gradients: self.gradients.as_ref().map(|g| g.value.clone()).unwrap_or_default(),
+            exclude_gradients: self.exclude_gradients.as_ref().map(|g| g.value.clone()).unwrap_or_default(),
             options,
             fourier,
             sweep: batch.sweep,
@@ -182,11 +186,11 @@ impl Rules<'_> {
     /// The keys whose meaning belongs to `analysis`; an analysis that is none is refused.
     fn reads(&self, analysis: &RequestGiven<String>) -> Result<&'static [&'static str], Failure> {
         Ok(match analysis.value.as_str() {
-            "op" => &[],
-            "dc" => &["sweep", "from", "to", "step", "plot"],
+            "op" => &["gradients"],
+            "dc" => &["sweep", "from", "to", "step", "plot", "gradients"],
             "ac" => &["from", "to", "per_decade", "points", "plot"],
             "noise" => &["output", "input", "from", "to", "per_decade", "points"],
-            "transient" => &["stop", "max_step", "print_step", "from", "plot"],
+            "transient" => &["stop", "max_step", "print_step", "from", "plot", "gradients"],
             "tf" | "pz" => &["input", "output"],
             "sens" => &["wrt"],
             "pss" => &["period", "tstab", "max_step", "print_step", "plot"],

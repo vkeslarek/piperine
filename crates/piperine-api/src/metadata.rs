@@ -7,12 +7,13 @@ mod items;
 
 use piperine_ir::{CarrierRole, HoistedParam, InstanceHandle, OperatorHandle, ParamOrigin, TypeConstant, Ir, NodeRole, ValueType};
 use piperine_language::pom::{Design, Reflect};
-use piperine_plan::{BodyPlan, PinLayout};
+use piperine_plan::{BodyPlan, GradientReach, PinLayout};
 
 pub(crate) use items::DeclaredItems;
 pub use items::{ItemInfo, SiteInfo};
 
 use crate::composite::CellShape;
+use crate::gradients::{GradientAvailability, NoGradientReason};
 use crate::params::Params;
 use crate::table::TableCell;
 
@@ -113,6 +114,8 @@ pub struct ParamInfo {
     pub structural: bool,
     /// Where the value came from: the module's default, an alias, the placement, or a `set` of the host.
     pub origin: ParamSource,
+    /// Whether a run may ask for derivatives with respect to the param, or why it has none.
+    pub gradient: GradientAvailability,
 }
 
 /// A port of the top: a discrete `in` or `out` of a type, or an analog port of a nature.
@@ -189,9 +192,11 @@ impl Metadata {
     /// Every param of every instance, in instance and declaration order.
     fn params_of(ir: &Ir, held: &Params) -> Vec<ParamInfo> {
         let mut params = Vec::new();
+        let reach = GradientReach::of(ir);
         for instance in ir.instances() {
             for (i, param) in instance.body().params().iter().enumerate().filter(|(_, param)| !param.is_inherited()) {
-                params.push(Self::param_info(ir, held, &instance, i, param));
+                let gradient = reach.param(instance.id(), i as u32).into();
+                params.push(ParamInfo { gradient, ..Self::param_info(ir, held, &instance, i, param) });
             }
             for operator in ir.operators_of(instance) {
                 params.extend(operator.params().iter().map(|param| Self::operator_param_info(ir, &operator, param)));
@@ -219,6 +224,7 @@ impl Metadata {
             check: None,
             structural: true,
             origin: ParamSource::recorded(&param.origin),
+            gradient: GradientAvailability::None(NoGradientReason::Structural),
         }
     }
 
@@ -251,7 +257,8 @@ impl Metadata {
         Some(text.map_or(TableCell::Absent, |text| TableCell::Text(text.clone())))
     }
 
-    /// Param `i` of `instance`: its type, its value as the run uses it, its `where` text and its origin.
+    /// Param `i` of `instance`: its type, its value as the run uses it, its `where` text and its origin. Its gradient is the
+    /// caller's, which walks the design once.
     fn param_info(ir: &Ir, held: &Params, instance: &InstanceHandle<'_>, i: usize, param: &piperine_ir::BodyParam) -> ParamInfo {
         let current = held.get(instance.path(), &param.name);
         let composite = Self::structured_cell(ir, held, instance, param, current);
@@ -269,7 +276,7 @@ impl Metadata {
             (false, Some(recorded)) => ParamSource::recorded(recorded),
             (false, None) => ParamSource::Default,
         };
-        ParamInfo { path: format!("{}.{}", instance.path(), param.name), name: param.name.clone(), value_type: ir.written(&param.value_type), value, check: instance.body().param_check_text(i), structural: param.structural, origin }
+        ParamInfo { path: format!("{}.{}", instance.path(), param.name), name: param.name.clone(), value_type: ir.written(&param.value_type), value, check: instance.body().param_check_text(i), structural: param.structural, origin, gradient: GradientAvailability::None(NoGradientReason::DiscreteOnly) }
     }
 
     /// The top's ports in source order.

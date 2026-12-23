@@ -304,16 +304,19 @@ pub struct Gradients { pub entries: Vec<GradientEntry>, pub signal_columns: Vec<
 pub struct GradientEntry { pub stream: String, pub instance: String, pub time: f64, pub field: String, pub param: String, pub value: Result<f64, NoGradient> }
 pub enum NoGradient { Grazing { cross: String, time: f64 }, EventAppears { event: String } }
 pub enum GradientAvailability { Available, None(NoGradientReason) }
-pub enum NoGradientReason { Selects, DiscreteOnly, Structural, NotFloat, Excluded }    // the plan's `Foreign` is an E0809 message
+impl NoGradient { pub fn code(&self) -> &'static str; }                          // E0807, E0808; From<&MissingGradient>
+pub enum NoGradientReason { Selects, DiscreteOnly, Structural, NotFloat, Excluded, Foreign }    // GradientAvailability: From<Result<(), GradientObstacle>>
 // RunSpec { gradients: Vec<String>, exclude_gradients: Vec<String> }, ParamInfo { gradient }, RunOutcome { gradients: Option<Gradients> }
-// DesignStructure { gradients: Vec<String> }: another set is another build
+// DesignStructure { gradients: Vec<String> }: another set is another build; `gradients` is a key of op, dc and transient alone (P0010)
+impl Gradients { pub(crate) fn refuse(spec: &RunSpec) -> Result<(), Failure>; }  // P0010 until T24, which removes it
 
 // piperine-api, src/batch/linear_program.rs and src/batch/gradient_search.rs
 pub(crate) struct LinearProgram { pub objective: Vec<f64>, pub rows: Vec<(Vec<f64>, f64)>, pub low: Vec<f64>, pub high: Vec<f64> }  // max c·x, a·x <= b
-impl LinearProgram { pub(crate) fn solve(&self) -> Option<Vec<f64>>; }       // None: infeasible
+impl LinearProgram { pub(crate) fn solve(&self) -> Option<Vec<f64>>; }       // None: infeasible; written by T26
 pub(crate) struct Slopes { pub rank: CandidateRank, pub objectives: Vec<(f64, Vec<f64>)>, pub constraints: Vec<(f64, Vec<f64>)> }
-pub(crate) struct GradientSearch { pub combine: Combine, pub bounded: Vec<bool>, pub max_iterations: u32 }
-impl GradientSearch { pub(crate) fn run(&self, start: &[f64], judge: &mut dyn FnMut(&[f64]) -> Result<Result<Slopes, NoGradient>, Failure>) -> Result<SearchEnd, Failure>; }
+pub(crate) type SlopeJudge<'j> = dyn FnMut(&[f64]) -> Result<Result<Slopes, NoGradient>, Failure> + 'j;
+pub(crate) struct GradientSearch { pub combine: Combine, pub limits: Vec<WhereBox>, pub max_iterations: u32 }
+impl GradientSearch { pub(crate) fn run(&self, start: &[f64], judge: &mut SlopeJudge<'_>) -> Result<SearchEnd, Failure>; }
 ```
 
 ### What the contract changed in this design
@@ -336,6 +339,9 @@ Written while the contract was read against the tree of the day. **PARA REVISAO*
 | D12 | `GradientParam` gives each param's name, value and every real that moves with it (`moves`); `ParamRequest` stays as it is | only the host knows how params derive (`DerivePlan`); this is also what repairs GRD-17, one table for the param and what follows from it |
 | D13 | the three points of entry take the request differently: `DcSolver::with_gradients` for `op` and each point of `dc`, `TransientAnalysisOptions::gradients` for a transient, a live one too | those are the places each already takes its options |
 | D14 | `StepView::gradients` and the readers return `None` for what a run was not asked to carry | the host reports it by name; it is never read as 0 |
+| D15 | `NoGradientReason` gains `Foreign` (**a user of the API sees it**) | the metadata lists every param, and none of the five approved reasons is true of a param of a foreign instance |
+| D16 | `gradients` joins the keys that belong to an analysis: `op`, `dc` and `transient` read it, the seven others refuse it with `P0010` as they refuse any foreign key; `exclude_gradients` is taken by all | the rule exists already in `request/rules.rs`; T24 needs no refusal of its own |
+| D17 | `GradientSearch` holds `limits: Vec<WhereBox>`, not `bounded: Vec<bool>` | it is what the simplex search holds, and it clips |
 
 ## The run
 

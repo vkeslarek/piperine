@@ -1,0 +1,132 @@
+//! The gradients of a run as a host reads them: what a run asked for them gives ([`Gradients`]), why one is missing
+//! ([`NoGradient`]), and which params have one ([`GradientAvailability`]).
+
+use std::fmt;
+
+use piperine_plan::GradientObstacle;
+use piperine_solver::prelude::MissingGradient;
+
+use crate::failure::Failure;
+use crate::request::RunSpec;
+
+/// The derivatives of a run with the key `gradients`.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Gradients {
+    /// One for each real field of each record and each param asked, in the order of the records, then of the fields, then of the
+    /// key. A field that holds no number (a `None`) has no entry.
+    pub entries: Vec<GradientEntry>,
+    /// The names of the columns `d(<signal>)/d(<param>)` the run adds to its table, in order.
+    pub signal_columns: Vec<String>,
+}
+
+/// The derivative of one field of one record with respect to one param.
+#[derive(Debug, Clone, PartialEq)]
+pub struct GradientEntry {
+    /// The stream of the record.
+    pub stream: String,
+    /// The path of the instance that emitted it.
+    pub instance: String,
+    /// The time of the record, seconds.
+    pub time: f64,
+    /// The field, a part of a composite by its path: `at.x`.
+    pub field: String,
+    /// The param, by its full path.
+    pub param: String,
+    /// The derivative, or why there is none.
+    pub value: Result<f64, NoGradient>,
+}
+
+/// Why a derivative does not exist (§23.3).
+#[derive(Debug, Clone, PartialEq)]
+pub enum NoGradient {
+    /// The value only touches the level of a crossing the field depends on (`E0807`).
+    Grazing {
+        /// The crossing, by the path of its instance.
+        cross: String,
+        /// Its time, seconds.
+        time: f64,
+    },
+    /// An arbitrarily small change of the param makes an event appear, disappear or change its order (`E0808`).
+    EventAppears {
+        /// The event, by the path of its instance.
+        event: String,
+    },
+}
+
+impl NoGradient {
+    /// The code of the diagnostic: `E0807` or `E0808`.
+    pub fn code(&self) -> &'static str {
+        match self {
+            NoGradient::Grazing { .. } => "E0807",
+            NoGradient::EventAppears { .. } => "E0808",
+        }
+    }
+}
+
+impl From<&MissingGradient> for NoGradient {
+    fn from(missing: &MissingGradient) -> NoGradient {
+        match missing {
+            MissingGradient::Grazing { cross, time } => NoGradient::Grazing { cross: cross.clone(), time: *time },
+            MissingGradient::EventAppears { event } => NoGradient::EventAppears { event: event.clone() },
+        }
+    }
+}
+
+impl fmt::Display for NoGradient {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            NoGradient::Grazing { cross, time } => write!(f, "{}: `{cross}` only touches its level at {time:e} s, so its time has no derivative", self.code()),
+            NoGradient::EventAppears { event } => write!(f, "{}: a small change of the param makes `{event}` appear, disappear or change its order", self.code()),
+        }
+    }
+}
+
+/// Whether a param has a gradient (§21 rule 7).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GradientAvailability {
+    /// A run may ask for derivatives with respect to it.
+    Available,
+    /// It has none, and a request for it is `E0809`.
+    None(NoGradientReason),
+}
+
+/// Why a param has no gradient.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NoGradientReason {
+    /// It only selects: a `match`, an `if`, a generation.
+    Selects,
+    /// It reaches only discrete values that are not real, a `where` or nothing.
+    DiscreteOnly,
+    /// A write of it makes the instance again.
+    Structural,
+    /// It is no `f64`.
+    NotFloat,
+    /// The request excludes it (`exclude_gradients`).
+    Excluded,
+    /// It is of an instance whose device is a foreign library.
+    Foreign,
+}
+
+impl From<Result<(), GradientObstacle>> for GradientAvailability {
+    fn from(reach: Result<(), GradientObstacle>) -> GradientAvailability {
+        GradientAvailability::None(match reach {
+            Ok(()) => return GradientAvailability::Available,
+            Err(GradientObstacle::Selects) => NoGradientReason::Selects,
+            Err(GradientObstacle::DiscreteOnly) => NoGradientReason::DiscreteOnly,
+            Err(GradientObstacle::Structural) => NoGradientReason::Structural,
+            Err(GradientObstacle::NotFloat) => NoGradientReason::NotFloat,
+            Err(GradientObstacle::Foreign) => NoGradientReason::Foreign,
+        })
+    }
+}
+
+impl Gradients {
+    /// `P0010` for a request with `gradients`, which no run computes yet: a run never leaves out in silence what it was asked.
+    pub(crate) fn refuse(spec: &RunSpec) -> Result<(), Failure> {
+        if spec.gradients.is_empty() {
+            return Ok(());
+        }
+        let message = format!("run `{}`: `gradients` is not computed yet (gradients T24)", spec.name);
+        Err(Failure::Host { code: "P0010", message })
+    }
+}

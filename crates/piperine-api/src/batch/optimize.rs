@@ -8,6 +8,7 @@ use piperine_ir::{Ir, ValueType};
 
 use super::bounds::WhereBox;
 use super::design_cache::DesignCache;
+use super::gradient_search::GradientSearch;
 use super::point::{BatchPoint, PointOutcome};
 use super::runner::BatchRunner;
 use super::search::{CandidateRank, SearchEnd, SimplexSearch};
@@ -75,7 +76,7 @@ impl Optimize {
     fn refuse_method(&self) -> Result<(), Failure> {
         match self.method {
             Method::NelderMead => Ok(()),
-            Method::Gradient => Err(Optimize::refused("`method = \"gradient\"` waits for the feature `gradients`; the method of today is `nelder-mead`")),
+            Method::Gradient => Err(GradientSearch::not_written()),
         }
     }
 

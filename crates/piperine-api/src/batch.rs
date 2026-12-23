@@ -27,6 +27,8 @@ mod bounds;
 mod design_cache;
 mod directions;
 mod generator;
+mod gradient_search;
+mod linear_program;
 mod monte_carlo;
 mod optimize;
 mod point;

@@ -33,11 +33,11 @@ struct KeywordState {
 }
 
 /// The keys a Python request may give, in the order the Rust host lists them.
-const KEYS: [&str; 46] = [
+const KEYS: [&str; 48] = [
     "bench", "top", "analysis", "stop", "max_step", "print_step", "sweep", "from", "to", "step", "per_decade", "points", "print", "streams",
     "params", "param_texts", "reltol", "abstol", "vntol", "trtol", "temp", "resolution",
     "time_resolution", "maxrounds", "maxmicro", "max_steps", "ttol", "dt_min", "input", "output", "wrt", "period", "tstab", "nodeset", "simparam",
-    "ports", "z0", "fourier", "harmonics", "table_file", "record_file", "sweeps", "mc", "vary", "jobs", "cancel",
+    "ports", "z0", "fourier", "harmonics", "table_file", "record_file", "sweeps", "mc", "vary", "jobs", "cancel", "gradients", "exclude_gradients",
 ];
 
 /// The keys `analyze_here` takes: the analysis and what `dc`, `ac` and `noise` read.
@@ -124,6 +124,8 @@ impl KeywordOverrides {
             "print" => request.print = KeywordOverrides::strings(py, key, value)?,
             "streams" => request.streams = KeywordOverrides::strings(py, key, value)?,
             "wrt" => request.with_respect_to = KeywordOverrides::strings(py, key, value)?,
+            "gradients" => request.gradients = KeywordOverrides::strings(py, key, value)?,
+            "exclude_gradients" => request.exclude_gradients = KeywordOverrides::strings(py, key, value)?,
             "input" => request.input = Some(KeywordOverrides::string(py, key, value)?),
             "output" => request.output = Some(KeywordOverrides::string(py, key, value)?),
             "ports" => request.ports = Some(KeywordOverrides::strings(py, key, value)?),

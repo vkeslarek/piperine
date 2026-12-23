@@ -280,8 +280,8 @@ T40 -> T41
 **Executor**: Sonnet implements, Opus verifies (Opus takes over after three failed verifications)
 
 **Done when**:
-- [ ] every type and field is the approved API's (B5)
-- [ ] after this task no lane edits `request.rs`, `session.rs`, `cli.rs`'s flag table or the keyword list, except the owner the lane table names
+- [x] every type and field is the approved API's (B5)
+- [x] after this task no lane edits `request.rs`, `session.rs`, `cli.rs`'s flag table or the keyword list, except the owner the lane table names
 
 **Tests**: the existing suites, unmoved; the key-table tests gain the two rows
 **Gate**: none: no cargo in phase 1; compiled in T35

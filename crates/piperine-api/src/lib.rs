@@ -11,6 +11,7 @@
 //! - [`session`]: a run request from source to a bound circuit of the compiled design, and its run.
 //! - [`fusion`]: whether a run is fused, why not, and what a session says of its fusion plan.
 //! - [`outcome`]: what a run gives beside its table, in one value.
+//! - [`gradients`]: the derivatives of a run's records and signals, and which params have any.
 //! - [`statistics`]: how a transient's steps were spent.
 //! - [`compile_timing`]: how long each stage of an open took: load, check, elaborate, plan, print, build, library, bind.
 //! - [`run_timing`]: how long a transient's setup, steps and teardown took.
@@ -52,6 +53,7 @@ mod external_records;
 pub mod failure;
 pub mod fourier;
 pub mod fusion;
+pub mod gradients;
 mod held;
 pub mod host_value;
 mod pins;
@@ -98,6 +100,7 @@ pub use json_record::JsonRecord;
 pub use render_number::RenderNumber;
 pub use failure::{Code, Failure};
 pub use fourier::{Fourier, FourierTable, Harmonic};
+pub use gradients::{GradientAvailability, GradientEntry, Gradients, NoGradient, NoGradientReason};
 pub use held::Held;
 pub use host_value::HostValue;
 pub use outcome::RunOutcome;
