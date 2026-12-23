@@ -148,7 +148,6 @@ spec-closure	C324	run lang-refusals names no test ref10_ac1_hold_refusal_forms_r
 spec-closure	C325	run lang-refusals names no test ref10_ac2_pin_guard_count_owner_rows_stay_four
 spec-closure	C326	run lang-refusals names no test ref10_ac3_phase_empties_row_table_same_commits_delete
 spec-closure	C33	run lang-std names no test library::sm18_ac1_declare_std_core_function_last_accepted_over_carrier
-spec-closure	C332	run solver-protocol names no test protocol_operating_point::core01_ac5_analysis_has_no_time_op_dc_operating
 spec-closure	C346	run solver-transient names no test crossing_rules::core05_ac1_cross_e_has_no_etol_default_abstol
 spec-closure	C349	run lang-std names no test fixed_point::fix01_ac1_declare_sfix_const_n_usize_const_f
 spec-closure	C350	run lang-std names no test fixed_point::fix01_ac2_sfix_16_4_2_5_evaluated_value

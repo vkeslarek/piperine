@@ -13820,10 +13820,10 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 **Done when**:
 
-- [ ] C332 (CORE-01 AC 5): `protocol_operating_point::core01_ac5_analysis_has_no_time_op_dc_operating` passes (`solver-protocol`)
+- [ ] C332 (CORE-01 AC 5): `amended::core01_ac5_analysis_has_no_time_op_dc_operating` passes (`transpile-digital`)
 
-**Tests**: integration: `crates/piperine-solver/tests/protocol/protocol_operating_point.rs`
-**Gate**: Build; Run solver-protocol
+**Tests**: integration: `crates/piperine-transpile/tests/digital/amended.rs`
+**Gate**: Build; Run transpile-digital
 **Commit**: `fix(solver): no at in a timeless analysis`
 
 ---
@@ -16083,7 +16083,7 @@ Proof: run solver-protocol | test protocol_operating_point::core01_ac3_dc_sweep_
 Proof: run solver-transient | test landing_rule::core01_ac4_step_clamp_acts_scheduled_reaction_solver_land ... ok
 
 **C332** - WHEN an analysis has no time (`op`, `dc`, the operating point of `ac`) THEN no `at` SHALL be armed. (CORE-01, AC 5)
-Proof: run solver-protocol | test protocol_operating_point::core01_ac5_analysis_has_no_time_op_dc_operating ... ok
+Proof: run transpile-digital | test amended::core01_ac5_analysis_has_no_time_op_dc_operating ... ok
 
 **C333** - WHEN a stop time lies between two ticks THEN the system SHALL round it by rule T2 of Part V, and IF it is out of range THEN the system SHALL report `E0502`. (CORE-01, AC 6)
 Proof: run solver-transient | test landing_rule::core01_ac6_stop_time_lies_between_two_ticks_round ... ok
