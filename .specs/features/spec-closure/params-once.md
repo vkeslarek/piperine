@@ -1,0 +1,114 @@
+# A value that depends on params alone is computed once
+
+**Status:** design of T910 to T913 (phase 6g). It supersedes design §12.3 of `front-end-scaling` (FS-26), whose
+`ParamOnlyLets` it replaces. No text of `docs/spec/` changes: when a pure value is computed is not observable (§1.5),
+and the design below keeps the one thing that is, the fault. No text of `docs/abi/` changes either.
+
+## 1. The rule
+
+> A value of an `analog` body is **prepared**, computed once in `f64` outside the function Newton evaluates, when
+> everything it reads is constant between two changes of what the parameter cone reads, and computing it is more than
+> one operation.
+
+The decision is by what the value *reads*, followed through the `let`s it names. Neither the spelling of a `let`, nor
+the place (module body or block), nor a list of functions takes part.
+
+| Constant | Not constant, stays in the function |
+| --- | --- |
+| a param, a structural param, a literal | a potential, a flow, a carrier and its past, a stream |
+| `temperature()` and whether the run set it | `now()`, `freq()`, `is_static()`, `gmin()`, `source_scale()` |
+| `analysis(..)`: the ABI holds the kind for the whole analysis | the result of `ddt`, `idt`, `delay`, a filter, `last_accepted`, a `limit`, a stimulus or a noise source |
+| a session parameter (`simparam`) | `ddx`; a contribution, a `trace`, a record, a `bound_step` (their *arguments* may be prepared) |
+| a local whose every write is constant | a local written under a condition that is not constant |
+
+A call reads what its body reads, so `f(r)` where `f` calls `temperature()` is prepared and where it calls `now()` is
+not. A random draw is no case of its own: `std` draws from a key, so `draw(seed)` over a param is constant, and one
+over a carrier is not.
+
+**What is worth its storage.** The largest constant sub-expression is taken, so `v(p) * (r.sqrt() / l)` prepares
+`r.sqrt() / l`. It is taken when computing it, following its `let`s, runs a call, a loop, a math function, a `match`,
+or more than one operator. A literal, a param, a field or one operator stays: it costs what the read that would
+replace it costs. That is a comparison of two counts, not a number to tune.
+
+**What can be stored.** Reals, integers, `bool`, and arrays, tuples and structs of them. A constant of another type
+(an enum, a `str`, a function value, `()`) stays in the function; the storable values computed from it are prepared.
+
+## 2. Where the split is made
+
+In `piperine-plan`: `PreparedValues` (`src/prepared.rs`), a side table beside the `Ir`, built once per body and held
+by its `BodyPlan`. It names the expressions the function reads prepared, the statements the function drops, and the
+steps that compute them, in source order. The `Ir`, its text and its goldens do not change, as the fusion plan's
+do not. The printer consults the table where it prints an expression or a statement.
+
+A mutable local is prepared as a whole or not at all: its `let` and each statement that writes it are constant and
+stand in one statement list (`let mut s = 0.0; for .. { s += .. }`).
+
+## 3. Where the values live, who recomputes and when
+
+One private discrete pin per body instance, `prepared:values`, written by one function of the shape of the same name.
+Its reads are params and `GLOBAL` pins alone, so the function is in the **parameter cone** (ABI §9.3), which has the
+exact rule wanted, and already serves `check:<p>`, `ddt<k>.abstol` and `delay<k>.max`:
+
+| Change | What runs it |
+| --- | --- |
+| host `set` between analyses | the store holds the param's new bytes; the cone runs at the start of the next analysis |
+| a point of a `dc` sweep, of a Monte Carlo, of an optimizer | the same: each point is a host write and a start |
+| temperature | the `GLOBAL` pin is a read of the function, so its change marks it |
+| the kind of the analysis | the same, by the `GLOBAL` pin of the kind |
+| a structural change | the instance is bound again, with a new pin |
+| a Newton iteration, a step, a `gmin` or source ramp | nothing |
+
+The values are per instance: two instances of one body have other params. The function runs twice at a start (ABI
+Annex D: the check on the copy, then the instant), never per iteration.
+
+Every other function of the body that uses a prepared value declares one more read, the pin, and no partial by it.
+
+## 4. Faults
+
+The function that computes the values **never faults because of a value**: it catches the panic of a step (`panic`,
+an index outside its array, a division by zero, a loop past its bound), marks the values that needed the step, and
+sets the last byte of the pin, "a fault is held". A step whose input is marked is marked with the same message.
+
+A function that reads the pin with that byte clear, the normal case, reads values and nothing else. With the byte set
+it computes the values again, in `f64`, to have the messages, and raises a value's message **where the value is
+read**. A prepared statement that can fault keeps its place in the function as a raise that does nothing without a
+fault. So:
+
+- a fault behind `if v(p) > 1.0 { .. }` that is never reached does not fail the run, as today;
+- a fault that is reached is raised by the same function (`terms`, `noise`), at the same evaluation, with the same
+  message, which already names the place in the source.
+
+The messages are not stored in the pin: a pin has a fixed size, and the second computation runs only in a run that
+holds a fault.
+
+## 5. Sensitivities
+
+`d(value)/d(param)` still exists, in the two forms:
+
+- **Today's `sens`.** A generated device declares no partial by a param, so the solver differences the stamps
+  (`StampPerturbation`). It moved the param's own slot of the analog side alone, so it saw neither a prepared value
+  nor, before this change, a drive over params. It now moves the param on a copy of the digital store, runs the cone
+  there, and gives the analog side every net the cone changed. This is the one solver change (T911).
+- **Forward gradients.** The computation is printed as one generic function, `prepared_block<R>`, which
+  `prepared_values` calls at `f64`. The gradients feature calls it at a dual of one derivative, per param asked:
+  the narrow number, not one as wide as the device's unknowns.
+
+## 6. Digital bodies
+
+No change. A `drive` runs only when a read changes, in `f64`, and a value of params alone in a drive or a reaction is
+computed once per run of it, not per Newton iteration. A body's `check`, `ttol`, `etol` and drives keep their own
+computation.
+
+## 7. Rejected
+
+- **A pass over the `Ir` that makes carriers and drives of the values:** they would be nets the host sees and the
+  fusion plan weighs, a setup would run once per value, and the authored tree of a body would no longer be the source's.
+- **A new form of expression in the `Ir`:** each reader of the `Ir` would learn a form only the printer needs.
+- **A memo inside the device instance:** the device cannot know when to drop it (`dc` sweep, checkpoint), and ABI §5
+  gives a device no such state.
+- **A new phase of the ABI:** the parameter cone is that phase.
+- **One pin per value:** one more net per value and instance; the values change together.
+- **A list of setup functions, or `let`s alone:** a rule by spelling.
+- **Keeping `ParamOnlyLets` beside this:** it still runs once per call of `terms`, holds reals alone and skips what can fault.
+- **Leaving what can fault in `terms`:** every loop can fault (its bound), so the setups that matter would stay.
+- **Storing the values wide enough for the partials by the params:** paid by every run, asked by few.
