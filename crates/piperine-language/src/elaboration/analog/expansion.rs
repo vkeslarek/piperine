@@ -16,6 +16,7 @@ use std::collections::BTreeMap;
 use piperine_ir::{TypeConstant, ExpressionId as LoweredExpr};
 
 use crate::elaboration::constants::Bindings;
+use crate::elaboration::digital::event_values::EventSourceBinding;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::value::environment::BoundEnvironment;
 use super::symbolic::ResultShape;
@@ -41,12 +42,14 @@ pub(in crate::elaboration) struct Environment {
     sources: BTreeMap<DeclarationId, BodyExpressionId>,
     /// The environment each such source is read in.
     closure_bindings: BTreeMap<DeclarationId, std::rc::Rc<BoundEnvironment>>,
+    /// A name that holds an event: its source and the environment of the point it was bound at.
+    events: BTreeMap<DeclarationId, EventSourceBinding>,
 }
 
 impl Environment {
     /// The environment `scope` has now.
     pub(in crate::elaboration) fn of(scope: &ElaboratorScope) -> Environment {
-        Environment { values: scope.analog.values.clone(), texts: scope.digital.texts.clone(), handles: scope.digital.handles.clone(), unrolled: scope.values.unrolled.clone(), sources: scope.values.let_sources.clone(), closure_bindings: scope.values.let_environment.clone() }
+        Environment { values: scope.analog.values.clone(), texts: scope.digital.texts.clone(), handles: scope.digital.handles.clone(), unrolled: scope.values.unrolled.clone(), sources: scope.values.let_sources.clone(), closure_bindings: scope.values.let_environment.clone(), events: scope.digital.event_sources.clone() }
     }
 
     /// Puts this environment back in `scope`.
@@ -57,6 +60,7 @@ impl Environment {
         scope.values.unrolled = self.unrolled;
         scope.values.let_sources = self.sources;
         scope.values.let_environment = self.closure_bindings;
+        scope.digital.event_sources = self.events;
     }
 }
 
@@ -71,6 +75,8 @@ pub(in crate::elaboration) enum ExpansionArgument {
     /// A function or a closure that holds a site: the parameter stands for the caller's expression, which each call of it
     /// expands.
     Callable { param: DeclarationId, source: BodyExpressionId },
+    /// An `Event`, alone or in an aggregate: the parameter stands for the caller's expression, read where the call stands.
+    Event { param: DeclarationId, binding: EventSourceBinding },
 }
 
 impl ExpansionArgument {
@@ -96,6 +102,9 @@ impl ExpansionArgument {
                 let environment = std::rc::Rc::new(scope.current_environment());
                 scope.values.let_sources.insert(param, source);
                 scope.values.let_environment.insert(param, environment);
+            }
+            ExpansionArgument::Event { param, binding } => {
+                scope.digital.event_sources.insert(param, binding);
             }
         }
     }
@@ -287,6 +296,7 @@ impl AnalogLowering<'_, '_, '_> {
             let argument = match (local.as_ref(), *slot) {
                 // a parameter left out is `Omittable::omitted()` of its type (§3.2.2)
                 (_, None) => ExpansionArgument::Value { param: *param, value: self.values().lower_omitted(scope, call, index)?, folded: None },
+                (Some(held), Some(arg)) if self.digital().holds_event(held) => ExpansionArgument::Event { param: *param, binding: EventSourceBinding::here(scope, arg) },
                 (_, Some(arg)) if self.holds_site_callable(scope, arg) => ExpansionArgument::Callable { param: *param, source: arg },
                 (_, Some(arg)) if self.state.types.handle(*param) => ExpansionArgument::Handle { param: *param, target: self.functions().handle_argument_target(scope, arg) },
                 (Some(CheckedType::Str), Some(arg)) => match self.digital().text_of(scope, arg) {
@@ -308,7 +318,7 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// The constant `expr` folds to over the frame's params and the names an expansion has bound; `None` when it is no
     /// scalar constant here.
-    pub(super) fn fold_scalar(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<TypeConstant> {
+    pub(in crate::elaboration) fn fold_scalar(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<TypeConstant> {
         let bindings = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
         match self.state.constants.value(expr, &bindings) {
             Ok(constant @ (TypeConstant::Integer(_) | TypeConstant::Bool(_) | TypeConstant::Real(_))) => Some(constant),

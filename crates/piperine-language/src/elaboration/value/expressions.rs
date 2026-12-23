@@ -38,6 +38,8 @@ impl ValueTypes<'_> {
             CheckedType::F16 => Some(ValueType::F16),
             CheckedType::F128 => Some(ValueType::F128),
             CheckedType::Bool => Some(ValueType::Bool),
+            // an `Event` held where events are read is whether it fired in the microstep (§13 rule 2, `event_values.rs`)
+            CheckedType::Event => Some(ValueType::Bool),
             CheckedType::Unit => Some(ValueType::Unit),
             CheckedType::UnsignedInteger(n) => Some(ValueType::UnsignedInteger(*n)),
             CheckedType::Integer(n) => Some(ValueType::Integer(*n)),
@@ -49,7 +51,7 @@ impl ValueTypes<'_> {
             // A struct, an enum, a tuple and an array are the arena's entries and their composition.
             // a `str` held by a composite value is the leaf that selects its text (§22.9.1 rule 3)
             CheckedType::Struct(_) | CheckedType::Enum(_) | CheckedType::Tuple(_) | CheckedType::Array(..) => self.arena.of(ty, |part| self.part(part)),
-            CheckedType::Node(_) | CheckedType::AnyNode | CheckedType::Module(_) | CheckedType::Carrier { .. } | CheckedType::Event | CheckedType::Str | CheckedType::Never | CheckedType::Range { .. } | CheckedType::Iterator { .. } => None,
+            CheckedType::Node(_) | CheckedType::AnyNode | CheckedType::Module(_) | CheckedType::Carrier { .. } | CheckedType::Str | CheckedType::Never | CheckedType::Range { .. } | CheckedType::Iterator { .. } => None,
             // a record type is the fields of a call, each lowered where it is written (§3.2.13): no value holds one
             CheckedType::Record(_) => None,
             // the elaborator reads types through the substitution (T32): a parameter never reaches the IR
@@ -177,8 +179,9 @@ impl ValueLowering<'_, '_, '_> {
         if matches!(node.kind, BodyExpressionKind::Path(_)) && self.is_leaf_site(scope, expr) {
             return self.lower_leaf(scope, expr, origin);
         }
-        // An event read as a `bool` is `fired(k)` (§13 rules 2 and 9, `event_reads.rs`).
-        if self.state.types.event_read(expr) {
+        // An event read as a `bool` is `fired(k)` (§13 rules 2 and 9, `event_reads.rs`); one a local holds, or a choice among
+        // them, is the `bool` it was evaluated to, lowered form by form below (`event_values.rs`).
+        if (self.state.types.event_read(expr) || self.typed(expr) == Some(CheckedType::Event)) && !self.digital().event_is_held(scope, expr) {
             return self.digital().lower_event_read(scope, expr);
         }
         // a text known here is its place in the table; one chosen at run time is lowered form by form below
@@ -569,6 +572,10 @@ impl ValueLowering<'_, '_, '_> {
         // are the constant of this iteration or call (`unroll.rs`).
         if let Some(value) = scope.analog.values.get(&decl).copied() {
             return Some(value);
+        }
+        // a name that stands for a source that holds an event (`event_values.rs`)
+        if let Some(value) = self.digital().event_source_value(scope, decl) {
+            return value;
         }
         // a reference read: the carrier a parameter or a `let` of a reference type stands for (`references.rs`)
         if self.state.types.handle(decl) {
@@ -995,7 +1002,7 @@ impl ValueLowering<'_, '_, '_> {
                 true
             }
             // A `cross` or an `at` placed in an `analog` block is watched by no reaction: the name holds no value (§13 rule 10)
-            BodyPatternKind::Identifier { binding, sub: None, .. } if matches!(self.typed_local(binding), Some(CheckedType::Event)) => {
+            BodyPatternKind::Identifier { binding, sub: None, .. } if scope.analog.in_analog_block && matches!(self.typed_local(binding), Some(CheckedType::Event)) => {
                 self.bind_source(scope, binding, init);
                 true
             }

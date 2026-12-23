@@ -2,6 +2,7 @@
 //! nets of a run, and [`DigitalScope`], the carrier context of the code being lowered. Both go to `elab/digital/` with
 //! the methods that read them.
 
+use super::event_values::{EventPart, EventSourceBinding};
 use super::references::BoundReference;
 use std::collections::BTreeMap;
 
@@ -49,6 +50,11 @@ pub(in crate::elaboration) struct DigitalScope {
     pub(in crate::elaboration) handles: BTreeMap<DeclarationId, BodyExpressionId>,
     /// The `let`s of a discrete reference type whose carrier the run chooses (`references.rs`).
     pub(in crate::elaboration) references: BTreeMap<DeclarationId, BoundReference>,
+    /// The names of an expanded body that hold an `Event`, alone or in an aggregate, where the event itself is asked for (a head, a
+    /// module-body `let`): each stands for its source (`event_values.rs`).
+    pub(in crate::elaboration) event_sources: BTreeMap<DeclarationId, EventSourceBinding>,
+    /// The parts still to be taken, the last first, of the aggregate whose events are being read (`pair.0`, `event_values.rs`).
+    pub(in crate::elaboration) event_parts: Vec<EventPart>,
     /// The named variadics of the functions inlined at a call (§3.2.14), each bound to the fields the call gave it, a
     /// forwarded named variadic's included, in the order written.
     pub(in crate::elaboration) records: BTreeMap<DeclarationId, Vec<BoundField>>,

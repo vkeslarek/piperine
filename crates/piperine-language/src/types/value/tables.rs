@@ -27,6 +27,9 @@ pub(in crate::types) struct ValueTables {
     /// The one expression that may be an `Event`: an event position hands it down just before it
     /// types the expression, which judges an `Event` anywhere else.
     pub(super) event_slot: Option<BodyExpressionId>,
+    /// The parts an expression in an event position handed that position to (the arms of an `if`, the arguments of a call), each
+    /// until it is typed.
+    pub(super) event_parts: BTreeSet<BodyExpressionId>,
     /// Set while the guard of an event, the right operand of `ev && guard`, is typed.
     pub(super) in_guard: bool,
     /// Bindings whose value could not be typed: a read of one is silent, so one mistake is
@@ -176,6 +179,7 @@ impl Default for ValueTables {
             context: TypeCheckContext::Module,
             fn_where: false,
             event_slot: None,
+            event_parts: BTreeSet::new(),
             in_guard: false,
             poisoned: BTreeSet::new(),
             reference_calls: BTreeMap::new(),
@@ -251,6 +255,20 @@ impl ValueTables {
     /// Hand `expr` down as the one expression that may be an `Event`.
     pub(in crate::types) fn set_event_slot(&mut self, expr: BodyExpressionId) {
         self.event_slot = Some(expr);
+    }
+
+    /// Hands the event position of an expression to `parts`, the expressions that give it its value.
+    pub(super) fn hand_event_position_to(&mut self, parts: impl IntoIterator<Item = BodyExpressionId>) {
+        self.event_parts.extend(parts);
+    }
+
+    /// Whether `expr`, about to be typed, stands in an event position: it was handed down as the slot, or as a part of an
+    /// expression that stands in one, which makes it the slot.
+    pub(super) fn enters_event_position(&mut self, expr: BodyExpressionId) -> bool {
+        if self.event_parts.remove(&expr) {
+            self.event_slot = Some(expr);
+        }
+        self.event_slot == Some(expr)
     }
 
     /// Whether the guard of an event is being typed.

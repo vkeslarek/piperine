@@ -149,7 +149,7 @@ impl ExpressionTyping<'_, '_> {
 
     /// Whether a value type may be held by a field: what a value is (§1.2).
     fn is_field_type(&self, ty: &CheckedType) -> bool {
-        ty.is_value()
+        ty.may_be_held()
     }
 
     /// `(A, B)` and `(A,)` (§1.2.4).
@@ -157,7 +157,7 @@ impl ExpressionTyping<'_, '_> {
         let types: Option<Vec<CheckedType>> = items.iter().map(|t| self.lower_type(*t)).collect();
         let types = types?;
         for (ty, node) in types.iter().zip(items) {
-            if !ty.is_value() {
+            if !ty.may_be_held() {
                 let (file, span) = self.type_place(*node);
                 self.checker.refuse_with(file, span, ValueForm::InsideTupleType, [ty.name(self.checker.state.design).to_string()]);
                 return None;
@@ -176,7 +176,7 @@ impl ExpressionTyping<'_, '_> {
         if element.is_carrier_element() {
             return Some(CheckedType::Array(Box::new(element), length));
         }
-        if !element.is_value() && !matches!(element, CheckedType::Module(_)) {
+        if !element.may_be_held() && !matches!(element, CheckedType::Module(_)) {
             self.checker.refuse_with(file, span, ValueForm::ArrayOf, [element.name(self.checker.state.design).to_string()]);
             return None;
         }
@@ -417,7 +417,7 @@ impl ExpressionTyping<'_, '_> {
                 None => self.infer(*item),
             };
             match ty {
-                Some(ty) if ty.is_value() => types.push(ty),
+                Some(ty) if ty.may_be_held() => types.push(ty),
                 Some(ty) => {
                     let file = self.file_of_expression(*item);
                     let span = self.state.design.expression_node(*item).span;
@@ -454,7 +454,7 @@ impl ExpressionTyping<'_, '_> {
                 // an array of templates is a value of the elaboration (§8.4.1, GAPS L88); an array of nodes is a connection (§8.1.10)
                 // an array of arrays of nodes is a connection too (`[[a, b], [c, d]]`, §8.1.10)
                 let nodes = ty.is_carrier_element() && matches!(ty.innermost(), CheckedType::Node(_));
-                if !ty.is_value() && !nodes && !matches!(ty, CheckedType::Module(_) | CheckedType::Node(_)) {
+                if !ty.may_be_held() && !nodes && !matches!(ty, CheckedType::Module(_) | CheckedType::Node(_)) {
                     let span = self.state.design.expression_node(first).span;
                     self.checker.refuse_with(file, span, ValueForm::InsideArray, [ty.name(self.checker.state.design).to_string()]);
                     return None;

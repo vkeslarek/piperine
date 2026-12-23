@@ -55,6 +55,28 @@ impl FunctionLowering<'_, '_, '_> {
         matches!(self.state.types.callee(call), Some(Callee::Method(function) | Callee::Bound { item: function }) if self.is_event_function(function))
     }
 
+    /// Whether the call `call` of a method gives an aggregate of which a part is asked for as an event.
+    pub(in crate::elaboration) fn gives_event_parts(&self, scope: &ElaboratorScope, call: BodyExpressionId) -> bool {
+        !scope.digital.event_parts.is_empty() && matches!(self.state.types.callee(call), Some(Callee::Method(function) | Callee::Bound { item: function }) if self.has_body(function) || self.is_trait_function(function))
+    }
+
+    /// Whether `function` is a `fn` with a body, which a call can be expanded over.
+    pub(in crate::elaboration) fn has_body(&self, function: DeclarationId) -> bool {
+        matches!(&self.state.design.declaration_data(function).kind, DeclarationKind::Fn(function_data) if function_data.body.is_some())
+    }
+
+    /// The disjuncts of `chosen`, an `if`, a `match` or a block whose value is an event, run as the body of a function that
+    /// returns one: a choice that folds is its arm, and one decided at the instant guards the event of each arm by what
+    /// selects it (§13 rule 8). `None` after a diagnostic.
+    pub(in crate::elaboration) fn chosen_event_disjuncts(&mut self, scope: &mut ElaboratorScope, chosen: BodyExpressionId) -> Option<Vec<Disjunct>> {
+        let at = self.state.design.expression_node(chosen).span;
+        let before = Environment::of(scope);
+        let step = vec![SymbolicStep::Expression { expression: chosen, value: true }];
+        let disjuncts = crate::stack::Stack::deep(|| self.run_event_steps(scope, step, at));
+        before.restore(scope);
+        disjuncts
+    }
+
     /// The disjuncts of the call `call` of a method whose result is an `Event` (`x.fires()`, `Trait::fires(x)`, or a
     /// call through a bound): the body of the `impl`'s function for the receiver's type, or the trait's default body,
     /// over the receiver and the arguments (§3.7.8, §13 rule 7). `None` after a diagnostic.

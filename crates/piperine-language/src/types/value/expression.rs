@@ -6,8 +6,9 @@ use crate::refusal::forms::ValueForm;
 use crate::refusal::RefusedForm;
 use crate::msl::lexer::NumberLiteral;
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{DeclarationId, NumberFamily, BodyArgument, BinaryOperator, BlockNode, ExpressionNode, FileId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FnParamData, GenericParamData, LanguageItem, LiteralKind, BodyPatternKind, PomResolution, BodyStatementId, BodyStatementKind, PathId, StructClass, SyntaxUnaryOperator};
+use crate::pom::{CallClass, DeclarationId, NumberFamily, BodyArgument, BinaryOperator, BlockNode, ExpressionNode, FileId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FnParamData, GenericParamData, LanguageItem, LiteralKind, BodyPatternKind, PomResolution, BodyStatementId, BodyStatementKind, PathId, StructClass, SyntaxUnaryOperator};
 use crate::stack::Stack;
+use crate::types::check::TypeCheckContext;
 use crate::types::generics::GenericsSolver;
 
 use super::ExpressionTyping;
@@ -214,9 +215,12 @@ impl ExpressionTyping<'_, '_> {
             && !self.generics().compatible(expr, &found, expected)
             && found != CheckedType::Never
         {
-            if self.state.result.event_reads.contains(&expr) {
+            if self.state.result.event_reads.contains(&expr) || found == CheckedType::Event {
+                if found == CheckedType::Event && self.modules().event_result_out_of_place(expr) {
+                    return;
+                }
                 self.carriers().event_where_another_type_is_expected(expr, expected);
-            } else if code == Self::COMMITTED_VALUE_CODE && found.is_elaboration_value() && found != CheckedType::Event {
+            } else if code == Self::COMMITTED_VALUE_CODE && found.is_elaboration_value() {
                 // `E0432` is the code of a committed value alone: an elaboration value has no `Repr` to be committed by
                 let message = format!("`{}` has no `Repr`: a carrier holds only a type that implements it (part I §2)", found.name(self.state.design));
                 self.coded(file, "E0112", span, message, "no `Repr`");
@@ -287,7 +291,11 @@ impl ExpressionTyping<'_, '_> {
             return self.typed_at_lift_site(expr, alternatives);
         }
         Stack::deep(|| {
-            let in_event_position = self.state.values.event_slot == Some(expr);
+            let in_event_position = self.state.values.enters_event_position(expr);
+            if in_event_position {
+                let parts = self.event_position_parts(expr);
+                self.state.values.hand_event_position_to(parts);
+            }
             let mut ty = self.infer_kind(expr).map(|ty| self.resolved(&ty));
             if ty == Some(CheckedType::Event) && !in_event_position && !self.carriers().is_analog_event_placement(expr) {
                 ty = Some(self.carriers().event_out_of_place(expr));
@@ -296,6 +304,40 @@ impl ExpressionTyping<'_, '_> {
             self.state.result.expressions[expr.index()] = ty.clone();
             ty
         })
+    }
+
+    /// The expressions that give `expr`, which stands in an event position, its value, and so stand in one too (§13 rule 8: an
+    /// `Event` is chosen by an `if` or a `match`, held in an aggregate, passed and returned): the last expression of a block and of
+    /// each arm, the parts of a tuple and an array, the aggregate a part is taken from, the arguments of a call.
+    fn event_position_parts(&self, expr: BodyExpressionId) -> Vec<BodyExpressionId> {
+        match &self.state.design.expression_node(expr).kind {
+            BodyExpressionKind::Block(block) => self.block_value(block).into_iter().collect(),
+            BodyExpressionKind::If { then, else_: Some(else_), .. } => self.block_value(then).into_iter().chain([*else_]).collect(),
+            BodyExpressionKind::Match { arms, .. } => arms.iter().map(|arm| arm.body).collect(),
+            BodyExpressionKind::Tuple(items) | BodyExpressionKind::Array(items) => items.clone(),
+            BodyExpressionKind::ArrayRepeat { element, .. } => vec![*element],
+            // the aggregate an event is taken from may be written in place
+            BodyExpressionKind::Field { expression, .. } | BodyExpressionKind::Index { expression, .. } => vec![*expression],
+            BodyExpressionKind::Call { arguments, class: CallClass::Function | CallClass::Unclassified, .. } | BodyExpressionKind::MethodCall { arguments, .. } => arguments.iter().map(|argument| argument.value).collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// The last expression of `block`, written with no `;`: the one that gives the block its value.
+    fn block_value(&self, block: &BlockNode) -> Option<BodyExpressionId> {
+        match self.state.design.statement_node(*block.statements.last()?).kind {
+            BodyStatementKind::Expression { expression, semi: false } => Some(expression),
+            _ => None,
+        }
+    }
+
+    /// The type of `init`, the value of a `let` that writes no type: in a `fn` and a module body a name may hold an `Event` (§13
+    /// rule 8), so the value stands in an event position there; in a reaction body an event is read (§13 rule 2).
+    pub(in crate::types) fn infer_let_value(&mut self, init: BodyExpressionId) -> Option<CheckedType> {
+        if matches!(self.state.values.context(), TypeCheckContext::Function | TypeCheckContext::Module) {
+            self.state.values.set_event_slot(init);
+        }
+        self.infer(init)
     }
 
     /// The type of `expr` read off the kind of its node, with no type expected of it.
@@ -1140,7 +1182,7 @@ impl ExpressionTyping<'_, '_> {
             // the local is a place where every value assigned to it meets the first (§1.2.11)
             (None, Some(init)) => {
                 self.wait_for_use(init);
-                self.infer(init).map(|found| self.opened(&found))
+                self.infer_let_value(init).map(|found| self.opened(&found))
             }
             (annotated, None) => {
                 self.state.values.deferred.insert(*binding);

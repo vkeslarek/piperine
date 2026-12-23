@@ -129,7 +129,7 @@ impl PatternTyping<'_, '_> {
                 None
             }
             // each name the pattern binds is a place where the values assigned to it meet (§1.2.11)
-            None => self.expressions().infer(init).map(|found| self.expressions().opened(&found)),
+            None => self.expressions().infer_let_value(init).map(|found| self.expressions().opened(&found)),
         };
         let Some(value) = value else { return };
         match else_ {

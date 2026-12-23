@@ -183,3 +183,10 @@ Behaves-otherwise: `o.some`, `o.value` of a table are now `o` (`None` or `Some`)
 an `Option`'s, is `E0802`. Re-pinned: `piperine-cli/tests/commands/run.rs` (`an_option_cell_prints_none_or_the_value`),
 `piperine-api/src/table.rs` (the absent cell), `piperine-python/tests/test_table.py`, `test_csv.py`, `test_dataframes.py`. Both
 rows are in the ledger and in spec.md's tables, marked PARA REVISÃO.
+
+## Lane sc-6-write-d (T880 to T885, 2026-12-23)
+
+- T880: an `Event` in a tuple, an array or a struct, chosen by an `if` or a `match`, passed as an argument or as `self` was `P0001` or
+  `E0441`; it is accepted. An `on` head whose `Event` the run chooses runs, each arm's event guarded by what selects the arm (§13
+  rule 8); only a head whose **carrier** the run chooses stays `E0133` (ELAB-03 AC 1). An `Event` found where another type is
+  expected is `E0441` at the value in every context, where one passed to a function could be `E0180`.

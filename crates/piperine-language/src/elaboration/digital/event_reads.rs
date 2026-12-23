@@ -31,7 +31,11 @@ impl DigitalLowering<'_, '_, '_> {
             let origin = self.expression_origin(expr);
             return Some(self.element_changed(scope, element, origin));
         }
-        let disjuncts = self.disjuncts(scope, expr)?;
+        // the event is read whole: the parts still to be taken are of the aggregate this read stands in the guard of
+        let outer = std::mem::take(&mut scope.digital.event_parts);
+        let disjuncts = self.disjuncts(scope, expr);
+        scope.digital.event_parts = outer;
+        let disjuncts = disjuncts?;
         let mut arms = Vec::with_capacity(disjuncts.len());
         for disjunct in disjuncts {
             let event = self.read_event(&disjunct);

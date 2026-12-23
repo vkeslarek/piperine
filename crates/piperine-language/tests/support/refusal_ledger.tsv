@@ -51,7 +51,6 @@ Value	EnumOfOneVariantWhoseTagHas	control flow and let forms	implemented; break/
 Value	EnumWhoseTagHasMoreThan64Levels	types	unimplemented; L110	6
 Value	CastToWidthWrittenAsExpression	types	unimplemented; L115 (T753)	6
 Value	SumThroughWrittenAdd	iterators	unimplemented; L114 (T753)	6
-Value	EventPassedAsSelf	elaboration values	implemented (T279)	6
 Value	ExpressionStatement	syntax kinds not typed here	unreachable, deleted	6
 Value	ExpressionTypeCheckerGaveNoValueType	checker left no answer	deleted (elaboration does not run after a failed check; an invariant is P0004) (T582)	9
 Value	ExternFunction	the four extern rows	re-owned (foreign-models)	outside
@@ -75,7 +74,7 @@ Value	IndexExpression	syntax kinds not typed here	unreachable, deleted	6
 Value	IndexOfValueThatIsNotArray	unnamed by any sub-family (design D-1)	E0180 (T302)	6
 Value	InferredType	syntax kinds not typed here	unreachable, deleted	6
 Value	InflowOfPortOfModuleThatIs	types	implemented or the code of the type rule	6
-Value	InsideArray	syntax kinds not typed here	corrected in 3b: reachable; an array of nodes implemented (T515), a carrier or an event inside an array stays refused by name	6
+Value	InsideArray	syntax kinds not typed here	corrected in 3b: reachable; an array of nodes implemented (T515), an array of events (T880); a carrier inside an array stays refused by name	6
 Value	InsideModule	syntax kinds not typed here	unreachable, deleted	6
 Value	InsideTuple	syntax kinds not typed here	unreachable, deleted	6
 Value	InsideTupleType	syntax kinds not typed here	unreachable, deleted	6

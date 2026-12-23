@@ -26,6 +26,7 @@ use super::DigitalLowering;
 use piperine_ir::{BinaryOp, Event, EventSource, Expression, ExpressionId as LoweredExpr, IrOrigin, DigitalReaction, Statement, ValueType};
 
 use super::elements::ElementLookup;
+use super::event_values::EventPart;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::value::optional_inputs::OptionalInputRead;
 use crate::refusal::forms::AnalogForm;
@@ -194,6 +195,16 @@ impl DigitalLowering<'_, '_, '_> {
             BodyExpressionKind::MethodCall { receiver: recv, .. } => self.method_event_disjuncts(scope, expr, *recv, origin, node.span),
             BodyExpressionKind::Call { arguments: args, .. } => self.call_event_disjuncts(scope, expr, args, origin, node.span),
             BodyExpressionKind::Path(path) => self.named_event_disjuncts(scope, *path, node.span),
+            BodyExpressionKind::Field { expression, name, .. } => self.part_event_disjuncts(scope, *expression, EventPart::Field(name.text.clone())),
+            BodyExpressionKind::Index { expression, index } => self.element_event_disjuncts(scope, *expression, *index, node.span),
+            BodyExpressionKind::Tuple(items) | BodyExpressionKind::Array(items) => self.positional_event_disjuncts(scope, items, node.span),
+            BodyExpressionKind::ArrayRepeat { element, .. } => self.written_part_disjuncts(scope, Some(*element), node.span),
+            BodyExpressionKind::Struct { fields, .. } => {
+                let written = fields.iter().find(|field| scope.digital.event_parts.last() == Some(&EventPart::Field(field.name.text.clone()))).map(|field| field.value);
+                self.written_part_disjuncts(scope, written, node.span)
+            }
+            // a choice of an event guards the event of each arm by what selects the arm (§13 rule 8, `functions/events.rs`)
+            BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } | BodyExpressionKind::Block(_) => self.functions().chosen_event_disjuncts(scope, expr),
             _ => {
                 self.refuse(scope.values.file, node.span, AnalogForm::FormOfEvent);
                 None
@@ -215,7 +226,7 @@ impl DigitalLowering<'_, '_, '_> {
                 let carrier = self.carrier_of(scope, recv)?;
                 Some(vec![Disjunct { source: EventSource::Changed(carrier), discrete: Vec::new(), continuous: Vec::new(), origin }])
             }
-            _ if self.functions().is_event_method(expr) => self.functions().event_method_disjuncts(scope, expr),
+            _ if self.functions().is_event_method(expr) || self.functions().gives_event_parts(scope, expr) => self.functions().event_method_disjuncts(scope, expr),
             _ => {
                 self.refuse(scope.values.file, span, AnalogForm::MethodAsEvent);
                 None
@@ -232,9 +243,9 @@ impl DigitalLowering<'_, '_, '_> {
         }
         match self.state.types.callee(expr) {
             // A function that returns `Event` (§13 rule 7): inlined, its body's event standing here (`event_functions.rs`).
-            Some(Callee::Function(function)) if self.functions().is_event_function(function) => self.functions().event_function_disjuncts(scope, expr, function),
+            Some(Callee::Function(function)) if self.state.types.core_item(expr).is_none() && self.functions().has_body(function) => self.functions().event_function_disjuncts(scope, expr, function),
             // The same through a method: `Trait::fires(x)` and a call through a bound.
-            Some(Callee::Method(_) | Callee::Bound { .. }) if self.functions().is_event_method(expr) => self.functions().event_method_disjuncts(scope, expr),
+            Some(Callee::Method(_) | Callee::Bound { .. }) if self.functions().is_event_method(expr) || self.functions().gives_event_parts(scope, expr) => self.functions().event_method_disjuncts(scope, expr),
             // `settle()`, the event of the settle phase (§13 rules 10, 14, 17)
             _ if self.state.types.core_item(expr) == Some(LanguageItem::Settle) => Some(vec![Disjunct { source: EventSource::Settle, discrete: Vec::new(), continuous: Vec::new(), origin }]),
             _ if self.state.types.core_item(expr) == Some(LanguageItem::Cross) => {
@@ -261,6 +272,11 @@ impl DigitalLowering<'_, '_, '_> {
                 let lowered = self.disjuncts(scope, result);
                 self.structure().leave_frame(scope, entry);
                 lowered
+            }
+            // `Pair(a, b)`: the part asked for of the aggregate a constructor builds
+            None if !scope.digital.event_parts.is_empty() && self.values().is_constructor_call(expr) => {
+                let parts: Vec<BodyExpressionId> = args.iter().map(|argument| argument.value).collect();
+                self.positional_event_disjuncts(scope, &parts, span)
             }
             _ => {
                 self.refuse(scope.values.file, span, AnalogForm::CallAsEvent);

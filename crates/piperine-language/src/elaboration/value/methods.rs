@@ -10,7 +10,6 @@ use piperine_ir::{Expression, ExpressionId as LoweredExpr, ValueType};
 use crate::elaboration::functions::instances::ConcreteValue;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::constants::OperatorImplementation;
-use crate::refusal::forms::ValueForm;
 use crate::elaboration::constants::ConstFault;
 use crate::pom::{BodyExpressionKind, DeclarationId, BodyExpressionId, LanguageItem};
 use crate::types::CheckedType;
@@ -55,13 +54,6 @@ impl ValueLowering<'_, '_, '_> {
         // a method with a handle for `self` (an `impl` on a nature) is inlined at the call (`references.rs`)
         if self.digital().is_inlined(function) {
             return self.digital().inline_emitting_value(scope, (expr, &slots), function, origin);
-        }
-        // an `Event` has no value in the IR yet: one passed as `self` to a method of an `impl` for `Event` is refused by its own
-        // row, owned by T279 (an `Event` bound, passed and returned like any value)
-        if matches!(self.typed(receiver), Some(CheckedType::Event)) {
-            let span = self.state.design.expression_node(receiver).span;
-            self.refuse(scope.values.file, span, ValueForm::EventPassedAsSelf);
-            return None;
         }
         let lowered = self.lower_slots(scope, expr, &slots)?;
         let (id, ret) = self.functions().request_instance(function, impl_arguments)?;
