@@ -73,7 +73,7 @@ piperine run step              # a 5 µs transient
 
 ```console
 run step: transient, top Step
-@6.931071e-7 Step.mon trip v=5.000000e-1
+@6.931071e-7+0 Step.mon trip v=5.000000e-1
 
 time         Step.vin    Step.vout
 0.000000e0   1.000000e0  0.000000e0
@@ -83,7 +83,7 @@ time         Step.vin    Step.vout
 
 The line that starts with `@` is a monitor in the bench reporting the exact moment the output
 crossed 0.5 V: 693.1 ns, which is RC·ln 2, located inside the time step rather than rounded to
-it. Add `--plot step.svg` for the waveform.
+it (`+0` is the microstep of that instant). Add `--plot step.svg` for the waveform.
 
 ## A tour
 

@@ -32,6 +32,29 @@ root file named by a keyword). The census reads the tasks against the tests of t
 | `tests/book/analog.rs::e0507_a_non_finite_contribution_is_a_run_error_naming_it` | T414 | 10b | the fixture's node `b` had no DC path, which the structural-rank check now reports first as `E0503`; `b` is given one and the assertion stays |
 | `tests/book/modules.rs::the_memory_bank_of_bundle_cells_runs` | T402 | 10a | the word line was raised on `at(0n)` in an `op`, which arms nothing now; raised on `init()` |
 | `tests/book/mixed_design.rs::the_buck_starts_from_the_operating_point_with_the_first_tick_applied`, `crates/piperine-cli/tests/book.rs::every_cli_listing_of_the_book_is_what_the_binary_prints` | T399 | 10a | the first solve reads the settled low-side switch, so the tick at time 0 samples vout 5.910447e-7 (was 3.959974e-5) and the buck listing's values move by at most 3.5e-4 V; with the settle before the first solve switched off the run prints the old listing |
+| `crates/piperine-cli/tests/commands/cosim.rs::run_shows_the_records_of_a_cosim_design`, `::run_prints_serial_time_and_text` | T385 | 9c | the printed record carries its microstep, `+0` in each line |
+
+## Programs the phase changes that no older test held, with the test that pins each
+
+The two cells of the ledger that were open, `refused-after 10b` and `behaves-otherwise 10a`, name one of these tests each.
+
+| What changes | Ledger row | Pinned by |
+| --- | --- | --- |
+| A hand-written device: `WHOLE_ARRAY` on `DISCRETE_PIN_CHANGED`, a second writer of a facet, a wrong `size`, an invalid default shape | `refused-after 10b` | `crates/piperine-abi/tests/contract/validate.rs::core04_ac1_device_declares_whole_array_discrete_pin_changed` |
+| Commits of two reactions to one signal at one instant (CD-4) | `behaves-otherwise 10a` | `crates/piperine-transpile/tests/digital/reaction.rs::core01_ac1_two_reactions_commit_one_signal_one_instant` |
+| The definitions settle before the first solve (CD-5) | the same | `crates/piperine-solver/tests/protocol/protocol_operating_point.rs::core01_ac2_operating_point_computed_definitions_settle_before_first` |
+| A `dc` sweep starts the discrete side once (CD-6) | the same | `crates/piperine-solver/tests/protocol/protocol_operating_point.rs::core01_ac3_dc_sweep_runs_discrete_side_start_once` |
+| The rounds and the settle phase of an operating point number their microsteps in one sequence | the same | `crates/piperine-api/tests/records/operating_points.rs::a_settle_record_of_an_operating_point_carries_its_last_microstep`, `::the_rounds_of_an_operating_point_number_their_microsteps_in_one_sequence` |
+| A `finish` in an operating point lets the point complete, and no sweep follows it | the same | `crates/piperine-api/tests/records/operating_points.rs::a_finish_in_an_operating_point_lets_the_point_complete`, `::a_finish_in_an_operating_point_performs_no_sweep` |
+| What the settle phase commits stays out of the linearized state | the same | `crates/piperine-api/tests/records/operating_points.rs::a_small_signal_sweep_does_not_read_a_settle_commit` |
+| A step lands on the tick of a scheduled reaction (CD-8), and a stop is rounded to its nearest tick (CD-89) | the same | `crates/piperine-solver/tests/transient/landing_rule.rs::core01_ac4_step_clamp_acts_scheduled_reaction_solver_land`, `::core01_ac6_stop_time_lies_between_two_ticks_round` |
+| `at` arms nothing in an analysis without time (CD-9) | the same | `crates/piperine-transpile/tests/digital/amended.rs::core01_ac5_analysis_has_no_time_op_dc_operating` |
+| A `cover` that is never hit is no failure (CD-10) | the same | `crates/piperine-api/tests/records/records.rs::core02_ac1_cover_never_hit_test_not_fail_verdict` |
+| `clamp` of a NaN is a NaN (CD-12) | the same | `crates/piperine-transpile/tests/digital/environment.rs::core02_ac2_clamp_applied_nan_result_nan` |
+| The default `etol` of a crossing is the `ABSTOL` of the nature it crosses (CD-104) | the same | `crates/piperine-solver/tests/transient/crossing_rules.rs::core05_ac1_cross_e_has_no_etol_default_abstol` |
+| A single root file named by a keyword | `behaves-otherwise 10b` | `crates/piperine-project/tests/project/project.rs::core03_ac4_single_root_file_has_stem_keyword_std` |
+
+The refusal ledger gives phase 10 no row, so the phase leaves `unswept_count.txt` as it found it.
 
 ## Tests whose numbers stay and whose path changes
 

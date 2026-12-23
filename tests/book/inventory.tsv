@@ -293,7 +293,7 @@ block	cli#20	d5602f69266c1d9d	held	piperine-cli/book::every_cli_listing_of_the_b
 block	cli#21	09a7d97e5c52020f	shown	-	-	-
 block	cli#22	36552ff56f5599e9	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run step --stream trip
 block	cli#23	bd23fb43a0c02550	shown	-	-	-
-block	cli#24	8b15e412ca28bb81	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run step --records step.jsonl
+block	cli#24	770d303d05657b0d	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run step --records step.jsonl
 block	cli#25	4b2f8ba871dc6c7b	shown	-	-	-
 block	cli#26	afc74d50c541f87c	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run step --plot step.svg
 block	cli#27	a3bb061d2d49aa48	shown	-	-	-

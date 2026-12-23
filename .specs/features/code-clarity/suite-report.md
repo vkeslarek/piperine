@@ -54,8 +54,8 @@ the crate `piperine-interp` was removed by the feature `interpreter-removal` (T3
 | `piperine-abi` | 2 | 101 | 101 | 0 | 4884 | 0 |
 | `piperine-abi-macros` | 1 | 4 | 77 | 0 | 2817 | 0 |
 | `piperine-analog-solver` | 3 | 90 | 58 | 0 | 2859 | 0 |
-| `piperine-api` | 6 | 831 | 193 | 0 | 25119 | 172 |
-| `piperine-cli` | 3 | 169 | 19 | 0 | 4396 | 87 |
+| `piperine-api` | 6 | 831 | 193 | 0 | 25125 | 172 |
+| `piperine-cli` | 3 | 169 | 19 | 0 | 4397 | 87 |
 | `piperine-device-fixtures` | 1 | 4 | 0 | 0 | 546 | 0 |
 | `piperine-digital-solver` | 3 | 245 | 8 | 0 | 7667 | 0 |
 | `piperine-heap-fixtures` | 0 | 0 | 1 | 0 | 0 | 0 |
@@ -75,7 +75,7 @@ the crate `piperine-interp` was removed by the feature `interpreter-removal` (T3
 | `piperine-solver` | 7 | 432 | 43 | 1 | 14282 | 1 |
 | `piperine-transpile` | 6 | 241 | 92 | 1 | 14022 | 60 |
 | `piperine-python` | 0 | 0 | 5 | 0 | 0 | 0 |
-| **total** | **84** | **6677** | **861** | **5** | **207499** | **1377** |
+| **total** | **84** | **6677** | **861** | **5** | **207506** | **1377** |
 
 ## Difference
 
