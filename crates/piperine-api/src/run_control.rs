@@ -212,7 +212,7 @@ impl SessionState {
                 let why = if call.is_action() || matches!(call, SessionCall::ContinueTo | SessionCall::AnalyzeHere) { ", and its analysis is no transient" } else { ": it has already run, open another" };
                 Err(refused(why))
             }
-            (SessionState::Finished(_), SessionCall::ContinueTo | SessionCall::Run | SessionCall::RunUntil) if past.finish.is_some() => {
+            (SessionState::Finished(_), call) if past.finish.is_some() && (call.is_action() || matches!(call, SessionCall::ContinueTo | SessionCall::Run | SessionCall::RunUntil)) => {
                 Err(refused(&format!(": the model finished the run with a `finish` record at {:e} s, and nothing goes on after it", past.finish.unwrap_or_default())))
             }
             (SessionState::Finished(_), SessionCall::Run | SessionCall::RunUntil) if !past.stop_moved => Err(refused(": it has already run to its stop, and `continue_to` moves the stop")),
@@ -279,7 +279,7 @@ mod tests {
         let moved = RunPast { stop_moved: true, ..StateTable::transient() };
         assert_eq!(StateTable::codes(SessionState::Finished(StateTable::AT), &moved), ["", "E0805", NO, NO, "", "", "", "", "", "", "", ""]);
         let finished = RunPast { finish: Some(1e-6), ..StateTable::transient() };
-        assert_eq!(StateTable::codes(SessionState::Finished(StateTable::AT), &finished), ["", "E0805", NO, NO, "", "", "", "", NO, NO, NO, ""]);
+        assert_eq!(StateTable::codes(SessionState::Finished(StateTable::AT), &finished), ["", "E0805", NO, NO, NO, NO, NO, NO, NO, NO, NO, ""]);
         let no_transient = RunPast::default();
         assert_eq!(StateTable::codes(SessionState::Finished(Instant { time: 0.0, microstep: 0 }), &no_transient), ["", "E0805", NO, NO, NO, NO, NO, NO, NO, NO, NO, NO]);
     }

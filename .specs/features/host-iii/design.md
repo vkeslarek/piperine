@@ -89,7 +89,7 @@ impl Advanced { pub fn circuit(session: &mut Session) -> Option<&mut CircuitInst
 | `read` | params and carriers (AC 37) | yes | yes | P0012 |
 | `subscribe` | yes | E0805 | E0805 | P0012 |
 | `source`, `forceable` | yes | P0012 | P0012 | P0012 |
-| `set`, `drive`, `force`, `release` | `Start`, `Now` (the same), `Time(t)` | `Now` is `(t, n+1)`; `Time(t)`; `Start` is E0806 | as Suspended; `Now` is the old stop's instant | P0012 |
+| `set`, `drive`, `force`, `release` | `Start`, `Now` (the same), `Time(t)` | `Now` is `(t, n+1)`; `Time(t)`; `Start` is E0806 | as Suspended; `Now` is the old stop's instant; P0012 after a `finish` | P0012 |
 | `run_until` | yes | yes | P0012 naming `continue_to`, unless the stop was moved | P0012 |
 | `run` | yes | yes: to the run's stop | as `run_until` | P0012 |
 | `continue_to` | P0012 | P0012 | yes; E0806 for a stop not later; P0012 after a `finish` | P0012 |

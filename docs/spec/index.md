@@ -359,7 +359,7 @@ Each term has one defining occurrence. The table points at it.
 | extern module, implicit param | [§8.5](part_iii_structure.md#85-run-settings-and-extern-modules) |
 | elaboration value, leaf, selector (of an elaboration value), environment | [§1.2.9](part_i_values.md#12-composite-types) |
 | required, conditional, specialised, residual (of an evaluation) | [§3](part_i_values.md#3-functions) rule 12 |
-| `force`, `release` | [§23.1](part_viii_host.md#231-testbenches) |
+| `force`, `release`, suspended transient, wait | [§23.1](part_viii_host.md#231-testbenches) |
 | stage, position | [§3](part_i_values.md#3-functions) |
 | generation | [§8.2.7](part_iii_structure.md#82-the-body) |
 | generic MCU, `GenericMcu`, `McuIo` | [§22.14](part_vii_stdlib.md#2214-the-generic-mcu) (PARA REVISÃO) |

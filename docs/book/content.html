@@ -369,7 +369,7 @@ print(f"vout ends at {table['Step.vout'][-1]:.4f} V")</pre>
 <li><strong><code>import piperine</code></strong> loads the host library itself. The program does not call the <code>piperine</code> command, and does not need it installed.</li>
 <li><strong><code>piperine.Session(".", "step")</code></strong> opens a <strong>session</strong>: the project in this directory and its run <code>step</code>, as the manifest describes it. Opening does everything the command does before an analysis starts: it reads the sources, checks them and compiles the design.</li>
 <li><strong><code>with … as session:</code></strong> closes the session when the block ends, whatever happened inside.</li>
-<li><strong><code>session.run()</code></strong> runs the analysis and hands back its <strong>table</strong>. A session runs once; a second <code>run()</code> is a <code>BackendError</code> (<code>Failure::Backend</code> in Rust), and a second run is a second session.</li>
+<li><strong><code>session.run()</code></strong> runs the analysis and hands back its <strong>table</strong>. A session runs once; a second <code>run()</code> is refused with a <code>HostError</code> (<code>Failure::Host</code> in Rust), and a second run is a second session.</li>
 <li><strong><code>table.columns</code></strong> is the header you saw on the terminal and <code>len(table)</code> the number of rows. <code>table["Step.vout"]</code> is one column, as a NumPy array of numbers, not of text, so <code>[-1]</code> is its last value.</li>
 </ol>
 
@@ -12645,7 +12645,7 @@ flowchart TD
 
 <div class="callout goal">
   <p class="callout-label">Goal</p>
-  <p>By the end of this chapter you know every part of the host library by its name in Python and in Rust: how a project and a session live, every key of a request, how each kind of value arrives, what a record, a verdict and a failure hold, and what the library does not do yet.</p>
+  <p>By the end of this chapter you know every part of the host library by its name in Python and in Rust: how a project and a session live, every key of a request, how each kind of value arrives, what a record, a verdict and a failure hold, and how a program stops a transient in the middle, acts on it and goes on.</p>
 </div>
 
 <p>Part 1 taught the host one run at a time, in the chapter where each thing was needed. This chapter is the reference behind those boxes. It repeats none of them; it gives the whole of each part, and the differences between the two languages.</p>
@@ -12677,7 +12677,8 @@ flowchart TD
 <tr><td><code>project.request(name, &amp;overrides)</code>, then <code>Session::open</code></td><td><code>project.session(name, **keywords)</code>, or <code>Session(path, name, **keywords)</code></td><td>Python selects the run and opens the session in one call.</td></tr>
 <tr><td><code>RequestOverrides { … }</code></td><td>keyword arguments</td><td>The same keys; three spellings differ (below).</td></tr>
 <tr><td><code>Settings</code></td><td>none</td><td>Python reads the environment itself when a session opens.</td></tr>
-<tr><td><code>session.run(sink)</code></td><td><code>session.run()</code>, <code>session.records</code></td><td>In Rust the records go to your sink while the run goes on; Python keeps them for you.</td></tr>
+<tr><td><code>session.run(sink)</code></td><td><code>session.run()</code>, <code>session.records</code></td><td>In Rust the records go to your sink while the run goes on; Python keeps them for you, and takes a sink if you give one.</td></tr>
+<tr><td><code>At::Start</code>, <code>At::Now</code>, <code>At::Time(t)</code></td><td><code>piperine.START</code>, <code>piperine.NOW</code>, a number of seconds</td><td>In Rust the time of an action is always written. In Python <code>set</code> and <code>drive</code> take <code>START</code> when you leave it out, <code>force</code> and <code>release</code> take <code>NOW</code>.</td></tr>
 <tr><td><code>Table</code>, <code>TableCell</code></td><td><code>Table</code>, NumPy arrays</td><td>Rows of cells in Rust, columns in Python.</td></tr>
 <tr><td><code>Verdict</code></td><td><code>session.verdict()</code>, <code>Verdict</code></td><td>A sink in Rust, a value asked for after the run in Python.</td></tr>
 <tr><td><code>session.outcome()</code></td><td><code>session.outcome</code></td><td>A method in Rust, a property in Python. <code>fourier</code> is a list in Rust, a mapping by signal in Python.</td></tr>
@@ -12761,25 +12762,27 @@ flowchart TD
 
 <ol class="steps">
 <li><strong>Open.</strong> The sources are read, checked and elaborated with the request's params bound, and the design is built. A fault at any of these stages is the failure of opening; no half-open session exists.</li>
-<li><strong>Prepare.</strong> Before the run, a program may read the metadata and schedule the actions of the table below.</li>
-<li><strong>Run, once.</strong> <code>run</code> executes the request's analysis and gives its table. A second <code>run</code> is refused with a <code>BackendError</code> (<code>Failure::Backend</code> in Rust): open another session, which costs no second compilation.</li>
+<li><strong>Prepare.</strong> Before the run, a program may read the metadata and give the actions of the table below.</li>
+<li><strong>Run.</strong> <code>run</code> executes the request's analysis and gives its table. A transient may also go in pieces, with <code>run_until</code> (next section). What has run does not run again: a second <code>run</code> is refused with P0012, a <code>HostError</code>. Open another session, which costs no second compilation.</li>
 <li><strong>Read.</strong> The table, the records, the verdict and the outcome of the completed run.</li>
 <li><strong>Close.</strong> In Rust the session is released when it goes out of scope. In Python <code>close()</code> releases it, a second <code>close()</code> does nothing, and <code>with</code> closes for you. A table, the records and the verdict you already hold stay valid after the close.</li>
 </ol>
 
-<p>The actions are the ways a program acts on a design from outside. Each is scheduled before the run and takes effect at the time it names; the solver lands exactly there.</p>
+<p>The actions are the ways a program acts on a design from outside. Each takes effect at the time it names; the solver lands exactly there.</p>
 
 <div class="table-wrap"><table>
 <thead><tr><th>Action, in both languages</th><th>What it does</th></tr></thead>
 <tbody>
 <tr><td><code>source(port, source)</code></td><td>Gives a node port of the top a source to ground before the run: a <code>NodeSource</code> with a DC value, optionally an AC magnitude and phase (<code>with_ac</code>) and the corners of a piecewise-linear waveform (<code>with_corners</code>).</td></tr>
-<tr><td><code>source_at(port, value, at)</code></td><td>Changes that source's value at the time <code>at</code>.</td></tr>
-<tr><td><code>drive(port, value, at)</code></td><td>Drives a discrete <code>in</code> port of the top with a value at the time <code>at</code>.</td></tr>
-<tr><td><code>drive_pattern(port, pattern, at)</code></td><td>Drives a <code>Logic&lt;N&gt;</code> input with a four-state pattern such as <code>"10xz"</code>.</td></tr>
-<tr><td><code>set_at(path, value, at)</code></td><td>Sets a param to a value at the time <code>at</code>.</td></tr>
-<tr><td><code>set_text(path, text)</code></td><td>Sets a param from a text, read as its type reads it, before the run.</td></tr>
+<tr><td><code>drive(port, value, at)</code></td><td>Drives a discrete <code>in</code> port of the top, or changes the value of a source. A <code>Logic&lt;N&gt;</code> input takes a four-state pattern such as <code>"10xz"</code>.</td></tr>
+<tr><td><code>set(path, value, at)</code></td><td>Sets a param. A text is read as the param's type reads it.</td></tr>
+<tr><td><code>force(path, value, at)</code></td><td>Holds a carrier or a node at a value, whatever the design does to it.</td></tr>
+<tr><td><code>release(path, at)</code></td><td>Lets go of what was forced.</td></tr>
+<tr><td><code>forceable(node)</code></td><td>Names, before the run, a node you will force.</td></tr>
 <tr><td><code>subscribe(streams)</code></td><td>Narrows the record streams the session delivers.</td></tr>
 </tbody></table></div>
+
+<p>In Python a value is a plain <code>float</code>, <code>int</code>, <code>bool</code> or <code>str</code>. In Rust it is a <code>HostValue</code>, whose variants are those kinds: <code>HostValue::Real(1e3)</code>.</p>
 
 <p>An action is checked when it is given. A name that is no port, no param or no stream of the design is E0801, and a value the design refuses is E0802; a refused action changes nothing. Here is one of them at work on the divider of chapter 11: a transient in which the program sets <code>r2</code> from 4&nbsp;kΩ to 1&nbsp;kΩ at 20&nbsp;µs.</p>
 
@@ -12787,21 +12790,21 @@ flowchart TD
 <pre data-lang="python" data-host-run="actions">import piperine
 
 with piperine.Session("divider.msl", analysis="transient", stop=40e-6, print_step=10e-6, print=["b"]) as session:
-    session.set_at("r2.r", 1e3, 20e-6)
+    session.set("r2.r", 1e3, 20e-6)
     table = session.run()
 
 for time, b in zip(table["time"], table["Divider.b"]):
     print(f"{time * 1e6:.0f} us: b = {b:.3f} V")</pre>
 <pre data-lang="rust" data-host-run="actions" data-host-lines="6-17">use std::path::Path;
 
-use piperine::{Project, Verdict, RequestOverrides, Session, Settings, TableCell};
+use piperine::{At, HostValue, Project, Verdict, RequestOverrides, Session, Settings, TableCell};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let project = Project::file(Path::new("divider.msl"))?;
     let flags = RequestOverrides { analysis: Some("transient".into()), stop: Some(40e-6), print_step: Some(10e-6), print: vec!["b".into()], ..RequestOverrides::default() };
     let spec = project.request(None, &flags)?;
     let mut session = Session::open(&project, &spec, &Settings::from_environment()?)?;
-    session.set_at("r2.r", 1e3, 20e-6)?;
+    session.set("r2.r", HostValue::Real(1e3), At::Time(20e-6))?;
     let table = session.run(&mut Verdict::new())?;
 
     for row in &table.rows {
@@ -12820,6 +12823,127 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 40 us: b = 2.521 V</pre>
 
 <p>Up to 20&nbsp;µs the node charges toward the 4&nbsp;V of chapter 11. From there it heads for 2.5&nbsp;V, the divider of two equal resistors.</p>
+
+<h3>A transient in pieces</h3>
+
+<p>Every action so far had a time you knew before the run. Some questions have no such time. Suppose you want to know how the divider recovers when something drags its output down just after it came up. "Just after it came up" is an event of the circuit, and only the run finds it.</p>
+
+<p>So you let the transient run until the event, and there it stands still. No simulated time passes while your program looks around, decides and acts. Then it goes on from the same instant. The sequence has four moves:</p>
+
+<ol class="steps">
+<li><strong>Wait.</strong> <code>run_until</code> runs the transient until something you name happens, and tells you where it stopped and why.</li>
+<li><strong>Look.</strong> <code>read</code> gives the value of any signal at that instant, whether the run prints it or not. Looking changes nothing.</li>
+<li><strong>Act.</strong> <code>force</code> takes hold of a signal, and <code>release</code> lets it go. <code>set</code> and <code>drive</code> work here too.</li>
+<li><strong>Go on.</strong> The next <code>run_until</code> continues the same transient. With nothing to wait for, it runs to the end.</li>
+</ol>
+
+<p>Here they are on the same divider. The program waits until <code>b</code> has climbed to 3&nbsp;V, holds it at 0.5&nbsp;V until 20&nbsp;µs, as a heavy load would, lets go, and waits for 3&nbsp;V again:</p>
+
+<div class="ways">
+<pre data-lang="python" data-host-run="sequence">import piperine
+from piperine import Wait
+
+with piperine.Session("divider.msl", analysis="transient", stop=50e-6, print=["b"]) as session:
+    def show(stop):
+        print(f"{stop.at.time * 1e6:.1f} us: b = {session.read('b'):.2f} V")
+
+    session.forceable("b")
+    up = Wait.cross("v(b)", 3.0, "rising")
+
+    show(session.run_until(up))
+    session.force("b", 0.5)
+    show(session.run_until(stop=20e-6))
+    session.release("b")
+    show(session.run_until(up))
+    show(session.run_until())</pre>
+<pre data-lang="rust" data-host-run="sequence" data-host-lines="6-30">use std::path::Path;
+
+use piperine::{At, CrossDirection, Failure, HostValue, Project, RequestOverrides, Session, Settings, Stop, TableCell, Unobserved, Wait};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let project = Project::file(Path::new("divider.msl"))?;
+    let flags = RequestOverrides { analysis: Some("transient".into()), stop: Some(50e-6), print: vec!["b".into()], ..RequestOverrides::default() };
+    let spec = project.request(None, &flags)?;
+    let mut session = Session::open(&project, &spec, &Settings::from_environment()?)?;
+    let show = |session: &Session, stop: &Stop| -> Result<(), Failure> {
+        if let TableCell::Real(b) = session.read("b")? {
+            println!("{:.1} us: b = {b:.2} V", stop.at.time * 1e6);
+        }
+        Ok(())
+    };
+
+    session.forceable("b")?;
+    let up = [Wait::Cross { probe: "v(b)".into(), level: 3.0, direction: CrossDirection::Rising }];
+
+    let stop = session.run_until(&up, None, &mut Unobserved)?;
+    show(&session, &stop)?;
+    session.force("b", HostValue::Real(0.5), At::Now)?;
+    let stop = session.run_until(&[], Some(20e-6), &mut Unobserved)?;
+    show(&session, &stop)?;
+    session.release("b", At::Now)?;
+    let stop = session.run_until(&up, None, &mut Unobserved)?;
+    show(&session, &stop)?;
+    let stop = session.run_until(&[], None, &mut Unobserved)?;
+    show(&session, &stop)?;
+    Ok(())
+}</pre>
+</div>
+
+<pre data-lang="text" data-host-output="sequence">11.1 us: b = 3.00 V
+20.0 us: b = 0.50 V
+30.0 us: b = 3.00 V
+50.0 us: b = 3.92 V</pre>
+
+<p>Read the output line by line:</p>
+
+<ul>
+<li><strong>The first line is the event.</strong> The program never said 11.1&nbsp;µs. The solver found the instant at which <code>v(b)</code> passed 3&nbsp;V, the way it locates a <code>cross</code> of the model.</li>
+<li><strong>The second line is the force at work.</strong> The divider pulls toward 4&nbsp;V, and the node stays at 0.5&nbsp;V. This stop came from a time, not from an event.</li>
+<li><strong>The third line is the answer.</strong> The output needed 10&nbsp;µs to come back to 3&nbsp;V. The first climb took 11.1&nbsp;µs, because it began at 0&nbsp;V and not at 0.5&nbsp;V.</li>
+<li><strong>The last line is the end of the run.</strong> The capacitor goes on charging as if nothing had happened.</li>
+</ul>
+
+<p>Three things in the program deserve a word.</p>
+
+<ul>
+<li><strong><code>forceable</code> comes before the run.</strong> To hold a node, the solver needs a source on it, and a design cannot gain a part while it runs. The source is there from the start and carries no current until you force the node. A node you did not name is refused with P0013. A <code>Bit</code>, or any other discrete signal, needs no such notice.</li>
+<li><strong>A force shows in the next step.</strong> Read <code>b</code> right after <code>force</code>, and it is still 3&nbsp;V: time has not moved, and nothing was solved. That is why the program runs on before it looks.</li>
+<li><strong>It is one run.</strong> <code>session.table()</code> gives the rows from 0&nbsp;s to where the run is now, in one table, with no gap at the stops. Each force and each release is also a record of the stream <code>sim</code>, with the fields <code>kind</code>, <code>target</code> and, for a force, <code>value</code>, so a saved run says what was done to the design.</li>
+</ul>
+
+<p>A crossing is one of the things to wait for. These are all of them:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>In Python</th><th>In Rust</th><th>The run stops when</th></tr></thead>
+<tbody>
+<tr><td><code>Wait.change(path)</code></td><td><code>Wait::Change(path)</code></td><td>a discrete signal changes; its first value, at time zero, is a change</td></tr>
+<tr><td><code>Wait.rise(path)</code>, <code>Wait.fall(path)</code></td><td><code>Wait::Rise(path)</code>, <code>Wait::Fall(path)</code></td><td>a <code>Bit</code> goes from false to true, or from true to false</td></tr>
+<tr><td><code>Wait.equals(path, value)</code></td><td><code>Wait::Equals(path, value)</code></td><td>a discrete signal changes to that value: the state of a machine, for one</td></tr>
+<tr><td><code>Wait.record(stream)</code></td><td><code>Wait::Record(stream)</code></td><td>the model writes a record to that stream; you get the record with the stop</td></tr>
+<tr><td><code>Wait.time(t)</code></td><td><code>Wait::Time(t)</code></td><td>that time comes</td></tr>
+<tr><td><code>Wait.cross(probe, level, direction)</code></td><td><code>Wait::Cross { probe, level, direction }</code></td><td>a voltage, <code>v(a)</code> or <code>v(a, b)</code>, passes the level, <code>"rising"</code>, <code>"falling"</code> or <code>"either"</code></td></tr>
+</tbody></table></div>
+
+<p>Give several waits in a list, and the run stops at the first that happens. The stop says which: <code>StopReason::Wait</code> in Rust holds the <code>index</code> of the wait in your list, and in Python <code>stop.reason</code> is <code>"wait"</code> and <code>stop.index</code> its place, counted from 0. If two happen at one instant, you get the one you listed first. Always give a <code>stop</code> as well when the event may never come, and look at the reason before you trust what you read.</p>
+
+<p>The session knows where it is, and <code>session.state</code>, a method in Rust, tells you:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>State</th><th>How it got there</th><th>What you can do</th></tr></thead>
+<tbody>
+<tr><td><code>Ready</code></td><td>opened, not run</td><td>Give sources and actions, name the nodes to force, run.</td></tr>
+<tr><td><code>Suspended</code></td><td>a wait, a stop or a cancel</td><td>Read, act, go on.</td></tr>
+<tr><td><code>Finished</code></td><td>the end of the run, or a <code>finish</code> of the model</td><td>Read. After a transient, <code>continue_to(t)</code> gives it a later end and the next <code>run_until</code> goes on. <code>analyze_here</code> runs an operating point, a DC sweep, an AC sweep or a noise run on the circuit as the transient left it, and changes nothing in the transient.</td></tr>
+<tr><td><code>Failed</code></td><td>the solver failed</td><td>Open another session. The refusals name the failure.</td></tr>
+</tbody></table></div>
+
+<p>A call the state does not take is refused with P0012, and the session stays as it was. After a <code>finish</code> of the model a run cannot be continued: the model said it was over.</p>
+
+<p><code>analyze_here</code> takes the names of the signals you want, the <code>print</code> of that analysis: <code>session.analyze_here("op", print=["b"])</code> in Python, <code>session.analyze_here(RequestAnalysis::Op, &amp;["b".to_string()], sink)</code> in Rust. A name the analysis cannot give is an error, a discrete signal in an AC sweep for one. Leave the list out, empty in Rust, and you get those signals of the run's own <code>print</code> that the analysis can give. A <code>let</code> of the model is there only if the <code>print</code> of the run names it.</p>
+
+<p>Two costs are worth knowing. The first is in the last digits. A stop at a time or at a crossing adds a time point, so the steps after it fall in slightly different places, and voltages may differ from the uninterrupted run in the last digits the tolerances allow. The second cost is speed. The simulator joins parts of a digital design into units that run as one piece, and it cannot stand still inside one. A run that begins with a wait, a stop or a forced discrete signal is made without them, so a large digital design runs slower. A run that began without any of these keeps its units, and a later wait on a discrete signal is refused with P0014.</p>
+
+<p>When should the sequence live in the bench instead? A bench written in MSL runs from the command line and at full speed, so a stimulus you can write there belongs there. Come to the program when the next move depends on something only the program knows, or when you want to break something the design would never break by itself.</p>
 
 <h3>The table and its values</h3>
 
@@ -12873,7 +12997,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 <tr><td><code>analysis</code></td><td>The analysis that was running, when the record carries it.</td></tr>
 </tbody></table></div>
 
-<p>The two languages differ in when a program sees a record. In Rust, <code>run</code> takes a sink, any value that implements <code>RunSink</code>, and calls its <code>record</code> for each record at the moment the solver accepts it, so a host in Rust can print or count while a long run is going. The sink is lent for that one call, as <code>&amp;mut</code>, so the program reads what it kept as soon as the run is over. In Python the library is the sink: <code>session.records</code> is a list of everything delivered so far, in order, and reading it takes nothing away. No Python code of yours is called while the solver runs.</p>
+<p>The two languages differ in when a program sees a record. In Rust, <code>run</code> takes a sink, any value that implements <code>RunSink</code>, and calls its <code>record</code> for each record at the moment the solver accepts it, so a host in Rust can print or count while a long run is going. The sink is lent for that one call, as <code>&amp;mut</code>, so the program reads what it kept as soon as the run is over. In Python the library keeps them: <code>session.records</code> is a list of everything delivered so far, in order, and reading it takes nothing away.</p>
+
+<p>A sink sees more than records. During a transient its <code>row</code> gets each row of the table when nothing can change it any more, and its <code>progress</code> gets each accepted step: the instant, the stop of the run and the count of steps. This is how a long run draws its curve or its progress bar while it goes. In Python any object with one or more of the methods <code>record</code>, <code>row</code> and <code>progress</code> is a sink: <code>session.run_until(sink=mine)</code>. A sink watches and does nothing else. One that calls its own session gets a <code>HostError</code>.</p>
 
 <p>Both languages keep the records delivered before a failure. A run that fails gives no table, and what it wrote up to that instant is still there to read.</p>
 
@@ -13007,20 +13133,7 @@ THD = 14.0 %</pre>
 
 <p>The library never falls back: if the compiler cannot be found or run, the failure is a <code>BackendError</code> with the compiler's own cause.</p>
 
-<p>Opening a session and running it can take long, and both happen in native code. In Python the interpreter lock is released for the length of each call, so other Python threads go on working while a design compiles or a transient runs. Nothing of yours is called from inside the solver. A session does one thing at a time.</p>
+<p>Opening a session and running it can take long, and both happen in native code. In Python the interpreter lock is released for the length of each call, so other Python threads go on working while a design compiles or a transient runs. Nothing of yours is called from inside the solver but the sink you gave it. A session does one thing at a time, and in Rust it may move from one thread to another between two calls, in the middle of a run too.</p>
 
-<p><strong>Stopping a run.</strong> A run you no longer want can be told to stop from another thread. You make a <code>CancelToken</code>, give it to the run, and keep it: calling <code>cancel()</code> on it is the request to stop. In Python the token is the keyword <code>cancel=token</code> of the session. In Rust it goes into the selected run, <code>spec.options.cancel = Some(token.clone())</code>, and a clone is the same token. A transient ends after the step it is accepting, any other analysis between two solves, and a batch between two points. The run then ends in the failure <code>Cancelled</code>, <code>piperine.CancelledError</code> in Python, and the records it delivered are still there. A token stays cancelled, so the next run needs a new one.</p>
-
-<h3>What the host does not do yet</h3>
-
-<p>A session today is prepared, run once to its end, and read. Everything a program decides, it decides before the run or after it. These belong to a later version of the host and are not in the library today, in either language:</p>
-
-<ul>
-<li>stopping a transient at a time or at a condition and going on from there;</li>
-<li>waiting for an event of the design and reacting to it while time stands still;</li>
-<li>forcing a carrier to a value and releasing it;</li>
-<li>reading a signal at an instant in the middle of a run.</li>
-</ul>
-
-<p>Until they arrive, a stimulus that depends on what the circuit does belongs in the bench, as a module written in MSL, and a decision between runs belongs in the program, as a loop over sessions like the sweep of chapter 11.</p>
+<p><strong>Stopping a run.</strong> A run you no longer want can be told to stop from another thread. You make a <code>CancelToken</code>, give it to the run, and keep it: calling <code>cancel()</code> on it is the request to stop. In Python the token is the keyword <code>cancel=token</code> of the session. In Rust it goes into the selected run, <code>spec.options.cancel = Some(token.clone())</code>, and a clone is the same token. A transient ends after the step it is accepting, any other analysis between two solves, and a batch between two points. A <code>run</code> then ends in the failure <code>Cancelled</code>, <code>piperine.CancelledError</code> in Python, and the records it delivered are still there. A <code>run_until</code> comes back with the reason <code>Cancelled</code> instead, and nothing is lost: call <code>reset()</code> on the token, and the next call goes on from there. In Python, Ctrl-C does the same and raises <code>KeyboardInterrupt</code>; the session can still go on.</p>
 </section>

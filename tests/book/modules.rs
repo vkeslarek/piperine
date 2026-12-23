@@ -7,7 +7,7 @@
 
 use crate::support;
 
-use piperine::{RecordField, Failure, RequestOverrides, TableCell};
+use piperine::{At, RecordField, Failure, HostValue, RequestOverrides, TableCell};
 use support::chapter::Chapter;
 use support::faulty::Faulty;
 use support::model::Model;
@@ -467,9 +467,9 @@ fn the_host_reads_the_origin_of_a_param_and_the_instances_of_an_alias() {
     assert_eq!(kilo.instances, ["Divider.top", "Divider.bottom"]);
     let listed = |name: &str| metadata.aliases.iter().find(|alias| alias.path == name).map(|alias| alias.instances.clone());
     assert_eq!(listed("Hundred"), Some(Vec::new()), "no placement of Hundred in Divider");
-    let Err(refused) = session.set_at("top.r", -1.0, 0.0) else { panic!("a negative resistance breaks the where") };
+    let Err(refused) = session.set("top.r", HostValue::Real(-1.0), At::Start) else { panic!("a negative resistance breaks the where") };
     assert!(matches!(refused, Failure::Host { code: "E0802", .. }), "{refused}");
-    session.set_at("top.r", 2000.0, 0.0).unwrap_or_else(|failure| panic!("{failure}"));
+    session.set("top.r", HostValue::Real(2000.0), At::Start).unwrap_or_else(|failure| panic!("{failure}"));
     let moved = session.metadata().params.into_iter().find(|param| param.path == "Divider.top.r").expect("the param");
     assert_eq!(moved.origin.to_string(), "host");
     // the other tops list the chain: `Bank` places `KiloQuad` and `Hundred`, both reaching `Kilo`
