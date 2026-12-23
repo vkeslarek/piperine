@@ -12,10 +12,11 @@ TRANSIENT_OPTIONS = '.options reltol=1e-6 abstol=1e-12 vntol=1e-9 trtol=1'
 # an operating point, a sweep and the point a small-signal analysis stands on: ngspice's own tolerances leave a current up to 0.99 of the
 # bound from the solution, and with its own iteration limits it would step the sources where Newton ends
 POINT_OPTIONS = '.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500'
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)), os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))]
 from params import read
 from card import card
 from binned import binned_bases
+from claims import Claims
 REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), *['..'] * 6))  # the repository root
 NGSPICE = os.environ.get('NGSPICE_SOURCE', os.path.expanduser('~/Git/ngspice-47'))  # ngspice-47's source tree, read only
 
@@ -468,7 +469,7 @@ add('threshold_params_moved', 'the threshold and subthreshold parameters moved f
     overrides={'cdsc': 2.6e-4, 'cdscb': -1e-4, 'cdscd': 1e-4, 'cit': 1e-5, 'nfactor': 1.1, 'dvt0': 2.3, 'dvt1': 0.55, 'dvt0w': 1.0, 'dvt1w': 5.3e6, 'dvt2w': -0.3, 'k3b': 0.1, 'etab': -0.06, 'toxm': 1.9e-9}, cells=DC_I('i(vd)', 'i(vp)'))
 # ags, b0, b1, keta, ketas are terms of Abulk, which the card's a0 = 0 pins at 1 (b4soild.c 3003-3031): the cell sets a0 = 5
 add('output_params_moved', 'the output parameters moved from the card (a0, ags, a1, delta, pclm, pdiblc1, dwg, dwb, b0, b1, keta, ketas, ua): id-vds at vgs = 1.0 V, vbs = -0.2 V', variant='contact', bias=dict(vg=1.0, vp=-0.2), analysis=VD_SWEEP,
-    overrides={'a0': 5.0, 'ags': 1.0, 'a1': 0.05, 'delta': 0.012, 'pclm': 1.4, 'pdiblc1': 0.6, 'dwg': 1e-9, 'dwb': 1e-8, 'b0': 2e-7, 'b1': 1e-7, 'keta': -0.5, 'ketas': 0.1, 'ua': 2.4e-9}, cells=DC_I('i(vd)', 'i(vp)'))
+    overrides={'a0': 5.0, 'ags': 1.0, 'a1': 0.05, 'delta': 0.012, 'pclm': 1.4, 'pdiblc1': 0.6, 'dwg': 1e-9, 'dwb': 1e-8, 'b0': 2e-7, 'b1': 1e-7, 'keta': 0.1, 'ketas': 0.1, 'ua': 2.4e-9}, cells=DC_I('i(vd)', 'i(vp)'))
 add('body_diode_params_moved', 'the body junction parameter moved from the card (ndiode): vbs from 0 to 0.8 V: body and drain currents', variant='contact', analysis=dc('vp', 0.0, 0.8, 0.02), overrides={'ndiode': 1.05}, cells=DC_I('i(vp)', 'i(vd)'))
 add('ac_junction_params_moved', 'the sidewall junction capacitance moved (pbswg, cjswg) with the drain perimeter pd = 2 um: the admittances from the drain at vgs = 0 V, vds = 0.6 V', bias=dict(vg=0.0, vd=0.6), analysis=AC_GRID, ac='vd', overrides={'pbswg': 0.75, 'cjswg': 1.1e-10}, instance={'pd': 2e-6}, cells=AC_I('i(vd)', 'i(vg)'))
 add('gate_current_params_moved', 'the gate current parameters moved from the card (alphagb1, betagb1, nigc, pigcd, poxedge, ntox, toxqm) with the tunnelling values of the BSIM4 scale, w = 10 um: id-vgs at vds = 0.3 V, the gate and drain currents', bias=dict(vd=0.3), analysis=GATE_SWEEP, w=W_GATE,
@@ -866,9 +867,10 @@ def main():
             '# overwritten before it is read, by tox - dtoxcv (b4soitemp.c 1687) or by the eot iteration (b4soitemp.c 1912). off and ic act',
             '# on the search for the operating point alone: they change the iterate the solve stops at, by 0.31 of the bound at most.',
             '# The case ring_oscillator is a transient of six instances, the heaviest of this matrix.', '']
+    claims = Claims('soi/bsim4_soi')
     for name, cond, analysis, q, c in rows:
         qs = ', '.join(f'"{x}"' for x in q)
-        head += ['[[cell]]', f'condition = "{cond}"', f'analysis = "{analysis}"', f'case = "{name}"', f'quantities = [{qs}]', f'contract = "{c}"', '']
+        head += ['[[cell]]', f'condition = "{claims.condition(name, cond)}"', f'analysis = "{analysis}"', f'case = "{name}"', f'quantities = [{qs}]', f'contract = "{c}"', '']
     for cond, analysis, reason in REFUSED:
         head += ['[[cell]]', f'condition = "{cond}"', f'analysis = "{analysis}"', f'reason = "{reason}"', '']
     open(f'{OUT}/matrix.toml', 'w').write('\n'.join(head))

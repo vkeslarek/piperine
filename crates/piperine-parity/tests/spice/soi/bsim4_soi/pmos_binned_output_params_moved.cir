@@ -68,7 +68,7 @@ M1 d g s e p mch l=4e-08 w=2e-07
 + b0=2e-07
 + b1=1e-07
 + vsat=99820
-+ keta=-0.5
++ keta=0.1
 + ketas=0.1
 + dwg=1e-09
 + dwb=1e-08
