@@ -1005,8 +1005,10 @@ or `name` alone for `name: name`. Without a block, `alias N = M;` binds nothing.
   result is the placement `X { block }(conns)`. The difference that remains is this: an alias is a name that is known where it is
   written, and a value may have come from anywhere.
 - **§8.6.11** An alias is an item, not a type. In a type position other than the head of an `impl` the module's name is written; an
-  alias there is `E0382`. `impl Tr for Alias { .. }` and `impl Alias { .. }` are accepted and are the `impl` of the alias's module for
-  the placements through it.
+  alias there is `E0382`. `impl Tr for Alias { .. }` and `impl Alias { .. }` are accepted and are an `impl` for the type the alias
+  names: its module, with the generic arguments the alias fixes. After `alias F8 = Fifo::<u8>;`, `impl Tr for F8 { .. }` is
+  `impl Tr for Fifo<u8> { .. }`: it holds for every instance of `Fifo<u8>`, placed through `F8` or not, and overlaps an `impl` written
+  on that type (`E0187`). *(PARA REVISÃO: the coordinator's ruling of 2026-12-23.)*
 - **§8.6.12** An alias **MAY** have generic parameters, which it passes to its target:
   `alias Fifo8<T: Repr> = AsyncFifo::<T, 3> { almost_full: 6 };`, placed as `Fifo8::<u8>(…)`.
   Their bounds are checked as a module's are (§3.8).
