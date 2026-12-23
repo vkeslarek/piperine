@@ -10,7 +10,6 @@ use super::composite::CompositeKind;
 use super::{ConstEval, ConstFault};
 use crate::elaboration::value::tables::{TableTokenCell, TableFault};
 use crate::pom::BodyExpressionId;
-use crate::refusal::forms::ConstantForm;
 use crate::types::{CheckedType, Length, Nominal};
 
 /// Where a row is being read: the expression whose type asked for it, the name of its text and the line.
@@ -39,11 +38,11 @@ impl ConstEval<'_, '_> {
             CheckedType::Enum(_) if let Some(inner) = ty.optional_payload(self.design) => self.table_columns(expr, inner),
             CheckedType::Tuple(items) => parts(items.clone()),
             CheckedType::Array(element, Length::Fixed(length)) => {
-                let length = usize::try_from(*length).map_err(|_| ConstFault::refused(expr, ConstantForm::ArrayTooLongToParse))?;
+                let length = usize::try_from(*length).map_err(|_| ConstFault::past_bound(expr, "an array too long to parse"))?;
                 Ok(self.table_columns(expr, element)? * length)
             }
             CheckedType::Struct(nominal) => parts(self.table_struct_fields(nominal)),
-            _ => Err(ConstFault::refused(expr, ConstantForm::ParserOverThisElementType)),
+            _ => Err(ConstFault::mistyped(expr, "this parser over this element type")),
         }
     }
 
@@ -65,14 +64,14 @@ impl ConstEval<'_, '_> {
             CheckedType::Enum(_) if let Some(inner) = ty.optional_payload(self.design) => self.read_option_cell(site, inner, cells),
             CheckedType::Tuple(items) => self.read_cells(site, CompositeKind::Tuple, items, cells),
             CheckedType::Array(element, Length::Fixed(length)) => {
-                let length = usize::try_from(*length).map_err(|_| ConstFault::refused(site.expression, ConstantForm::ArrayTooLongToParse))?;
+                let length = usize::try_from(*length).map_err(|_| ConstFault::past_bound(site.expression, "an array too long to parse"))?;
                 self.read_cells(site, CompositeKind::Array, &vec![(**element).clone(); length], cells)
             }
             CheckedType::Struct(nominal) => {
                 let fields = self.table_struct_fields(nominal);
                 self.read_cells(site, CompositeKind::Struct, &fields, cells)
             }
-            _ => Err(ConstFault::refused(site.expression, ConstantForm::ParserOverThisElementType)),
+            _ => Err(ConstFault::mistyped(site.expression, "this parser over this element type")),
         }
     }
 
@@ -84,7 +83,7 @@ impl ConstEval<'_, '_> {
 
     /// The next token as a cell; the column count was checked, so a missing one is the checker's mistake.
     fn next_cell<'b, 'c: 'b>(&self, site: &'b TableRowSite<'_>, cells: &mut std::slice::Iter<'_, &'c str>) -> Result<TableTokenCell<'b>, ConstFault> {
-        let token: &'c str = cells.next().ok_or_else(|| ConstFault::refused(site.expression, ConstantForm::ParserWhoseArrayTypeCheckerDidNot))?;
+        let token: &'c str = cells.next().ok_or_else(|| ConstFault::mistyped(site.expression, "a parser whose array type the checker did not give"))?;
         Ok(TableTokenCell::new(site.source, site.row, token))
     }
 
@@ -117,7 +116,7 @@ impl ConstEval<'_, '_> {
     fn read_option_cell(&mut self, site: &TableRowSite, inner: &CheckedType, cells: &mut std::slice::Iter<&str>) -> Result<TypeConstant, ConstFault> {
         let columns = self.table_columns(site.expression, inner)?;
         if columns == 0 {
-            return Err(ConstFault::refused(site.expression, ConstantForm::ParserOverThisElementType));
+            return Err(ConstFault::mistyped(site.expression, "this parser over this element type"));
         }
         if cells.clone().take(columns).all(|token| TableTokenCell::new(site.source, site.row, token).is_absent()) {
             cells.nth(columns - 1);

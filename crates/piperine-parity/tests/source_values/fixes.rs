@@ -980,11 +980,33 @@ fn a_const_width_ties_the_width_of_its_literals_not_the_sign() {
 fn an_integer_of_a_generic_function_lifts_through_a_const_width_impl() {
     // §1.4.9, §3.2.3 (v4h-checker3 Q2): in `fn w<const N: usize>(x: Int<N>) -> f64 { lf(x) }` the lift weighs `Int<N>` against
     // `Lift<Int<M>>` with `M` a fresh variable, which takes `N`, and `u8` is no `Int<N>`: the one impl left gives `100 * M + x`,
-    // so `w(7i8) + w(7) * 1000` is 807 + 3 207 000 (it was `E0180` "expected `L`, found `Int<N>`"). In an analog body and a
-    // reaction, the items before and after the modules; in a param value the instance of the lift for `M = N` is `P0001` in
-    // today's evaluator, the defect of T584, whose test holds that position
+    // so `w(7i8) + w(7) * 1000` is 807 + 3 207 000 (it was `E0180` "expected `L`, found `Int<N>`"). In a param value (the
+    // instance of the lift for `M = N`, `P0001` before T584), an analog body and a reaction, the items before and after the modules
     let values = [3_207_807.0];
-    FixesReadings::assert_rows_in(&["generic_int_lift.msl", "generic_int_lift_after.msl"], &values, &[]);
+    FixesReadings::assert_rows_in(&["generic_int_lift.msl", "generic_int_lift_after.msl"], &values, &[1]);
+}
+
+#[test]
+fn a_const_generic_impl_runs_in_a_param_value_inside_a_generic_function() {
+    // §3.8.5, §3.7.8 (T584, v4h-checker3 Q3): in `fn w<const N: usize>(x: Int<N>)` the instance of `impl<const M: usize> Tk<Int<M>>`
+    // for `M = N` runs, through a bound and by the dot beside `Tk<u8>` (352 778 877), and so does the operator row of
+    // `impl<const M: usize> Add<Int<M>, f64>` beside `Add<u8, f64>` (32 070 807). In a param value, where the evaluator read `M` as a
+    // param with no value (`P0001` "a param value that reads a param"), as in an analog body and a reaction, the items before and
+    // after the modules
+    let values = [352_778_877.0, 32_070_807.0];
+    FixesReadings::assert_rows(&["const_generic_impl_in_fn.msl", "const_generic_impl_in_fn_after.msl"], &values);
+}
+
+#[test]
+fn a_closure_with_a_unit_result_is_called_in_a_param_value() {
+    // §1.5.14, §3.2.16 (T578, v4h-elab PRE-4): a closure whose result is `()` is called for its effects and gives `()`, its `return;`
+    // leaving it early: `f(1.0) + f(-1.0) - 5.0` is 5 in a param value (it was `P0001` "a function body with no value in a param
+    // value"), an analog body and a reaction. A panic in its body is a panic of the call: `E0104` in the param value
+    FixesReadings::assert_rows(&["unit_closure.msl"], &[5.0]);
+    let refused = FixesModels::project("unit_closure_panic.msl").elaborate("BenchP").err().expect("the closure's body panics");
+    let codes: Vec<&str> = refused.diagnostics.iter().map(|found| found.diagnostic.code.as_ref()).collect();
+    assert_eq!(codes, ["E0104"], "{:?}", refused.diagnostics);
+    assert!(refused.diagnostics[0].diagnostic.message.contains("division by zero"), "{:?}", refused.diagnostics);
 }
 
 #[test]

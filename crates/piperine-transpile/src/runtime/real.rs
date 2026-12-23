@@ -148,7 +148,9 @@ impl RuntimeReal for f64 {
         if !(lo <= hi) {
             panic!("`clamp` with a lower bound {lo:?} above the upper bound {hi:?}, or a NaN bound");
         }
-        f64::min(f64::max(self, lo), hi)
+        // H.1 rule 3 and H.2 rule 4: `lo` below, `hi` above, the value otherwise (a NaN value stays NaN), the routine elaboration
+        // calls too (Appendix C.2.4)
+        f64::clamp(self, lo, hi)
     }
 
     fn floor(self) -> f64 {
@@ -404,7 +406,14 @@ impl<const N: usize> RuntimeReal for RealDual<N> {
         if !(lo.value <= hi.value) {
             panic!("`clamp` with a lower bound {:?} above the upper bound {:?}, or a NaN bound", lo.value, hi.value);
         }
-        RuntimeReal::min(RuntimeReal::max(self, lo), hi)
+        // H.1 rule 3 and H.2 rule 4, with the tangent of the side taken: `dlo` below, `dhi` above, `dx` inside (a NaN value stays)
+        if self.value < lo.value {
+            lo
+        } else if self.value > hi.value {
+            hi
+        } else {
+            self
+        }
     }
 
     fn floor(self) -> RealDual<N> {

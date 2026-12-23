@@ -3,7 +3,7 @@
 use piperine_ir::{TypeConstant, IrReal};
 use super::control::{ControlArgument, FnValue};
 use super::{CompositeKind, Bindings, ConstEval, ConstFault};
-use crate::refusal::forms::{ConstantForm, StructureForm, ValueForm};
+use crate::refusal::forms::{StructureForm, ValueForm};
 use crate::pom::{BinaryOperator, BodyExpressionId};
 use crate::types::{CalleeMethod, CheckedType};
 
@@ -22,9 +22,9 @@ impl ConstEval<'_, '_> {
                     }
                     Ok((first..end).map(|v| TypeConstant::Integer(v)).collect())
                 }
-                _ => Err(ConstFault::refused(expr, ConstantForm::RangeWhoseBoundsAreNotIntegers)),
+                _ => Err(ConstFault::mistyped(expr, "a range whose bounds are not integers")),
             },
-            _ => Err(ConstFault::refused(expr, ConstantForm::IterationOverValueThatIsNotArray)),
+            _ => Err(ConstFault::mistyped(expr, "an iteration over a value that is not an array, a range or an iterator")),
         }
     }
 
@@ -38,9 +38,10 @@ impl ConstEval<'_, '_> {
         is_row.then(|| self.run_row(expr, method, recv, args, bindings))
     }
 
-    /// The closure or function an argument of a row is.
-    pub(super) fn closure_argument(&mut self, expr: BodyExpressionId, arg: BodyExpressionId) -> Result<FnValue, ConstFault> {
-        self.fn_value_of(arg).ok_or(ConstFault::refused(expr, ConstantForm::ArgumentThatIsNotClosureOrFunction))
+    /// The function an argument of a row is: any value of a function type, a closure written in place, a `fn` name, a local
+    /// that holds one, a field read, an `if` that chooses one or a tuple part alike (§22.10).
+    pub(super) fn closure_argument(&mut self, expr: BodyExpressionId, arg: BodyExpressionId, bindings: &Bindings) -> Result<FnValue, ConstFault> {
+        self.function_value(arg, bindings)?.ok_or(ConstFault::mistyped(expr, "an argument that is not a closure or a function"))
     }
 
     /// `function` called on `values`.
@@ -53,7 +54,7 @@ impl ConstEval<'_, '_> {
     pub(super) fn test_with(&mut self, expr: BodyExpressionId, function: &FnValue, values: Vec<TypeConstant>, bindings: &Bindings) -> Result<bool, ConstFault> {
         match self.call_with(expr, function, values, bindings)? {
             TypeConstant::Bool(holds) => Ok(holds),
-            _ => Err(ConstFault::refused(expr, ConstantForm::ClosureThatDoesNotGiveBool)),
+            _ => Err(ConstFault::mistyped(expr, "a closure that does not give a `bool`")),
         }
     }
 
@@ -124,13 +125,13 @@ impl ConstEval<'_, '_> {
                 }
             }
             CalleeMethod::IteratorMap | CalleeMethod::IteratorFilter | CalleeMethod::IteratorAny | CalleeMethod::IteratorAll => {
-                let function = self.closure_argument(expr, args[0])?;
+                let function = self.closure_argument(expr, args[0], bindings)?;
                 let elements = self.elements_of(expr, receiver)?;
                 self.adapt(expr, method, &function, elements, bindings)
             }
             CalleeMethod::IteratorFold => {
                 let mut accumulator = self.fold(args[0], bindings)?;
-                let function = self.closure_argument(expr, args[1])?;
+                let function = self.closure_argument(expr, args[1], bindings)?;
                 for element in self.elements_of(expr, receiver)? {
                     accumulator = self.call_with(expr, &function, vec![accumulator, element], bindings)?;
                 }
@@ -154,7 +155,7 @@ impl ConstEval<'_, '_> {
                 elements.reverse();
                 Ok(self.make(CompositeKind::Array, elements))
             }
-            _ => Err(ConstFault::refused(expr, ConstantForm::RowOutsideAppendixRows)),
+            _ => Err(ConstFault::without_row(expr, "a row outside Appendix H.5 to H.7")),
         }
     }
 
@@ -218,16 +219,16 @@ impl ConstEval<'_, '_> {
         let value = self.fold(sought, bindings)?;
         let (kind, parts) = self.parts_of(expr, range, "`contains` of a value")?;
         let CompositeKind::Range { low, high, inclusive } = kind else {
-            return Err(ConstFault::refused(expr, ConstantForm::ContainsOfValueThatIsNotRange));
+            return Err(ConstFault::mistyped(expr, "`contains` of a value that is not a range"));
         };
         let mut holds = true;
         let mut bounds = parts.into_iter();
         if low {
-            let lo = bounds.next().ok_or(ConstFault::refused(expr, ConstantForm::RangeWithNoLowBound))?;
+            let lo = bounds.next().ok_or(ConstFault::mistyped(expr, "a range with no low bound"))?;
             holds &= self.ordering_of(expr, own, lo, value)?.is_some_and(|o| o.is_le());
         }
         if high {
-            let hi = bounds.next().ok_or(ConstFault::refused(expr, ConstantForm::RangeWithNoHighBound))?;
+            let hi = bounds.next().ok_or(ConstFault::mistyped(expr, "a range with no high bound"))?;
             holds &= self.ordering_of(expr, own, value, hi)?.is_some_and(|o| if inclusive { o.is_le() } else { o.is_lt() });
         }
         Ok(TypeConstant::Bool(holds))

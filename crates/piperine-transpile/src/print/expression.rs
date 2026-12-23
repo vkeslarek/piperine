@@ -962,7 +962,10 @@ impl<'a> ExpressionPrinter<'a> {
         let from = self.ir.expression_type(expr);
         let (source, target) = (from, to);
         let generic_real = *source == ValueType::F64 && !self.plain;
-        let operand = self.piece(expr)?.at(Precedence::Atom);
+        let piece = self.piece(expr)?;
+        // the operand as the one argument of a call needs no parentheses of its own (`from_f64(-zero)`), which Rust warns of
+        let argument = piece.text.clone();
+        let operand = piece.at(Precedence::Atom);
         let converted = match (source, target) {
             (ValueType::UnsignedInteger(_) | ValueType::Integer(_), ValueType::UnsignedInteger(_)) => {
                 self.integer_path(source, e)?;
@@ -973,11 +976,11 @@ impl<'a> ExpressionPrinter<'a> {
                 format!("{operand}.to_integer::<{}>()", self.integer_width(target, e)?)
             }
             (ValueType::F64, ValueType::UnsignedInteger(_) | ValueType::Integer(_)) => {
-                let x = if generic_real { format!("{operand}.value()") } else { operand };
+                let x = if generic_real { format!("{operand}.value()") } else { argument };
                 format!("{}::from_f64({x})", self.integer_path(target, e)?)
             }
             (ValueType::Bool, ValueType::UnsignedInteger(_) | ValueType::Integer(_)) => {
-                format!("{}::from_bool({operand})", self.integer_path(target, e)?)
+                format!("{}::from_bool({argument})", self.integer_path(target, e)?)
             }
             // an enum without fields converts to its discriminant, which Rust gives as the enum cast to an integer
             (ValueType::Enum(_), ValueType::UnsignedInteger(_)) => format!("{}::new(({operand} as i64) as u64)", self.integer_path(target, e)?),

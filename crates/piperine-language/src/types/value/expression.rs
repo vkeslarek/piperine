@@ -564,6 +564,7 @@ impl ExpressionTyping<'_, '_> {
         if let Some(source) = &source
             && *source != target
             && !self.cast_has_impl(source, &target)
+            && !self.is_own_type_once_literals_meet(source, &target)
         {
             let file = self.file_of_expression(operand);
             let span = self.state.design.expression_node(operand).span;
@@ -576,6 +577,16 @@ impl ExpressionTyping<'_, '_> {
             self.convert_capture(operand, &source, &target);
         }
         Some(target)
+    }
+
+    /// Whether `source`, whose open literals (`(Float<_>, Float<_>)` of `(2.0, 1.0)`) take the types at their places in `target`,
+    /// is `target` itself: the cast is then to its own type, which gives the value (§1.4.4, §1.4.5). The literals are met only
+    /// when they admit the target.
+    fn is_own_type_once_literals_meet(&mut self, source: &CheckedType, target: &CheckedType) -> bool {
+        if !self.state.literals.admits(source, target) || self.state.literals.meet(source, target).is_err() {
+            return false;
+        }
+        self.resolved(source) == *target
     }
 
     /// Whether `source as target` is the function of an `impl As<target> for source` that `std` writes, one per row of §1.4.5: the

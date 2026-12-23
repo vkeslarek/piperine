@@ -155,6 +155,7 @@ Value	PathExpression	syntax kinds not typed here	unreachable, deleted	6
 Value	PatternOtherThanNameOrTupleOf	unnamed by any sub-family (design D-1)	implemented (T302)	6
 Value	PatternWithFieldsThatNamesNoVariant	unnamed by any sub-family (design D-1)	E0161 (T302)	6
 Value	PlacementUsedAsValue	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
+Value	PresenceReadThroughFormProbeDoesNotFollow	all	unimplemented; L111 (T660)	6
 Value	RangeExpression	syntax kinds not typed here	unreachable, deleted	6
 Value	RangeOfAnythingButIntegers	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	RangeThatIsNotWrittenWhereIt	control flow and let forms	implemented; break/continue/return outside its target E0185	6
@@ -352,103 +353,6 @@ Structure	RecursionThroughFunctionWithoutBody	under ddx and recursion	implemente
 Structure	StrThatIsNotTextAfterExpansion	under ddx and recursion	implemented; E0126; the no-body cases re-owned	6
 Structure	StringLiteralBoundByLet	initial values and params (SM-09, L93, SM-04, SM-06)	implemented; E0311 where T2 says, E0210 past param	8
 Structure	WindowOfArrayOfCarriersAtOut	templates	implemented	7
-Constant	ArgumentThatIsNotClosureOrFunction	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	ArrayLengthThatIsNotNonNegative	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	ArrayTooLongToParse	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	AssignmentIntoLocalWithNoValue	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	AssignmentToSomethingThatIsNotLocal	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	BoolWhereFloatIsRequired	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	CallOfNameThatIsNotFunction	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	Cast	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	CastOfCompositeValue	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	CastOfVariantOutsideItsEnum	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	ClosureParameterPatternThatDoesNotMatch	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	ClosureThatDoesNotGiveBool	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	ComparisonOfFloatAndBool	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	CompositeParamInConstExpression	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	CompositeValueBoundFromOutsideEvaluation	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	CompositeValueInputInConstExpression	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	CompositeValueThatDoesNotHaveType	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	CompositeValueWhereBoolIsRequired	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	CompositeValueWhereFloatIsRequired	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	CompositeValueWhereScalarIsRequired	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	CompositeValueWithDifferentNumberOfParts	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	ConstArgumentOfTemplateThatIsNot	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	ConstCompositeOfTypeWithNoConstant	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	ConstWithoutValue	all	corrected in 3b: implemented; a trait const reads the impl's value through a bound, a bare trait path stays refused; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	ContainsOfValueThatIsNotRange	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	ElementIndexThatIsNotNonNegative	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	EncodeOfValueThatIsNoScalar	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	EncodeThatGivesLevelThatIsNot	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	FieldOutOfRange	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	FieldPatternThatNamesNoField	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	FieldReadOfValueThatIsNot	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	FieldStructDoesNotHave	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	FieldValueDoesNotHave	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	FloatLiteral	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	FloatWhereBoolIsRequired	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	ForRangeWhoseBoundsAreNotIntegers	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	FormInConstExpression	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	FormWithNoValueWhereValueIs	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	FunctionBodyWithNoValue	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	GenerationRangeWhoseBoundIsNotInteger	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	GenericArgumentOfTemplateThatIsStill	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	HexImageOfOtherThanIntegers	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	ImplicitSomeOfValueWithNoValue	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	IncludeStrPathWithUndefinedEscape	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	IntegerLiteral	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	IntegerOperatorOutsideIntegerType	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	IntegerOperatorOverNonInteger	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	IntegerWhereBoolIsRequired	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	IntegerWhereFloatIsRequired	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	IterationOverValueThatIsNotArray	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	LetElseWhoseElseDoesNotLeave	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	Literal	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	LogicPatternThatIsNoLiteral	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	LogicPatternWithCharacterThatNamesNo	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	MatchNoArmOfWhichMatches	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	MethodInConstExpression	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	MethodOfFloat	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	MethodOfFloatOverNonFloat	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	MethodOfInteger	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	MethodOfIntegerOverNonInteger	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	Name	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	NameInConstExpression	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	NumberWidthValueWhereBoolIsRequired	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	NumberWidthValueWhereFloatIsRequired	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	Operator	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	OperatorOnFloat	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	OperatorOnIntegers	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	OperatorOtherThanComparisonOnCompositeValue	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	OperatorOverFloatAndAnotherType	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	OptionRowInConstExpression	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	ParamOfTemplateWhichHasNoValue	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	ParamTemplateModuleDoesNotHave	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	ParsedArrayWhoseLengthIsGenericArgument	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	ParserCalledWithOtherThanOneText	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	ParserOverThisElementType	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	ParserWhoseArrayTypeCheckerDidNot	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	PathPatternThatIsNotConstantOr	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	PatternInConstExpression	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	PatternThatNamesNoStructOrVariant	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	PowByNonConstantExponent	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	PowiByNonConstantExponent	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	PresenceReadThroughFormProbeDoesNotFollow	all	unimplemented; L111 (T660)	6
-Constant	RangeIndexBoundThatIsNotNon	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	RangePatternOverValuesThatAreNot	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	RangeWhoseBoundsAreNotIntegers	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	RangeWithNoHighBound	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	RangeWithNoLowBound	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	RefutablePatternInLetWithoutElse	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	RowOutsideAppendixRows	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	ShiftByNonInteger	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	StatementInConstExpression	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	StringWithUndefinedEscape	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	StructExpressionThatLeavesFieldOut	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	TextThatIsNoIncludeStrOr	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	TextValueOtherThanIncludeStr	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	ThatIsNotCompositeValue	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
-Constant	ValueBuiltFromNameThatIsNeither	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
 Item	BehaviorBlock	all	row deleted; a parse error or E0383, E0121, E0303; value items in a block legal	9
 Item	ConstItem	all	row deleted; a parse error or E0383, E0121, E0303; value items in a block legal	9
 Item	Definition	all	row deleted; a parse error or E0383, E0121, E0303; value items in a block legal	9

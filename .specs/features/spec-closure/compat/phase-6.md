@@ -50,6 +50,15 @@ A program refused today that becomes legal is not one COMPAT-01 AC 3 stops the p
 if reached (EVAL-03 AC 4). The row is the user's to add; its test is
 `evaluation::eval03_ac4_expression_no_required_position_lower_written_not` (`lang-elab-values`).
 
+## The evaluator lane of 6c (T260 to T264, T505, T578, T584, T595, T597)
+
+| Test (or fixture) | What changes | Task |
+| --- | --- | --- |
+| `elab_values`, `session/bound_dispatch.rs` (a negative shift) | the panic names the shift as the run's does (`a shift by a negative amount: `<<` by Int<8> -1`); the code stays `E0104` / `E0105` | T260 |
+| `elab_values/constants.rs` (`an_f64_constant_uses_the_runtime_rounding`) and the runtime `f64::clamp` | `clamp` keeps a NaN value as NaN and a `-0.0` inside its bounds, at elaboration and in the run (H.1 rule 3, H.2 rule 4); the run gave `lo` for a NaN value before | T262 |
+| the `Constant` rows of the refusal table | legal-after or behaves-otherwise: each form evaluates, or is `E0180` (a type error), `E0104` (a panic), `E0106` (past a bound), and `P0004` for a form the evaluator has no row for, in the place of `P0001` | T264 |
+| `session/bound_dispatch.rs`, `parity/source_values/fixes.rs`, `elab_values/constants.rs` | legal-after: a cast of a value to its own type in a `const`, a const generic impl in a param value inside a generic `fn`, a closure with a unit result in a param value, a sequence row over any function value, a call of a `const` of a function type (`P0001` today) | T505, T578, T584, T595, T597 |
+
 ## Tests whose outcome changes with no row (COMPAT-01 AC 3: the phase stops, the user rules)
 
 None found.

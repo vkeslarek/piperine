@@ -56,9 +56,6 @@ spec-closure	C169	run lang-elab-structure names no test choices::eval06_ac2_let_
 spec-closure	C170	run lang-elab-structure names no test choices::eval06_ac3_condition_range_statement_level_module_body_digital
 spec-closure	C173	run lang-elab-values names no test recursion::eval07_ac3_recursion_makes_no_structure_analog_included_lower
 spec-closure	C174	run lang-elab-structure names no test structure::eval07_ac4_recursion_s_body_makes_structure_depth_not
-spec-closure	C175	run lang-elab-values names no test number_widths::eval07_ac5_shift_amount_negative_panic_e0104_required_evaluation
-spec-closure	C185	run parity-values names no test elaboration_equality::eval09_ac1_f64_method_appendix_h_evaluated_elaboration_over
-spec-closure	C186	run lang-spec names no test text_decisions::eval09_ac2_name_three_exposures_remain_powi_cached_device
 spec-closure	C203	run lang-types-values names no test streams::pos01_ac3_stream_name_emit_later_than_const_report
 spec-closure	C211	run lang-types-carriers names no test signal_where::pos02_ac5_where_signal_reads_anything_but_committed_value
 spec-closure	C234	run lang-elab-structure names no test instances::call03_ac1_m_conns_block_written_statement_bound_let
@@ -135,7 +132,6 @@ spec-closure	C309	run lang-spec names no test codes::code01_ac3_raise_source_cod
 spec-closure	C310	run lang-spec names no test codes::code01_ac4_spec_reword_rows_e0125_e0126_e0133_e0162
 spec-closure	C311	run lang-spec names no test exceptions::exc01_ac1_spec_state_thirteen_exceptions_design_exception_section
 spec-closure	C312	run lang-spec names no test exceptions::exc01_ac2_spec_state_no_rule_own_option_event
-spec-closure	C314	run lang-elab-values names no test constants::ref01_ac1_row_constant_family_reached_evaluate_form_type
 spec-closure	C315	run lang-types-patterns names no test patterns::ref02_ac1_row_pattern_family_reached_match_pattern_pattern
 spec-closure	C316	run lang-elab-digital names no test event_functions::ref03_ac1_function_returning_event_has_guarded_binding_match
 spec-closure	C317	run lang-elab-values names no test value_forms::ref04_ac1_row_value_family_names_form_spec_makes
@@ -190,9 +186,6 @@ spec-closure	C370	run guards-suite names no test repository_records::proof04_ac2
 spec-closure	C372	run lang-spec names no test compatibility::compat01_ac1_hold_row_four_tables_below_test_source
 spec-closure	C375	run lang-spec names no test compatibility::compat02_ac1_keep_outcome_program_not_change_list_below
 spec-closure	C376	run lang-elab-values names no test closures::compat02_ac2_while_closure_iterator_text_chosen_assigned_built
-spec-closure	C377	run parity-values names no test number_widths::edge1_0_0_uint_1_1_9999_uint
-spec-closure	C378	run parity-values names no test number_widths::edge2_0_0_i8_computed_give_0
-spec-closure	C379	run lang-elab-values names no test number_widths::edge3_shift_amount_equals_n_1_give_ordinary
 spec-closure	C380	run lang-elab-structure names no test generation::edge4_generated_array_has_no_element_k_0
 spec-closure	C381	run lang-elab-structure names no test anonymous::edge5_module_holds_two_anonymous_placements_filter_x
 spec-closure	C382	run lang-elab-structure names no test anonymous::edge6_body_holds_let_idt_under_anonymous_idt

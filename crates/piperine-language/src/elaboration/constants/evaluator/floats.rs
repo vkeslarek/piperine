@@ -1,7 +1,7 @@
-//! The floats of the const evaluator: `f64` and `f32` (Rust's own, as the generated code computes them), `f16` and `f128`
-//! (`piperine-numbers`, the library the generated code embeds). One trait states the operations
-//! Appendix H.2 gives a float, so the evaluator's dispatch over the three formats is one generic
-//! function and each implementation is a list of one-line calls to the type's own methods.
+//! The floats of the const evaluator: `f64` and `f32` (Rust's own, the platform's routines the generated code calls), `f16` and
+//! `f128` (`piperine-numbers`, the library the generated code embeds). One trait states the operations Appendix H.2 gives a
+//! float, so the evaluator's dispatch over the four formats is one generic function (`float_row`, Appendix C.2.4) and each
+//! implementation is a list of one-line calls to the type's own methods.
 
 use std::ops::{Add, Div, Mul, Neg, Rem, Sub};
 
@@ -9,9 +9,11 @@ use piperine_numbers::arithmetic::NativeFloats;
 use piperine_numbers::half::Float16;
 use piperine_numbers::quad::Float128;
 
+use piperine_ir::{IrReal, TypeConstant};
+
 use crate::types::CalleeMethod;
 
-/// An IEEE 754 binary float the evaluator folds: `f32`, `f16` or `f128`.
+/// An IEEE 754 binary float the evaluator folds: `f64`, `f32`, `f16` or `f128`.
 pub(in crate::elaboration) trait Ieee754: Copy + Add<Output = Self> + Sub<Output = Self> + Mul<Output = Self> + Div<Output = Self> + Rem<Output = Self> + Neg<Output = Self> + PartialOrd {
     /// The value of a bit pattern of the format.
     fn from_pattern(pattern: u128) -> Self;
@@ -33,6 +35,10 @@ pub(in crate::elaboration) trait Ieee754: Copy + Add<Output = Self> + Sub<Output
     fn is_finite(self) -> bool;
     /// Whether the value is infinite.
     fn is_infinite(self) -> bool;
+    /// The value as the evaluator holds it: the bit pattern of the format, which an `f64` holds as its `IrReal`.
+    fn constant(self) -> TypeConstant {
+        TypeConstant::FloatBits(self.pattern())
+    }
 }
 
 impl Ieee754 for f32 {
@@ -180,6 +186,9 @@ impl Ieee754 for f64 {
     }
     fn is_infinite(self) -> bool {
         f64::is_infinite(self)
+    }
+    fn constant(self) -> TypeConstant {
+        TypeConstant::Real(IrReal::new(self))
     }
 }
 

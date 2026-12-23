@@ -2,7 +2,6 @@
 
 use piperine_ir::{TypeConstant};
 use super::{Bindings, ConstEval, ConstFault};
-use crate::refusal::forms::ConstantForm;
 use super::operator_plan::OperatorImplementation;
 use crate::pom::{BinaryOperator, DeclarationId, BodyExpressionId, BodyExpressionKind, PomResolution};
 
@@ -70,7 +69,7 @@ impl ConstEval<'_, '_> {
     pub(super) fn write_place(&mut self, expr: BodyExpressionId, local: DeclarationId, steps: &[PlaceStep], target: BodyExpressionId, op: Option<BinaryOperator>, rhs: BodyExpressionId, bindings: &Bindings) -> Result<(), ConstFault> {
         let assigned = self.assigned_value(expr, op, target, rhs, bindings)?;
         let Some(root) = self.locals.get(&local).copied() else {
-            return Err(ConstFault::refused(expr, ConstantForm::AssignmentIntoLocalWithNoValue));
+            return Err(ConstFault::mistyped(expr, "an assignment into a local with no value"));
         };
         let mut positions = Vec::new();
         for step in steps {
@@ -80,7 +79,7 @@ impl ConstEval<'_, '_> {
                     let folded = self.fold(*index, bindings)?;
                     match self.saturated_integer(*index, folded) {
                         Some(at) if at >= 0 => usize::try_from(at).unwrap_or(usize::MAX),
-                        _ => return Err(ConstFault::refused(*index, ConstantForm::ElementIndexThatIsNotNonNegative)),
+                        _ => return Err(ConstFault::panicked(*index, "an element index below zero")),
                     }
                 }
             });

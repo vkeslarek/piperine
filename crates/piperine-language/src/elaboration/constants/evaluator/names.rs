@@ -2,7 +2,7 @@
 
 use super::{Bindings, ConstEval, ConstFault};
 use piperine_ir::TypeConstant;
-use crate::refusal::forms::{ConstantForm, ValueForm};
+use crate::refusal::forms::{ValueForm};
 use crate::pom::{Design, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyPatternKind, PomResolution};
 use crate::types::{ConstTerm, GenericValue};
 use crate::elaboration::value::compound::EnumLayout;
@@ -16,7 +16,7 @@ impl ConstEval<'_, '_> {
             return Ok(TypeConstant::Integer(i128::from(levels)));
         }
         let BodyExpressionKind::Path(path) = &self.design.expression_node(expr).kind else {
-            return Err(ConstFault::refused(expr, ConstantForm::Name));
+            return Err(ConstFault::without_row(expr, "a name"));
         };
         let res = self.design.path_node(*path).segments.last().map_or(PomResolution::Unresolved, |s| s.resolution);
         // `W::GIVEN`: the constant of the `impl` the type `W` stands for chooses, or its trait's default for that `impl` (§3.7.1);
@@ -41,7 +41,7 @@ impl ConstEval<'_, '_> {
             DeclarationKind::Variant(_) => EnumLayout::variant_tag(self.design, decl).map(|tag| TypeConstant::Integer(tag)).ok_or(ConstFault::refused(expr, ValueForm::VariantOutsideItsEnum)),
             DeclarationKind::FnParam(_) | DeclarationKind::Binding(_) => self.local_name(expr, decl, bindings),
             DeclarationKind::Port(_) | DeclarationKind::Signal(_) => self.port_or_signal_name(expr, decl, bindings),
-            _ => Err(ConstFault::refused(expr, ConstantForm::NameInConstExpression)),
+            _ => Err(ConstFault::mistyped(expr, "this name in a const expression")),
         }
     }
 
@@ -52,7 +52,7 @@ impl ConstEval<'_, '_> {
         }
         self.fold_constant(decl).map_err(|fault| match fault {
             // A trait's `const` without a value is outside the subset; anywhere else it is `E0188`.
-            ConstFault::NoValue { declaration: decl } if self.is_trait_item(decl) => ConstFault::refused(expr, ConstantForm::ConstWithoutValue),
+            ConstFault::NoValue { declaration: decl } if self.is_trait_item(decl) => ConstFault::mistyped(expr, "a `const` without a value"),
             other => other,
         })
     }
@@ -81,7 +81,7 @@ impl ConstEval<'_, '_> {
             // a composite param is an IR constant, which this evaluator's composites are not (`composite.rs`)
             Some(TypeConstant::Aggregate(_)) => match bindings.tree(decl).cloned() {
                 Some(tree) => Ok(self.adopt(&tree)),
-                None => Err(ConstFault::refused(expr, ConstantForm::CompositeParamInConstExpression)),
+                None => Err(ConstFault::without_row(expr, "a composite param in a const expression")),
             },
             Some(value) => Ok(value),
             // a probe reads an unbound param as an unknown, and reports it (`presence.rs`)
@@ -96,7 +96,7 @@ impl ConstEval<'_, '_> {
             (Some(value), _) => Ok(value),
             // the loop variable of an unrolled analog loop, or the parameter of an unrolled
             // recursion, bound to its constant for this iteration or call (`unroll.rs`)
-            (None, Some(TypeConstant::Aggregate(_))) => Err(ConstFault::refused(expr, ConstantForm::CompositeValueBoundFromOutsideEvaluation)),
+            (None, Some(TypeConstant::Aggregate(_))) => Err(ConstFault::without_row(expr, "a composite value bound from outside the evaluation")),
             (None, Some(value)) => Ok(value),
             // a probe reads a `let` of an `analog` block or a reaction through the values it takes (`presence.rs`)
             (None, None) if self.probing() && Self::body_let_value(self.design, decl).is_none() => self.probed_local(expr, decl, bindings),
@@ -108,7 +108,7 @@ impl ConstEval<'_, '_> {
     fn port_or_signal_name(&mut self, expr: BodyExpressionId, decl: DeclarationId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         let is_port = matches!(self.design.declaration_data(decl).kind, DeclarationKind::Port(_));
         match bindings.get(decl) {
-            Some(TypeConstant::Aggregate(_)) if is_port => Err(ConstFault::refused(expr, ConstantForm::CompositeValueInputInConstExpression)),
+            Some(TypeConstant::Aggregate(_)) if is_port => Err(ConstFault::without_row(expr, "a composite value input in a const expression")),
             Some(value) if is_port => Ok(value),
             // a value input no caller bound is an unknown of a probe (`presence.rs`)
             None if is_port && self.probing() && self.types.carrier(decl).is_none() => Ok(self.unknown_input(expr, decl)),

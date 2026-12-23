@@ -5,6 +5,7 @@ mod aggregates;
 mod call_matrix;
 mod constants;
 mod control;
+mod elaboration_equality;
 mod explicit;
 mod fixes;
 mod number_widths;

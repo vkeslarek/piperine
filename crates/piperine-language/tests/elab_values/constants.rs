@@ -4,8 +4,11 @@
 
 use piperine_language::elaboration::{Elaborator, FamilyLowering, FamilyTable, PositionFamily};
 use piperine_language::evaluation::{ConstPosition, PositionClass};
+use piperine_ir::TypeConstant;
 use piperine_language::pom::DesignDiagnostic;
 use piperine_language_fixtures::elaboration::SourceElaboration;
+use piperine_language_fixtures::elaboration_forms::{ElaborationForms, IrReading};
+use piperine_numbers::arithmetic::NativeFloats;
 
 /// A const position, written as the source of a `Top` whose param `p: usize` reads the value the position
 /// gave the form.
@@ -179,4 +182,62 @@ fn a_literal_open_through_two_lets_is_the_value_a_const_gives() {
     // CALL-02 AC 3 (§1.4.4): `{ let a = 2; let b = a * 3; b + 1 }` is `usize` where a `usize` is expected, and the const is 7
     let source = "const K: usize = { let a = 2; let b = a * 3; b + 1 };\nmodule Top() { p: usize = K; }";
     assert_eq!(WrittenPosition::value_of(source), Ok("7".to_string()), "{source}");
+}
+
+#[test]
+fn an_f64_constant_uses_the_runtime_rounding() {
+    // EVAL-09 (P3.10, Appendix C.2.4): an `f64` method at elaboration goes through the path of the other float formats, the
+    // platform's routine the run calls, so a `const` holds the bits Rust's own `f64` gives on this machine. `clamp` keeps a NaN
+    // value and a `-0.0` inside its bounds (H.1 rule 3, H.2 rule 4), as Rust's `f64::clamp` does; `div_euclid` is the exact
+    // quotient `piperine-numbers` gives the run.
+    let (x, y) = (2.5f64, 0.7f64);
+    let rows: [(&str, f64); 16] = [
+        ("x.sin()", x.sin()), ("x.ln()", x.ln()), ("x.exp()", x.exp()), ("x.tan()", x.tan()), ("x.powf(y)", x.powf(y)),
+        ("x.powi(7)", x.powi(7)), ("x.atan2(y)", x.atan2(y)), ("x.hypot(y)", x.hypot(y)), ("x.mul_add(y, 0.1)", x.mul_add(y, 0.1)),
+        ("x.cbrt()", x.cbrt()), ("x.exp_m1()", x.exp_m1()), ("y.ln_1p()", y.ln_1p()), ("y.rem_euclid(0.3)", y.rem_euclid(0.3)),
+        ("y.div_euclid(0.3)", NativeFloats::div_euclid_f64(y, 0.3)), ("(-0.0).clamp(0.0, 1.0)", (-0.0f64).clamp(0.0, 1.0)),
+        ("x.sin() + x.ln() * y", x.sin() + x.ln() * y),
+    ];
+    for (written, wanted) in rows {
+        let source = ElaborationForms::with_params("const X: f64 = 2.5; const Y: f64 = 0.7;", &format!("p: f64 = {{ let x = X; let y = Y; {written} }};"));
+        let ir = SourceElaboration::ir(&source, "Top");
+        let TypeConstant::Real(value) = IrReading::default_of(&ir, "p") else { panic!("{written}: an f64 default") };
+        assert_eq!(value.get().to_bits(), wanted.to_bits(), "{written}: {} against {wanted}", value.get());
+    }
+    let source = ElaborationForms::with_params("const ZERO: f64 = 0.0;", "p: f64 = (ZERO / ZERO).clamp(0.0, 1.0);");
+    let TypeConstant::Real(value) = IrReading::default_of(&SourceElaboration::ir(&source, "Top"), "p") else { panic!("an f64 default") };
+    assert!(value.get().is_nan(), "a NaN value stays NaN through `clamp`, got {}", value.get());
+}
+
+#[test]
+fn a_cast_to_its_own_type_folds_in_a_const() {
+    // §1.4.5, the row "a type | the same type | the value" (T505, V23R11): a `bool`, an enum and a composite cast to their own
+    // types in a constant expression and in a `const` are the value: `(true as bool) as u8` is 1, `(E::B as E) as u8` is 1,
+    // `KB` is `true` and `KF` is 2.0, so `p` is 1 + 1 * 10 + 1 * 100 + 2 * 1000 = 2111 (each was `P0001` "this cast in a constant
+    // expression")
+    let source = "enum E { A, B }\nconst KB: bool = true as bool;\nconst KF: f64 = ((2.0, 1.0) as (f64, f64)).0;\n\
+                  module Top() { p: usize = ((true as bool) as u8) as usize + ((E::B as E) as u8) as usize * 10 + (KB as usize) * 100 + (KF as usize) * 1000; }";
+    assert_eq!(WrittenPosition::value_of(source), Ok("2111".to_string()), "{source}");
+    let constants = "enum E { A, B }\nconst K: usize = ((true as bool) as u8) as usize + ((E::B as E) as u8) as usize * 10;\nmodule Top() { p: usize = K; }";
+    assert_eq!(WrittenPosition::value_of(constants), Ok("11".to_string()), "{constants}");
+}
+
+#[test]
+fn ref01_ac1_row_constant_family_reached_evaluate_form_type() {
+    // REF-01 AC 1 (T264): the `Constant` family of the refusal table is gone; a form it refused is evaluated, a type error is
+    // `E0180`, a failure is a panic, `E0104`, and a run past the bound is `E0106`. One form per outcome: a cast of a value to its own type in a `const` folds (`u8` to `u8`, `usize` to
+    // `usize`); a `bool` added to an integer is `E0180`; an index past the array is `E0104`; a loop with no end is `E0106`.
+    let run = "const K: usize = { let three = (3u8 as u8) as usize; (three as usize) + 1 };\nmodule Top() { p: usize = K; }";
+    assert_eq!(WrittenPosition::value_of(run), Ok("4".to_string()), "{run}");
+    for (source, code) in [
+        ("const K: usize = true + 1;\nmodule Top() { p: usize = K; }", "E0180"),
+        ("fn at(k: usize) -> usize { [1usize, 2][k] }\nconst K: usize = at(5);\nmodule Top() { p: usize = K; }", "E0104"),
+        ("fn spin() -> usize { let s = 0usize; loop { s += 1; } }\nconst K: usize = spin();\nmodule Top() { p: usize = K; }", "E0106"),
+    ] {
+        let Err(found) = WrittenPosition::value_of(source) else { panic!("{source} is refused") };
+        let codes: Vec<&str> = found.iter().map(|(code, _)| code.as_str()).collect();
+        assert_eq!(codes, [code], "{source}: {found:?}");
+    }
+    let forms = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/refusal/forms.rs")).expect("the refusal table is readable");
+    assert!(!forms.contains("ConstantForm"), "the `Constant` family and its rows are deleted");
 }
