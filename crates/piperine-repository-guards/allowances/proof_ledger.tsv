@@ -139,7 +139,6 @@ spec-closure	C354	run parity-control names no test fix01_ac6_buck_s_pid_rewritte
 spec-closure	C358	run book names no test inventory_guard::text03_ac1_feature_merges_book_state_cd_121_cd
 spec-closure	C360	run parity-values names no test reruns::proof01_ac1_ackwithin_limvds_function_value_integers_wider_than
 spec-closure	C361	run parity-twins names no test corpus::proof02_ac1_feature_merges_remaining_cir_fixture_have_msl
-spec-closure	C364	run api-analyses names no test mixed_analyses::proof02_ac4_ac_runs_design_digital_part_dc_sweep
 spec-closure	C365	run parity-values names no test old_spec::proof03_ac1_reaction_param_default_compute_5000_7_u10
 spec-closure	C366	run parity-values names no test old_spec::proof03_ac2_reaction_param_default_compute_1u8_9_200u8
 spec-closure	C367	run solver-protocol names no test trace_15_1::proof03_ac3_trace_15_1_runs_source_records_list
