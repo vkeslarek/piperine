@@ -18,7 +18,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use piperine::{Project, Failure, RequestOverrides, Session};
+use piperine::{Batch, BatchOptions, BatchReport, CompiledDesign, Failure, MonteCarloReport, Project, RequestOverrides, Session, Table, Unwatched};
 use piperine_parity::compile_cache::CompileCache;
 use support::records::KeptRecords;
 use support::book::{Block, Book};
@@ -30,6 +30,11 @@ impl Scenarios {
     /// Every block of `language` that carries `data-host-run`, by scenario, in the Book's order.
     fn listings<'book>(book: &'book Book, language: &str) -> Vec<(String, &'book Block)> {
         book.blocks().iter().filter(|block| block.language() == language).filter_map(|block| block.attribute("data-host-run").map(|name| (name.to_string(), block))).collect()
+    }
+
+    /// The listings of `language` whose scenario is one of `names`, in the Book's order.
+    fn listings_among<'book>(book: &'book Book, language: &str, names: &[&str]) -> Vec<(String, &'book Block)> {
+        Scenarios::listings(book, language).into_iter().filter(|(name, _)| names.contains(&name.as_str())).collect()
     }
 
     /// The names of the scenarios `language` shows, in the Book's order.
@@ -152,7 +157,7 @@ impl BuiltListings {
 }
 
 /// The scenarios the Book shows, in its order: the chapter each is taught in is the one that holds its blocks.
-const SCENARIOS: [&str; 11] = ["first", "records", "frame", "verdict", "period", "sweep", "project", "diagnostics", "csv", "metadata", "actions"];
+const SCENARIOS: [&str; 14] = ["first", "records", "frame", "verdict", "period", "sweep", "grid", "tolerance", "sizing", "project", "diagnostics", "csv", "metadata", "actions"];
 
 #[test]
 fn the_rust_listings_build_and_print_what_the_book_shows() {
@@ -168,6 +173,86 @@ fn the_rust_listings_build_and_print_what_the_book_shows() {
         let directory = ListingDirectory::build(&book, block, work.path());
         let printed = programs.run(name, &directory);
         assert_eq!(printed.trim_end(), Scenarios::expected(&book, name).trim_end(), "the Rust listing `{name}` prints what the Book shows");
+    }
+}
+
+/// The project the three loops of chapter 11 run in, `tune`, as the Book has written it by the last of its listings.
+struct LoopProject {
+    /// The directory that holds the project; it lives as long as the runs.
+    _work: tempfile::TempDir,
+    /// The project.
+    project: Project,
+}
+
+impl LoopProject {
+    /// The project in the directory of `listing`.
+    fn of(book: &Book, listing: &Block) -> LoopProject {
+        let work = tempfile::Builder::new().prefix("piperine-host-loops-").tempdir().expect("a work directory");
+        let directory = ListingDirectory::build(book, listing, work.path());
+        let project = Project::at(&directory).unwrap_or_else(|failure| panic!("{failure}"));
+        LoopProject { _work: work, project }
+    }
+
+    /// The batch of the run `name` with `overrides`, on `jobs` threads.
+    fn batch(&self, name: &str, overrides: RequestOverrides, jobs: usize) -> BatchReport {
+        let spec = self.project.request(Some(name), &overrides).unwrap_or_else(|failure| panic!("{failure}"));
+        let design = CompiledDesign::build(&self.project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|failure| panic!("{failure}"));
+        let batch = Batch::of(&spec).unwrap_or_else(|failure| panic!("{failure}")).expect("the run has a batch key");
+        let options = BatchOptions { jobs: Some(jobs), ..BatchOptions::default() };
+        batch.run(&design, &spec, &options, &mut Unwatched).unwrap_or_else(|failure| panic!("{failure}"))
+    }
+
+    /// The one table of the sweep `grid`.
+    fn grid(&self) -> Table {
+        match self.batch("grid", RequestOverrides::default(), 4) {
+            BatchReport::Sweep(table) => table,
+            other => panic!("the table of a sweep, found {other:?}"),
+        }
+    }
+
+    /// The report of the Monte Carlo run `yield` with `overrides`, on `jobs` threads.
+    fn tolerance(&self, overrides: RequestOverrides, jobs: usize) -> MonteCarloReport {
+        match self.batch("yield", overrides, jobs) {
+            BatchReport::MonteCarlo(report) => report,
+            other => panic!("the report of a Monte Carlo run, found {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn smo16_ac1_the_three_loops_are_listed_and_run() {
+    // the grid, the tolerance and the sizing of chapter 11: each a command, a Python listing and a Rust listing, the
+    // Rust ones built and run here. The models are the rows simulation#9, simulation#10, simulation#17 and
+    // simulation#24. Book claims held here: simulation~417bb2f8, simulation~c90e5e1b, simulation~f1352d4d,
+    // simulation~5495a5fc
+    let loops = ["grid", "tolerance", "sizing"];
+    let book = Book::read();
+    let rust = Scenarios::listings_among(&book, "rust", &loops);
+    for language in ["rust", "python"] {
+        let shown = Scenarios::listings_among(&book, language, &loops);
+        assert_eq!(shown.iter().map(|(name, _)| name.as_str()).collect::<Vec<_>>(), loops, "the three loops in {language}");
+    }
+    for command in ["piperine run grid --jobs 4", "piperine run yield --mc draws=4,seed=7 --jobs 4", "piperine test size_rc"] {
+        assert!(book.blocks().iter().any(|block| block.language() == "sh" && block.text() == command), "the command `{command}` is listed");
+    }
+    let programs = BuiltListings::build(&rust);
+    for (name, block) in &rust {
+        let work = tempfile::Builder::new().prefix("piperine-host-run-").tempdir().expect("a work directory");
+        let directory = ListingDirectory::build(&book, block, work.path());
+        let printed = programs.run(name, &directory);
+        assert_eq!(printed.trim_end(), Scenarios::expected(&book, name).trim_end(), "the Rust listing `{name}` prints what the Book shows");
+    }
+
+    let listing = |scenario: &str| rust.iter().find(|(name, _)| name == scenario).map(|(_, block)| *block).expect("a listing of the loops");
+    // a column for each axis, by its full path, before the analysis's own
+    assert_eq!(LoopProject::of(&book, listing("grid")).grid().columns, ["Divider.r2.r", "Divider.v1.dc", "signal", "value"]);
+    // the four draws the command shows are the first four of the thousand, on one thread or on eight
+    let project = LoopProject::of(&book, listing("tolerance"));
+    let all = project.tolerance(RequestOverrides::default(), 8);
+    let four = project.tolerance(RequestOverrides { mc: Some("draws=4,seed=7".to_string()), ..RequestOverrides::default() }, 1);
+    assert_eq!(four.draws.len(), 4);
+    for (few, many) in four.draws.iter().zip(&all.draws) {
+        assert_eq!(few.values, many.values, "draw {}", few.index);
     }
 }
 

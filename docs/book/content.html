@@ -342,7 +342,7 @@ print_step = 1e-6</pre>
 
 <p>One language covers the transistor-level analog model, the RTL-style digital block and the glue between them. A design is fixed at elaboration and then simulated by Piperine's native solver: DC, transient, AC and noise all come from the same source text. Every outcome is a function of the source and of what the host does. There are no races.</p>
 
-<p>A bench, with its sources, its stimulus and its monitors, is written in MSL, as you just did. What stays outside the language is the <em>host</em>: the program that picks the top module, sets parameters, runs analyses and reads the results, streams included. The <code>piperine</code> command is one host. Sweeps over many runs, Monte Carlo and optimization live in a host too, as a Python or a Rust program built on the same library.</p>
+<p>A bench, with its sources, its stimulus and its monitors, is written in MSL, as you just did. What stays outside the language is the <em>host</em>: the program that picks the top module, sets parameters, runs analyses and reads the results, streams included. The <code>piperine</code> command is one host. Sweeps over many points, Monte Carlo and optimization are the host's work too: the command and the Python and Rust programs built on the same library run them from keys of a run (chapter 11).</p>
 
 <h3>Run it from a program, in Python or in Rust</h3>
 
@@ -5494,6 +5494,241 @@ r2 = 16 k: b = 4.706 V</pre>
   <p>At rest nothing changes, so every <code>ddt</code> is zero and a capacitor carries no current. An operating point solves the circuit with its capacitors open. That is why the matrix above has no entry for <code>c1</code>, and why the answer does not depend on its 10&nbsp;nF.</p>
 </div>
 
+<h3>Many points from one run</h3>
+
+<p>The loop above is yours, and it can do anything a program can. But most loops are one of three: the same analysis over a grid of values, the same analysis with parts that are not exact, and a search for the values that work best. For these you do not write the loop. You write a key in the run, and the command, the Python host and the Rust host all read it.</p>
+
+<h4>A grid of values</h4>
+
+<p>Put the divider in a project called <code>tune</code>. The parts go in the crate root:</p>
+
+<!-- cli-file: tune/src/lib.msl -->
+<pre data-lang="msl">/// Ideal resistor.
+pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+
+/// Ideal capacitor.
+pub module Capacitor(p: Electrical, n: Electrical) { c: f64 where c > 0.0; }
+analog for Capacitor { i(p, n) +> ddt(c * v(p, n)); }
+
+/// A constant voltage from `p` to `n`.
+pub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }
+analog for Vsource { v(p, n) +> dc; }</pre>
+
+<!-- cli-file: tune/benches/divider.msl -->
+<pre data-lang="msl">use tune::{Resistor, Vsource};
+
+/// 5 V into 1 kΩ over 4 kΩ.
+module Divider() {
+    signal a: Electrical;
+    signal b: Electrical;
+    let v1 = Vsource(a, gnd) { dc: 5.0 };
+    let r1 = Resistor(a, b) { r: 1k };
+    let r2 = Resistor(b, gnd) { r: 4k };
+}</pre>
+
+<p>Now ask for the sweep you wrote, and for a second thing at the same time: each value of <code>r2</code> with the source at 5&nbsp;V and at 10&nbsp;V. The manifest says it in one key, <code>sweeps</code>, a list with one entry for each <em>axis</em>:</p>
+
+<!-- cli-file: tune/Piperine.toml -->
+<pre data-lang="toml">[package]
+name = "tune"
+version = "0.1.0"
+
+[run.grid]
+bench = "benches/divider.msl"
+analysis = "op"
+print = ["b"]
+sweeps = [
+    { param = "r2.r", values = [1e3, 4e3, 16e3] },
+    { param = "v1.dc", from = 5.0, to = 10.0, step = 5.0 },
+]</pre>
+
+<div class="ways">
+<pre data-lang="sh">piperine run grid --jobs 4</pre>
+<pre data-lang="text" data-cli-output="piperine run grid --jobs 4" data-cli-project="tune">run grid: op, top Divider, 6 points, 4 at once
+Divider.r2.r  Divider.v1.dc  signal     value
+1.000000e3    5.000000e0     Divider.b  2.500000e0
+1.000000e3    1.000000e1     Divider.b  5.000000e0
+4.000000e3    5.000000e0     Divider.b  4.000000e0
+4.000000e3    1.000000e1     Divider.b  8.000000e0
+1.600000e4    5.000000e0     Divider.b  4.705882e0
+1.600000e4    1.000000e1     Divider.b  9.411765e0</pre>
+<pre data-lang="python" data-host-run="grid" data-host-project="tune">import piperine
+
+table = piperine.Project.open(".").sweep("grid")
+for r2, dc, b in zip(table["Divider.r2.r"], table["Divider.v1.dc"], table["value"]):
+    print(f"r2 = {r2 / 1e3:.0f} k, v1 = {dc:.0f} V: b = {b:.3f} V")</pre>
+<pre data-lang="rust" data-host-run="grid" data-host-project="tune">use std::path::Path;
+
+use piperine::{Batch, BatchOptions, BatchReport, CompiledDesign, Project, RequestOverrides, Settings, TableCell, Unwatched};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let project = Project::at(Path::new("."))?;
+    let spec = project.request(Some("grid"), &RequestOverrides::default())?;
+    let design = CompiledDesign::build(&project, &spec, &Settings::from_environment()?)?;
+    let batch = Batch::of(&spec)?.ok_or("the run has no batch key")?;
+    if let BatchReport::Sweep(table) = batch.run(&design, &spec, &BatchOptions::default(), &mut Unwatched)? {
+        for row in &table.rows {
+            if let (TableCell::Real(r2), TableCell::Real(dc), TableCell::Real(b)) = (&row[0], &row[1], &row[3]) {
+                println!("r2 = {:.0} k, v1 = {dc:.0} V: b = {b:.3} V", r2 / 1e3);
+            }
+        }
+    }
+    Ok(())
+}</pre>
+</div>
+
+<p>The two programs print:</p>
+
+<pre data-lang="text" data-host-output="grid">r2 = 1 k, v1 = 5 V: b = 2.500 V
+r2 = 1 k, v1 = 10 V: b = 5.000 V
+r2 = 4 k, v1 = 5 V: b = 4.000 V
+r2 = 4 k, v1 = 10 V: b = 8.000 V
+r2 = 16 k, v1 = 5 V: b = 4.706 V
+r2 = 16 k, v1 = 10 V: b = 9.412 V</pre>
+
+<p>Three values times two values make six points. The first axis is the outer one, so <code>r2</code> holds still while <code>v1</code> goes through its values. The answer is one table, with a column for each axis, named by the param's full path, in front of the columns the analysis always gives. On the command line a <code>--sweeps</code> flag per axis says the same, for example <code>--sweeps r2.r=1e3,4e3,16e3</code>.</p>
+
+<p>What does the key save over your own loop? The design is compiled once, each point only writes its values into that compiled design, and the points run side by side on the cores of the machine. A point whose value breaks a <code>where</code> is not simulated; it is reported, and the others go on. A param that chooses the structure, such as the number of stages of a ladder, costs more: each distinct value is elaborated and compiled once. The number of points that run at once is the key <code>jobs</code>, or <code>--jobs</code>; without it there is one for each core (one alone for a design that places a firmware), and the results are the same whatever it is.</p>
+
+<h4>Parts that are not exact: Monte Carlo</h4>
+
+<p>A 1&nbsp;kΩ resistor from a drawer is not 1&nbsp;kΩ. Suppose each of the two is off by about 1&nbsp;%, and the node <code>b</code> has to stay within 20&nbsp;mV of 4&nbsp;V. How many of the dividers you build will? First let the design judge itself. Add this to <code>benches/divider.msl</code>:</p>
+
+<!-- cli-file: tune/benches/divider.msl -->
+<pre data-lang="msl">digital for Divider {
+    on at(1u) {
+        let away = (v(b) - 4.0).abs();
+        target("margin", 0.02 - away);
+        require("window", away < 0.02);
+    }
+}</pre>
+
+<p>One microsecond into a transient, <code>require</code> says pass or fail, and <code>target</code> says by how much: its number, the <em>margin</em>, is positive when there is room to spare. Then add a run that builds a thousand dividers:</p>
+
+<!-- cli-file: tune/Piperine.toml -->
+<pre data-lang="toml">[run.yield]
+bench = "benches/divider.msl"
+analysis = "transient"
+stop = 2e-6
+mc = { draws = 1000, seed = 7 }
+vary = [{ param = "Resistor::r", dist = "normal", rel = 0.01, per = "instance" }]</pre>
+
+<p><code>vary</code> names what is not exact: the <code>r</code> of every <code>Resistor</code>, drawn from a normal distribution around the value the design gives it, with a standard deviation of 1&nbsp;% of that value. <code>per = "instance"</code> draws <code>r1</code> and <code>r2</code> apart, as two parts from a drawer are; <code>per = "global"</code> would move both by the same deviate, as two parts of one wafer move. Each build is a <em>draw</em>. A thousand rows are a lot to read, so ask the command for four:</p>
+
+<div class="ways">
+<pre data-lang="sh">piperine run yield --mc draws=4,seed=7 --jobs 4</pre>
+<pre data-lang="text" data-cli-output="piperine run yield --mc draws=4,seed=7 --jobs 4" data-cli-project="tune">run yield: transient, top Divider, 4 draws, seed 7, 4 at once
+draw  Divider.r1.r  Divider.r2.r  margin       window
+0     1.010344e3    4.036402e3    1.901416e-2  true
+1     1.022048e3    4.032464e3    8.974502e-3  true
+2     9.907955e2    3.964627e3    1.970844e-2  true
+3     9.867375e2    4.004563e3    8.457400e-3  true
+yield: 100 % (4 of 4 draws)</pre>
+<pre data-lang="python" data-host-run="tolerance" data-host-project="tune">import piperine
+
+report = piperine.Project.open(".").monte_carlo("yield")
+for path, value in report.draws[0].values.items():
+    print(f"draw 0: {path} = {value:.1f}")
+passed = round(report.yield_share * len(report.draws))
+print(f"{passed} of {len(report.draws)} draws pass: yield {100 * report.yield_share:.1f} %")</pre>
+<pre data-lang="rust" data-host-run="tolerance" data-host-project="tune">use std::path::Path;
+
+use piperine::{Batch, BatchOptions, BatchReport, CompiledDesign, Project, RequestOverrides, Settings, Unwatched};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let project = Project::at(Path::new("."))?;
+    let spec = project.request(Some("yield"), &RequestOverrides::default())?;
+    let design = CompiledDesign::build(&project, &spec, &Settings::from_environment()?)?;
+    let batch = Batch::of(&spec)?.ok_or("the run has no batch key")?;
+    if let BatchReport::MonteCarlo(report) = batch.run(&design, &spec, &BatchOptions::default(), &mut Unwatched)? {
+        for (path, value) in &report.draws[0].values {
+            println!("draw 0: {path} = {value:.1}");
+        }
+        let passed = report.draws.iter().filter(|draw| draw.passed(&[])).count();
+        println!("{passed} of {} draws pass: yield {:.1} %", report.draws.len(), 100.0 * report.yield_share);
+    }
+    Ok(())
+}</pre>
+</div>
+
+<pre data-lang="text" data-host-output="tolerance">draw 0: Divider.r1.r = 1010.3
+draw 0: Divider.r2.r = 4036.4
+935 of 1000 draws pass: yield 93.5 %</pre>
+
+<p>The <em>yield</em> is the share of the draws that pass: here 93.5&nbsp;%, so about one divider in fifteen misses the window. The <code>seed</code> is what makes this a result you can keep. The same seed gives the same draws, value for value, on one core or on eight, and the four rows the command printed are the first four of the thousand.</p>
+
+<h4>Let the search choose the values</h4>
+
+<p>The third loop turns the question around: you know what you want, and not the values. Take a resistor and a capacitor that make a low-pass filter. Its corner frequency, 1&nbsp;/&nbsp;(2π&nbsp;<em>r</em>&nbsp;<em>c</em>), should be as low as you can get it, and at most 20&nbsp;kHz. Large parts cost board area: say <code>r / 20k + c / 2n</code> must not exceed 1.</p>
+
+<!-- cli-file: tune/benches/sizing.msl -->
+<pre data-lang="msl">use tune::{Capacitor, Resistor, Vsource};
+
+/// A low-pass whose two values are to be chosen.
+module Sizing() {
+    r: f64 = 2k where r >= 100.0 && r <= 100k;
+    c: f64 = 200p where c >= 1p && c <= 10n;
+    signal vin: Electrical;
+    signal vout: Electrical;
+    let v1 = Vsource(vin, gnd);
+    let r1 = Resistor(vin, vout) { r: r };
+    let c1 = Capacitor(vout, gnd) { c: c };
+}
+
+digital for Sizing {
+    on at(1u) {
+        target("bw_margin", 20e3 * (2.0 * PI) * r * c - 1.0);
+        target("area_margin", 1.0 - (r / 20k + c / 2n));
+    }
+}</pre>
+
+<p>Each wish is a margin again. <code>bw_margin</code> is zero when the corner is at 20&nbsp;kHz and grows as the corner falls; <code>area_margin</code> is zero when the area is used up. The run says which to make large and which to keep from going negative:</p>
+
+<!-- cli-file: tune/Piperine.toml -->
+<pre data-lang="toml">[run.size_rc]
+bench = "benches/sizing.msl"
+analysis = "transient"
+stop = 2e-6
+optimize = { vary = ["r", "c"], objectives = ["bw_margin"], constraints = ["area_margin"] }</pre>
+
+<p>The search starts from the values the design has, tries others, and keeps what is better. It looks for <code>r</code> and <code>c</code> only inside their <code>where</code> clauses, which is why those are there. <code>piperine run size_rc</code> prints a line for every candidate it tries, some hundreds of them. <code>piperine test</code> prints only the end:</p>
+
+<div class="ways">
+<pre data-lang="sh">piperine test size_rc</pre>
+<pre data-lang="text" data-cli-output="piperine test size_rc" data-cli-project="tune">PASS size_rc (266 candidates)
+best: Sizing.r = 10000.401852743214, Sizing.c = 9.99959812928259e-10 | bw_margin = 2.566371e-1, area_margin = 8.987098e-10
+stopped: converged after 266 candidates</pre>
+<pre data-lang="python" data-host-run="sizing" data-host-project="tune">import piperine
+
+report = piperine.Project.open(".").optimize("size_rc")
+r, c = report.best["Sizing.r"], report.best["Sizing.c"]
+print(f"r = {r / 1e3:.1f} k, c = {c * 1e9:.2f} nF, bw_margin = {report.margins['bw_margin']:.3f}")</pre>
+<pre data-lang="rust" data-host-run="sizing" data-host-project="tune">use std::path::Path;
+
+use piperine::{Batch, BatchOptions, BatchReport, CompiledDesign, Project, RequestOverrides, Settings, Unwatched};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let project = Project::at(Path::new("."))?;
+    let spec = project.request(Some("size_rc"), &RequestOverrides::default())?;
+    let design = CompiledDesign::build(&project, &spec, &Settings::from_environment()?)?;
+    let batch = Batch::of(&spec)?.ok_or("the run has no batch key")?;
+    if let BatchReport::Optimize(report) = batch.run(&design, &spec, &BatchOptions::default(), &mut Unwatched)? {
+        let margin = report.margins.iter().find(|(name, _)| name == "bw_margin").ok_or("no bw_margin")?.1;
+        if let [(_, r), (_, c)] = report.best.as_slice() {
+            println!("r = {:.1} k, c = {:.2} nF, bw_margin = {margin:.3}", r / 1e3, c * 1e9);
+        }
+    }
+    Ok(())
+}</pre>
+</div>
+
+<pre data-lang="text" data-host-output="sizing">r = 10.0 k, c = 1.00 nF, bw_margin = 0.257</pre>
+
+<p>You can check this one with a pencil. A lower corner needs a larger product <code>r · c</code>, and the area allows the two shares <code>r / 20k</code> and <code>c / 2n</code> a sum of 1. A product of two shares with a fixed sum is largest when they are equal, so each is one half: <code>r</code>&nbsp;=&nbsp;10&nbsp;kΩ and <code>c</code>&nbsp;=&nbsp;1&nbsp;nF. The search knew nothing of that, and found it.</p>
+
+<p>Give <code>mc</code> and <code>vary</code> to a run that has <code>optimize</code> with <code>objective = "yield"</code>, and the search looks for the values that make the most draws pass.</p>
+
 <h3>Circuits that are not straight lines: Newton's method</h3>
 
 <p>Put a diode in the circuit and the table is no longer fixed: the current of a diode depends exponentially on its own voltage, so the entry it would write depends on the answer. There is no formula to solve such a system in one go. The solver uses the oldest trick there is: <strong>guess, replace every curve by a straight line at the guess, solve the straight-line circuit, and use its answer as the next guess</strong>.</p>
@@ -9498,7 +9733,7 @@ time         Startup.buck.ctl.reference  Startup.mode  Startup.buck.vout
 
 <div class="callout good">
   <p class="callout-label">Good to know</p>
-  <p>The command line does four analyses and one top at a time, with the stimulus written in the bench. Sweeps over many runs, Monte Carlo and optimization are a host program's work, in Python or in Rust, on the same library the command is built on. The section before this one is the map, and chapter 23 the reference.</p>
+  <p>The command line takes one top at a time, with the stimulus written in the bench. It runs sweeps over many points, Monte Carlo and optimization from the keys of a run; what a loop of your own would do is a host program's work, in Python or in Rust, on the same library the command is built on. The section before this one is the map, and chapter 23 the reference.</p>
 </div>
 
 <div class="callout try">
