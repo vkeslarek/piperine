@@ -8,7 +8,6 @@ use std::collections::BTreeSet;
 use crate::elaboration::structure::StructureLowering;
 use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyWalk, DeclarationId, DeclarationKind, PomResolution};
 
-use super::analog_slice::AnalogSlice;
 
 impl StructureLowering<'_, '_, '_> {
     /// Records the params of the child of the reach frame `frame` that the value of its item `item` depends on and that the
@@ -43,7 +42,8 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// Every param the value of the item `item` of a module reads, through the `let`s it reads.
-    fn params_an_item_depends_on(&self, item: DeclarationId) -> BTreeSet<DeclarationId> {
+    fn params_an_item_depends_on(&mut self, item: DeclarationId) -> BTreeSet<DeclarationId> {
+        let sliced = self.state.design.analog_let_block(item);
         let mut params = BTreeSet::new();
         let mut seen = BTreeSet::new();
         let mut pending = vec![item];
@@ -53,6 +53,10 @@ impl StructureLowering<'_, '_, '_> {
             }
             if matches!(self.state.design.declaration_data(declaration).kind, DeclarationKind::Param(_)) {
                 params.insert(declaration);
+                continue;
+            }
+            // the slice of `item` already holds what every other `let` of its block it names is computed by
+            if declaration != item && sliced.is_some() && self.state.design.analog_let_block(declaration) == sliced {
                 continue;
             }
             for root in self.expressions_that_value(declaration) {
@@ -66,11 +70,9 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The expressions the value of the `let` `binding` is computed by: the slice of its `analog` block, else the value of a
     /// body `let`, a placement's param block included. None for any other declaration.
-    fn expressions_that_value(&self, binding: DeclarationId) -> Vec<BodyExpressionId> {
-        if let Some(block) = self.state.design.analog_let_block(binding)
-            && let DeclarationKind::Behavior(behavior) = &self.state.design.declaration_data(block).kind
-        {
-            return AnalogSlice::of(self.state.design, &behavior.body, &BTreeSet::from([binding])).kept_expressions().to_vec();
+    fn expressions_that_value(&mut self, binding: DeclarationId) -> Vec<BodyExpressionId> {
+        if let Some(block) = self.state.design.analog_let_block(binding) {
+            return self.state.structure.blocks.slice_of_let(self.state.design, block, binding).kept_expressions().to_vec();
         }
         self.body_let_value(binding).into_iter().collect()
     }

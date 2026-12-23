@@ -147,7 +147,7 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 5c | Structural params, the content stage, deletions | T224–T230, T602–T605 | 11 |
 | 6a | Phase 6 opens; text and the evaluator's core | T231–T246, T609, T643, T644, T646, T648–T656 | 29 |
 | 6b | Elaboration values and their IR form | T247–T252, T577, T582, T588, T611, T640, T641, T658, T661, T690, T691 | 16 |
-| 6c | Const contexts through the evaluator | T253–T265, T505, T578, T584, T594–T597, T607, T620, T680, T700, T716, T750–T756, T758–T761 | 36 |
+| 6c | Const contexts through the evaluator | T253–T265, T505, T578, T584, T594–T597, T607, T620, T680, T700, T716, T750–T756, T758–T761, T779 | 37 |
 | 6d | Structure: unrolling, required and residual | T266–T268, T506, T507 | 5 |
 | 6e | Reactions and definitions | T269–T278 | 10 |
 | 6f | Elaboration values stand everywhere; A4: closure params | T279–T289, T476–T478, T585–T587, T591, T599, T657 | 20 |
@@ -1379,6 +1379,7 @@ T756 -> T758
 T758 -> T759
 T759 -> T760
 T760 -> T761
+T761 -> T779
 ```
 
 | Lane | Tasks, in order | Waits for (other lanes of this sub-phase) |
@@ -1390,6 +1391,7 @@ T760 -> T761
 | TRANSPILER | T716 | T258 |
 | piperine-parity | T263 | T262 |
 | front end: `panic` and `str` | T754, T755, T756, T758, T759, T760, T761 | T751 |
+| front end: reach and lookups | T779 | T761 |
 | front end: refusal table | T264 | T255, T256, T257, T258, T259, T260 |
 | front end: elaboration | T265 | T263, T264, T594, T595, T596, T597, T620, T607, T751, T752, T753 |
 
@@ -1543,6 +1545,26 @@ T760 -> T761
 **Tests**: integration: `crates/piperine-language/tests/elab_values/values.rs`, `crates/piperine-api/tests/session/let_chains.rs`
 **Gate**: Build; Run lang-elab-values; Run api-session
 **Commit**: `fix(lang): a block let is lowered once in each standalone value`
+
+#### T779: A parent's read of `inst.analog.name` costs the statements it keeps
+
+**What**: Growth diagnosis of 2026-12-23, cause F. A slice of a child's `analog` block was a fixed point over every statement of the block, one round per link of a chain, built again for every read and for every binding a frozen param was looked for under; the seeding of the demands read the whole block's reads for every chain, each name looked up by a linear scan of the module. One def-use table is now built per block and run (`reach/block_dependencies.rs`), a slice is a backward work list over it (`reach/analog_slice.rs`), the slice of one `let` is made once, the params a read item depends on are one walk, the names a block's chains read of their module are found once, and the items of a module are indexed by name. Same slices, same demands, same order. `RunStatistics` counts the tables (`dependency_tables`) and the statements the slices keep (`slice_steps`).
+**Where**: `crates/piperine-language/src/elaboration/structure/reach/`
+**Depends on**: T761
+**Requirement**: EVAL-03
+**Touches**: front end
+**Owner**: front end: reach and lookups lane (`sc-g-reach`)
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `reach::a_parent_reading_m_analog_lets_builds_one_table` passes (`lang-elab-structure`)
+- [ ] `reach::a_slice_costs_the_statements_it_keeps` passes (`lang-elab-structure`)
+- [ ] `reach::a_let_bound_twice_is_read_as_its_last_binding_over_the_first` passes (`lang-elab-structure`)
+
+**Tests**: integration: `crates/piperine-language/tests/elab_structure/reach.rs`
+**Gate**: Build; Run lang-elab-structure; Run api-session
+**Commit**: `fix(lang): an analog let read through a child costs its own slice`
 
 #### T757: A `fn` expanded where it is differentiated costs one body per distinct call
 
@@ -17133,7 +17155,7 @@ Proof: run lang-elab-analog | test operators::an_option_argument_of_a_core_modul
 | ELAB-13 | 4 | C421–C424 | T519, T478 | 3b, 6f |
 | EVAL-01 | 6 | C143–C148 | T246, T250, T258, T259, T265, T293, T296, T305, T716, T752, T753 | 6a, 6b, 6c, 6g, 6h |
 | EVAL-02 | 3 | C149–C151 | T241, T244 | 6a |
-| EVAL-03 | 6 | C152–C157 | T242, T243, T251, T267, T268, T754 | 6a, 6b, 6c, 6d |
+| EVAL-03 | 6 | C152–C157 | T242, T243, T251, T267, T268, T754, T779 | 6a, 6b, 6c, 6d |
 | EVAL-04 | 4 | C158–C161 | T253, T254, T255, T256, T257, T715, T750, T751, T755 | 6c, 6h |
 | EVAL-05 | 6 | C162–C167 | T269, T270, T271, T272, T273, T274, T290, T294 | 6e, 6g |
 | EVAL-06 | 3 | C168–C170 | T314 | 7b |

@@ -34,9 +34,7 @@ pub(in crate::elaboration) struct AnalogLetSite {
 impl StructureLowering<'_, '_, '_> {
     /// The value of the `analog` `let` `site` of the child whose frame is `frame`.
     pub(in crate::elaboration) fn lower_analog_let(&mut self, scope: &mut ElaboratorScope, frame: usize, site: AnalogLetSite, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
-        let DeclarationKind::Behavior(behavior) = &self.state.design.declaration_data(site.block).kind else { return None };
-        let statements = behavior.body.clone();
-        let slice = Rc::new(AnalogSlice::of(self.state.design, &statements, &BTreeSet::from([site.binding])));
+        let slice = self.state.structure.blocks.slice_of_let(self.state.design, site.block, site.binding);
         if let Some(form) = self.unreadable_form(&slice) {
             self.refuse_analog_let(scope, site, form);
             return None;
@@ -62,8 +60,8 @@ impl StructureLowering<'_, '_, '_> {
     fn hold_analog_lets(&mut self, scope: &mut ElaboratorScope, frame: usize, site: AnalogLetSite) -> Option<()> {
         let DeclarationKind::Behavior(behavior) = &self.state.design.declaration_data(site.block).kind else { return None };
         let statements = behavior.body.clone();
-        let wanted = self.analog_lets_read_of(site.block, &statements, site.binding);
-        let slice = Rc::new(AnalogSlice::of(self.state.design, &statements, &wanted));
+        let wanted = self.analog_lets_read_of(site.block, site.binding);
+        let slice = self.state.structure.blocks.slice(self.state.design, site.block, &wanted);
         let entry = self.enter_frame(scope, frame);
         let mut child = self.child_block_scope(scope, frame, site.block);
         child.values.locals = std::mem::take(&mut scope.values.locals);
@@ -156,16 +154,10 @@ impl StructureLowering<'_, '_, '_> {
 
     /// Every `let` of the block `block` that some field read of the design names and that a reader can compute, `requested` among
     /// them.
-    fn analog_lets_read_of(&mut self, block: DeclarationId, statements: &[crate::pom::BodyStatementId], requested: DeclarationId) -> BTreeSet<DeclarationId> {
-        let design = self.state.design;
-        let read: BTreeSet<DeclarationId> = (0..design.expression_count())
-            .filter_map(|index| design.analog_let_read(BodyExpressionId(index as u32)))
-            .map(|read| read.binding)
-            .filter(|binding| design.analog_let_block(*binding) == Some(block))
-            .collect();
+    fn analog_lets_read_of(&mut self, block: DeclarationId, requested: DeclarationId) -> BTreeSet<DeclarationId> {
         let mut wanted = BTreeSet::from([requested]);
-        for binding in read {
-            let slice = AnalogSlice::of(design, statements, &BTreeSet::from([binding]));
+        for binding in self.state.structure.blocks.lets_read_by_parents(self.state.design, block) {
+            let slice = self.state.structure.blocks.slice_of_let(self.state.design, block, binding);
             if self.unreadable_form(&slice).is_none() {
                 wanted.insert(binding);
             }
