@@ -327,3 +327,9 @@ fn every_diode_fixture_has_a_twin_within_the_contract() {
     // PROOF-02 AC 1 (U1)
     FixtureTwin::compare_family("diode");
 }
+
+#[test]
+fn every_homotopy_fixture_has_a_twin_within_the_contract() {
+    // PROOF-02 AC 1 (U1)
+    FixtureTwin::compare_family("homotopy");
+}

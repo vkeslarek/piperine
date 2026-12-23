@@ -71,6 +71,8 @@ impl FixtureTwin {
         FixtureTwin { fixture: "temp_diode", family: "diode", model: "tests/spice/diode/diodes/temperature_zero.msl", reading: Reading::Temperatures(&[(0.0, &[("temp_diode_t0", "out")]), (75.0, &[("temp_diode_t75", "out")])]) },
         FixtureTwin { fixture: "tran_clipper", family: "diode", model: "tests/spice/diode/diodes/tran_clipper.msl", reading: Reading::Transient { node: "vout", stop: 2e-3, step: 2e-6, rows: 101 } },
         FixtureTwin { fixture: "disto_diode", family: "diode", model: "tests/fixture_twins/disto_diode.msl", reading: Reading::PrintedAc { node: "out", frequency: 1e6 } },
+        FixtureTwin { fixture: "homotopy_bias", family: "homotopy", model: "tests/fixture_twins/homotopy_bias.msl", reading: Reading::OperatingPoint(&["a", "e", "h"]) },
+        FixtureTwin { fixture: "homotopy_sink", family: "homotopy", model: "tests/fixture_twins/homotopy_sink.msl", reading: Reading::OperatingPoint(&["a", "e", "h"]) },
     ];
 
     /// The twin's file.
