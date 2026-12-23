@@ -18,6 +18,7 @@ use crate::outcome::RunOutcome;
 use crate::request::RunSpec;
 use crate::session::ParamTrial;
 use crate::table::{Table, TableCell};
+use crate::verdict::TargetMargin;
 
 impl MonteCarlo {
     /// The `draws` points of `spec` on `design`, each with every param of `vary` drawn anew, handed to `sink` in order.
@@ -131,8 +132,8 @@ impl<'a> DrawList<'a> {
             && !self.judged
         {
             self.judged = true;
-            if let Some(unwritten) = self.constraints.iter().find(|name| !judged.targets.iter().any(|(target, _)| target == *name)) {
-                let message = format!("the constraint `{unwritten}` is no target of the run: it writes no `target` of that name");
+            if let Some(unwritten) = self.constraints.iter().find(|name| TargetMargin::worst(&judged.targets, name).is_none()) {
+                let message = format!("the constraint `{unwritten}` is no target of the run: no instance writes a `target` of that name or path");
                 return Err(Failure::Host { code: "E0801", message });
             }
         }
@@ -149,26 +150,26 @@ impl<'a> DrawList<'a> {
 
 impl DrawOutcome {
     /// Whether the draw ran, every `require` passed, no `fatal` was called and every name of `constraints` has a margin at or
-    /// above 0.
+    /// above 0. A bare name that several instances write is the worst of theirs, and a path names one ([`TargetMargin::worst`]).
     pub fn passed(&self, constraints: &[String]) -> bool {
         let Ok(result) = &self.result else { return false };
         !result.fatal
             && result.requires.iter().all(|(_, verdict)| *verdict == CheckVerdict::Pass)
-            && constraints.iter().all(|name| result.targets.iter().any(|(target, margin)| target == name && *margin >= 0.0))
+            && constraints.iter().all(|name| TargetMargin::worst(&result.targets, name).is_some_and(|margin| margin >= 0.0))
     }
 }
 
 impl MonteCarloReport {
-    /// One row per draw: `draw`, each varied param, each target and each `require` (a flag). A cell of what a draw did not
+    /// One row per draw: `draw`, each varied param, each target by its full path and each `require` (a flag). A cell of what a draw did not
     /// judge, the whole of them for one that failed, is absent.
     pub fn table(&self) -> Table {
         let params: Vec<&str> = self.draws.first().map_or_else(Vec::new, |draw| draw.values.iter().map(|(path, _)| path.as_str()).collect());
-        let mut targets: Vec<&str> = Vec::new();
+        let mut targets: Vec<String> = Vec::new();
         let mut requires: Vec<&str> = Vec::new();
         for result in self.draws.iter().filter_map(|draw| draw.result.as_ref().ok()) {
-            for (name, _) in &result.targets {
-                if !targets.contains(&name.as_str()) {
-                    targets.push(name);
+            for label in result.targets.iter().map(TargetMargin::label) {
+                if !targets.contains(&label) {
+                    targets.push(label);
                 }
             }
             for (name, _) in &result.requires {
@@ -177,7 +178,7 @@ impl MonteCarloReport {
                 }
             }
         }
-        let columns = std::iter::once("draw").chain(params.iter().copied()).chain(targets.iter().copied()).chain(requires.iter().copied()).map(str::to_string).collect();
+        let columns = std::iter::once("draw").chain(params.iter().copied()).chain(targets.iter().map(String::as_str)).chain(requires.iter().copied()).map(str::to_string).collect();
         let rows = self
             .draws
             .iter()
@@ -185,9 +186,9 @@ impl MonteCarloReport {
                 let result = draw.result.as_ref().ok();
                 let mut row = vec![TableCell::Integer(i128::from(draw.index))];
                 row.extend(draw.values.iter().map(|(_, value)| TableCell::Real(*value)));
-                row.extend(targets.iter().map(|name| {
-                    let margin = result.and_then(|result| result.targets.iter().find(|(target, _)| target == name));
-                    margin.map_or(TableCell::Absent, |(_, margin)| TableCell::Real(*margin))
+                row.extend(targets.iter().map(|label| {
+                    let target = result.and_then(|result| result.targets.iter().find(|target| target.label() == *label));
+                    target.map_or(TableCell::Absent, |target| TableCell::Real(target.margin))
                 }));
                 row.extend(requires.iter().map(|name| {
                     let verdict = result.and_then(|result| result.requires.iter().find(|(require, _)| require == name));

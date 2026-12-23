@@ -4,12 +4,44 @@
 //! Every check record counts, a passing one too: what a terminal hides never reaches
 //! this type's input as a filter. A `sim` record with `failed = true` (what `fatal` writes) fails
 //! the run with its `msg`. The last
-//! margin of each `target` is kept and never fails it (the user's decision X3: a target informs, `require` is the constraint).
+//! margin of each `target` of each instance is kept and never fails it (the user's decision X3: a target informs, `require` is the constraint).
 
 use piperine_ir::{ReservedField, ReservedStream};
 
 use crate::record::{RecordField, Record};
 use crate::run_sink::RunSink;
+
+/// The last margin one instance wrote for one of its targets. Two instances of a module write targets of one name, which are two.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TargetMargin {
+    /// The path of the instance that wrote it.
+    pub instance: String,
+    /// The name of the target.
+    pub name: String,
+    /// The margin. One that is no real is NaN, so it shows and never reads as met.
+    pub margin: f64,
+}
+
+impl TargetMargin {
+    /// The full path of the target: its instance's, then its name (`Top.mon.gain`).
+    pub fn label(&self) -> String {
+        format!("{}.{}", self.instance, self.name)
+    }
+
+    /// The margin of the target a host asks as `asked`: a path, from the top or in full, names the target of one instance; a
+    /// bare name is that of every instance that writes it, and the margin is the worst of theirs, one that is no number being
+    /// worse than any. `None` when no target is meant.
+    pub fn worst(targets: &[TargetMargin], asked: &str) -> Option<f64> {
+        let worse = |one: f64, other: f64| if one.is_nan() || other.is_nan() { f64::NAN } else { one.min(other) };
+        targets.iter().filter(|target| target.is_asked_as(asked)).map(|target| target.margin).reduce(worse)
+    }
+
+    /// Whether `asked` names this target, by its name, its full path or its path below the top.
+    fn is_asked_as(&self, asked: &str) -> bool {
+        let label = self.label();
+        self.name == asked || label == asked || label.split_once('.').is_some_and(|(_, below)| below == asked)
+    }
+}
 
 /// The checks of a run and the ones that failed.
 #[derive(Debug, Clone, PartialEq)]
@@ -18,8 +50,8 @@ pub struct Verdict {
     failed: Vec<Record>,
     /// The first `sim` record whose `failed` is true: a `fatal` the model called.
     fatal: Option<Record>,
-    /// The last margin of each target name, in the order of its first record.
-    targets: Vec<(String, f64)>,
+    /// The last margin of each target of each instance, in the order of its first record.
+    targets: Vec<TargetMargin>,
     /// The hits of each `cover` name, in the order of its first record; 0 for one never hit.
     covers: Vec<(String, usize)>,
     /// Whether every record of each `require` name passed, in the order of its first record.
@@ -54,9 +86,8 @@ impl Verdict {
         self.fatal.as_ref()
     }
 
-    /// The margin of each target, the last record of each name, in the order of the first record
-    /// of each name. A margin that is no real is NaN, so it shows and never reads as met.
-    pub fn targets(&self) -> &[(String, f64)] {
+    /// The margin of each target of each instance, the last record of each, in the order of the first record of each.
+    pub fn targets(&self) -> &[TargetMargin] {
         &self.targets
     }
 
@@ -124,9 +155,9 @@ impl RunSink for Verdict {
                 Some(RecordField::Real(margin)) => *margin,
                 _ => f64::NAN,
             };
-            match self.targets.iter_mut().find(|(n, _)| n == name) {
-                Some(kept) => kept.1 = margin,
-                None => self.targets.push((name.clone(), margin)),
+            match self.targets.iter_mut().find(|kept| kept.instance == record.instance && kept.name == *name) {
+                Some(kept) => kept.margin = margin,
+                None => self.targets.push(TargetMargin { instance: record.instance.clone(), name: name.clone(), margin }),
             }
         }
         if let (Some(RecordField::Text(kind)), Some(RecordField::Text(name))) = (field("kind"), field("name"))
@@ -169,6 +200,10 @@ mod tests {
 
         fn sim(fields: Vec<(String, RecordField)>) -> Record {
             Record { time: 2e-9, instance: "Top.m".into(), stream: "sim".into(), fields, iteration: None, analysis: None }
+        }
+
+        fn margin(instance: &str, name: &str, margin: f64) -> TargetMargin {
+            TargetMargin { instance: instance.into(), name: name.into(), margin }
         }
 
         fn target(name: &str, margin: RecordField) -> Record {
@@ -261,9 +296,23 @@ mod tests {
         // HII-16 AC 1: the last margin of each name, in the order of each name's first record
         let records = [VerdictRecord::target("gain", RecordField::Real(0.5)), VerdictRecord::target("power", RecordField::Real(2.0)), VerdictRecord::target("gain", RecordField::Real(0.25)), VerdictRecord::target("power", RecordField::Real(1.0)), VerdictRecord::target("gain", RecordField::Real(0.125))];
         let verdict = Verdict::judge(&records);
-        assert_eq!(verdict.targets(), [("gain".to_string(), 0.125), ("power".to_string(), 1.0)]);
+        assert_eq!(verdict.targets(), [VerdictRecord::margin("Top.mon", "gain", 0.125), VerdictRecord::margin("Top.mon", "power", 1.0)]);
         // a margin that is no real shows as NaN
-        assert!(Verdict::judge(&[VerdictRecord::target("x", RecordField::Bool(true))]).targets()[0].1.is_nan());
+        assert!(Verdict::judge(&[VerdictRecord::target("x", RecordField::Bool(true))]).targets()[0].margin.is_nan());
+    }
+
+    #[test]
+    fn a_target_is_one_instance_s_and_a_bare_name_takes_the_worst() {
+        let of = |instance: &str, margin: f64| Record { instance: instance.into(), ..VerdictRecord::target("gain", RecordField::Real(margin)) };
+        let verdict = Verdict::judge(&[of("Top.a.mon", -1.0), of("Top.b.mon", 0.5), of("Top.a.mon", -0.5), of("Top.b.mon", 1.0)]);
+        assert_eq!(verdict.targets(), [VerdictRecord::margin("Top.a.mon", "gain", -0.5), VerdictRecord::margin("Top.b.mon", "gain", 1.0)]);
+        let asked = |name: &str| TargetMargin::worst(verdict.targets(), name);
+        assert_eq!(asked("gain"), Some(-0.5), "the last written is met and the other is not");
+        assert_eq!((asked("Top.b.mon.gain"), asked("b.mon.gain")), (Some(1.0), Some(1.0)));
+        // neither the end of a path nor the path of an instance is a target
+        assert_eq!((asked("mon.gain"), asked("Top.b.mon"), asked("power")), (None, None, None));
+        let unread = [VerdictRecord::margin("Top.a", "gain", f64::NAN), VerdictRecord::margin("Top.b", "gain", -9.0)];
+        assert!(TargetMargin::worst(&unread, "gain").is_some_and(f64::is_nan), "a margin that is no number is the worst");
     }
 
     #[test]
@@ -281,7 +330,7 @@ mod tests {
         // HII-16 AC 3 (decision X3): a target never fails a run, whatever its sign
         let verdict = Verdict::judge(&[VerdictRecord::target("gain", RecordField::Real(-3.0))]);
         assert!(verdict.passed());
-        assert_eq!(verdict.targets(), [("gain".to_string(), -3.0)]);
+        assert_eq!(verdict.targets(), [VerdictRecord::margin("Top.mon", "gain", -3.0)]);
         assert_eq!(verdict.checks(), 1);
     }
 }

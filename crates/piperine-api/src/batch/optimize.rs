@@ -17,7 +17,7 @@ use crate::failure::Failure;
 use crate::host_value::HostValue;
 use crate::request::RunSpec;
 use crate::session::{ParamPath, ParamTrial};
-use crate::verdict::Verdict;
+use crate::verdict::{TargetMargin, Verdict};
 
 impl Optimize {
     /// The candidate that makes the margins of `objectives` largest while every margin of `constraints` is at least 0 and every
@@ -273,7 +273,7 @@ impl JudgedCandidate {
     /// A candidate whose run `verdict` judged, under the targets of `optimize`.
     fn of_targets(optimize: &Optimize, values: Vec<(String, f64)>, verdict: &Verdict) -> JudgedCandidate {
         // a margin the run did not write is no number, and is never met
-        let margin = |name: &String| verdict.targets().iter().find(|(target, _)| target == name).map_or(f64::NAN, |(_, margin)| *margin);
+        let margin = |name: &String| TargetMargin::worst(verdict.targets(), name).unwrap_or(f64::NAN);
         let objectives: Vec<f64> = optimize.objectives.iter().map(margin).collect();
         let constraints: Vec<(String, f64)> = optimize.constraints.iter().map(|name| (name.clone(), margin(name))).collect();
         let unmet: Vec<(String, f64)> = constraints.iter().filter(|(_, margin)| margin.is_nan() || *margin < 0.0).cloned().collect();
@@ -406,12 +406,12 @@ impl<'a> Candidates<'a> {
         }
     }
 
-    /// `E0801` for a name of `objectives` or `constraints` that is no target `verdict` saw.
+    /// `E0801` for a name or path of `objectives` or `constraints` that is no target `verdict` saw.
     fn refuse_unknown(optimize: &Optimize, verdict: &Verdict) -> Result<(), Failure> {
-        let written: Vec<&str> = verdict.targets().iter().map(|(name, _)| name.as_str()).collect();
+        let written: Vec<String> = verdict.targets().iter().map(TargetMargin::label).collect();
         let keys = [("objectives", &optimize.objectives), ("constraints", &optimize.constraints)];
         for (key, names) in keys {
-            if let Some(name) = names.iter().find(|name| !written.contains(&name.as_str())) {
+            if let Some(name) = names.iter().find(|name| TargetMargin::worst(verdict.targets(), name).is_none()) {
                 let targets = if written.is_empty() { "none".to_string() } else { written.join(", ") };
                 return Err(Failure::Host { code: "E0801", message: format!("`{key}` names `{name}`, which is no target of the run; its targets: {targets}") });
             }

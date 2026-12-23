@@ -20,7 +20,7 @@ use crate::host_value::HostValue;
 use crate::outcome::RunOutcome;
 use crate::record::Record;
 use crate::table::Table;
-use crate::verdict::Verdict;
+use crate::verdict::{TargetMargin, Verdict};
 
 mod axis;
 mod bounds;
@@ -272,8 +272,8 @@ pub struct DrawOutcome {
 /// What the run of one draw judged.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DrawResult {
-    /// The last margin of each target, by name.
-    pub targets: Vec<(String, f64)>,
+    /// The last margin of each target of each instance.
+    pub targets: Vec<TargetMargin>,
     /// The verdict of each `require`, by name.
     pub requires: Vec<(String, CheckVerdict)>,
     /// Whether the model called `fatal`.

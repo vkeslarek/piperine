@@ -5,7 +5,7 @@
 
 use std::path::Path;
 
-use piperine_api::{BatchOptions, BatchSink, CheckVerdict, CompiledDesign, Distribution, DrawScope, Failure, HostValue, MonteCarlo, MonteCarloReport, PointResult, Project, RequestOverrides, RunSpec, Spread, TableCell, Vary};
+use piperine_api::{BatchOptions, BatchSink, CheckVerdict, CompiledDesign, Distribution, DrawScope, Failure, HostValue, MonteCarlo, MonteCarloReport, PointResult, Project, RequestOverrides, RunSpec, Spread, TableCell, TargetMargin, Vary};
 use piperine_parity::compile_cache::CompileCache;
 
 /// The indices of the points a batch handed its sink.
@@ -198,7 +198,7 @@ impl Bits {
             .iter()
             .map(|draw| {
                 let result = draw.result.as_ref().unwrap_or_else(|f| panic!("draw {}: {f}", draw.index));
-                DrawBits { index: draw.index, values: bits(&draw.values), targets: bits(&result.targets), requires: result.requires.clone(), fatal: result.fatal }
+                DrawBits { index: draw.index, values: bits(&draw.values), targets: result.targets.iter().map(|target| (target.label(), target.margin.to_bits())).collect(), requires: result.requires.clone(), fatal: result.fatal }
             })
             .collect();
         Bits { draws, yield_share: report.yield_share.to_bits() }
@@ -277,12 +277,12 @@ fn smo07_edge_a_draw_outside_its_box_is_not_clipped() {
 fn smo08_ac14_a_row_gives_values_margins_and_verdicts() {
     let report = Drawing::divider().report(&Ask::run(16, vec![Ask::percent("r1.r"), Ask::percent("r2.r")]));
     let table = report.table();
-    assert_eq!(table.columns, ["draw", "Divider.r1.r", "Divider.r2.r", "vout_margin", "vout_window"]);
+    assert_eq!(table.columns, ["draw", "Divider.r1.r", "Divider.r2.r", "Divider.vout_margin", "vout_window"]);
     for draw in &report.draws {
         let result = draw.result.as_ref().unwrap_or_else(|f| panic!("{f}"));
-        let [(target, margin)] = result.targets.as_slice() else { panic!("one target, found {:?}", result.targets) };
+        let [TargetMargin { instance, name, margin }] = result.targets.as_slice() else { panic!("one target, found {:?}", result.targets) };
         let [(require, verdict)] = result.requires.as_slice() else { panic!("one require, found {:?}", result.requires) };
-        assert_eq!((target.as_str(), require.as_str()), ("vout_margin", "vout_window"));
+        assert_eq!((instance.as_str(), name.as_str(), require.as_str()), ("Divider", "vout_margin", "vout_window"));
         assert_eq!(*verdict == CheckVerdict::Pass, *margin > 0.0, "draw {}: {margin}", draw.index);
         let row = &table.rows[draw.index as usize];
         assert_eq!(row[3], TableCell::Real(*margin));
@@ -302,7 +302,7 @@ fn smo08_ac15_the_yield_is_the_share_of_passing_draws() {
     let constrained = MonteCarlo { constraints: vec!["vout_margin".into()], ..Ask::run(16, vary.clone()) };
     let report = divider.report(&constrained);
     for draw in &report.draws {
-        let margin = draw.result.as_ref().unwrap_or_else(|f| panic!("{f}")).targets[0].1;
+        let margin = draw.result.as_ref().unwrap_or_else(|f| panic!("{f}")).targets[0].margin;
         assert_eq!(draw.passed(&constrained.constraints), margin >= 0.0, "draw {}: {margin}", draw.index);
     }
     assert_eq!(report.yield_share, 13.0 / 16.0);
@@ -314,6 +314,17 @@ fn smo08_ac15_the_yield_is_the_share_of_passing_draws() {
     let unwritten = MonteCarlo { constraints: vec!["nothing".into()], ..Ask::run(4, vary) };
     let (report, _) = divider.run(&unwritten, 1);
     assert!(matches!(&report, Err(Failure::Host { code: "E0801", message }) if message.contains("nothing")), "{report:?}");
+}
+
+#[test]
+fn a_constraint_two_instances_write_is_the_worst_of_them() {
+    // `Pair.first` writes -1 and `Pair.second`, after it, a margin above 0: the one written last does not hide the other
+    let pair = Drawing::fixture("batch_pair.msl", &[]);
+    let run = |constraint: &str| pair.report(&MonteCarlo { constraints: vec![constraint.into()], ..Ask::run(4, vec![Ask::percent("high")]) });
+    for (constraint, share) in [("slack", 0.0), ("first.slack", 0.0), ("second.slack", 1.0), ("Pair.second.slack", 1.0)] {
+        assert_eq!(run(constraint).yield_share, share, "{constraint}");
+    }
+    assert_eq!(run("slack").table().columns, ["draw", "Pair.high", "Pair.first.slack", "Pair.second.slack"]);
 }
 
 #[test]

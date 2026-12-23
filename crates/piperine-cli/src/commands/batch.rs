@@ -11,7 +11,7 @@ use std::path::Path;
 
 use piperine_api::{
     Batch, BatchOptions, BatchReport, BatchSink, CheckVerdict, CompiledDesign, CsvTable, DrawOutcome, DrawResult, Failure, HostValue, JsonRecord, MonteCarloReport,
-    OptimizeReport, Plot, PointResult, Project, RunSpec, Settings, SweptReport, Table,
+    OptimizeReport, Plot, PointResult, Project, RunSpec, Settings, SweptReport, Table, TargetMargin,
 };
 
 use crate::cli::Out;
@@ -466,7 +466,7 @@ impl BatchPrinter {
                     point.verdict.requires().iter().map(|(name, passed)| (name.clone(), if *passed { CheckVerdict::Pass } else { CheckVerdict::Fail })).collect();
                 let judged = DrawResult { targets: targets.to_vec(), requires, fatal: point.verdict.fatal().is_some() };
                 let feasible = DrawOutcome { index, values: Vec::new(), result: Ok(judged) }.passed(&self.constraints);
-                let margins = self.shown.iter().filter_map(|name| targets.iter().find(|(target, _)| target == name).cloned()).collect();
+                let margins = self.shown.iter().filter_map(|name| Some((name.clone(), TargetMargin::worst(targets, name)?))).collect();
                 (margins, if feasible { CandidateState::Feasible } else { CandidateState::Infeasible })
             }
             Err(failure) if failure.is_refused_by_where() => (Vec::new(), CandidateState::NotSimulated(Self::code(failure))),

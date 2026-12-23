@@ -117,7 +117,9 @@ class _PointCallback:
 
 @dataclass(frozen=True)
 class Draw:
-    """One draw of a Monte Carlo run: the values drawn, what its run judged, or why it did not run."""
+    """One draw of a Monte Carlo run: the values drawn, what its run judged, or why it did not run.
+
+    ``targets`` maps the full path of each target, its instance's and its name, to its last margin."""
 
     index: int
     values: dict[str, float]
@@ -155,7 +157,7 @@ class MonteCarloReport:
         return self._native.passed
 
     def table(self) -> Table:
-        """The draw, each varied param, each target and each ``require``; absent cells where a draw failed."""
+        """The draw, each varied param, each target by its full path and each ``require``; absent cells where a draw failed."""
         return Table(self._native.table())
 
     def __repr__(self) -> str:

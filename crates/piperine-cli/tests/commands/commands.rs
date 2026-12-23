@@ -318,7 +318,7 @@ fn test_prints_target_margins_after_the_run_line() {
     assert_eq!(out.status.code(), Some(0), "{}", PiperineProcess::text(&out.stderr));
     assert_eq!(
         PiperineProcess::text(&out.stdout),
-        "PASS margins (4 checks)\n  target gain margin=-2.500000e-1\n  target power margin=1.500000e0\n1 runs, 1 passed, 0 failed\n"
+        "PASS margins (4 checks)\n  target Margins.m.gain margin=-2.500000e-1\n  target Margins.m.power margin=1.500000e0\n1 runs, 1 passed, 0 failed\n"
     );
 }
 

@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use piperine_api::{Combine, CompiledDesign, Failure, Method, MonteCarlo, Objective, Optimize, Project, RequestOverrides, RunSpec, Session, Sweep, Table, TableCell, Verdict};
+use piperine_api::{Combine, CompiledDesign, Failure, Method, MonteCarlo, Objective, Optimize, Project, RequestOverrides, RunSpec, Session, Sweep, Table, TableCell, TargetMargin, Verdict};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::sinks::Ignore;
@@ -51,7 +51,7 @@ impl ContractRun {
 
     /// The last margin of the target `name`.
     fn margin(verdict: &Verdict, name: &str) -> f64 {
-        verdict.targets().iter().find(|(target, _)| target == name).map_or_else(|| panic!("no target `{name}` in {:?}", verdict.targets()), |(_, margin)| *margin)
+        TargetMargin::worst(verdict.targets(), name).unwrap_or_else(|| panic!("no target `{name}` in {:?}", verdict.targets()))
     }
 }
 
@@ -102,7 +102,7 @@ fn fixtures_run_alone() {
     assert_eq!(ContractRun::margin(&verdict, "spare_margin"), -1.0);
 
     let (_, verdict) = ContractRun::judged("batch_stall.msl", &transient, &[]).unwrap_or_else(|f| panic!("{f}"));
-    assert_eq!(verdict.targets(), [("push".to_string(), -1.0)]);
+    assert_eq!(verdict.targets(), [TargetMargin { instance: "Stall".into(), name: "push".into(), margin: -1.0 }]);
     for gain in ["1.0", "0.0"] {
         let stalled = ContractRun::judged("batch_stall.msl", &transient, &[("gain", gain)]);
         assert!(matches!(stalled, Err(Failure::Solver { .. })), "gain = {gain}: {:?}", stalled.map(|_| "a run"));

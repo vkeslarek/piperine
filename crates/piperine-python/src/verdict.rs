@@ -47,10 +47,10 @@ impl NativeVerdict {
         self.verdict.fatal().map(|record| Py::new(py, NativeRecord { record: record.clone() })).transpose()
     }
 
-    /// The last margin of each target, in the order of its first record.
+    /// The last margin of each target of each instance, by its full path, in the order of its first record.
     #[getter]
     fn targets(&self) -> Vec<(String, f64)> {
-        self.verdict.targets().to_vec()
+        self.verdict.targets().iter().map(|target| (target.label(), target.margin)).collect()
     }
 
     /// The hits of each cover, in the order of its first record.

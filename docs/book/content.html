@@ -5683,7 +5683,7 @@ digital for Sizing {
     }
 }</pre>
 
-<p>Each wish is a margin again. <code>bw_margin</code> is zero when the corner is at 20&nbsp;kHz and grows as the corner falls; <code>area_margin</code> is zero when the area is used up. The run says which to make large and which to keep from going negative:</p>
+<p>Each wish is a margin again. <code>bw_margin</code> is zero when the corner is at 20&nbsp;kHz and grows as the corner falls; <code>area_margin</code> is zero when the area is used up. If two instances write a margin of one name, the name stands for the worse of the two, and a path such as <code>left.area_margin</code> picks one. The run says which to make large and which to keep from going negative:</p>
 
 <!-- cli-file: tune/Piperine.toml -->
 <pre data-lang="toml">[run.size_rc]
@@ -8486,7 +8486,7 @@ PASS step (1 checks)
 <tr><td><code>&lt;r&gt; runs, &lt;p&gt; passed, &lt;f&gt; failed</code></td><td>Always the last line.</td></tr>
 </tbody></table></div>
 
-<p>A <code>target</code> is an objective that reports and never fails. After the line of a run, <code>piperine test</code> prints one line per target, <code>  target &lt;name&gt; margin=&lt;value&gt;</code>, holding the last margin the run wrote, in the order the targets first wrote one; a negative margin is shown and does not turn the run red. A <code>require</code> is the constraint that fails.</p>
+<p>A <code>target</code> is an objective that reports and never fails. After the line of a run, <code>piperine test</code> prints one line per target, <code>  target &lt;name&gt; margin=&lt;value&gt;</code>, holding the last margin the run wrote, in the order the targets first wrote one; a negative margin is shown and does not turn the run red. The name is written with the path of the instance in front, as in <code>Top.mon.gain</code>, so two monitors of one kind have a line each. A <code>require</code> is the constraint that fails.</p>
 
 <p><strong><code>piperine py init</code></strong> prepares a project for the Python host of chapter 1. It creates the virtual environment <code>.venv</code> in the project, or reuses the one that is there, installs the <code>piperine</code> package and <code>pytest</code> into it, and writes a first test, <code>test_piperine.py</code> in the project's directory <code>tests</code>, unless the file exists. With <code>--run &lt;name&gt;</code> that test also runs the named run. It never changes <code>Piperine.toml</code> and never runs a test itself: <code>.venv/bin/python -m pytest</code> does. Chapter 23 has its other arguments.</p>
 

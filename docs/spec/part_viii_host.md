@@ -224,7 +224,9 @@ The language already states an optimization problem; the host solves it.
 1. An **objective** is a `target` the host maximizes. A **constraint** is a `target` the host
    keeps at or above zero, or a `require`. Which role a `target` plays is the host's choice;
    the model writes only the margin.
-2. The host keeps each target's last record of a run (§22.6). That record is the value of the
+2. A target is one instance's: its path is the instance's, then its name. A bare name that
+   several instances write means the worst of theirs, and a path names one.
+   The host keeps each target's last record of a run (§22.6). That record is the value of the
    objective or constraint for the run.
 3. A `require` record is a pass or a fail (§19): its `pass` field is a `bool`, and there is
    no third verdict.
