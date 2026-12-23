@@ -10,7 +10,7 @@ use super::bounds::WhereBox;
 use super::point::{BatchPoint, PointOutcome};
 use super::runner::BatchRunner;
 use super::search::{CandidateRank, SearchEnd, SimplexSearch};
-use super::{BatchOptions, BatchSink, Combine, Method, MonteCarlo, MonteCarloReport, Objective, Optimize, OptimizeReport, PointResult, Unwatched};
+use super::{BatchOptions, BatchSink, Combine, Method, MonteCarlo, Objective, Optimize, OptimizeReport, PointResult, Unwatched};
 use crate::compiled_design::CompiledDesign;
 use crate::failure::Failure;
 use crate::host_value::HostValue;
@@ -317,17 +317,12 @@ impl<'a> Candidates<'a> {
     /// Hands one outcome to the sink and keeps what it was judged. `E0801` when it is the first that ran and writes no target of a
     /// name `optimize` gives.
     fn take(&mut self, optimize: &Optimize, values: Vec<(String, f64)>, outcome: PointOutcome) -> Result<(), Failure> {
-        let (verdict, result) = match outcome.result {
-            Ok(run) => (Some(run.verdict), Ok(run.result)),
-            Err(failure) => (None, Err(failure)),
-        };
-        self.hand_over(&outcome.values, result);
-        let candidate = match &verdict {
-            Some(verdict) => {
+        let candidate = match self.hand_over(&outcome.values, outcome.result) {
+            Some(point) => {
                 if self.ran == 1 {
-                    Candidates::refuse_unknown(optimize, verdict)?;
+                    Candidates::refuse_unknown(optimize, &point.verdict)?;
                 }
-                JudgedCandidate::of_targets(optimize, values, verdict)
+                JudgedCandidate::of_targets(optimize, values, &point.verdict)
             }
             None => JudgedCandidate::failed(values),
         };
@@ -342,7 +337,7 @@ impl<'a> Candidates<'a> {
             let values = self.space.values(point);
             let given = Candidates::given(&values);
             let (share, result) = match self.drawn(monte_carlo, &given) {
-                Ok(report) => (Some(report.yield_share), Ok(PointResult { table: report.table() })),
+                Ok((share, point)) => (Some(share), Ok(point)),
                 // a value the param's `where` refuses: the candidate is not simulated, and the search goes on
                 Err(refusal @ Failure::Host { code: "E0802", .. }) => (None, Err(refusal)),
                 Err(failure) => return Err(failure),
@@ -356,20 +351,30 @@ impl<'a> Candidates<'a> {
         Ok(self.ranks_from(first))
     }
 
-    /// The Monte Carlo run of the candidate `given`, around its values.
-    fn drawn(&self, monte_carlo: &MonteCarlo, given: &[(String, HostValue)]) -> Result<MonteCarloReport, Failure> {
+    /// The yield of the Monte Carlo run around the values `given`, and the point that shows it: the table of its draws. The draws
+    /// are many runs, so the point has no verdict and no record of its own, and its outcome is that of a session not yet run.
+    fn drawn(&self, monte_carlo: &MonteCarlo, given: &[(String, HostValue)]) -> Result<(f64, PointResult), Failure> {
         let spec = self.call.spec.point().with_values(given)?;
         let design = self.call.design.variant(&spec)?;
-        monte_carlo.run(&design, &spec, self.call.options, &mut Unwatched)
+        let outcome = design.session(&spec)?.outcome().clone();
+        let report = monte_carlo.run(&design, &spec, self.call.options, &mut Unwatched)?;
+        Ok((report.yield_share, PointResult { table: report.table(), outcome, verdict: Verdict::new(), records: Vec::new() }))
     }
 
-    /// Hands the next candidate to the sink, and counts it when it ran.
-    fn hand_over(&mut self, given: &[(String, HostValue)], result: Result<PointResult, Failure>) {
+    /// Hands the next candidate to the sink, counts it when it ran and gives its point back.
+    fn hand_over(&mut self, given: &[(String, HostValue)], result: Result<PointResult, Failure>) -> Option<PointResult> {
         self.sink.point(self.judged.len() as u32, given, &result);
         match result {
-            Ok(_) => self.ran += 1,
-            Err(failure) if self.first_failure.is_none() => self.first_failure = Some(failure),
-            Err(_) => {}
+            Ok(point) => {
+                self.ran += 1;
+                Some(point)
+            }
+            Err(failure) => {
+                if self.first_failure.is_none() {
+                    self.first_failure = Some(failure);
+                }
+                None
+            }
         }
     }
 
