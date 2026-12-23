@@ -225,7 +225,7 @@ impl LiveStart {
 }
 
 /// How one call ended.
-enum CallEnd {
+enum AdvanceEnd {
     /// What it was asked to wait for is refused, and nothing ran.
     Refused(AnalogError),
     /// It ran.
@@ -290,13 +290,13 @@ impl LiveTransient {
                 protocol.begin_at(start.begin);
             }
             if let Err(refused) = protocol.wait_for(&waits) {
-                return CallEnd::Refused(refused);
+                return AdvanceEnd::Refused(refused);
             }
             let entered = start.take().map_or(Ok(()), |start| start.enter(protocol));
-            CallEnd::Ended(entered.and_then(|()| protocol.advance_until(stop)))
+            AdvanceEnd::Ended(entered.and_then(|()| protocol.advance_until(stop)))
         });
         match end {
-            CallEnd::Refused(refused) => {
+            AdvanceEnd::Refused(refused) => {
                 if begins {
                     self.circuit.abi.digital = parts.digital.into_digital();
                 } else {
@@ -304,7 +304,7 @@ impl LiveTransient {
                 }
                 Err(refused)
             }
-            CallEnd::Ended(ended) => {
+            AdvanceEnd::Ended(ended) => {
                 self.parts = Some(parts);
                 match ended {
                     Ok(ended) => Ok(LiveStop { at: self.at(), reason: LiveTransient::reason(ended, records) }),

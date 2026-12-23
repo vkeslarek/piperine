@@ -452,7 +452,7 @@ T37 -> T38
 **Executor**: Sonnet implements, Opus verifies (Opus takes over after three failed verifications)
 
 **Done when**:
-- [ ] C1 (HAN-01 AC 1): `scattering::an_sp_run_gives_freq_and_a_magnitude_and_phase_per_entry`: the twin `sp_lpf`, `ports = [in, out]`, `from 1e3`, `to 1e9`, `per_decade 1`: 9 columns, 7 rows, `freq` 1e3 to 1e9
+- [ ] C1 (HAN-01 AC 1): `scattering::an_sp_run_gives_a_frequency_and_a_magnitude_and_phase_per_entry`: the twin `sp_lpf`, `ports = [in, out]`, `from 1e3`, `to 1e9`, `per_decade 1`: 9 columns, 7 rows, `freq` 1e3 to 1e9
 - [ ] C6 (HAN-01 AC 6): `scattering::an_operating_point_variable_prints_after_the_matrix`
 - [ ] C7 (HAN-01 AC 7): `scattering::a_print_entry_that_is_no_operating_point_variable_is_e0801`: `print = [out]`
 - [ ] C8 (HAN-01 AC 8): `scattering::a_port_ties_its_node_to_ground_through_z0_at_the_operating_point`: a module that drives 1 mA into `a` and lists `let level = v(a);`, 1 nF from `a` to `gnd`, `ports = [a]`, `z0 = 50`, `print = [<instance>.level]`: every row holds 0.05 under `ToleranceContract::DC_VOLTAGE`
@@ -1082,7 +1082,7 @@ One claim per criterion of the spec. A proof `run <name>` reads one line of the 
 
 
 **C1** - An `sp` run gives `freq` and a magnitude and a phase per entry of the matrix, row-major, one row per frequency. (HAN-01, AC 1)
-Proof: run analyses | test scattering::an_sp_run_gives_freq_and_a_magnitude_and_phase_per_entry ... ok
+Proof: run analyses | test scattering::an_sp_run_gives_a_frequency_and_a_magnitude_and_phase_per_entry ... ok
 
 **C2** - One `z0` is used for every port. (HAN-01, AC 2)
 Proof: run api | test request::tests::one_z0_is_used_for_every_port ... ok

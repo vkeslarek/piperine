@@ -61,25 +61,25 @@ impl DrawGenerator {
         let q = unit - 0.5;
         if q.abs() <= 0.425 {
             let r = 0.180625 - q * q;
-            return q * Ppnd16::horner(&Ppnd16::A, r) / Ppnd16::horner(&Ppnd16::B, r);
+            return q * InverseNormal::horner(&InverseNormal::A, r) / InverseNormal::horner(&InverseNormal::B, r);
         }
         let tail = if q < 0.0 { unit } else { 1.0 - unit };
         let r = (-tail.ln()).sqrt();
         let value = if r <= 5.0 {
             let r = r - 1.6;
-            Ppnd16::horner(&Ppnd16::C, r) / Ppnd16::horner(&Ppnd16::D, r)
+            InverseNormal::horner(&InverseNormal::C, r) / InverseNormal::horner(&InverseNormal::D, r)
         } else {
             let r = r - 5.0;
-            Ppnd16::horner(&Ppnd16::E, r) / Ppnd16::horner(&Ppnd16::F, r)
+            InverseNormal::horner(&InverseNormal::E, r) / InverseNormal::horner(&InverseNormal::F, r)
         };
         if q < 0.0 { -value } else { value }
     }
 }
 
 /// The coefficients of AS241's three rational approximations, lowest power first.
-struct Ppnd16;
+struct InverseNormal;
 
-impl Ppnd16 {
+impl InverseNormal {
     /// The numerator of the centre.
     const A: [f64; 8] = [
         3.3871328727963666080e0,
