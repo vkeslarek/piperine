@@ -101,6 +101,9 @@ pub struct ExpressionPrinter<'a> {
     function: Option<FunctionId>,
     /// How many loops' bodies are being printed: a `break` or `continue` is Rust's, outside a loop it is refused.
     loops: Cell<u32>,
+    /// The count of `loops` where the condition of a `while` is being printed: an exit there leaves the loop around the `while`, which
+    /// Rust lets it name only by its label.
+    condition: Cell<Option<u32>>,
     /// How many closures' bodies are being printed: a `return` there is Rust's, which leaves the closure (its own exit).
     closures: Cell<u32>,
     /// The printed name of each param of the owner's body, by index; empty for a function.
@@ -188,6 +191,7 @@ impl<'a> ExpressionPrinter<'a> {
             returns: Some(f.return_type().clone()),
             function: Some(function),
             loops: Cell::new(0),
+            condition: Cell::new(None),
             closures: Cell::new(0),
             params: Vec::new(),
             facts: Vec::new(),
@@ -210,6 +214,7 @@ impl<'a> ExpressionPrinter<'a> {
             returns: None,
             function: None,
             loops: Cell::new(0),
+            condition: Cell::new(None),
             closures: Cell::new(0),
             params: Vec::new(),
             facts: Vec::new(),
@@ -235,6 +240,7 @@ impl<'a> ExpressionPrinter<'a> {
             returns: None,
             function: None,
             loops: Cell::new(0),
+            condition: Cell::new(None),
             closures: Cell::new(0),
             params,
             facts: CarrierFacts::of_body(body),

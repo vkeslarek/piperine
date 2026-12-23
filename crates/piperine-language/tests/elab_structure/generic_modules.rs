@@ -261,3 +261,65 @@ fn a_value_given_to_a_module_is_compared_with_the_length_its_params_give() {
     let found = ModuleElaboration::refused(&SizedModule::source(&input(3), ""), "Top");
     assert!(found.iter().any(|(code, message)| code == "E0180" && message == "mismatched types in `H`: an array of 3 elements is expected, found one of 2"), "{found:?}");
 }
+
+/// The programs that hand an array to a module `C` whose param `t` has the length `n`.
+struct GivenArray;
+
+impl GivenArray {
+    /// `C`, then `items`.
+    fn source(items: &str) -> String {
+        format!("module C(p: Electrical) {{ pub n: usize = 2; pub t: [f64; n]; }}\nanalog for C {{ i(p) +> t[0]; }}\n{items}")
+    }
+
+    /// Asserts that `items` elaborate when `length` stands for `accepted`, and are `E0180` of `module` and nothing else, with 3 elements wanted
+    /// and 2 found, when it stands for `refused`.
+    fn holds(items: &str, length: &str, (accepted, refused): (&str, &str), module: &str) {
+        let accepted = GivenArray::source(&items.replace(length, accepted));
+        assert!(ModuleElaboration::run(&accepted, "Top").is_ok(), "{accepted}: {:?}", ModuleElaboration::run(&accepted, "Top").err());
+        let refused = GivenArray::source(&items.replace(length, refused));
+        let found = ModuleElaboration::refused(&refused, "Top");
+        let wanted = ("E0180".to_string(), format!("mismatched types in `{module}`: an array of 3 elements is expected, found one of 2"));
+        assert!(!found.is_empty() && found.iter().all(|each| *each == wanted), "{refused}: {found:?}");
+    }
+}
+
+#[test]
+fn a_length_in_a_template_is_read_where_the_template_is_written() {
+    // §8.4.1 with §8.1.2: `B` places the template `A` writes, and reads neither the `m` of `A` nor its value; the length is that of `A`,
+    // in a param of module type, a default, and what a function gives
+    for items in [
+        "module B(p: Electrical) { cell: C; m: usize = 3; let x = cell(p); }\nmodule Top() { m: usize = LEN; signal a: Electrical; let b = B(a) { cell: C { n: 3, t: [1.0; m] } }; }",
+        "module Top() { m: usize = LEN; cell: C = C { n: 3, t: [1.0; m] }; signal a: Electrical; let x = cell(a); }",
+        "fn pick() -> C { C { n: 3, t: [1.0; LEN] } }\nmodule Top() { cell: C = pick(); signal a: Electrical; let x = cell(a); }",
+    ] {
+        GivenArray::holds(items, "LEN", ("3", "2"), "C");
+    }
+}
+
+#[test]
+fn a_length_read_through_an_instance_is_the_one_of_that_instance() {
+    // §8.2.8 with §1.2.3: `c.t` is an array of the `n` of `c`, whatever the module that reads it, held by a `let`, handed to a
+    // function, chosen beside the one of another instance, and read through the child of a child
+    let placed = "module Top() { signal a: Electrical; let c = C(a) { n: LEN, t: [1.0; LEN] }; let d = C(a) { n: 3, t: [1.0; 3] }; }\n";
+    for read in ["let x: [f64; 3] = c.t; i(a) +> x[0];", "i(a) +> first(c.t);", "let x = if v(a) > 0.0 { d.t } else { c.t }; i(a) +> x[0];"] {
+        GivenArray::holds(&format!("fn first(x: [f64; 3]) -> f64 {{ x[0] }}\n{placed}analog for Top {{ {read} }}"), "LEN", ("3", "2"), "Top");
+    }
+    let nested = "module P(p: Electrical) { m: usize = 1; pub let c = C(p) { n: m + 1, t: [1.0; m + 1] }; }\nmodule Top() { signal a: Electrical; let q = P(a) { m: LEN }; }\nanalog for Top { let x: [f64; 3] = q.c.t; i(a) +> x[0]; }";
+    GivenArray::holds(nested, "LEN", ("2", "1"), "Top");
+}
+
+#[test]
+fn a_module_that_places_itself_keeps_its_params_apart_from_those_it_gives() {
+    // §8.1.2: in the block of `M(p) { n: n - 1, t: .. }` the length wanted is the `n` given and every other length is the `n` of the
+    // body that places; an arm a body does not elaborate compares nothing (the body where `n` is 1)
+    let module = |given: &str| format!("fn head<const K: usize>(x: [f64; K]) -> [f64; 1] {{ [x[0]] }}\nmodule M(p: Electrical) {{ n: usize = 1; t: [f64; n]; if n > 1 {{ let c = M(p) {{ {given} }}; }} }}\nanalog for M {{ i(p) +> t[0]; }}\nmodule Top() {{ signal a: Electrical; let m = M(a) {{ n: 3, t: [1.0; 3] }}; }}");
+    for accepted in ["n: n - 1, t: [1.0; n - 1]", "n: 1, t: head::<{ n }>([1.0; n])"] {
+        let source = module(accepted);
+        assert!(ModuleElaboration::run(&source, "Top").is_ok(), "{source}: {:?}", ModuleElaboration::run(&source, "Top").err());
+    }
+    // the first placement is of `n: 2`, whose param is given the three elements of the body it is placed in
+    let found = ModuleElaboration::refused(&module("n: n - 1, t: [1.0; n]"), "Top");
+    assert!(found.contains(&("E0180".to_string(), "mismatched types in `M`: an array of 2 elements is expected, found one of 3".to_string())), "{found:?}");
+    let found = ModuleElaboration::refused(&module("n: 1, t: head::<{ n }>([1.0, 2.0])"), "Top");
+    assert!(found.contains(&("E0180".to_string(), "mismatched types in `M`: an array of 3 elements is expected, found one of 2".to_string())), "{found:?}");
+}

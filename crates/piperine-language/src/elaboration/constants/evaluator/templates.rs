@@ -5,7 +5,7 @@ use piperine_ir::TypeConstant;
 
 use super::{Bindings, CompositeKind, ConstEval, ConstFault, ConstTree};
 use crate::elaboration::functions::instances::ConcreteValue;
-use crate::elaboration::structure::templates::{HeldTrees, TemplateValue, Templates};
+use crate::elaboration::structure::templates::{HeldTrees, TemplateValue, Templates, WrittenField};
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyFieldInitializer, PomResolution};
 use crate::types::{CheckedType, ConstTerm, GenericValue};
 
@@ -79,14 +79,16 @@ impl ConstEval<'_, '_> {
             }
             folded.push((param, tree, field.value));
         }
+        let values: Vec<BodyExpressionId> = folded.iter().map(|(_, _, value)| *value).collect();
+        let written = self.written_fields(&values, bindings);
         // `t { .. }` with `t` holding a template: its value bound further (P5.5)
         if let Some(base) = self.design.template_base(expr) {
             let number = self.template_of_declaration(expr, base, bindings)?;
             let held = self.templates.get(number).cloned().ok_or_else(|| ConstFault::mistyped(expr, "a template applied again that is no template"))?;
-            return Ok(self.intern_template(held.bound_again(folded)));
+            return Ok(self.intern_template(held.bound_again(folded, written)));
         }
         let arguments = self.template_arguments(expr, bindings)?;
-        Ok(self.intern_template(TemplateValue { module, arguments, fields: folded }))
+        Ok(self.intern_template(TemplateValue { module, arguments, fields: folded, written }))
     }
 
     /// The number of the template the declaration `held` holds, as `expr` applies it again: a param as `bindings` binds it, a
@@ -100,6 +102,15 @@ impl ConstEval<'_, '_> {
         };
         let value = value.ok_or_else(|| ConstFault::mistyped(expr, "a template applied again that has no value"))?;
         self.fold(value, bindings)
+    }
+
+    /// The type each of `values`, those of a template's block, has where the template is written, with the lengths it is to compare
+    /// where the template is placed: what a length there is written over is known here alone.
+    pub(in crate::elaboration) fn written_fields(&mut self, values: &[BodyExpressionId], bindings: &Bindings) -> Vec<WrittenField> {
+        let outer = self.set_frame_params(self.frame_params().overlaid(bindings));
+        let written = values.iter().map(|value| WrittenField { value_type: self.typed(*value), lengths: self.given_lengths(&[*value], bindings) }).collect();
+        self.set_frame_params(outer);
+        written
     }
 
     /// The generic arguments the template `expr` names (§8.4.3), folded: the ones its head writes or its param values give, empty for
@@ -128,7 +139,7 @@ impl ConstEval<'_, '_> {
                         _ => Err(ConstFault::mistyped(expr, "a const argument of a template that is not an integer or a `bool`")),
                     },
                 },
-                given @ ConstTerm::Given(_) => self.number_of(&given).map(ConcreteValue::Const).ok_or_else(|| ConstFault::mistyped(expr, "a const argument of a template that does not fold")),
+                given @ (ConstTerm::Given(_) | ConstTerm::Placed(_)) => self.number_of(&given).map(ConcreteValue::Const).ok_or_else(|| ConstFault::mistyped(expr, "a const argument of a template that does not fold")),
                 ConstTerm::Param(_) | ConstTerm::Width(_) | ConstTerm::Inferred(_) => Err(ConstFault::without_row(expr, "a generic argument of a template that is still a parameter")),
             },
         }

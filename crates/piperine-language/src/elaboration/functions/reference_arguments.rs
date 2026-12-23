@@ -9,7 +9,7 @@ impl FunctionLowering<'_, '_, '_> {
     /// the call), or, when it names a reference parameter of the function being inlined, what that one is bound to. A call that
     /// returns its own argument stands for that argument.
     pub(in crate::elaboration) fn handle_argument_target(&mut self, scope: &ElaboratorScope, arg: BodyExpressionId) -> BodyExpressionId {
-        let arg = self.peel_parentheses(arg);
+        let arg = self.named_place(scope, arg);
         let arg = self.digital().returned_argument(arg).unwrap_or(arg);
         if let BodyExpressionKind::Path(path) = &self.state.design.expression_node(arg).kind
             && let Some(PomResolution::Declaration(decl)) = self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution)

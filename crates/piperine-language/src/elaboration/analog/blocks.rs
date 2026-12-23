@@ -384,7 +384,7 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// A node argument: a port or signal of the body, or ground; parentheses around it name the same node (`v((x))`).
     pub(in crate::elaboration) fn lower_terminal(&mut self, scope: &ElaboratorScope, arg: BodyExpressionId) -> Option<Terminal> {
-        let arg = self.peel_parentheses(arg);
+        let arg = self.named_place(scope, arg);
         // `None` in the place of a probe's second node is the reference (§14.1)
         if self.state.design.names_none(arg) {
             return Some(Terminal::Ground);

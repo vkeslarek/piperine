@@ -16,7 +16,6 @@ use crate::types::analog::nature_rules::NatureRules;
 use crate::types::{Callee, Substitution, CheckedType};
 use crate::types::value::call::CallParameters;
 use crate::types::generics::bounds::BoundCheck;
-use crate::types::generics::tables::GivenValue;
 
 impl ModuleTyping<'_, '_> {
     /// Whether `ty` is what a port or a signal records as its carrier type: a carrier, or an array of carriers, of nodes, or of a
@@ -480,7 +479,7 @@ impl ModuleTyping<'_, '_> {
         }
         let slots = self.expressions().record_binding(expr, binding, None)?;
         for (index, kind) in kinds.iter().cloned().enumerate() {
-            let (port_decl, _, dir) = ports[index];
+            let (port_decl, written, dir) = ports[index];
             let Some(value) = slots.get(index).copied().flatten() else {
                 // a value input left out: a position that holds only where it is `None` holds here
                 if !is_core {
@@ -495,9 +494,11 @@ impl ModuleTyping<'_, '_> {
             if kind.as_ref().is_some_and(|k| self.is_carrier_port_type(k)) {
                 self.discarded_port_value(value, port_decl);
             }
+            // a length the port declares is read through this placement; the ports of a core module have the types its declaration gives
+            let kind = if is_core { kind } else { kind.and_then(|_| self.generics().port_type_given(written, Some(value))) };
             match kind {
                 Some(carrier @ CheckedType::Carrier { .. }) => self.connect_carrier(value, dir, &carrier),
-                Some(array @ CheckedType::Array(..)) if array.is_carrier_element() => self.while_given(GivenValue { value, module }, |this| this.connect_array(value, dir, &array)),
+                Some(array @ CheckedType::Array(..)) if array.is_carrier_element() => self.while_given(value, |this| this.connect_array(value, dir, &array)),
                 Some(expected @ CheckedType::Node(_)) => {
                     let Some(found) = self.expressions().infer(value) else { continue };
                     let name = self.state.design.declaration_data(port_decl).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
@@ -514,7 +515,7 @@ impl ModuleTyping<'_, '_> {
                 // an input of a core module: the rows its declaration gives it are noted once every input is typed
                 Some(operand) if is_core => self.expressions().check_argument(value, &operand),
                 // A value input: any expression of its type, a probe included (§8.1.13).
-                Some(operand) => self.while_given(GivenValue { value, module }, |this| this.connect_value_input(expr, port_decl, value, &operand)),
+                Some(operand) => self.while_given(value, |this| this.connect_value_input(expr, port_decl, value, &operand)),
                 None => {
                     self.expressions().infer(value);
                 }
@@ -539,7 +540,7 @@ impl ModuleTyping<'_, '_> {
     }
 
     /// `check` with `given` as the value being given to a param or a port, whose lengths are compared where the module is placed.
-    fn while_given(&mut self, given: GivenValue, check: impl FnOnce(&mut Self)) {
+    fn while_given(&mut self, given: BodyExpressionId, check: impl FnOnce(&mut Self)) {
         let outer = self.state.generics.replace_given(Some(given));
         check(self);
         self.state.generics.replace_given(outer);
@@ -872,18 +873,16 @@ impl ModuleTyping<'_, '_> {
                 },
                 _ => None,
             };
-            // a param of a generic module's type `T` takes the type the placement gave `T`
-            let declared = param.and_then(|t| self.expressions().lower_type(t)).map(|ty| substitution.map_or(ty.clone(), |given| self.generics().substitute(given, &ty)));
-            let owner = match field.resolution {
-                PomResolution::Declaration(param) => self.state.design.declaration_data(param).parent,
-                _ => None,
-            };
+            // a length the param declares is read through this placement, and a param of a generic module's type `T` takes the type
+            // the placement gave `T`
+            let wanted = param.and_then(|t| self.expressions().lower_type(t)).map(|ty| ty.wanted_of(self.state.design, field.value));
+            let declared = wanted.map(|ty| substitution.map_or(ty.clone(), |given| self.generics().substitute(given, &ty)));
             // a value of a block is a position of row 8, a placement's, an alias's and a template's (§8.1.19); a template bound
             // there is judged by its own block, and a block in a function body has the stage its caller gives it
             if self.state.values.context() != TypeCheckContext::Function && !matches!(declared, Some(CheckedType::Module(_))) {
                 self.state.positions.note(field.value, 8, "a bound param value");
             }
-            let outer = self.state.generics.replace_given(owner.map(|module| GivenValue { value: field.value, module }));
+            let outer = self.state.generics.replace_given(Some(field.value));
             match declared {
                 Some(ty @ (CheckedType::F64 | CheckedType::Bool | CheckedType::Str | CheckedType::Module(_) | CheckedType::Fn(..))) => self.expressions().check(field.value, &ty),
                 // a value of the block is an argument of the one rule: one that does not unify is lifted (§3.2.3, §8.1.18, PI-03 AC 2)

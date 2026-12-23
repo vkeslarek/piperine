@@ -10,6 +10,7 @@ use piperine_numbers::dynamic::DynamicInteger;
 
 use super::composite::CompositeKind;
 use super::table_cells::TableRowSite;
+use crate::elaboration::constants::HeldConstant;
 use super::{Bindings, ConstEval, ConstFault, Width};
 use crate::elaboration::value::tables::{HexText, TableFault, TableText};
 use crate::pom::{BinaryOperator, BodyExpressionId, DeclarationId, BodyExpressionKind, LiteralKind};
@@ -115,6 +116,12 @@ impl ConstEval<'_, '_> {
         let value = self.text_value("a `str` of the body".to_string(), text);
         let tree = self.export(value);
         bindings.bind_composite(name, value, tree);
+    }
+
+    /// What the text `text` of an operand that ran already is to a fold.
+    pub(in crate::elaboration) fn hold_text(&mut self, text: &str) -> HeldConstant {
+        let value = self.text_value("a `str` of the body".to_string(), Arc::from(text));
+        HeldConstant::Composite(self.export(value))
     }
 
     /// Whether `value` holds a `str`, itself or in a part: such a value is the evaluator's own, no constant of the IR.

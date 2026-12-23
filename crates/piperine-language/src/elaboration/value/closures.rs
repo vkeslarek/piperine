@@ -60,7 +60,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// The right operand `rhs` of `||` or `&&` as the closure `|| rhs` it is (H.10), called where it stands: a `return` and a `?` in
     /// it leave that closure (§1.5.15). `None` after a diagnostic.
-    pub(super) fn lower_operand_call(&mut self, scope: &mut ElaboratorScope, rhs: BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
+    pub(in crate::elaboration) fn lower_operand_call(&mut self, scope: &mut ElaboratorScope, rhs: BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
         let writes = !DigitalLowering::closures_write_records(scope) && self.functions().expression_emits(scope, rhs);
         // one that differentiates or holds a site belongs to the code around it (`analog/intrinsic_reach.rs`)
         if writes || self.expression_reach(rhs).any() {
@@ -277,7 +277,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// The elements of the array `arg` names, when it is written as a list of them, itself or through a handle.
     pub(in crate::elaboration) fn written_elements(&self, scope: &ElaboratorScope, arg: BodyExpressionId) -> Option<Vec<BodyExpressionId>> {
-        let arg = self.peel_parentheses(arg);
+        let arg = self.named_place(scope, arg);
         match &self.state.design.expression_node(arg).kind {
             BodyExpressionKind::Array(elements) => Some(elements.clone()),
             BodyExpressionKind::Path(path) => {

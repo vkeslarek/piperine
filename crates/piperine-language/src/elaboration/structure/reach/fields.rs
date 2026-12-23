@@ -322,12 +322,16 @@ impl StructureLowering<'_, '_, '_> {
         if !self.state.structure.frames[scope.values.frame].is_reached() && self.placed_module(key.call, &self.frame_bindings(scope.values.frame)).is_some_and(|module| self.is_hoisted(module)) {
             return self.operator_read_early(scope, key.call);
         }
-        // a placement of a reach frame is folded under that frame's generic arguments, not the body's (`GBlock<C>` placing `GBank<C>`)
-        let outer = (scope.values.frame != 0).then(|| self.elaboration.state.constants.set_substitution(self.state.structure.frames[scope.values.frame].substitution.clone()));
-        let made = self.make_placement_frame(scope, binding, key);
-        if let Some(outer) = outer {
-            self.state.constants.set_substitution(outer);
+        if scope.values.frame == 0 {
+            return self.make_placement_frame(scope, binding, key);
         }
+        // a placement of a reach frame is folded under that frame's params and generic arguments, not the body's (`GBlock<C>` placing
+        // `GBank<C>`)
+        let (params, substitution) = (self.frame_bindings(scope.values.frame), self.state.structure.frames[scope.values.frame].substitution.clone());
+        let outer = (self.state.constants.set_frame_params(params), self.state.constants.set_substitution(substitution));
+        let made = self.make_placement_frame(scope, binding, key);
+        self.state.constants.set_frame_params(outer.0);
+        self.state.constants.set_substitution(outer.1);
         made
     }
 
@@ -394,6 +398,8 @@ impl StructureLowering<'_, '_, '_> {
         self.state.structure.frames.push(frame);
         let index = self.state.structure.frames.len() - 1;
         self.state.structure.reach_frames.insert((scope.values.frame, key), index);
+        // what the `let`s of the child read through its own instances
+        self.hold_reached_lengths(index, module);
         Some(index)
     }
 
@@ -438,7 +444,7 @@ impl StructureLowering<'_, '_, '_> {
     /// given value folds over the caller's constants (every param of the reading frame that folds, its loop variables) and generic
     /// arguments, a default over the params before it under the instance's own (`substitution`). `None` when the placement is
     /// written through a template that does not fold.
-    fn reach_frame_params(&mut self, scope: &ElaboratorScope, call: BodyExpressionId, module: DeclarationId, substitution: &crate::types::Substitution, host: Option<&str>) -> Option<PlacementParams> {
+    pub(super) fn reach_frame_params(&mut self, scope: &ElaboratorScope, call: BodyExpressionId, module: DeclarationId, substitution: &crate::types::Substitution, host: Option<&str>) -> Option<PlacementParams> {
         let BodyExpressionKind::Call { class, .. } = self.state.design.expression_node(call).kind.clone() else { return None };
         let Ok(through) = self.template_through(scope, call, &class) else { return None };
         let fields = self.placement_fields(call, module);

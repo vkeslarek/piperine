@@ -44,7 +44,7 @@ impl ModuleTyping<'_, '_> {
         // the `analog` `let` of a child, at the host's path `inst.analog.name` (§8.2.8): typed as the `let` of its block
         if let Some(read) = self.state.design.analog_let_read(expr) {
             self.infer_receiver(read.instance)?;
-            return self.item_type(read.binding, file, node.span);
+            return self.item_type_of(read.instance, read.binding, file, node.span);
         }
         if self.is_analog_path_through_template(*receiver) {
             self.refuse(file, node.span, StructureForm::AnalogLetThroughTemplate);
@@ -55,11 +55,11 @@ impl ModuleTyping<'_, '_> {
             // connection is hardware, not a value (§8.2.14), so the cycle it closes holds an unknown, the node (§8.3.5)
             PomResolution::Declaration(item) if self.is_node_item(*item) && self.names_an_open_instance(*receiver) => {
                 self.open_instance(*receiver)?;
-                self.item_type(*item, file, node.span)
+                self.item_type_of(*receiver, *item, file, node.span)
             }
             PomResolution::Declaration(item) if self.is_child_item(*item) => {
                 self.infer_receiver(*receiver)?;
-                self.item_type(*item, file, node.span)
+                self.item_type_of(*receiver, *item, file, node.span)
             }
             // A field of a value (§1.3.4): the type says whether it exists. A missing or private
             // item of a placed child already has its `E0343`.
@@ -276,7 +276,30 @@ impl ModuleTyping<'_, '_> {
         }
     }
 
-    /// The type a read of the child's `item` has.
+    /// The type a read of the `item` of the instance `receiver` names has: a length over the params and the generic arguments of its
+    /// module is the one that instance has, noted for the bodies of the module that reads it.
+    fn item_type_of(&mut self, receiver: BodyExpressionId, item: DeclarationId, file: crate::pom::FileId, span: crate::msl::Span) -> Option<CheckedType> {
+        let declared = self.item_type(item, file, span)?;
+        // two reads of one instance are one length, as two lengths written alike are (§1.2.3)
+        let instance = self.generics().canonical_length(receiver);
+        let read = declared.read_through(instance);
+        let noted = std::cell::RefCell::new(Vec::new());
+        read.reading_terms(&|term| {
+            noted.borrow_mut().extend(term.placed_terms());
+            None
+        });
+        if let Some(module) = self.state.generics.module() {
+            let known = self.state.result.placed_terms.entry(module).or_default();
+            for placed in noted.into_inner() {
+                if !known.contains(&placed) {
+                    known.push(placed);
+                }
+            }
+        }
+        Some(read)
+    }
+
+    /// The type the child's module gives its `item`.
     fn item_type(&mut self, item: DeclarationId, file: crate::pom::FileId, span: crate::msl::Span) -> Option<CheckedType> {
         match self.state.design.declaration_data(item).kind.clone() {
             DeclarationKind::Port(p) => self.carriers().read_type(item, p.value_type),

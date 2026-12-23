@@ -88,6 +88,8 @@ impl ExpressionTyping<'_, '_> {
             self.meet_literals(expr, found, expected);
         }
         let (found, expected) = (found.map(|found| self.resolved(&found)), self.resolved(expected));
+        // a length only the placement knows is not the value's own
+        let expected = found.as_ref().map_or(expected.clone(), |found| expected.with_the_lengths_of(found));
         let own = found.as_ref().is_some_and(|found| self.generics().length_is_written_in_the_definition(found, &expected));
         let recorded = found.filter(|found| own || found.has_a_length_the_expected_expression_hides(&expected));
         self.state.result.expressions[expr.index()] = Some(recorded.unwrap_or(expected));
@@ -97,6 +99,7 @@ impl ExpressionTyping<'_, '_> {
     /// `if` is where a mismatch is reported. The type the expression is found to have, or `None` after a diagnostic.
     pub(super) fn expected_flow(&mut self, expr: BodyExpressionId, node: &ExpressionNode, file: FileId, expected: &CheckedType, code: &'static str) -> Option<CheckedType> {
         match &node.kind {
+            _ if self.computes_from_an_exit(expr) => self.infer(expr),
             BodyExpressionKind::Parenthesized(inner) => {
                 self.check_as(*inner, expected, code);
                 Some(expected.clone())
@@ -307,7 +310,11 @@ impl ExpressionTyping<'_, '_> {
                 let parts = self.event_position_parts(expr);
                 self.state.values.hand_event_position_to(parts);
             }
-            let mut ty = self.infer_kind(expr).map(|ty| self.resolved(&ty)).and_then(|ty| self.modules().bundle_result(expr, ty));
+            let left = BodyWalk::new(self.state.design).an_operand_leaves(expr);
+            let typed = if self.computes_from_an_exit(expr) { self.left_by_an_operand(expr) } else { self.infer_kind(expr) };
+            // the operands are checked, and what they are for never runs (§1.5.16)
+            let typed = typed.map(|typed| if left { CheckedType::Never } else { typed });
+            let mut ty = typed.map(|ty| self.resolved(&ty)).and_then(|ty| self.modules().bundle_result(expr, ty));
             if ty == Some(CheckedType::Event) && !in_event_position && !self.carriers().is_analog_event_placement(expr) {
                 ty = Some(self.carriers().event_out_of_place(expr));
             }
@@ -315,6 +322,26 @@ impl ExpressionTyping<'_, '_> {
             self.state.result.expressions[expr.index()] = ty.clone();
             ty
         })
+    }
+
+    /// Whether an operand of `expr` is written as an exit and gives `expr` its type: `expr` then has no type of its own (§1.5.16). The
+    /// arguments of a call, the fields of a struct, a condition and an assigned value are checked against types an exit fits.
+    fn computes_from_an_exit(&self, expr: BodyExpressionId) -> bool {
+        let walk = BodyWalk::new(self.state.design);
+        match &self.state.design.expression_node(expr).kind {
+            BodyExpressionKind::Call { .. } | BodyExpressionKind::Struct { .. } | BodyExpressionKind::Assign { .. } | BodyExpressionKind::Return(_) | BodyExpressionKind::Break(_) => false,
+            BodyExpressionKind::MethodCall { receiver, .. } => walk.always_leaves(*receiver),
+            BodyExpressionKind::If { condition, .. } | BodyExpressionKind::While { condition, .. } => walk.tested(*condition) != *condition && walk.an_operand_leaves(expr),
+            _ => walk.an_operand_leaves(expr),
+        }
+    }
+
+    /// The type of `expr`, one of whose operands is an exit: `!`, its operands typed as they are written.
+    fn left_by_an_operand(&mut self, expr: BodyExpressionId) -> Option<CheckedType> {
+        for operand in BodyWalk::new(self.state.design).run_first(expr) {
+            self.infer(operand);
+        }
+        Some(CheckedType::Never)
     }
 
     /// The expressions that give `expr`, which stands in an event position, its value, and so stand in one too (§13 rule 8: an
@@ -1127,6 +1154,7 @@ impl ExpressionTyping<'_, '_> {
                     self.refuse(file, node.span, RefusedForm::statement(&node.kind));
                 }
             }
+            diverged |= !matches!(node.kind, BodyStatementKind::Expression { .. }) && BodyWalk::new(self.state.design).statement_always_leaves(*stmt);
         }
         if diverged && value == Some(CheckedType::Unit) { Some(CheckedType::Never) } else { value }
     }

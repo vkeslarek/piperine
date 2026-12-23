@@ -56,6 +56,33 @@ fn an_exit_the_run_decides_guards_the_event_after_it() {
 }
 
 #[test]
+fn an_event_function_runs_an_operand_up_to_its_exit() {
+    // §1.5.16 and §1.5.18: an exit ends the run where it stands in an operand, after the operands before it
+    let rise = Head::reaction("", "clk.rise()");
+    for body in [
+        "let n = 1 + (if true { return c.rise(); } else { 2 }); c.fall()",
+        "let n = two(return c.rise()); c.fall()",
+        "return (return c.rise())",
+        "let n = 0; for i in 0..4 { n = n + (if i == 2 { break } else { 1 }); } if n == 2 { c.rise() } else { c.fall() }",
+        "let n = 0; for i in 0..4 { n = { n += 10; n } + (if i == 1 { break } else { 1 }); } if n == 21 { c.rise() } else { c.fall() }",
+        "let n = 0; for i in 0..4 { while (if i == 1 { break } else { n < 3 }) { n += 1; } } if n == 3 { c.rise() } else { c.fall() }",
+        "if (if true { return c.rise() } else { false }) { c.fall() } else { c.changed() }",
+        "let Some(x) = (if true { return c.rise() } else { Some(1) }) else { return c.fall(); }; c.changed()",
+        "let e = c.changed(); e = if true { return c.rise() } else { c.fall() }; e",
+    ] {
+        assert_eq!(Head::reaction(&format!("fn two(x: i32) -> i32 {{ 2 * x }}\nfn f(c: Bit) -> Event {{ {body} }}\n"), "f(clk)"), rise, "{body}");
+    }
+    // the right operand of `||` is a closure, which its own `return` leaves (H.10)
+    for right in ["return c.rise()", "if true { return c.rise() } else { c.fall() }"] {
+        assert_eq!(Head::reaction(&format!("fn f(c: Bit) -> Event {{ c.fall() || ({right}) }}\n"), "f(clk)"), Head::reaction("", "clk.fall() || clk.rise()"), "{right}");
+    }
+    // one the run decides guards what follows it, whatever expression holds it
+    let chosen = Head::reaction("", "(clk.rise() && en) || (clk.fall() && !en)");
+    let body = "let n = 1 + (if s { return c.rise(); } else { 2 }); if n == 3 { c.fall() } else { c.changed() }";
+    assert_eq!(Head::reaction(&format!("fn f(c: Bit, s: bool) -> Event {{ {body} }}\n"), "f(clk, en)"), chosen);
+}
+
+#[test]
 fn an_event_function_takes_its_values_apart() {
     // §1.7.3 with §13 rule 8: a name of a pattern holds the part it takes, an event among them, and an assigned part is the new one
     let expected = [

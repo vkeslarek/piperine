@@ -81,6 +81,8 @@ pub struct Types<'d> {
     pub(super) body_obligations: BTreeMap<DeclarationId, Vec<super::Obligation>>,
     /// The lengths each value given to a param or a port of a module owes where the module is placed, by the value.
     pub(super) given_obligations: BTreeMap<BodyExpressionId, Vec<super::Obligation>>,
+    /// What each module reads through an instance it places: the lengths of the types of `c.t`, by the module that reads them.
+    pub(super) placed_terms: BTreeMap<DeclarationId, Vec<super::PlacedTerm>>,
     /// The parameters of the functions of the check that are handles, and the `let`s that are bound references (`references.rs`).
     pub(super) handles: std::collections::BTreeSet<DeclarationId>,
     /// The `impl Resolve` each value written to a resolved carrier picked: by the value expression (`nature.rs`).
@@ -294,6 +296,7 @@ impl<'d> Types<'d> {
             obligations: BTreeMap::new(),
             body_obligations: BTreeMap::new(),
             given_obligations: BTreeMap::new(),
+            placed_terms: BTreeMap::new(),
             handles: BTreeSet::new(),
             drive_impls: BTreeMap::new(),
             carrier_drive_impls: BTreeMap::new(),
@@ -733,6 +736,11 @@ impl<'d> Types<'d> {
     /// What `module` defers to each body it is lowered to: the lengths that read its params (§8.1.2).
     pub fn body_obligations(&self, module: DeclarationId) -> &[super::Obligation] {
         self.body_obligations.get(&module).map_or(&[], Vec::as_slice)
+    }
+
+    /// The lengths `module` reads through the instances it places, each known in the bodies it is lowered to.
+    pub fn placed_terms(&self, module: DeclarationId) -> &[super::PlacedTerm] {
+        self.placed_terms.get(&module).map_or(&[], Vec::as_slice)
     }
 
     /// What `value`, given to a param or a port of a module, defers to the placement: the lengths wanted over that module's params.

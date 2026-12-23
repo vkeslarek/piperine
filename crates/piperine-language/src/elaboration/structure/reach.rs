@@ -16,6 +16,7 @@ pub(in crate::elaboration) mod block_dependencies;
 pub(in crate::elaboration) mod demands;
 pub(in crate::elaboration) mod fields;
 pub(in crate::elaboration) mod frozen_params;
+mod placed_lengths;
 pub(in crate::elaboration) mod placement_params;
 pub(in crate::elaboration) mod seed;
 pub(in crate::elaboration) mod slots;

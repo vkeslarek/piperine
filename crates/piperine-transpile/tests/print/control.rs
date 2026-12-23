@@ -411,6 +411,41 @@ fn a_known_loop_past_the_bound_panics_naming_it() {
 }
 
 #[test]
+fn an_exit_in_the_condition_of_a_while_leaves_the_loop_around_it() {
+    // §1.8.10: the `break` in the condition is of the `for`, which Rust takes only with its label. control.msl:70
+    //   fn leaves(n: u16) -> u16 { let s = 0; for k in 0..n { while (if k == 3 { break } else { s < 5 }) { s += 1; } s += 10; } s }
+    let (u16, boolean) = (ValueAliases::unsigned(16), ValueType::Bool);
+    let mut b = IrBuilder::new();
+    let locals = vec![Functions::local("n", u16.clone(), false), Functions::local("s", u16.clone(), true), Functions::local("k", u16.clone(), false)];
+    let leave = Functions::control(&mut b, Expression::Break(None), boolean.clone(), 72);
+    let mut x = DigitalExpressionBuilder::new(&mut b, FILE, 71, 5);
+    let zero = x.integer(0, u16.clone());
+    let let_s = x.let_(1, zero);
+    let (k, three, s, five) = (x.local(2, u16.clone()), x.integer(3, u16.clone()), x.local(1, u16.clone()), x.integer(5, u16.clone()));
+    let is_three = x.bin(BinaryOp::Eq, k, three, boolean.clone());
+    let below = x.bin(BinaryOp::LessThan, s, five, boolean.clone());
+    let condition = x.if_(is_three, leave, below, boolean);
+    let (one, ten, low, high) = (x.integer(1, u16.clone()), x.integer(10, u16.clone()), x.integer(0, u16.clone()), x.local(0, u16.clone()));
+    let step = Functions::assign(&mut b, 1, Some(BinaryOp::Add), one);
+    let inner = Functions::control(&mut b, Expression::While { condition, body: vec![step] }, ValueType::Unit, 72);
+    let inner = b.statement(Statement::Expression(inner));
+    let add = Functions::assign(&mut b, 1, Some(BinaryOp::Add), ten);
+    let looped = Functions::control(&mut b, Expression::ForRange { local: 2, low, high, inclusive: false, reverse: false, body: vec![inner, add] }, ValueType::Unit, 71);
+    let looped = b.statement(Statement::Expression(looped));
+    let mut x = DigitalExpressionBuilder::new(&mut b, FILE, 73, 5);
+    let result = x.local(1, u16.clone());
+    let body = x.block(vec![let_s, looped], Some(result), u16.clone());
+    Functions::define(&mut b, "leaves", 70, locals, 1, u16, body);
+    let functions = Functions::printed(&Alone::finish(b));
+    let text = functions.join("\n");
+    // only the loop the exit names has a label
+    assert!(text.contains("'loop1: for index_ in") && text.contains("break 'loop1") && !text.contains("'loop2"), "{text}");
+    // by hand: 5 + 10, then 10 a pass, and the fourth pass leaves with 35
+    let main = "fn main() {\n    for n in [0, 1, 2, 5] { println!(\"{}\", leaves(runtime::UnsignedInteger::<16>::new(n)).get()); }\n}\n";
+    assert_eq!(Probe::run(&functions, main).lines().collect::<Vec<_>>(), ["0", "15", "25", "35"]);
+}
+
+#[test]
 fn a_decided_left_side_never_runs_the_right_side() {
     // `&&` and `||` evaluate the right side only when the left does not decide; the right side
     // here is a division by zero, which panics in the runtime integers, at control.msl:60

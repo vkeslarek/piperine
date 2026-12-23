@@ -164,9 +164,12 @@ impl StructureLowering<'_, '_, '_> {
         self.state.structure.frames[0].substitution = self.state.constants.substitution().clone();
         self.state.structure.body_keys = keys.clone();
         self.state.constants.set_frame_params(keys.clone());
-        self.functions().discharge_body(module);
         self.expand_generation(module);
         self.index_children(module);
+        self.hold_placed_lengths(0, module);
+        let keys_with_lengths = self.state.structure.body_keys.clone();
+        self.state.constants.set_frame_params(keys_with_lengths);
+        self.functions().discharge_body(module);
         let params: Vec<DeclarationId> = data.children.iter().copied().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::Param(_))).collect();
         for (index, param) in params.iter().enumerate() {
             scope.values.params.insert(*param, index as u32);

@@ -36,8 +36,6 @@ pub(in crate::elaboration) struct InlineExit {
     depth: usize,
     /// How many `return`s set `flag` so far; a loop of the body that raised it is followed by the test.
     pub(super) flag_uses: usize,
-    /// Whether a loop that raised `flag` ended in the statement being lowered.
-    pub(super) loop_flagged: bool,
 }
 
 impl ValueLowering<'_, '_, '_> {
@@ -117,24 +115,33 @@ impl ValueLowering<'_, '_, '_> {
     /// statement being lowered (`ValueScope::pending`), where every read sees them bound, so the body runs exactly once per call.
     /// `None` after a diagnostic.
     pub(in crate::elaboration) fn lower_inlined_body_value(&mut self, scope: &mut ElaboratorScope, body: &BlockNode, function: DeclarationId, origin: IrOrigin) -> Option<(Vec<StatementId>, Option<LoweredExpr>)> {
-        if !self.returns_early(body) {
-            return self.lower_statements(scope, &body.statements);
-        }
-        let result = self.inlined_result(function, scope).unwrap_or(ValueType::Unit);
-        self.lower_leaving_body(scope, result, origin, |values, scope| values.lower_inlined_body(scope, body))
+        // the operands held around the call are the caller's: a recursion runs the same expressions again
+        let held = std::mem::take(&mut scope.values.held);
+        let lowered = if self.returns_early(body) {
+            let result = self.inlined_result(function, scope).unwrap_or(ValueType::Unit);
+            self.lower_leaving_body(scope, result, origin, |values, scope| values.lower_inlined_body(scope, body))
+        } else {
+            self.lower_statements(scope, &body.statements)
+        };
+        scope.values.held = held;
+        lowered
     }
 
     /// The body `body` of the closure `closure` run where its call stands, its parameters bound: its statements and its value, a `return`
     /// and a `?` in it leaving it alone (§1.5.15). `None` after a diagnostic.
     pub(in crate::elaboration) fn lower_inlined_closure(&mut self, scope: &mut ElaboratorScope, closure: BodyExpressionId, body: BodyExpressionId, origin: IrOrigin) -> Option<(Vec<StatementId>, Option<LoweredExpr>)> {
-        if !self.leaves_early(body) {
-            return self.lower_inlined_closure_body(scope, body);
-        }
-        let result = self.closure_result(closure, body).unwrap_or(ValueType::Unit);
-        self.lower_leaving_body(scope, result.clone(), origin, |values, scope| {
-            let (statements, value) = values.lower_inlined_closure_body(scope, body)?;
-            Some((statements, value.map(|value| values.fit_to(value, &result))))
-        })
+        let held = std::mem::take(&mut scope.values.held);
+        let lowered = if self.leaves_early(body) {
+            let result = self.closure_result(closure, body).unwrap_or(ValueType::Unit);
+            self.lower_leaving_body(scope, result.clone(), origin, |values, scope| {
+                let (statements, value) = values.lower_inlined_closure_body(scope, body)?;
+                Some((statements, value.map(|value| values.fit_to(value, &result))))
+            })
+        } else {
+            self.lower_inlined_closure_body(scope, body)
+        };
+        scope.values.held = held;
+        lowered
     }
 
     /// The statements and the value of the closure body `body`: a call that writes a record and gives nothing is a statement.
@@ -155,7 +162,7 @@ impl ValueLowering<'_, '_, '_> {
         let mut stmts = Vec::new();
         let frame = self.declare_exit_slots(result, scope, &origin)?;
         scope.values.inline_exits.push(frame.clone());
-        scope.values.loops.push(ValueLoopFrame);
+        scope.values.loops.push(ValueLoopFrame { value: ValueType::Unit });
         let lowered = lower(self, scope);
         scope.values.loops.pop();
         scope.values.inline_exits.pop();
@@ -182,15 +189,13 @@ impl ValueLowering<'_, '_, '_> {
         let statements = if tail.is_some() { &body.statements[..body.statements.len() - 1] } else { &body.statements[..] };
         let (mut inner, last) = self.lower_statements(scope, statements)?;
         // a recursion that is expanded ends where a decision that folds returns: the tail after it is code no run reaches
-        if last.is_none() && self.ends_expanded_code(scope, &inner) {
+        // and so is the one after a `let` of an exit
+        let ended = self.ends_expanded_code(scope, &inner) || statements.iter().any(|statement| self.binds_an_exit(self.state.design.statement_node(*statement)));
+        if last.is_none() && ended {
             return Some((inner, None));
         }
         if let Some(last) = last {
             inner.push(self.statement(Statement::Expression(last)));
-            if scope.values.inline_exits.last_mut().is_some_and(|frame| std::mem::take(&mut frame.loop_flagged)) {
-                let origin = self.state.locator.origin(scope.values.file, body.span);
-                inner.push(self.leave_if_inlined_return_ran(scope, origin));
-            }
         }
         let tail = match tail {
             Some(tail) => Some(self.lower_expression(scope, tail)?),
@@ -203,14 +208,14 @@ impl ValueLowering<'_, '_, '_> {
     /// lowered, so the recursion ends where its decisions fold to a `return`.
     pub(super) fn ends_expanded_code(&self, scope: &ElaboratorScope, statements: &[StatementId]) -> bool {
         let last = statements.last().and_then(|last| self.state.builder.statement_kind(*last));
-        !scope.analog.expanding.is_empty() && matches!(last, Some(Statement::Expression(ended)) if self.state.values.divergences.diverges(*ended))
+        !scope.analog.expanding.is_empty() && matches!(last, Some(Statement::Expression(ended)) if self.state.values.divergences.ends_code(*ended))
     }
 
     /// The temporaries of an inlined function that leaves early: its result, of the type `result`, and the loop flag.
     fn declare_exit_slots(&mut self, result: ValueType, scope: &mut ElaboratorScope, origin: &IrOrigin) -> Option<InlineExit> {
         let value = self.declare_typed(scope, "inlined.result", result, origin)?;
         let flag = self.declare_typed(scope, "inlined.left", ValueType::Bool, origin)?;
-        Some(InlineExit { value, flag, depth: scope.values.loops.len() + 1, flag_uses: 0, loop_flagged: false })
+        Some(InlineExit { value, flag, depth: scope.values.loops.len() + 1, flag_uses: 0 })
     }
 
     /// The IR type of the result of the inlined `function`: that of a reference is the pair of its place where one is being bound
@@ -247,7 +252,7 @@ impl ValueLowering<'_, '_, '_> {
                 top.flag_uses += 1;
             }
         }
-        let leave = self.emit_exit(Expression::Break(None), origin.clone());
+        let leave = self.leave_loop_around(scope, origin.clone());
         let block = self.emit(Expression::Block { statements: stmts.clone(), value: Some(leave) }, ValueType::Unit, origin);
         self.note_block(block, &stmts, Some(leave));
         Some(block)
@@ -259,7 +264,7 @@ impl ValueLowering<'_, '_, '_> {
         let flag = scope.values.inline_exits.last().map_or(0, |frame| frame.flag);
         let flag_ty = scope.values.locals[flag as usize].value_type.clone();
         let read = self.emit(Expression::Local(flag), flag_ty.clone(), origin.clone());
-        let leave = self.emit_exit(Expression::Break(None), origin.clone());
+        let leave = self.leave_loop_around(scope, origin.clone());
         let nothing = self.emit(Expression::Unit, ValueType::Unit, origin.clone());
         let test = self.emit(Expression::If { condition: read, then: leave, otherwise: nothing }, ValueType::Unit, origin);
         self.statement(Statement::Expression(test))
@@ -272,7 +277,7 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// The statement `local = value;`.
-    fn assign_local(&mut self, local: u32, value: LoweredExpr) -> StatementId {
+    pub(super) fn assign_local(&mut self, local: u32, value: LoweredExpr) -> StatementId {
         self.statement(Statement::Assign { place: Place { local, path: Vec::new() }, operator: None, value })
     }
 

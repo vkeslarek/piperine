@@ -15,8 +15,11 @@ use crate::refusal::forms::ValueForm;
 use crate::pom::{BlockNode, DeclarationId, BodyExpressionId, BodyExpressionKind, FileId, PatternId, BodyPatternKind, PomResolution};
 use crate::types::Callee;
 
-/// One loop the code being lowered sits in; `ValueScope::loops` counts them, innermost last.
-pub(in crate::elaboration) struct ValueLoopFrame;
+/// One loop the code being lowered sits in; `ValueScope::loops` holds them, innermost last.
+pub(in crate::elaboration) struct ValueLoopFrame {
+    /// The type of what a `break` of the loop carries: `()` for a loop that gives no value.
+    pub(in crate::elaboration) value: ValueType,
+}
 
 impl ValueLowering<'_, '_, '_> {
     /// `let x;` (§1.7.5): a local with no value yet. The checker proves it is assigned before it is
@@ -135,20 +138,16 @@ impl ValueLowering<'_, '_, '_> {
             return self.lower_while_let(scope, pat, expr, body, origin);
         }
         let cond = self.lower_expression(scope, cond)?;
-        let body = self.lower_loop_body(scope, body)?;
+        let body = self.lower_loop_body(scope, body, ValueType::Unit)?;
         Some(self.emit(Expression::While { condition: cond, body }, ValueType::Unit, origin))
     }
 
     /// The statements of a loop body, lowered with the frame of a loop whose value has type
     /// `value` pushed (`break` reads it).
-    pub(super) fn lower_loop_body(&mut self, scope: &mut ElaboratorScope, body: &BlockNode) -> Option<Vec<LoweredStmt>> {
-        scope.values.loops.push(ValueLoopFrame);
-        let raised = scope.values.inline_exits.last().map(|frame| frame.flag_uses);
+    pub(super) fn lower_loop_body(&mut self, scope: &mut ElaboratorScope, body: &BlockNode, value: ValueType) -> Option<Vec<LoweredStmt>> {
+        scope.values.loops.push(ValueLoopFrame { value });
         let lowered = self.lower_statements(scope, &body.statements);
         scope.values.loops.pop();
-        if let (Some(before), Some(frame)) = (raised, scope.values.inline_exits.last_mut()) {
-            frame.loop_flagged |= frame.flag_uses > before;
-        }
         let (mut stmts, tail) = lowered?;
         if let Some(tail) = tail {
             stmts.push(self.statement(Statement::Expression(tail)));
@@ -158,7 +157,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// `loop { body }`: its value is what its `break`s carry, of the type the checker gave (`ty`).
     pub(super) fn lower_loop(&mut self, scope: &mut ElaboratorScope, body: &BlockNode, ty: ValueType, broke_never: bool, origin: IrOrigin) -> Option<LoweredExpr> {
-        let body = self.lower_loop_body(scope, body)?;
+        let body = self.lower_loop_body(scope, body, ty.clone())?;
         let looped = self.emit(Expression::Loop { body: body.clone() }, ty, origin);
         // a `loop` with no `break` never gives a value: it fits any type its position needs
         if broke_never {
@@ -184,7 +183,7 @@ impl ValueLowering<'_, '_, '_> {
         let variable = self.for_variable(scope, binding)?;
         scope.values.locals[variable as usize].value_type = self.type_of(low);
         let copy = self.assignable_copy(scope, binding, variable);
-        let mut body = self.lower_loop_body(scope, body)?;
+        let mut body = self.lower_loop_body(scope, body, ValueType::Unit)?;
         body.splice(0..0, copy.into_iter().flatten());
         Some(self.emit(Expression::ForRange { local: variable, low, high, inclusive, reverse: false, body }, ValueType::Unit, origin))
     }
@@ -196,6 +195,47 @@ impl ValueLowering<'_, '_, '_> {
         }
         scope.values.locals.push(Local { name: "_".to_string(), value_type: ValueType::Unit, mutable: false });
         Some(scope.values.locals.len() as u32 - 1)
+    }
+
+    /// The loop `lower` lowers. A `return` of the function inlined around it that ran inside it left this loop alone, so the test that
+    /// leaves the next loop out follows it here, before the code that reads its value: `{ let v = loop { .. }; if left { break }; v }`.
+    /// One that `never_ends` by itself is left by such a `return` only. `None` after a diagnostic.
+    pub(super) fn lower_looped(&mut self, scope: &mut ElaboratorScope, never_ends: bool, origin: IrOrigin, lower: impl FnOnce(&mut Self, &mut ElaboratorScope) -> Option<LoweredExpr>) -> Option<LoweredExpr> {
+        let before = Self::returns_of_loops(scope);
+        let looped = lower(self, scope)?;
+        if Self::returns_of_loops(scope) == before {
+            return Some(looped);
+        }
+        if never_ends {
+            let statements = vec![self.statement(Statement::Expression(looped))];
+            let leave = self.leave_loop(scope, origin.clone());
+            let block = self.emit(Expression::Block { statements: statements.clone(), value: Some(leave) }, ValueType::Unit, origin);
+            self.note_block(block, &statements, Some(leave));
+            return Some(block);
+        }
+        let mut statements = Vec::new();
+        let value_type = self.type_of(looped);
+        let value = if value_type == ValueType::Unit {
+            statements.push(self.statement(Statement::Expression(looped)));
+            None
+        } else {
+            let local = self.hold(scope, &mut statements, "loop", looped);
+            Some(self.read(scope, local, &origin))
+        };
+        statements.push(self.leave_if_inlined_return_ran(scope, origin.clone()));
+        Some(self.emit(Expression::Block { statements, value }, value_type, origin))
+    }
+
+    /// How many `return`s of the innermost inlined function ran inside a loop of it so far.
+    fn returns_of_loops(scope: &ElaboratorScope) -> usize {
+        scope.values.inline_exits.last().map_or(0, |frame| frame.flag_uses)
+    }
+
+    /// The `break` that leaves the innermost loop whatever its value is: it carries the zero of its type, which nothing reads.
+    pub(super) fn leave_loop_around(&mut self, scope: &ElaboratorScope, origin: IrOrigin) -> LoweredExpr {
+        let value_type = scope.values.loops.last().map_or(ValueType::Unit, |frame| frame.value.clone());
+        let value = if value_type == ValueType::Unit { None } else { self.zero(&value_type, origin.clone()) };
+        self.emit_exit(Expression::Break(value), origin)
     }
 
     /// `break` or `break value`: leaves the innermost loop.
@@ -227,6 +267,11 @@ impl ValueLowering<'_, '_, '_> {
         scope.values.unrolled_loops.last().is_some_and(|unrolled| unrolled.loops == scope.values.loops.len())
     }
 
+    /// Whether an exit of the code being lowered may leave an unrolled loop.
+    pub(super) fn may_leave_an_unrolled_loop(&self, scope: &ElaboratorScope) -> bool {
+        self.innermost_loop_is_unrolled(scope) && scope.values.unrolled_loops.last().is_some_and(|unrolled| unrolled.may_leave)
+    }
+
     /// An exit of an unrolled loop (`unroll.rs`). Under conditions that folded, the iteration ends here and a `break` ends the
     /// unrolling. Under one decided in the run it sets a flag, and the code after it is lowered in the arm where the flag is unset
     /// (`enter_after_exits`), for a `break` in every later iteration too.
@@ -235,7 +280,7 @@ impl ValueLowering<'_, '_, '_> {
         let (decisions, conditions) = (unrolled.decisions, unrolled.conditions);
         if scope.values.decisions == decisions {
             scope.values.unrolled_exit = Some(exit);
-            return Some(self.emit(Expression::Unit, ValueType::Unit, origin));
+            return Some(self.emit_unrolled_exit(Vec::new(), origin));
         }
         let flag = self.exit_flag(scope, exit, &origin)?;
         // the flag holds what the conditions of the arms held where the exit was taken: a selector that reads it reads them (§11 rule 3)
@@ -244,7 +289,7 @@ impl ValueLowering<'_, '_, '_> {
         scope.values.unrolled_loops.last_mut()?.exits.push(RuntimeExit { flag, exit, origin: origin.clone() });
         let set = self.emit(Expression::Bool(true), ValueType::Bool, origin.clone());
         let assignment = self.statement(Statement::Assign { place: Place { local: flag, path: Vec::new() }, operator: None, value: set });
-        Some(self.emit(Expression::Block { statements: vec![assignment], value: None }, ValueType::Unit, origin))
+        Some(self.emit_unrolled_exit(vec![assignment], origin))
     }
 
     /// The local the exits `exit` of the innermost unrolled loop set: one for every `break` of the loop, one for every `continue`

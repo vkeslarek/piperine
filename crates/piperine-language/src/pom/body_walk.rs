@@ -16,6 +16,11 @@ impl<'design> BodyWalk<'design> {
         BodyWalk { design }
     }
 
+    /// The design walked.
+    pub(super) fn design(&self) -> &'design Design {
+        self.design
+    }
+
     /// The direct sub-expressions of an expression, in source order: the one
     /// enumeration of an `BodyExpressionKind`'s children that [`ReflectedExpression::children`], the
     /// parent table and `check()` all read. A form that holds a block lists the

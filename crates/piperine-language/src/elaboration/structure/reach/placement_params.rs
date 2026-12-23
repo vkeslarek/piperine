@@ -80,6 +80,14 @@ impl StructureLowering<'_, '_, '_> {
         (bound, bound.filter(|_| self.state.structure.keys.is_key(module, param)).unwrap_or(value))
     }
 
+    /// The constant of the default `expr` over the params before it, `earlier`, which the lengths in it are written over too.
+    fn default_param_constant(&mut self, expr: BodyExpressionId, earlier: &Bindings) -> Result<TypeConstant, ConstFault> {
+        let outer = self.state.constants.set_frame_params(earlier.clone());
+        let constant = self.param_constant(expr, earlier, None);
+        self.state.constants.set_frame_params(outer);
+        constant
+    }
+
     /// The params a placement of `module` at `site` binds, reporting nothing (see the module documentation).
     pub(in crate::elaboration) fn fold_placement_params(&mut self, module: DeclarationId, site: &PlacementSite) -> PlacementParams {
         let params: Vec<DeclarationId> = self.state.design.declaration_data(module).children.iter().copied().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::Param(_))).collect();
@@ -103,8 +111,8 @@ impl StructureLowering<'_, '_, '_> {
                 _ if given.is_none() && let Some(fixed) = fixed => fixed,
                 // a given value reads the caller's constants (its params, its loop variables); a default the params before it
                 Some(expr) => {
-                    let read = if given.is_some() { site.caller.clone() } else { bindings.clone() };
-                    match self.param_constant(expr, &read, given.is_some().then_some(site.caller_substitution)) {
+                    let constant = if given.is_some() { self.param_constant(expr, site.caller, Some(site.caller_substitution)) } else { self.default_param_constant(expr, &bindings) };
+                    match constant {
                         Ok(value) => value,
                         Err(fault) => {
                             let deferred = if given.is_some() { DeferredParam::Given(expr) } else { DeferredParam::Default(expr) };

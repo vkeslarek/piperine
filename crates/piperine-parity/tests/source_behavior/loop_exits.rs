@@ -162,3 +162,31 @@ fn a_break_under_an_if_let_leaves_an_unrolled_loop_and_keeps_its_derivative() {
     ToleranceContract::DC_VOLTAGE.assert(&Point::new("IfLetBreakUBench", "v(o)", Coordinate::OperatingPoint), 0.8, value);
     ToleranceContract::DC_VOLTAGE.assert(&Point::new("IfLetBreakUBench", "v(d)", Coordinate::OperatingPoint), 1.6, slope);
 }
+
+#[test]
+fn an_exit_in_an_operand_leaves_after_the_operands_before_it() {
+    // by hand at `v(x)` = 0.5. `w` goes 1.4, 2.3 and the third pass leaves: 2.3, slope 1, or the currents 1.4 + 2.3. `w` goes to
+    // 1.5 and the second pass leaves once it counted: 1.5 + 10 * 2. The argument continues from the second pass on: 1.5. The `match`
+    // and the `let .. else`: 1.5 + 2.5. The contribution: 0.5 twice. `settled` returns 2.5 * 10 (slope 10) and `straight` 1.5. The
+    // `loop` sums 1.5 + 2.5 and gives 3 * 0.5. The condition of the `while` leaves the `for` with `n` = 1 and `w` = 3.5
+    let wanted = [
+        ("sum", 2.3),
+        ("slope", 1.0),
+        ("sum_u", 3.7),
+        ("order", 21.5),
+        ("order_u", 21.5),
+        ("argument_u", 1.5),
+        ("match_u", 4.0),
+        ("let_else_u", 4.0),
+        ("current_u", 1.0),
+        ("returned", 26.5),
+        ("returned_slope", 10.0),
+        ("loop_value", 5.5),
+        ("condition", 4.5),
+        ("condition_u", 4.5),
+    ];
+    let seen = RUN.operating_point("operand_exits.msl", "OperandExitsBench", &wanted.map(|(name, _)| name));
+    for ((name, wanted), actual) in wanted.into_iter().zip(seen) {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("OperandExitsBench", name, Coordinate::OperatingPoint), wanted, actual);
+    }
+}

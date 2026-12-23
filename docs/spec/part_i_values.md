@@ -650,7 +650,8 @@ floats have no `Eq`, `Ord`, `Hash`; `bool` has no `PartialOrd`; `bool`, the inte
   naming the missing impl; `?` outside a function and a closure is `E0185`, as `return` there. A model may implement `Try` for its
   own types.
 - **§1.5.16** `return`, `break` and `continue` are expressions that never produce a value:
-  each fits any required type. So does a `loop` with no `break`.
+  each fits any required type. So does a `loop` with no `break`, and an expression one of whose
+  operands never produces a value: the operands before that one are evaluated, and nothing after it.
 - **§1.5.17** In the head of `if`, `while`, `match`, `for` and `on`, a struct expression is
   written in parentheses ([Appendix B.3.3](appendix_b_grammar.md) item 3).
 
@@ -888,7 +889,8 @@ for_expr       ::= 'for' pat1 'in' expr block                                  /
   ascend from `a`), an array (its elements, by value), or an iterator of
   [Appendix H](appendix_h_library.md), H.7 (`xs.iter()`, `(0..N).rev()`, …).
 - **§1.8.10** `break` leaves the innermost enclosing loop and `continue` starts its next
-  iteration. `break value` is allowed in a `loop` only. There are no loop labels.
+  iteration. `break value` is allowed in a `loop` only. There are no loop labels. The condition of a
+  `while` and the `e` of a `for` stand outside their loop: an exit there is of the loop around it.
 - **§1.8.11** `return` and `return value` leave the innermost enclosing function or closure
   with that value; the value has the result type, and `return` alone gives `()`. The value of
   the body block is the result when no `return` runs.

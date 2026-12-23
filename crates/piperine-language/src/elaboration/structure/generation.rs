@@ -70,6 +70,11 @@ impl GeneratedItems {
     pub(in crate::elaboration) fn elaborated(&self) -> impl Iterator<Item = DeclarationId> + '_ {
         self.iterations.iter().filter(|(_, iterations)| !iterations.is_empty()).map(|(item, _)| *item)
     }
+
+    /// The items of the arms that were not elaborated.
+    pub(in crate::elaboration) fn untaken(&self) -> impl Iterator<Item = DeclarationId> + '_ {
+        self.iterations.iter().filter(|(_, iterations)| iterations.is_empty()).map(|(item, _)| *item)
+    }
 }
 
 /// The ordinals an iteration has in the generation `for`s around one item, outermost first.

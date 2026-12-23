@@ -142,3 +142,25 @@ fn an_event_held_in_a_reaction_is_whether_it_fired() {
     assert_eq!(EventValueSource::events(&printed).len(), 3, "the head and the two events read: {printed}");
     assert_eq!(printed.matches("fired(").count(), 2, "each is read once, where it is stored: {printed}");
 }
+
+#[test]
+fn an_aggregate_with_an_assigned_event_part_is_read_whole_as_what_it_holds_now() {
+    // §1.5.12 with §13 rule 8: the aggregate the call takes holds the event assigned last, `en.rise()`, whichever part it is of: of a
+    // tuple, of a tuple in a struct, of an array, of what a pattern took out of an `Option`; an assignment of the whole takes the
+    // place of the ones before it. No head of `M` reads `en` as an event otherwise
+    let items = "struct Held { n: i32, pair: (Event, bool) }\n\
+        fn on(p: (Event, bool)) -> bool { p.1 }\n\
+        fn first(all: [Event; 2], e: bool) -> bool { e }\n";
+    for body in [
+        "let p = (c.rise(), e); p.0 = s.rise(); if on(p) { c.rise() } else { c.fall() }",
+        "let h = Held { n: 1, pair: (c.rise(), e) }; h.pair.0 = s.rise(); if on(h.pair) { c.rise() } else { c.fall() }",
+        "let h = Held { n: 1, pair: (c.rise(), e) }; h.pair = (s.rise(), e); h.pair.1 = !e; if on(h.pair) { c.rise() } else { c.fall() }",
+        "let all = [c.rise(), c.fall()]; all[1] = s.rise(); if first(all, e) { c.rise() } else { c.fall() }",
+        "let o = Some((c.rise(), e)); match o { Some(p) => { p.0 = s.rise(); if on(p) { c.rise() } else { c.fall() } } None => c.fall() }",
+        "let p = (c.rise(), e); p.0 = c.fall(); p = (s.rise(), e); if on(p) { c.rise() } else { c.fall() }",
+    ] {
+        let printed = Head::reaction(&format!("{items}fn f(c: Bit, s: Bit, e: bool) -> Event {{ {body} }}\n"), "f(clk, en, en)");
+        let read = EventValueSource::events(&printed).into_iter().filter(|event| event.contains("changed en")).count();
+        assert!(read > 0, "`en.rise()` is read for {body}: {printed}");
+    }
+}
