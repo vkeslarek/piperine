@@ -165,6 +165,10 @@ Fourier	-	exception	the Python `Fourier` and the tables of `Outcome.fourier` are
 Fourier::GRID	-	exception	the Python `Fourier` and the tables of `Outcome.fourier` are not written yet: they bind it
 Fourier::ROUNDING_FLOOR	-	exception	the Python `Fourier` and the tables of `Outcome.fourier` are not written yet: they bind it
 Fourier::of	-	exception	the Python `Fourier` and the tables of `Outcome.fourier` are not written yet: they bind it
+FourierRequest	-	exception	the keywords `fourier` and `harmonics` of a run
+FourierRequest::DEFAULT_HARMONICS	-	exception	the keywords `fourier` and `harmonics` of a run
+FourierRequest::MOST_HARMONICS	-	exception	the keywords `fourier` and `harmonics` of a run
+FourierRequest::new	-	exception	the keywords `fourier` and `harmonics` of a run
 FourierTable	-	exception	the Python `Fourier` and the tables of `Outcome.fourier` are not written yet: they bind it
 Harmonic	-	exception	the Python `Fourier` and the tables of `Outcome.fourier` are not written yet: they bind it
 NumberCell	-	exception	number-width decoding is internal to the value adapter

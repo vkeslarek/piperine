@@ -46,7 +46,7 @@ impl Fourier {
     /// A fundamental at or under this fraction of the largest sample has no magnitude to normalize by.
     pub const ROUNDING_FLOOR: f64 = 1e-12;
     /// The rounding of `end - 1/fundamental`, as a fraction of the period, by which a table may start late.
-    const SPAN_SLACK: f64 = 1e-9;
+    pub(crate) const SPAN_SLACK: f64 = 1e-9;
 
     /// The Fourier table of the column `signal` of `table`, whose first column is the time, over the last period of
     /// `request.fundamental`.

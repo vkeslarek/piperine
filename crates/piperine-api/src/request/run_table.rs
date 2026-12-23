@@ -107,6 +107,10 @@ impl RequestSource {
             "wrt" => keys.with_respect_to = Some(RequestGiven { value: strings()?, at }),
             "period" => keys.period = Some(real()?),
             "tstab" => keys.tstab = Some(real()?),
+            "ports" => keys.ports = Some(RequestGiven { value: strings()?, at }),
+            "z0" => keys.z0 = Some(RequestGiven { value: Keys::numbers_of(v).ok_or_else(|| wrong("a number or an array of numbers"))?, at }),
+            "fourier" => keys.fourier = Some(real()?),
+            "harmonics" => keys.harmonics = Some(count()?),
             "nodeset" => keys.nodeset.extend(self.numbers(v, "a table of node paths and numbers", &wrong)?),
             "simparam" => keys.simparam.extend(self.simparam_table(v, &wrong)?),
             _ => return Err(self.unknown_key(key)),
@@ -165,6 +169,14 @@ impl Keys {
             return f.as_str().replace('_', "").parse::<f64>().ok();
         }
         Keys::i64_of(v).map(|n| n as f64)
+    }
+
+    /// One number, or an array of them.
+    fn numbers_of(v: &DeValue<'_>) -> Option<Vec<f64>> {
+        match v.as_array() {
+            Some(array) => array.iter().map(|entry| Keys::number(entry.get_ref())).collect(),
+            None => Keys::number(v).map(|number| vec![number]),
+        }
     }
 
     /// A TOML integer, in any of its radixes.

@@ -221,7 +221,7 @@ impl Plot {
             RequestAnalysis::Op => Err(Failure::Host { code: "P0010", message: "an operating point has nothing to plot".into() }),
             RequestAnalysis::Ac { grid, .. } => Plot::frequency(table, matches!(grid, RequestGrid::PerDecade(_))),
             RequestAnalysis::Dc { .. } | RequestAnalysis::Transient { .. } | RequestAnalysis::Pss { .. } => Plot::against_first_column(table),
-            RequestAnalysis::Tf { .. } | RequestAnalysis::Pz { .. } | RequestAnalysis::Sensitivity { .. } | RequestAnalysis::Noise { .. } => {
+            RequestAnalysis::Tf { .. } | RequestAnalysis::Pz { .. } | RequestAnalysis::Sensitivity { .. } | RequestAnalysis::Noise { .. } | RequestAnalysis::Sp { .. } => {
                 Err(Failure::Host { code: "P0010", message: format!("a `{}` run has nothing to plot: its result is a table of values, not a curve", analysis.name()) })
             }
         }

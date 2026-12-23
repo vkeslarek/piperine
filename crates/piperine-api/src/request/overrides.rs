@@ -89,6 +89,14 @@ pub struct RequestOverrides {
     pub table_file: Option<PathBuf>,
     /// A file the run's records are appended to as they are delivered (`RequestOptions::record_file`): a host field, no run key and no flag.
     pub record_file: Option<PathBuf>,
+    /// `--ports`, repeatable, each value split at `,`: the nodes that are the ports of an `sp` run.
+    pub ports: Option<Vec<String>>,
+    /// `--z0 50` or `--z0 50,75`: the reference impedance of every port, or of each.
+    pub z0: Option<Vec<f64>>,
+    /// `--fourier`: the fundamental frequency of the Fourier tables of a transient or a periodic run.
+    pub fourier: Option<f64>,
+    /// `--harmonics`: how many harmonics each Fourier table has.
+    pub harmonics: Option<u32>,
     /// `--sweeps`, repeatable: one axis of a sweep, `<path>=<from>:<to>:<step>` or `<path>=<v1>,<v2>,..`; a flag list replaces the key.
     pub sweeps: Vec<String>,
     /// `--mc draws=<n>,seed=<s>`: the Monte Carlo run.
@@ -169,6 +177,10 @@ impl Keys {
         RequestGiven::over(&mut self.output, &o.output);
         RequestGiven::over(&mut self.period, &o.period);
         RequestGiven::over(&mut self.tstab, &o.tstab);
+        RequestGiven::over(&mut self.ports, &o.ports);
+        RequestGiven::over(&mut self.z0, &o.z0);
+        RequestGiven::over(&mut self.fourier, &o.fourier);
+        RequestGiven::over(&mut self.harmonics, &o.harmonics);
         if !o.with_respect_to.is_empty() {
             self.with_respect_to = Some(RequestGiven::flag(o.with_respect_to.clone()));
         }

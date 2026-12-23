@@ -33,11 +33,11 @@ struct KeywordState {
 }
 
 /// The keys a Python request may give, in the order the Rust host lists them.
-const KEYS: [&str; 38] = [
+const KEYS: [&str; 42] = [
     "bench", "top", "analysis", "stop", "max_step", "print_step", "sweep", "from", "to", "step", "per_decade", "points", "print", "streams",
     "params", "param_texts", "reltol", "abstol", "vntol", "trtol", "temp", "resolution",
     "time_resolution", "maxrounds", "maxmicro", "max_steps", "ttol", "dt_min", "input", "output", "wrt", "period", "tstab", "nodeset", "simparam",
-    "table_file", "record_file", "cancel",
+    "ports", "z0", "fourier", "harmonics", "table_file", "record_file", "cancel",
 ];
 
 /// The request a Python keyword mapping describes.
@@ -104,6 +104,8 @@ impl KeywordOverrides {
             "wrt" => request.with_respect_to = KeywordOverrides::strings(py, key, value)?,
             "input" => request.input = Some(KeywordOverrides::string(py, key, value)?),
             "output" => request.output = Some(KeywordOverrides::string(py, key, value)?),
+            "ports" => request.ports = Some(KeywordOverrides::strings(py, key, value)?),
+            "z0" => request.z0 = Some(KeywordOverrides::one_or_more(py, key, value)?),
             "params" => {
                 let (numbers, texts) = KeywordOverrides::params(py, key, value)?;
                 request.params = numbers;
@@ -144,6 +146,8 @@ impl KeywordOverrides {
             "max_steps" => request.max_steps = Some(KeywordOverrides::integer(py, key, value)?),
             "period" => request.period = Some(KeywordOverrides::number(py, key, value)?),
             "tstab" => request.tstab = Some(KeywordOverrides::number(py, key, value)?),
+            "fourier" => request.fourier = Some(KeywordOverrides::number(py, key, value)?),
+            "harmonics" => request.harmonics = Some(KeywordOverrides::integer(py, key, value)?),
             other => return Err(KeywordOverrides::unknown(py, other)),
         }
         Ok(())
@@ -196,6 +200,14 @@ impl KeywordOverrides {
     /// One real value.
     fn number(py: Python<'_>, key: &str, value: &Bound<'_, PyAny>) -> PyResult<f64> {
         value.extract().map_err(|_| KeywordOverrides::wrong(py, key, "a number"))
+    }
+
+    /// One real value, or a sequence of them.
+    fn one_or_more(py: Python<'_>, key: &str, value: &Bound<'_, PyAny>) -> PyResult<Vec<f64>> {
+        if let Ok(one) = value.extract::<f64>() {
+            return Ok(vec![one]);
+        }
+        value.extract().map_err(|_| KeywordOverrides::wrong(py, key, "a number or a list of numbers"))
     }
 
     /// One whole-number value.

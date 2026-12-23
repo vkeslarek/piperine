@@ -1,7 +1,7 @@
 //! What one analysis run holds: the session it runs for, the circuit to run it on, where the
 //! solver's observations go, and the host's changes due during it. Each family of analyses has
 //! its own runner over this state (`operating_point`, `transient`, `sweep`, `frequency`,
-//! `small_signal`, `periodic`, `sensitivity`).
+//! `small_signal`, `periodic`, `sensitivity`, `scattering`).
 
 use std::sync::Arc;
 

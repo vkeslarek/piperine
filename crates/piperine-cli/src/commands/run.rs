@@ -157,7 +157,7 @@ impl RunCommand {
         }
         if self.lone().is_some() && self.overrides.analysis.is_none() {
             // CLI-03 AC 12: a lone file has no run table, so the flags must say what to run
-            let message = "a lone file has no run table: name the analysis with --analysis (op, dc, ac, transient, tf, pz, sens, pss or noise)".to_string();
+            let message = "a lone file has no run table: name the analysis with --analysis (op, dc, ac, transient, tf, pz, sens, pss, noise or sp)".to_string();
             return Err(CommandRunStop::Usage(Failure::Host { code: "P0010", message }));
         }
         let project = self.discover()?;

@@ -53,6 +53,10 @@ enum ArgumentKind {
     Count { value: &'static str },
     /// `--<id> <value>`, given any number of times.
     Texts { value: &'static str },
+    /// `--<id> <value>`, texts split at `,`, given any number of times.
+    List { value: &'static str },
+    /// `--<id> <value>`, real numbers split at `,`, given any number of times.
+    Reals { value: &'static str },
     /// `--<id> <path>=<real>`, given any number of times.
     Param,
     /// `--<id> <path>=<value>`, given any number of times: a real, or text the param's type reads.
@@ -145,7 +149,7 @@ const COMMANDS: &[CommandRow] = &[
             ArgumentRow { id: "target", kind: ArgumentKind::Positional { required: false, many: false }, help: "a run name, or a .msl file" },
             ArgumentRow { id: "bench", kind: ArgumentKind::Path { value: "FILE" }, help: "the bench file; the root crate is this file" },
             ArgumentRow { id: "top", kind: ArgumentKind::Text { value: "MODULE" }, help: "the module without ports to elaborate" },
-            ArgumentRow { id: "analysis", kind: ArgumentKind::Text { value: "ANALYSIS" }, help: "op, dc, ac, noise, transient, tf, pz, sens or pss" },
+            ArgumentRow { id: "analysis", kind: ArgumentKind::Text { value: "ANALYSIS" }, help: "op, dc, ac, noise, transient, tf, pz, sens, pss or sp" },
             ArgumentRow { id: "stop", kind: ArgumentKind::Real { value: "SECONDS" }, help: "transient: the end time" },
             ArgumentRow { id: "max-step", kind: ArgumentKind::Real { value: "SECONDS" }, help: "transient: the largest step" },
             ArgumentRow { id: "print-step", kind: ArgumentKind::Real { value: "SECONDS" }, help: "transient: the spacing of the printed rows" },
@@ -153,8 +157,8 @@ const COMMANDS: &[CommandRow] = &[
             ArgumentRow { id: "from", kind: ArgumentKind::Real { value: "VALUE" }, help: "the first value of a sweep, or the first time kept" },
             ArgumentRow { id: "to", kind: ArgumentKind::Real { value: "VALUE" }, help: "the last value of a sweep" },
             ArgumentRow { id: "step", kind: ArgumentKind::Real { value: "VALUE" }, help: "dc: the sweep step" },
-            ArgumentRow { id: "per-decade", kind: ArgumentKind::Count { value: "N" }, help: "ac, noise: points per decade" },
-            ArgumentRow { id: "points", kind: ArgumentKind::Count { value: "N" }, help: "ac, noise: points in all" },
+            ArgumentRow { id: "per-decade", kind: ArgumentKind::Count { value: "N" }, help: "ac, noise, sp: points per decade" },
+            ArgumentRow { id: "points", kind: ArgumentKind::Count { value: "N" }, help: "ac, noise, sp: points in all" },
             ArgumentRow { id: "print", kind: ArgumentKind::Texts { value: "SIGNAL" }, help: "a signal to print (repeatable)" },
             ArgumentRow { id: "stream", kind: ArgumentKind::Texts { value: "STREAM" }, help: "a record stream to print (repeatable)" },
             ArgumentRow { id: "param", kind: ArgumentKind::Given, help: "set a parameter before the run: <path>=<value> (repeatable)" },
@@ -180,6 +184,10 @@ const COMMANDS: &[CommandRow] = &[
             ArgumentRow { id: "wrt", kind: ArgumentKind::Texts { value: "PARAM" }, help: "sens: a param to differentiate by (repeatable)" },
             ArgumentRow { id: "period", kind: ArgumentKind::Real { value: "SECONDS" }, help: "pss: the period of the drive" },
             ArgumentRow { id: "tstab", kind: ArgumentKind::Real { value: "SECONDS" }, help: "pss: the length of the transient that comes before the orbit (default 0)" },
+            ArgumentRow { id: "ports", kind: ArgumentKind::List { value: "NODE,.." }, help: "sp: the nodes that are the ports, in order (repeatable)" },
+            ArgumentRow { id: "z0", kind: ArgumentKind::Reals { value: "OHMS,.." }, help: "sp: the reference impedance of every port, or one for each (default 50)" },
+            ArgumentRow { id: "fourier", kind: ArgumentKind::Real { value: "HERTZ" }, help: "transient, pss: the fundamental of a Fourier table of each printed signal" },
+            ArgumentRow { id: "harmonics", kind: ArgumentKind::Count { value: "N" }, help: "transient, pss: how many harmonics each Fourier table has, 1 to 99 (default 9)" },
         ],
     },
     CommandRow {
@@ -374,6 +382,8 @@ impl Cli {
             ArgumentKind::Real { value } => arg.long(row.id).value_name(value).value_parser(CliValues::real).allow_negative_numbers(true).action(ArgAction::Set),
             ArgumentKind::Count { value } => arg.long(row.id).value_name(value).value_parser(CliValues::count).action(ArgAction::Set),
             ArgumentKind::Texts { value } => arg.long(row.id).value_name(value).action(ArgAction::Append),
+            ArgumentKind::List { value } => arg.long(row.id).value_name(value).value_delimiter(',').action(ArgAction::Append),
+            ArgumentKind::Reals { value } => arg.long(row.id).value_name(value).value_parser(CliValues::real).value_delimiter(',').allow_negative_numbers(true).action(ArgAction::Append),
             ArgumentKind::Param => arg.long(row.id).value_name("PATH=VALUE").value_parser(CliValues::path_real).action(ArgAction::Append),
             ArgumentKind::Given => arg.long(row.id).value_name("PATH=VALUE").value_parser(CliValues::param).action(ArgAction::Append),
             ArgumentKind::Setting => arg.long(row.id).value_name("NAME=VALUE").value_parser(CliValues::setting).action(ArgAction::Append),
@@ -426,8 +436,16 @@ impl Cli {
             tstab: real("tstab"),
             nodeset: m.get_many::<(String, f64)>("nodeset").map(|v| v.cloned().collect()).unwrap_or_default(),
             simparam: Cli::simparam_entries(m).0,
+            ports: m.get_many::<String>("ports").map(|v| v.cloned().collect()),
+            z0: m.get_many::<f64>("z0").map(|v| v.copied().collect()),
+            fourier: real("fourier"),
+            harmonics: count("harmonics"),
             table_file: None,
             record_file: None,
+            sweeps: Vec::new(),
+            mc: None,
+            vary: Vec::new(),
+            jobs: None,
         }
     }
 
@@ -555,6 +573,7 @@ mod tests {
         let flags = [
             "bench", "top", "analysis", "stop", "max-step", "print-step", "sweep", "from", "to", "step", "per-decade", "points", "print", "stream", "param", "csv", "records", "plot", "all-checks",
             "reltol", "abstol", "vntol", "trtol", "temp", "resolution", "maxrounds", "maxmicro", "max-steps", "ttol", "dt-min", "nodeset", "input", "output", "wrt", "period", "tstab", "simparam",
+            "ports", "z0", "fourier", "harmonics",
         ];
         let command = Cli::command();
         let run = command.find_subcommand("run").expect("a `run` command");
@@ -571,6 +590,7 @@ mod tests {
             "--reltol", "1e-4", "--abstol", "1e-13", "--vntol", "2e-6", "--trtol", "5", "--temp", "-40", "--resolution", "1e-12", "--maxrounds", "30", "--maxmicro", "500", "--max-steps", "4000000", "--ttol", "2e-12", "--dt-min", "3e-15", "--nodeset", "Top.a=1.5",
             "--nodeset", "Top.b=0", "--input", "v1", "--output", "Top.out", "--wrt", "r1.r", "--wrt", "r2.r", "--period", "1e-3", "--tstab", "5e-3",
             "--simparam", "gain=2", "--simparam", "bias=0.5",
+            "--ports", "in,out", "--ports", "x", "--z0", "50,75", "--fourier", "1e3", "--harmonics", "5",
         ];
         let Ok(Invocation::Run { target, overrides, .. }) = Cli::parse(args) else { panic!("the flags parse as a run") };
         assert_eq!(target.as_deref(), Some("x"));
@@ -613,8 +633,16 @@ mod tests {
             tstab: Some(5e-3),
             nodeset: vec![("Top.a".into(), 1.5), ("Top.b".into(), 0.0)],
             simparam: vec![("gain".into(), 2.0), ("bias".into(), 0.5)],
+            ports: Some(vec!["in".into(), "out".into(), "x".into()]),
+            z0: Some(vec![50.0, 75.0]),
+            fourier: Some(1e3),
+            harmonics: Some(5),
             table_file: None,
             record_file: None,
+            sweeps: Vec::new(),
+            mc: None,
+            vary: Vec::new(),
+            jobs: None,
         };
         assert_eq!(overrides, want);
         // a flag not given leaves its field alone, and a bad value is a usage error
@@ -624,6 +652,21 @@ mod tests {
             let args: Vec<&str> = ["piperine", "run"].iter().chain(bad).copied().collect();
             assert!(Cli::parse(args).is_err(), "{bad:?}");
         }
+    }
+
+    #[test]
+    fn ports_are_split_at_a_comma_and_repeat() {
+        let Ok(Invocation::Run { overrides, .. }) = Cli::parse(["piperine", "run", "--ports", "in,out", "--ports", "x"]) else { panic!("the ports parse") };
+        assert_eq!(overrides.ports, Some(vec!["in".to_string(), "out".to_string(), "x".to_string()]));
+    }
+
+    #[test]
+    fn z0_is_one_number_or_one_for_each_port() {
+        for (text, impedances) in [("50", vec![50.0]), ("50,75", vec![50.0, 75.0])] {
+            let Ok(Invocation::Run { overrides, .. }) = Cli::parse(["piperine", "run", "--z0", text]) else { panic!("`{text}` parses") };
+            assert_eq!(overrides.z0, Some(impedances), "{text}");
+        }
+        assert!(Cli::parse(["piperine", "run", "--z0", "50,low"]).is_err(), "an entry that is no number is a usage error");
     }
 
     #[test]

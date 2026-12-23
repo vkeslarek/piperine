@@ -31,6 +31,7 @@ mod operating_point;
 mod periodic;
 mod resolved_request;
 mod run;
+mod scattering;
 mod sensitivity;
 mod small_signal;
 mod sweep;
@@ -41,6 +42,7 @@ use operating_point::OperatingPointRunner;
 use periodic::PeriodicRunner;
 pub(crate) use resolved_request::ResolvedRequest;
 use run::AnalysisRun;
+use scattering::ScatteringRunner;
 use sensitivity::SensitivityRunner;
 use small_signal::SmallSignalRunner;
 use sweep::DcSweepRunner;
@@ -884,6 +886,7 @@ impl Session {
             RequestAnalysis::Pz { .. } => SmallSignalRunner::new(run).poles_and_zeros(),
             RequestAnalysis::Pss { period, tstab, max_step, print_step } => PeriodicRunner::new(run).solve(period, tstab, max_step, print_step),
             RequestAnalysis::Sensitivity { .. } => SensitivityRunner::new(run).solve(),
+            RequestAnalysis::Sp { ports, z0, from, to, grid } => ScatteringRunner::new(run).solve(&ports, &z0, from, to, grid),
         }
     }
 

@@ -103,11 +103,45 @@ pub enum RequestAnalysis {
         /// Output sampling interval in seconds, if specified.
         print_step: Option<f64>,
     },
+    /// `sp`: the scattering matrix between `ports` over a frequency sweep.
+    Sp {
+        /// Path of the node of each port, in the order the matrix numbers them from 1.
+        ports: Vec<String>,
+        /// Reference impedance of each port in ohms, one for each of `ports`.
+        z0: Vec<f64>,
+        /// Starting frequency in hertz.
+        from: f64,
+        /// Final frequency in hertz.
+        to: f64,
+        /// Spacing of frequencies in the sweep.
+        grid: RequestGrid,
+    },
+}
+
+/// The `fourier` and `harmonics` keys of a run.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct FourierRequest {
+    /// The fundamental frequency in hertz.
+    pub fundamental: f64,
+    /// How many harmonics the table has, the fundamental counted.
+    pub harmonics: u32,
+}
+
+impl FourierRequest {
+    /// The harmonics of a run that gives no `harmonics`.
+    pub const DEFAULT_HARMONICS: u32 = 9;
+    /// The most harmonics a table has: the last its grid of points resolves.
+    pub const MOST_HARMONICS: u32 = 99;
+
+    /// The default harmonics of `fundamental` hertz.
+    pub fn new(fundamental: f64) -> FourierRequest {
+        FourierRequest { fundamental, harmonics: FourierRequest::DEFAULT_HARMONICS }
+    }
 }
 
 impl RequestAnalysis {
-    /// The nine names a user writes, in the order they are listed.
-    pub const NAMES: [&'static str; 9] = ["op", "dc", "ac", "transient", "tf", "pz", "sens", "pss", "noise"];
+    /// The ten names a user writes, in the order they are listed.
+    pub const NAMES: [&'static str; 10] = ["op", "dc", "ac", "transient", "tf", "pz", "sens", "pss", "noise", "sp"];
 
     /// The names as a fault lists them: each in backquotes, comma separated.
     fn listed() -> String {
@@ -126,6 +160,7 @@ impl RequestAnalysis {
             RequestAnalysis::Sensitivity { .. } => "sens",
             RequestAnalysis::Pss { .. } => "pss",
             RequestAnalysis::Noise { .. } => "noise",
+            RequestAnalysis::Sp { .. } => "sp",
         }
     }
 }
@@ -159,6 +194,8 @@ pub struct RunSpec {
     pub all_checks: bool,
     /// The session options, read for every analysis.
     pub options: RequestOptions,
+    /// The Fourier table asked of each printed analog signal of a transient or a periodic run.
+    pub fourier: Option<FourierRequest>,
     /// The sweep of a batch over this request; `None` for one run. A session refuses a request that has it (`Batch::run`).
     pub sweep: Option<Sweep>,
     /// The Monte Carlo run of a batch over this request.
@@ -239,6 +276,10 @@ struct Keys {
     record_file: Option<PathBuf>,
     ttol: Option<RequestGiven<f64>>,
     dt_min: Option<RequestGiven<f64>>,
+    ports: Option<RequestGiven<Vec<String>>>,
+    z0: Option<RequestGiven<Vec<f64>>>,
+    fourier: Option<RequestGiven<f64>>,
+    harmonics: Option<RequestGiven<u32>>,
     /// The batch flags as given, which `BatchKeys` types.
     sweeps: Vec<String>,
     mc: Option<String>,
@@ -254,14 +295,15 @@ const ABSOLUTE_ZERO: f64 = -273.15;
 
 /// The keys of a run table, in the order of the request spec, then the session options of
 /// a session.
-const RUN_KEYS: [&str; 37] = [
+const RUN_KEYS: [&str; 41] = [
     "bench", "top", "analysis", "stop", "max_step", "print_step", "sweep", "from", "to", "step", "per_decade", "points", "print", "streams",
     "params", "csv", "records", "plot", "all_checks", "reltol", "abstol", "vntol", "trtol", "temp", "resolution", "maxrounds",
     "maxmicro", "nodeset", "max_steps", "ttol", "dt_min", "input", "output", "wrt", "period", "tstab", "simparam",
+    "ports", "z0", "fourier", "harmonics",
 ];
 
 /// The keys whose meaning belongs to an analysis; each analysis reads the ones `reads` lists.
-const ANALYSIS_KEYS: [&str; 15] = ["stop", "max_step", "print_step", "sweep", "from", "to", "step", "per_decade", "points", "plot", "input", "output", "wrt", "period", "tstab"];
+const ANALYSIS_KEYS: [&str; 17] = ["stop", "max_step", "print_step", "sweep", "from", "to", "step", "per_decade", "points", "plot", "input", "output", "wrt", "period", "tstab", "ports", "z0"];
 
 impl RunSpec {
     /// Every `[run.<name>]` of the manifest `text` (the content of `file`), in source order. A
@@ -487,20 +529,20 @@ points = 5
         assert_eq!(runs[3].analysis, RequestAnalysis::Ac { from: 1e3, to: 5e3, grid: RequestGrid::Points(5) });
         // the nineteen keys of CLI-03 AC 1 but the removed `backend` (a design is always compiled), `all_checks`
         // (CLI-06 AC 7) and the nine session options of HII-01 and `max_steps` (HII-01 amendment), no more
-        assert_eq!(RUN_KEYS.len(), 37);
+        assert_eq!(RUN_KEYS.len(), 41);
         // a manifest with no run table has no run
         assert_eq!(RunManifest::read("").map(|r| r.len()).ok(), Some(0));
     }
 
     #[test]
     fn a_run_key_named_backend_is_an_unknown_key() {
-        // IR-P2 AC 4: a design is always compiled, so `backend` is a key no run takes: P0010 at the key, listing the 37 keys
+        // IR-P2 AC 4: a design is always compiled, so `backend` is a key no run takes: P0010 at the key, listing the 41 keys
         let f = RunManifest::fault("[run.x]\nanalysis = \"op\"\nbackend = \"rust\"\n");
         let (code, message, at) = RunManifest::located(&f);
         assert_eq!((code, at), ("P0010", "backend"));
         assert!(message.contains("unknown key `backend`"), "{message}");
         assert!(message.ends_with(&format!("a run takes {}", RUN_KEYS.join(", "))), "{message}");
-        assert_eq!(RUN_KEYS.len(), 37);
+        assert_eq!(RUN_KEYS.len(), 41);
         assert!(!RUN_KEYS.contains(&"backend"), "{message}");
     }
 
@@ -842,7 +884,7 @@ points = 5
     #[test]
     fn the_eight_analysis_names() {
         // HII-08 AC 3: eight names, in the order listed, each written in an unknown-analysis fault
-        assert_eq!(RequestAnalysis::NAMES, ["op", "dc", "ac", "transient", "tf", "pz", "sens", "pss", "noise"]);
+        assert_eq!(RequestAnalysis::NAMES, ["op", "dc", "ac", "transient", "tf", "pz", "sens", "pss", "noise", "sp"]);
         let f = RunManifest::fault("[run.a]\nanalysis = \"tran\"\nstop = 1e-3\n");
         let (_, message, _) = RunManifest::located(&f);
         for name in RequestAnalysis::NAMES {
@@ -899,5 +941,138 @@ points = 5
         let batch = RunSpec { sweep: Some(Sweep { axes: Vec::new() }), monte_carlo: Some(monte_carlo), jobs: Some(4), ..base.clone() };
         assert_eq!(batch.point().sweep, None);
         assert_eq!(batch.point(), base);
+    }
+
+    /// The runs of `sp` and of `fourier`, and the refusal of a wrong one.
+    struct HostAnalysisRun;
+
+    impl HostAnalysisRun {
+        /// An `sp` run with the lines `keys`.
+        fn scattering(keys: &str) -> String {
+            format!("[run.a]\nanalysis = \"sp\"\nfrom = 1e3\nto = 1e9\nper_decade = 1\n{keys}")
+        }
+
+        /// The reference impedances of the `sp` run with the lines `keys`.
+        fn impedances(keys: &str) -> Vec<f64> {
+            match RunManifest::one(&HostAnalysisRun::scattering(keys)).analysis {
+                RequestAnalysis::Sp { z0, .. } => z0,
+                other => panic!("an `sp` run, found {other:?}"),
+            }
+        }
+
+        /// A `transient` run to `stop` with the lines `keys`.
+        fn transient(stop: &str, keys: &str) -> String {
+            format!("[run.a]\nanalysis = \"transient\"\nstop = {stop}\n{keys}")
+        }
+
+        /// Asserts that the fault of `runs` is a `P0010` whose message has each of `names`.
+        fn refused(runs: &str, names: &[&str]) {
+            let fault = RunManifest::fault(runs);
+            let (code, message, _) = RunManifest::located(&fault);
+            assert_eq!(code, "P0010", "{runs}");
+            assert!(names.iter().all(|name| message.contains(&format!("`{name}`"))), "{runs}: {message}");
+        }
+    }
+
+    #[test]
+    fn one_z0_is_used_for_every_port() {
+        assert_eq!(HostAnalysisRun::impedances("ports = [\"a\", \"b\", \"c\"]\nz0 = 75\n"), [75.0, 75.0, 75.0]);
+    }
+
+    #[test]
+    fn a_z0_list_gives_each_port_its_own() {
+        assert_eq!(HostAnalysisRun::impedances("ports = [\"a\", \"b\"]\nz0 = [50, 75]\n"), [50.0, 75.0]);
+    }
+
+    #[test]
+    fn z0_not_given_is_50_for_every_port() {
+        let run = RunManifest::one(&HostAnalysisRun::scattering("ports = [\"a\", \"b\"]\n"));
+        let ports = vec!["a".to_string(), "b".to_string()];
+        assert_eq!(run.analysis, RequestAnalysis::Sp { ports, z0: vec![50.0, 50.0], from: 1e3, to: 1e9, grid: RequestGrid::PerDecade(1) });
+    }
+
+    #[test]
+    fn sp_without_ports_is_p0010() {
+        for keys in ["", "ports = []\n"] {
+            HostAnalysisRun::refused(&HostAnalysisRun::scattering(keys), &["ports", "sp"]);
+        }
+    }
+
+    #[test]
+    fn a_z0_not_positive_or_of_the_wrong_length_is_p0010() {
+        for z0 in ["0", "-50", "[50, 0]", "[50, 75, 100]"] {
+            HostAnalysisRun::refused(&HostAnalysisRun::scattering(&format!("ports = [\"a\", \"b\"]\nz0 = {z0}\n")), &["z0"]);
+        }
+    }
+
+    #[test]
+    fn a_key_sp_does_not_read_is_p0010() {
+        for (key, value) in [("stop", "1e-3"), ("sweep", "\"v1.dc\""), ("plot", "\"a.svg\"")] {
+            HostAnalysisRun::refused(&HostAnalysisRun::scattering(&format!("ports = [\"a\"]\n{key} = {value}\n")), &[key, "sp"]);
+        }
+    }
+
+    #[test]
+    fn harmonics_not_given_is_9() {
+        let run = RunManifest::one(&HostAnalysisRun::transient("3e-3", "fourier = 1e3\n"));
+        assert_eq!(run.fourier, Some(FourierRequest { fundamental: 1e3, harmonics: 9 }));
+        assert_eq!(RunManifest::one(&HostAnalysisRun::transient("3e-3", "")).fourier, None);
+        let given = RunManifest::one(&HostAnalysisRun::transient("3e-3", "fourier = 1e3\nharmonics = 99\n"));
+        assert_eq!(given.fourier, Some(FourierRequest { fundamental: 1e3, harmonics: 99 }));
+    }
+
+    #[test]
+    fn a_fourier_not_positive_or_harmonics_outside_1_to_99_is_p0010() {
+        for fourier in ["0", "-1"] {
+            HostAnalysisRun::refused(&HostAnalysisRun::transient("3e-3", &format!("fourier = {fourier}\n")), &["fourier"]);
+        }
+        for harmonics in ["0", "100", "2.5"] {
+            HostAnalysisRun::refused(&HostAnalysisRun::transient("3e-3", &format!("fourier = 1e3\nharmonics = {harmonics}\n")), &["harmonics"]);
+        }
+    }
+
+    #[test]
+    fn harmonics_without_fourier_is_p0010() {
+        HostAnalysisRun::refused(&HostAnalysisRun::transient("3e-3", "harmonics = 5\n"), &["harmonics", "fourier"]);
+    }
+
+    #[test]
+    fn a_transient_shorter_than_one_period_is_p0010() {
+        HostAnalysisRun::refused(&HostAnalysisRun::transient("5e-4", "fourier = 1e3\n"), &["fourier", "stop"]);
+        HostAnalysisRun::refused(&HostAnalysisRun::transient("3e-3", "from = 2.5e-3\nfourier = 1e3\n"), &["fourier", "stop"]);
+        // exactly one period, as the stop itself and as the difference of two times
+        for (stop, from) in [("1e-3", ""), ("3e-3", "from = 2e-3\n")] {
+            let run = RunManifest::one(&HostAnalysisRun::transient(stop, &format!("{from}fourier = 1e3\n")));
+            assert_eq!(run.fourier, Some(FourierRequest::new(1e3)), "{stop} {from}");
+        }
+    }
+
+    #[test]
+    fn a_fourier_period_longer_than_the_pss_period_is_p0010() {
+        let periodic = |fourier: &str| format!("[run.a]\nanalysis = \"pss\"\nperiod = 4e-6\nfourier = {fourier}\n");
+        HostAnalysisRun::refused(&periodic("100e3"), &["fourier", "period"]);
+        assert_eq!(RunManifest::one(&periodic("250e3")).fourier, Some(FourierRequest::new(250e3)));
+    }
+
+    #[test]
+    fn fourier_on_another_analysis_is_p0010() {
+        let runs = [
+            ("op", ""),
+            ("dc", "sweep = \"v1.dc\"\nfrom = 0\nto = 1\nstep = 0.1\n"),
+            ("ac", "from = 1\nto = 10\npoints = 3\n"),
+            ("tf", "input = \"v1\"\noutput = \"out\"\n"),
+            ("pz", "input = \"v1\"\noutput = \"out\"\n"),
+            ("sens", "wrt = [\"r1.r\"]\n"),
+            ("noise", "output = \"out\"\nfrom = 1\nto = 10\npoints = 3\n"),
+            ("sp", "ports = [\"a\"]\nfrom = 1\nto = 10\npoints = 3\n"),
+        ];
+        for (analysis, keys) in runs {
+            HostAnalysisRun::refused(&format!("[run.a]\nanalysis = \"{analysis}\"\n{keys}fourier = 1e3\n"), &["fourier", analysis]);
+        }
+    }
+
+    #[test]
+    fn disto_is_refused_naming_fourier() {
+        HostAnalysisRun::refused("[run.a]\nanalysis = \"disto\"\n", &["disto", "fourier", "pss"]);
     }
 }
