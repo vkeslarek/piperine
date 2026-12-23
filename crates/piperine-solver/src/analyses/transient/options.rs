@@ -1,7 +1,6 @@
 //! The options of a transient: its time span, its step bounds, what it records and keeps.
 
-use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
+use crate::protocol::CancelFlags;
 
 /// What a transient keeps of the steps it takes.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -128,9 +127,9 @@ pub struct TransientAnalysisOptions {
     /// state, whose period is exact (§16.3). The instant of the stop's tick runs at the stop. `None` rounds the stop.
     pub exact_stop: Option<ExactStop>,
 
-    /// The host's flag that stops the run: read after each accepted step, and once set the run ends there with
+    /// The host's flags that stop the run: read after each accepted step, and once one is set the run ends there with
     /// `AnalogError::Cancelled`. `None` reads nothing.
-    pub cancel: Option<Arc<AtomicBool>>,
+    pub cancel: Option<CancelFlags>,
 }
 
 impl TransientAnalysisOptions {
@@ -181,9 +180,9 @@ impl TransientAnalysisOptions {
         }
     }
 
-    /// Stop the run after the first accepted step at which `flag` is set.
-    pub fn with_cancel(mut self, flag: Arc<AtomicBool>) -> Self {
-        self.cancel = Some(flag);
+    /// Stop the run after the first accepted step at which a flag of `flags` is set.
+    pub fn with_cancel(mut self, flags: impl Into<CancelFlags>) -> Self {
+        self.cancel = Some(flags.into());
         self
     }
 

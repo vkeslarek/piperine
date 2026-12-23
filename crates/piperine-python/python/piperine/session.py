@@ -11,7 +11,7 @@ run releases the GIL while it works, so other Python threads execute. No user ca
 called on the calling thread while the run waits for it. A run ends where it is when the :class:`piperine.CancelToken`
 given as ``cancel=`` is cancelled by another thread. Python handles signals on its main thread only: there
 ``KeyboardInterrupt`` (any exception of a signal handler) stops a run the same way and leaves a transient suspended, to go
-on with the next call; a call another thread makes does not see Ctrl-C and just runs, so give it a token. A build is not
+on with the next call. It stops that session alone: the token given as ``cancel=`` is never touched. A call another thread makes does not see Ctrl-C and just runs, so give it a token. A build is not
 stopped: the exception follows it.
 """
 

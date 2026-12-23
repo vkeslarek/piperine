@@ -638,7 +638,7 @@ impl Session {
             context.max_rounds = rounds;
         }
         // every analysis of the run reads the token between two solves
-        context.cancel = options.cancel.as_ref().map(CancelToken::flag);
+        context.cancel = options.cancel.as_ref().map(CancelToken::flags);
         context
     }
 

@@ -8,8 +8,9 @@
 //! inside the solver's thread.
 //!
 //! A run ends where it is when its `cancel` token is cancelled, by another thread or by a signal whose handler raises while the
-//! calling thread waits (`KeyboardInterrupt`). The cancel a signal or a sink made is taken back once the run answered, so a
-//! suspended transient goes on; a cancel of another holder of the token stays. Python handles signals on its main thread only,
+//! calling thread waits (`KeyboardInterrupt`). A signal or a sink's exception cancels a token of the session's own, nested in the
+//! caller's: no other holder of the caller's token sees it, and it is taken back once the run answered, so a suspended
+//! transient goes on. A cancel of the caller's token stays. Python handles signals on its main thread only,
 //! so Ctrl-C does not reach a call another thread makes.
 
 use std::collections::HashMap;
@@ -393,8 +394,8 @@ pub(crate) struct NativeSession {
     built_kind: String,
     /// The generated Rust source, when there is one; kept after `close`.
     built_source: Option<PathBuf>,
-    /// The token of the request, which stops the run: the caller's `cancel`, else one of the session's own.
-    token: CancelToken,
+    /// The token an interrupt cancels, the session's own: nested in the caller's `cancel`, which stops the run too.
+    interrupt: CancelToken,
 }
 
 impl NativeSession {
@@ -407,18 +408,25 @@ impl NativeSession {
     pub(crate) fn open(py: Python<'_>, project: Arc<Project>, run: Option<String>, keywords: &Bound<'_, PyDict>) -> PyResult<NativeSession> {
         let mut spec = KeywordOverrides::read(py, keywords)?.requested(py, &project, run.as_deref())?;
         let settings = Settings::from_environment().map_err(|error| FailureMap::raised(py, &Failure::Backend(error.to_string())))?;
-        let token = spec.options.cancel.get_or_insert_with(CancelToken::new).clone();
-        NativeSession::opened(py, Command::Open { project, spec, settings }, token)
+        let interrupt = NativeSession::interrupted_by(&mut spec);
+        NativeSession::opened(py, Command::Open { project, spec, settings }, interrupt)
     }
 
     /// Opens a session of `spec` on the design `design`, built already.
     pub(crate) fn on_design(py: Python<'_>, design: CompiledDesign, mut spec: RunSpec) -> PyResult<NativeSession> {
-        let token = spec.options.cancel.get_or_insert_with(CancelToken::new).clone();
-        NativeSession::opened(py, Command::OpenDesign { design, spec }, token)
+        let interrupt = NativeSession::interrupted_by(&mut spec);
+        NativeSession::opened(py, Command::OpenDesign { design, spec }, interrupt)
     }
 
-    /// The session the command `opening` opens on a worker of its own, `token` the one its request holds.
-    fn opened(py: Python<'_>, opening: Command, token: CancelToken) -> PyResult<NativeSession> {
+    /// The token of a new session of `spec`, put in its request: nested in the one the caller gave, which stays the caller's.
+    fn interrupted_by(spec: &mut RunSpec) -> CancelToken {
+        let interrupt = spec.options.cancel.take().map_or_else(CancelToken::new, |caller| caller.nested());
+        spec.options.cancel = Some(interrupt.clone());
+        interrupt
+    }
+
+    /// The session the command `opening` opens on a worker of its own, `interrupt` the token its request holds.
+    fn opened(py: Python<'_>, opening: Command, interrupt: CancelToken) -> PyResult<NativeSession> {
         let (commands, receiver) = mpsc::channel();
         let join = SessionThread::start(receiver).map_err(|error| FailureMap::state(py, &format!("could not start the session worker: {error}")))?;
         let answer = NativeSession::wait(py, commands.clone(), opening)?;
@@ -428,7 +436,7 @@ impl NativeSession {
                 top: opened.top,
                 built_kind: opened.built_kind,
                 built_source: opened.built_source,
-                token,
+                interrupt,
             }),
             Answer::Opened(Err(mapped)) => {
                 drop(commands);
@@ -463,7 +471,7 @@ impl NativeSession {
         let (returned, returns) = mpsc::channel();
         let command = Command::Running { call, wanted: sink.wanted(), returned: returns };
         commands.send(Request { command, answer: sender }).map_err(|_| stopped())?;
-        let mut wait = SignalWait::new(self.token.clone());
+        let mut wait = SignalWait::new(self.interrupt.clone());
         loop {
             match wait.receive(py, &mut receiver).ok_or_else(stopped)? {
                 Answer::Observed(observation) => {

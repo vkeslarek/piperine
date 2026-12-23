@@ -62,15 +62,15 @@ impl EngineDigital {
         }
     }
 
-    /// The flag every look-ahead reads before each instant from now on: once it is set the next instant is a landing,
+    /// The flags every look-ahead reads before each instant from now on: once one is set the next instant is a landing,
     /// left untouched. `None` reads nothing.
-    pub fn heed_cancel(&mut self, flag: Option<Arc<AtomicBool>>) {
-        self.cancel = flag;
+    pub fn heed_cancel(&mut self, flags: Option<Arc<[Arc<AtomicBool>]>>) {
+        self.cancel = flags;
     }
 
-    /// Whether the flag the look-ahead heeds is set.
+    /// Whether a flag the look-ahead heeds is set.
     fn is_cancelled(&self) -> bool {
-        self.cancel.as_ref().is_some_and(|flag| flag.load(Ordering::Relaxed))
+        self.cancel.as_ref().is_some_and(|flags| flags.iter().any(|flag| flag.load(Ordering::Relaxed)))
     }
 
     /// One iteration of the look-ahead: the next due instant strictly before `to`, run under its own

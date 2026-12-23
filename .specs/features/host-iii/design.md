@@ -312,7 +312,7 @@ What this means for a model, to be written in Part V: an `idt` with `ic` is not 
 | `run_until(&waits, stop, sink)` | `run_until(waits=(), stop=None, sink=None)`; one `Wait` is taken as a list of one |
 | `read`, `forceable`, `force`, `release`, `set`, `drive`, `continue_to`, `analyze_here`, `state`, `table` | the same names; `set` and `drive` default to `START`, `force` and `release` to `NOW` |
 | `RunSink` | any object with one or more of `row`, `record`, `progress` |
-| `CancelToken` and an interrupt | the waiting thread checks signals every 50 ms, cancels, waits for the `Stop`, then raises `KeyboardInterrupt` |
+| `CancelToken` and an interrupt | the waiting thread checks signals every 50 ms, cancels a token of the session's own (`CancelToken::nested`: the caller's is never touched), waits for the `Stop`, takes its cancel back, then raises `KeyboardInterrupt` |
 | `Advanced` | reviewed exception: infrastructure |
 
 The session keeps its worker thread. A sink call takes the GIL, which the waiting thread has released. A call back into the session finds it busy: `HostError` names the rule. An exception raised in a sink cancels the run and is raised by the call.

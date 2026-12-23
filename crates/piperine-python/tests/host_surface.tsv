@@ -415,6 +415,7 @@ RunSpec::with_values	-	exception	a point's request is made by the batch engine
 RunSpec::point	-	exception	a point's request is made by the batch engine
 Session::set	Session.set	bound	the param set at a time
 CancelToken::reset	CancelToken.reset	bound	takes the cancel back
+CancelToken::nested	-	exception	the binding makes the interrupt of each session with it; a Python caller holds its own token
 Failure::code	Failure.code	bound	the code as an attribute
 Code	-	exception	a code is the text `Failure.code`
 Code::as_str	-	exception	a code is the text `Failure.code`

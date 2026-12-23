@@ -211,7 +211,7 @@ impl<'a> TransientSolver<'a> {
     }
 
     /// The flag that stops this run: the options' own, or else the context's.
-    fn cancel_flag(&self) -> Option<std::sync::Arc<std::sync::atomic::AtomicBool>> {
+    fn cancel_flag(&self) -> Option<crate::protocol::CancelFlags> {
         self.options.cancel.clone().or_else(|| self.system.context.cancel.clone())
     }
 

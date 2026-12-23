@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import _thread
 import math
+import threading
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -220,7 +222,7 @@ def test_an_interrupt_leaves_a_run_that_goes_on(tmp_path: Path) -> None:
     with pytest.raises(KeyboardInterrupt):
         session.run_until(sink=Interrupting())
     assert session.state.kind == "suspended"
-    assert not token.cancelled, "the cancel of an interrupt is taken back"
+    assert not token.cancelled, "an interrupt never touches the caller's token"
     assert session.run_until().reason == "stop"
     assert session.table()["Top.out"][-1] == voltage(1.0 - math.exp(-3e-3 / TAU))
 
@@ -235,6 +237,76 @@ def test_a_cancel_is_a_stop_the_run_goes_on_from_after_a_reset(tmp_path: Path) -
     assert not token.cancelled
     assert session.run_until().reason == "stop"
     assert session.state.kind == "finished"
+
+
+class Raising:
+    """A sink that calls ``act`` at its step ``at`` and then raises."""
+
+    def __init__(self, act: Callable[[], None], at: int = 20) -> None:
+        self.act = act
+        self.at = at
+        self.calls = 0
+
+    def progress(self, progress: piperine.Progress) -> None:
+        self.calls += 1
+        if self.calls == self.at:
+            self.act()
+            raise ValueError("the sink's own")
+
+
+def test_a_sink_exception_loses_no_cancel_of_the_token(tmp_path: Path) -> None:
+    token = piperine.CancelToken()
+    session = rc_session(tmp_path, cancel=token)
+    with pytest.raises(ValueError, match="the sink's own"):
+        session.run_until(sink=Raising(token.cancel))
+    assert token.cancelled, "the caller's cancel stays the caller's"
+    assert session.run_until().reason == "cancelled"
+    token.reset()
+    assert session.run_until().reason == "stop"
+    assert session.table()["Top.out"][-1] == voltage(1.0 - math.exp(-3e-3 / TAU))
+
+
+def test_a_sink_exception_stops_its_session_alone(tmp_path: Path) -> None:
+    token = piperine.CancelToken()
+    stopped = rc_session(tmp_path / "stopped", cancel=token)
+    other = rc_session(tmp_path / "other", cancel=token)
+    seen: list[bool] = []
+    reasons: list[str] = []
+
+    class Looking:
+        def progress(self, progress: piperine.Progress) -> None:
+            seen.append(token.cancelled)
+
+    worker = threading.Thread(target=lambda: reasons.append(other.run_until(sink=Looking()).reason))
+    worker.start()
+    # each piece ends in an exception while the other session runs, until one of the two is at its end
+    while worker.is_alive() and stopped.state.kind != "finished":
+        try:
+            stopped.run_until(sink=Raising(lambda: None, at=2))
+        except ValueError:
+            assert not token.cancelled
+    worker.join()
+    assert reasons == ["stop"], "the other session ran to its stop"
+    assert seen and not any(seen), "no interrupt is ever seen on the shared token"
+
+
+def test_a_sink_exception_on_another_thread_leaves_a_run_that_goes_on(tmp_path: Path) -> None:
+    session = rc_session(tmp_path)
+    raised: list[BaseException] = []
+
+    def run() -> None:
+        try:
+            session.run_until(sink=Raising(lambda: None))
+        except ValueError as error:
+            raised.append(error)
+
+    worker = threading.Thread(target=run)
+    worker.start()
+    worker.join()
+    assert [str(error) for error in raised] == ["the sink's own"]
+    assert session.state.kind == "suspended"
+    assert session.run_until().reason == "stop"
+    assert session.table()["Top.out"][-1] == voltage(1.0 - math.exp(-3e-3 / TAU))
 
 
 def test_a_sink_that_calls_the_session_is_refused(tmp_path: Path) -> None:

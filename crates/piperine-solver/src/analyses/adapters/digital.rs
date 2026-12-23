@@ -3,7 +3,6 @@
 
 use std::collections::HashMap;
 use std::ops::Range;
-use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use piperine_abi::shape::specification::LinkageKind;
@@ -24,7 +23,7 @@ use piperine_digital_solver::tick::{DigitalTick, TickResolution};
 use crate::circuit::bind::{BindBound, NameMap};
 use crate::circuit::forceable::{BoundForce, ForceableNode};
 use crate::protocol::{
-    AdvanceOutcome, AnalogCopySlot, DeliveredChange, DigitalSide, DigitalWaits, DigitalWatchCondition, EventNetId, HostPlace, HostStop, HostWork, InstantDelivery, InstantMode, InstantOutcome, NetId, ObservationKind, ShadowOutcome,
+    AdvanceOutcome, AnalogCopySlot, CancelFlags, DeliveredChange, DigitalSide, DigitalWaits, DigitalWatchCondition, EventNetId, HostPlace, HostStop, HostWork, InstantDelivery, InstantMode, InstantOutcome, NetId, ObservationKind, ShadowOutcome,
     SideHorizon, SideLandingCause, SideObservations, SinkInterest, Tick,
 };
 
@@ -355,8 +354,8 @@ impl DigitalSide for DigitalSolverAdapter {
         }
     }
 
-    fn heed_cancel(&mut self, flag: Option<Arc<AtomicBool>>) {
-        self.digital.heed_cancel(flag);
+    fn heed_cancel(&mut self, flags: Option<CancelFlags>) {
+        self.digital.heed_cancel(flags.map(|flags| flags.shared()));
     }
 
     fn fire(&mut self, net: EventNetId, at: Tick) -> Result<()> {
