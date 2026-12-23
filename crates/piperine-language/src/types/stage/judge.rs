@@ -33,8 +33,10 @@ pub(in crate::types) struct PositionSite {
     pub(in crate::types) expression: BodyExpressionId,
     /// The row of T1 it stands at.
     pub(in crate::types) row: &'static PositionRow,
-    /// The code of its clause of the row: the row's own, or another its cell names (`E0304` for the `where` of a module).
-    pub(in crate::types) code: &'static str,
+    /// The code of its clause of the row: the row's own, or another its cell names (`E0304` for the `where` of a module);
+    /// `None` at a row that admits every stage and so reports no excess (a body `let`, the body of a `fn`), whose
+    /// sites the judge still keeps for what they emit, place and pass on to the arguments of a call.
+    pub(in crate::types) code: Option<&'static str>,
     /// The position in the words of a message (`the default of a param`); for the argument of a value input, the words of
     /// the callee's position that reads the input.
     pub(in crate::types) words: &'static str,
@@ -81,19 +83,17 @@ pub(in crate::types) struct GivenInput {
 }
 
 impl PositionSites {
-    /// Record that `expression` stands at the row `row` of T1, named `words`, with the row's own code.
+    /// Record that `expression` stands at the row `row` of T1, named `words`, with the row's own code, if it has one.
     pub(in crate::types) fn note(&mut self, expression: BodyExpressionId, row: u8, words: &'static str) {
         let position = Self::row(row);
-        if let Some(code) = position.code() {
-            self.note_clause(expression, row, code, words);
-        }
+        self.sites.entry(expression).or_insert(PositionSite { expression, row: position, code: position.code(), words, placed: false, input: None, when_none: None });
     }
 
     /// Record that `expression` stands at the row `row` of T1, named `words`, as the clause of the row whose code is `code`.
     pub(in crate::types) fn note_clause(&mut self, expression: BodyExpressionId, row: u8, code: &'static str, words: &'static str) {
         let position = Self::row(row);
         debug_assert!(position.codes.contains(&code), "row {row} of T1 names no `{code}`");
-        self.sites.entry(expression).or_insert(PositionSite { expression, row: position, code, words, placed: false, input: None, when_none: None });
+        self.sites.entry(expression).or_insert(PositionSite { expression, row: position, code: Some(code), words, placed: false, input: None, when_none: None });
     }
 
     /// Record that `expression` stands at a † row of T1 without being a site of the judge (the template at the head of a
@@ -125,9 +125,7 @@ impl PositionSites {
     /// `condition` of its module `None`: the `td` of a `delay` whose `max` is that input (§14.6.2).
     pub(in crate::types) fn note_conditional(&mut self, expression: BodyExpressionId, row: u8, words: &'static str, condition: DeclarationId) {
         let position = Self::row(row);
-        if let Some(code) = position.code() {
-            self.conditional_sites.push(PositionSite { expression, row: position, code, words, placed: false, input: None, when_none: Some(condition) });
-        }
+        self.conditional_sites.push(PositionSite { expression, row: position, code: position.code(), words, placed: false, input: None, when_none: Some(condition) });
     }
 
     /// Every position recorded so far that a call can make of an argument: the unconditional sites and the conditional ones.
@@ -168,9 +166,7 @@ impl PositionSites {
     /// it is already a position of that row (a statement of the body that is the placement).
     pub(in crate::types) fn note_placement(&mut self, expression: BodyExpressionId, row: u8, words: &'static str) {
         let position = Self::row(row);
-        if let Some(code) = position.code() {
-            self.sites.entry(expression).and_modify(|site| site.placed = true).or_insert(PositionSite { expression, row: position, code, words, placed: true, input: None, when_none: None });
-        }
+        self.sites.entry(expression).and_modify(|site| site.placed = true).or_insert(PositionSite { expression, row: position, code: position.code(), words, placed: true, input: None, when_none: None });
     }
 
     /// Whether `expression` is already recorded as a placement where none may be (a reaction body, row 22, or a function body,
@@ -285,7 +281,10 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
         }
         let code = match site.row.places {
             InstancePlacement::Refused(code, _) => code,
-            InstancePlacement::No => site.code,
+            InstancePlacement::No => match site.code {
+                Some(code) => code,
+                None => return false,
+            },
             InstancePlacement::Allowed | InstancePlacement::NotApplicable => return false,
         };
         let placed = if site.placed { self.placed_here(site.expression) } else { self.placements_in(site.expression) };
@@ -368,7 +367,8 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
         if self.already_said(site) {
             return false;
         }
-        let code = RowRules::of(site.row.number).find_map(|rule| rule.code(site, stage)).unwrap_or(site.code);
+        // a row with no code admits `linearized`, the last stage, so no expression exceeds it
+        let Some(code) = RowRules::of(site.row.number).find_map(|rule| rule.code(site, stage)).or(site.code) else { return false };
         let structural = if site.row.structural { " (a param read there is structural)" } else { "" };
         let message = format!(
             "{} admits at most `{}`{structural}, and this expression is `{}`: {} (Appendix B.2.1, row {})",
@@ -426,7 +426,7 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
         let span = self.checker.state.design.expression_node(site.expression).span;
         // the code of row 1 or of the site's own row, which a fold that finds a constant not constant says
         let fold = POSITIONS[0].code();
-        self.checker.state.diagnostics.list.iter().any(|found| found.file == file && (Some(found.diagnostic.code.as_ref()) == fold || found.diagnostic.code.as_ref() == site.code) && span.start <= found.diagnostic.primary.0.start && found.diagnostic.primary.0.end <= span.end)
+        self.checker.state.diagnostics.list.iter().any(|found| found.file == file && (Some(found.diagnostic.code.as_ref()) == fold || Some(found.diagnostic.code.as_ref()) == site.code) && span.start <= found.diagnostic.primary.0.start && found.diagnostic.primary.0.end <= span.end)
     }
 
     /// The position of `site` in words: its own, or for the argument of a value input the callee reads at a position, that
@@ -441,7 +441,8 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
     /// The latest stage the "Admits" cell of `row` writes; `const` for a row that admits a reference.
     fn admitted(row: &PositionRow) -> Stage {
         match row.admits {
-            Admits::Stage(stage) | Admits::CallSite(stage) => stage,
+            Admits::Stage(stage) => stage,
+            Admits::CallSite => Stage::Linearized,
             Admits::Reference => Stage::Const,
         }
     }

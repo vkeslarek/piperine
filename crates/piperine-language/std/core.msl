@@ -264,7 +264,7 @@ pub mod structure {
     /// stage `solve`, so it has no direct dependence on `x` (§8.3.5), and its tangent is 0.
     #[stage(solve)]
     pub extern "intrinsic" module last_accepted(
-        #[stage(continuous)]
+        #[stage(linearized)]
         x: f64,
     ) -> Option<f64> {}
 }

@@ -1062,9 +1062,9 @@ that position.
   `module f(x: f64) -> f64 { ddt(x) }`.
 - **§3 rule 5.** A function may call `emit`: output never feeds back into the simulation.
 - **§3 rule 6.** A function body contains no `signal`, no definition, no `<-`, no `+>` and no `on`; a closure inside a function
-  follows the same rule. `ddx`, `ac_stim` and `bound_step` are written in the `analog` block only
-  ([§14.2](part_iv_behavior.md#142-ddx)): the stage `linearized` is admitted only there, and in a function body such a
-  form is `E0450`. A body form excluded by this rule is `E0121`, never `E0404`. The placement matrix is T1
+  follows the same rule. `ddx`, `ac_stim` and `bound_step` stand in a function body, which
+  admits what its call site admits ([§14.2](part_iv_behavior.md#142-ddx); SM-23, user-approved 2026-12-22): called from a
+  reaction such a function is `E0450` at the call. A body form excluded by this rule is `E0121`, never `E0404`. The placement matrix is T1
   ([Appendix B.2.1](appendix_b_grammar.md#b21-positions)).
 - **§3 rule 7.** A parameter of a nature or bundle type is a handle
   ([§3.1](#31-impl)). A function reads a carrier only through a handle.

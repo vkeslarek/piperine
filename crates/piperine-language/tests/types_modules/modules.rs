@@ -191,10 +191,14 @@ fn pos02_ac3_module_where_reads_const_generics_params_check() {
 
 #[test]
 fn a_core_primitive_is_checked_where_it_is_written() {
-    // §14 "Allowed in": `ac_stim` is `analog` only, so a module body is refused.
+    // §14 "Allowed in": `ac_stim` stands wherever the module computes a run-time value (SM-23), so a reaction alone refuses it.
     // `ddt` and `limit` are core modules: a placement in a const context is `E0352` (§8.3.4).
+    // the reaction needs a discrete port, so it is written over the standard library
+    let reaction = "module Top(in clk: Bit) { }\ndigital for Top { on clk.rise() { let x = ac_stim(1.0); } }";
+    let d = CheckedSource::standard_expected_diagnostics(reaction);
+    assert_eq!(CheckedSource::codes(&d), ["E0450"], "{reaction}");
+    assert_eq!(CheckedSource::snippet(reaction, &d[0]), "ac_stim(1.0)", "{reaction}");
     for (body, text, code) in [
-        ("module Top() { let x = ac_stim(1.0); }", "ac_stim(1.0)", "E0450"),
         ("module Top() { a: f64 = ddt(1.0); }", "ddt(1.0)", "E0352"),
         ("fn l(n: f64, o: f64) -> f64 { n }\nmodule Top() { a: f64 = limit(1.0, l); }", "limit(1.0, l)", "E0352"),
         // re-pinned: the `where` of a param is row 9 of T1, whose code is `E0318`, reported at the whole condition

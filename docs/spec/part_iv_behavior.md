@@ -92,7 +92,7 @@ place          ::= path ( '[' expr ']' | '.' IDENT )*                           
 | `E0401` | a block whose path names no module of the same file | elaboration |
 | `E0402` | a block for an `extern` module | elaboration |
 | `E0403` | generic names that do not match the module's generic parameters (§10 rule 6) | elaboration |
-| `E0404` | a well-formed statement in a block or body of the wrong kind: `<-` or `on` in `analog`; `+>` in `digital` or a reaction; `signal` in `analog`, a reaction or a closure outside a `fn`; `<-`, `+>`, `on`, `signal` or an expression statement in a module body (§10 rule 8). Inside a `fn` body `E0121` is the code reported (§3 rule 6). A `+>` or `<-` inside an expression is `E0907`. A call of `bound_step` outside `analog` is `E0450` (§14) | parse |
+| `E0404` | a well-formed statement in a block or body of the wrong kind: `<-` or `on` in `analog`; `+>` in `digital` or a reaction; `signal` in `analog`, a reaction or a closure outside a `fn`; `<-`, `+>`, `on`, `signal` or an expression statement in a module body (§10 rule 8). Inside a `fn` body `E0121` is the code reported (§3 rule 6). A `+>` or `<-` inside an expression is `E0907`. A call of `bound_step` in a reaction body is `E0450` (§14.10.1) | parse |
 
 ---
 
@@ -824,8 +824,9 @@ them. Examples of the declarations (P4.5): `#[stage(solve)] fn now() -> f64;`
 `#[stage(analysis)] fn temperature() -> Option<f64>;` `#[stage(linearized)] fn ddx<P: Probe>(e: f64, probe: P) -> f64;`
 `module at(#[stage(discrete)] t: f64) -> Event {}`
 `module cross(e: f64, #[stage(param)] ttol: Option<f64>, #[stage(param)] etol: Option<f64>) -> Event {}`
-`#[stage(solve)] module last_accepted(#[stage(continuous)] x: f64) -> Option<f64> {}`: the limit of its input is row 20 of
-Appendix B.2.1 (pending user review: the limit on `x` is written since the 5a fix round).
+`#[stage(solve)] module last_accepted(#[stage(linearized)] x: f64) -> Option<f64> {}`: its input stands at row 20 of Appendix B.2.1
+in a module body and at row 23 in `analog`; its limit `linearized` keeps the stage of `x` out of the result's, which is `solve` (SM-23,
+user-approved 2026-12-22: the limit `continuous` the 5a fix round wrote is lifted with exception 12).
 
 **Static semantics**
 
@@ -845,7 +846,8 @@ Appendix B.2.1 (pending user review: the limit on `x` is written since the 5a fi
   position admits `solve` (not in a definition, §8.2.5, nor the argument of `at`). No environment function stands in a `const`
   context (§8.1.21).
 - **§14 rule 5** The value inputs of `ddt`, `delay`, `limit`, `noise`, `convolve` and `last_accepted` are `f64` expressions read
-  by the solver, with stage at most `continuous` (Appendix B.2.1, row 20; `E0450` for `linearized`) when the module is placed in a module body; inside the `analog` block the inputs of `noise`, `delay` and `white_noise` take `ddx` and `ac_stim` (§14.3.1), and the input of `last_accepted` is `E0450` wherever it stands. *(PARA REVISÃO, pending user review)* A position takes any
+  by the solver, of any stage up to `linearized` (Appendix B.2.1, row 20 in a module body, row 23 in `analog`; §14.2.1): `ddx` and
+  `ac_stim` stand in them wherever the module is placed, the input of `last_accepted` included (SM-23, user-approved 2026-12-22). A position takes any
   expression of its type and stage: `let`, `if let`, `match`, loops, a call of any function and an `Option` binding are legal
   wherever a block is (P3.6). A `Logic` reaches one through a function (§11 rule 13).
 
@@ -869,7 +871,7 @@ Appendix B.2.1 (pending user review: the limit on `x` is written since the 5a fi
 
 | Code | Condition | Phase |
 | --- | --- | --- |
-| `E0450` | an expression of stage `linearized` outside `analog`, written there or reached through a function (a body `let`, a value input or an input of a core module of a module placed in a module body, a reaction, the body of a `fn`; the input of `last_accepted` wherever it stands); `emit` is `E0601`. A `linearized` read in a definition is `E0336` (Appendix B.2.1, row 12). *(PARA REVISÃO, pending user review)* | elaboration |
+| `E0450` | an expression of stage `linearized` in a reaction body, written there or reached through a function or a `let` (Appendix B.2.1, row 22; §14.2.1); `emit` is `E0601`. A `linearized` read in a definition is `E0336` (Appendix B.2.1, row 12). *(PARA REVISÃO: the reaction is the one position kept, SM-23, user-approved 2026-12-22)* | elaboration |
 | `E0451` | the second argument of `ddx` is not a potential or flow probe of a branch (§14.2.2) | elaboration |
 | `E0452` | `delay` without `max` whose `td` is later than `analysis`, or a `max` later than `analysis` (§14.6.2; Appendix B.2.1, row 15) | elaboration |
 | `E0453` | `delay` with `td < 0`, or `max` not positive | run |
@@ -914,10 +916,16 @@ entering the module at its port `p`.
 
 **Static semantics**
 
-- **§14.2.1** `ddx`, `ac_stim` and `bound_step` are **written in the `analog` block**: they are the stage `linearized`, which
-  only the `analog` block admits (Appendix B.2.1, row 23), and a body `let`, a value input of a module placed in a module body, a reaction and the body
-  of a `fn` admit at most `continuous`. A `ddx` there is `E0450`, also when the `fn` is called from `analog`. This is the one
-  exception to "the stage list alone decides", kept because the user decided it (exception 12).
+- **§14.2.1** `ddx`, `ac_stim` and `bound_step` are the stage `linearized`, and **they stand wherever the module computes a run-time
+  value**: a statement of the `analog` block (row 23), a module-body `let`, the argument of a value input, a result expression, an
+  event head and an input of a core module, `last_accepted`'s included (row 20), and the body of a `fn`, a method or a closure, which
+  admits what its call site admits (row 24). The stage list alone decides: a reaction body admits at most `continuous` (row 22), so
+  one written or reached there is `E0450`, because a reaction runs at an event instant on a solution already solved and no
+  small-signal sweep exists there *(PARA REVISÃO: the one position kept)*. A `ddx` in a body `let` has the value of the partial
+  derivative at the present iterate, as in `analog`; a `let` that `last_accepted` carries may read it, and an outer `ddx` of a value
+  that reads it differentiates it as any value of the iterate, which gives the second derivative (§14.2.3). Exception 12 is gone
+  (SM-23, user-approved 2026-12-22: "ddx no let do corpo analog é ok!", "os métodos intrinsec analog são permitidos em qualquer lugar do
+  método").
 - **§14.2.2** The second argument **MUST** be a probe call: a potential or a flow of a branch of this module. A probe call
   checked against a `P: Probe` bound is the reference to the branch (P1.4). `p.inflow()` is not accepted. `let x = v(a);` binds an
   `f64`, so `ddx(e, x)` is `E0451`.
@@ -963,7 +971,7 @@ entering the module at its port `p`.
 
 **Static semantics**
 
-- **§14.3.1** `ac_stim` is allowed where `ddx` is (§14.2.1). `phase` is in radians; left out, it is 0. Its result is of stage `linearized` (`#[stage(linearized)]`, §3 rule 10), the only item of the library whose result is: it has a value in a small-signal sweep alone, so a core module that evaluates its input at every accepted solution refuses it (`last_accepted`, §14.15.1).
+- **§14.3.1** `ac_stim` is allowed where `ddx` is (§14.2.1). `phase` is in radians; left out, it is 0. Its result is of stage `linearized` (`#[stage(linearized)]`, §3 rule 10): it has a value in a small-signal sweep alone, and 0 in every other solve (§16.2), so read at an accepted solution, by `last_accepted` among others, it is 0.
 - **§14.3.2** Several calls in one contribution add as phasors.
 
 **Dynamic semantics.** Per solve: the `ac_stim` row of §16.2. The phasor is `mag·exp(j·phase)`,
@@ -1144,8 +1152,8 @@ Per analysis, all four follow §13 rule 19.
 
 **Static semantics**
 
-- **§14.10.1** `bound_step` is a function of `std::core::analog`: it is called in `analog` alone (§22.8 rule 3),
-  and a call anywhere else is `E0450`. `dt` is an `f64`.
+- **§14.10.1** `bound_step` is a function of `std::core::analog`: it is called where `ddx` is (§14.2.1), and a call in a
+  reaction body is `E0450`. `dt` is an `f64`.
 
 **Dynamic semantics.** Per solve: the `bound_step` row of §16.2.
 
@@ -1216,7 +1224,7 @@ analog for Lowpass { v(b) +> y; }
   constants and the environment constant during an analysis, since the device describes the kernel once per analysis
   (ABI §7.3, condition 4). A `steady` or a closure whose content stage is later (a probe, a carrier, a core result or the
   environment of the solve), reached through a function or a `let` as well, is `E0458` at the argument (Appendix B.2.1,
-  row 19). A probe written in a closure is refused first by `E0450` where it is `linearized`, and by `E0458` otherwise.
+  row 19). A probe or a `linearized` read written in a closure is its content, so it is `E0458` at the argument (SM-23: the body of the closure admits what its call site admits).
 - **§14.14.2** `reltol` and `abstol`, when given, have stage at most `analysis` (Appendix B.2.1, row 19); a later stage is
   `E0458`.
 - **§14.14.3** `convolve` is allowed where instances go (§8.3.4) and `analog` reads them. Its result is a continuous
@@ -1253,13 +1261,13 @@ analog for Lowpass { v(b) +> y; }
 
 ### 14.15 `last_accepted`
 
-`#[stage(solve)] module last_accepted(#[stage(continuous)] x: f64) -> Option<f64>` is `x` as it stood at the last accepted time point, a state of
+`#[stage(solve)] module last_accepted(#[stage(linearized)] x: f64) -> Option<f64>` is `x` as it stood at the last accepted time point, a state of
 the module.
 
 **Static semantics**
 
-- **§14.15.1** `x` is a value input: an `f64` expression of stage at most `continuous` (Appendix B.2.1, row 20). A
-  `linearized` input is `E0450`. The result has stage `solve`, so it is read wherever a position admits `solve`, a body `let`,
+- **§14.15.1** `x` is a value input: an `f64` expression of any stage up to `linearized` (Appendix B.2.1, row 20; SM-23,
+  user-approved 2026-12-22): a `ddx` there is the partial derivative at the accepted solution. The result has stage `solve`, so it is read wherever a position admits `solve`, a body `let`,
   a value input or an `analog` statement among them, and not in a definition or the argument of `at` (`E0336`, `E0442`).
 - **§14.15.2** It is a core module (§14 rule 3): placed in a reaction body or in a `fn` it is `E0350`. A `fn` that calls it is
   therefore `E0350` itself, and no `fn` reads it.
