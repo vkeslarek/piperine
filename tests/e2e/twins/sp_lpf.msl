@@ -1,11 +1,12 @@
 //! Twin of `tests/e2e/twins/sp_lpf.cir`: the S-matrix of an RC low-pass between two 50 ohm ports.
 //! No source is written: the ports, their nodes and impedances, are the run's.
+//! The input net is `vin`: `in`, the name the netlist gives it, is a reserved word of MSL.
 mod devices;
 use devices::*;
 
 module SpLpf() {
-    signal r#in: Electrical;
+    signal vin: Electrical;
     signal r#out: Electrical;
-    let r1 = Resistor { r: 100.0 }(r#in, r#out);
+    let r1 = Resistor { r: 100.0 }(vin, r#out);
     let c1 = Capacitor { c: 1n }(r#out, gnd);
 }

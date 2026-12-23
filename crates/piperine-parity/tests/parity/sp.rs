@@ -33,10 +33,10 @@ impl SpComparison {
             .collect()
     }
 
-    /// The sweep of the twin between `in` and `out`, both at 50 ohm.
+    /// The sweep of the twin between `vin` and `out`, both at 50 ohm.
     fn sweep() -> SpResult {
         let mut bench = Bench::load("sp_lpf");
-        let ports = ["in", "out"].into_iter().zip(1..).map(|(name, number)| SpPort { number, node: bench.node(name), reference_impedance: 50.0 }).collect();
+        let ports = ["vin", "out"].into_iter().zip(1..).map(|(name, number)| SpPort { number, node: bench.node(name), reference_impedance: 50.0 }).collect();
         let sweep = AcSweepAnalysisOptions { start_frequency: 1e3, stop_frequency: 1e9, steps: Self::ROWS, logarithmic: true };
         let mut solver = bench.circuit().sp(SpOptions { ports, sweep }, AnalysisContext::default()).unwrap_or_else(|error| panic!("sp_lpf: {error}"));
         solver.solve_sweep().unwrap_or_else(|error| panic!("sp_lpf: the sweep does not solve: {error}"))
