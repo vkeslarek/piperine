@@ -1,7 +1,7 @@
-//! `Optimize::run`: candidates run and ranked by their margins, and the report of the best.
+//! `Optimize::run`: candidates run and ranked by their margins or their yield, and the report of the best.
 //!
 //! Data path: the varied params and their `where`s give a [`SearchSpace`], whose coordinates the search moves in; each list of
-//! candidates it asks is a list of points of the batch engine; what each run judged is
+//! candidates it asks is a list of points of the batch engine (or a Monte Carlo run each, for a yield); what each run judged is
 //! its [`CandidateRank`], kept with its margins in [`Candidates`] for the report.
 
 use piperine_ir::{Ir, ValueType};
@@ -10,7 +10,7 @@ use super::bounds::WhereBox;
 use super::point::{BatchPoint, PointOutcome};
 use super::runner::BatchRunner;
 use super::search::{CandidateRank, SearchEnd, SimplexSearch};
-use super::{BatchOptions, BatchSink, Combine, Method, Objective, Optimize, OptimizeReport, PointResult};
+use super::{BatchOptions, BatchSink, Combine, Method, MonteCarlo, MonteCarloReport, Objective, Optimize, OptimizeReport, PointResult, Unwatched};
 use crate::compiled_design::CompiledDesign;
 use crate::failure::Failure;
 use crate::host_value::HostValue;
@@ -40,6 +40,25 @@ impl Optimize {
         let space = self.space(design, spec)?;
         let mut candidates = Candidates::new(BatchCall { design, spec, options }, &space, sink);
         let end = self.search(&space).run(&space.start(), &mut |points| candidates.judge_targets(self, points))?;
+        candidates.report(&end)
+    }
+
+    /// The candidate with the largest yield of `monte_carlo`, searched as [`Optimize::run`] does: each candidate is a Monte Carlo
+    /// run of its own with the same seed, and so the same deviates. The draws of one candidate run at once, the candidates one
+    /// after the other. `sink` gets one point per candidate, its table that of the candidate's `MonteCarloReport`.
+    ///
+    /// The constraints of a yield are those of `monte_carlo`: `objectives` and `constraints` here are `P0010`.
+    pub fn run_yield(&self, monte_carlo: &MonteCarlo, design: &CompiledDesign, spec: &RunSpec, options: &BatchOptions, sink: &mut dyn BatchSink) -> Result<OptimizeReport, Failure> {
+        self.refuse_method()?;
+        if self.objective != Objective::Yield {
+            return Err(Optimize::refused("`optimize` and `mc` go together only with `objective = \"yield\"`"));
+        }
+        if !self.objectives.is_empty() || !self.constraints.is_empty() {
+            return Err(Optimize::refused("`objective = \"yield\"` takes no `objectives` and no `constraints` in `optimize`: the constraints of a draw are those of `mc`"));
+        }
+        let space = self.space(design, spec)?;
+        let mut candidates = Candidates::new(BatchCall { design, spec, options }, &space, sink);
+        let end = self.search(&space).run(&space.start(), &mut |points| candidates.judge_yields(monte_carlo, points))?;
         candidates.report(&end)
     }
 
@@ -220,6 +239,11 @@ impl JudgedCandidate {
         JudgedCandidate { values, rank: CandidateRank::failed(), margins: Vec::new(), missed: Vec::new() }
     }
 
+    /// A candidate whose Monte Carlo run has the yield `share`.
+    fn of_yield(values: Vec<(String, f64)>, share: f64) -> JudgedCandidate {
+        JudgedCandidate { values, rank: CandidateRank::feasible(share), margins: vec![("yield".to_string(), share)], missed: Vec::new() }
+    }
+
     /// A candidate whose run `verdict` judged, under the targets of `optimize`.
     fn of_targets(optimize: &Optimize, values: Vec<(String, f64)>, verdict: &Verdict) -> JudgedCandidate {
         // a margin the run did not write is no number, and is never met
@@ -309,6 +333,34 @@ impl<'a> Candidates<'a> {
         };
         self.judged.push(candidate);
         Ok(())
+    }
+
+    /// Takes the Monte Carlo run of each candidate at `points`, one after the other, and ranks each by its yield.
+    fn judge_yields(&mut self, monte_carlo: &MonteCarlo, points: &[Vec<f64>]) -> Result<Vec<CandidateRank>, Failure> {
+        let first = self.judged.len();
+        for point in points {
+            let values = self.space.values(point);
+            let given = Candidates::given(&values);
+            let (share, result) = match self.drawn(monte_carlo, &given) {
+                Ok(report) => (Some(report.yield_share), Ok(PointResult { table: report.table() })),
+                // a value the param's `where` refuses: the candidate is not simulated, and the search goes on
+                Err(refusal @ Failure::Host { code: "E0802", .. }) => (None, Err(refusal)),
+                Err(failure) => return Err(failure),
+            };
+            self.hand_over(&given, result);
+            self.judged.push(match share {
+                Some(share) => JudgedCandidate::of_yield(values, share),
+                None => JudgedCandidate::failed(values),
+            });
+        }
+        Ok(self.ranks_from(first))
+    }
+
+    /// The Monte Carlo run of the candidate `given`, around its values.
+    fn drawn(&self, monte_carlo: &MonteCarlo, given: &[(String, HostValue)]) -> Result<MonteCarloReport, Failure> {
+        let spec = self.call.spec.point().with_values(given)?;
+        let design = self.call.design.variant(&spec)?;
+        monte_carlo.run(&design, &spec, self.call.options, &mut Unwatched)
     }
 
     /// Hands the next candidate to the sink, and counts it when it ran.

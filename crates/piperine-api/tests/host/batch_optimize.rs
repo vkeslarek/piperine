@@ -5,7 +5,10 @@
 
 use std::path::Path;
 
-use piperine_api::{BatchOptions, BatchSink, Combine, CompiledDesign, Failure, HostValue, Method, Objective, Optimize, OptimizeReport, OptimizeStop, PointResult, Project, RequestOverrides, RunSpec};
+use piperine_api::{
+    BatchOptions, BatchSink, Combine, CompiledDesign, Distribution, DrawScope, Failure, HostValue, Method, MonteCarlo, MonteCarloReport, Objective, Optimize, OptimizeReport, OptimizeStop, PointResult, Project,
+    RequestOverrides, RunSpec, Spread, Table, Unwatched, Vary,
+};
 use piperine_parity::compile_cache::CompileCache;
 
 /// One candidate as the sink saw it.
@@ -49,6 +52,16 @@ impl Seen {
     /// The values the param at `place` of `vary` took.
     fn values(&self, place: usize) -> impl Iterator<Item = f64> + '_ {
         self.0.iter().map(move |candidate| candidate.values[place])
+    }
+}
+
+/// The table of every candidate that ran, in order.
+#[derive(Debug, Default)]
+struct SeenTables(Vec<Table>);
+
+impl BatchSink for SeenTables {
+    fn point(&mut self, _index: u32, _values: &[(String, HostValue)], result: &Result<PointResult, Failure>) {
+        self.0.extend(result.iter().map(|point| point.table.clone()));
     }
 }
 
@@ -97,6 +110,23 @@ impl Sizing {
     /// The sizing whose optimum is known: `bw_margin` under `area_margin`.
     fn bandwidth() -> Optimize {
         Sizing::asked(&["r", "c"], &["bw_margin"], &["area_margin"])
+    }
+
+    /// The search over `vth` for the largest yield, one iteration long.
+    fn centring() -> Optimize {
+        Optimize { objective: Objective::Yield, max_iterations: 1, ..Sizing::asked(&["vth"], &[], &[]) }
+    }
+
+    /// 40 draws of the comparator's offset, 10 mV of deviation, under seed 11.
+    fn offsets() -> MonteCarlo {
+        let offset = Vary { param: "cmp.offset".into(), distribution: Distribution::Normal { spread: Spread::Absolute(0.01) }, per: DrawScope::Instance };
+        MonteCarlo { draws: 40, seed: 11, vary: vec![offset], constraints: Vec::new() }
+    }
+
+    /// The Monte Carlo run of [`Sizing::offsets`] called directly, with `vth` at `threshold`.
+    fn drawn_at(&self, threshold: f64) -> MonteCarloReport {
+        let spec = self.spec.with_values(&[("Centre.vth".into(), HostValue::Real(threshold))]).unwrap_or_else(|f| panic!("{f}"));
+        Sizing::offsets().run(&self.design, &spec, &BatchOptions::default(), &mut Unwatched).unwrap_or_else(|f| panic!("{f}"))
     }
 
     /// What `optimize` gives on this fixture, and the candidates its sink saw.
@@ -229,4 +259,41 @@ fn smo12_ac10_a_candidate_whose_run_fails_ranks_below_one_that_ran() {
     assert!(report.best[0].1 < 0.0, "{report:?}");
     // `push` is `gain`: the search went up from its start, past the candidates that failed
     assert!(report.best[0].1 > -1.0, "{report:?}");
+}
+
+#[test]
+fn smo15_two_candidates_at_one_point_have_one_yield() {
+    let sizing = Sizing::of("batch_centre.msl", &[]);
+    let options = BatchOptions { jobs: Some(4), cancel: None };
+    let mut seen = SeenTables::default();
+    let report = Sizing::centring().run_yield(&Sizing::offsets(), &sizing.design, &sizing.spec, &options, &mut seen).unwrap_or_else(|f| panic!("{f}"));
+
+    // candidate 0 is the design's own `vth`, and its draws are those of the same run called directly
+    let start = sizing.drawn_at(0.49);
+    assert_eq!(seen.0[0], start.table());
+    assert_eq!(seen.0.len(), report.candidates as usize);
+
+    // the yield reported at the best candidate is the yield of a run there, bit for bit
+    let [(name, share)] = report.margins.as_slice() else { panic!("one margin, the yield: {report:?}") };
+    assert_eq!(name, "yield");
+    assert_eq!(share.to_bits(), sizing.drawn_at(report.best[0].1).yield_share.to_bits());
+    assert!(*share >= start.yield_share, "{report:?}");
+}
+
+#[test]
+fn smo15_a_yield_and_a_monte_carlo_run_ask_for_each_other() {
+    let sizing = Sizing::of("batch_centre.msl", &[]);
+    // the yield with no Monte Carlo run to take it from
+    sizing.refuses(&Sizing::centring(), "P0010", &["`mc`", "yield"]);
+    // a Monte Carlo run beside targets, and targets beside a yield
+    let targets = Optimize { objective: Objective::Targets, ..Sizing::centring() };
+    let both = Optimize { constraints: vec!["area_margin".into()], ..Sizing::centring() };
+    for (optimize, named) in [(targets, "`mc`"), (both, "`constraints`")] {
+        let mut seen = Seen::default();
+        match optimize.run_yield(&Sizing::offsets(), &sizing.design, &sizing.spec, &BatchOptions::default(), &mut seen) {
+            Err(Failure::Host { code: "P0010", message }) => assert!(message.contains(named), "{message}"),
+            other => panic!("P0010 naming {named}, found {other:?}"),
+        }
+        assert!(seen.0.is_empty(), "{seen:?}");
+    }
 }
