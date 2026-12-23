@@ -1,0 +1,15 @@
+//! Twin of `reported_excess_phase.cir`: the excess-phase state cexbc ngspice reports in a transient (ptf 40), with the terminal currents.
+mod devices;
+use devices::*;
+use std::spice::bipolar::{Bjt, BjtPolarity};
+use std::spice::source::{VoltageSource, pulse};
+
+module ReportedExcessPhase() {
+    signal c: Electrical;
+    signal b: Electrical;
+    signal s: Electrical;
+    let vc = VoltageSource(c, gnd) { waveform: pulse { v1: 4.0, v2: 1.5, td: 0.02, tr: 3.0, tf: 1.0, pw: Some(10.0), per: Some(20.0) } };
+    let vb = VoltageSource(b, gnd) { waveform: pulse { v1: -0.5, v2: 0.76, td: 0.02, tr: 3.0, tf: 1.0, pw: Some(10.0), per: Some(20.0) } };
+    let vs = Source { dc: -1.0 }(s, gnd);
+    let q1 = Bjt { polarity: BjtPolarity::Npn, area: Some(2.0), m: Some(3.0), bf: 120.0, br: 2.0, nf: 1.02, nr: 1.01, vaf: Some(60.0), var: Some(15.0), ikf: Some(0.02), ikr: Some(0.005), ise: 1e-14, ne: 1.6, isc: 2e-14, nc: 1.8, cje: 1.0, vje: 0.8, mje: 0.35, tf: 0.2, xtf: 2.0, vtf: Some(4.0), itf: 0.05, ptf: 40.0, cjc: 0.5, vjc: 0.7, mjc: 0.4, xcjc: 0.6, tr: 0.3, cjs: 0.3, vjs: 0.6, mjs: 0.3, iss: Some(1e-16), ns: 1.1, fc: Some(0.45), is: 1e-13 }(c, b, gnd, s);
+}

@@ -153,34 +153,140 @@ quantities = ["onoise"]
 contract = "NOISE"
 
 [[cell]]
-condition = "the reported voltages vbe and vbc against ngspice's @q1[vbe], @q1[vbc]"
+condition = "the quantities ngspice reports for an npn transistor in the forward region with a biased substrate, area 2 and a million in parallel: vbe and vbc"
 analysis = "op"
-reason = "need SC3 of tasks.md: the host reads no operating-point variable of an analog block or a body let (--print B.q1.vbe is E0801), so no twin compares a reported quantity; the lets are written in bjt.msl"
+case = "reported_forward"
+quantities = ["@q1[vbe]", "@q1[vbc]"]
+contract = "DC_VOLTAGE"
 
 [[cell]]
-condition = "the reported currents and power ic, ib, ie, p against ngspice's @q1[ic], @q1[ib], @q1[ie], @q1[p]"
+condition = "the quantities ngspice reports for a lateral pnp transistor in saturation with its substrate junction conducting, area 2 and a million in parallel: vbe and vbc"
 analysis = "op"
-reason = "need SC3 of tasks.md: the host reads no operating-point variable, so no twin compares a reported quantity; the lets are written in bjt.msl"
+case = "reported_saturated"
+quantities = ["@q1[vbe]", "@q1[vbc]"]
+contract = "DC_VOLTAGE"
 
 [[cell]]
-condition = "the reported conductances gm, gpi, gmu, go, gx, gdsub against ngspice's @q1[gm] and the others"
+condition = "the quantities ngspice reports for an npn transistor in the reverse region, area 2 and a million in parallel: vbe and vbc"
 analysis = "op"
-reason = "need SC3 of tasks.md (the host reads no operating-point variable) and SC2 (ddx through a limit); the lets are written in bjt.msl"
+case = "reported_reverse"
+quantities = ["@q1[vbe]", "@q1[vbc]"]
+contract = "DC_VOLTAGE"
 
 [[cell]]
-condition = "the reported capacitances cpi, cmu, cbx, csub against ngspice's @q1[cpi] and the others"
+condition = "the quantities ngspice reports for an npn transistor in quasi-saturation (rco, qco), area 2 and a million in parallel: vbe and vbc"
 analysis = "op"
-reason = "need SC3 of tasks.md (the host reads no operating-point variable) and SC2 (ddx through a limit); the lets are written in bjt.msl"
+case = "reported_quasi_saturation"
+quantities = ["@q1[vbe]", "@q1[vbc]"]
+contract = "DC_VOLTAGE"
 
 [[cell]]
-condition = "the reported charges and charge slots qbe, qbc, qbx, qsub, cqbe, cqbc, cqbx, cqsub, cexbc against ngspice's @q1[qbe] and the others"
+condition = "the quantities ngspice reports for an npn transistor in the forward region with a biased substrate, area 2 and a million in parallel: the currents and the power"
+analysis = "op"
+case = "reported_forward"
+quantities = ["@q1[ic]", "@q1[ib]", "@q1[ie]", "@q1[p]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for a lateral pnp transistor in saturation with its substrate junction conducting, area 2 and a million in parallel: the currents and the power"
+analysis = "op"
+case = "reported_saturated"
+quantities = ["@q1[ic]", "@q1[ib]", "@q1[ie]", "@q1[p]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for an npn transistor in the reverse region, area 2 and a million in parallel: the currents and the power"
+analysis = "op"
+case = "reported_reverse"
+quantities = ["@q1[ic]", "@q1[ib]", "@q1[ie]", "@q1[p]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for an npn transistor in quasi-saturation (rco, qco), area 2 and a million in parallel: the currents and the power"
+analysis = "op"
+case = "reported_quasi_saturation"
+quantities = ["@q1[ic]", "@q1[ib]", "@q1[ie]", "@q1[p]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for an npn transistor in the forward region with a biased substrate, area 2 and a million in parallel: the conductances"
+analysis = "op"
+case = "reported_forward"
+quantities = ["@q1[gm]", "@q1[gpi]", "@q1[gmu]", "@q1[go]", "@q1[gx]", "@q1[gdsub]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for a lateral pnp transistor in saturation with its substrate junction conducting, area 2 and a million in parallel: the conductances"
+analysis = "op"
+case = "reported_saturated"
+quantities = ["@q1[gm]", "@q1[gpi]", "@q1[gmu]", "@q1[go]", "@q1[gx]", "@q1[gdsub]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for an npn transistor in the reverse region, area 2 and a million in parallel: the conductances"
+analysis = "op"
+case = "reported_reverse"
+quantities = ["@q1[gm]", "@q1[gpi]", "@q1[gmu]", "@q1[go]", "@q1[gx]", "@q1[gdsub]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for an npn transistor in quasi-saturation (rco, qco), area 2 and a million in parallel: the conductances"
+analysis = "op"
+case = "reported_quasi_saturation"
+quantities = ["@q1[gm]", "@q1[gpi]", "@q1[gmu]", "@q1[go]", "@q1[gx]", "@q1[gdsub]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for an npn transistor in the forward region with a biased substrate, area 2 and a million in parallel: the capacitances, the charges and the slots of the charge currents, which hold the capacitances at an operating point"
+analysis = "op"
+case = "reported_forward"
+quantities = ["@q1[cpi]", "@q1[cmu]", "@q1[cbx]", "@q1[csub]", "@q1[cqbe]", "@q1[cqbc]", "@q1[cqbx]", "@q1[cqsub]", "@q1[cexbc]", "@q1[qbe]", "@q1[qbc]", "@q1[qbx]", "@q1[qsub]"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the quantities ngspice reports for a lateral pnp transistor in saturation with its substrate junction conducting, area 2 and a million in parallel: the capacitances, the charges and the slots of the charge currents, which hold the capacitances at an operating point"
+analysis = "op"
+case = "reported_saturated"
+quantities = ["@q1[cpi]", "@q1[cmu]", "@q1[cbx]", "@q1[csub]", "@q1[cqbe]", "@q1[cqbc]", "@q1[cqbx]", "@q1[cqsub]", "@q1[cexbc]", "@q1[qbe]", "@q1[qbc]", "@q1[qbx]", "@q1[qsub]"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the quantities ngspice reports for an npn transistor in the reverse region, area 2 and a million in parallel: the capacitances, the charges and the slots of the charge currents, which hold the capacitances at an operating point"
+analysis = "op"
+case = "reported_reverse"
+quantities = ["@q1[cpi]", "@q1[cmu]", "@q1[cbx]", "@q1[csub]", "@q1[cqbe]", "@q1[cqbc]", "@q1[cqbx]", "@q1[cqsub]", "@q1[cexbc]", "@q1[qbe]", "@q1[qbc]", "@q1[qbx]", "@q1[qsub]"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the quantities ngspice reports for an npn transistor in quasi-saturation (rco, qco), area 2 and a million in parallel: the capacitances, the charges and the slots of the charge currents, which hold the capacitances at an operating point"
+analysis = "op"
+case = "reported_quasi_saturation"
+quantities = ["@q1[cpi]", "@q1[cmu]", "@q1[cbx]", "@q1[csub]", "@q1[cqbe]", "@q1[cqbc]", "@q1[cqbx]", "@q1[cqsub]", "@q1[cexbc]", "@q1[qbe]", "@q1[qbc]", "@q1[qbx]", "@q1[qsub]"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the charges and the charge currents ngspice reports for an npn transistor while its base rises and its collector falls, with capacitances of farads over seconds so that they stand far above the floor of the contract, with the terminal currents and the substrate current"
 analysis = "tran"
-reason = "need SC3 of tasks.md: the host reads no operating-point variable, so no twin compares a reported quantity; the lets are written in bjt.msl"
+case = "reported_charges"
+quantities = ["@q1[qbe]", "@q1[cqbe]", "@q1[qbc]", "@q1[cqbc]", "@q1[qbx]", "@q1[cqbx]", "@q1[qsub]", "@q1[cqsub]", "@q1[is=analog.is]", "@q1[ic]", "@q1[ib]", "@q1[ie]"]
+contract = "TRAN_VOLTAGE"
 
 [[cell]]
-condition = "the reported substrate current is, and the companion conductances geqcb, gcsub, geqbx"
+condition = "the excess-phase state cexbc ngspice reports in a transient (ptf 40), with the terminal currents"
+analysis = "tran"
+case = "reported_excess_phase"
+quantities = ["@q1[cexbc]", "@q1[ic]", "@q1[ib]", "@q1[ie]"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "the reported substrate current is at an operating point"
 analysis = "op"
-reason = "need SC3 of tasks.md for is, written in bjt.msl as the last let of analog, shadowing the param (need SC22 for its name); it is the substrate current in every solve, where bjtask.c reports 0 in an equilibrium solve; geqcb, gcsub, geqbx are the integrator's coefficient CKTag[0] times a capacitance in ngspice (bjtload.c), which no form of the language reads"
+reason = "bjtask.c 248-252 report 0 in an equilibrium solve where ie holds the current of the substrate junction, while the library reports the current so that ic + ib + ie + is is zero (deviations.md BJT-2); the transient cell reported_charges holds it"
+
+[[cell]]
+condition = "the reported companion conductances geqcb, gcsub, geqbx"
+analysis = "tran"
+reason = "they are the integrator's coefficient CKTag[0] of ngspice's own step times a capacitance (bjtload.c 804, 846, 848), so they belong to the integration method and the step and not to the transistor; at an operating point ngspice reports 0, and the capacitances are held as cexbc, csub and cbx by the reported_* cells"
 
 [[cell]]
 condition = "the safe-operating-area warnings of bjtsoachk.c"
