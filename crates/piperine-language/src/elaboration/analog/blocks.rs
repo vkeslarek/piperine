@@ -321,8 +321,9 @@ impl AnalogLowering<'_, '_, '_> {
         {
             return self.limit_site_read(scope, node, expr);
         }
-        // read at a converged solution, `limit(x, f, seed)` is `x`: the limited iterate is the unlimited one
-        if scope.analog.at_solution {
+        // read at a converged solution, as a reaction reads it (§14.7.5), `limit(x, f, seed)` is `x`: the limited iterate is
+        // the unlimited one
+        if scope.analog.at_solution || scope.digital.in_reaction {
             return self.values().lower_expression(scope, *args.first()?);
         }
         // a loop that stays a loop reads a site once per iteration, and a site has one result per solve (§14.7.5a, `E0416`)
