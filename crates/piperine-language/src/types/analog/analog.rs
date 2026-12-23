@@ -269,7 +269,7 @@ impl AnalogTyping<'_, '_> {
             let found = match resolution {
                 Some(PomResolution::Declaration(declaration)) => {
                     let data = self.state.design.declaration_data(declaration);
-                    let name = data.name.as_ref().map_or_else(String::new, |name| format!("`{}`, a ", name.text));
+                    let name = data.name.as_ref().map_or_else(String::new, |name| format!("{}, a ", name.text));
                     format!("{name}{}", RefusedForm::declaration_name(&data.kind))
                 }
                 _ => "another expression".to_string(),

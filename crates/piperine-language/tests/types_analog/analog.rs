@@ -199,7 +199,7 @@ fn frequency_analysis_kinds_and_bound_step_type() {
     // and so is the name of a module (Appendix G.68)
     let (_, d) = ElectricalSource::diagnostics("module Tran(a: Electrical) {}", "let x = analysis(Tran);");
     assert_eq!(CheckedSource::codes(&d), ["E0180"]);
-    assert!(d[0].diagnostic.message.contains("found `Tran`, a `module` item"), "{}", d[0].diagnostic.message);
+    assert!(d[0].diagnostic.message.contains("found `Tran, a `module` item"), "{}", d[0].diagnostic.message);
 
     // §8.2.5: `freq()` is continuous, so a definition may not read it (`E0336`); `analysis(Analysis::Dc)` is
     // constant during an analysis (§14.4.1), so it may be read there.
