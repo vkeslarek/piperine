@@ -27,7 +27,8 @@ const ROWS: &[Row] = &[
     // `a generic module` left this table when generics T71 typed it (`types_generic_modules`).
     // `a generation for`, `a generation if` and `a generation in a digital block` left this table when generics T77 and T80 typed
     // and lowered generation (`types_generation`).
-    Row { construct: "a generic function", source: "fn g<T>(x: T) -> T { x }\nmodule Top(in clk: Bit) { }\ndigital for Top { on clk.rise() { let h = g; } }", names: "generic function" },
+    // a generic function held by a `let` left this table when phase 6 typed it as a function value: one no call instantiates
+    // is `E0181` (`types_values::an_unsupported_form_does_not_hide_an_independent_error`).
     // `a resolved nature` left this table when resolved-nets T16 typed it (`types_natures::an_impl_resolve_makes_a_discrete_nature_resolved`); the elaborator still refuses it by name (`elab_unlowered`) until T18.
     // `a bundle` left this table when resolved-nets-bundles T6 typed it (`types_bundles`).
     // `others()` on a one-driver carrier left this table when resolved-nets T3 typed it (`types_natures::others_on_a_one_driver_carrier_is_e0224`).

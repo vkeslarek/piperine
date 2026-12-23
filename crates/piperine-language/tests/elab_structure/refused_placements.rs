@@ -110,12 +110,12 @@ fn a_for_loop_in_a_digital_block_lowers() {
 
 #[test]
 fn a_diagnostic_means_no_ir() {
-    // Two refusals in one design: still `Err`, every diagnostic a `P0001`, never a partial `Ir`.
-    // two generic functions named as values (still refused by name; a bundle runs since resolved-nets-bundles)
+    // Two errors in one design: still `Err`, every diagnostic reported, never a partial `Ir`: two generic functions held by a
+    // `let` and never called (`E0181`, §1.4.4).
     let src = "fn g<T>(x: T) -> T { x }\nfn k<T>(x: T) -> T { x }\nmodule Top() { }\nanalog for Top { let h = g; let j = k; }";
     let err = SourceElaboration::run(src, "Top").expect_err("refused");
     assert!(err.len() >= 2, "{:?}", SourceElaboration::codes(&err));
-    assert!(SourceElaboration::codes(&err).iter().all(|c| c == "P0001"));
+    assert!(SourceElaboration::codes(&err).iter().all(|c| c == "E0181"), "{:?}", SourceElaboration::codes(&err));
 }
 
 #[test]

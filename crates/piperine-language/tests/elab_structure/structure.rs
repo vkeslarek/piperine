@@ -641,7 +641,7 @@ impl ChosenPlacement {
     /// The names of the placements hoisted into `Top`, whose `analog` block is `analog`.
     fn hoisted(analog: &str) -> Vec<String> {
         let src = format!(
-            "const WIDE: bool = true;\nconst NARROW: bool = false;\nconst MODE: u8 = 1;\nmodule Gain(x: f64) -> f64 {{ x * 2.0 }}\nmodule Top() {{ signal o: Electrical; signal a: Electrical; }}\nanalog for Top {{ {analog} }}"
+            "const WIDE: bool = true;\nconst NARROW: bool = false;\nconst MODE: u8 = 1;\nmodule Gain(x: f64) -> f64 {{ signal y: State; potential(y) }}\nanalog for Gain {{ flow(y) +> potential(y) - x * 2.0; }}\nmodule Top() {{ signal o: Electrical; signal a: Electrical; }}\nanalog for Top {{ {analog} }}"
         );
         let ir = SourceElaboration::ir(&src, "Top");
         let top = ir.bodies().find(|body| body.name() == "Top").expect("the body Top");

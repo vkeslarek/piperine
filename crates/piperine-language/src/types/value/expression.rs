@@ -203,6 +203,9 @@ impl ExpressionTyping<'_, '_> {
         }
     }
 
+    /// The code of a committed value: the one place the mismatch of an elaboration value is worded by its missing `Repr`.
+    const COMMITTED_VALUE_CODE: &'static str = "E0432";
+
     /// `found`, the type `expr` was found to have where `expected` was wanted, is a mismatch of `expr` unless the two are
     /// compatible; an event read is the carrier concern's to report.
     pub(super) fn report_found_mismatch(&mut self, expr: BodyExpressionId, file: FileId, span: Span, found: Option<CheckedType>, expected: &CheckedType, code: &'static str) {
@@ -212,7 +215,7 @@ impl ExpressionTyping<'_, '_> {
         {
             if self.state.result.event_reads.contains(&expr) {
                 self.carriers().event_where_another_type_is_expected(expr, expected);
-            } else if code == "E0432" && found.is_elaboration_value() && found != CheckedType::Event {
+            } else if code == Self::COMMITTED_VALUE_CODE && found.is_elaboration_value() && found != CheckedType::Event {
                 // `E0432` is the code of a committed value alone: an elaboration value has no `Repr` to be committed by
                 let message = format!("`{}` has no `Repr`: a carrier holds only a type that implements it (part I §2)", found.name(self.state.design));
                 self.coded(file, "E0112", span, message, "no `Repr`");

@@ -11176,7 +11176,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 #### T298: `Value` rows: control
 
-**What**: Empty the `Value` sub-family of control flow and `let` forms: implemented; misplaced jumps `E0185`, per the ledger; delete its rows.
+**What**: Empty the `Value` sub-family of control flow and `let` forms: implemented; misplaced jumps `E0185`, per the ledger; delete its rows. The deferred `let` of a type with no zero (`DeferredLetOfTypeWithNoZero`, left when L84 closed) is one of them.
 **Where**: `crates/piperine-language/src/refusal/forms.rs`
 **Depends on**: T297
 **Requirement**: REF-04
@@ -13217,7 +13217,7 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 #### T376: Elaboration does not run after a failed check
 
-**What**: When `check` fails, elaboration does not run; the `Value` rows "checker left no answer" are deleted.
+**What**: When `check` fails, elaboration does not run; the `Value` rows "checker left no answer" are deleted, `CallOfValueWhoseTypeIsUnknown` among them (L84 closed by 68d0d4080; the row is its fallback).
 **Where**: `crates/piperine-language/src/elaboration.rs`
 **Depends on**: T373
 **Requirement**: DIAG-02, REF-04

@@ -283,7 +283,17 @@ impl LeafFlow<'_, '_> {
 
     /// Whether `expression` has an elaboration-value type.
     fn is_elaboration(&self, expression: BodyExpressionId) -> bool {
-        self.types.value_type(expression).is_some_and(|ty| self.judge.holds(ty) || (self.pointers && matches!(ty, CheckedType::Fn(..))))
+        self.types.value_type(expression).is_some_and(|ty| self.judge.holds(ty) || (self.pointers && Self::holds_function(ty)))
+    }
+
+    /// Whether `ty` is a function value, or a tuple that holds one at any depth: a tuple of `fn` pointers is no elaboration
+    /// value, and what flows into it reaches the parameter it is given whole to all the same.
+    fn holds_function(ty: &CheckedType) -> bool {
+        match ty {
+            CheckedType::Fn(..) => true,
+            CheckedType::Tuple(parts) => parts.iter().any(Self::holds_function),
+            _ => false,
+        }
     }
 
     /// The leaves found for `expression` so far: none for one not reached yet.

@@ -2,7 +2,7 @@
 //! a reference or left out, and `None` or `Some(n)` written for it is `E0180`. A type rule would accept both, so the refusal is
 //! one of its own.
 
-use crate::pom::{BodyExpressionId, BodyExpressionKind, LanguageItem, PomResolution};
+use crate::pom::{BodyExpressionId, BodyExpressionKind, DeclarationId, PomResolution};
 use crate::types::CheckedType;
 
 use super::ExpressionTyping;
@@ -16,7 +16,7 @@ impl ExpressionTyping<'_, '_> {
         if !matches!(payload, CheckedType::Carrier { .. } | CheckedType::Node(_) | CheckedType::AnyNode) {
             return false;
         }
-        if self.writes_an_option(expr) {
+        if matches!(expected, CheckedType::Enum(nominal) if self.writes_a_variant_of(expr, nominal.declaration)) {
             let (file, span) = (self.file_of_expression(expr), design.expression_node(expr).span);
             let message = format!("a parameter of the reference type `{}` takes a reference or is left out: `None` and `Some(..)` are not written for it (§3.2.8)", expected.name(design));
             self.coded(file, "E0180", span, message, "an optional reference has no expression");
@@ -29,17 +29,17 @@ impl ExpressionTyping<'_, '_> {
         false
     }
 
-    /// Whether `expr` is written as `None` or as `Some(..)`.
-    fn writes_an_option(&self, expr: BodyExpressionId) -> bool {
+    /// Whether `expr` is written as a variant of `enumeration`, alone or applied to its payload.
+    fn writes_a_variant_of(&self, expr: BodyExpressionId, enumeration: DeclarationId) -> bool {
         let design = self.state.design;
-        let named = |path: BodyExpressionId, item: LanguageItem| match design.expression_node(path).kind {
-            BodyExpressionKind::Path(path) => matches!(design.path_node(path).segments.last().map(|segment| segment.resolution), Some(PomResolution::Declaration(found)) if design.language_items().declaration(item) == Some(found)),
+        let variant = |path: BodyExpressionId| match design.expression_node(path).kind {
+            BodyExpressionKind::Path(path) => matches!(design.path_node(path).segments.last().map(|segment| segment.resolution), Some(PomResolution::Declaration(found)) if design.declaration_data(found).parent == Some(enumeration)),
             _ => false,
         };
         match &design.expression_node(expr).kind {
-            BodyExpressionKind::Parenthesized(inner) => self.writes_an_option(*inner),
-            BodyExpressionKind::Path(_) => named(expr, LanguageItem::OptionNone),
-            BodyExpressionKind::Call { callee, .. } => named(*callee, LanguageItem::OptionSome),
+            BodyExpressionKind::Parenthesized(inner) => self.writes_a_variant_of(*inner, enumeration),
+            BodyExpressionKind::Path(_) => variant(expr),
+            BodyExpressionKind::Call { callee, .. } => variant(*callee),
             _ => false,
         }
     }

@@ -83,6 +83,10 @@ impl ExpressionTyping<'_, '_> {
     /// function held by one that no call instantiated.
     pub(in crate::types) fn report_uncalled_closures(&mut self) {
         for init in std::mem::take(&mut self.state.values.pending_functions).into_values() {
+            // the function is named, so its body is checked and an error of its own is not hidden by this one
+            if let Some(function) = self.generic_function_named(init) {
+                self.reach(function);
+            }
             let file = self.file_of_expression(init);
             let span = self.state.design.expression_node(init).span;
             let message = "a generic function is held by a `let` and never called: nothing gives its arguments (§1.4.4)".to_string();

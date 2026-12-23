@@ -241,9 +241,9 @@ fn the_std_pnjlim_checks_clean() {
 
 #[test]
 fn an_unsupported_form_does_not_hide_an_independent_error() {
-    // A generic function used as a value is refused (its calls are typed, generics T20) and its body is checked as well.
+    // A generic function held by a `let` and never called is `E0181` (§1.4.4), and its body is checked as well.
     let (src, d) = CheckedSource::body_diagnostics("fn g<T>(x: f64) -> f64 { x + true }", "let x = g;");
-    assert_eq!(CheckedSource::codes(&d), ["P0001", "E0180"]);
+    assert_eq!(CheckedSource::codes(&d), ["E0181", "E0180"]);
     assert!(d[0].diagnostic.message.contains("generic function"));
     assert_eq!(CheckedSource::snippet(&src, &d[1]), "true");
 

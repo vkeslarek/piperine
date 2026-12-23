@@ -54,7 +54,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// added to every design that never reads it or a second inlined copy, so the host that names it is refused by name
     /// (`UnlistedObservable`, with what it places). A value of a type with `Repr` only: a closure, a module, an event or a string is no
     /// operating-point variable.
-    pub(in crate::elaboration) fn body_observables(&mut self, scope: &ElaboratorScope, module: DeclarationId) -> (Vec<Observable>, Vec<(String, UnlistedPlacement, piperine_ir::IrOrigin)>) {
+    pub(in crate::elaboration) fn body_observables(&mut self, scope: &mut ElaboratorScope, module: DeclarationId) -> (Vec<Observable>, Vec<(String, UnlistedPlacement, piperine_ir::IrOrigin)>) {
         let lets = self.state.design.declaration_data(module).children.clone();
         let bindings: Vec<DeclarationId> = lets.iter().flat_map(|declared| self.state.design.declaration_data(*declared).children.clone()).collect();
         let mut listed = Vec::new();
@@ -101,11 +101,11 @@ impl AnalogLowering<'_, '_, '_> {
     }
 
     /// The value of the body `let` `name`, written `value` and checked as `checked` (a type with `Repr`), lowered where it stands at
-    /// the accepted solution; `None` after a diagnostic, never silently. A type with `Repr` has a stored value type and lowers to an
+    /// the accepted solution, its locals those of the body of `scope`; `None` after a diagnostic, never silently. A type with `Repr` has a stored value type and lowers to an
     /// IR type with `Repr` (the IR's types mirror the checked ones), so a miss of either is a broken invariant, `P0004`; a lowering
     /// that gives no value has reported why, and one that has not is `P0004` too. `shared` holds the body `let`s the variables
     /// lowered so far, which this one reads as they are (`shared_lets`).
-    fn observable_value(&mut self, scope: &ElaboratorScope, name: &str, value: BodyExpressionId, checked: &CheckedType, shared: &mut BTreeMap<DeclarationId, piperine_ir::ExpressionId>) -> Option<piperine_ir::ExpressionId> {
+    fn observable_value(&mut self, scope: &mut ElaboratorScope, name: &str, value: BodyExpressionId, checked: &CheckedType, shared: &mut BTreeMap<DeclarationId, piperine_ir::ExpressionId>) -> Option<piperine_ir::ExpressionId> {
         if self.value_type(checked).is_none() {
             self.internal_error(&format!("the body `let` `{name}` has a type with `Repr` and no stored value type"));
             return None;
@@ -114,8 +114,11 @@ impl AnalogLowering<'_, '_, '_> {
         standalone.analog.at_solution = true;
         standalone.analog.value_input = true;
         standalone.values.shared_lets = Some(std::mem::take(shared));
+        // a variable stands in the body: a local its value binds (the parameter of a closure literal) is one of the body's
+        standalone.values.locals = std::mem::take(&mut scope.values.locals);
         let reported = self.state.diagnostics.len();
         let lowered = self.values().lower_expression(&mut standalone, value);
+        scope.values.locals = std::mem::take(&mut standalone.values.locals);
         *shared = standalone.values.shared_lets.take().unwrap_or_default();
         let Some(expression) = lowered else {
             if self.state.diagnostics.len() == reported {

@@ -28,7 +28,8 @@ struct Row {
 // `types_events::settle_outside_an_event_position_is_e0441`).
 const ROWS: &[Row] = &[
     // `struct with an impl` left this table when generics T25 typed methods (`types_traits::methods_associated_functions_and_constants_type_check`).
-    Row { construct: "generic function", source: "fn g<T>(x: T) -> T { x }\nmodule Top() { }\nanalog for Top { let h = g; }", names: "generic function" },
+    // a generic function held by a `let` left this table when phase 6 typed it as a function value: one no call instantiates
+    // is `E0181` (`types_values::an_unsupported_form_does_not_hide_an_independent_error`).
     // `bundle` left this table when resolved-nets-bundles T6 typed it (`types_bundles`).
     // a bare template left this table when generics T84 typed it as a value (`types_templates::a_template_is_a_value_of_its_modules_type`).
     // a placement through a template value left this table when generics T86 typed it (`types_templates::a_placement_through_a_template_or_a_function_types_as_its_module`).

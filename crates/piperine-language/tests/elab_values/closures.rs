@@ -127,7 +127,7 @@ fn compat02_ac2_while_closure_iterator_text_chosen_assigned_built() {
     let items = "fn wrap(n: u8) -> u8 { let g = |x: u8| x; let i = 0u8; while i < n { g = |x: u8| g(x) + i; i += 1; } g(10) }\n\
         fn sums(n: u8) -> u8 { let s = 0u8; let i = 0u8; while i < n { s += [1u8, 2u8].iter().map(|v| v + i).sum(); i += 1; } s }\n\
         fn label(c: bool) -> str { let s = if c { \"high\" } else { \"low\" }; s }";
-    let ir = SourceElaboration::ir(&ChosenClosures::chosen_by_a_param(items, "q <- wrap(q) + sums(q) + (label(sel) == \"high\") as u8;"), "Top");
+    let ir = SourceElaboration::ir(&ChosenClosures::chosen_by_a_param(items, "q <- wrap(q) + sums(q); emit(\"v\", name: label(sel));"), "Top");
     assert!(!ChosenClosures::selector_is_structural(&ir));
     assert!(IrReading::function_text(&ir, "sums").contains("while (i < n)"), "{}", ir.print_structural());
 }
