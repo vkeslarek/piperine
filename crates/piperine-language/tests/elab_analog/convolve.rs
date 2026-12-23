@@ -165,3 +165,16 @@ fn a_convolve_input_that_needs_a_local_binds_it_in_the_block() {
         assert_eq!(matches!(ir.expression(site.input), piperine_ir::Expression::Local(_)), reads_a_local, "{form}: the site reads what the block computed: {ir}");
     }
 }
+
+#[test]
+fn a_site_in_an_arm_off_for_the_whole_analysis_asks_for_nothing() {
+    // §14 rule 9: a condition over params and the running analysis holds one value in an analysis, so where it is off nothing reads
+    // the site in it: a derivative's state and a kernel are zero there. One that moves with the solution keeps what it computes.
+    let printed = |block: &str| SourceElaboration::ir(&ConvolveDesign::design(block), "Top").to_string();
+    for fixed in ["tau > 0.5", "!analysis(Analysis::Transient)"] {
+        let text = printed(&format!("let y = if {fixed} {{ 1n * ddt(v(a, gnd)) }} else {{ 0.0 }}; i(o, gnd) +> y;"));
+        assert!(!text.contains("finite_or_zero"), "{fixed}: {text}");
+    }
+    let text = printed("let y = if v(o, gnd) > 0.5 { 1n * ddt(v(a, gnd)) } else { 0.0 }; i(o, gnd) +> y;");
+    assert!(text.contains("finite_or_zero"), "{text}");
+}
