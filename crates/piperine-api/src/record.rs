@@ -1,5 +1,5 @@
 //! `Record`: an `emit` record as the host receives it; `Streams`, which decodes the solver's
-//! record observations into records; and `RecordSink`, where a session hands each one over as
+//! record observations into records; and `RecordDelivery`, which hands each one to the run's `RunSink` as
 //! the solver delivers it (contract D1, D2, D7).
 //!
 //! A record names its site: `ObservationKind::Record { site: Some((reaction, statement)), bytes }`
@@ -22,6 +22,7 @@ use piperine_solver::protocol::{SideAnalysisKind, SideObservation, ObservationKi
 use crate::composite::{CellShape, CompositeCell};
 use crate::failure::Failure;
 use crate::recorder::Recorder;
+use crate::run_sink::RunSink;
 use crate::table::TableCell;
 
 /// One `emit` record: when, which instance's site, which stream, and its fields in source
@@ -124,12 +125,6 @@ impl<'r> RecordFill<'r> {
     fn finish(self) {
         self.fields.truncate(self.filled);
     }
-}
-
-/// Where a session hands the records of a run, as the solver delivers them.
-pub trait RecordSink {
-    /// Receives one decoded record as the solver delivers it.
-    fn record(&mut self, record: &Record);
 }
 
 /// The record streams of a design, by pin path, each with the layout of its bytes.
@@ -388,12 +383,13 @@ impl RecordField {
     }
 }
 
-/// The solver's sink of a session's run: each record decoded and handed to the host's sink as
+/// The solver's sink of a session's run, which borrows the host's for the call: each record decoded and handed to it as
 /// it is delivered, each change of a net to the recorder of the run's table; the first record
 /// that cannot be decoded is kept for the run to report.
-pub(crate) struct RecordDelivery {
+pub(crate) struct RecordDelivery<'s> {
     pub(crate) streams: Streams,
-    pub(crate) sink: Rc<RefCell<dyn RecordSink>>,
+    /// The host's sink, or the records file that hands each record on to it.
+    pub(crate) sink: &'s mut dyn RunSink,
     pub(crate) failure: Rc<RefCell<Option<Failure>>>,
     /// The recorder of a transient's rows, which holds the nets as they change.
     pub(crate) recorder: Option<Rc<RefCell<Recorder>>>,
@@ -404,7 +400,7 @@ pub(crate) struct RecordDelivery {
     pub(crate) decoded: Record,
 }
 
-impl Sink for RecordDelivery {
+impl Sink for RecordDelivery<'_> {
     /// The printed nets of the run's recorder, the record streams it keeps and, when the run keeps a stream a trace writes,
     /// the traces: nothing else reaches `observe`'s decoding or the recorder.
     fn interest(&self) -> SinkInterest {
@@ -423,7 +419,7 @@ impl Sink for RecordDelivery {
             *self.finished.borrow_mut() = Some(at);
         }
         match self.streams.decode_into(o, &mut self.decoded) {
-            Some(Ok(())) => self.sink.borrow_mut().record(&self.decoded),
+            Some(Ok(())) => self.sink.record(&self.decoded),
             Some(Err(failure)) => {
                 self.failure.borrow_mut().get_or_insert(failure);
             }

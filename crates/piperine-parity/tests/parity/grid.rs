@@ -6,11 +6,9 @@
 //! line.
 #![cfg(unix)]
 
-use std::cell::RefCell;
 use std::path::Path;
-use std::rc::Rc;
 
-use piperine_api::{TableCell, RequestOverrides, Project, Record, RecordSink, Session, Table};
+use piperine_api::{TableCell, RequestOverrides, Project, Record, RunSink, Session, Table};
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::ngspice::{NgspiceLookup, Ngspice, NgspiceReference};
 use piperine_parity::compile_cache::CompileCache;
@@ -21,7 +19,7 @@ const TIME_MATCH: f64 = 1e-9;
 
 struct Ignore;
 
-impl RecordSink for Ignore {
+impl RunSink for Ignore {
     fn record(&mut self, _: &Record) {}
 }
 
@@ -43,7 +41,7 @@ impl GridTable {
         };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
-        session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("tran_rc: {f}"))
+        session.run(&mut Ignore).unwrap_or_else(|f| panic!("tran_rc: {f}"))
     }
 
     fn real(cell: &TableCell) -> f64 {

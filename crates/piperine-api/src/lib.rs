@@ -14,7 +14,8 @@
 //! - [`compile_timing`]: how long each stage of an open took: load, check, elaborate, plan, print, build, library, bind.
 //! - [`run_timing`]: how long a transient's setup, steps and teardown took.
 //! - [`table`]: the result of an analysis as columns of typed cells.
-//! - [`record`]: an `emit` record, its decoding, and where a session hands it.
+//! - [`record`]: an `emit` record and its decoding.
+//! - [`run_sink`]: what a host lends a run to observe it.
 //! - [`verdict`]: pass or fail of a run, from its `checks` records.
 //! - [`request`]: a run request, read from a run table or from flags, validated.
 //! - [`settings`]: the compiler settings a host reads from its environment.
@@ -56,6 +57,7 @@ mod record_file;
 mod render_number;
 pub mod request;
 pub mod compile_timing;
+pub mod run_sink;
 pub mod run_timing;
 pub mod session;
 pub mod settings;
@@ -76,7 +78,8 @@ pub use metadata::{DeclaredAlias, AliasInfo, Metadata, ParamInfo, ParamSource, P
 pub use plot::Plot;
 pub use probe::{Column, Probe};
 pub use project::{Checked, Project};
-pub use record::{RecordField, Record, RecordSink, Streams};
+pub use record::{RecordField, Record, Streams};
+pub use run_sink::{RunSink, Unobserved};
 pub use request::{RequestAnalysis, RequestGrid, RequestOverrides, RunSpec};
 pub use compile_timing::{CompileStage, CompileTiming};
 pub use run_timing::RunTiming;

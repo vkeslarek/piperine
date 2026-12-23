@@ -5,11 +5,10 @@
 //! `piperine-parity` stays the harness (corpus, ngspice, contract); the `parity_*` targets there keep
 //! their own comparisons. One test per twin, named after it; ngspice runs once per twin.
 
-use std::cell::{Cell as Counter, RefCell};
+use std::cell::Cell as Counter;
 use std::path::Path;
-use std::rc::Rc;
 
-use piperine::{TableCell, Failure, RequestOverrides, Project, Record, RecordSink, Session, Table};
+use piperine::{TableCell, Failure, RequestOverrides, Project, Record, RunSink, Session, Table};
 use piperine_cli::{Cli, Invocation};
 use piperine_parity::compile_cache::FreshCache;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
@@ -22,7 +21,7 @@ use piperine_solver::prelude::{AnalysisContext, NodeIdentifier, TransientAnalysi
 /// A sink that keeps nothing: a scenario reads the table.
 struct Ignore;
 
-impl RecordSink for Ignore {
+impl RunSink for Ignore {
     fn record(&mut self, _: &Record) {}
 }
 
@@ -64,7 +63,7 @@ impl Scenario {
     /// The run, in a build directory of its own: the table, or the failure.
     fn try_run(&self) -> Result<Ran, Failure> {
         let (mut session, build) = self.open()?;
-        let table = session.run(Rc::new(RefCell::new(Ignore)))?;
+        let table = session.run(&mut Ignore)?;
         Ok(Ran { table, build })
     }
 
@@ -261,7 +260,7 @@ impl Comparison {
     /// with ngspice's under `NOISE`.
     fn hold_noise(export: &str, total: &str, input: Option<(&str, &str)>, rows: usize, scenario: &Scenario, check: &Check) {
         let (mut session, build) = scenario.open().unwrap_or_else(|failure| panic!("{}: the session does not open: {failure}", scenario.name()));
-        let table = session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|failure| panic!("{}: the run fails: {failure}", scenario.name()));
+        let table = session.run(&mut Ignore).unwrap_or_else(|failure| panic!("{}: the run fails: {failure}", scenario.name()));
         let ran = Ran { table, build };
         let Some(golden) = check.golden else { return };
         let report = session.noise_report().expect("a noise run keeps its report");

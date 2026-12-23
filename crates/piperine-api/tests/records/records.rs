@@ -6,9 +6,7 @@
 //! assertion. Every session builds into a cache directory of this target.
 #![cfg(unix)]
 
-use std::cell::RefCell;
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
 use std::sync::Arc;
 
 use piperine_api::{TableCell, RecordField, Failure, RequestOverrides, Project, Record, Session, Streams, Verdict};
@@ -47,9 +45,9 @@ impl RecordRun {
         let overrides = RequestOverrides { analysis: Some(analysis.into()), stop, top: Some(top.into()), max_step: stop.map(|s| s / 100.0), ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings())?;
-        let kept = Rc::new(RefCell::new(Kept::default()));
-        session.run(kept.clone())?;
-        let records = kept.borrow().0.clone();
+        let mut kept = Kept::default();
+        session.run(&mut kept)?;
+        let records = kept.0;
         Ok(records)
     }
 
@@ -77,9 +75,9 @@ impl RecordRun {
         };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings())?;
-        let kept = Rc::new(RefCell::new(Kept::default()));
-        session.run(kept.clone())?;
-        let records = kept.borrow().0.clone();
+        let mut kept = Kept::default();
+        session.run(&mut kept)?;
+        let records = kept.0;
         Ok(records)
     }
 
@@ -99,7 +97,7 @@ impl RecordRun {
         };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings())?;
-        session.run(Rc::new(RefCell::new(Kept::default())))
+        session.run(&mut Kept::default())
     }
 }
 
@@ -343,10 +341,10 @@ fn a_digital_only_run_without_finish_reaches_its_stop() {
     let overrides = RequestOverrides { analysis: Some("transient".into()), stop: Some(5e-6), top: Some("Top".into()), ..RequestOverrides::default() };
     let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
     let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
-    let kept = Rc::new(RefCell::new(Kept::default()));
-    let table = session.run(kept.clone()).unwrap_or_else(|f| panic!("{f}"));
+    let mut kept = Kept::default();
+    let table = session.run(&mut kept).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(table.rows.last().expect("rows")[0], TableCell::Real(5e-6));
-    let records = kept.borrow().0.clone();
+    let records = kept.0;
     assert_eq!(records.iter().filter(|r| r.stream == "s").count(), 1, "{records:?}");
 }
 

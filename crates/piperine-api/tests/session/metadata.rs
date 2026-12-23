@@ -2,9 +2,6 @@
 //! instance with no potential contribution and one flow contribution prints that flow at each
 //! solution; several flow contributions are `E0801`. The designs are written here from their parts.
 
-use std::cell::RefCell;
-use std::rc::Rc;
-
 use piperine_api::{TableCell, Failure, RequestOverrides, Project, Session, Table};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
@@ -29,7 +26,7 @@ impl MetadataRun {
         let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let spec = project.request(None, &RequestOverrides { top: Some("Top".into()), ..overrides }).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings())?;
-        session.run(Rc::new(RefCell::new(Ignore)))
+        session.run(&mut Ignore)
     }
 
     fn op(print: &[&str]) -> RequestOverrides {
@@ -151,7 +148,7 @@ fn metadata_runs_no_analysis() {
     let mut session = MetadataRun::opened(DESIGN, MetadataRun::op(&["mid"]));
     let before = session.metadata();
     assert!(!before.params.is_empty());
-    let table = session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"));
+    let table = session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(table.rows.len(), 1);
 }
 

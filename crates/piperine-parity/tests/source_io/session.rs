@@ -3,17 +3,14 @@
 //! entry's own value.
 #![cfg(unix)]
 
-use std::cell::RefCell;
-use std::rc::Rc;
-
-use piperine_api::{TableCell, RequestOverrides, Project, Record, RecordSink, Session, Table};
+use piperine_api::{TableCell, RequestOverrides, Project, Record, RunSink, Session, Table};
 use piperine_transpile::Settings;
 use piperine_parity::compile_cache::CompileCache;
 
 /// Keeps nothing: these tests read the table.
 struct Ignore;
 
-impl RecordSink for Ignore {
+impl RunSink for Ignore {
     fn record(&mut self, _: &Record) {}
 }
 
@@ -36,7 +33,7 @@ impl Bench {
         let overrides = RequestOverrides { top: Some("Top".into()), print: vec!["o".into()], ..overrides };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &Self::settings()).unwrap_or_else(|f| panic!("{f}"));
-        let table: Table = session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"));
+        let table: Table = session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
         let last = table.rows.iter().rev().find(|row| row.iter().any(|c| *c == TableCell::Text("Top.o".into()))).or(table.rows.last()).unwrap_or_else(|| panic!("no row in {table:?}"));
         match last.iter().rev().find_map(|c| if let TableCell::Real(v) = c { Some(*v) } else { None }) {
             Some(v) => v,

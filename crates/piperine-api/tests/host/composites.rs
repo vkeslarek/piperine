@@ -5,9 +5,6 @@
 //! test wrote, cited at each assertion.
 #![cfg(unix)]
 
-use std::cell::RefCell;
-use std::rc::Rc;
-
 use piperine_api::{CellShape, TableCell, Failure, RecordField, RequestOverrides, ParamValue, Project, Record, Session};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Kept;
@@ -47,9 +44,9 @@ impl Host {
 
     /// The `seen` record of the run.
     fn seen(&mut self) -> Vec<(String, RecordField)> {
-        let kept = Rc::new(RefCell::new(Kept::default()));
-        self.session.run(kept.clone()).unwrap_or_else(|f| panic!("{f}"));
-        let records = kept.borrow().0.clone();
+        let mut kept = Kept::default();
+        self.session.run(&mut kept).unwrap_or_else(|f| panic!("{f}"));
+        let records = kept.0;
         let seen: Vec<&Record> = records.iter().filter(|r| r.stream == "seen").collect();
         assert_eq!(seen.len(), 1, "one rising edge: {records:?}");
         seen[0].fields.clone()
@@ -143,7 +140,7 @@ impl Carried {
 
     /// The last row of the run's table: each printed signal's final value.
     fn last(&mut self) -> (Vec<String>, Vec<TableCell>) {
-        let table = self.session.run(Rc::new(RefCell::new(Kept::default()))).unwrap_or_else(|f| panic!("{f}"));
+        let table = self.session.run(&mut Kept::default()).unwrap_or_else(|f| panic!("{f}"));
         (table.columns.clone(), table.rows.last().expect("a row").clone())
     }
 }
@@ -241,8 +238,8 @@ impl Printed {
 
     /// The `signal` and `value` rows of the operating point, a composite value as its leaves.
     fn rows(mut session: Session) -> Vec<(String, TableCell)> {
-        let kept = Rc::new(RefCell::new(Kept::default()));
-        let table = session.run(kept).unwrap_or_else(|f| panic!("{f}"));
+        let mut kept = Kept::default();
+        let table = session.run(&mut kept).unwrap_or_else(|f| panic!("{f}"));
         table.rows.into_iter().map(|row| (match &row[0] {
             TableCell::Text(name) => name.clone(),
             other => panic!("a signal name: {other:?}"),

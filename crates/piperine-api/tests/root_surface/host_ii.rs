@@ -4,17 +4,14 @@
 //! types (`Session`, `RequestOverrides`, `ParamValue`, `Table`, `TableCell`) to an external Rust host.
 #![cfg(unix)]
 
-use std::cell::RefCell;
-use std::rc::Rc;
-
-use piperine::{TableCell, RequestOverrides, ParamValue, Project, Record, RecordSink, Session, Table};
+use piperine::{TableCell, RequestOverrides, ParamValue, Project, Record, RunSink, Session, Table};
 use piperine_transpile::Settings;
 
 /// Keeps every record, in the order it is handed over.
 #[derive(Default)]
 struct Kept(Vec<Record>);
 
-impl RecordSink for Kept {
+impl RunSink for Kept {
     fn record(&mut self, record: &Record) {
         self.0.push(record.clone());
     }
@@ -41,9 +38,9 @@ impl HostSurfaceRun {
 
     /// Runs `session` and returns its table and the records it wrote.
     fn run(session: &mut Session) -> (Table, Vec<Record>) {
-        let kept = Rc::new(RefCell::new(Kept::default()));
-        let table = session.run(kept.clone()).unwrap_or_else(|failure| panic!("{failure}"));
-        let records = kept.borrow().0.clone();
+        let mut kept = Kept::default();
+        let table = session.run(&mut kept).unwrap_or_else(|failure| panic!("{failure}"));
+        let records = kept.0;
         (table, records)
     }
 }

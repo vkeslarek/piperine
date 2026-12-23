@@ -3,11 +3,9 @@
 //! trace records are read as the host receives them.
 #![cfg(unix)]
 
-use std::cell::RefCell;
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
 
-use piperine_api::{TableCell, RecordField, RequestOverrides, Project, Record, RecordSink, Session, Table};
+use piperine_api::{TableCell, RecordField, RequestOverrides, Project, Record, RunSink, Session, Table};
 use piperine_transpile::Settings;
 use piperine_parity::compile_cache::CompileCache;
 
@@ -15,7 +13,7 @@ use piperine_parity::compile_cache::CompileCache;
 #[derive(Default)]
 struct Kept(Vec<Record>);
 
-impl RecordSink for Kept {
+impl RunSink for Kept {
     fn record(&mut self, record: &Record) {
         self.0.push(record.clone());
     }
@@ -47,9 +45,9 @@ impl Traced {
         let overrides = RequestOverrides { top: Some(top.into()), ..overrides };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &Self::settings()).unwrap_or_else(|f| panic!("{f}"));
-        let kept = Rc::new(RefCell::new(Kept::default()));
-        let table = session.run(kept.clone()).unwrap_or_else(|f| panic!("{f}"));
-        let records = kept.borrow().0.clone();
+        let mut kept = Kept::default();
+        let table = session.run(&mut kept).unwrap_or_else(|f| panic!("{f}"));
+        let records = kept.0;
         let rejected = session.statistics().map_or(0, |statistics| statistics.analog().steps_rejected);
         (table, records, rejected)
     }

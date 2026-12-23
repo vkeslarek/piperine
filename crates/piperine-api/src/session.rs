@@ -56,8 +56,9 @@ use crate::pins::{PinPins, Unbound};
 use crate::params::{Changed, Derive, Params, Underived};
 use crate::plot::Plot;
 use crate::probe::Probe;
-use crate::record::{Record, RecordDelivery, RecordSink, Streams};
+use crate::record::{Record, RecordDelivery, Streams};
 use crate::record_file::RecordFile;
+use crate::run_sink::RunSink;
 use crate::table::Table;
 use crate::table_file::TableFile;
 use crate::project::Project;
@@ -804,10 +805,10 @@ impl Session {
         self.circuit.as_mut()
     }
 
-    /// The request's analysis on the bound circuit, its result as a table; the records of the
-    /// run reach `sink` as the solver delivers them. A session runs once: the analysis takes its
+    /// The request's analysis on the bound circuit, its result as a table; `sink` is lent for this call, and the records of the
+    /// run reach it as the solver delivers them. A session runs once: the analysis takes its
     /// circuit.
-    pub fn run(&mut self, sink: Rc<RefCell<dyn RecordSink>>) -> Result<Table, Failure> {
+    pub fn run(&mut self, sink: &mut dyn RunSink) -> Result<Table, Failure> {
         let entered = std::time::Instant::now();
         let table = self.run_to_table(sink);
         self.run_timing = self.step_stamps.take().and_then(|stamps| stamps.borrow().timing(entered, std::time::Instant::now()));
@@ -815,7 +816,7 @@ impl Session {
     }
 
     /// `run` without its timing: the checks, the analysis and the files.
-    fn run_to_table(&mut self, sink: Rc<RefCell<dyn RecordSink>>) -> Result<Table, Failure> {
+    fn run_to_table(&mut self, sink: &mut dyn RunSink) -> Result<Table, Failure> {
         if self.spec.options.table_file.is_some() && self.spec.plot.is_some() {
             return Err(Failure::Backend("a table file and a plot cannot both be asked: the plot draws rows the file keeps out of memory".into()));
         }
@@ -825,14 +826,21 @@ impl Session {
         }
         let circuit = self.circuit.take().ok_or_else(|| Failure::Backend("this session has already run: open another".into()))?;
         let failure = Rc::new(RefCell::new(None));
-        let records = self.spec.options.record_file.as_deref().map(|path| RecordFile::create(path, sink.clone())).transpose()?.map(|file| Rc::new(RefCell::new(file)));
-        let sink: Rc<RefCell<dyn RecordSink>> = match &records {
-            Some(file) => file.clone(),
-            None => sink,
+        let table = match self.spec.options.record_file.clone() {
+            Some(path) => {
+                let mut file = RecordFile::create(&path, sink)?;
+                let delivery = self.delivery(&mut file, &failure);
+                let table = self.analysis(circuit, delivery);
+                let written = file.finish();
+                // a run that failed keeps its own failure
+                table.and_then(|table| written.map(|()| table))
+            }
+            None => {
+                let delivery = self.delivery(sink, &failure);
+                self.analysis(circuit, delivery)
+            }
         };
-        let delivery = Box::new(RecordDelivery { streams: self.streams.clone(), sink, failure: failure.clone(), recorder: None, finished: Rc::new(RefCell::new(None)), decoded: Record::empty() });
-        let table = self.analysis(circuit, delivery);
-        let table = self.write_files(table, records);
+        let table = self.write_table_file(table);
         if let (Ok(table), Some(_)) = (&table, &self.spec.plot) {
             self.plotted.get_or_insert_with(|| table.clone());
         }
@@ -844,12 +852,16 @@ impl Session {
         }
     }
 
-    /// The end of a run's files: the records buffered are written out, and a table not written as the run went (any analysis but a
-    /// transient whose columns are all single values) is written to `table_file` now. A run that failed keeps its own failure.
-    fn write_files(&mut self, table: Result<Table, Failure>, records: Option<Rc<RefCell<RecordFile>>>) -> Result<Table, Failure> {
-        let flushed = records.map_or(Ok(()), |file| file.borrow_mut().finish());
+    /// The solver's sink of this run: the records of the session's streams go to `sink`, and the first that cannot be decoded is
+    /// kept in `failure`.
+    fn delivery<'k>(&self, sink: &'k mut dyn RunSink, failure: &Rc<RefCell<Option<Failure>>>) -> Box<RecordDelivery<'k>> {
+        Box::new(RecordDelivery { streams: self.streams.clone(), sink, failure: failure.clone(), recorder: None, finished: Rc::new(RefCell::new(None)), decoded: Record::empty() })
+    }
+
+    /// The table of a run, written to `table_file` now unless the run wrote it as it went (a transient whose columns are all
+    /// single values). A run that failed keeps its own failure.
+    fn write_table_file(&mut self, table: Result<Table, Failure>) -> Result<Table, Failure> {
         let table = table?;
-        flushed?;
         let Some(path) = self.spec.options.table_file.clone() else { return Ok(table) };
         if self.table_rows.is_none() {
             self.table_rows = Some(TableFile::write_table(&path, &table)?);
@@ -879,7 +891,7 @@ impl Session {
 
     /// The request's analysis on `circuit`, every observation of the solver to `delivery`: the
     /// host's changes due in it are derived first, then the runner of the analysis's family runs.
-    fn analysis(&mut self, circuit: CircuitInstance, delivery: Box<RecordDelivery>) -> Result<Table, Failure> {
+    fn analysis<'k>(&'k mut self, circuit: CircuitInstance, delivery: Box<RecordDelivery<'k>>) -> Result<Table, Failure> {
         let design = self.ir.clone();
         let derive = &self.compiled;
         let changes = Session::timed_changes(&self.params, derive, &circuit, &self.timed_sets)?;

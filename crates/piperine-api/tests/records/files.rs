@@ -2,9 +2,7 @@
 //! byte to what the writers of the library make of the same run in memory, and the table of a run that wrote its rows holding none.
 #![cfg(unix)]
 
-use std::cell::RefCell;
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
 
 use piperine_api::{Project, CsvTable, Failure, JsonRecord, Record, RequestOverrides, Session, Table};
 use piperine_parity::compile_cache::CompileCache;
@@ -30,9 +28,9 @@ impl FileRun {
         spec.options.table_file = table_file;
         spec.options.record_file = record_file;
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings())?;
-        let kept = Rc::new(RefCell::new(Kept(Vec::new())));
-        let table = session.run(kept.clone())?;
-        let records = kept.borrow().0.clone();
+        let mut kept = Kept(Vec::new());
+        let table = session.run(&mut kept)?;
+        let records = kept.0;
         Ok(FileRun { table, records, rows: session.table_file_rows() })
     }
 
@@ -98,6 +96,6 @@ fn a_table_file_and_a_plot_are_refused_together() {
     let mut spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
     spec.options.table_file = Some(dir.path().join("table.csv"));
     let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
-    let refused = session.run(Rc::new(RefCell::new(Kept(Vec::new())))).expect_err("refused");
+    let refused = session.run(&mut Kept(Vec::new())).expect_err("refused");
     assert!(refused.to_string().contains("table file and a plot"), "{refused}");
 }

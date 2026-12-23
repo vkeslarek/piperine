@@ -6,10 +6,7 @@
 
 use std::path::{Path, PathBuf};
 
-use std::cell::RefCell;
-use std::rc::Rc;
-
-use piperine_api::{Failure, RecordField, RequestOverrides, Project as HostProject, Record, RecordSink, Session, Streams};
+use piperine_api::{Failure, RecordField, RequestOverrides, Project as HostProject, Record, RunSink, Session, Streams};
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::project::ParityProject;
 use piperine_solver::prelude::NodeIdentifier;
@@ -70,7 +67,7 @@ impl Levels {
 /// A sink that keeps nothing: a run is judged by what it returns.
 struct Ignore;
 
-impl RecordSink for Ignore {
+impl RunSink for Ignore {
     fn record(&mut self, _: &Record) {}
 }
 
@@ -94,7 +91,7 @@ impl Model {
         let overrides = RequestOverrides { top: Some(top.into()), analysis: Some("op".into()), ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let settings = CompileCache::shared().settings();
-        Session::open(&project, &spec, &settings).unwrap_or_else(|f| panic!("{f}")).run(Rc::new(RefCell::new(Ignore)))
+        Session::open(&project, &spec, &settings).unwrap_or_else(|f| panic!("{f}")).run(&mut Ignore)
     }
 
     /// `(time, v(a))` of every accepted point of the transient of `top` to `stop`, and the net's history.
@@ -404,7 +401,7 @@ fn the_hosts_drive_of_a_top_port_comes_first() {
         if let Some(digit) = drive {
             session.drive("w", piperine_solver::prelude::ParamValue::Real(digit), 0.0).unwrap_or_else(|f| panic!("{f}"));
         }
-        let table = session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"));
+        let table = session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
         match table.rows[0].last().expect("a cell") {
             piperine_api::TableCell::Real(value) => *value,
             other => panic!("a real, found {other:?}"),

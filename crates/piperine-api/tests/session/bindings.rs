@@ -4,10 +4,7 @@
 //! Expected values are the circuit's closed forms: 1 V behind 1 kOhm into the device under test.
 #![cfg(unix)]
 
-use std::cell::RefCell;
-use std::rc::Rc;
-
-use piperine_api::{TableCell, RequestOverrides, Project, Record, RecordSink, Session, Table};
+use piperine_api::{TableCell, RequestOverrides, Project, Record, RunSink, Session, Table};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
 
@@ -53,7 +50,7 @@ impl BoundSession {
 
     fn run(params: Vec<(String, f64)>) -> Table {
         let mut session = BoundSession::open(BoundSession::op_overrides(params)).unwrap_or_else(|f| panic!("{f}"));
-        session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"))
+        session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"))
     }
 
     /// What a 3 ms transient of `WATCHED` records, as (stream, fields), after `params` bound before the run
@@ -61,7 +58,7 @@ impl BoundSession {
     fn watched(params: Vec<(String, f64)>, timed: Option<(f64, f64)>) -> Vec<(f64, String, Vec<(String, piperine_api::RecordField)>)> {
         #[derive(Default)]
         struct All(Vec<piperine_api::Record>);
-        impl RecordSink for All {
+        impl RunSink for All {
             fn record(&mut self, record: &Record) {
                 self.0.push(record.clone());
             }
@@ -76,9 +73,9 @@ impl BoundSession {
         if let Some((value, at)) = timed {
             session.set_at("Top.w.r", value, at).unwrap_or_else(|f| panic!("{f}"));
         }
-        let kept = Rc::new(RefCell::new(All::default()));
-        session.run(kept.clone()).unwrap_or_else(|f| panic!("{f}"));
-        let records = kept.borrow().0.iter().map(|r| (r.time, r.stream.clone(), r.fields.clone())).collect();
+        let mut kept = All::default();
+        session.run(&mut kept).unwrap_or_else(|f| panic!("{f}"));
+        let records = kept.0.iter().map(|r| (r.time, r.stream.clone(), r.fields.clone())).collect();
         records
     }
 
@@ -87,7 +84,7 @@ impl BoundSession {
     fn emitted(module: &str, params: Vec<(String, f64)>) -> Vec<(String, Vec<(String, piperine_api::RecordField)>)> {
         #[derive(Default)]
         struct All(Vec<piperine_api::Record>);
-        impl RecordSink for All {
+        impl RunSink for All {
             fn record(&mut self, record: &Record) {
                 self.0.push(record.clone());
             }
@@ -99,9 +96,9 @@ impl BoundSession {
         let overrides = RequestOverrides { analysis: Some("transient".into()), stop: Some(1e-3), max_step: Some(1e-4), top: Some("Top".into()), params, ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
-        let kept = Rc::new(RefCell::new(All::default()));
-        session.run(kept.clone()).unwrap_or_else(|f| panic!("{f}"));
-        let records = kept.borrow().0.iter().map(|r| (r.stream.clone(), r.fields.clone())).collect();
+        let mut kept = All::default();
+        session.run(&mut kept).unwrap_or_else(|f| panic!("{f}"));
+        let records = kept.0.iter().map(|r| (r.stream.clone(), r.fields.clone())).collect();
         records
     }
 }
@@ -200,7 +197,7 @@ fn a_binding_of_count_recomputes_the_scale_a_body_let_derives() {
         let overrides = RequestOverrides { analysis: Some("op".into()), top: Some("Top".into()), print: vec!["c".into()], params, ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
-        session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"))
+        session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"))
     };
     ValueReading::close(ValueReading::real(&run_derived(vec![]).rows[0][1]), 0.25, "k = 1");
     ValueReading::close(ValueReading::real(&run_derived(vec![("Top.k".into(), 2.0)]).rows[0][1]), 1.0 / 7.0, "k = 2");

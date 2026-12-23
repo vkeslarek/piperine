@@ -186,7 +186,7 @@ Record	Record.stream	bound	a field of the delivered record
 Record	Record.time	bound	a field of the delivered record
 Record::holds	Record.field	bound	a Python mapping lookup over the ordered fields
 Record::is_passing_check	-	exception	verdict judging is internal to Verdict
-RecordSink	-	exception	the sink is internal; Python sees the delivered record order
+RunSink	-	exception	the sink is internal; Python sees the delivered record order
 RequestAnalysis	-	exception	the analysis is a request keyword, not a Python class
 RequestAnalysis::NAMES	-	exception	the analysis names are request keywords
 RequestAnalysis::name	-	exception	the analysis name is a request keyword

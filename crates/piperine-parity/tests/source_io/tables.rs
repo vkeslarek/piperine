@@ -4,9 +4,7 @@
 //! model.
 #![cfg(unix)]
 
-use std::cell::RefCell;
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
 
 use piperine_parity::project::{ParityProject, Running};
 use piperine_solver::prelude::{AnalysisContext, NodeIdentifier, ParamValue};
@@ -55,7 +53,7 @@ impl Maps {
         };
         let spec = host.request(None, &overrides).unwrap_or_else(|f| panic!("request: {f}"));
         let mut session = piperine_api::Session::open(&host, &spec, &piperine_parity::host::HostRun::settings()).unwrap_or_else(|f| panic!("open: {f}"));
-        let table = session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("the sweep runs: {f}"));
+        let table = session.run(&mut Ignore).unwrap_or_else(|f| panic!("the sweep runs: {f}"));
         let real = |cell: &piperine_api::TableCell| match cell {
             piperine_api::TableCell::Real(value) => *value,
             other => panic!("a real, found {other:?}"),
@@ -67,7 +65,7 @@ impl Maps {
 /// A sink that keeps nothing: these runs read the table.
 struct Ignore;
 
-impl piperine_api::RecordSink for Ignore {
+impl piperine_api::RunSink for Ignore {
     fn record(&mut self, _: &piperine_api::Record) {}
 }
 
@@ -150,14 +148,12 @@ fn extrapolation_capacitance_and_inductance_at_each_end() {
 #[test]
 fn extrapolation_error_outside_is_e0705() {
     // PI-10 AC 5 (§22.2.15 rule 6): `1EE` outside the table fails the analysis with `E0705` naming the instance and the call.
-    use std::cell::RefCell;
-    use std::rc::Rc;
 
-    use piperine_api::{Failure, RequestOverrides, Record, RecordSink, Session};
+    use piperine_api::{Failure, RequestOverrides, Record, RunSink, Session};
     use piperine_parity::host::HostRun;
 
     struct Ignore;
-    impl RecordSink for Ignore {
+    impl RunSink for Ignore {
         fn record(&mut self, _: &Record) {}
     }
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/tables/maps.msl");
@@ -165,7 +161,7 @@ fn extrapolation_error_outside_is_e0705() {
     let overrides = RequestOverrides { analysis: Some("op".to_string()), top: Some("ErrorBench".to_string()), ..RequestOverrides::default() };
     let spec = host.request(None, &overrides).unwrap_or_else(|f| panic!("request: {f}"));
     let mut session = Session::open(&host, &spec, &HostRun::settings()).unwrap_or_else(|f| panic!("open: {f}"));
-    let failure = session.run(Rc::new(RefCell::new(Ignore))).expect_err("v(i) of 6 V is outside the table");
+    let failure = session.run(&mut Ignore).expect_err("v(i) of 6 V is outside the table");
     let text = failure.to_string();
     assert!(matches!(failure, Failure::Host { code: "E0705", .. }), "{text}");
     assert!(text.contains("ErrorBench.map"), "the instance: {text}");

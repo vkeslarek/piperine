@@ -4,15 +4,13 @@
 //! limits are `examples/buck/SPEC.md`'s and the run's own shape, never a value read off a run.
 #![cfg(unix)]
 
-use std::cell::RefCell;
 use std::path::Path;
-use std::rc::Rc;
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use piperine_heap_fixtures::HeapCounter;
 use piperine_digital_solver::landing::TimePointRule;
-use piperine_api::{TableCell, RequestOverrides, Project, Record, RecordSink, Session, Table, TransientStatistics};
+use piperine_api::{TableCell, RequestOverrides, Project, Record, RunSink, Session, Table, TransientStatistics};
 use piperine_solver::protocol::{SideLandingCause, StepEnd};
 use piperine_transpile::Settings;
 
@@ -26,7 +24,7 @@ struct Checks {
     failed: usize,
 }
 
-impl RecordSink for Checks {
+impl RunSink for Checks {
     fn record(&mut self, record: &Record) {
         if record.stream == "checks" {
             self.seen += 1;
@@ -66,13 +64,12 @@ impl Start {
             let spec = project.request(Some("startup"), &overrides).unwrap_or_else(|f| panic!("{f}"));
             let rule = spec.options.time_point_rule;
             let mut session = Session::open(&project, &spec, &Settings::new(None, cache.path().to_path_buf())).unwrap_or_else(|f| panic!("{f}"));
-            let checks = Rc::new(RefCell::new(Checks::default()));
+            let mut checks = Checks::default();
             let base = HEAP.begin();
             let began = Instant::now();
-            let table = session.run(checks.clone()).unwrap_or_else(|f| panic!("{f}"));
+            let table = session.run(&mut checks).unwrap_or_else(|f| panic!("{f}"));
             let wall = began.elapsed();
             let peak = HEAP.peak_since(base);
-            let checks = std::mem::take(&mut *checks.borrow_mut());
             let statistics = session.statistics().cloned().expect("a transient leaves its statistics");
             let start = Start { table, checks, peak, wall, statistics, rule };
             eprintln!("{}", start.report());

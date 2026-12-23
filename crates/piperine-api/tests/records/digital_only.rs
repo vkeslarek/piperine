@@ -5,9 +5,6 @@
 //! early is a `finish` or a `fatal`, both of which set the run's end; the short-end rule itself is held by `Recorder::reached` and its unit test.
 #![cfg(unix)]
 
-use std::cell::RefCell;
-use std::rc::Rc;
-
 use piperine_api::{TableCell, Failure, RequestOverrides, Project, Record, Session, Table};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Kept;
@@ -25,9 +22,9 @@ impl StreamRun {
         let overrides = RequestOverrides { analysis: Some("transient".into()), top: Some("Blinky".into()), stop: Some(stop), print_step, print: vec!["clk".into(), "count".into()], streams, ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
-        let kept = Rc::new(RefCell::new(Kept(Vec::new())));
-        let table = session.run(kept.clone())?;
-        let records = kept.borrow().0.clone();
+        let mut kept = Kept(Vec::new());
+        let table = session.run(&mut kept)?;
+        let records = kept.0;
         Ok((table, records))
     }
 }

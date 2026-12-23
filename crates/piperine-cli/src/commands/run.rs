@@ -2,12 +2,10 @@
 //! session, print the header, every record as it arrives, an empty line and the result table.
 //! Standard output is data and deterministic; a first compile is announced on standard error.
 
-use std::cell::RefCell;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
 
-use piperine_api::{CsvTable, JsonRecord, RenderNumber, TableCell, Failure, RecordField, RequestOverrides, Project, Record, RecordSink, RunSpec, Session, Settings, Table, Verdict};
+use piperine_api::{CsvTable, JsonRecord, RenderNumber, TableCell, Failure, RecordField, RequestOverrides, Project, Record, RunSink, RunSpec, Session, Settings, Table, Verdict};
 
 use crate::cli::Out;
 use crate::commands::Locate;
@@ -72,7 +70,7 @@ struct LiveRecords {
     fatal: Option<Record>,
 }
 
-impl RecordSink for LiveRecords {
+impl RunSink for LiveRecords {
     /// Writes a record to its destination and retains the first fatal record or write error.
     fn record(&mut self, record: &Record) {
         if self.fatal.is_none() && Verdict::is_fatal(record) {
@@ -178,11 +176,11 @@ impl RunCommand {
             writeln!(out, "run {}: {}, top {}", spec.name, spec.analysis.name(), session.top())?;
             out.flush()?;
         }
-        let live = Rc::new(RefCell::new(LiveRecords { to, closed: None, fatal: None }));
-        let table = session.run(live.clone());
-        live.borrow_mut().finish()?;
+        let mut live = LiveRecords { to, closed: None, fatal: None };
+        let table = session.run(&mut live);
+        live.finish()?;
         let table = table?;
-        let fatal = live.borrow().fatal.clone();
+        let fatal = live.fatal.clone();
         Self::write_result(&spec, &session, &table, &base, out)?;
         Ok(fatal)
     }

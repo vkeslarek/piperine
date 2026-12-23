@@ -3,18 +3,16 @@
 //! cell (a real as the shortest text that reads back to the same bits, a name as itself) and the number of records are
 //! compared to the file `crates/piperine-python/tests/twins_typed/<twin>.typed`. `PIPERINE_BLESS=1` writes the files.
 
-use std::cell::RefCell;
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
 
-use piperine_api::{Project, Record, RecordSink, RequestOverrides, Session, TableCell};
+use piperine_api::{Project, Record, RunSink, RequestOverrides, Session, TableCell};
 use piperine_transpile::Settings;
 
 /// Counts the records a run delivers.
 #[derive(Default)]
 struct Counted(usize);
 
-impl RecordSink for Counted {
+impl RunSink for Counted {
     fn record(&mut self, _record: &Record) {
         self.0 += 1;
     }
@@ -57,8 +55,8 @@ impl Twin {
         let project = Project::file(&Self::sources().join(format!("{}.msl", self.name))).unwrap_or_else(|failure| panic!("{failure}"));
         let spec = project.request(None, &self.overrides).unwrap_or_else(|failure| panic!("{failure}"));
         let mut session = Session::open(&project, &spec, &Settings::new(None, cache.to_path_buf())).unwrap_or_else(|failure| panic!("{failure}"));
-        let records = Rc::new(RefCell::new(Counted::default()));
-        let table = session.run(records.clone()).unwrap_or_else(|failure| panic!("{failure}"));
+        let mut records = Counted::default();
+        let table = session.run(&mut records).unwrap_or_else(|failure| panic!("{failure}"));
         let mut text = table.columns.join("\t") + "\n";
         for row in &table.rows {
             let cells: Vec<String> = row
@@ -71,7 +69,7 @@ impl Twin {
                 .collect();
             text += &(cells.join("\t") + "\n");
         }
-        text + &format!("records\t{}\n", records.borrow().0)
+        text + &format!("records\t{}\n", records.0)
     }
 }
 

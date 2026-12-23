@@ -6,8 +6,6 @@
 use piperine_api::{AliasInfo, Project, Failure, Metadata, ParamSource, RequestOverrides, Session, Table, TableCell};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
-use std::cell::RefCell;
-use std::rc::Rc;
 
 /// The devices every design of this module places.
 const DEVICES: &str = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; tc: f64 = 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\npub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\n";
@@ -43,7 +41,7 @@ impl AliasSession {
     }
 
     fn run(text: &str, overrides: RequestOverrides) -> Table {
-        AliasSession::open(text, overrides).run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"))
+        AliasSession::open(text, overrides).run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"))
     }
 
     /// The origin of `path` in `metadata`.

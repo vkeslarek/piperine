@@ -3,18 +3,16 @@
 //! the same expression evaluated by Rust here, from the criterion it cites.
 #![cfg(unix)]
 
-use std::cell::RefCell;
 use std::path::PathBuf;
-use std::rc::Rc;
 
-use piperine_api::{TableCell, Failure, RequestOverrides, Project, Record, RecordSink, Session, Table};
+use piperine_api::{TableCell, Failure, RequestOverrides, Project, Record, RunSink, Session, Table};
 use piperine_transpile::Settings;
 use piperine_parity::compile_cache::CompileCache;
 
 /// Keeps nothing: these tests read the table.
 struct Ignore;
 
-impl RecordSink for Ignore {
+impl RunSink for Ignore {
     fn record(&mut self, _: &Record) {}
 }
 
@@ -49,7 +47,7 @@ impl Bench {
     fn refusal(top: &str, overrides: RequestOverrides) -> Vec<String> {
         let failure = match Self::session(top, overrides) {
             Err(failure) => failure,
-            Ok(mut session) => match session.run(Rc::new(RefCell::new(Ignore))) {
+            Ok(mut session) => match session.run(&mut Ignore) {
                 Err(failure) => failure,
                 Ok(_) => panic!("the bench {top} ran"),
             },
@@ -63,7 +61,7 @@ impl Bench {
     /// Every real value of the net `Top.o`'s rows in the table of the run of the bench `top`.
     fn rows(top: &str, overrides: RequestOverrides) -> Vec<f64> {
         let mut session = Self::session(top, overrides).unwrap_or_else(|f| panic!("{f:#}"));
-        let table: Table = session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"));
+        let table: Table = session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
         table.rows.iter().filter_map(|row| row.iter().rev().find_map(|c| if let TableCell::Real(v) = c { Some(*v) } else { None })).collect()
     }
 

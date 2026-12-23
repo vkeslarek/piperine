@@ -1,28 +1,28 @@
 //! `RecordFile`: the file a run's records are written to as the solver delivers them, as JSON Lines in the layout of `JsonRecord`,
 //! beside the host's own sink and kept nowhere in memory.
 
-use std::cell::RefCell;
 use std::fs::File;
 use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
 
 use crate::failure::Failure;
 use crate::json_record::JsonRecord;
-use crate::record::{Record, RecordSink};
+use crate::record::Record;
+use crate::run_sink::RunSink;
 
 /// A sink that appends each record to a file, then hands it to the sink of the host.
-pub(crate) struct RecordFile {
-    host: Rc<RefCell<dyn RecordSink>>,
+pub(crate) struct RecordFile<'s> {
+    /// The sink of the host, lent for the run.
+    host: &'s mut dyn RunSink,
     out: BufWriter<File>,
     path: PathBuf,
     /// The first failed write: later records are still handed to the host, and the run reports it at its end.
     error: Option<std::io::Error>,
 }
 
-impl RecordFile {
+impl<'s> RecordFile<'s> {
     /// Creates (or truncates) the file at `path`; the records go to it and to `host`.
-    pub(crate) fn create(path: &Path, host: Rc<RefCell<dyn RecordSink>>) -> Result<RecordFile, Failure> {
+    pub(crate) fn create(path: &Path, host: &'s mut dyn RunSink) -> Result<RecordFile<'s>, Failure> {
         let file = File::create(path).map_err(|error| Failure::Io { path: path.to_path_buf(), error })?;
         Ok(RecordFile { host, out: BufWriter::new(file), path: path.to_path_buf(), error: None })
     }
@@ -39,7 +39,7 @@ impl RecordFile {
     }
 }
 
-impl RecordSink for RecordFile {
+impl RunSink for RecordFile<'_> {
     /// Appends the record to the file, unless a write failed before, and hands it to the host.
     fn record(&mut self, record: &Record) {
         if self.error.is_none() {
@@ -47,6 +47,6 @@ impl RecordSink for RecordFile {
                 self.error = Some(error);
             }
         }
-        self.host.borrow_mut().record(record);
+        self.host.record(record);
     }
 }

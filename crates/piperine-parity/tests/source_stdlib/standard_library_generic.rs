@@ -8,10 +8,7 @@ use piperine_parity::probe::NodeVoltages;
 use piperine_parity::source::fields::RecordFields;
 use std::path::{Path, PathBuf};
 
-use std::cell::RefCell;
-use std::rc::Rc;
-
-use piperine_api::{RecordField, RequestOverrides, Project as HostProject, Record, RecordSink, Session, Streams};
+use piperine_api::{RecordField, RequestOverrides, Project as HostProject, Record, RunSink, Session, Streams};
 use piperine_parity::project::ParityProject;
 use piperine_parity::mixed_design::BuiltDesign;
 use piperine_parity::compile_cache::CompileCache;
@@ -479,7 +476,7 @@ fn an_unpaired_zi_pole_is_refused() {
 /// A record sink that keeps nothing: the noise test reads the report.
 struct Ignore;
 
-impl RecordSink for Ignore {
+impl RunSink for Ignore {
     fn record(&mut self, _: &Record) {}
 }
 
@@ -512,7 +509,7 @@ fn noise_table_gives_the_interpolated_psd() {
     let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
     let settings = CompileCache::shared().settings();
     let mut session = Session::open(&project, &spec, &settings).unwrap_or_else(|f| panic!("{f}"));
-    session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"));
+    session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
     let output = session.noise_report().expect("a report").output.clone();
     let frequencies = [1e3, 1e4, 1e5, 1e6];
     assert_eq!(output.len(), frequencies.len());

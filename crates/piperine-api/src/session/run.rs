@@ -20,7 +20,7 @@ pub(super) struct AnalysisRun<'s> {
     /// The circuit the analysis runs on.
     pub(super) circuit: CircuitInstance,
     /// Where the solver's observations go.
-    pub(super) delivery: Box<RecordDelivery>,
+    pub(super) delivery: Box<RecordDelivery<'s>>,
     /// The design, which a fault names its model by.
     pub(super) design: Arc<Ir>,
     /// The params `print` names that no net holds, with their values.

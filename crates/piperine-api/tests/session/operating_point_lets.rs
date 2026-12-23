@@ -5,9 +5,6 @@
 //! with `Repr` (a `bool`, an integer, a struct, an array, an enum, a tuple) is read by its own decoding, and a body `let`
 //! of a body with no `analog` block is read too.
 
-use std::cell::RefCell;
-use std::rc::Rc;
-
 use piperine_api::{Project, Failure, RequestOverrides, Session, Table, TableCell};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
@@ -46,7 +43,7 @@ impl LetSession {
     /// The table of a run of `analysis` printing `print`.
     fn table(overrides: RequestOverrides) -> Table {
         let mut session = LetSession::open(overrides).unwrap_or_else(|f| panic!("{f}"));
-        session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"))
+        session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"))
     }
 
     /// The real of `cell`.
@@ -156,7 +153,7 @@ impl TypedLets {
         let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let spec = project.request(None, &RequestOverrides { top: Some("Top".into()), ..overrides }).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
-        session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"))
+        session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"))
     }
 
     /// The leaves of a composite cell, by their dotted paths.

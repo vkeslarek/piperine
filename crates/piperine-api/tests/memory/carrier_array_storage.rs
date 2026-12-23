@@ -3,9 +3,7 @@
 //! allocator around `Session::run`, and a positive control shows the meter sees the thousand written elements.
 #![cfg(unix)]
 
-use std::cell::RefCell;
 use std::path::Path;
-use std::rc::Rc;
 
 use piperine_api::{RequestOverrides, Project, Session};
 use piperine_transpile::Settings;
@@ -42,7 +40,7 @@ impl Store {
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &Settings::new(None, cache.to_path_buf())).unwrap_or_else(|f| panic!("{f}"));
         let base = HEAP.begin();
-        session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"));
+        session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
         HEAP.peak_since(base)
     }
 }

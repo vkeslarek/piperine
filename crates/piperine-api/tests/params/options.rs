@@ -5,9 +5,7 @@
 //! closed form or from the option's own definition. Sessions build into a cache
 //! directory of this target.
 
-use std::cell::RefCell;
 use std::path::Path;
-use std::rc::Rc;
 
 use piperine_api::{TableCell, Failure, RequestOverrides, Project, Record, Session, Table};
 use piperine_solver::prelude::{AnalysisContext, TimePointRule};
@@ -39,9 +37,9 @@ impl OptionsSession {
     /// The table of one run of `text`, and the records it delivered.
     fn run(text: &str, overrides: RequestOverrides) -> Result<(Table, Vec<Record>), Failure> {
         let mut session = OptionsSession::open(text, overrides)?;
-        let kept = Rc::new(RefCell::new(Kept::default()));
-        let table = session.run(kept.clone())?;
-        let records = kept.borrow().0.clone();
+        let mut kept = Kept::default();
+        let table = session.run(&mut kept)?;
+        let records = kept.0;
         Ok((table, records))
     }
 
@@ -89,7 +87,7 @@ impl StepBudget {
         let overrides = RequestOverrides { analysis: Some("transient".into()), stop: Some(10e-6), trtol: Some(0.001), max_steps, top: Some("TranRc".into()), ..RequestOverrides::default() };
         let project = Project::file(&twin).unwrap_or_else(|f| panic!("{f}"));
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
-        Session::open(&project, &spec, &CompileCache::shared().settings())?.run(Rc::new(RefCell::new(Kept::default())))
+        Session::open(&project, &spec, &CompileCache::shared().settings())?.run(&mut Kept::default())
     }
 
     /// The rule the digital engine of the session of `THERMOMETER` was bound with, the host having set
@@ -255,7 +253,7 @@ fn a_smaller_trtol_takes_more_steps() {
         let project = Project::file(&twin).unwrap_or_else(|f| panic!("{f}"));
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
-        session.run(Rc::new(RefCell::new(Kept::default()))).unwrap_or_else(|f| panic!("{f}")).rows.len()
+        session.run(&mut Kept::default()).unwrap_or_else(|f| panic!("{f}")).rows.len()
     };
     let (default, tight) = (steps(None), steps(Some(0.001)));
     assert!(tight > default, "trtol = 0.001 took {tight} steps, the default {default}");

@@ -3,9 +3,6 @@
 //! and only when the run names the stream in `streams`. Each fixture is MSL written by the test
 //! and run.
 
-use std::cell::RefCell;
-use std::rc::Rc;
-
 use piperine_api::{RecordField, RequestOverrides, Project, Record, Session};
 use piperine_solver::protocol::SideAnalysisKind;
 use piperine_parity::compile_cache::CompileCache;
@@ -27,9 +24,9 @@ impl Bench {
         let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), print: vec!["a".into()], streams: streams.iter().map(|s| s.to_string()).collect(), ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
-        let kept = Rc::new(RefCell::new(Kept::default()));
-        session.run(kept.clone()).unwrap_or_else(|f| panic!("{f}"));
-        let records = kept.borrow().0.clone();
+        let mut kept = Kept::default();
+        session.run(&mut kept).unwrap_or_else(|f| panic!("{f}"));
+        let records = kept.0;
         records
     }
 }

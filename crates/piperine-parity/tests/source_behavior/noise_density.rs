@@ -4,18 +4,16 @@
 //! `3e-18` A^2/Hz into a 1 kohm load, so the output density is `r * sqrt(3e-18)` at every frequency.
 #![cfg(unix)]
 
-use std::cell::RefCell;
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
 
-use piperine_api::{Project, Failure, Record, RecordSink, RequestOverrides, Session};
+use piperine_api::{Project, Failure, Record, RunSink, RequestOverrides, Session};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 
 /// A sink that keeps nothing: these tests read the report.
 struct Ignore;
 
-impl RecordSink for Ignore {
+impl RunSink for Ignore {
     fn record(&mut self, _: &Record) {}
 }
 
@@ -42,7 +40,7 @@ impl DensityBenches {
         let overrides = RequestOverrides { top: Some(top.into()), analysis: Some("noise".into()), output: Some("o".into()), from: Some(1e3), to: Some(1e6), per_decade: Some(1), simparam: multiplicity.map(|m| vec![("multiplicity".to_string(), m)]).unwrap_or_default(), ..RequestOverrides::default() };
         let spec = project.request(None, &overrides)?;
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings())?;
-        session.run(Rc::new(RefCell::new(Ignore)))?;
+        session.run(&mut Ignore)?;
         Ok(session.noise_report().expect("a report").output.clone())
     }
 

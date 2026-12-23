@@ -136,9 +136,7 @@ mod run {
     //! A noise run through the session, on the resistor and capacitor of the AC RC twin (neither
     //! models a noise source, so every density is 0): the shape of the table, the summary and the
     //! report.
-    use std::cell::RefCell;
     use std::path::{Path, PathBuf};
-    use std::rc::Rc;
 
     use piperine_api::{TableCell, RequestOverrides, Project, Session, Table};
     use piperine_parity::compile_cache::CompileCache;
@@ -164,7 +162,7 @@ mod run {
             };
             let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
             let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
-            let table = session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"));
+            let table = session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
             (session, table)
         }
     }

@@ -6,6 +6,7 @@ pub use crate::project::{Checked, Project};
 pub use crate::session::{SessionBuilt, Session};
 pub use crate::settings::Settings;
 pub use crate::probe::Probe;
-pub use crate::record::{RecordField, Record, RecordSink, Streams};
+pub use crate::record::{RecordField, Record, Streams};
+pub use crate::run_sink::{RunSink, Unobserved};
 pub use crate::table::{TableCell, Table};
 pub use crate::verdict::Verdict;

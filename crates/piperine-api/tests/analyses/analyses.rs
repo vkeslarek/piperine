@@ -4,9 +4,7 @@
 //! circuit each source writes; the tolerances are the spec's (1e-9 for exact arithmetic, 1e-3
 //! for the RC step). Sessions build into a cache directory of this target.
 
-use std::cell::RefCell;
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
 
 use piperine_api::{TableCell, Failure, RequestOverrides, Project, Session, Table};
 use piperine_parity::compile_cache::CompileCache;
@@ -25,7 +23,7 @@ impl AnalysisRun {
         let project = Project::file(path).unwrap_or_else(|f| panic!("{f}"));
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings())?;
-        session.run(Rc::new(RefCell::new(Ignore)))
+        session.run(&mut Ignore)
     }
 
     /// The lone file `text` run with `overrides`: a source over a divider, `Top`.
@@ -632,7 +630,7 @@ fn a_pss_plot_draws_its_rows() {
     let overrides = RequestOverrides { plot: Some("p.svg".into()), ..AnalysisOverrides::pss(4e-6, 8e-6, Some(4e-8)) };
     let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
     let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
-    let table = session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"));
+    let table = session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
     let plot = session.plot().unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(table.rows.len(), 101);
     let points: usize = plot.panels.iter().flat_map(|p| &p.series).map(|s| s.runs.iter().map(Vec::len).sum::<usize>()).sum();

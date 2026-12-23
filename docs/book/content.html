@@ -384,9 +384,7 @@ piperine = { path = "/path/to/piperine" }    # the checkout the command was inst
 
 <p>This is <code>host/src/main.rs</code>:</p>
 
-<pre data-lang="rust" data-host-run="first" data-host-project="rc">use std::cell::RefCell;
-use std::path::Path;
-use std::rc::Rc;
+<pre data-lang="rust" data-host-run="first" data-host-project="rc">use std::path::Path;
 
 use piperine::{Project, Verdict, RequestOverrides, Session, Settings, TableCell};
 
@@ -394,7 +392,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let project = Project::at(Path::new("."))?;
     let spec = project.request(Some("step"), &RequestOverrides::default())?;
     let mut session = Session::open(&project, &spec, &Settings::from_environment()?)?;
-    let table = session.run(Rc::new(RefCell::new(Verdict::new())))?;
+    let table = session.run(&mut Verdict::new())?;
 
     println!("{}", table.columns.join(", "));
     println!("{} rows", table.rows.len());
@@ -1661,16 +1659,14 @@ with piperine.Session("blinky.msl", analysis="transient", stop=3e-6) as session:
     session.run()
     for record in session.records:
         print(f"{record.instance} {record.stream} at {record.time * 1e6:.1f} us: count {record.field('count')}")</pre>
-<pre data-lang="rust" data-host-run="records" data-host-lines="7-30">use std::cell::RefCell;
-use std::path::Path;
-use std::rc::Rc;
+<pre data-lang="rust" data-host-run="records" data-host-lines="5-28">use std::path::Path;
 
-use piperine::{Project, RecordField, Record, RecordSink, RequestOverrides, Session, Settings};
+use piperine::{Project, RecordField, Record, RunSink, RequestOverrides, Session, Settings};
 
 /// A sink that keeps every record the run delivers, in order.
 struct Keep(Vec<Record>);
 
-impl RecordSink for Keep {
+impl RunSink for Keep {
     fn record(&mut self, record: &Record) {
         self.0.push(record.clone());
     }
@@ -1681,10 +1677,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let flags = RequestOverrides { analysis: Some("transient".into()), stop: Some(3e-6), ..RequestOverrides::default() };
     let spec = project.request(None, &flags)?;
     let mut session = Session::open(&project, &spec, &Settings::from_environment()?)?;
-    let kept = Rc::new(RefCell::new(Keep(Vec::new())));
-    session.run(kept.clone())?;
+    let mut kept = Keep(Vec::new());
+    session.run(&mut kept)?;
 
-    for record in &kept.borrow().0 {
+    for record in &kept.0 {
         if let Some((_, RecordField::Integer(count))) = record.fields.iter().find(|(name, _)| name == "count") {
             println!("{} {} at {:.1} us: count {count}", record.instance, record.stream, record.time * 1e6);
         }
@@ -1698,7 +1694,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 <ul>
 <li><strong>A lone file is opened by its path.</strong> Python takes the path where it took the project directory; in Rust it is <code>Project::file</code>, beside <code>Project::at</code>. A lone file has no run to name, so the run's name is left out.</li>
 <li><strong>A flag is a keyword.</strong> <code>--analysis transient --stop 3e-6</code> becomes <code>analysis="transient", stop=3e-6</code> in Python and two fields of <code>RequestOverrides</code> in Rust. The names are the keys of the run table, the same in all three.</li>
-<li><strong>The records are values.</strong> Each has the four parts of the printed line: <code>time</code>, <code>instance</code>, <code>stream</code> and its fields, in the order they were written. In Python <code>session.records</code> holds them once the run is over, and <code>record.field("count")</code> is a Python <code>int</code>. In Rust the run hands every record to the sink at the moment it is written: <code>Keep</code> is a sink of five lines that stores them, and a field is an <code>RecordField</code>, an enum like the table's cell.</li>
+<li><strong>The records are values.</strong> Each has the four parts of the printed line: <code>time</code>, <code>instance</code>, <code>stream</code> and its fields, in the order they were written. In Python <code>session.records</code> holds them once the run is over, and <code>record.field("count")</code> is a Python <code>int</code>. In Rust the run hands every record to the sink at the moment it is written: <code>Keep</code> is a sink of five lines that stores them, and a field is a <code>RecordField</code>, an enum like the table's cell.</li>
 </ul>
 
 <p>The two programs print the same three lines, formatted the way this program wanted them and not the way the terminal does:</p>
@@ -2970,9 +2966,7 @@ frame = table.to_pandas()
 print(f"{len(frame)} rows")
 print(f"vin peaks at {frame['Clipper.vin'].max():.2f} V, vout at {frame['Clipper.vout'].max():.2f} V")
 table.plot().figure.savefig("clipper.png")</pre>
-<pre data-lang="rust" data-host-run="frame" data-host-lines="8-25">use std::cell::RefCell;
-use std::path::Path;
-use std::rc::Rc;
+<pre data-lang="rust" data-host-run="frame" data-host-lines="6-23">use std::path::Path;
 
 use piperine::{Project, Verdict, RequestOverrides, Session, Settings, TableCell};
 
@@ -2987,7 +2981,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     let spec = project.request(None, &flags)?;
     let mut session = Session::open(&project, &spec, &Settings::from_environment()?)?;
-    let table = session.run(Rc::new(RefCell::new(Verdict::new())))?;
+    let table = session.run(&mut Verdict::new())?;
 
     let peak = |name: &str| {
         let at = table.columns.iter().position(|column| column == name).expect("a printed column");
@@ -3462,9 +3456,7 @@ with piperine.Session(".", "step") as session:
     verdict = session.verdict()
 
 print("PASS" if verdict.passed else "FAIL", f"({verdict.checks} checks, {len(verdict.failed)} failed)")</pre>
-<pre data-lang="rust" data-host-run="verdict" data-host-project="rc" data-host-lines="11-15">use std::cell::RefCell;
-use std::path::Path;
-use std::rc::Rc;
+<pre data-lang="rust" data-host-run="verdict" data-host-project="rc" data-host-lines="9-12">use std::path::Path;
 
 use piperine::{Project, Verdict, RequestOverrides, Session, Settings};
 
@@ -3472,10 +3464,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let project = Project::at(Path::new("."))?;
     let spec = project.request(Some("step"), &RequestOverrides::default())?;
     let mut session = Session::open(&project, &spec, &Settings::from_environment()?)?;
-    let verdict = Rc::new(RefCell::new(Verdict::new()));
-    session.run(verdict.clone())?;
+    let mut verdict = Verdict::new();
+    session.run(&mut verdict)?;
 
-    let verdict = verdict.borrow();
     println!("{} ({} checks, {} failed)", if verdict.passed() { "PASS" } else { "FAIL" }, verdict.checks(), verdict.failed().len());
     Ok(())
 }</pre>
@@ -3768,16 +3759,14 @@ with piperine.Session("cycles.msl", analysis="transient", stop=3e-3, streams=["p
 
 for earlier, later in zip(times, times[1:]):
     print(f"period {(later - earlier) * 1e3:.3f} ms")</pre>
-<pre data-lang="rust" data-host-run="period" data-host-lines="16-30">use std::cell::RefCell;
-use std::path::Path;
-use std::rc::Rc;
+<pre data-lang="rust" data-host-run="period" data-host-lines="14-28">use std::path::Path;
 
-use piperine::{Project, RecordField, Record, RecordSink, RequestOverrides, Session, Settings};
+use piperine::{Project, RecordField, Record, RunSink, RequestOverrides, Session, Settings};
 
 /// A sink that keeps every record the run delivers, in order.
 struct Keep(Vec<Record>);
 
-impl RecordSink for Keep {
+impl RunSink for Keep {
     fn record(&mut self, record: &Record) {
         self.0.push(record.clone());
     }
@@ -3788,11 +3777,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let flags = RequestOverrides { analysis: Some("transient".into()), stop: Some(3e-3), streams: vec!["pulse".into()], ..RequestOverrides::default() };
     let spec = project.request(None, &flags)?;
     let mut session = Session::open(&project, &spec, &Settings::from_environment()?)?;
-    let kept = Rc::new(RefCell::new(Keep(Vec::new())));
-    session.run(kept.clone())?;
+    let mut kept = Keep(Vec::new());
+    session.run(&mut kept)?;
 
     let field = |record: &Record| record.fields.iter().find_map(|(name, value)| if let ("t", RecordField::Real(t)) = (name.as_str(), value) { Some(*t) } else { None });
-    let times: Vec<f64> = kept.borrow().0.iter().filter_map(field).collect();
+    let times: Vec<f64> = kept.0.iter().filter_map(field).collect();
     for pair in times.windows(2) {
         println!("period {:.3} ms", (pair[1] - pair[0]) * 1e3);
     }
@@ -5472,9 +5461,7 @@ for ohms in (1e3, 4e3, 16e3):
     with piperine.Session("divider.msl", analysis="op", params={"r2.r": ohms}) as session:
         table = session.run()
     print(f"r2 = {ohms / 1e3:.0f} k: b = {table['value'][1]:.3f} V")</pre>
-<pre data-lang="rust" data-host-run="sweep" data-host-lines="8-18">use std::cell::RefCell;
-use std::path::Path;
-use std::rc::Rc;
+<pre data-lang="rust" data-host-run="sweep" data-host-lines="6-16">use std::path::Path;
 
 use piperine::{Project, Verdict, RequestOverrides, Session, Settings, TableCell};
 
@@ -5485,7 +5472,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let flags = RequestOverrides { analysis: Some("op".into()), params: vec![("r2.r".into(), ohms)], ..RequestOverrides::default() };
         let spec = project.request(None, &flags)?;
         let mut session = Session::open(&project, &spec, &settings)?;
-        let table = session.run(Rc::new(RefCell::new(Verdict::new())))?;
+        let table = session.run(&mut Verdict::new())?;
         if let TableCell::Real(b) = table.rows[1][1] {
             println!("r2 = {:.0} k: b = {b:.3} V", ohms / 1e3);
         }
@@ -6635,9 +6622,7 @@ print(f"{project.name}: checked {checked.runs} runs: {', '.join(project.runs)}")
 with project.session("op") as session:
     table = session.run()
 print(f"{table['signal'][0]} = {table['value'][0]:.1f} V")</pre>
-<pre data-lang="rust" data-host-run="project" data-host-project="lowpass" data-host-lines="8-18">use std::cell::RefCell;
-use std::path::Path;
-use std::rc::Rc;
+<pre data-lang="rust" data-host-run="project" data-host-project="lowpass" data-host-lines="6-16">use std::path::Path;
 
 use piperine::{Project, Verdict, RequestOverrides, Session, Settings, TableCell};
 
@@ -6649,7 +6634,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let spec = project.request(Some("op"), &RequestOverrides::default())?;
     let mut session = Session::open(&project, &spec, &Settings::from_environment()?)?;
-    let table = session.run(Rc::new(RefCell::new(Verdict::new())))?;
+    let table = session.run(&mut Verdict::new())?;
     if let [TableCell::Text(signal), TableCell::Real(value)] = table.rows[0].as_slice() {
         println!("{signal} = {value:.1} V");
     }
@@ -7899,9 +7884,7 @@ table.to_csv("step.csv")
 lines = open("step.csv").read().splitlines()
 print(lines[0])
 print(len(lines) - 1, "rows")</pre>
-<pre data-lang="rust" data-host-run="csv" data-host-project="rc" data-host-lines="13-21">use std::cell::RefCell;
-use std::path::Path;
-use std::rc::Rc;
+<pre data-lang="rust" data-host-run="csv" data-host-project="rc" data-host-lines="11-19">use std::path::Path;
 
 use piperine::{Project, Verdict, RequestOverrides, Session, Settings, TableCell};
 
@@ -7909,7 +7892,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let project = Project::at(Path::new("."))?;
     let spec = project.request(Some("step"), &RequestOverrides::default())?;
     let mut session = Session::open(&project, &spec, &Settings::from_environment()?)?;
-    let table = session.run(Rc::new(RefCell::new(Verdict::new())))?;
+    let table = session.run(&mut Verdict::new())?;
 
     let mut csv = table.columns.join(",") + "\n";
     for row in &table.rows {
@@ -9466,7 +9449,7 @@ time         Startup.buck.ctl.reference  Startup.mode  Startup.buck.vout
 <tr><td>run a run of a project</td><td><code>piperine run step</code></td><td><code>Session(".", "step").run()</code></td><td><code>Project::at</code>, <code>request</code>, <code>Session::open</code>, <code>run</code></td><td>1</td></tr>
 <tr><td>run a lone file</td><td><code>piperine run f.msl --analysis …</code></td><td><code>Session("f.msl", analysis=…)</code></td><td><code>Project::file</code></td><td>5</td></tr>
 <tr><td>change a setting</td><td>a flag</td><td>a keyword</td><td>a field of <code>RequestOverrides</code></td><td>5</td></tr>
-<tr><td>read the records</td><td>the <code>@</code> lines, <code>--records</code></td><td><code>session.records</code></td><td>a <code>RecordSink</code></td><td>5</td></tr>
+<tr><td>read the records</td><td>the <code>@</code> lines, <code>--records</code></td><td><code>session.records</code></td><td>a <code>RunSink</code></td><td>5</td></tr>
 <tr><td>look at a waveform</td><td><code>--plot</code></td><td><code>table.to_pandas()</code>, <code>table.plot()</code></td><td>the rows of the table</td><td>8</td></tr>
 <tr><td>judge the checks</td><td><code>piperine test</code></td><td><code>session.verdict()</code></td><td><code>Verdict</code></td><td>9</td></tr>
 <tr><td>keep one stream</td><td><code>--stream</code></td><td><code>streams=[…]</code></td><td><code>streams</code></td><td>10</td></tr>
@@ -12440,9 +12423,7 @@ with piperine.Session("divider.msl", analysis="transient", stop=40e-6, print_ste
 
 for time, b in zip(table["time"], table["Divider.b"]):
     print(f"{time * 1e6:.0f} us: b = {b:.3f} V")</pre>
-<pre data-lang="rust" data-host-run="actions" data-host-lines="8-19">use std::cell::RefCell;
-use std::path::Path;
-use std::rc::Rc;
+<pre data-lang="rust" data-host-run="actions" data-host-lines="6-17">use std::path::Path;
 
 use piperine::{Project, Verdict, RequestOverrides, Session, Settings, TableCell};
 
@@ -12452,7 +12433,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let spec = project.request(None, &flags)?;
     let mut session = Session::open(&project, &spec, &Settings::from_environment()?)?;
     session.set_at("r2.r", 1e3, 20e-6)?;
-    let table = session.run(Rc::new(RefCell::new(Verdict::new())))?;
+    let table = session.run(&mut Verdict::new())?;
 
     for row in &table.rows {
         if let [TableCell::Real(time), TableCell::Real(b)] = row.as_slice() {
@@ -12518,12 +12499,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 <tr><td><code>time</code></td><td>The instant, in seconds.</td></tr>
 <tr><td><code>instance</code></td><td>The path of the instance that wrote it.</td></tr>
 <tr><td><code>stream</code></td><td>The stream's name, as written in the <code>emit</code>.</td></tr>
-<tr><td><code>fields</code></td><td>The fields as pairs of a name and a typed value, in the order of the source. A value is an <code>RecordField</code> in Rust, with the variants of a cell and <code>Variant</code> for an enum's variant name; in Python it is the value of the table above. Python adds <code>record.field(name)</code>.</td></tr>
+<tr><td><code>fields</code></td><td>The fields as pairs of a name and a typed value, in the order of the source. A value is a <code>RecordField</code> in Rust, with the variants of a cell and <code>Variant</code> for an enum's variant name; in Python it is the value of the table above. Python adds <code>record.field(name)</code>.</td></tr>
 <tr><td><code>iteration</code></td><td>The Newton iteration, for a record written from an <code>analog</code> block (chapter 8); none for the record of a reaction.</td></tr>
 <tr><td><code>analysis</code></td><td>The analysis that was running, when the record carries it.</td></tr>
 </tbody></table></div>
 
-<p>The two languages differ in when a program sees a record. In Rust, <code>run</code> takes a sink, any value that implements <code>RecordSink</code>, and calls its <code>record</code> for each record at the moment the solver accepts it, so a host in Rust can print or count while a long run is going. The sink is passed as <code>Rc&lt;RefCell&lt;…&gt;&gt;</code> so that the program keeps a handle on it. In Python the library is the sink: <code>session.records</code> is a list of everything delivered so far, in order, and reading it takes nothing away. No Python code of yours is called while the solver runs.</p>
+<p>The two languages differ in when a program sees a record. In Rust, <code>run</code> takes a sink, any value that implements <code>RunSink</code>, and calls its <code>record</code> for each record at the moment the solver accepts it, so a host in Rust can print or count while a long run is going. The sink is lent for that one call, as <code>&amp;mut</code>, so the program reads what it kept as soon as the run is over. In Python the library is the sink: <code>session.records</code> is a list of everything delivered so far, in order, and reading it takes nothing away. No Python code of yours is called while the solver runs.</p>
 
 <p>Both languages keep the records delivered before a failure. A run that fails gives no table, and what it wrote up to that instant is still there to read.</p>
 

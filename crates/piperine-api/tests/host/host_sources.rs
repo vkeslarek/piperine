@@ -4,9 +4,6 @@
 //! test; an expected value is a closed form read from the source.
 #![cfg(unix)]
 
-use std::cell::RefCell;
-use std::rc::Rc;
-
 use piperine_api::{TableCell, Failure, NodeSource, RequestOverrides, Project, Session, Table};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
@@ -43,7 +40,7 @@ impl Bench {
 
     /// One run of `session`, its records dropped.
     fn run(session: &mut Session) -> Result<Table, Failure> {
-        session.run(Rc::new(RefCell::new(Ignore)))
+        session.run(&mut Ignore)
     }
 }
 

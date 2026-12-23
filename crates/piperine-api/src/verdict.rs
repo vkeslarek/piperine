@@ -8,7 +8,8 @@
 
 use piperine_ir::{ReservedField, ReservedStream};
 
-use crate::record::{RecordField, Record, RecordSink};
+use crate::record::{RecordField, Record};
+use crate::run_sink::RunSink;
 
 /// The checks of a run and the ones that failed.
 #[derive(Debug, Clone, PartialEq)]
@@ -24,7 +25,7 @@ pub struct Verdict {
 }
 
 impl Verdict {
-    /// An empty verdict: no check seen, none failed. Hand it to a run as a `RecordSink`.
+    /// An empty verdict: no check seen, none failed. Hand it to a run as a `RunSink`.
     pub fn new() -> Verdict {
         Verdict { checks: 0, failed: Vec::new(), fatal: None, targets: Vec::new(), covers: Vec::new() }
     }
@@ -87,7 +88,7 @@ impl Default for Verdict {
     }
 }
 
-impl RecordSink for Verdict {
+impl RunSink for Verdict {
     /// A record of the `checks` stream is counted, and kept when its `pass` is not true (a
     /// `target` keeps its margin instead, a `cover` counts a hit when its `pass` is true); the first `sim` record whose `failed` is true is kept
     /// as the fatal one; every other record is dropped, so a run's memory

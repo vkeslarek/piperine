@@ -6,11 +6,9 @@
 //! written by the test. Sessions build into a cache directory of this target.
 #![cfg(unix)]
 
-use std::cell::RefCell;
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
 
-use piperine_api::{RecordField, Project, Failure, Record, RecordSink, RequestOverrides, Session, Table, TableCell};
+use piperine_api::{RecordField, Project, Failure, Record, RunSink, RequestOverrides, Session, Table, TableCell};
 use piperine_solver::prelude::{AnalysisContext, TransientAnalysisOptions};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
@@ -35,7 +33,7 @@ impl GridRun {
 
     /// The rows of the run of `overrides`.
     fn run(path: &Path, overrides: RequestOverrides) -> Table {
-        GridRun::session(path, overrides).run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"))
+        GridRun::session(path, overrides).run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"))
     }
 
     /// The table of the same run that keeps every accepted step: the solver's options as the session
@@ -146,7 +144,7 @@ fn a_run_table_and_flags_give_equal_tables() {
     let rc = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/rc");
     let project = Project::at(&rc).unwrap_or_else(|f| panic!("{f}"));
     let spec = project.request(Some("step"), &RequestOverrides::default()).unwrap_or_else(|f| panic!("{f}"));
-    let from_table = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}")).run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"));
+    let from_table = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}")).run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
     let bench = rc.join("benches/step.msl");
     let flags = RequestOverrides { analysis: Some("transient".into()), stop: Some(5e-6), print_step: Some(1e-6), ..RequestOverrides::default() };
     let from_flags = GridRun::run(&bench, flags);
@@ -177,7 +175,7 @@ fn a_printed_signal_with_no_value_fails_before_the_first_step() {
 /// Every record of a run, in the order they were delivered.
 struct SweptRecords(Vec<Record>);
 
-impl RecordSink for SweptRecords {
+impl RunSink for SweptRecords {
     /// Keeps a copy of `record`.
     fn record(&mut self, record: &Record) {
         self.0.push(record.clone());
@@ -198,10 +196,10 @@ fn core05_ac3_dc_sweep_runs_design_record_stream_deliver() {
     let overrides = RequestOverrides { analysis: Some("dc".into()), sweep: Some("Top.v1.dc".into()), from: Some(0.0), to: Some(1.0), step: Some(0.5), top: Some("Top".into()), print: vec!["a".into()], ..RequestOverrides::default() };
     let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
     let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
-    let kept = Rc::new(RefCell::new(SweptRecords(Vec::new())));
-    let table = session.run(kept.clone()).unwrap_or_else(|f| panic!("{f}"));
+    let mut kept = SweptRecords(Vec::new());
+    let table = session.run(&mut kept).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(table.rows.len(), 3);
-    let records = kept.borrow().0.clone();
+    let records = kept.0;
     let found: Vec<(f64, f64)> = records
         .iter()
         .map(|record| match record.fields.as_slice() {

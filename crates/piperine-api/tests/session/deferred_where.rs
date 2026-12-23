@@ -3,9 +3,6 @@
 //! (`E0317`, naming the param whose `where` is false), as the `where` of a placement that keeps its body is. It is judged again
 //! when a `--param` changes a param it reads (`E0802`, the write refused by the `where` condition).
 
-use std::cell::RefCell;
-use std::rc::Rc;
-
 use piperine_api::{Project, Failure, RequestOverrides, Session, Table, TableCell};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
@@ -46,7 +43,7 @@ impl ScaleDesign {
         let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), print: vec!["y".into()], param_texts, ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings())?;
-        session.run(Rc::new(RefCell::new(Ignore)))
+        session.run(&mut Ignore)
     }
 
     /// The value of `Top.y` in `table`.

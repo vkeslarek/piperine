@@ -3,9 +3,7 @@
 //! copy a test wrote by hand: blocks come by id through `Inventory::checked_block`, so a block
 //! that moved or changed fails by name instead of running another text.
 
-use std::cell::RefCell;
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
 
 use piperine::{TableCell, Failure, Metadata, RequestOverrides, Project, Record, Session, Table};
 use piperine_transpile::Settings;
@@ -153,9 +151,9 @@ impl Model {
     pub fn run(&self, overrides: RequestOverrides) -> Result<Ran, Failure> {
         let mut session = self.opened(overrides)?;
         let metadata = session.metadata();
-        let kept = Rc::new(RefCell::new(KeptRecords::default()));
-        let table = session.run(kept.clone())?;
-        let records = kept.borrow().records().to_vec();
+        let mut kept = KeptRecords::default();
+        let table = session.run(&mut kept)?;
+        let records = kept.records().to_vec();
         Ok(Ran { table, records, metadata })
     }
 

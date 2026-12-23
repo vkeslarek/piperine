@@ -7,9 +7,6 @@
 //! the operating points are `0` and `+-sqrt(4 - 1/R)`, and the small-signal conductance there is
 //! `1/R - 4` and `8 - 2/R`.
 
-use std::cell::RefCell;
-use std::rc::Rc;
-
 use piperine_api::{TableCell, RequestOverrides, Project, Session, Table};
 use piperine_solver::prelude::AnalysisContext;
 use piperine_parity::compile_cache::CompileCache;
@@ -78,7 +75,7 @@ impl Bistable {
         let overrides = RequestOverrides { top: Some("Top".into()), reltol: Some(Bistable::TIGHT), vntol: Some(Bistable::TIGHT), ..overrides };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
-        session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"))
+        session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"))
     }
 
     fn real(cell: &TableCell) -> f64 {

@@ -4,10 +4,8 @@
 //! table and no other record, then the count line. A run that called `fatal` is
 //! `FAIL <name> (fatal at <t>: <msg>)`.
 
-use std::cell::RefCell;
 use std::io::Write;
 use std::path::PathBuf;
-use std::rc::Rc;
 
 use piperine_api::{TableCell, Failure, Project, RenderNumber, RunSpec, Session, Verdict};
 use piperine_transpile::Settings;
@@ -104,9 +102,8 @@ impl TestCommand {
         spec.plot = None;
         spec.streams = Vec::new();
         let mut session = Session::open_announced(project, &spec, settings, &mut |top| RunCommand::announce(err, &spec.name, top))?;
-        let verdict = Rc::new(RefCell::new(Verdict::new()));
-        let ran = session.run(verdict.clone());
-        let verdict = verdict.borrow().clone();
+        let mut verdict = Verdict::new();
+        let ran = session.run(&mut verdict);
         // a `fatal` ends the run with a verdict of its own; any other failure is a run that did not run
         if verdict.fatal().is_none() {
             ran?;

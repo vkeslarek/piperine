@@ -1,12 +1,10 @@
 //! [`ScenarioRun`] and [`ScenarioBatch`]: runs of a scenario package, each executed once under its
 //! stimulus, several at the same time.
 
-use std::cell::RefCell;
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use piperine_api::{RequestOverrides, Project, Record, RecordSink, Session, Table};
+use piperine_api::{RequestOverrides, Project, Record, RunSink, Session, Table};
 use piperine_ir::ReservedStream;
 
 use super::stimulus::Stimulus;
@@ -23,7 +21,7 @@ pub struct CheckTally {
     pub failed: usize,
 }
 
-impl RecordSink for CheckTally {
+impl RunSink for CheckTally {
     fn record(&mut self, record: &Record) {
         if ReservedStream::Checks.is(&record.stream) {
             self.seen += 1;
@@ -34,7 +32,7 @@ impl RecordSink for CheckTally {
     }
 }
 
-/// Every record a run delivers, in delivery order, with the tally of its `checks` (a [`RecordSink`]).
+/// Every record a run delivers, in delivery order, with the tally of its `checks` (a [`RunSink`]).
 #[derive(Debug, Default)]
 pub struct RunRecords {
     /// The records of every stream, as delivered.
@@ -43,7 +41,7 @@ pub struct RunRecords {
     checks: CheckTally,
 }
 
-impl RecordSink for RunRecords {
+impl RunSink for RunRecords {
     fn record(&mut self, record: &Record) {
         self.checks.record(record);
         self.records.push(record.clone());
@@ -106,12 +104,12 @@ impl ScenarioRun {
         let settings = build.settings();
         let mut session = Session::open(&project, &spec, &settings).map_err(|failure| fail("open", &failure))?;
         self.stimulus.apply(&mut session).map_err(|refusal| fail("stimulus", &refusal))?;
-        let delivered = Rc::new(RefCell::new(RunRecords::default()));
-        let table = session.run(delivered.clone()).map_err(|failure| fail("run", &failure))?;
+        let mut delivered = RunRecords::default();
+        let table = session.run(&mut delivered).map_err(|failure| fail("run", &failure))?;
         let accepted_steps = session.statistics().map_or(0, |statistics| statistics.steps().accepted());
         // the session holds the build's libraries: it goes before the directory does
         drop(session);
-        let RunRecords { records, checks } = std::mem::take(&mut *delivered.borrow_mut());
+        let RunRecords { records, checks } = delivered;
         Ok(CompletedRun { run: self.run.clone(), table, checks, records, accepted_steps, started, ended: Instant::now(), build: build.path().to_path_buf() })
     }
 }

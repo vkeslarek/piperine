@@ -9,10 +9,8 @@
 //! time is the one printed (run it with `--release` for numbers a person can quote).
 #![cfg(unix)]
 
-use std::cell::RefCell;
 use std::path::Path;
 use std::process::Command;
-use std::rc::Rc;
 use std::time::Instant;
 
 use piperine_api::{NodeSource, RequestOverrides, Project, Session};
@@ -87,7 +85,7 @@ impl PowerStage {
         session.source("ctl", NodeSource::dc(0.0).with_corners(high)).expect("a source on ctl");
         session.source("ctlb", NodeSource::dc(1.0).with_corners(low)).expect("a source on ctlb");
         let started = Instant::now();
-        session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"));
+        session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
         let seconds = started.elapsed().as_secs_f64();
         Measured { steps: session.statistics().expect("a transient leaves its statistics").steps().accepted(), seconds }
     }

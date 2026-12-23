@@ -5,11 +5,9 @@
 //! of the circuit, written beside its assertion.
 #![cfg(unix)]
 
-use std::cell::RefCell;
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
 
-use piperine_api::{TableCell, Failure, RequestOverrides, Project, Record, RecordSink, Session, Table};
+use piperine_api::{TableCell, Failure, RequestOverrides, Project, Record, RunSink, Session, Table};
 use piperine_solver::protocol::ObservationKind;
 use piperine_transpile::Settings;
 use piperine_parity::compile_cache::CompileCache;
@@ -19,7 +17,7 @@ use piperine_parity::mixed_design::BuiltDesign;
 /// A sink that keeps nothing: these tests read the report.
 struct Ignore;
 
-impl RecordSink for Ignore {
+impl RunSink for Ignore {
     fn record(&mut self, _: &Record) {}
 }
 
@@ -45,7 +43,7 @@ impl Hiss {
         let overrides = RequestOverrides { top: Some(top.into()), analysis: Some("noise".into()), output: Some(output.into()), from: Some(1e3), to: Some(1e6), per_decade: Some(1), ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &Self::settings())?;
-        let table = session.run(Rc::new(RefCell::new(Ignore)))?;
+        let table = session.run(&mut Ignore)?;
         Ok((session, table))
     }
 
@@ -55,7 +53,7 @@ impl Hiss {
         let overrides = RequestOverrides { top: Some(top.into()), print: vec![signal.into()], ..overrides };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &Self::settings()).unwrap_or_else(|f| panic!("{f}"));
-        session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"))
+        session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"))
     }
 
     /// The AC run of `top` printing `signal` at 1 kHz: its table.

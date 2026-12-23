@@ -3,9 +3,6 @@
 //! divider formulas: 1 V over `R1 = 1 kOhm` into the child `r` to ground gives `r / (r + 1k)`.
 #![cfg(unix)]
 
-use std::cell::RefCell;
-use std::rc::Rc;
-
 use piperine_api::{TableCell, Failure, RequestOverrides, Project, Session, Table};
 use piperine_transpile::Settings;
 use piperine_parity::compile_cache::CompileCache;
@@ -69,7 +66,7 @@ impl DerivedSession {
     }
 
     fn run(session: &mut Session) -> Result<Table, Failure> {
-        session.run(Rc::new(RefCell::new(Ignore)))
+        session.run(&mut Ignore)
     }
 
     /// A transient to 3 us with a row each microsecond, printing `b` and the param `q`.

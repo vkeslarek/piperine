@@ -75,7 +75,7 @@ impl<'s> TransientRunner<'s> {
     /// how far it got is the last step the observer saw, which a design with no analog unknown
     /// reaches too (its result holds no analog accept). A model that wrote `finish` ended
     /// the run at that instant: it is the run's end, and the grid stops there.
-    fn table(solver: Solver, recorder: Rc<RefCell<Recorder>>, stop: StopTick, finished: Option<f64>) -> Result<(Table, Option<u64>), Failure> {
+    fn table(solver: Solver<'_>, recorder: Rc<RefCell<Recorder>>, stop: StopTick, finished: Option<f64>) -> Result<(Table, Option<u64>), Failure> {
         let end = finished.map_or(stop.seconds(), |at| at.min(stop.seconds()));
         recorder.borrow_mut().reaching(stop, finished.map(|_| end));
         let reached = recorder.borrow().reached();

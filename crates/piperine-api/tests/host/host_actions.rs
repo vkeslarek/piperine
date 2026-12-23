@@ -4,9 +4,6 @@
 //! from `docs/spec/part_viii_host.md` §23.1, cited at each assertion.
 #![cfg(unix)]
 
-use std::cell::RefCell;
-use std::rc::Rc;
-
 use piperine_api::{TableCell, Failure, RecordField, RequestOverrides, ParamPath, ParamValue, Project, Record, Session, Table};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Kept;
@@ -34,9 +31,9 @@ impl ActionSession {
     }
 
     fn run(session: &mut Session) -> Result<(Table, Vec<Record>), Failure> {
-        let kept = Rc::new(RefCell::new(Kept::default()));
-        let table = session.run(kept.clone())?;
-        let records = kept.borrow().0.clone();
+        let mut kept = Kept::default();
+        let table = session.run(&mut kept)?;
+        let records = kept.0;
         Ok((table, records))
     }
 

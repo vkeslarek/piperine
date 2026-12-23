@@ -3,9 +3,6 @@
 //! change of a carrier the argument reads re-arms it.
 #![cfg(unix)]
 
-use std::cell::RefCell;
-use std::rc::Rc;
-
 use piperine_api::{Project, RecordField, RequestOverrides, Session};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Kept;
@@ -29,9 +26,9 @@ impl ArmedDesign {
         let overrides = RequestOverrides { analysis: Some("transient".into()), top: Some("Top".into()), stop: Some(60e-9), print: vec!["sel".into()], ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{argument}: {f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{argument}: {f}"));
-        let kept = Rc::new(RefCell::new(Kept(Vec::new())));
-        session.run(kept.clone()).unwrap_or_else(|f| panic!("{argument}: {f}"));
-        let records = kept.borrow().0.clone();
+        let mut kept = Kept(Vec::new());
+        session.run(&mut kept).unwrap_or_else(|f| panic!("{argument}: {f}"));
+        let records = kept.0;
         records.iter().filter(|record| record.stream == "fired").map(|record| match record.fields.iter().find(|(name, _)| name == "t") {
             Some((_, RecordField::Real(t))) => *t,
             other => panic!("{argument}: a real `t`, found {other:?}"),

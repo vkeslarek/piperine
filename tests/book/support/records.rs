@@ -1,10 +1,10 @@
 //! `KeptRecords`: the sink a Book test hands to a run, so the records the run emits can be read
 //! afterwards in the order the solver delivered them.
 
-use piperine::{TableCell, CompositeCell, RecordField, Record, RecordSink};
+use piperine::{TableCell, CompositeCell, RecordField, Record, RunSink};
 use piperine_parity::table_columns::TableColumns;
 
-/// A `RecordSink` that keeps every record it is handed.
+/// A `RunSink` that keeps every record it is handed.
 #[derive(Default)]
 pub struct KeptRecords {
     records: Vec<Record>,
@@ -17,7 +17,7 @@ impl KeptRecords {
     }
 }
 
-impl RecordSink for KeptRecords {
+impl RunSink for KeptRecords {
     /// Keeps a copy of `record`.
     fn record(&mut self, record: &Record) {
         self.records.push(record.clone());

@@ -124,10 +124,7 @@ impl Stimulus {
 
 #[cfg(test)]
 mod tests {
-    use std::cell::RefCell;
-    use std::rc::Rc;
-
-    use piperine_api::{TableCell, RequestOverrides, Project, Record, RecordSink};
+    use piperine_api::{TableCell, RequestOverrides, Project, Record, RunSink};
     use crate::compile_cache::CompileCache;
 
     use super::*;
@@ -136,7 +133,7 @@ mod tests {
     /// A sink that keeps nothing: these tests read the table.
     struct Discard;
 
-    impl RecordSink for Discard {
+    impl RunSink for Discard {
         fn record(&mut self, _: &Record) {}
     }
 
@@ -181,7 +178,7 @@ mod tests {
             .set("r1.r", 2000.0, 1e-6)
             .ramp("r1.r", Ramp { from: 2000.0, to: 1000.0, start: 1.2e-6, duration: 0.4e-6, step: 500.0 });
         accepted.apply(&mut session).unwrap_or_else(|refusal| panic!("{refusal}"));
-        let table = session.run(Rc::new(RefCell::new(Discard))).unwrap_or_else(|f| panic!("{f}"));
+        let table = session.run(&mut Discard).unwrap_or_else(|f| panic!("{f}"));
         let level = table.columns.iter().position(|label| label.ends_with("level")).expect("a level column");
         let (first, last) = (&table.rows[0][level], &table.rows.last().expect("rows")[level]);
         assert_eq!((first, last), (&TableCell::Integer(5), &TableCell::Integer(9)), "the drive at 0 is the initial value, the one at 1 us lands");

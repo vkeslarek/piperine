@@ -14,12 +14,9 @@
 //! `data-host-lines="a-b"` only selects the lines the page shows: the block holds the whole program.
 
 use crate::support;
-
-use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::rc::Rc;
 
 use piperine::{Project, Failure, RequestOverrides, Session};
 use piperine_parity::compile_cache::CompileCache;
@@ -240,10 +237,10 @@ fn the_library_refuses_and_fails_as_the_chapter_says() {
     assert_eq!(code(session.set_at("r2.r", -1.0, 1e-6)), "E0802");
 
     let mut short = open(RequestOverrides { max_steps: Some(30), ..transient() });
-    let kept = Rc::new(RefCell::new(KeptRecords::default()));
-    let failure = short.run(kept.clone()).expect_err("30 steps do not reach 40 us");
+    let mut kept = KeptRecords::default();
+    let failure = short.run(&mut kept).expect_err("30 steps do not reach 40 us");
     assert_eq!(failure.stage(), "solver", "{failure}");
-    assert_eq!(kept.borrow().records().iter().map(|record| record.stream.as_str()).collect::<Vec<_>>(), ["half"]);
+    assert_eq!(kept.records().iter().map(|record| record.stream.as_str()).collect::<Vec<_>>(), ["half"]);
 }
 
 #[test]

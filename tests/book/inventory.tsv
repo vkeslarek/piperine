@@ -33,7 +33,7 @@ block	welcome#22	702046ec10ed5c2d	shown	-	-	-
 block	welcome#23	6c4793f2bcb5080c	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
 block	welcome#24	f1e214bb2d4174d2	shown	-	-	-
 block	welcome#25	e1bc15f8939f55ed	shown	-	-	-
-block	welcome#26	225e8a428dade9be	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
+block	welcome#26	9c6fdb37691a4c47	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
 block	welcome#27	d83f46457770726e	shown	-	-	-
 block	welcome#28	f381dffb7ce321cb	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
 block	language#1	62cb0d11d47cf073	run	piperine/book::language::the_literal_forms_have_the_values_their_comments_give	-	-
@@ -84,7 +84,7 @@ block	values#6	2510252d7b6c6ec4	held	piperine-cli/book::every_cli_listing_of_the
 block	values#7	6472b527470b66fd	run	piperine/book::values::a_message_with_values_is_a_record_with_a_text_field	-	-
 block	values#8	e719e6647aab42d6	shown	-	-	-
 block	values#9	50314448f58636f7	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
-block	values#10	6506ba64860d3334	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
+block	values#10	a184241878ba4247	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
 block	values#11	e7a809eeb73443df	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
 block	values#12	775ff75685a16476	run	piperine/book::values::a_function_has_the_class_its_body_gives	-	-
 block	values#13	d9806c64bb24943b	fragment	values#14	-	-
@@ -135,7 +135,7 @@ block	analog#5	f0d9aa24342fc413	shown	-	-	-
 block	analog#6	f84a342f2d9d688e	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run clipper.msl --analysis transient --stop 2e-3 --print vin --print vout --stream clip --plot clipper.svg
 block	analog#7	b0698644e4961055	shown	-	-	-
 block	analog#8	51e465ec19cbd8b9	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
-block	analog#9	258f0ceb7f5edcba	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
+block	analog#9	f94c61eb90c372cf	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
 block	analog#10	82b9491519066366	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
 block	analog#11	51530cf1da928ac0	run	piperine/book::analog::the_diode_with_a_trace_runs	-	-
 block	analog#12	c75a64c2f73e0062	shown	-	-	-
@@ -160,7 +160,7 @@ block	digital#15	2525e0948e3c847b	shown	-	-	-
 block	digital#16	f929c52ad80d6d4b	shown	-	-	-
 block	digital#17	cceced58fa3372fa	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test step
 block	digital#18	ab0e70dcd765a75c	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
-block	digital#19	757cca01729b76cf	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
+block	digital#19	f805fad5fb01c1fd	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
 block	digital#20	87ab7ac380664580	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
 block	digital#21	fbca85032cf9a9dd	run	piperine/book::digital::the_irq_line_runs_on_its_resolved_nature	-	-
 block	digital#26	d7e1731297196c91	run	piperine/book::digital::the_flip_flop_runs_for_a_type_with_a_default	-	-
@@ -172,7 +172,7 @@ block	mixed#4	deaaff1240929f70	shown	-	-	-
 block	mixed#5	cb23d9d451509546	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run cycles.msl --analysis transient --stop 3e-3 --print-step 1e-3 --print count --stream pulse
 block	mixed#6	d5fcfa7d5b798fce	shown	-	-	-
 block	mixed#7	a334a98afb3c2f43	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
-block	mixed#8	3601de67a97241fd	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
+block	mixed#8	9e3a96cd46e06afe	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
 block	mixed#9	61742df1ebe0ae25	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
 block	mixed#10	3506ea56c1ecbede	run	piperine/book::mixed_design::the_comparator_without_hysteresis_reads_its_event_as_a_bool	-	-
 block	mixed#11	0caceac69ff3d1c2	run	piperine/book::mixed_design::the_digital_to_analog_converter_drives_the_supply_or_ground	-	-
@@ -193,7 +193,7 @@ block	packages#6	9d9b4ab1f3401f1c	shown	-	-	-
 block	packages#7	66c43846628109a5	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run
 block	packages#8	d5a6019038f4e3e3	shown	-	-	-
 block	packages#9	210313dd517e8303	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
-block	packages#10	944e902b8864de31	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
+block	packages#10	c9cc300a4b8a1fb4	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
 block	packages#11	32235d99be1b84bc	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
 block	packages#12	6043f7f0841361c7	shown	-	-	-
 block	packages#13	73c3eda598d0bacf	run	piperine/book::packages::the_crate_root_of_the_bigger_project_loads_its_files_and_reaches_its_dependency	-	-
@@ -223,7 +223,7 @@ block	errors#5	ae082796cb5c52aa	refused	piperine/book::errors::the_broken_file_o
 block	errors#6	8a981b6cc3d545fc	shown	-	-	-
 block	errors#7	c35f3e23d43a4218	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine check broken.msl
 block	errors#8	54e9f6b91ce5ccf8	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
-block	errors#9	763eae8c13547643	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
+block	errors#9	0b0bab8fcaadf32b	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
 block	errors#10	269dbeb01137aab5	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
 block	pom#1	e6a2cd05f83340b4	shown	-	-	-
 block	pom#2	b7ce5fba7e2d63f3	run	piperine/book::pom::front_runs_with_its_analog_and_digital_events	-	-
@@ -292,7 +292,7 @@ block	cli#23	afc74d50c541f87c	held	piperine-cli/book::every_cli_listing_of_the_b
 block	cli#24	a3bb061d2d49aa48	shown	-	-	-
 block	cli#25	d17803d876a77377	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run step --csv step.csv
 block	cli#26	289674467257656e	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
-block	cli#27	24907b6a96bafedd	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
+block	cli#27	be5d140d64debc3a	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
 block	cli#28	70cb623521c01f04	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
 block	cli#29	679a171ff3c48353	shown	-	-	-
 block	cli#30	946893d6ad060d7a	run	piperine/book::cli::the_lowpass_runs_with_a_seed_and_tight_tolerances_and_gives_the_divider	-	-
@@ -311,7 +311,7 @@ block	cli#42	e8e019a529e3ef4a	shown	-	-	-
 block	cli#43	2b64e86e42925b1d	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine info lowpass.msl
 block	cli#44	e8e019a529e3ef4a	shown	-	-	-
 block	cli#45	454ee0476d26b41c	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
-block	cli#46	3ababe96fb8585b7	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
+block	cli#46	260e4e2a975a052f	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
 block	cli#47	af6fe3f29b88709b	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
 block	cli#48	d33cdd3e7bd19ce0	shown	-	-	-
 block	cli#49	00774e3a8eaf4965	shown	-	-	-
@@ -329,7 +329,7 @@ block	simulation#3	29ab6bdecfb874a1	held	piperine-cli/book::every_cli_listing_of
 block	simulation#4	c9ff523f8fa50ebf	shown	-	-	-
 block	simulation#5	f4efa84f41e9ebcd	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run divider.msl --analysis op --param r2.r=16e3
 block	simulation#6	a1603d260b6d4cec	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
-block	simulation#7	e70a195dea1e1710	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
+block	simulation#7	f68ceb714f24d59f	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
 block	simulation#8	7fc4278be86675ec	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
 block	simulation#9	46325a63d4934d47	refused	piperine/book::simulation::a_circuit_with_no_operating_point_stops_with_e0505_naming_its_unknowns	-	-
 block	simulation#10	46c98d81de37db71	shown	-	-	-
@@ -1037,5 +1037,5 @@ claim	host~24c5f4c1	24c5f4c199ac8127	holds	piperine/book::host::the_library_refu
 claim	host~fd0455cc	fd0455cc6ce98b99	holds	piperine/book::host::the_python_outcome_claims_are_held_by_the_installed_package_test	-	The design cannot be built or run: a Rust compiler that is missing or fails.
 claim	host~44f20c77	44f20c77f6d34b02	holds	piperine/book::host::the_python_outcome_claims_are_held_by_the_installed_package_test	-	The library never prints it by itself.
 block	host#1	a649b94ad86cbfdb	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
-block	host#2	62cc3b853741a48b	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
+block	host#2	e49fb2ef48ca72c6	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
 block	host#3	a7f815bf84d80891	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-

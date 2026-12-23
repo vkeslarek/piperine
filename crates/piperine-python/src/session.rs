@@ -7,10 +7,8 @@
 //! sent. No Python callback enters a solver iteration, and a native call cannot be interrupted
 //! before it returns: cancellation remains with `host-iii`.
 
-use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::rc::Rc;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::{self, JoinHandle};
@@ -255,9 +253,9 @@ impl SessionThread {
         let Some(session) = self.session.as_mut() else {
             return Answer::Run { outcome: Err(SessionThread::closed()), records: Vec::new() };
         };
-        let collector = Rc::new(RefCell::new(RecordCollector::new()));
-        let outcome = session.run(collector.clone()).map_err(|failure| MappedFailure::of(&failure));
-        let records = collector.borrow().records().to_vec();
+        let mut collector = RecordCollector::new();
+        let outcome = session.run(&mut collector).map_err(|failure| MappedFailure::of(&failure));
+        let records = collector.records().to_vec();
         Answer::Run { outcome, records }
     }
 
