@@ -1,4 +1,4 @@
-//! What a host reads of an instance that stands for several copies (Part III §8.5.6, INST-01 AC 3): the total at its ports, and
+//! What a host reads of an instance that stands for several copies (Part III §8.5.6): the total at its ports, and
 //! one copy in its named `let`s.
 
 use std::cell::RefCell;

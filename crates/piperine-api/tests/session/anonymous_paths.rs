@@ -1,4 +1,4 @@
-//! What a host reads through the path of an anonymous instance (§21 rule 3, GEN-03): the items of one that exists, and `E0801` for the
+//! What a host reads through the path of an anonymous instance (§21 rule 3): the items of one that exists, and `E0801` for the
 //! position of a placement a `const` choice pruned, which stays a gap.
 
 use std::cell::RefCell;

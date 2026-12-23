@@ -1,4 +1,4 @@
-//! A param of a placer that an operand of one of its operators reads (Part III §8.3.1, CALL-07 AC 2): the operand is the placer's
+//! A param of a placer that an operand of one of its operators reads (Part III §8.3.1): the operand is the placer's
 //! expression, so the param stays settable, and a `set` of it reaches the operator without another elaboration.
 
 use std::cell::RefCell;

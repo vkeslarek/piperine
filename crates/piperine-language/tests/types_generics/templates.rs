@@ -125,8 +125,8 @@ fn a_placement_through_a_template_or_a_function_types_as_its_module() {
 }
 
 #[test]
-fn a_param_block_on_a_template_placement_binds_the_template_again() {
-    // §8.4.4 (CALL-05 AC 1, P5.5): `C1(x) { cs: 2.0 }` is `C1 { cs: 2.0 }(x)`, and so is `pick(true)(x) { cs: 2.0 }`
+fn a_param_block_on_a_template_placement_is_e0361() {
+    // §8.4.4 (CALL-05 AC 1, P5.5): the code `E0361` of the name is retired, a template applied again binds again: `C1(x) { cs: 2.0 }` is `C1 { cs: 2.0 }(x)`, and so is `pick(true)(x) { cs: 2.0 }`
     let head = "const C1: Cell = Cell { cs: 30.0 };\nfn pick(big: bool) -> Cell { Cell { cs: 2.0 } }\n";
     let source = TemplateSource::new(&format!("{head}module Top(x: E) {{ let a = C1(x) {{ cs: 2.0 }}; let c = pick(true)(x) {{ cs: 2.0 }}; }}"));
     assert!(source.codes().is_empty(), "{}", source.message());

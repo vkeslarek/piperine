@@ -1,4 +1,4 @@
-//! A param the `count` of an `InstanceMultiplicity` reads (Part III §8.5.6, INST-01 AC 5) stays settable: the next analysis uses
+//! A param the `count` of an `InstanceMultiplicity` reads (Part III §8.5.6) stays settable: the next analysis uses
 //! the new count, for the instance and for what stands under it.
 
 use std::cell::RefCell;

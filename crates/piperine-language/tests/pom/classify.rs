@@ -809,7 +809,7 @@ fn h(s: S) -> f64 {
     assert_eq!(seen, [("a".to_string(), field("a")), ("q".to_string(), PomResolution::Unresolved), ("b".to_string(), field("b"))]);
 }
 
-/// §8.2.8: a member its module lacks is `E0161` (re-pinned from `E0343` by GEN-02 AC 2).
+/// §8.2.8: a member its module lacks is `E0161` (`E0343` is an item that exists and is not `pub`).
 #[test]
 fn missing_instance_member_is_e0343() {
     let src = "\

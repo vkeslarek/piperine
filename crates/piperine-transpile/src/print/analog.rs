@@ -28,7 +28,7 @@ use piperine_ir::{Body, BranchKind, ValueEnvironment, Expression, ExpressionId, 
 use piperine_plan::{BodyPlan, FunctionPlan, PlanMode, PlanSource, PlanTarget, PlanTerm};
 
 use crate::TranspileError;
-use crate::print::expression::carrier_array::ElementNames;
+use crate::print::expression::carrier_array::CarrierReadVariables;
 use crate::print::expression::ExpressionReads;
 use crate::print::frame::FrameAccess;
 use crate::print::delay::DelayStates;
@@ -163,8 +163,8 @@ impl<'a> AnalogPrinter<'a> {
             PlanSource::Settle => Text::generated("settle_changed"),
             PlanSource::Frequency => ExpressionPrinter::environment_name(ValueEnvironment::Frequency).to_string(),
             PlanSource::Analysis(kind) => ExpressionPrinter::environment_name(ValueEnvironment::Analysis(kind)).to_string(),
-            PlanSource::Whole(c) => ElementNames::whole(&self.carrier_identifier(c)),
-            PlanSource::Element(c, element, part) => ElementNames::element(&self.carrier_identifier(c), element, part),
+            PlanSource::Whole(c) => CarrierReadVariables::whole(&self.carrier_identifier(c)),
+            PlanSource::Element(c, element, part) => CarrierReadVariables::element(&self.carrier_identifier(c), element, part),
         }
     }
 

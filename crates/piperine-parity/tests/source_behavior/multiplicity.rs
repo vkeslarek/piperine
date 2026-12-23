@@ -1,4 +1,4 @@
-//! One instance of `M` copies against `M` instances of one (Part III §8.5.6, INST-01 AC 4): the node potentials, the flow at the
+//! One instance of `M` copies against `M` instances of one (Part III §8.5.6): the node potentials, the flow at the
 //! port and the output noise of the two designs agree, in every analysis, for a resistor, a capacitor, a diode-like nonlinear
 //! branch and a potential branch.
 #![cfg(unix)]

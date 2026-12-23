@@ -1,4 +1,4 @@
-//! The multiplicity of an instance (`InstanceMultiplicity`, Part III §8.5.6, INST-01): what the IR of an instance that stands for
+//! The multiplicity of an instance (`InstanceMultiplicity`, Part III §8.5.6): what the IR of an instance that stands for
 //! `M` copies holds, for its own code and for the code under it.
 
 use piperine_ir::Ir;

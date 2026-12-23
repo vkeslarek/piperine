@@ -1,4 +1,4 @@
-//! A `const` choice over structure elaborates one arm (P3.7, §8.3.14, EVAL-06): the arm it takes; the others are checked, and make
+//! A `const` choice over structure elaborates one arm (P3.7, §8.3.14): the arm it takes; the others are checked, and make
 //! no instance and no history. A condition later than `const` at the statement level of a body or of a `digital` block is `E0340`.
 
 use piperine_ir::{Ir, IrReal, TypeConstant};

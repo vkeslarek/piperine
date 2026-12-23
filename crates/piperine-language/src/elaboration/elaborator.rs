@@ -7,6 +7,7 @@ mod diagnose;
 mod emitted;
 mod imports;
 mod intrinsic_reach;
+mod iterations;
 mod naming;
 mod line_table;
 mod origin;

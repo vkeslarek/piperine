@@ -243,7 +243,7 @@ impl<'d> Checker<'d> {
 
     /// The diagnostics of the declarations written outside `std` that are judged whether or not a top reaches them, as the
     /// whole-model check holds them: the rules of §3.1 and §3.7 for every `impl` (overlap among them) and the block of every
-    /// alias (§8.6.4, CALL-05 AC 4). Such a fault is one of the design, not of one top; a checker of its own judges them, so
+    /// alias (§8.6.4). Such a fault is one of the design, not of one top; a checker of its own judges them, so
     /// the table of the top lists nothing they read.
     fn declaration_diagnostics(mut self) -> Vec<DesignDiagnostic> {
         self.judges_declarations = true;

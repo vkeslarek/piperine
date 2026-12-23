@@ -304,10 +304,10 @@ impl RefusalLedger {
     /// structure chosen by a value, guarded arms), counted on the joined tree.
     /// Plus the one the join added for a device site after an exit whose condition reads an assigned `let`.
     /// Plus the one of a function that holds a site used as a value (GAPS L113) and the four a parent's read of a child's
-    /// `analog` `let` is refused by (GAPS L116), which their owners empty. Less the two T310 emptied: a plain module placed by a module
-    /// with a result, or inside an `analog` block, is an instance (§8.3). Less the two T313 emptied: the feedback of a `let` whose value
+    /// `analog` `let` is refused by (GAPS L116), which their owners empty. Less two: a plain module placed by a module
+    /// with a result, or inside an `analog` block, is an instance (§8.3). Less two more: the feedback of a `let` whose value
     /// holds the placement, which is legal (§8.3.5), and an expression at an `out` port, which the checker refuses first (`E0314`).
-    /// Less the 49 the lane of 7c emptied: the array with gaps (T324), the reaches by name (T325) and the forms of structure (T326).
+    /// Less 49: the array with gaps, the reaches by name and the forms of structure.
     fn family_sums() -> [(&'static str, usize); 7] {
         [("Value", 177), ("Analog", 56), ("Structure", 2), ("Digital", 28), ("Pattern", 18), ("Item", 23), ("EventFunction", 11)]
     }

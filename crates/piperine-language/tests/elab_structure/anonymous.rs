@@ -1,4 +1,4 @@
-//! The path of an anonymous instance (GEN-03, §21 rule 3): `<module>#[<k>]`, `k` the position as written among the placements with no
+//! The path of an anonymous instance (§21 rule 3): `<module>#[<k>]`, `k` the position as written among the placements with no
 //! `let` whose head has the name, the body first and the behavior blocks after it in file order; the indexes of the unrolled loops after it.
 
 use piperine_language_fixtures::elaboration::SourceElaboration;

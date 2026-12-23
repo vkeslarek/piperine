@@ -1,4 +1,4 @@
-//! `InstanceMultiplicity` in an analysis (Part III §8.5.6): a `count` that is no number of copies ends it (INST-01 AC 6), and the unit a
+//! `InstanceMultiplicity` in an analysis (Part III §8.5.6): a `count` that is no number of copies ends it, and the unit a
 //! `tf` or a `pz` run excites its input with is not multiplied (§8.3).
 
 use std::cell::RefCell;

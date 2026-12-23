@@ -1,4 +1,4 @@
-//! Where each operator runs: the unit its frame is merged into (CALL-03 AC 2, Appendix C.1.1). An operator is an instance with a
+//! Where each operator runs: the unit its frame is merged into (Appendix C.1.1). An operator is an instance with a
 //! path of its own; that its code runs with its placer's is a choice of the plan, no rule of the source. The choice is one: a frame goes
 //! where its placer goes, into the fused unit of a domain or the device of the placer, so an operator never keeps its placer out of a
 //! domain by being one, and is never left out for itself.

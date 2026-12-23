@@ -1,4 +1,4 @@
-//! Scope: the forms of the `Structure` family of the refusal table (REF-07 AC 1): each runs, or has the code of the rule it breaks.
+//! Scope: the forms of the `Structure` family of the refusal table: each runs, or has the code of the rule it breaks.
 //! A generation `for` over anything a `for` runs over (§8.2.23, §1.8.9), arrays of templates in arrays and out of functions, params
 //! that hold a `str` or a module in a part (§8.1.15), a param value with a `let` of its own, and a recursion of an `analog` block
 //! that returns early. What the runs give is measured in `piperine-parity`, `source_structure/generation.rs`.

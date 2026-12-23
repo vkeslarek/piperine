@@ -7,11 +7,11 @@
 //! under one name by a `NodeArray` (the host reads `Top.bl[2]` and `Top.bl`).
 
 use super::DigitalLowering;
-use piperine_ir::{AggregateData, TypeConstant, NodeArray, ValueType};
+use piperine_ir::{AggregateData, IrOrigin, TypeConstant, NodeArray, ValueType};
 
 use crate::elaboration::constants::Bindings;
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::elaboration::structure::generated_arrays::GeneratedPlaces;
+use crate::elaboration::structure::generated_arrays::{AbsentElement, GeneratedPlaces};
 use crate::refusal::forms::DigitalForm;
 use crate::pom::{DeclarationId, BodyExpressionId, BodyExpressionKind};
 use crate::types::{Length, CheckedType};
@@ -77,6 +77,48 @@ impl ArrayShape {
     /// `[1][0]` for the indexes 1 and 0.
     pub(in crate::elaboration) fn subscript_text(indexes: &[u64]) -> String {
         indexes.iter().map(|index| format!("[{index}]")).collect()
+    }
+
+    /// The stored run `(first, length)` of the elements below the indexes `indexes`, one per outer level: one element when they
+    /// name every level. Why there is none when an index is past its level or an element of the run was not elaborated.
+    pub(in crate::elaboration) fn run(&self, indexes: &[u64]) -> Result<(u64, u64), AbsentElement> {
+        for (level, (at, length)) in indexes.iter().zip(&self.dims).enumerate() {
+            if at >= length {
+                return Err(AbsentElement::PastEnd { level, at: *at, length: *length });
+            }
+        }
+        let levels = self.generated.as_ref().map_or(0, GeneratedPlaces::levels);
+        let below = |from: usize, to: usize| -> u64 { self.dims[from.min(to)..to].iter().product() };
+        let flat = |indexes: &[u64], dims: &[u64]| indexes.iter().zip(dims).fold(0u64, |flat, (at, length)| flat * length + at);
+        let split = indexes.len().min(levels);
+        let (iterations, inner) = indexes.split_at(split);
+        let length = below(indexes.len().max(levels), self.dims.len());
+        let offset = flat(inner, &self.dims[levels..]) * length;
+        let Some(generated) = &self.generated else { return Ok((offset, length)) };
+        let (run, start) = (below(split, levels), flat(iterations, &self.dims) * below(split, levels));
+        match generated.run(start, run) {
+            // a run of whole generated elements, or a run inside one
+            Ok((first, count)) => Ok((first * below(levels, self.dims.len()) + offset, count * length)),
+            Err(absent) => Err(AbsentElement::NotElaborated { ordinals: generated.ordinals(absent), named: split == levels }),
+        }
+    }
+
+    /// Whether some iteration of the array declared no element.
+    pub(in crate::elaboration) fn has_gap(&self) -> bool {
+        self.generated.as_ref().is_some_and(|places| places.held().is_some())
+    }
+
+    /// The record of how the host names the elements of the array of carriers `name`, when the element `k` is not `name[k]`.
+    pub(in crate::elaboration) fn element_names(&self, name: &str, origin: IrOrigin) -> Option<piperine_ir::ElementNames> {
+        if self.dims.len() < 2 && !self.has_gap() {
+            return None;
+        }
+        let held = self.has_gap().then(|| {
+            let below: u64 = self.dims[self.generated.as_ref().map_or(0, GeneratedPlaces::levels)..].iter().product();
+            let places = self.generated.as_ref().and_then(GeneratedPlaces::held).unwrap_or(&[]);
+            places.iter().flat_map(|place| (0..below).map(move |inner| place * below + inner)).collect()
+        });
+        Some(piperine_ir::ElementNames { name: name.to_string(), lengths: self.dims.clone(), held, origin })
     }
 }
 

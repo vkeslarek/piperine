@@ -1,4 +1,4 @@
-//! The path component of each instance (§21 rules 1 to 3, GEN-03): the `let` that places it, or its position as written among the
+//! The path component of each instance (§21 rules 1 to 3): the `let` that places it, or its position as written among the
 //! placements with no `let` whose head has the same name. Both are read from the source alone, so an instance keeps its path whatever
 //! the values of the params and whatever an arm not taken prunes.
 
