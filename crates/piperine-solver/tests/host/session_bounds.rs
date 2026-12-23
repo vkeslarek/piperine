@@ -5,6 +5,7 @@
 
 use piperine_device_fixtures::circuits::CircuitBuilding;
 use piperine_device_fixtures::mixed_design;
+use piperine_device_fixtures::solver_devices::parity_baseline::ThresholdComparator;
 use piperine_device_fixtures::digital;
 use piperine_solver::device_authoring::{AnalogReference, ParamValue, BindPort};
 use piperine_solver::prelude::{CircuitBuilder, AnalysisContext};
@@ -22,7 +23,7 @@ fn max_rounds_defaults_to_twenty() {
 
 #[test]
 fn an_operating_point_past_max_rounds_fails_naming_the_bound() {
-    // HII-02 AC 6: the loop that settles in three rounds, run with `max_rounds = 1`, fails with
+    // HII-02 AC 6: the loop that settles in two rounds, run with `max_rounds = 1`, fails with
     // `E0506` naming 1; with the default it settles (the control), so the bound is what failed it.
     let (b, _) = BoundedLoops::mixed_loop("q");
     let mut circuit = b.build().expect("build");
@@ -70,7 +71,7 @@ impl BoundedLoops {
     }
 
     /// A DAC, a comparator, a flip-flop and an inverter in a loop: `code_from` is the net the
-    /// inverter reads. From `q` it settles after three rounds; from `cmp` it never settles.
+    /// inverter reads. From `q` it settles after two rounds; from `cmp` it never settles.
     fn mixed_loop(code_from: &str) -> (CircuitBuilder, AnalogReference) {
         let mut b = CircuitBuilder::new("mixed loop");
         let gnd = b.ground();
@@ -78,7 +79,7 @@ impl BoundedLoops {
         let r = b.node("r");
         CircuitBuilding::add_voltage_source(&mut b, "vr", 0.5, &r, &gnd);
         b.device(mixed_design::BitDigitalToAnalog::module(), "dac", &[("vref", ParamValue::Real(1.0))], &[BoundedLoops::net("code"), BindPort::Node(a.clone())]);
-        b.device(mixed_design::Comparator::module(), "cmp", &[], &[BindPort::Node(a.clone()), BindPort::Node(r), BoundedLoops::net("cmp")]);
+        b.device(ThresholdComparator::module(), "cmp", &[("threshold", ParamValue::Real(0.5))], &[BindPort::Node(a.clone()), BoundedLoops::net("cmp")]);
         b.device(digital::DataFlipFlop::module(), "ff", &[], &[BoundedLoops::net("cmp"), BoundedLoops::net("code"), BoundedLoops::net("q")]);
         b.device(digital::Inverter::module(), "inv", &[], &[BoundedLoops::net(code_from), BoundedLoops::net("code")]);
         b.device(mixed_design::SettleCount::module(), "settle", &[], &[]);
