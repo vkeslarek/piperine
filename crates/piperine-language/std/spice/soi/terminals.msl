@@ -20,6 +20,7 @@
 
 /// How the body of an SOI transistor is reached, by the terminals of the library's list: none, the contact `p`, or the
 /// contact `p` and the body `b`. The ngspice node list that gives each is the model's (the module text above).
+#[derive(PartialEq)]
 pub enum SoiBody {
     /// No body terminal: the body is an internal node and floats; the body contact `p` is not used (`bodyMod` 0).
     Floating,
