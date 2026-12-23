@@ -321,3 +321,9 @@ fn every_bjt_fixture_has_a_twin_within_the_contract() {
     // PROOF-02 AC 1 (U1)
     FixtureTwin::compare_family("bjt");
 }
+
+#[test]
+fn every_diode_fixture_has_a_twin_within_the_contract() {
+    // PROOF-02 AC 1 (U1)
+    FixtureTwin::compare_family("diode");
+}

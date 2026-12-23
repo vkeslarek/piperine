@@ -66,6 +66,11 @@ impl FixtureTwin {
             model: "tests/spice/bipolar/characteristics/temp_bjt_cold.msl",
             reading: Reading::Temperatures(&[(-25.0, &[("temp_bjt_tm25", "c"), ("temp_bjt_sat_tm25", "c2")]), (100.0, &[("temp_bjt_t100", "c"), ("temp_bjt_sat_t100", "c2")])]),
         },
+        FixtureTwin { fixture: "four_diode", family: "diode", model: "tests/spice/diode/diodes/four_diode.msl", reading: Reading::Harmonics { node: "out", fundamental: 1e6, stop: 3e-6, step: 2e-10, count: 3 } },
+        FixtureTwin { fixture: "rdiode", family: "diode", model: "tests/spice/diode/diodes/rdiode.msl", reading: Reading::OperatingPoint(&["out", "vin"]) },
+        FixtureTwin { fixture: "temp_diode", family: "diode", model: "tests/spice/diode/diodes/temperature_zero.msl", reading: Reading::Temperatures(&[(0.0, &[("temp_diode_t0", "out")]), (75.0, &[("temp_diode_t75", "out")])]) },
+        FixtureTwin { fixture: "tran_clipper", family: "diode", model: "tests/spice/diode/diodes/tran_clipper.msl", reading: Reading::Transient { node: "vout", stop: 2e-3, step: 2e-6, rows: 101 } },
+        FixtureTwin { fixture: "disto_diode", family: "diode", model: "tests/fixture_twins/disto_diode.msl", reading: Reading::PrintedAc { node: "out", frequency: 1e6 } },
     ];
 
     /// The twin's file.
