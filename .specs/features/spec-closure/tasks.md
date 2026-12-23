@@ -10441,6 +10441,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 - [ ] `fixes::a_sum_through_a_written_add_and_a_cast_to_a_const_width_run` passes and closes L114 and L115: each gives in an analog body and a reaction the value a const gives (`parity-values`)
 - [ ] `constants::a_const_argument_is_one_value_in_every_position` passes: a const argument over a generic parameter is one value as a field length, at a call from a const and in a function value held, given and returned (`lang-elab-values`)
+- [ ] `constants::a_length_and_a_local_type_over_a_call_are_the_value_of_the_call` passes: an array length and a declared local type over a call of a generic parameter are evaluated per instantiation (`lang-elab-values`)
 
 **Tests**: integration: `crates/piperine-parity/tests/source_values/fixes.rs`
 **Gate**: Build; Run parity-values

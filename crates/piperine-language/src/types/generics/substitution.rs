@@ -551,7 +551,7 @@ impl GenericsSolver<'_, '_> {
                 }
             }
             _ if self.mentions_generic_parameter(expr) => {
-                self.expressions().type_deferred(expr);
+                self.expressions().type_deferred(file, expr);
                 return Some(ConstTerm::Expression(self.canonical_length(expr)));
             }
             _ => {}
@@ -602,10 +602,33 @@ impl GenericsSolver<'_, '_> {
             BodyExpressionKind::Path(_) => self.generic_parameter_of(expr).is_some() || self.width_parameter_of(expr).is_some(),
             BodyExpressionKind::Parenthesized(inner) | BodyExpressionKind::Unary { expression: inner, .. } | BodyExpressionKind::Cast { expression: inner, .. } => self.mentions_generic_parameter(*inner),
             BodyExpressionKind::Binary { left: lhs, right: rhs, .. } => self.mentions_generic_parameter(*lhs) || self.mentions_generic_parameter(*rhs),
+            BodyExpressionKind::Call { callee, arguments, .. } => self.turbofish_mentions_generic_parameter(*callee) || arguments.iter().any(|argument| self.mentions_generic_parameter(argument.value)),
+            BodyExpressionKind::MethodCall { receiver, arguments, .. } => self.mentions_generic_parameter(*receiver) || arguments.iter().any(|argument| self.mentions_generic_parameter(argument.value)),
             BodyExpressionKind::Block(block) => block.statements.iter().any(|stmt| match &self.state.design.statement_node(*stmt).kind {
                 BodyStatementKind::Expression { expression: expr, .. } => self.mentions_generic_parameter(*expr),
                 _ => false,
             }),
+            _ => false,
+        }
+    }
+
+    /// Whether an argument written after the name of the called path `callee` (`f::<{N}>`, `f::<N>`) names a generic parameter.
+    fn turbofish_mentions_generic_parameter(&self, callee: BodyExpressionId) -> bool {
+        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(callee).kind else { return false };
+        let segment = self.state.design.path_node(*path).segments.last();
+        GenericsSolver::angle_arguments(segment.and_then(|segment| segment.arguments.clone())).iter().any(|argument| match argument {
+            GenericArgumentNode::Const(expr) => self.mentions_generic_parameter(*expr),
+            GenericArgumentNode::Type(ty) => self.const_parameter_named_by(*ty).is_some(),
+        })
+    }
+
+    /// Whether the const expression `expr` calls a function anywhere in it: its value is one only evaluation gives.
+    pub(in crate::types) fn holds_call(&self, expr: BodyExpressionId) -> bool {
+        match &self.state.design.expression_node(expr).kind {
+            BodyExpressionKind::Call { .. } | BodyExpressionKind::MethodCall { .. } => true,
+            BodyExpressionKind::Parenthesized(inner) | BodyExpressionKind::Unary { expression: inner, .. } | BodyExpressionKind::Cast { expression: inner, .. } => self.holds_call(*inner),
+            BodyExpressionKind::Binary { left, right, .. } => self.holds_call(*left) || self.holds_call(*right),
+            BodyExpressionKind::Block(block) => block.statements.iter().any(|statement| matches!(&self.state.design.statement_node(*statement).kind, BodyStatementKind::Expression { expression, .. } if self.holds_call(*expression))),
             _ => false,
         }
     }

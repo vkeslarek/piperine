@@ -325,3 +325,17 @@ fn a_const_argument_is_one_value_in_every_position() {
         assert_eq!(WrittenPosition::value_of(&source), Ok(value.to_string()), "{form}: {source}");
     }
 }
+
+#[test]
+fn a_length_and_a_local_type_over_a_call_are_the_value_of_the_call() {
+    // §1.2.3, §3.8.5 (T753): a call in the length of an array or in the width of a declared local type is evaluated per
+    // instantiation, as in every other const position: 2 * 3 elements, the last one read, and a 6-bit number holding 63
+    let items = "fn two() -> usize { 2 }\nfn twice(n: usize) -> usize { 2 * n }\n\
+                 fn filled<const N: usize>() -> u8 { let a: [u8; {two() * N}] = [7u8; {two() * N}]; a[5] }\n\
+                 fn doubled<const N: usize>() -> u8 { let a: [u8; {twice(N)}] = [9u8; {twice(N)}]; a[5] }\n\
+                 fn narrow<const N: usize>() -> u8 { let y: UInt<{two() * N}> = 63u8 as UInt<{two() * N}>; y as u8 }\n";
+    for (form, value) in [("filled::<3>()", "7"), ("doubled::<3>()", "9"), ("narrow::<3>()", "63")] {
+        let source = format!("{items}const K: usize = {form} as usize;\nmodule Top() {{ p: usize = K; }}");
+        assert_eq!(WrittenPosition::value_of(&source), Ok(value.to_string()), "{form}: {source}");
+    }
+}

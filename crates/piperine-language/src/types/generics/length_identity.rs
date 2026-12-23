@@ -44,6 +44,8 @@ impl LengthTokens<'_> {
             BodyExpressionKind::Binary { op, left, right } => format!("{op:?}[{},{}]", self.key(*left), self.key(*right)),
             BodyExpressionKind::Cast { expression, value_type } => format!("as[{},{}]", self.key(*expression), self.type_key(*value_type)),
             BodyExpressionKind::Block(block) if let [only] = block.statements.as_slice() && let BodyStatementKind::Expression { expression, semi: false } = &self.design.statement_node(*only).kind => format!("{{{}}}", self.key(*expression)),
+            BodyExpressionKind::Call { callee, arguments, params: None, .. } => format!("call[{},{}]", self.key(*callee), arguments.iter().map(|argument| self.key(argument.value)).collect::<Vec<_>>().join(",")),
+            BodyExpressionKind::MethodCall { receiver, method, arguments, generics: None, .. } => format!("method[{},{},{}]", method.text, self.key(*receiver), arguments.iter().map(|argument| self.key(argument.value)).collect::<Vec<_>>().join(",")),
             _ => self.unique(expr),
         }
     }
@@ -85,6 +87,8 @@ impl LengthTokens<'_> {
             },
             BodyExpressionKind::Parenthesized(inner) | BodyExpressionKind::Unary { expression: inner, .. } | BodyExpressionKind::Cast { expression: inner, .. } => self.names(*inner),
             BodyExpressionKind::Binary { left, right, .. } => self.names(*left).into_iter().chain(self.names(*right)).collect(),
+            BodyExpressionKind::Call { arguments, .. } => arguments.iter().flat_map(|argument| self.names(argument.value)).collect(),
+            BodyExpressionKind::MethodCall { receiver, arguments, .. } => self.names(*receiver).into_iter().chain(arguments.iter().flat_map(|argument| self.names(argument.value))).collect(),
             BodyExpressionKind::Block(block) => block.statements.iter().filter_map(|statement| match &self.design.statement_node(*statement).kind {
                 BodyStatementKind::Expression { expression, .. } => Some(self.names(*expression)),
                 _ => None,

@@ -181,7 +181,34 @@ impl<'d, 't> ConstEval<'d, 't> {
             })
             .chain(self.frame_params.counts())
             .collect();
-        self.types.fold_with(expr, values)
+        self.types.fold_with(expr, values).or_else(|| self.evaluated_here(expr))
+    }
+
+    /// The integer const expression `expr` no fold of its tokens reads (`{two() * N}`), evaluated by an evaluator of its
+    /// own under what this instance binds: one reader of a const argument, the fold its fast path. `None` for an expression
+    /// the check did not type, which the fold alone reads, and for one that has no value here.
+    fn evaluated_here(&self, expr: BodyExpressionId) -> Option<u128> {
+        if self.depth >= CALL_DEPTH {
+            return None;
+        }
+        self.types.value_type(expr)?;
+        let mut apart = ConstEval::new(self.design, self.types);
+        apart.set_limits(self.limits);
+        apart.depth = self.depth + 1;
+        apart.substitution = self.substitution.clone();
+        apart.frame_params = self.frame_params.clone();
+        match apart.value(expr, &self.frame_params) {
+            Ok(TypeConstant::Integer(value)) => u128::try_from(value).ok(),
+            _ => None,
+        }
+    }
+
+    /// `expr` evaluated under `substitution` by an evaluator of its own, for the check's instantiation of a type. `None`
+    /// when it has no integer value there.
+    pub(crate) fn evaluated_apart(design: &'d Design, types: &'t Types<'d>, expr: BodyExpressionId, substitution: &crate::types::Substitution) -> Option<u128> {
+        let mut apart = ConstEval::new(design, types);
+        apart.substitution = substitution.clone();
+        apart.evaluated_here(expr)
     }
 
     /// `ty` with the lengths that are const expressions folded over the const arguments of the substitution.

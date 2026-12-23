@@ -98,31 +98,43 @@ impl GenericsSolver<'_, '_> {
     /// `ty` with the arguments of `substitution` replaced, and each array length that is an
     /// expression over const parameters folded now that their values are known.
     pub(in crate::types) fn substitute(&self, substitution: &Substitution, ty: &CheckedType) -> CheckedType {
-        self.fold_lengths(&substitution.apply(ty), &substitution.const_values())
+        self.fold_lengths(&substitution.apply(ty), substitution, &substitution.const_values())
     }
 
     /// `nominal` with the lengths its type arguments hold folded, as [`Self::fold_lengths`] does for any type.
-    fn fold_nominal_lengths(&self, nominal: &Nominal, values: &BTreeMap<DeclarationId, u128>) -> Nominal {
+    fn fold_nominal_lengths(&self, nominal: &Nominal, substitution: &Substitution, values: &BTreeMap<DeclarationId, u128>) -> Nominal {
         let arguments = nominal.arguments.iter().map(|argument| match argument {
-            GenericValue::Type(held) => GenericValue::Type(self.fold_lengths(held, values)),
+            GenericValue::Type(held) => GenericValue::Type(self.fold_lengths(held, substitution, values)),
             other => other.clone(),
         });
         Nominal { declaration: nominal.declaration, arguments: arguments.collect() }
     }
 
-    /// Folds the lengths of `ty` that are expressions, with the const parameters in `values`.
-    fn fold_lengths(&self, ty: &CheckedType, values: &BTreeMap<DeclarationId, u128>) -> CheckedType {
+    /// The value the const expression `expr` has under `substitution`, whose const parameters are `values`: folded off its
+    /// tokens, else evaluated (§3.8.5), as the elaborator reads it.
+    fn const_value_under(&self, expr: BodyExpressionId, substitution: &Substitution, values: &BTreeMap<DeclarationId, u128>) -> Option<u64> {
+        let folded = crate::types::value::lengths::IntegerFolder::with_values(self.state.design, values.clone()).fold(expr, 16);
+        folded.or_else(|| crate::elaboration::ConstEval::evaluated_apart(self.state.design, &self.state.result, expr, substitution)).and_then(|count| u64::try_from(count).ok())
+    }
+
+    /// Folds the lengths and widths of `ty` that are expressions, with the const parameters `substitution` gives.
+    fn fold_lengths(&self, ty: &CheckedType, substitution: &Substitution, values: &BTreeMap<DeclarationId, u128>) -> CheckedType {
         match ty {
             CheckedType::Array(element, length) => {
                 let folded = match length {
-                    Length::Generic(ConstTerm::Expression(expr)) => crate::types::value::lengths::IntegerFolder::with_values(self.state.design, values.clone()).fold(*expr, 16).and_then(|n| u64::try_from(n).ok()).map_or_else(|| length.clone(), Length::Fixed),
+                    Length::Generic(ConstTerm::Expression(expr)) => self.const_value_under(*expr, substitution, values).map_or_else(|| length.clone(), Length::Fixed),
                     other => other.clone(),
                 };
-                CheckedType::Array(Box::new(self.fold_lengths(element, values)), folded)
+                CheckedType::Array(Box::new(self.fold_lengths(element, substitution, values)), folded)
             }
-            CheckedType::Struct(nominal) => CheckedType::Struct(self.fold_nominal_lengths(nominal, values)),
-            CheckedType::Enum(nominal) => CheckedType::Enum(self.fold_nominal_lengths(nominal, values)),
-            CheckedType::Tuple(items) => CheckedType::Tuple(items.iter().map(|item| self.fold_lengths(item, values)).collect()),
+            CheckedType::Struct(nominal) => CheckedType::Struct(self.fold_nominal_lengths(nominal, substitution, values)),
+            CheckedType::Enum(nominal) => CheckedType::Enum(self.fold_nominal_lengths(nominal, substitution, values)),
+            CheckedType::Tuple(items) => CheckedType::Tuple(items.iter().map(|item| self.fold_lengths(item, substitution, values)).collect()),
+            CheckedType::GenericInteger { signed, width: ConstTerm::Expression(expr) } => match self.const_value_under(*expr, substitution, values).and_then(|count| u32::try_from(count).ok()).filter(|count| *count > 0) {
+                Some(count) if *signed => CheckedType::Integer(count),
+                Some(count) => CheckedType::UnsignedInteger(count),
+                None => ty.clone(),
+            },
             CheckedType::Fn(params, ret, capture) => CheckedType::Fn(params.iter().map(|param| self.fold_lengths(param, values)).collect(), Box::new(self.fold_lengths(ret, values)), capture.clone()),
             other => other.clone(),
         }
