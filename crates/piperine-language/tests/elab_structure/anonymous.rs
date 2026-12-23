@@ -66,3 +66,26 @@ fn edge6_body_holds_let_idt_under_anonymous_idt() {
         assert!(operators.iter().any(|operator| operator == name), "{name} in {operators:?}");
     }
 }
+
+#[test]
+fn gen03_ac2_head_anonymous_placement_no_path_mk_x() {
+    // GEN-03 AC 2 (D-4): a head that is no path is named by the module its leaf resolves to, and counted with the placements that
+    // name the module; a name that holds a template is a path, and is the name
+    let top = "const WIDE: bool = true;\nfn mk() -> Leaf { Leaf { r: 2k } }\nconst HELD: Leaf = Leaf { r: 3k };\n\
+        module Top() { signal s: Electrical; let a = { Leaf(s) }; let b = { mk()(s) }; let c = { (if WIDE { Leaf { r: 4k } } else { Leaf { r: 5k } })(s) }; let d = { HELD(s) }; let e = { Leaf { r: 6k }(s) }; }";
+    assert_eq!(WrittenPaths::children(top), ["Top.Leaf#[0]", "Top.Leaf#[1]", "Top.Leaf#[2]", "Top.HELD#[0]", "Top.Leaf#[3]"]);
+}
+
+#[test]
+fn gen03_ac3_enclosing_loop_unrolled_component_append_index_outermost() {
+    // GEN-03 AC 3: the index of each unrolled loop, the outermost first, after the position; the position counts the placement once
+    let block = "module Top() { signal a: Electrical; signal o: Electrical; }\nanalog for Top { for j in 0..2 { for k in 0..2 { i(o) +> Lag(v(a)); } } i(o) +> Lag(1.0) + v(o); }";
+    let mut operators = WrittenPaths::operators(block);
+    operators.sort_unstable();
+    assert_eq!(operators, ["Lag#[0][0][0]", "Lag#[0][0][1]", "Lag#[0][1][0]", "Lag#[0][1][1]", "Lag#[1]"]);
+    let generated = "module Top() { signal s: Electrical; for j in 0..2 { for k in 0..2 { let a = { Leaf(s) }; } } let b = { Leaf(s) }; }";
+    assert_eq!(WrittenPaths::children(generated), ["Top.Leaf#[0][0][0]", "Top.Leaf#[0][0][1]", "Top.Leaf#[0][1][0]", "Top.Leaf#[0][1][1]", "Top.Leaf#[1]"]);
+    // a `let` of a loop names an instance for each iteration
+    let named = "module Top() { signal a: Electrical; signal o: Electrical; }\nanalog for Top { for k in 0..2 { let lag = Lag(v(a)); i(o) +> lag; } i(o) +> v(o); }";
+    assert_eq!(WrittenPaths::operators(named), ["lag[0]", "lag[1]"]);
+}
