@@ -30,6 +30,20 @@ quantities = ["v(out)"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
+condition = "the small-signal value of a current source with a multiplier of three"
+analysis = "ac"
+case = "current_source_ac"
+quantities = ["v(out)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the noise referred to a current source with a multiplier of three"
+analysis = "noise"
+case = "current_source_noise"
+quantities = ["onoise", "inoise"]
+contract = "NOISE"
+
+[[cell]]
 condition = "three transistors in parallel"
 analysis = "op"
 case = "bjt"

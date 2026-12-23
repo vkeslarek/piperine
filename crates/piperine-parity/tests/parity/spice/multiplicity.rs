@@ -22,7 +22,7 @@ impl MultiplicityMatrix {
 #[test]
 fn sm22_ac1_adopting_device_run_m_3_matches_ngspice() {
     let (cells, comparisons) = MultiplicityMatrix::walk();
-    assert_eq!(cells, 5, "one cell for each adopting device");
+    assert_eq!(cells, 7, "one cell for each adopting device, and the `ac` and the `noise` run of the current source (T791)");
     assert!(comparisons >= cells, "the matrix compared {comparisons} quantities");
 }
 

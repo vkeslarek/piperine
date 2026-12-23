@@ -156,7 +156,7 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 6i | spice-models needs (SC22, SC24, SC25, SC26, SC27, SC28, SC29) | T730–T738 | 9 |
 | 7a | Phase 7 opens; instances without hoisting; A4: multiplicity | T307–T313, T479–T480 | 9 |
 | 7b | Anonymous names and the `const` choice | T314–T320 | 7 |
-| 7c | Templates, aliases, generated arrays, reach; A4: closures in the behavioural sources, multiplicity, the word "operand" | T321–T327, T481, T483, T484, T608, T790 | 12 |
+| 7c | Templates, aliases, generated arrays, reach; A4: closures in the behavioural sources, multiplicity, the word "operand" | T321–T327, T481, T483, T484, T608, T790, T791 | 13 |
 | 7d | A4: a past belongs to a carrier | T488–T501 | 14 |
 | 8a | Phase 8 opens; who drives (T2) | T328–T343 | 16 |
 | 8b | `where` is the one check form (F2) | T344–T352 | 9 |
@@ -1825,11 +1825,12 @@ T313 -> T484
 T483 -> T327
 T484 -> T327
 T324 -> T790
+T483 -> T791
 ```
 
 | Lane | Tasks, in order | Waits for (other lanes of this sub-phase) |
 | --- | --- | --- |
-| front end: elaboration | T321, T324, T325, T790 | — |
+| front end: elaboration | T321, T324, T325, T790, T791 | — |
 | front end: names | T322 | T321 |
 | front end: checker | T323, T608 | T322 |
 | front end: refusal table | T326 | T323, T325 |
@@ -12392,6 +12393,26 @@ This task also pins `BehavioralEnvironment.temper`, `.time` and `.hertz`, which 
 **Tests**: integration: `crates/piperine-language/tests/std/library.rs`; parity: the twins at `m = 3` and at `m = 1`
 **Gate**: Build; Run parity-twins; Run lang-std
 **Commit**: `feat(std): std::spice adopts instance multiplicity`
+
+---
+
+#### T791: The unit of a transfer is not multiplied
+
+**What**: Found by the lane of 7c. A `tf` or a `pz` run excites a current source with 1 A stamped at its two nodes, not through the device, so the `count` of `InstanceMultiplicity` does not scale it, as `tfanal.c` and `cktpzld.c` of ngspice-47 stamp it. An `ac` stimulus and the gain a `noise` run refers its density by go through the device and are multiplied, as `isrcacld.c` does. No code changes: a test and two cells against ngspice pin it, and §8.3 says it.
+**Where**: `crates/piperine-api/tests/analyses/multiplicity.rs`
+**Depends on**: T483
+**Requirement**: SM-22
+**Touches**: tests
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] `multiplicity::the_unit_a_transfer_excites_a_current_source_with_is_not_multiplied` passes (`api-analyses`)
+- [ ] `spice::sm22_ac1_adopting_device_run_m_3_matches_ngspice` passes with the cells `current_source_ac` and `current_source_noise` (`parity-twins`)
+
+**Tests**: integration: `crates/piperine-api/tests/analyses/multiplicity.rs`; parity: `tests/spice/multiplicity/parallel`
+**Gate**: Build; Run api-analyses; Run parity-twins
+**Commit**: `test(solver): pin the unit of a transfer to the nodes`
 
 ---
 
