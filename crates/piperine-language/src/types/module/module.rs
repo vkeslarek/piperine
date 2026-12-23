@@ -151,11 +151,38 @@ impl ModuleTyping<'_, '_> {
         }
     }
 
+    /// `E0187` and `true` for the signal `decl` whose type, or whose element type in an array, is a value type: a signal is
+    /// a carrier of a nature (§5.1.4), and a value is held by `Bit<T>`. A struct of value fields is a value type; a struct
+    /// of carriers is a bundle, whose fields are the signals judged here.
+    fn refused_plain_signal(&mut self, decl: DeclarationId, written: BodyTypeId, found: &CheckedType) -> bool {
+        let element = found.innermost();
+        let nature = match element {
+            CheckedType::Node(_) | CheckedType::Carrier { .. } => true,
+            CheckedType::Param(parameter) => self.state.design.is_nature_generic(*parameter) || self.is_nature_parameter(element),
+            _ => false,
+        };
+        if nature {
+            return false;
+        }
+        let file = self.state.design.declaration_data(decl).file;
+        let span = self.state.design.type_node(written).span;
+        let name = self.state.design.declaration_data(decl).name.as_ref().map_or_else(String::new, |n| n.text.clone());
+        let element = element.name(self.state.design);
+        let message = format!("`{element}` does not implement `Nature`: the signal `{name}` is a carrier of a nature (§5.1.4), and a discrete signal that holds a `{element}` is a `Bit<{element}>`");
+        self.coded(file, "E0187", span, message, "no nature");
+        true
+    }
+
     /// `signal name: Nature = init;` — a node whose initial value is an `f64`, or a carrier of
     /// `Bit<T>` whose initial value is a `T`; either is `E0210` when the type differs or the
     /// value reads a carrier or a probe (§5.1.5).
     pub(in crate::types) fn signal(&mut self, decl: DeclarationId, signal: &SignalData) {
         let ty = self.carriers().port_type(signal.value_type);
+        if let Some(found) = ty.as_ref()
+            && self.refused_plain_signal(decl, signal.value_type, found)
+        {
+            return;
+        }
         if let Some(carrier) = ty.clone().filter(|t| self.is_carrier_port_type(t)) {
             let held = self.generated_type(decl, carrier);
             self.state.result.carriers.insert(decl, held);

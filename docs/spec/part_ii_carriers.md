@@ -260,7 +260,9 @@ sigtype        ::= 'flip'? path generic_args? | '[' sigtype ';' expr ']'
 
 **Static semantics**
 
-- **§5.1.4** `signal x: N;` declares one carrier of nature `N`. `signal x: [N; K];` declares
+- **§5.1.4** `signal x: N;` declares one carrier of nature `N`. A type that is no nature, `f64`, a struct of values or a type
+  parameter bound by `Repr` alone, is `E0187`, as is an array of one (a discrete signal that holds a `T` is a `Bit<T>`); a
+  struct of carriers is a bundle (§7). `signal x: [N; K];` declares
   `K` carriers; `K` is a const expression.
 - **§5.1.5** The initial value `= expr` has the nature's `value` type, or for an array an
   array of it. It is an expression of stage at most `param`: it reads params and constants, no
@@ -321,7 +323,7 @@ sigtype        ::= 'flip'? path generic_args? | '[' sigtype ';' expr ']'
 | `E0210` | an initial value of a signal or node of the wrong type or length, or one that reads a carrier or a probe | elaboration |
 | `E0211` | a carrier method applied to an array of carriers or to a bundle | elaboration |
 | `E0231` | the `where` of a signal is false: at a commit, naming the carrier, the value and the reaction, or for its initial value (§5.1.11) | elaboration, run |
-| [§3.7](part_i_values.md#37-traits) | a signal, an `out` port or a drive with no initial value whose value type does not implement `Default` and whose driver gives none (`E0187`, naming the carrier and `Default`; §3.3.4) | elaboration |
+| [§3.7](part_i_values.md#37-traits) | a signal whose type, or element type in an array, does not implement `Nature` (`E0187`, §5.1.4); a signal, an `out` port or a drive with no initial value whose value type does not implement `Default` and whose driver gives none (`E0187`, naming the carrier and `Default`; §3.3.4) | elaboration |
 
 **Examples**
 

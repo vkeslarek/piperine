@@ -1011,6 +1011,7 @@ generated items to be what the tool does.
 3. WHEN a nature has `Resolve` at an instantiation, a generic nature included THEN the system SHALL give one drive to each module that can name the carrier, the `impl` chosen with the nature's arguments.
 4. IF a direction is written on a port that is no one-driver port THEN the system SHALL report `E0310`.
 5. WHEN an initial value, a definition, a commit or a connection is written for an array of carriers THEN the system SHALL apply it to each element.
+6. IF a signal's type, or the element type of its array, is no nature (a value type, a struct of values, a type parameter bound by no nature) THEN the system SHALL report `E0187` naming the discrete form `Bit<T>`.
 
 **OWN-02. What `= expr` means, per drive (T2; CD-7, CD-32, CD-87, CD-126, SC-2, SC-10).**
 
@@ -1390,6 +1391,7 @@ from the critics' probes. It is what was found; COMPAT-01 makes each phase re-ch
 | Forms that pass today's constancy check of `delay` and `convolve` without being shown constant | CD-21, `E0452`, `E0458` | POS-03, SM-08 |
 | An initial value on a body node that an ideal source contradicts | CD-7, `E0503` | OWN-02 |
 | `= value` on a continuous port or on a bundle port | CD-87, `E0311`, `E0264` | OWN-02 |
+| A signal of a type that is no nature (`signal x: f64 = 1.0;`, an array or a struct of values, a `T: Repr`), which is accepted with no diagnostic today: `E0187`, the discrete form being `Bit<T>` | §5.1.4, `E0187` | OWN-01 |
 | An inherent `impl` on a nature of another crate: `impl Bit<bool> { fn twice(self) -> bool { .. } }` in a user file (probe `h1`), the spec's `impl Thermal { fn celsius(self) .. }` example, the handle tests of three crates. The author writes a trait of the crate and implements it for the nature | CD-27 applied to natures, `E0187`; open question 5 | VIS-02, NAME-06 |
 | An inherent `impl T {}` outside `T`'s crate or on a built-in type; `impl Nature for T`; a repeated generic name; generic arguments on a non-generic alias; two overlapping impls | CD-27, CD-31, CD-35, CD-36; `E0187`, `E0162` | VIS-02, NAME-03, CALL-05 |
 | `#[doc("x")]`, `#[derive = "Repr"]`; a quantity key written twice | CD-44, CD-103; `E0904`, `E0204` | DIAG-01, DIAG-04 |

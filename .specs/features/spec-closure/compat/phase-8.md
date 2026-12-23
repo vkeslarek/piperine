@@ -15,6 +15,7 @@ the phase. The last section lists what the build lane confirms by a run.
 
 | Test (or fixture) | Row | Task | What changes |
 | --- | --- | --- | --- |
+| `types_analog/natures.rs` (`signal b: bool`), `elab_analog/operators.rs` (`signal q: f64` and the `f64` port beside it) | refused-after: a signal of a type that is no nature | T821 | Both are written with `Bit`; what each asserts is unchanged. No `std` file, example, Book listing or model of `origin/sm-merge` declares such a signal |
 | `types_analog/positions.rs:822 to 831`, `types_modules/results.rs:39` (`= value` on a value input, `E0311`) | refused-after: `= value` on a continuous port or on a bundle port | T341 | Refused before and after with the same code and span; the message is the only text that may move, and none is pinned |
 | `types_modules/structure.rs`, `types_carriers/carriers.rs:162` (an initial value of a node signal that is no `f64`, or that probes) | refused-after: an initial value on a body node that an ideal source contradicts | T341 | Not touched: these are type and stage faults of the value (`E0181`, `E0210`), reported before any run |
 

@@ -159,7 +159,7 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 7c | Templates, aliases, generated arrays, reach; A4: closures in the behavioural sources, multiplicity, the word "operand" | T321–T327, T481, T483, T484, T608 | 11 |
 | 7d | A4: a past belongs to a carrier | T488–T501 | 14 |
 | 8a | Phase 8 opens; who drives (T2) | T328–T343, T810, T811 | 18 |
-| 8b | `where` is the one check form (F2) | T344–T352, T820 | 10 |
+| 8b | `where` is the one check form (F2) | T344–T352, T820, T821 | 11 |
 | 8c | Fixed point is a library (F3) | T353–T358 | 6 |
 | 9a | Phase 9 opens; warnings | T359–T369 | 11 |
 | 9b | The grammar is the boundary; `P` codes; messages | T370–T378, T600, T642, T645, T647 | 13 |
@@ -173,7 +173,7 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 13 | Fable correctness and bug review | T459–T460 | 2 |
 | 14 | Final verification | T461–T462 | 2 |
 
-**663 tasks.** By design phase: 0: 50, 1: 29, 2: 32, 3: 24 (3b: 14), 4: 149, 5: 41, 6: 150, 7: 41, 8: 34, 9: 41, 10: 23, 11: 41, 12: 4, 13: 2, 14: 2.
+**664 tasks.** By design phase: 0: 50, 1: 29, 2: 32, 3: 24 (3b: 14), 4: 149, 5: 41, 6: 150, 7: 41, 8: 35, 9: 41, 10: 23, 11: 41, 12: 4, 13: 2, 14: 2.
 
 ### Phase 0a: Ground
 
@@ -1945,6 +1945,7 @@ T336 -> T344
 T344 -> T345
 T345 -> T346
 T345 -> T820
+T336 -> T821
 T346 -> T347
 T347 -> T348
 T342 -> T349
@@ -1956,7 +1957,7 @@ T350 -> T352
 | Lane | Tasks, in order | Waits for (other lanes of this sub-phase) |
 | --- | --- | --- |
 | front end: syntax | T344 | — |
-| front end: checker | T345, T820 | T344 |
+| front end: checker | T345, T820, T821 | T344 |
 | piperine-transpile | T346 | T345 |
 | front end: elaboration | T347, T349 | T346 |
 | piperine-api | T348 | T347 |
@@ -13296,6 +13297,25 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 ---
 
+#### T821: A signal is a carrier of a nature
+
+**What**: A signal whose type, or whose element type in an array, is a value type (a scalar, a struct of values, a `T: Repr`) is `E0187` (§5.1.4), the message naming `Bit<T>`; a struct of carriers stays a bundle. A port of a value type is refused already (`E0324`, `E0310`).
+**Where**: `crates/piperine-language/src/types/module/module.rs`
+**Depends on**: T336
+**Requirement**: OWN-01
+**Touches**: front end
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] C636 (OWN-01 AC 6): `natures::a_signal_of_a_value_type_is_e0187_naming_the_discrete_form` passes (`lang-types-analog`)
+
+**Tests**: integration: `crates/piperine-language/tests/types_analog/natures.rs`
+**Gate**: Build; Run lang-types-analog
+**Commit**: `fix(lang): a signal is a carrier of a nature`
+
+---
+
 ### Phase 8c: Fixed point is a library (F3)
 
 #### T353: `SFix` and `UFix`
@@ -17132,6 +17152,9 @@ Proof: run lang-elab-analog | test operators::an_option_argument_of_a_core_modul
 **C635** - IF a signal with a `where` is connected to an `out` port of an instance THEN the system SHALL report `E0318`. (CHK-01, AC 7)
 Proof: run lang-types-carriers | test signal_where::chk01_ac7_signal_where_is_not_handed_to_an_instance ... ok
 
+**C636** - IF a signal's type, or the element type of its array, is no nature THEN the system SHALL report `E0187` naming the discrete form `Bit<T>`. (OWN-01, AC 6)
+Proof: run lang-types-analog | test natures::a_signal_of_a_value_type_is_e0187_naming_the_discrete_form ... ok
+
 ---
 
 ## Requirement Traceability
@@ -17225,7 +17248,7 @@ Proof: run lang-types-carriers | test signal_where::chk01_ac7_signal_where_is_no
 | CALL-06 | 3 | C425–C427 | T511, T517, T520, T521, T522, T484 | 3b, 7c |
 | CALL-07 | 4 | C428–C431 | T313, T497 | 7a, 7d |
 | INST-01 | 6 | C432–C437 | T479, T480 | 7a |
-| OWN-01 | 5 | C245–C249 | T336, T337, T338, T810, T811 | 8a |
+| OWN-01 | 6 | C245–C249, C636 | T336, T337, T338, T810, T811, T821 | 8a, 8b |
 | OWN-02 | 10 | C250–C259 | T337, T339, T340, T341, T342, T369 | 8a, 9a |
 | CHK-01 | 7 | C260–C265, C635 | T344, T346, T347, T348, T349, T350, T352, T820 | 8b |
 | STRM-01 | 6 | C266–C271 | T379, T380, T381, T382, T383 | 9c |
