@@ -1,4 +1,4 @@
-//! Scope: the forms the `Digital` family of the refusal table held (spec-closure REF-06): an operation on an array of carriers or of
+//! Scope: the forms the `Digital` family of the refusal table held (spec-closure): an operation on an array of carriers or of
 //! nodes, a value bound in a definition and a carrier of a single-variant enum elaborate, and what the family refused has the
 //! code of its rule, never `P0001`.
 

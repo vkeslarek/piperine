@@ -8,7 +8,7 @@ use piperine_language::pom::{CrateGraph, Design};
 pub struct BuckSource;
 
 impl BuckSource {
-    /// The control path with its PID in `i32` carriers, as `control.msl` was before fixed point (FIX-01), named from
+    /// The control path with its PID in `i32` carriers, as `control.msl` was before fixed point, named from
     /// `examples/buck/src`: the parity oracle of the rewrite, and the source of what these crates' tests say of the
     /// integer compensator.
     pub const INTEGER_CONTROL: &'static str = "../../../crates/piperine-parity/tests/buck/control_integer.msl";

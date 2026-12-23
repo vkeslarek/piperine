@@ -1,4 +1,4 @@
-//! Scope: the fixed-point types of `std::values` (FIX-01): `SFix` and `UFix` as structs over `Int<N>` and `UInt<N>`,
+//! Scope: the fixed-point types of `std::values`: `SFix` and `UFix` as structs over `Int<N>` and `UInt<N>`,
 //! their conversions, sums, comparisons and products, each value read from a param of an elaborated design.
 
 use piperine_language::elaboration::Elaborator;
@@ -45,7 +45,7 @@ impl FixedParam {
 
 #[test]
 fn fix01_ac1_declare_sfix_const_n_usize_const_f() {
-    // FIX-01 AC 1: both types are structs of `std::values`, written in `values.msl`, over `Int<N>` and `UInt<N>`
+    // criterion 1: both types are structs of `std::values`, written in `values.msl`, over `Int<N>` and `UInt<N>`
     let design = SourceElaboration::design("module Top() {}");
     for name in ["values::SFix", "values::UFix"] {
         let item = design.std_crate().find(name).unwrap_or_else(|| panic!("std declares `{name}`"));
@@ -61,7 +61,7 @@ fn fix01_ac1_declare_sfix_const_n_usize_const_f() {
 
 #[test]
 fn fix01_ac2_sfix_16_4_2_5_evaluated_value() {
-    // FIX-01 AC 2: 2.5 * 2^4 = 40, and 40 / 2^4 = 2.5
+    // criterion 2: 2.5 * 2^4 = 40, and 40 / 2^4 = 2.5
     assert_eq!(FixedParam::integer("i16", "SFix::<16, 4>::from(2.5).raw"), 40);
     assert_eq!(FixedParam::real("SFix::<16, 4>::from(2.5).to_f64()"), 2.5);
     // toward zero: 2.53 * 16 = 40.48 and -2.53 * 16 = -40.48
@@ -76,7 +76,7 @@ fn fix01_ac2_sfix_16_4_2_5_evaluated_value() {
 
 #[test]
 fn fix01_ac3_two_fixed_values_equal_n_f_added() {
-    // FIX-01 AC 3: 40 + -20 = 20, the integers added
+    // criterion 3: 40 + -20 = 20, the integers added
     assert_eq!(FixedParam::integer("i16", "(SFix::<16, 4>::from(2.5) + SFix::<16, 4>::from(-1.25)).raw"), 20);
     // wrapping as `Int<8>`: 112 + 16 = 128 is -128; as `UInt<8>`: 16 - 32 = -16 is 240
     assert_eq!(FixedParam::integer("i8", "(SFix::<8, 4>::from(7.0) + SFix::<8, 4>::from(1.0)).raw"), -128);
@@ -90,7 +90,7 @@ fn fix01_ac3_two_fixed_values_equal_n_f_added() {
 
 #[test]
 fn fix01_ac4_two_fixed_values_different_f_added_compared() {
-    // FIX-01 AC 4: no `impl` adds, subtracts or compares two values of different `F`
+    // criterion 4: no `impl` adds, subtracts or compares two values of different `F`
     for operator in ["+", "-"] {
         FixedParam::refused_mismatch("i16", &format!("(SFix::<16, 4>::from(1.0) {operator} SFix::<16, 6>::from(1.0)).raw"));
     }
@@ -101,7 +101,7 @@ fn fix01_ac4_two_fixed_values_different_f_added_compared() {
 
 #[test]
 fn fix01_ac5_sfix_n_f_multiplied_sfix_m_g() {
-    // FIX-01 AC 5: the product of `SFix<16, 4>` and `SFix<8, 2>` is `SFix<24, 6>`, its integer 40 * -7 = -280, its value
+    // criterion 5: the product of `SFix<16, 4>` and `SFix<8, 2>` is `SFix<24, 6>`, its integer 40 * -7 = -280, its value
     // -280 / 2^6 = -4.375 = 2.5 * -1.75
     let product = "SFix::<16, 4>::from(2.5) * SFix::<8, 2>::from(-1.75)";
     assert_eq!(FixedParam::integer("Int<24>", &format!("({product}).raw")), -280);

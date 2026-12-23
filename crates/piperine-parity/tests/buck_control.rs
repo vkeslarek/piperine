@@ -6,7 +6,7 @@
 //! `examples/buck/SPEC.md` §6.2 to §6.4 (the PID) and §7.2 (the ramp) written here in plain
 //! `i32` arithmetic, sample by sample, and compared with every value the solver committed, bit
 //! for bit. `SetpointReg` (SPEC §7.1) takes the data written and saturates a large code. The start of the converter (the run
-//! `startup`) with the PID in fixed point is compared with the same start with the PID in `i32` (FIX-01 AC 6).
+//! `startup`) with the PID in fixed point is compared with the same start with the PID in `i32`.
 #![cfg(unix)]
 
 use std::path::{Path, PathBuf};
@@ -237,7 +237,7 @@ fn the_setpoint_register_takes_known_data_and_saturates() {
 
 #[test]
 fn fix01_ac6_buck_s_pid_rewritten_fixed_point_types() {
-    // FIX-01 AC 6: every duty word of the run `startup`, and what the loop keeps to compute it, is the `i32` version's, at
+    // every duty word of the run `startup`, and what the loop keeps to compute it, is the `i32` version's, at
     // the same instant. The buck writes no record to `checks`, so the two streams are the empty one.
     let package = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/buck/src/lib.msl");
     let fixed = BuckStartup::run(&package);
