@@ -242,6 +242,7 @@ impl Rules<'_> {
             fusion_mode: None,
             table_file: keys.table_file.clone(),
             record_file: keys.record_file.clone(),
+            cancel: None,
         }
     }
 

@@ -213,6 +213,7 @@ available
 averages
 await
 away
+axes
 axis
 b
 back
@@ -354,6 +355,7 @@ calls
 camel
 can
 cancel
+cancelled
 cancels
 candidate
 candidates
@@ -379,6 +381,7 @@ card
 cards
 caret
 cargo
+carlo
 carried
 carrier
 carrierless
@@ -403,6 +406,7 @@ cell
 cells
 celsius
 census
+centroid
 chain
 chained
 chains
@@ -594,6 +598,7 @@ conservation
 conservative
 conserved
 consistent
+constraint
 consult
 consistently
 constant
@@ -625,6 +630,7 @@ continuing
 continuity
 continuous
 contract
+contracted
 contracts
 contribute
 contributed
@@ -653,6 +659,7 @@ cook
 cooked
 coordinate
 coordinates
+coordinator
 copied
 copies
 copy
@@ -816,6 +823,7 @@ detectors
 determine
 deterministic
 development
+deviate
 deviation
 deviations
 device
@@ -920,6 +928,8 @@ download
 downloaded
 drain
 drained
+draw
+drawn
 draws
 drift
 drivable
@@ -1129,6 +1139,8 @@ faulted
 faulting
 faults
 faulty
+feasibility
+feasible
 feature
 features
 fed
@@ -1338,6 +1350,7 @@ guide
 h
 had
 half
+halton
 halve
 halves
 halving
@@ -1437,6 +1450,7 @@ image
 imaginary
 immutable
 impedance
+impedances
 implement
 implementation
 implementations
@@ -1478,6 +1492,7 @@ inductor
 inductors
 inert
 inertial
+infeasible
 infer
 inference
 inferred
@@ -1818,6 +1833,7 @@ maxima
 maximum
 may
 maybe
+mead
 mean
 meaning
 meanings
@@ -1902,6 +1918,8 @@ modulus
 monitor
 monitors
 monodromy
+monotone
+monte
 more
 mos
 mosfet
@@ -1950,6 +1968,7 @@ negates
 negating
 negative
 neither
+nelder
 nest
 nested
 nesting
@@ -2002,6 +2021,8 @@ numeric
 numerics
 obeys
 object
+objective
+objectives
 obligation
 obligations
 observable
@@ -2050,6 +2071,10 @@ operator
 operators
 opposite
 optimal
+optimization
+optimize
+optimized
+optimum
 option
 optional
 options
@@ -2077,6 +2102,7 @@ others
 otherwise
 out
 outcome
+outcomes
 outer
 outermost
 outlives
@@ -2157,6 +2183,7 @@ payloads
 peak
 peek
 peel
+penalty
 pending
 per
 percent
@@ -2171,6 +2198,7 @@ perturbation
 phase
 phased
 phases
+phasors
 phrase
 phrases
 physical
@@ -2333,6 +2361,7 @@ quadrant
 quadratic
 qualification
 qualified
+quantile
 quantities
 quantity
 quarter
@@ -2361,6 +2390,7 @@ random
 range
 ranges
 rank
+ranked
 ranks
 raphson
 rate
@@ -2540,6 +2570,7 @@ resident
 residual
 residue
 resistance
+resistances
 resistor
 resistors
 resolution
@@ -2606,6 +2637,7 @@ risen
 riser
 rises
 rising
+rng
 roadmap
 rogue
 role
@@ -2662,6 +2694,7 @@ scaled
 scales
 scan
 scanned
+scatter
 scattering
 scenario
 scenarios
@@ -2762,6 +2795,8 @@ short
 shorted
 shorter
 shortest
+shortfall
+shortfalls
 shorthand
 shorts
 shot
@@ -2785,6 +2820,7 @@ significant
 signs
 silent
 simple
+simplex
 simulation
 sin
 since
@@ -2869,6 +2905,7 @@ spills
 spline
 split
 splits
+spread
 spy
 square
 squared
@@ -3056,6 +3093,9 @@ tenths
 term
 terminal
 terminals
+terminate
+terminated
+terminates
 terms
 test
 tested
@@ -3337,7 +3377,9 @@ variable
 variables
 variant
 variants
+varied
 varies
+vary
 varying
 vector
 vectors
@@ -3351,7 +3393,9 @@ verify
 version
 versions
 versus
+vertex
 vertical
+vertices
 veto
 vetoes
 via
@@ -3446,6 +3490,8 @@ word
 words
 work
 worked
+worker
+workers
 workflows
 working
 worklist

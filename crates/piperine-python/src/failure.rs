@@ -122,6 +122,13 @@ impl MappedFailure {
             Failure::Backend(message) => ("BackendError", message.clone(), None, Vec::new()),
             Failure::Solver { .. } => ("SolverError", failure.to_string(), None, Vec::new()),
             Failure::Io { .. } => ("IoError", failure.to_string(), None, Vec::new()),
+            Failure::Cancelled => ("CancelledError", failure.to_string(), None, Vec::new()),
+            // the cause is what a caller acts on: its code and its diagnostics, under the message that names the values
+            Failure::Structure { cause, .. } => {
+                let mapped = MappedFailure::of(cause);
+                ("StructureError", failure.to_string(), mapped.code, mapped.diagnostics)
+            }
+            Failure::Infeasible { .. } => ("InfeasibleError", failure.to_string(), None, Vec::new()),
         };
         MappedFailure { class_name: exception.to_string(), stage, message, code, diagnostics, report }
     }
@@ -259,6 +266,8 @@ mod tests {
                 "io",
                 "/tmp/x: missing",
             ),
+            (Failure::Cancelled, "CancelledError", "cancelled", "the run was cancelled"),
+            (Failure::Infeasible { constraint: "gain".into(), margin: -0.5, values: vec![("Top.r".into(), 2.0)] }, "InfeasibleError", "optimize", "no candidate meets every constraint: `gain` is -0.5 at the best one (Top.r = 2)"),
         ];
         for (failure, exception, stage, message) in failures {
             let mapped = MappedFailure::of(&failure);
@@ -269,6 +278,11 @@ mod tests {
         }
         let host = MappedFailure::of(&Failure::Host { code: "P0011", message: "no top".into() });
         assert_eq!(host.code.as_deref(), Some("P0011"));
+        let structure = Failure::Structure { values: "sections = 3".into(), cause: std::sync::Arc::new(Failure::Host { code: "P0011", message: "no top".into() }) };
+        let mapped = MappedFailure::of(&structure);
+        assert_eq!((mapped.class_name.as_str(), mapped.stage.as_str(), mapped.code.as_deref()), ("StructureError", "host", Some("P0011")));
+        assert_eq!(mapped.message, "the design for sections = 3 did not build: P0011: no top");
+        assert_eq!(mapped.report, structure.report());
         assert_eq!(host.diagnostics, Vec::new());
     }
 

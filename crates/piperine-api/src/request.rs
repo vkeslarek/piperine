@@ -366,6 +366,7 @@ mod tests {
                 fusion_mode: None,
                 table_file: None,
                 record_file: None,
+                cancel: None,
             }
         }
     }

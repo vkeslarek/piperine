@@ -16,6 +16,7 @@
 //! - [`table`]: the result of an analysis as columns of typed cells.
 //! - [`record`]: an `emit` record and its decoding.
 //! - [`run_sink`]: what a host lends a run to observe it.
+//! - [`cancel`]: how another thread asks a run or a batch to stop.
 //! - [`host_value`]: a value a host gives a param or a port, of any kind.
 //! - [`verdict`]: pass or fail of a run, from its `checks` records.
 //! - [`request`]: a run request, read from a run table or from flags, validated.
@@ -34,6 +35,7 @@
 
 #![deny(missing_docs)]
 
+pub mod cancel;
 pub mod composite;
 mod csv_table;
 pub mod failure;
@@ -69,6 +71,7 @@ pub mod table;
 mod table_file;
 pub mod verdict;
 
+pub use cancel::CancelToken;
 pub use composite::{CellShape, CompositeCell, VariantShape};
 pub use csv_table::CsvTable;
 pub use json_record::JsonRecord;

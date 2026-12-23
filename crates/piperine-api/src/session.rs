@@ -971,7 +971,7 @@ impl Session {
         options.with_keep(Keep::Last)
     }
 
-    /// `options` with the run's step budget, crossing time tolerance and smallest step in their place.
+    /// `options` with the run's step budget, crossing time tolerance, smallest step and cancel token in their place.
     fn bounded(mut options: TransientAnalysisOptions, run: &RequestOptions) -> TransientAnalysisOptions {
         if let Some(budget) = run.max_steps {
             options = options.with_max_steps(budget as usize);
@@ -981,6 +981,9 @@ impl Session {
         }
         if let Some(floor) = run.dt_min {
             options.min_time_step = floor;
+        }
+        if let Some(token) = &run.cancel {
+            options = options.with_cancel(token.flag());
         }
         options
     }
