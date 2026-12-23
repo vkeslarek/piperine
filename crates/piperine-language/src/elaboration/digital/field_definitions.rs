@@ -61,7 +61,7 @@ impl DigitalLowering<'_, '_, '_> {
             _ => held.value_type.clone(),
         };
         let start = match element {
-            Some(at) => held.initial_value.and_then(|start| self.constant_part(start, at as u32)),
+            Some(at) => held.initial_value.and_then(|start| self.element_start(&held, start, at)),
             None => held.initial_value,
         };
         // a delayed definition leaves its field at the start until the delay passes
@@ -122,6 +122,16 @@ impl DigitalLowering<'_, '_, '_> {
         let carrier = self.add_carrier(Carrier { name: format!("{}{place}$delayed", held.name), value_type, role: CarrierRole::Internal, initial_value, origin: origin.clone(), count: None });
         self.state.digital.structure.drives.push(Drive { carrier, element: None, path: Vec::new(), ..drive });
         self.carrier_read(carrier, origin)
+    }
+
+    /// What the element `at` of the array of carriers `held` starts at: its part of `start` when `start` is one value per
+    /// element (an array of `held.count` of the carrier's type), else `start`, which every element starts at.
+    fn element_start(&self, held: &Carrier, start: TypeConstant, at: u64) -> Option<TypeConstant> {
+        let each = held.count.map(|count| ValueType::Array(Box::new(held.value_type.clone()), count));
+        match start {
+            TypeConstant::Aggregate(id) if Some(&self.state.builder.aggregate_at(id).value_type) == each.as_ref() => self.constant_part(start, at as u32),
+            _ => Some(start),
+        }
     }
 
     /// The field or the element `at` of the constant `whole`; `None` for a constant with no parts.
