@@ -270,6 +270,19 @@ fn a_return_of_a_function_value_stays_in_its_fn() {
 }
 
 #[test]
+fn a_method_in_a_generic_fn_reads_the_caller_under_the_callers_arguments() {
+    // §2, §3.8.5 (T264): a method of a generic `impl` called inside a generic `fn` leaves the arguments of that `fn` bound, so
+    // the receiver `[bool; N]` under a generic enum or an `Option` has the levels of its instance (each was `P0004` "an
+    // `encode` of a type with no layout")
+    let items = "#[derive(Repr)] enum E<const N: usize> { A, B([bool; N]) }\n\
+                 fn local<const N: usize>() -> bool { let e: E<N> = E::B([true; N]); e.encode()[N] }\n\
+                 fn given<const N: usize>(e: E<N>) -> bool { e.encode()[N] }\n\
+                 fn held<const N: usize>() -> bool { let e: Option<[bool; N]> = Some([true; N]); e.encode()[N] }\n";
+    let source = format!("{items}const K: usize = (local::<2>() as usize) + (given(E::B([true; 2])) as usize) * 10 + (held::<2>() as usize) * 100;\nmodule Top() {{ p: usize = K; }}");
+    assert_eq!(WrittenPosition::value_of(&source), Ok("111".to_string()), "{source}");
+}
+
+#[test]
 fn a_call_in_a_const_argument_over_a_generic_parameter_is_typed() {
     // §3.8.5 (T264): a const argument kept for the elaborator is typed where it is written, so its literals have the types
     // the evaluator reads them at (`{two() * N + 1}` was `P0004` "an integer literal the check gave no type")

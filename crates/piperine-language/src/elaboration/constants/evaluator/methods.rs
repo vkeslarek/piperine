@@ -24,6 +24,9 @@ impl ConstEval<'_, '_> {
     pub(super) fn in_method_instance<R>(&mut self, expr: BodyExpressionId, function: DeclarationId, recv: BodyExpressionId, run: impl FnOnce(&mut Self) -> R) -> R {
         let own = self.trait_body_substitution(expr, function, recv).or_else(|| self.impl_body_substitution(expr, function, recv));
         let own = self.method_own_substitution(expr, function, own);
+        // the expressions of the caller are still read inside (`e` of `e.encode()`), so what the enclosing instance binds
+        // stays bound under what the method binds over it
+        let own = own.map(|own| own.compose(&self.substitution));
         let outer = own.map(|own| self.set_substitution(own));
         let result = run(self);
         if let Some(outer) = outer {
