@@ -1,4 +1,4 @@
-//! Twin of `self_heating_transient_card.cir`: an n-channel floating-body device (the card of tests/bsim3soidd/nmosdd.mod, shmod 1, rth0 0.05, cth0 2e-08 on the card) fed through 1 kOhm, its gate pulsed from 0.5 to 2 V: the thermal time constant in transient.
+//! Twin of `self_heating_transient_card.cir`: an n-channel floating-body device (the card of tests/bsim3soidd/nmosdd.mod, shmod 1, rth0 0.05, cth0 2e-08 on the card) fed through 1 kOhm, its gate pulsed from 0.5 to 2 V: the thermal time constant in transient; compared from 50 ps, after the jump of v(d) at its second point, where phi takes the temperature.
 mod devices;
 use devices::*;
 use std::spice::mosfet::MosfetPolarity;

@@ -1,4 +1,4 @@
-//! Twin of `self_heating_internal.cir`: an n-channel floating-body device of four terminals (the card of tests/bsim3soifd/nmosfd.mod, shmod 1), vgs 2 V: the temperature node inside the device.
+//! Twin of `self_heating_internal.cir`: n-channel floating-body devices of four terminals (the card of tests/bsim3soifd/nmosfd.mod, shmod 1) at vgs 2 V, the temperature node inside the device, vd at 0.2, 1.2, 3 V, a device each.
 mod devices;
 use devices::*;
 use std::spice::mosfet::MosfetPolarity;
@@ -121,13 +121,19 @@ alias N1 = Bsim3SoiFd {
 };
 
 module SelfHeatingInternal() {
-    signal d: Electrical;
+    signal d1: Electrical;
+    signal d2: Electrical;
+    signal d3: Electrical;
     signal e: Electrical;
     signal g: Electrical;
     signal s: Electrical;
-    let vd = Source { dc: 0.0 }(d, gnd);
-    let vg = Source { dc: 2.0 }(g, gnd);
     let vs = Source { dc: 0.0 }(s, gnd);
     let ve = Source { dc: 0.0 }(e, gnd);
-    let m1 = N1 { w: 1e-05, l: 2.5e-07 }(d, g, s, e);
+    let vg = Source { dc: 2.0 }(g, gnd);
+    let vd1 = Source { dc: 0.2 }(d1, gnd);
+    let m1 = N1 { w: 1e-05, l: 2.5e-07 }(d1, g, s, e);
+    let vd2 = Source { dc: 1.2 }(d2, gnd);
+    let m2 = N1 { w: 1e-05, l: 2.5e-07 }(d2, g, s, e);
+    let vd3 = Source { dc: 3.0 }(d3, gnd);
+    let m3 = N1 { w: 1e-05, l: 2.5e-07 }(d3, g, s, e);
 }

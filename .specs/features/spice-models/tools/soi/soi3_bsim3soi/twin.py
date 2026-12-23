@@ -8,6 +8,9 @@ import os, re
 # ngspice's own tolerances (reltol 1e-3, abstol 1e-12, vntol 1e-6) leave a transient up to tens of times the bound from its own limit
 # at the corners of a pulse: every transient deck solves each step to these
 TRANSIENT_OPTIONS = '.options reltol=1e-6 abstol=1e-15 vntol=1e-9 trtol=1'
+# the same for an operating point, a point of a sweep and the point a small-signal analysis stands on: ngspice's own tolerances leave a current up to
+# 0.99 of the bound from the solution; the iteration limits let it end from its own Newton where it would step the sources
+POINT_OPTIONS = '.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500'
 # what a turned case says of its circuit
 TURNED = '; the drain and the source of the device exchanged, so the sources of the drain drive its source'
 REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), *['..'] * 6))  # the repository root
@@ -89,6 +92,7 @@ class Case:
         self.helpers = []  # (cir_lines, msl_lines) of subcircuits/modules
         self.uses = set()
         self.options = []
+        self.point_options = POINT_OPTIONS
         self.analysis = None
         self.cells = []
         self.notes = []
@@ -138,10 +142,10 @@ class Case:
         self.elements.append((cir.rstrip(), msl))
 
     def turn(self):
-        """Exchanges the drain and the source of the device `m1`, so the sources of the drain drive its source and the C reaches its
+        """Exchanges the drain and the source of every device `m<n>`, so the sources of the drain drive its source and the C reaches its
         reverse mode by the exchange of the two."""
         for i, (cir, msl) in enumerate(self.elements):
-            if cir.startswith('M1 '):
+            if re.match(r'M\d+ ', cir):
                 words = cir.split(' ')
                 words[1], words[3] = words[3], words[1]
                 head, ports = msl.rsplit('(', 1)
@@ -167,8 +171,7 @@ class Case:
         for helper_cir, _ in self.helpers:
             cir += helper_cir
         cir += self.options
-        if self.analysis.startswith('.tran'):
-            cir.append(TRANSIENT_OPTIONS)
+        cir.append(TRANSIENT_OPTIONS if self.analysis.startswith('.tran') else self.point_options)
         cir.append(self.analysis)
         cir.append('.end')
         open(os.path.join(directory, self.name + '.cir'), 'w').write('\n'.join(cir) + '\n')

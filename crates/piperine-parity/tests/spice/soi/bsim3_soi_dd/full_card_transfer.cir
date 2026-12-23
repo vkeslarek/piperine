@@ -1,9 +1,27 @@
-* an n-channel floating-body device of every param of the module the cards of tests/bsim3soidd leave at their defaults given another value (the full card), vds 1.5 V
-VD d 0 DC 1.5
-VG g 0 DC 0.0
+* n-channel floating-body devices of every param of the module the cards of tests/bsim3soidd leave at their defaults given another value (the full card) at vds 1.5 V, vg at 0, 0.05, 0.1, 0.15, 0.4, 0.6, 1.5 V, a device each
 VS s 0 DC 0.0
 VE e 0 DC 0.0
-M1 d g s e N1 w=1e-05 l=2.5e-07 ad=2e-11 as=2e-11 pd=1.4e-05 ps=1.4e-05 nrd=2.0 nrs=2.0 bjtoff=1 nrb=2.0
+VD1 d1 0 DC 1.5
+VG1 g1 0 DC 0.0
+M1 d1 g1 s e N1 w=1e-05 l=2.5e-07 ad=2e-11 as=2e-11 pd=1.4e-05 ps=1.4e-05 nrd=2.0 nrs=2.0 bjtoff=1 nrb=2.0
+VD2 d2 0 DC 1.5
+VG2 g2 0 DC 0.05
+M2 d2 g2 s e N1 w=1e-05 l=2.5e-07 ad=2e-11 as=2e-11 pd=1.4e-05 ps=1.4e-05 nrd=2.0 nrs=2.0 bjtoff=1 nrb=2.0
+VD3 d3 0 DC 1.5
+VG3 g3 0 DC 0.1
+M3 d3 g3 s e N1 w=1e-05 l=2.5e-07 ad=2e-11 as=2e-11 pd=1.4e-05 ps=1.4e-05 nrd=2.0 nrs=2.0 bjtoff=1 nrb=2.0
+VD4 d4 0 DC 1.5
+VG4 g4 0 DC 0.15
+M4 d4 g4 s e N1 w=1e-05 l=2.5e-07 ad=2e-11 as=2e-11 pd=1.4e-05 ps=1.4e-05 nrd=2.0 nrs=2.0 bjtoff=1 nrb=2.0
+VD5 d5 0 DC 1.5
+VG5 g5 0 DC 0.4
+M5 d5 g5 s e N1 w=1e-05 l=2.5e-07 ad=2e-11 as=2e-11 pd=1.4e-05 ps=1.4e-05 nrd=2.0 nrs=2.0 bjtoff=1 nrb=2.0
+VD6 d6 0 DC 1.5
+VG6 g6 0 DC 0.6
+M6 d6 g6 s e N1 w=1e-05 l=2.5e-07 ad=2e-11 as=2e-11 pd=1.4e-05 ps=1.4e-05 nrd=2.0 nrs=2.0 bjtoff=1 nrb=2.0
+VD7 d7 0 DC 1.5
+VG7 g7 0 DC 1.5
+M7 d7 g7 s e N1 w=1e-05 l=2.5e-07 ad=2e-11 as=2e-11 pd=1.4e-05 ps=1.4e-05 nrd=2.0 nrs=2.0 bjtoff=1 nrb=2.0
 .model N1 nmos level=56
 + rth0=0.006
 + cth0=1e-05
@@ -153,5 +171,6 @@ M1 d g s e N1 w=1e-05 l=2.5e-07 ad=2e-11 as=2e-11 pd=1.4e-05 ps=1.4e-05 nrd=2.0 
 + af=1.1
 + kf=1e-26
 + noif=1.1
-.dc vg 0 1.5 0.05
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
+.op
 .end

@@ -140,5 +140,6 @@ M1 d g s e m1_b m1_t p N1 w=1e-05 l=2.5e-07
 + vgb2=3.0
 + voxh=1.5
 + deltavox=0.01
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
 .dc vg -1.5 2 0.05
 .end

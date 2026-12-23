@@ -175,31 +175,31 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "an n-channel floating-body device of four terminals (the card of tests/bsim3soidd/nmosdd.mod, shmod 1), vgs 2 V: the temperature node inside the device: the drain current through the linear region into saturation"
-analysis = "dc"
+condition = "n-channel floating-body devices of four terminals (the card of tests/bsim3soidd/nmosdd.mod, shmod 1) at vgs 2 V, the temperature node inside the device, vd at 0.2, 1.5, 2.2, 3 V, a device each: the drain currents"
+analysis = "op"
 case = "self_heating_internal"
-quantities = ["i(vd)"]
+quantities = ["i(vd1)", "i(vd2)", "i(vd3)", "i(vd4)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "an n-channel floating-body device with its temperature terminal (the card of tests/bsim3soidd/nmosdd.mod, shmod 1), vgs 1.8 V: ngspice keeps it inside, the twin leaves the terminal to the device: the drain current through the linear region into saturation"
-analysis = "dc"
+condition = "n-channel floating-body devices with their temperature terminals (the card of tests/bsim3soidd/nmosdd.mod, shmod 1) at vgs 1.8 V (ngspice keeps the node inside, the twin leaves the terminal to the device), vd at 0.2, 1.15, 1.9, 3 V, a device each: the drain currents"
+analysis = "op"
 case = "self_heating_port"
-quantities = ["i(vd)"]
+quantities = ["i(vd1)", "i(vd2)", "i(vd3)", "i(vd4)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "an n-channel tied-body device with its temperature terminal (the card of tests/bsim3soidd/nmosdd.mod, shmod 1), vgs 1.6 V: the drain current through the linear region into saturation"
-analysis = "dc"
+condition = "n-channel tied-body devices with their temperature terminals (the card of tests/bsim3soidd/nmosdd.mod, shmod 1) at vgs 1.6 V, vd at 0.9, 3 V, a device each: the drain currents"
+analysis = "op"
 case = "self_heating_contact"
-quantities = ["i(vd)"]
+quantities = ["i(vd1)", "i(vd2)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "an n-channel device of six terminals and the temperature terminal (the card of tests/bsim3soidd/nmosdd.mod, shmod 1), vgs 1.4 V: the drain current through the linear region into saturation"
-analysis = "dc"
+condition = "n-channel devices of six terminals and the temperature terminal (the card of tests/bsim3soidd/nmosdd.mod, shmod 1) at vgs 1.4 V, vd at 0.65, 3 V, a device each: the drain currents"
+analysis = "op"
 case = "self_heating_node"
-quantities = ["i(vd)"]
+quantities = ["i(vd1)", "i(vd2)"]
 contract = "DC_CURRENT"
 
 [[cell]]
@@ -210,14 +210,14 @@ quantities = ["@m1[ids=device.ids]", "@m1[gm=device.gm]", "@m1[gds=device.gds]",
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "an n-channel floating-body device (the card of tests/bsim3soidd/nmosdd.mod, shmod 1, rth0 0.05, cth0 1e-07 on the card and 2e-08 on the instance) fed through 1 kOhm, its gate pulsed from 0.5 to 2 V: the thermal time constant in transient: the drain voltage"
+condition = "an n-channel floating-body device (the card of tests/bsim3soidd/nmosdd.mod, shmod 1, rth0 0.05, cth0 1e-07 on the card and 2e-08 on the instance) fed through 1 kOhm, its gate pulsed from 0.5 to 2 V: the thermal time constant in transient; compared from 50 ps, after the jump of v(d) at its second point, where phi takes the temperature: the drain voltage"
 analysis = "tran"
 case = "self_heating_transient"
 quantities = ["v(d)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
-condition = "an n-channel floating-body device (the card of tests/bsim3soidd/nmosdd.mod, shmod 1, rth0 0.05, cth0 2e-08 on the card) fed through 1 kOhm, its gate pulsed from 0.5 to 2 V: the thermal time constant in transient: the drain voltage"
+condition = "an n-channel floating-body device (the card of tests/bsim3soidd/nmosdd.mod, shmod 1, rth0 0.05, cth0 2e-08 on the card) fed through 1 kOhm, its gate pulsed from 0.5 to 2 V: the thermal time constant in transient; compared from 50 ps, after the jump of v(d) at its second point, where phi takes the temperature: the drain voltage"
 analysis = "tran"
 case = "self_heating_transient_card"
 quantities = ["v(d)"]
@@ -595,7 +595,7 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "an n-channel floating-body device (the card of tests/bsim3soidd/nmosdd.mod), every binning param given, binunit 1, each term about 5 percent of its base (50 for a few bases), dwg, dwb 1e-8, b0 1e-6, b1 1e-7, cdscb, cdscd 1e-2, w 1 um, vds 1.5 V: the drain current from subthreshold to strong inversion"
+condition = "an n-channel floating-body device (the card of tests/bsim3soidd/nmosdd.mod), every binning param given, binunit 1, each term about 5 percent of its base (50 for a few bases), dwg, dwb 1e-8, b0 1e-6, b1 1e-7, cdscb, cdscd 1e-2, w 1 um, vds 1.4 V: the drain current from subthreshold to strong inversion"
 analysis = "dc"
 case = "binned_narrow_transfer"
 quantities = ["i(vd)"]
@@ -616,17 +616,17 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "an n-channel floating-body device of every param of the module the cards of tests/bsim3soidd leave at their defaults given another value (the full card), vgs 1.5 V: the drain current through the linear region into saturation"
-analysis = "dc"
+condition = "n-channel floating-body devices of every param of the module the cards of tests/bsim3soidd leave at their defaults given another value (the full card) at vgs 1.5 V, vd at 0.05, 0.9, 1.4, 1.8, 2.2, 3 V, a device each: the drain currents"
+analysis = "op"
 case = "full_card_output"
-quantities = ["i(vd)"]
+quantities = ["i(vd1)", "i(vd2)", "i(vd3)", "i(vd4)", "i(vd5)", "i(vd6)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "an n-channel floating-body device of every param of the module the cards of tests/bsim3soidd leave at their defaults given another value (the full card), vds 1.5 V: the drain current from subthreshold to strong inversion"
-analysis = "dc"
+condition = "n-channel floating-body devices of every param of the module the cards of tests/bsim3soidd leave at their defaults given another value (the full card) at vds 1.5 V, vg at 0, 0.05, 0.1, 0.15, 0.4, 0.6, 1.5 V, a device each: the drain currents"
+analysis = "op"
 case = "full_card_transfer"
-quantities = ["i(vd)"]
+quantities = ["i(vd1)", "i(vd2)", "i(vd3)", "i(vd4)", "i(vd5)", "i(vd6)", "i(vd7)"]
 contract = "DC_CURRENT"
 
 [[cell]]
@@ -784,10 +784,10 @@ quantities = ["i(vd)", "i(vp)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "an n-channel tied-body device with its temperature terminal (the card of tests/bsim3soidd/nmosdd.mod, shmod 1), vgs 1.6 V; the drain and the source of the device exchanged, so the sources of the drain drive its source: the drain current through the linear region into saturation"
-analysis = "dc"
+condition = "n-channel tied-body devices with their temperature terminals (the card of tests/bsim3soidd/nmosdd.mod, shmod 1) at vgs 1.6 V, vd at 0.9, 3 V, a device each; the drain and the source of the device exchanged, so the sources of the drain drive its source: the drain currents"
+analysis = "op"
 case = "turned_self_heating_contact"
-quantities = ["i(vd)"]
+quantities = ["i(vd1)", "i(vd2)"]
 contract = "DC_CURRENT"
 
 [[cell]]
@@ -798,7 +798,12 @@ reason = "the floating body is a signal inside the device module; the walker rea
 [[cell]]
 condition = "ngspice's tests/bsim3soidd/ring51.cir: the oscillation of the 51-stage ring"
 analysis = "tran"
-reason = "ngspice has no waveform to compare: it solves the ring only at its loose tolerances and a coarse step, where v(buf) is some 900 times the bound from the run at a step five times finer, and at that step it ends at the falling edge of the kick with 'Timestep too small' (a device leaving a gate at 0 V, the fault that ends inverter_transient from an input at 0 V). The charges of both polarities are held by inverter_transient"
+reason = "ngspice has no waveform to compare: it solves the ring only at its loose tolerances and a coarse step, where v(buf) is some 900 times the bound from the run at a step five times finer, and two finer runs are some 700 times the bound from each other; at tight tolerances it ends with 'Timestep too small' (a device leaving a gate at 0 V, the fault that ends inverter_transient from an input at 0 V). The charges of both polarities are held by inverter_transient"
+
+[[cell]]
+condition = "the drain sweep of self_heating_contact (n-channel, shmod 1), vds 0 to 3 V in steps of 0.05 V: the drain current i(vd)"
+analysis = "dc"
+reason = "a measured ngspice bug (ledger B3SOIDD-5): with self-heating the load recomputes the surface potential phi from a temperature it holds from before the solution (b3soiddld.c 462-466), and a point of a sweep starts from the point before it (dctrcurv.c), so each point is solved with the phi of the point before: at vds 3 V the sweep gives 2.907632e-3 A and an operating point at that bias alone 2.912355e-3 A, 1.6 times the bound. In MSL a dc sweep is a row of operating points (spec 14.15.5), so the library gives the second. Measured in the seven sweeps of these cards, 0.8 to 2.4 times the bound; the cases self_heating_* and full_card_* compare operating points"
 
 [[cell]]
 condition = "the device of pmos_self_heating (p-channel, shmod 1) at vds -3 V and vgs -2 V: the drain current i(vd)"

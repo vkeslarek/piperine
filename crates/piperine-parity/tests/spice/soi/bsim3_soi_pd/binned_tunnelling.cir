@@ -136,5 +136,6 @@ M1 d g s e m1_b m1_t p N1 w=1e-06 l=2.5e-07
 + lvtun0=0.05
 + wvtun0=0.2
 + pvtun0=0.05
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
 .dc vp -2 0 0.05
 .end

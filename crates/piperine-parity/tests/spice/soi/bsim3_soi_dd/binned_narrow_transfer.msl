@@ -1,4 +1,4 @@
-//! Twin of `binned_narrow_transfer.cir`: an n-channel floating-body device (the card of tests/bsim3soidd/nmosdd.mod), every binning param given, binunit 1, each term about 5 percent of its base (50 for a few bases), dwg, dwb 1e-8, b0 1e-6, b1 1e-7, cdscb, cdscd 1e-2, w 1 um, vds 1.5 V.
+//! Twin of `binned_narrow_transfer.cir`: an n-channel floating-body device (the card of tests/bsim3soidd/nmosdd.mod), every binning param given, binunit 1, each term about 5 percent of its base (50 for a few bases), dwg, dwb 1e-8, b0 1e-6, b1 1e-7, cdscb, cdscd 1e-2, w 1 um, vds 1.4 V.
 mod devices;
 use devices::*;
 use std::spice::mosfet::MosfetPolarity;
@@ -362,7 +362,7 @@ module BinnedNarrowTransfer() {
     signal e: Electrical;
     signal g: Electrical;
     signal s: Electrical;
-    let vd = Source { dc: 1.5 }(d, gnd);
+    let vd = Source { dc: 1.4 }(d, gnd);
     let vg = Source { dc: 0.0 }(g, gnd);
     let vs = Source { dc: 0.0 }(s, gnd);
     let ve = Source { dc: 0.0 }(e, gnd);

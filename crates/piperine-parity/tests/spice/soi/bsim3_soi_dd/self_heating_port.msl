@@ -1,4 +1,4 @@
-//! Twin of `self_heating_port.cir`: an n-channel floating-body device with its temperature terminal (the card of tests/bsim3soidd/nmosdd.mod, shmod 1), vgs 1.8 V: ngspice keeps it inside, the twin leaves the terminal to the device.
+//! Twin of `self_heating_port.cir`: n-channel floating-body devices with their temperature terminals (the card of tests/bsim3soidd/nmosdd.mod, shmod 1) at vgs 1.8 V (ngspice keeps the node inside, the twin leaves the terminal to the device), vd at 0.2, 1.15, 1.9, 3 V, a device each.
 mod devices;
 use devices::*;
 use std::spice::mosfet::MosfetPolarity;
@@ -121,14 +121,26 @@ alias N1SelfHeating = Bsim3SoiDdSelfHeating {
 };
 
 module SelfHeatingPort() {
-    signal d: Electrical;
+    signal d1: Electrical;
+    signal d2: Electrical;
+    signal d3: Electrical;
+    signal d4: Electrical;
     signal e: Electrical;
     signal g: Electrical;
     signal s: Electrical;
-    signal t: Thermal;
-    let vd = Source { dc: 0.0 }(d, gnd);
-    let vg = Source { dc: 1.8 }(g, gnd);
+    signal t1: Thermal;
+    signal t2: Thermal;
+    signal t3: Thermal;
+    signal t4: Thermal;
     let vs = Source { dc: 0.0 }(s, gnd);
     let ve = Source { dc: 0.0 }(e, gnd);
-    let m1 = N1SelfHeating { w: 1e-05, l: 2.5e-07 }(d, g, s, e, t);
+    let vg = Source { dc: 1.8 }(g, gnd);
+    let vd1 = Source { dc: 0.2 }(d1, gnd);
+    let m1 = N1SelfHeating { w: 1e-05, l: 2.5e-07 }(d1, g, s, e, t1);
+    let vd2 = Source { dc: 1.15 }(d2, gnd);
+    let m2 = N1SelfHeating { w: 1e-05, l: 2.5e-07 }(d2, g, s, e, t2);
+    let vd3 = Source { dc: 1.9 }(d3, gnd);
+    let m3 = N1SelfHeating { w: 1e-05, l: 2.5e-07 }(d3, g, s, e, t3);
+    let vd4 = Source { dc: 3.0 }(d4, gnd);
+    let m4 = N1SelfHeating { w: 1e-05, l: 2.5e-07 }(d4, g, s, e, t4);
 }

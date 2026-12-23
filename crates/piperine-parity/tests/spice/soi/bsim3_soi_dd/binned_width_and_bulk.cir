@@ -130,5 +130,6 @@ M1 d g s e p N1 w=1e-06 l=2.5e-07
 + lb1=7.5e-08
 + wb1=3e-07
 + pb1=7.5e-08
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
 .dc vd 0 3 0.05
 .end

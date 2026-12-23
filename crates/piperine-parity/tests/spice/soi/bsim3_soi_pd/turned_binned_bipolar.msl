@@ -1,4 +1,4 @@
-//! Twin of `turned_binned_bipolar.cir`: an n-channel tied-body device (the card of tests/bsim3soipd/nmospd.mod, w 1 um, l 0.25 um), the l, w and p binning terms of the parasitic bipolar transistor of vabjt, aely, ahli and its share fbjtii of the impact ionization alone, the contact at 0.6 V, vgs 0 V; the drain and the source of the device exchanged, so the sources of the drain drive its source.
+//! Twin of `turned_binned_bipolar.cir`: an n-channel tied-body device (the card of tests/bsim3soipd/nmospd.mod, w 1 um, l 0.25 um), the l, w and p binning terms of the parasitic bipolar transistor of vabjt, aely, ahli and its share fbjtii of the impact ionization (isbjt 0.01) alone, the contact at 0.6 V, vgs 0 V; the drain and the source of the device exchanged, so the sources of the drain drive its source.
 mod devices;
 use devices::*;
 use std::spice::mosfet::MosfetPolarity;
@@ -42,7 +42,7 @@ alias N1BodyContact = Bsim3SoiPdBodyContact {
     vrec0: 1.2,
     ntrecf: 0.1,
     ntrecr: 0.2,
-    isbjt: 0.0001,
+    isbjt: 0.01,
     isdif: 1e-05,
     istun: 2e-05,
     isrec: 0.04,
@@ -56,7 +56,7 @@ alias N1BodyContact = Bsim3SoiPdBodyContact {
     nbjt: 0.8,
     ndif: -1.0,
     aely: 2000000.0,
-    vabjt: 1.0,
+    vabjt: 3.0,
     u0: Some(352.0),
     ua: 1.3e-11,
     ub: 1.7e-18,

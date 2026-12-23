@@ -120,5 +120,6 @@ M1 s g d e p N1 w=1e-05 l=2.5e-07
 + agidl=1e-10
 + bgidl=1000000000.0
 + ngidl=1.0
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
 .dc vg -2 0 0.05
 .end

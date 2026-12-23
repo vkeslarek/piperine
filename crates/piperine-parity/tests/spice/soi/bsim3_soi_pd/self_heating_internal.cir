@@ -1,9 +1,13 @@
-* an n-channel floating-body device of four terminals (the card of tests/bsim3soipd/nmospd.mod, shmod 1), vgs 2 V: the temperature node inside the device
-VD d 0 DC 0.0
-VG g 0 DC 2.0
+* n-channel floating-body devices of four terminals (the card of tests/bsim3soipd/nmospd.mod, shmod 1) at vgs 2 V, the temperature node inside the device, vd at 0.05, 1.15, 3 V, a device each
 VS s 0 DC 0.0
 VE e 0 DC 0.0
-M1 d g s e N1 w=1e-05 l=2.5e-07
+VG g 0 DC 2.0
+VD1 d1 0 DC 0.05
+M1 d1 g s e N1 w=1e-05 l=2.5e-07
+VD2 d2 0 DC 1.15
+M2 d2 g s e N1 w=1e-05 l=2.5e-07
+VD3 d3 0 DC 3.0
+M3 d3 g s e N1 w=1e-05 l=2.5e-07
 .model N1 nmos level=57
 + tnom=27
 + tox=4.5e-09
@@ -124,5 +128,6 @@ M1 d g s e N1 w=1e-05 l=2.5e-07
 + tcjswg=0.0001
 + mjswg=0.5
 + pbswg=1
-.dc vd 0 3 0.05
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
+.op
 .end

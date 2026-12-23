@@ -1,4 +1,4 @@
-* an n-channel tied-body device (the card of tests/bsim3soipd/nmospd.mod, w 1 um, l 0.25 um), the l, w and p binning terms of the parasitic bipolar transistor of vabjt, aely, ahli and its share fbjtii of the impact ionization alone, the contact at 0.6 V, vgs 0 V; the drain and the source of the device exchanged, so the sources of the drain drive its source
+* an n-channel tied-body device (the card of tests/bsim3soipd/nmospd.mod, w 1 um, l 0.25 um), the l, w and p binning terms of the parasitic bipolar transistor of vabjt, aely, ahli and its share fbjtii of the impact ionization (isbjt 0.01) alone, the contact at 0.6 V, vgs 0 V; the drain and the source of the device exchanged, so the sources of the drain drive its source
 VD d 0 DC 0.0
 VG g 0 DC 0.0
 VS s 0 DC 0.0
@@ -41,7 +41,7 @@ M1 s g d e m1_b m1_t p N1 w=1e-06 l=2.5e-07
 + vrec0=1.2
 + ntrecf=0.1
 + ntrecr=0.2
-+ isbjt=0.0001
++ isbjt=0.01
 + isdif=1e-05
 + istun=2e-05
 + isrec=0.04
@@ -55,7 +55,7 @@ M1 s g d e m1_b m1_t p N1 w=1e-06 l=2.5e-07
 + nbjt=0.8
 + ndif=-1
 + aely=2000000.0
-+ vabjt=1.0
++ vabjt=3.0
 + u0=352
 + ua=1.3e-11
 + ub=1.7e-18
@@ -139,5 +139,6 @@ M1 s g d e m1_b m1_t p N1 w=1e-06 l=2.5e-07
 + lfbjtii=0.125
 + wfbjtii=0.5
 + pfbjtii=0.125
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
 .dc vd 0 3 0.05
 .end

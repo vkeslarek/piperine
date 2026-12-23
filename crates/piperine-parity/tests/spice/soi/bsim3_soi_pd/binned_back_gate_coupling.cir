@@ -131,5 +131,6 @@ M1 d g s e N1 w=1e-06 l=2.5e-07
 + lkb1=0.075
 + wkb1=0.3
 + pkb1=0.075
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
 .ac dec 10 1k 10G
 .end

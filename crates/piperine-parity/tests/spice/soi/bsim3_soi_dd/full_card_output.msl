@@ -1,4 +1,4 @@
-//! Twin of `full_card_output.cir`: an n-channel floating-body device of every param of the module the cards of tests/bsim3soidd leave at their defaults given another value (the full card), vgs 1.5 V.
+//! Twin of `full_card_output.cir`: n-channel floating-body devices of every param of the module the cards of tests/bsim3soidd leave at their defaults given another value (the full card) at vgs 1.5 V, vd at 0.05, 0.9, 1.4, 1.8, 2.2, 3 V, a device each.
 mod devices;
 use devices::*;
 use std::spice::mosfet::MosfetPolarity;
@@ -158,13 +158,28 @@ alias N1 = Bsim3SoiDd {
 };
 
 module FullCardOutput() {
-    signal d: Electrical;
+    signal d1: Electrical;
+    signal d2: Electrical;
+    signal d3: Electrical;
+    signal d4: Electrical;
+    signal d5: Electrical;
+    signal d6: Electrical;
     signal e: Electrical;
     signal g: Electrical;
     signal s: Electrical;
-    let vd = Source { dc: 0.0 }(d, gnd);
-    let vg = Source { dc: 1.5 }(g, gnd);
     let vs = Source { dc: 0.0 }(s, gnd);
     let ve = Source { dc: 0.0 }(e, gnd);
-    let m1 = N1 { w: 1e-05, l: 2.5e-07, ad: 2e-11, as_: 2e-11, pd: 1.4e-05, ps: 1.4e-05, nrd: 2.0, nrs: 2.0, bjtoff: 1, nrb: 2.0 }(d, g, s, e);
+    let vg = Source { dc: 1.5 }(g, gnd);
+    let vd1 = Source { dc: 0.05 }(d1, gnd);
+    let m1 = N1 { w: 1e-05, l: 2.5e-07, ad: 2e-11, as_: 2e-11, pd: 1.4e-05, ps: 1.4e-05, nrd: 2.0, nrs: 2.0, bjtoff: 1, nrb: 2.0 }(d1, g, s, e);
+    let vd2 = Source { dc: 0.9 }(d2, gnd);
+    let m2 = N1 { w: 1e-05, l: 2.5e-07, ad: 2e-11, as_: 2e-11, pd: 1.4e-05, ps: 1.4e-05, nrd: 2.0, nrs: 2.0, bjtoff: 1, nrb: 2.0 }(d2, g, s, e);
+    let vd3 = Source { dc: 1.4 }(d3, gnd);
+    let m3 = N1 { w: 1e-05, l: 2.5e-07, ad: 2e-11, as_: 2e-11, pd: 1.4e-05, ps: 1.4e-05, nrd: 2.0, nrs: 2.0, bjtoff: 1, nrb: 2.0 }(d3, g, s, e);
+    let vd4 = Source { dc: 1.8 }(d4, gnd);
+    let m4 = N1 { w: 1e-05, l: 2.5e-07, ad: 2e-11, as_: 2e-11, pd: 1.4e-05, ps: 1.4e-05, nrd: 2.0, nrs: 2.0, bjtoff: 1, nrb: 2.0 }(d4, g, s, e);
+    let vd5 = Source { dc: 2.2 }(d5, gnd);
+    let m5 = N1 { w: 1e-05, l: 2.5e-07, ad: 2e-11, as_: 2e-11, pd: 1.4e-05, ps: 1.4e-05, nrd: 2.0, nrs: 2.0, bjtoff: 1, nrb: 2.0 }(d5, g, s, e);
+    let vd6 = Source { dc: 3.0 }(d6, gnd);
+    let m6 = N1 { w: 1e-05, l: 2.5e-07, ad: 2e-11, as_: 2e-11, pd: 1.4e-05, ps: 1.4e-05, nrd: 2.0, nrs: 2.0, bjtoff: 1, nrb: 2.0 }(d6, g, s, e);
 }

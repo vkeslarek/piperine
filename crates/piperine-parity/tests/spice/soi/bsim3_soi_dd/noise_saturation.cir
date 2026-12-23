@@ -126,5 +126,6 @@ M1 d g s e N1 w=1e-05 l=2.5e-07
 + noib=1000000.0
 + noic=1e-12
 + noif=3.0
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
 .noise v(d) vg dec 10 10 100meg
 .end

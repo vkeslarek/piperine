@@ -1,9 +1,13 @@
-* an n-channel floating-body device with its temperature terminal (the card of tests/bsim3soifd/nmosfd.mod, shmod 1), vgs 1.8 V: ngspice keeps it inside, the twin leaves the terminal to the device
-VD d 0 DC 0.0
-VG g 0 DC 1.8
+* n-channel floating-body devices with their temperature terminals (the card of tests/bsim3soifd/nmosfd.mod, shmod 1) at vgs 1.8 V (ngspice keeps the node inside, the twin leaves the terminal to the device), vd at 0.2, 1, 3 V, a device each
 VS s 0 DC 0.0
 VE e 0 DC 0.0
-M1 d g s e N1 w=1e-05 l=2.5e-07
+VG g 0 DC 1.8
+VD1 d1 0 DC 0.2
+M1 d1 g s e N1 w=1e-05 l=2.5e-07
+VD2 d2 0 DC 1.0
+M2 d2 g s e N1 w=1e-05 l=2.5e-07
+VD3 d3 0 DC 3.0
+M3 d3 g s e N1 w=1e-05 l=2.5e-07
 .model N1 nmos level=55
 + tnom=27
 + tox=4.5e-09
@@ -116,5 +120,6 @@ M1 d g s e N1 w=1e-05 l=2.5e-07
 + tt=3e-10
 + asd=0.3
 + csdesw=1e-12
-.dc vd 0 3 0.05
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
+.op
 .end

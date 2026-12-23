@@ -156,5 +156,6 @@ M1 d g s e N1 w=1e-05 l=2.5e-07 ad=2e-11 as=2e-11 pd=1.4e-05 ps=1.4e-05 nrd=2.0 
 + af=1.2
 + kf=1e-26
 + noif=1.1
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
 .noise v(d) vg dec 10 10 100meg
 .end

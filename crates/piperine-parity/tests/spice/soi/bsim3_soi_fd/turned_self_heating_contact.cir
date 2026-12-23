@@ -1,10 +1,12 @@
-* an n-channel tied-body device with its temperature terminal (the card of tests/bsim3soifd/nmosfd.mod, shmod 1), vgs 1.6 V; the drain and the source of the device exchanged, so the sources of the drain drive its source
-VD d 0 DC 0.0
-VG g 0 DC 1.6
+* n-channel tied-body devices with their temperature terminals (the card of tests/bsim3soifd/nmosfd.mod, shmod 1) at vgs 1.6 V, vd at 0.75, 3 V, a device each; the drain and the source of the device exchanged, so the sources of the drain drive its source
 VS s 0 DC 0.0
 VE e 0 DC 0.0
 VP p 0 DC 0.0
-M1 s g d e p N1 w=1e-05 l=2.5e-07
+VG g 0 DC 1.6
+VD1 d1 0 DC 0.75
+M1 s g d1 e p N1 w=1e-05 l=2.5e-07
+VD2 d2 0 DC 3.0
+M2 s g d2 e p N1 w=1e-05 l=2.5e-07
 .model N1 nmos level=55
 + tnom=27
 + tox=4.5e-09
@@ -117,5 +119,6 @@ M1 s g d e p N1 w=1e-05 l=2.5e-07
 + tt=3e-10
 + asd=0.3
 + csdesw=1e-12
-.dc vd 0 3 0.05
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
+.op
 .end

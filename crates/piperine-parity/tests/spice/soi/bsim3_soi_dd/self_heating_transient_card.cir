@@ -1,4 +1,4 @@
-* an n-channel floating-body device (the card of tests/bsim3soidd/nmosdd.mod, shmod 1, rth0 0.05, cth0 2e-08 on the card) fed through 1 kOhm, its gate pulsed from 0.5 to 2 V: the thermal time constant in transient
+* an n-channel floating-body device (the card of tests/bsim3soidd/nmosdd.mod, shmod 1, rth0 0.05, cth0 2e-08 on the card) fed through 1 kOhm, its gate pulsed from 0.5 to 2 V: the thermal time constant in transient; compared from 50 ps, after the jump of v(d) at its second point, where phi takes the temperature
 VDD dd 0 DC 2.5
 RD dd d 1000.0
 VG g 0 DC 0.5 PULSE(0.5 2.0 1e-10 1e-10 1e-10 2e-09 1.0)

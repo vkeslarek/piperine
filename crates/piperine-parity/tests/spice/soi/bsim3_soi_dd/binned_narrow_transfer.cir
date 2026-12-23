@@ -1,5 +1,5 @@
-* an n-channel floating-body device (the card of tests/bsim3soidd/nmosdd.mod), every binning param given, binunit 1, each term about 5 percent of its base (50 for a few bases), dwg, dwb 1e-8, b0 1e-6, b1 1e-7, cdscb, cdscd 1e-2, w 1 um, vds 1.5 V
-VD d 0 DC 1.5
+* an n-channel floating-body device (the card of tests/bsim3soidd/nmosdd.mod), every binning param given, binunit 1, each term about 5 percent of its base (50 for a few bases), dwg, dwb 1e-8, b0 1e-6, b1 1e-7, cdscb, cdscd 1e-2, w 1 um, vds 1.4 V
+VD d 0 DC 1.4
 VG g 0 DC 0.0
 VS s 0 DC 0.0
 VE e 0 DC 0.0
@@ -353,5 +353,6 @@ M1 d g s e N1 w=1e-06 l=2.5e-07
 + pkbjt1=1e-09
 + pvsdfb=-0.01
 + pvsdth=-0.004
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
 .dc vg 0 1.5 0.05
 .end

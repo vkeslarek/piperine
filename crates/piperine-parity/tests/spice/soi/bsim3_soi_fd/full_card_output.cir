@@ -1,9 +1,13 @@
-* an n-channel floating-body device of every param of the module the cards of tests/bsim3soifd leave at their defaults given another value (the full card), vgs 1.5 V
-VD d 0 DC 0.0
-VG g 0 DC 1.5
+* n-channel floating-body devices of every param of the module the cards of tests/bsim3soifd leave at their defaults given another value (the full card) at vgs 1.5 V, vd at 0.05, 0.9, 3 V, a device each
 VS s 0 DC 0.0
 VE e 0 DC 0.0
-M1 d g s e N1 w=1e-05 l=2.5e-07 ad=2e-11 as=2e-11 pd=1.4e-05 ps=1.4e-05 nrd=2.0 nrs=2.0 bjtoff=1 nrb=2.0
+VG g 0 DC 1.5
+VD1 d1 0 DC 0.05
+M1 d1 g s e N1 w=1e-05 l=2.5e-07 ad=2e-11 as=2e-11 pd=1.4e-05 ps=1.4e-05 nrd=2.0 nrs=2.0 bjtoff=1 nrb=2.0
+VD2 d2 0 DC 0.9
+M2 d2 g s e N1 w=1e-05 l=2.5e-07 ad=2e-11 as=2e-11 pd=1.4e-05 ps=1.4e-05 nrd=2.0 nrs=2.0 bjtoff=1 nrb=2.0
+VD3 d3 0 DC 3.0
+M3 d3 g s e N1 w=1e-05 l=2.5e-07 ad=2e-11 as=2e-11 pd=1.4e-05 ps=1.4e-05 nrd=2.0 nrs=2.0 bjtoff=1 nrb=2.0
 .model N1 nmos level=55
 + rth0=0.006
 + cth0=1e-05
@@ -155,5 +159,6 @@ M1 d g s e N1 w=1e-05 l=2.5e-07 ad=2e-11 as=2e-11 pd=1.4e-05 ps=1.4e-05 nrd=2.0 
 + af=1.1
 + kf=1e-26
 + noif=1.1
-.dc vd 0 3 0.05
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
+.op
 .end

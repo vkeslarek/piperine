@@ -121,5 +121,6 @@ M1 d g s e p N1 w=1e-06 l=2.5e-07
 + lisrec=0.05
 + wisrec=0.2
 + pisrec=0.05
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
 .dc vp 0 0.6 0.02
 .end

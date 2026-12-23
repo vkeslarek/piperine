@@ -134,5 +134,6 @@ M1 s g d e m1_b m1_t p N1 w=1e-06 l=2.5e-07
 + lsiid=0.0125
 + wsiid=0.05
 + psiid=0.0125
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
 .dc vd 0 3 0.05
 .end
