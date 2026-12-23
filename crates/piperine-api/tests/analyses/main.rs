@@ -3,4 +3,5 @@
 mod analyses;
 mod ground;
 mod initial_conditions;
+mod mixed_analyses;
 mod multiplicity;

@@ -855,6 +855,8 @@ module MemoryBank<C: Fn(Cell), const ROWS: u32, const COLS: u32>(in wl: [Bit; RO
 }
 ```
 
+The analog behavior of `Dram1T1C` is the block of [Appendix F](appendix_f_gallery_mixed.md) F.3.
+
 ```rust,fragment
 let bank = MemoryBank::<_, 64, 32>(wl, bl) { cell: Dram1T1C { cs: 30f } };   // in a parent's body
 ```

@@ -472,6 +472,10 @@ In force: §8.1.4, §8.3, §22.13.
 | V6 | Methods that change a value | `self` is a copy; the method returns the new value and the caller assigns it, `s = s.step(x)`. There is no shorthand. | §3.1.10 |
 | V7 | What is reached by identity | hardware only: carriers, nodes, instances and bundles, through ports, connections and handles. Shared state changes only by a definition, a commit or a contribution, at the time its rule gives. | §1.4.7, §3.1 |
 
+`spec-closure` retires these codes, and no number is reused: `E0122` (§3, P4.4); `E0131` is retired, and so are `E0132` and
+`E0134` (§3.1), `E0205` and `E0206` (§4), `E0351` (§8.3), `E0361` (§8.4), `E0440` and `E0443` (§13) and `E0610` (§20). `E0185`
+is narrowed.
+
 G.33 to G.36 are what remains open around G.40 and G.42. D1 to D17 number the decisions taken when this specification's front end was audited against the grammar; D4, whether the standard library is a normative source, is not among them (G.38). P1 to P6 number the decisions of the crate and package model ([§3.5](part_i_values.md#35-crates), [§3.6](part_i_values.md#36-packages)). S1 to S5 number the decisions of the standard library ([§22](part_vii_stdlib.md#22-standard-library)). V1 to V7 number the decisions of value semantics (G.71).
 
 ### Other closed items

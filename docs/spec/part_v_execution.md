@@ -83,6 +83,10 @@ when §17.2.2 makes it one.
 > outside that range is error `E0502`; the stop time is rounded by T2 first, and a stop time
 > that rounds outside the range is `E0502` before the run starts.
 
+> **Resolution.** T2 to T4 are held by one test from source each (PROOF-02 AC 3): a half-tick
+> tie, a due time `t + d` that lies between two ticks, a delay that rounds to no advance, a
+> crossing rounded up, a stop time between two ticks and a time out of range.
+
 ### Solves
 
 A **solve** determines the analog unknowns while every discrete carrier and param is held
@@ -265,6 +269,8 @@ every reaction, so it fires at microstep 0 and not after the commit of `q`.
 
 The flip-flop took the value from before the edge, as hardware does: `q` stays false and `d` becomes true. The comparator's new output reaches
 `q` at the next clock edge.
+
+The trace is run from source by a test whose records list the instants, the applied values and the reactions in this order.
 
 ### 15.2 The jump
 
