@@ -17,10 +17,10 @@ use super::events::Disjunct;
 use crate::elaboration::analog::expansion::Environment;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::msl::Span;
-use crate::pom::{BinaryOperator, BodyExpressionId, BodyExpressionKind, DeclarationId, PathId, PomResolution};
+use crate::pom::{BinaryOperator, BodyExpressionId, BodyExpressionKind, BodyPatternKind, DeclarationId, PathId, PatternId, PomResolution};
 use crate::refusal::forms::AnalogForm;
 use crate::types::{Builtin, CheckedType, Nominal};
-use piperine_ir::{ExpressionId as LoweredExpr, TypeConstant};
+use piperine_ir::{Expression, ExpressionId as LoweredExpr, TypeConstant, ValueType};
 
 /// What a name that holds an event stands for: the expression it was bound to and what the names of that expression stood for
 /// there, so an assignment or a call made later changes nothing it reads.
@@ -30,12 +30,26 @@ pub(in crate::elaboration) struct EventSourceBinding {
     source: BodyExpressionId,
     /// The environment of the point it was bound at.
     environment: Rc<Environment>,
+    /// The parts that lead from the source to what the name holds, outermost first: none for the whole of it.
+    path: Vec<EventPart>,
+    /// The parts of what the name holds that were assigned since, each with what it holds, the last one written last.
+    assigned: Vec<(Vec<EventPart>, EventSourceBinding)>,
 }
 
 impl EventSourceBinding {
     /// `source` bound where `scope` stands.
     pub(in crate::elaboration) fn here(scope: &ElaboratorScope, source: BodyExpressionId) -> EventSourceBinding {
-        EventSourceBinding { source, environment: Rc::new(Environment::of(scope)) }
+        EventSourceBinding { source, environment: Rc::new(Environment::of(scope)), path: Vec::new(), assigned: Vec::new() }
+    }
+
+    /// The part of this one that `path` leads to.
+    pub(in crate::elaboration) fn part(&self, path: Vec<EventPart>) -> EventSourceBinding {
+        EventSourceBinding { path: self.path.iter().cloned().chain(path).collect(), ..self.clone() }
+    }
+
+    /// The expression bound.
+    pub(in crate::elaboration) fn source(&self) -> BodyExpressionId {
+        self.source
     }
 }
 
@@ -143,13 +157,161 @@ impl DigitalLowering<'_, '_, '_> {
             return None;
         };
         if let Some(binding) = scope.digital.event_sources.get(&declaration).cloned() {
-            return Self::in_environment_of(scope, &binding, |scope, source| self.disjuncts(scope, source));
+            return self.bound_event_disjuncts(scope, &binding);
         }
         let Some(value) = self.body_let_value(declaration) else {
             self.refuse(scope.values.file, span, AnalogForm::NameAsEvent);
             return None;
         };
         self.disjuncts(scope, value)
+    }
+
+    /// The disjuncts of the part asked for of what `binding` holds: of the value last assigned to it, or of its source. `None` after a
+    /// diagnostic.
+    fn bound_event_disjuncts(&mut self, scope: &mut ElaboratorScope, binding: &EventSourceBinding) -> Option<Vec<Disjunct>> {
+        let asked = scope.digital.event_parts.len();
+        let reaches = |path: &[EventPart]| path.len() <= asked && scope.digital.event_parts.iter().rev().zip(path).all(|(asked, part)| asked == part);
+        if let Some((path, held)) = binding.assigned.iter().rev().find(|(path, _)| reaches(path)) {
+            let taken = scope.digital.event_parts.split_off(asked - path.len());
+            let found = self.bound_event_disjuncts(scope, held);
+            scope.digital.event_parts.extend(taken);
+            return found;
+        }
+        scope.digital.event_parts.extend(binding.path.iter().rev().cloned());
+        let found = Self::in_environment_of(scope, binding, |scope, source| self.disjuncts(scope, source));
+        scope.digital.event_parts.truncate(asked);
+        found
+    }
+
+    /// `target = value;` where `target` is a part of a name that holds an event: the name holds the new part from here on. `None` when
+    /// `target` is a part of any other name; `Some(None)` after a diagnostic, of an element whose index does not fold.
+    pub(in crate::elaboration) fn assign_event_part(&mut self, scope: &mut ElaboratorScope, target: BodyExpressionId, value: BodyExpressionId) -> Option<Option<()>> {
+        let mut path = Vec::new();
+        let mut at = target;
+        let name = loop {
+            at = self.peel_parentheses(at);
+            match &self.state.design.expression_node(at).kind {
+                BodyExpressionKind::Field { expression, name, .. } => {
+                    path.push(Some(EventPart::Field(name.text.clone())));
+                    at = *expression;
+                }
+                BodyExpressionKind::Index { expression, index } => {
+                    path.push(self.event_element(scope, *index).map(EventPart::Element));
+                    at = *expression;
+                }
+                BodyExpressionKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution) {
+                    Some(PomResolution::Declaration(name)) => break name,
+                    _ => return None,
+                },
+                _ => return None,
+            }
+        };
+        if !scope.digital.event_sources.contains_key(&name) {
+            return None;
+        }
+        let Some(path) = path.into_iter().rev().collect::<Option<Vec<EventPart>>>() else {
+            let span = self.state.design.expression_node(target).span;
+            self.refuse(scope.values.file, span, AnalogForm::FormOfEvent);
+            return Some(None);
+        };
+        let held = EventSourceBinding::here(scope, value);
+        if let Some(binding) = scope.digital.event_sources.get_mut(&name) {
+            binding.assigned.push((path, held));
+        }
+        Some(Some(()))
+    }
+
+    /// The names `pattern` binds, each with the parts that lead to it from a value of type `whole`.
+    pub(in crate::elaboration) fn pattern_parts(&self, pattern: PatternId, whole: Option<CheckedType>) -> Vec<(DeclarationId, Vec<EventPart>)> {
+        let mut found = Vec::new();
+        let mut open = vec![(pattern, whole, Vec::new())];
+        while let Some((at, whole, path)) = open.pop() {
+            let inside = |part: EventPart| path.iter().cloned().chain([part]).collect::<Vec<EventPart>>();
+            match &self.state.design.pattern_node(at).kind {
+                // a name that resolves is a constant or a variant the pattern tests, and binds nothing
+                BodyPatternKind::Identifier { resolution: PomResolution::Unresolved, binding, sub, .. } => {
+                    open.extend(sub.map(|sub| (sub, whole, path.clone())));
+                    found.push((*binding, path));
+                }
+                BodyPatternKind::Or(items) => open.extend(items.iter().map(|item| (*item, whole.clone(), path.clone()))),
+                BodyPatternKind::Array(items) => {
+                    let (element, count) = match whole {
+                        Some(CheckedType::Array(element, length)) => (Some(*element), length.fixed().and_then(|count| usize::try_from(count).ok())),
+                        _ => (None, None),
+                    };
+                    open.extend(self.placed_parts(items, count.unwrap_or(items.len())).into_iter().map(|(item, place)| (item, element.clone(), inside(EventPart::Element(place)))));
+                }
+                BodyPatternKind::Tuple(items) | BodyPatternKind::TupleStruct { patterns: items, .. } => {
+                    let parts = self.parts_of_type(whole.as_ref(), at);
+                    open.extend(self.placed_parts(items, parts.len()).into_iter().map(|(item, place)| (item, parts.get(place).map(|(_, part)| part.clone()), inside(EventPart::Field(place.to_string())))));
+                }
+                BodyPatternKind::Struct { fields, .. } => {
+                    let parts = self.parts_of_type(whole.as_ref(), at);
+                    for field in fields {
+                        let part = inside(EventPart::Field(field.name.text.clone()));
+                        let held = parts.iter().find(|(name, _)| name.as_deref() == Some(field.name.text.as_str())).map(|(_, held)| held.clone());
+                        found.extend(field.binding.map(|binding| (binding, part.clone())));
+                        open.extend(field.pattern.map(|inner| (inner, held, part)));
+                    }
+                }
+                BodyPatternKind::Identifier { .. } | BodyPatternKind::Wild | BodyPatternKind::Rest | BodyPatternKind::Literal(_) | BodyPatternKind::Path(_) | BodyPatternKind::Range { .. } => {}
+            }
+        }
+        found
+    }
+
+    /// The patterns `items` of the parts of a value of `count` parts, each with the place of its part: `..` stands for the parts
+    /// between the ones before and after it (§1.6.5).
+    fn placed_parts(&self, items: &[PatternId], count: usize) -> Vec<(PatternId, usize)> {
+        let rest = items.iter().position(|item| matches!(self.state.design.pattern_node(*item).kind, BodyPatternKind::Rest));
+        let place = |position: usize| if rest.is_some_and(|rest| position > rest) { (count + position).checked_sub(items.len()) } else { Some(position) };
+        items.iter().enumerate().filter(|(position, _)| Some(*position) != rest).filter_map(|(position, item)| place(position).map(|place| (*item, place))).collect()
+    }
+
+    /// The fields of a tuple, a struct or an enum of type `whole`, each with its name when it has one: of the variant the pattern
+    /// `pattern` names, for an enum.
+    fn parts_of_type(&self, whole: Option<&CheckedType>, pattern: PatternId) -> Vec<(Option<String>, CheckedType)> {
+        let fields = |owner: DeclarationId, nominal: &Nominal| -> Vec<(Option<String>, CheckedType)> { self.state.types.instance_fields(owner, nominal).into_iter().map(|field| (field.name, field.value_type)).collect() };
+        match whole {
+            Some(CheckedType::Tuple(items)) => items.iter().map(|item| (None, item.clone())).collect(),
+            Some(CheckedType::Struct(nominal)) => fields(nominal.declaration, nominal),
+            Some(CheckedType::Enum(nominal)) => {
+                let path = match &self.state.design.pattern_node(pattern).kind {
+                    BodyPatternKind::TupleStruct { path, .. } | BodyPatternKind::Struct { path, .. } => Some(*path),
+                    _ => None,
+                };
+                match path.and_then(|path| self.state.design.path_node(path).segments.last().map(|segment| segment.resolution)) {
+                    Some(PomResolution::Declaration(variant)) => fields(variant, nominal),
+                    _ => Vec::new(),
+                }
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    /// The element at `place` of the array `sequence` holds, as it was where it was bound, and the constant it folds to when it is
+    /// written as one. `None` after a diagnostic.
+    pub(in crate::elaboration) fn element_of(&mut self, scope: &mut ElaboratorScope, sequence: &EventSourceBinding, place: usize) -> Option<(LoweredExpr, Option<TypeConstant>)> {
+        Self::in_environment_of(scope, sequence, |scope, source| {
+            let source = self.peel_parentheses(source);
+            let written = match &self.state.design.expression_node(source).kind {
+                BodyExpressionKind::Array(items) => items.get(place).copied(),
+                BodyExpressionKind::ArrayRepeat { element, .. } => Some(*element),
+                _ => None,
+            };
+            if let Some(element) = written {
+                let folded = self.analog().fold_scalar(scope, element);
+                return Some((self.values().lower_expression(scope, element)?, folded));
+            }
+            let origin = self.expression_origin(source);
+            let whole = self.values().lower_expression(scope, source)?;
+            let ValueType::Array(element, _) = self.type_of(whole) else {
+                self.internal_error("a `for` over an array whose value is no array");
+                return None;
+            };
+            let index = self.emit(Expression::Integer(place as i128), ValueType::UnsignedInteger(64), origin.clone());
+            Some((self.emit(Expression::Index { expression: whole, index }, *element, origin), None))
+        })
     }
 
     /// What `read` gives for the source of `binding`, read where it was bound.
@@ -165,6 +327,12 @@ impl DigitalLowering<'_, '_, '_> {
     /// are read): the source lowered where it was bound. `None` for any other name; `Some(None)` after a diagnostic.
     pub(in crate::elaboration) fn event_source_value(&mut self, scope: &mut ElaboratorScope, declaration: DeclarationId) -> Option<Option<LoweredExpr>> {
         let binding = scope.digital.event_sources.get(&declaration).cloned()?;
+        // the value of a part, or of an aggregate assigned part by part, has no expression of its own
+        if !binding.path.is_empty() || !binding.assigned.is_empty() {
+            let span = self.state.design.expression_node(binding.source).span;
+            self.refuse(scope.values.file, span, AnalogForm::NameAsEvent);
+            return Some(None);
+        }
         Some(Self::in_environment_of(scope, &binding, |scope, source| self.values().lower_expression(scope, source)))
     }
 

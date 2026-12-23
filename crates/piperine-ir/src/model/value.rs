@@ -515,6 +515,17 @@ impl Expression {
         }
     }
 
+    /// The form over other statements ([`Expression::statements`]); a form that runs none is as it was.
+    pub fn with_statements(self, statements: Vec<StatementId>) -> Expression {
+        match self {
+            Expression::Block { value, .. } => Expression::Block { statements, value },
+            Expression::Loop { .. } => Expression::Loop { body: statements },
+            Expression::While { condition, .. } => Expression::While { condition, body: statements },
+            Expression::ForRange { local, low, high, inclusive, reverse, .. } => Expression::ForRange { local, low, high, inclusive, reverse, body: statements },
+            other => other,
+        }
+    }
+
     /// The form with its operands replaced by `operands`, given in the order [`Expression::operands`] lists them; the
     /// statements of a block or a loop body are kept. `None` when `operands` has another count than the form's.
     pub fn with_operands(&self, operands: &[ExpressionId]) -> Option<Expression> {

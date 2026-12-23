@@ -941,21 +941,14 @@ fn an_event_function_chooses_between_events_by_a_value_decided_at_the_instant() 
 fn an_event_function_that_emits_or_loops_without_end_is_refused_by_name() {
     // §3 rule 5 with §19 rule 10: a `fn` that calls `emit` is callable only in a reaction or `analog`, and an event
     // function is called in an event position, so the checker refuses it with `E0601`, the effect *emits* (Appendix B.2.1; re-pinned by
-    // spec-closure T211, it was `E0122`), before elaboration; a `while` has no finite reading at elaboration
+    // spec-closure T211, it was `E0122`), before elaboration
     let emitting = "fn noisy(c: Bit) -> Event { emit(\"x\", a: 1); c.rise() }\n";
     let refused = Head::refusal(emitting, "noisy(clk)");
     assert_eq!(SourceElaboration::codes(&refused), ["E0601"], "{refused:?}");
-    let looping = "fn spin(c: Bit) -> Event { while false { } c.rise() }\n";
-    let refused = Head::refusal(looping, "spin(clk)");
-    assert_eq!(SourceElaboration::codes(&refused), ["P0001"]);
-    assert!(refused[0].diagnostic.message.contains("a `while`, `loop`, `break`, `continue` or `return` with no value in a function that returns an `Event`"), "{}", refused[0].diagnostic.message);
-    let option = "fn some(c: Bit, o: Option<bool>) -> Event { if let Some(x) = o { c.rise() } else { c.fall() } }\n";
-    let refused = Head::refusal(option, "some(clk)");
-    assert_eq!(SourceElaboration::codes(&refused), ["P0001"]);
-    assert!(refused[0].diagnostic.message.contains("an `if let` in a function that returns an `Event`"), "{}", refused[0].diagnostic.message);
-    let pattern = "fn pair(c: Bit) -> Event { let (a, b) = (1, 2); c.rise() }\n";
-    let refused = Head::refusal(pattern, "pair(clk)");
-    assert!(refused[0].diagnostic.message.contains("a `let` of a pattern that is no name in a `fn` that returns an `Event`"), "{}", refused[0].diagnostic.message);
+    // §11 rule 12: a loop that gives the event has a constant trip count; this one goes on for as long as the run says
+    let endless = "fn spin(c: Bit, s: bool) -> Event { loop { if s { return c.rise(); } } }\n";
+    let refused = Head::refusal(endless, "spin(clk, en)");
+    assert_eq!(SourceElaboration::codes(&refused), ["E0416"], "{refused:?}");
 }
 
 #[test]

@@ -6,7 +6,7 @@ use crate::refusal::forms::ValueForm;
 use crate::refusal::RefusedForm;
 use crate::msl::lexer::NumberLiteral;
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{CallClass, DeclarationId, NumberFamily, BodyArgument, BinaryOperator, BlockNode, ExpressionNode, FileId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FnParamData, GenericParamData, LanguageItem, LiteralKind, BodyPatternKind, PomResolution, BodyStatementId, BodyStatementKind, PathId, StructClass, SyntaxUnaryOperator};
+use crate::pom::{BodyWalk, CallClass, DeclarationId, NumberFamily, BodyArgument, BinaryOperator, BlockNode, ExpressionNode, FileId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FnParamData, GenericParamData, LanguageItem, LiteralKind, BodyPatternKind, PomResolution, BodyStatementId, BodyStatementKind, PathId, StructClass, SyntaxUnaryOperator};
 use crate::stack::Stack;
 use crate::types::check::TypeCheckContext;
 use crate::types::generics::GenericsSolver;
@@ -313,12 +313,13 @@ impl ExpressionTyping<'_, '_> {
 
     /// The expressions that give `expr`, which stands in an event position, its value, and so stand in one too (§13 rule 8: an
     /// `Event` is chosen by an `if` or a `match`, held in an aggregate, passed and returned): the last expression of a block and of
-    /// each arm, the parts of a tuple and an array, the aggregate a part is taken from, the arguments of a call.
+    /// each arm, the value of each `break` of a `loop`, the parts of a tuple and an array, the aggregate a part is taken from, the arguments of a call.
     fn event_position_parts(&self, expr: BodyExpressionId) -> Vec<BodyExpressionId> {
         match &self.state.design.expression_node(expr).kind {
             BodyExpressionKind::Block(block) => self.block_value(block).into_iter().collect(),
             BodyExpressionKind::If { then, else_: Some(else_), .. } => self.block_value(then).into_iter().chain([*else_]).collect(),
             BodyExpressionKind::Match { arms, .. } => arms.iter().map(|arm| arm.body).collect(),
+            BodyExpressionKind::Loop { body } => self.break_values(body),
             BodyExpressionKind::Tuple(items) | BodyExpressionKind::Array(items) => items.clone(),
             BodyExpressionKind::ArrayRepeat { element, .. } => vec![*element],
             // the aggregate an event is taken from may be written in place
@@ -326,6 +327,20 @@ impl ExpressionTyping<'_, '_> {
             BodyExpressionKind::Call { arguments, class: CallClass::Function | CallClass::Unclassified, .. } | BodyExpressionKind::MethodCall { arguments, .. } => arguments.iter().map(|argument| argument.value).collect(),
             _ => Vec::new(),
         }
+    }
+
+    /// The values the `break`s of the `loop` with the body `body` carry: not those of a loop or a closure inside it.
+    fn break_values(&self, body: &BlockNode) -> Vec<BodyExpressionId> {
+        let walk = BodyWalk::new(self.state.design);
+        let (mut values, mut open) = (Vec::new(), walk.block_expressions(body));
+        while let Some(at) = open.pop() {
+            match &self.state.design.expression_node(at).kind {
+                BodyExpressionKind::Break(value) => values.extend(*value),
+                BodyExpressionKind::Loop { .. } | BodyExpressionKind::While { .. } | BodyExpressionKind::For { .. } | BodyExpressionKind::Closure { .. } => {}
+                kind => open.extend(walk.expression_children(kind)),
+            }
+        }
+        values
     }
 
     /// The last expression of `block`, written with no `;`: the one that gives the block its value.

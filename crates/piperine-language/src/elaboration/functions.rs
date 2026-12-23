@@ -2,6 +2,7 @@
 
 mod call_graph;
 mod declarations;
+mod event_runs;
 mod events;
 pub(super) mod instances;
 mod reference_arguments;

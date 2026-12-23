@@ -602,7 +602,7 @@ body (the no-body cases of `Call*InsideDdx` and of the recursion rows). A row is
 | --- | --- | --- | --- |
 | Constant (99) | all | P3.5 | implemented; type errors `E0180`, failures `E0104`, past the bound `E0106`; table deleted |
 | Pattern (24) | all | P3.6 | implemented; a pattern over a type it cannot match `E0180`, a second `..` `E0184` |
-| EventFunction (11) | all (L75) | P2.2, P2.6, P3.4 | implemented; an `on` head with more than one leaf set at run time `E0133` |
+| EventFunction (11) | all (L75) | P2.2, P2.6, P3.4 | implemented (T278); an `on` head whose carrier the run chooses `E0133`, a loop that gives the event with no constant trip count `E0416` |
 | Value (212) | syntax kinds "not typed here" (about 75 rows) | P3.6, T1 | unreachable, deleted |
 | | `Option` as a pair | P3 (`Option` an IR enum) | implemented |
 | | control flow and `let` forms | P3.6 | implemented; `break`/`continue`/`return` outside its target `E0185` |

@@ -253,3 +253,21 @@ too. Behaves-otherwise, as §11 rule 3 and §8.1.2 already say: a contribution s
 the kind of its branch at elaboration, so those params are structural and a host `set` of one during a run is `E0803`. The row is in
 spec.md "Runs today, behaves otherwise after" and in the ledger, approved by the user on 2026-12-23. No test of
 the head pins the earlier behaviour (grep of the `if` and `match` selectors of every `analog` block with a potential contribution).
+
+## Lane sc-6-write-a (T278, 2026-12-23)
+
+- T278, accepted-after: a function that returns an `Event` whose body has an `if let`, a `let .. else`, a `while`, a `loop`, a `for`
+  over an array, a `break`, a `continue`, a `return` in the initializer of a `let`, a pattern `let`, a deferred `let`, or an assignment
+  to a field, which was `P0001`; so is a head split per disjunct whose guard binds a `let`. The same forms run in an `if`, a `match`, a
+  block or a `loop` that gives an event anywhere.
+- A loop that gives the event, returns or assigns an event has a constant trip count, or is `E0416` (§11 rule 12): PARA REVISAO, the
+  rule names loops that place or contribute, and an event is a source its body names. Such a loop whose end the run decides more than
+  1 024 times is `E0416` too, and one of more than 2^24 passes `E0104`. A `for` over an iterator chain that gives the event is `E0416`;
+  one over an array runs.
+- Any other loop is folded, or is lowered as the loop it is and runs in the guard, once per disjunct. One that never ends is `E0106`
+  when it folds.
+- Still `P0001` (`FormOfEvent`): an exit inside an operand (`f(if s { return e } else { 1 })`), and an aggregate with an assigned event
+  part read whole as a value (`NameAsEvent`).
+- Re-pinned: `elab_digital::digital::an_event_function_that_emits_or_loops_without_end_is_refused_by_name` (its `while false { }`,
+  `if let` and pattern `let` elaborate now, asserted in `event_functions.rs`; a `loop` the run ends is `E0416`), and
+  `elab_analog::analog::a_device_site_after_an_exit_held_by_a_flag_is_refused_by_name`, renamed `.._is_enabled_where_no_exit_was_taken`.

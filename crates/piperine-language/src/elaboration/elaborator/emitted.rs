@@ -66,12 +66,28 @@ impl<'d, 't> Elaboration<'d, 't> {
         }
     }
 
-    /// A second read of `expression`, a value made of reads and arithmetic, with no statement in it.
+    /// A second read of `expression`: the same value computed again, the statements it runs copied with it, so the locals a block of
+    /// it declares are declared again in a block of their own.
     pub(in crate::elaboration) fn read_again(&mut self, expression: LoweredExpr) -> LoweredExpr {
         let Some(form) = self.state.builder.expression_kind(expression).cloned() else { return expression };
         let operands: Vec<LoweredExpr> = form.operands().into_iter().map(|operand| self.read_again(operand)).collect();
+        let statements = self.run_again(form.statements());
+        let form = form.with_statements(statements);
         let (value_type, origin) = (self.type_of(expression), self.state.values.expression_origins[expression.index()].clone());
         self.emit(form.with_operands(&operands).unwrap_or(form), value_type, origin)
+    }
+
+    /// A copy of `statements`, each over operands of its own.
+    pub(in crate::elaboration) fn run_again(&mut self, statements: &[LoweredStmt]) -> Vec<LoweredStmt> {
+        let mut copies = Vec::with_capacity(statements.len());
+        for id in statements {
+            let Some(mut statement) = self.state.builder.statement_kind(*id).cloned() else { continue };
+            for operand in statement.operands_mut() {
+                *operand = self.read_again(*operand);
+            }
+            copies.push(self.statement(statement));
+        }
+        copies
     }
 
     /// Whether `expression` is a constant, a local, a param, a carrier, a probe or a part of one: a second read of it computes

@@ -193,6 +193,8 @@ impl ValueLowering<'_, '_, '_> {
         match subject {
             PatternSubject::Reread(expr) => self.lower_expression(scope, *expr),
             PatternSubject::Local(index, ty) => Some(self.emit(Expression::Local(*index), ty.clone(), origin)),
+            // code that binds no local computes a value again at each read of it
+            PatternSubject::Value(expr) if scope.digital.no_locals => Some(self.own_copy(*expr)),
             PatternSubject::Value(expr) => Some(*expr),
         }
     }

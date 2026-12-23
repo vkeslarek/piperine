@@ -97,11 +97,6 @@ impl DigitalLowering<'_, '_, '_> {
             }
             return;
         }
-        let span = self.state.design.expression_node(r.event).span;
-        if !head.values.locals.is_empty() {
-            self.refuse(scope.values.file, span, AnalogForm::LetInGuardOfHeadSplitPer);
-            return;
-        }
         // One reaction on every disjunct's event, run once per microstep whichever fired (ABI
         // §8.5), its body under `(fired(e₁) && c₁) || (fired(e₂) && c₂) || …`: `cₖ` the disjunct's
         // continuous conjuncts.
@@ -117,6 +112,8 @@ impl DigitalLowering<'_, '_, '_> {
         let guard = self.disjunction(&arms);
         let mut body = ElaboratorScope::sub_scope(scope);
         body.values.position = crate::types::PositionRow::numbered(22);
+        // the guards run in the body, so what they bind is among its locals, first
+        body.values.locals = std::mem::take(&mut head.values.locals);
         if let Some(stmts) = self.reaction_body_under(&mut body, &r.body.statements, |_| guard) {
             self.state.digital.structure.reactions.push(DigitalReaction { on, statements: stmts, locals: body.values.locals, origin });
         }
@@ -248,7 +245,7 @@ impl DigitalLowering<'_, '_, '_> {
                 self.written_part_disjuncts(scope, written, node.span)
             }
             // a choice of an event guards the event of each arm by what selects the arm (§13 rule 8, `functions/events.rs`)
-            BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } | BodyExpressionKind::Block(_) => self.functions().chosen_event_disjuncts(scope, expr),
+            BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } | BodyExpressionKind::Block(_) | BodyExpressionKind::Loop { .. } => self.functions().chosen_event_disjuncts(scope, expr),
             _ => {
                 self.refuse(scope.values.file, node.span, AnalogForm::FormOfEvent);
                 None
@@ -381,7 +378,8 @@ impl DigitalLowering<'_, '_, '_> {
         let lowered = self.values().lower_expression(scope, arg);
         (scope.values.inline_lets, scope.digital.no_locals) = outer;
         let lowered = lowered?;
-        if scope.values.locals.len() > before {
+        // the event holds no local: neither one its argument binds nor one inside a value a name stands for
+        if scope.values.locals.len() > before || self.reads_local(lowered) {
             let span = self.state.design.expression_node(arg).span;
             self.refuse(scope.values.file, span, AnalogForm::LetInArgumentOfEvent);
             return None;
