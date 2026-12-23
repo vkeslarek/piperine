@@ -405,7 +405,7 @@ impl BenchCases {
         BenchCase::single("dpwm", source, 200_000, (5, 8), "n", ProbeRule::Cycles)
     }
 
-    /// The pipeline with a `require` in each stage's own reaction (`AckWithin` is refused today, GAPS L58).
+    /// The pipeline with a `require` in each stage's own reaction.
     fn pipeline_require(stages: usize) -> BenchCase {
         let n = stages as u64;
         BenchCase {

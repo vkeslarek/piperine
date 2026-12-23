@@ -9,4 +9,5 @@ mod elaboration_equality;
 mod explicit;
 mod fixes;
 mod number_widths;
+mod reruns;
 mod value_semantics;
