@@ -83,7 +83,14 @@ param by path. A **host drive** writes one of the drives the host holds (rule 1)
    from it and the `where`s are as before. One condition has one code: a `where` a host `set`
    makes false is `E0802` in every path, and `E0317` is a `where` false at elaboration, or for
    the params a run starts with. After a `set` of a param that a signal's `where` reads, the
-   first commit of the analysis is checked like any commit (`E0231`, §5.1.11).
+   first commit of the analysis is checked like any commit (`E0231`, §5.1.11). The params
+   written together are one `set` and are judged together: the `--param` entries of one command
+   line, the params of one run of the manifest, the params one host call gives, and every param
+   derived or forwarded from them. Every value is put in place, then each `where` they reach is
+   judged once over the final values; a false one writes none of them, and the refusal names the
+   `where` and the entries that reach it. So `low = 5` and `high = 10` given together hold
+   `low < high` in either order, whatever held before. Two `set` calls are two writes, each
+   judged by itself (**PARA REVISAO**).
 7. A `set` of a structural param during a run is refused (`E0803`); the host re-elaborates
    (§8.1.2). So is a `set` of a param of an elaboration-value type (§8.1.19), at any time: such
    a param is fixed at elaboration, the metadata lists it as not settable, and the host that

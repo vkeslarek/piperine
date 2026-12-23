@@ -6,6 +6,7 @@ use crate::analyses::tf::TransferFunctionAnalysisOptions;
 use crate::analyses::transient::TransientAnalysisOptions;
 use piperine_analog_solver::error::{AnalogError, SolverDomain};
 use piperine_analog_solver::netlist::AnalogNetlist;
+use piperine_digital_solver::net::DigitalNetId;
 use crate::analyses::AnalysisContext;
 use crate::analyses::ac::AcSolver;
 use crate::analyses::dc::DcSolver;
@@ -13,6 +14,52 @@ use crate::analyses::noise::NoiseSolver;
 use crate::analyses::tf::TransferFunctionSolver;
 use crate::analyses::transient::TransientSolver;
 
+
+/// One param of a write: the instance's path, the param and its value.
+#[derive(Debug, Clone)]
+pub struct ParamWrite {
+    /// The path of the instance.
+    pub path: String,
+    /// The param.
+    pub param: String,
+    /// The value it takes.
+    pub value: crate::circuit::bind::ParamValue,
+}
+
+/// Why a write of several params was refused; none of them was written.
+#[derive(Debug)]
+pub enum WriteRefusal {
+    /// The value at `index` of the writes is none the param takes, or no pin holds the param.
+    Value {
+        /// The place of the write among those given.
+        index: usize,
+        /// What refused it.
+        error: AnalogError,
+    },
+    /// A `where` is false over the final values: the path of its check pin.
+    Where {
+        /// The check pin that read false.
+        check: String,
+    },
+    /// A check before the run only: the writes would give an instance another shape.
+    Reshape {
+        /// The path of that instance.
+        instance: String,
+    },
+    /// The circuit could not take the write.
+    Failed(AnalogError),
+}
+
+impl WriteRefusal {
+    /// This refusal of the single write `write`, as the error a `set` of one param gives.
+    fn of(self, write: &ParamWrite) -> AnalogError {
+        match self {
+            WriteRefusal::Value { error, .. } | WriteRefusal::Failed(error) => error,
+            WriteRefusal::Where { check } => AnalogError::simple(SolverDomain::Device, format!("`{}.{}`: the write is refused, where condition {check} is false", write.path, write.param)),
+            WriteRefusal::Reshape { instance } => AnalogError::simple(SolverDomain::Device, format!("`{}.{}`: the write would need instance {instance} in another shape", write.path, write.param)),
+        }
+    }
+}
 
 // ---------------------------------------------------------------------------
 // CircuitInstance — the instantiated, ready-to-simulate circuit
@@ -224,23 +271,27 @@ impl CircuitInstance {
         param: &str,
         value: crate::circuit::bind::ParamValue,
     ) -> crate::circuit::result::Result<()> {
-        use piperine_digital_solver::engine::EngineShadow;
-        let bound = &mut self.abi;
-        let (net, bytes) = bound.param_bytes(path, param, &value)?;
-        let seed = bytes.clone();
-        let shadow = bound
-            .digital
-            .shadow(net, 0, &bytes)
-            .map_err(|e| AnalogError::simple(SolverDomain::Digital, e.to_string()))?;
-        let structural = bound.digital.plan().nets[net.0 as usize].structural;
-        match shadow {
-            EngineShadow::Refused { check } => {
-                return Err(AnalogError::simple(
-                    SolverDomain::Device,
-                    format!("`{path}.{param}`: the write is refused, where condition {check} is false"),
-                ));
-            }
-            EngineShadow::Accept if !structural => {
+        let write = ParamWrite { path: path.to_string(), param: param.to_string(), value };
+        self.set_together(std::slice::from_ref(&write)).map_err(|refusal| refusal.of(&write))
+    }
+
+    /// [`CircuitInstance::set`] of several params that are one write (§23.1 rule 6): every value is put in place on one
+    /// shadow, each `where` they reach is judged once over the final values, and only then are they written. A refusal
+    /// writes none of them.
+    pub fn set_together(&mut self, writes: &[ParamWrite]) -> std::result::Result<(), WriteRefusal> {
+        let (targets, shadow) = self.shadowed(writes)?;
+        let reshaped = match shadow {
+            piperine_digital_solver::engine::EngineShadow::Refused { check } => return Err(WriteRefusal::Where { check }),
+            piperine_digital_solver::engine::EngineShadow::Reshape { .. } => true,
+            piperine_digital_solver::engine::EngineShadow::Accept => false,
+        };
+        let mut structural = false;
+        for (write, (net, bytes)) in writes.iter().zip(targets) {
+            let bound = &mut self.abi;
+            let seed = bytes.clone();
+            let fixes_shape = bound.digital.plan().nets[net.0 as usize].structural;
+            structural |= fixes_shape;
+            if !reshaped && !fixes_shape {
                 bound.host_writes.retain(|(n, _)| *n != net);
                 if let Some(slot) = bound.names.slots.get(&net) {
                     bound.analog.set_discrete(*slot, &bytes);
@@ -251,13 +302,25 @@ impl CircuitInstance {
                 }
                 bound.host_writes.push((net, bytes));
             }
-            EngineShadow::Accept | EngineShadow::Reshape { .. } => {}
+            self.keep_value(&write.path, &write.param, write.value.clone(), seed).map_err(WriteRefusal::Failed)?;
         }
-        self.keep_value(path, param, value, seed)?;
-        if structural || !matches!(shadow, EngineShadow::Accept) {
-            self.rebind()?;
+        if structural || reshaped {
+            self.rebind().map_err(WriteRefusal::Failed)?;
         }
         Ok(())
+    }
+
+    /// The net and the bytes of each of `writes`, and the answer of one shadow of them all.
+    fn shadowed(&self, writes: &[ParamWrite]) -> std::result::Result<(Vec<(DigitalNetId, Vec<u8>)>, piperine_digital_solver::engine::EngineShadow), WriteRefusal> {
+        let bound = &self.abi;
+        let targets = writes
+            .iter()
+            .enumerate()
+            .map(|(index, write)| bound.param_bytes(&write.path, &write.param, &write.value).map_err(|error| WriteRefusal::Value { index, error }))
+            .collect::<std::result::Result<Vec<_>, _>>()?;
+        let judged: Vec<(DigitalNetId, u32, &[u8])> = targets.iter().map(|(net, bytes)| (*net, 0, bytes.as_slice())).collect();
+        let shadow = bound.digital.shadow_together(&judged).map_err(|error| WriteRefusal::Failed(AnalogError::simple(SolverDomain::Digital, error.to_string())))?;
+        Ok((targets, shadow))
     }
 
     /// Keeps `value` of `param` of the instance at `path` in the recipe, so a re-bind places it with it: in the
@@ -279,18 +342,17 @@ impl CircuitInstance {
     /// transient, changing nothing: the value must fit the param's layout and pass its
     /// `where`, and the write must not need another shape. The refusal is the error.
     pub fn check_set(&self, path: &str, param: &str, value: &crate::circuit::bind::ParamValue) -> crate::circuit::result::Result<()> {
+        let write = ParamWrite { path: path.to_string(), param: param.to_string(), value: value.clone() };
+        self.check_together(std::slice::from_ref(&write)).map_err(|refusal| refusal.of(&write))
+    }
+
+    /// [`CircuitInstance::check_set`] of several params that are one write: each `where` is judged over the final values.
+    pub fn check_together(&self, writes: &[ParamWrite]) -> std::result::Result<(), WriteRefusal> {
         use piperine_digital_solver::engine::EngineShadow;
-        let bound = &self.abi;
-        let (net, bytes) = bound.param_bytes(path, param, value)?;
-        match bound.digital.shadow(net, 0, &bytes).map_err(|e| AnalogError::simple(SolverDomain::Digital, e.to_string()))? {
+        match self.shadowed(writes)?.1 {
             EngineShadow::Accept => Ok(()),
-            EngineShadow::Refused { check } => {
-                Err(AnalogError::simple(SolverDomain::Device, format!("`{path}.{param}`: the write is refused, where condition {check} is false")))
-            }
-            EngineShadow::Reshape { instance } => Err(AnalogError::simple(
-                SolverDomain::Device,
-                format!("`{path}.{param}`: the write would need instance {instance} in another shape"),
-            )),
+            EngineShadow::Refused { check } => Err(WriteRefusal::Where { check }),
+            EngineShadow::Reshape { instance } => Err(WriteRefusal::Reshape { instance }),
         }
     }
 

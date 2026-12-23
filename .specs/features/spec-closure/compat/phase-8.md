@@ -72,9 +72,13 @@ the wrong type, or one that fails the param's `where`"). It does not hold the se
 | `types_analog/stages.rs::the_position_table_is_the_spec_table` | none (no program changes) | T346 | row 11 of T1 names `E0231` |
 
 A module `where` that reads a param and is false for a `--param` or a host `set` was judged by nothing after elaboration,
-and is `E0802` now: its row is in "Changes to programs accepted today" and in the ledger (8b). Entries are judged one at a
-time, in the order given, so two that hold only together are refused at the first (**PARA REVISAO**). A module with a param
+and is `E0802` now: its row is in "Changes to programs accepted today" and in the ledger (8b). A module with a param
 `where` and nothing else to run had no device and was judged by no `set`; it runs now (same row of 8b as the host `set`).
+
+The params written together are judged together (§23.1 rule 6), so a table of `--param` entries that passes through an
+invalid state and ends valid is accepted now: `analyses.rs::a_where_holds_at_equality_and_reads_the_other_params` and
+`commands/options.rs::a_param_is_checked_at_equality_and_against_the_others` move that table from refused to accepted.
+No program accepted before is refused by it.
 
 Open for the close of the phase (T358): the pinning tests of the two `8a` rows (T341) and the refusal rows and
 `unswept_count.txt` of T343 are lane sc-8a's.

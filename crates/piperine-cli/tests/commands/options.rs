@@ -326,8 +326,7 @@ impl BoundedParams {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../piperine-api/tests/fixtures/bounded_params.msl")
     }
 
-    /// `piperine run` of the design with each of `params` given as one `--param`, in order. Each
-    /// is one host `set`, applied in that order.
+    /// `piperine run` of the design with each of `params` given as one `--param`, in order.
     fn run(params: &[&str]) -> Output {
         let file = Self::file();
         let file = file.to_str().expect("path");
@@ -351,10 +350,9 @@ impl BoundedParams {
 fn a_param_is_checked_at_equality_and_against_the_others() {
     // Part III 8.1 and §8.1.23: a `where` holds at its boundary (`x >= 0.0` takes 0) and reads the
     // other params as they are now (`v_release < v_pick` takes 1.5 under the default pick of 2 and
-    // refuses 2.5); every dependent `where` is re-checked at each host `set`. Each `--param` is one
-    // host `set`, applied in order, so a table that passes through an invalid state is refused
-    // even when its end state is valid
-    for accepted in [&["Top.t.x=0"][..], &["Top.t.x=0.5"], &["Top.t.v_release=1.5"], &["Top.t.v_release=1.2"], &["Top.t.v_release=0.5", "Top.t.v_pick=1.0"]] {
+    // refuses 2.5). The `--param` entries of one command line are one write (§23.1 rule 6): every
+    // value is in place before each dependent `where` is judged, once
+    for accepted in [&["Top.t.x=0"][..], &["Top.t.x=0.5"], &["Top.t.v_release=1.5"], &["Top.t.v_release=1.2"], &["Top.t.v_release=0.5", "Top.t.v_pick=1.0"], &["Top.t.v_pick=1.0", "Top.t.v_release=0.5"]] {
         PiperineProcess::stdout_of(&BoundedParams::run(accepted));
     }
     for refused in [&["Top.t.x=-1"][..], &["Top.t.v_release=2.5"], &["Top.t.v_release=2"]] {
@@ -362,7 +360,6 @@ fn a_param_is_checked_at_equality_and_against_the_others() {
     }
     // the pick alone makes `v_release = 1.2 < v_pick` false: the release's check refuses it
     BoundedParams::assert_refused(&["Top.t.v_pick=1.0"], "v_release");
-    BoundedParams::assert_refused(&["Top.t.v_pick=1.0", "Top.t.v_release=0.5"], "v_release");
     BoundedParams::assert_refused(&["Top.t.v_pick=1.0", "Top.t.v_release=1.5"], "v_release");
 }
 

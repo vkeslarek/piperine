@@ -1,6 +1,6 @@
 //! The DC sweep: one operating point per value of a param.
 
-use super::Session;
+use super::{HostWrite, Session};
 use super::run::AnalysisRun;
 use crate::failure::Failure;
 use crate::table::Table;
@@ -27,7 +27,7 @@ impl<'s> DcSweepRunner<'s> {
         let mut points = Vec::with_capacity(count);
         for k in 0..count {
             let value = from + k as f64 * step;
-            Session::set_swept(&mut session.params, &session.compiled, &mut circuit, &design, swept, value)?;
+            HostWrite::one(&mut session.params, &session.compiled, &mut circuit, |write| Session::give_swept(write, &design, swept, value))?;
             let result = circuit
                 .dc(session.context.clone())
                 // the settle commits of a point land at the next one (§15 S6)
