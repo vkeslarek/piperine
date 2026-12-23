@@ -6,10 +6,13 @@
 use crate::contract::{Coordinate, Point, ToleranceContract};
 use crate::waveform::Waveform;
 
-/// The magnitudes of the harmonics of one waveform: index 0 is the DC component, index `k` the `k`th harmonic.
+/// The magnitudes of the harmonics of one waveform: index 0 is the DC component, index `k` the `k`th harmonic. A table
+/// ngspice printed also holds their phases and its total harmonic distortion.
 #[derive(Clone, Debug, PartialEq)]
 pub struct HarmonicTable {
     magnitudes: Vec<f64>,
+    phases: Vec<f64>,
+    distortion: Option<f64>,
 }
 
 impl HarmonicTable {
@@ -26,7 +29,7 @@ impl HarmonicTable {
         }
         let start = last - period;
         let samples: Result<Vec<f64>, String> = (0..Self::GRID).map(|index| waveform.at(start + period * index as f64 / Self::GRID as f64).ok_or_else(|| "the waveform has no value inside its own span".to_string())).collect();
-        Ok(HarmonicTable { magnitudes: Self::sums(&samples?, count) })
+        Ok(HarmonicTable { magnitudes: Self::sums(&samples?, count), phases: Vec::new(), distortion: None })
     }
 
     /// The magnitudes `CKTfour` computes from `samples` taken over one period.
@@ -48,16 +51,43 @@ impl HarmonicTable {
         let heading = format!("Fourier analysis for {vector}:");
         let mut lines = stdout.lines().skip_while(|line| !line.trim().eq_ignore_ascii_case(&heading));
         lines.next().ok_or_else(|| format!("ngspice printed no `{heading}`"))?;
-        let rows: Vec<f64> = lines.skip_while(|line| !line.starts_with("-----")).skip(1).take_while(|line| !line.trim().is_empty()).filter_map(|line| line.split_whitespace().nth(2).and_then(|text| text.parse().ok())).collect();
-        if rows.is_empty() {
+        let mut lines = lines.peekable();
+        let mut distortion = None;
+        while let Some(line) = lines.next_if(|line| !line.starts_with("-----")) {
+            if let Some((_, after)) = line.split_once("THD:") {
+                distortion = after.split_whitespace().next().and_then(|text| text.parse().ok());
+            }
+        }
+        // the columns of a row: harmonic, frequency, magnitude, phase, normalized magnitude and phase
+        let mut magnitudes = Vec::new();
+        let mut phases = Vec::new();
+        for line in lines.skip(1).take_while(|line| !line.trim().is_empty()) {
+            let mut cells = line.split_whitespace().skip(2).map(str::parse::<f64>);
+            let (Some(Ok(magnitude)), Some(Ok(phase))) = (cells.next(), cells.next()) else {
+                return Err(format!("the table of `{vector}` holds a row without a magnitude and a phase: {line:?}"));
+            };
+            magnitudes.push(magnitude);
+            phases.push(phase);
+        }
+        if magnitudes.is_empty() {
             return Err(format!("the table of `{vector}` holds no row"));
         }
-        Ok(HarmonicTable { magnitudes: rows })
+        Ok(HarmonicTable { magnitudes, phases, distortion })
     }
 
     /// The magnitude of the `harmonic`th entry (0 is the DC component).
     pub fn magnitude(&self, harmonic: usize) -> Option<f64> {
         self.magnitudes.get(harmonic).copied()
+    }
+
+    /// The phase of the `harmonic`th entry in degrees, of a table ngspice printed; none of a measured one.
+    pub fn phase(&self, harmonic: usize) -> Option<f64> {
+        self.phases.get(harmonic).copied()
+    }
+
+    /// The total harmonic distortion ngspice printed, in percent; none of a measured table.
+    pub fn distortion(&self) -> Option<f64> {
+        self.distortion
     }
 
     /// How many entries the table holds.
@@ -338,6 +368,7 @@ mod tests {
         let text = "Fourier analysis for v(out):\n  No. Harmonics: 3, THD: 1 %, Gridsize: 200, Interpolation Degree: 1, No. Periods: 1\n\nHarmonic Frequency Magnitude Phase Norm. Mag Norm. Phase\n-------- --------- --------- ----- --------- -----------\n 0    0 1.5 0 0 0\n 1    1000 2.5 -90 1 0\n 2    2000 0.25 10 0.1 100\n\n";
         let table = HarmonicTable::printed(text, "v(out)").expect("a table");
         assert_eq!((table.len(), table.magnitude(1), table.magnitude(2)), (3, Some(2.5), Some(0.25)));
+        assert_eq!((table.phase(1), table.phase(2), table.distortion()), (Some(-90.0), Some(10.0), Some(1.0)));
         assert!(HarmonicTable::printed(text, "v(in)").is_err());
     }
 

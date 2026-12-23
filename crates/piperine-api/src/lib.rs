@@ -14,6 +14,7 @@
 //! - [`compile_timing`]: how long each stage of an open took: load, check, elaborate, plan, print, build, library, bind.
 //! - [`run_timing`]: how long a transient's setup, steps and teardown took.
 //! - [`table`]: the result of an analysis as columns of typed cells.
+//! - [`fourier`]: the harmonics and the distortion of one signal over its last period.
 //! - [`record`]: an `emit` record and its decoding.
 //! - [`run_sink`]: what a host lends a run to observe it.
 //! - [`batch`]: sweeps, Monte Carlo runs and optimizations over one compiled design.
@@ -43,6 +44,7 @@ pub mod compiled_design;
 pub mod composite;
 mod csv_table;
 pub mod failure;
+pub mod fourier;
 pub mod fusion;
 mod held;
 pub mod host_value;
@@ -86,6 +88,7 @@ pub use csv_table::CsvTable;
 pub use json_record::JsonRecord;
 pub use render_number::RenderNumber;
 pub use failure::Failure;
+pub use fourier::{Fourier, FourierTable, Harmonic};
 pub use held::Held;
 pub use host_value::HostValue;
 pub use piperine_language::types::LogicPattern;
@@ -95,7 +98,7 @@ pub use probe::{Column, Probe};
 pub use project::{Checked, Project};
 pub use record::{RecordField, Record, Streams};
 pub use run_sink::{RunSink, Unobserved};
-pub use request::{RequestAnalysis, RequestGrid, RequestOverrides, RunSpec};
+pub use request::{FourierRequest, RequestAnalysis, RequestGrid, RequestOverrides, RunSpec};
 pub use compile_timing::{CompileStage, CompileTiming};
 pub use run_timing::RunTiming;
 pub use session::{SessionBuilt, ParamPath, ParamTarget, Session};
