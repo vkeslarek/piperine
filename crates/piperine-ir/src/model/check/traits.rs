@@ -140,12 +140,13 @@ impl<'t> TraitReach<'t> {
     }
 
     /// Whether a value of `value_type` implements `Repr` (§2): a scalar does, a tuple or an array where its parts do, a
-    /// function never, a struct or an enum where it derives or writes `Repr` and its fields implement it (a hand-written
+    /// function and a text never, a struct or an enum where it derives or writes `Repr` and its fields implement it (a hand-written
     /// layout reads no field); `visiting` ends the walk of a type that contains itself.
     fn implements_repr(&self, value_type: &ValueType, visiting: &mut Vec<usize>) -> bool {
         match value_type {
             ValueType::Bool | ValueType::Unit | ValueType::UnsignedInteger(_) | ValueType::Integer(_) | ValueType::F64 | ValueType::F32 | ValueType::F16 | ValueType::F128 => true,
-            ValueType::Fn(..) => false,
+            // a text has no levels: it travels as the index of its bytes (ABI §1.7)
+            ValueType::Fn(..) | ValueType::Text => false,
             ValueType::Tuple(parts) => parts.iter().all(|part| self.implements_repr(part, visiting)),
             ValueType::Array(element, _) => self.implements_repr(element, visiting),
             ValueType::Struct(id) | ValueType::Enum(id) => {
