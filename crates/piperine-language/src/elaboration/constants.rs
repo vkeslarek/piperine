@@ -35,6 +35,7 @@ pub(in crate::elaboration) use bindings::{HeldConstant, PlacedLength, PlacedLeng
 pub(in crate::elaboration) use evaluator::{GivenLength, GivenParams};
 pub use evaluator::{CompositeKind, ConstEval, ConstTree, GivenInput, ProbedTag};
 pub(in crate::elaboration) use evaluator::ArmValue;
+pub(in crate::elaboration) use evaluator::sequences::CountedRange;
 pub(in crate::elaboration) use evaluator::dispatch::AssociatedItem;
 pub(in crate::elaboration) use evaluator::operator_plan::{EqualityPlan, OperatorImplementation};
 pub use faults::{ConstFault, FaultExit};

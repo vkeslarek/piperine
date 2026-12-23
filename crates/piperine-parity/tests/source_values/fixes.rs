@@ -1283,3 +1283,11 @@ fn a_break_after_a_continue_of_the_run_leaves_the_runs_that_reach_it() {
         ToleranceContract::DC_VOLTAGE.assert(&Point::new("Bench", &format!("v({node})"), Coordinate::OperatingPoint), value, FixesReadings::node_op("unrolled_break_after_continue.msl", "Bench", node));
     }
 }
+
+#[test]
+fn a_generation_over_a_range_wider_than_64_bits_places_each_item() {
+    // conductances 1 + 2 + 3 = 6 S and 1 + 2 = 3 S under 1 A; an empty range leaves the 2 ohm load alone
+    for (node, value) in [("a1", 1.0 / 6.0), ("a2", 1.0 / 3.0), ("a3", 2.0)] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("Bench", &format!("v({node})"), Coordinate::OperatingPoint), value, FixesReadings::node_op("wide_generation_range.msl", "Bench", node));
+    }
+}

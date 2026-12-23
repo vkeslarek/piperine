@@ -25,7 +25,7 @@ mod presence;
 mod arena_marks;
 mod callable_values;
 mod kept_region;
-mod sequences;
+pub(in crate::elaboration) mod sequences;
 mod levels;
 mod table_cells;
 mod tables;
