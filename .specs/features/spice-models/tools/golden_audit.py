@@ -7,7 +7,7 @@ known without the library, so a deck whose golden a right module would not repro
     python3 -I tools/golden_audit.py soi/soi3 --case ac_   # the cases whose name begins with a match
     python3 -I tools/golden_audit.py --margins 0.5         # lists also the decks past half of a bound
 
-Seven checks, one verdict each per deck:
+Ten checks, one verdict each per deck:
 
 - `transient`     the compared voltages against a run whose largest step is ten times finer than the deck's and the twin's cap (a
                   tenth of the print step, `TransientComparison::options`), at the print points, under the cell's contract
@@ -24,10 +24,16 @@ Seven checks, one verdict each per deck:
                   params whose default differs by polarity written out): the currents and voltages turn sign, the small-signal
                   voltages and the noise stay. It does not compare a matrix's nmos and pmos decks with each other: their cards differ;
 - `heating`       the temperature rise over the power that heats is one constant over a sweep, and the same in the mirror;
-- `magnitude`     no source carries more current than a device of these sizes can.
+- `magnitude`     no source carries more current than a device of these sizes can;
+- `instances`     a deck of several devices against one with a card of its own for each, and against each device alone where sources hold it;
+- `digit`         the values of the sources moved by some 1e-14 of themselves: a golden that moves by half a bound holds ngspice's arithmetic;
+- `fallback`      an operating point ngspice reached by source stepping, as its log says, against one reached without.
+
+An eleventh runs only when it is named, `--check params`: each param a cell names in its condition, taken off the deck, has to move what the
+cell compares by its contract. A param that rests on purpose has a row of `AT_REST`.
 
 The verdicts: `pass`; `n/a`, with the reason; `fail`; `small`, a deviation measured to move every compared quantity by less than its contract, the
-size printed (half of it where the golden itself is off, so the twin keeps room); `model`, a property of the model of which neither side is wrong and which the
+size printed (half of it, `Contract.ROOM`, where the golden itself is off, so the twin keeps room; the same half holds for a transient's steps); `model`, a property of the model of which neither side is wrong and which the
 library restates; `mirror`, a defect of ngspice in a device of the mirror's polarity and not of the deck's, the wrong side named; `unseen`,
 a defect of the deck's own device that reaches nothing the cell compares. The last three need a row of `EXPLANATIONS`, which names the C line,
 the wrong side, the largest deviation it covers and the params that switch the cause off: the deck is run without it and the check has to
@@ -56,11 +62,13 @@ ROOT = Path(os.environ.get("AUDIT_ROOT") or Path(__file__).resolve().parents[4])
 MATRICES = ROOT / "crates/piperine-parity/tests/spice"
 CONTRACT = ROOT / "crates/piperine-parity/src/contract.rs"
 TIME_LIMIT = 300
-PARALLEL = 3
+PARALLEL = int(os.environ.get("AUDIT_PARALLEL") or 3)
 
 
 class Contract:
     """The bounds of `contract.rs`, read from its text: `|a - b| <= abstol + reltol max(|a|, |b|)`."""
+
+    ROOM = 0.5  # bounds: a golden off by more than half of the contract leaves the twin no room of its own
 
     def __init__(self, text):
         found = re.findall(r"pub const (\w+): Self = Self \{\s*reltol: ([\d.e-]+),\s*abstol: ([\d.e-]+)", text)
@@ -135,6 +143,10 @@ MODELS = {
     "diode": Model("acT", letter="d", all_power=True, one_polarity="a diode has one polarity"),
     "uniform_rc": Model("abc", letter="u", one_polarity="a distributed line has one polarity"),
     "resistor": Model("ab", letter="r", carded=False, one_polarity="a passive has one polarity"),
+    "capacitor": Model("ab", letter="c", carded=False, one_polarity="a passive has one polarity"),
+    "inductor": Model("ab", letter="l", carded=False, one_polarity="a passive has one polarity"),
+    # decks of sources and of circuits of several devices: no device under test
+    "circuit": Model("", letter="!", carded=False, one_polarity="a circuit of sources and passives has one polarity"),
     "behavioral": Model("ab", letter="b", carded=False, one_polarity="a behavioral source, whose expression has no mirror"),
     "switch_voltage": Model("abcd", letter="s", one_polarity="a switch closes on one sign of its control"),
     "switch_current": Model("ab=", letter="w", one_polarity="a switch closes on one sign of its control"),
@@ -154,7 +166,7 @@ MODELS = {
     # mos*temp.c: the threshold and, where nsub makes it, the fixed charge
     "mosfet": Model("dgsb", ("vto", "vt0", "nss", "delvto"), gap=True),
     # vdmosset.c 35: 15 + 5 type
-    "vdmos": Model("dgsTT", ("vto", "vth0", "tcvth", "vtotc"), {"kp": (20.0, 10.0)}, all_power=True, absolute=True),
+    "vdmos": Model("dgsTT", ("vto", "vth0", "tcvth", "vtotc"), {"kp": (20.0, 10.0)}, all_power=True, absolute=True, largest=200.0),
     "bsim1": Model("dgsb"),
     # b3set.c 160, 174, 872-888, the same in v0, v1 and v32
     "bsim3": Model("dgsb", BINNED_THRESHOLD, {"u0": (0.067, 0.025), "noia": (1e20, 9.9e18), "noib": (5e4, 2.4e3), "noic": (-1.4e-12, 1.4e-12)}, ("delvto",)),
@@ -170,7 +182,8 @@ MODELS = {
 }
 # the matrices that share a model, or hold decks of more than one: the model is then the one whose device lines the deck has, or that
 # of the version its card writes
-SHARED = {"currents": ("diode", "bipolar"), "diodes": ("diode",), "characteristics": ("bipolar",), "charges": ("bipolar",), "jfet2": ("jfet",), "hfet1": ("hfet",), "hfet2": ("hfet",),
+SHARED = {"linear": ("circuit",), "independent": ("circuit",), "statistics": ("circuit",), "waveform": ("circuit",), "analyses": ("circuit",), "divider": ("circuit",), "coupled": ("coupled",),
+          "currents": ("diode", "bipolar"), "diodes": ("diode",), "characteristics": ("bipolar",), "charges": ("bipolar",), "jfet2": ("jfet",), "hfet1": ("hfet",), "hfet2": ("hfet",),
           "gate_charging": ("mosfet",), "mos1": ("mosfet",), "mos2": ("mosfet",), "mos3": ("mosfet",), "mos6": ("mosfet",), "mos9": ("mosfet",), "switches": ("switch_voltage", "switch_current"),
           "bsim2": ("bsim1",), "bsim3_v0": ("bsim3",), "bsim3_v1": ("bsim3",), "bsim3_v32": ("bsim3",), "bsim4_v6": ("bsim4",), "bsim4_v7": ("bsim4",)}
 
@@ -250,7 +263,6 @@ EXPLANATIONS = [
                 "the thermal terms of the load carry no polarity, so the current of a p-channel device is not the one that heats it (ledger B3SOIFD-5, B3SOIDD-4)", (("shmod", 0),), wrong="p"),
     Explanation("polarity", "soi/bsim4_soi", "nmos_transient_self_heating", 400.0, "the charge terms of the temperature lack the polarity (ledger B4SOI-6)", (("shmod", 0),), wrong="p"),
     Explanation("conservation", "soi/bsim3_soi_fd", ".*transient.*|initial_conditions|sidewall_.*_alone", 1e8, "the load puts no current in the row of the body: the charge of the body leaves through no terminal (b3soifdld.c 3131-3139)", (("debug", -1),), where="bsim3_soi_fd.msl, the one-node flows of the charges"),
-    Explanation("conservation", "soi/(smoke_)?bsim4_soi", "[np]mos_(ac|noise)_rbodymod1", 250.0, "rbodymod 1 stamps a current that leaves through no terminal (ledger B4SOI-2)", (("rbodymod", 0),), wrong="both"),
     Explanation("polarity", "soi/bsim3_soi_pd", "back_gate_transient_doping", 80.0, "the mirror's nsub, vsdfb and vsdth are those of the base doping, not of its size terms", (("lnsub", 0), ("wnsub", 0), ("pnsub", 0))),
     Explanation("polarity", "soi/bsim3_soi_(fd|dd)|soi/bsim4_soi", "binned_.*|[np]mos_binned_soimod1_full_depletion_params", 42.0,
                 "the flat band of the back channel has one sign per polarity (b3soi*temp.c 587, b4soitemp.c 1241); the mirror's nsub undoes that of the base doping, not of its size terms",
@@ -731,6 +743,11 @@ class Case:
         """The answer to `deck`, an edited copy of the case's own, with the case's reported values, at every step of a transient."""
         return self.ngspice.run(deck.at_every_step(), [name for name, _ in self.quantities], limit=limit)
 
+    def covered_by(self, other):
+        """Whether the run `other` holds every point of the golden, or its whole time."""
+        own, times = self.answer.scale(), other.scale()
+        return len(times) > 0 and times[-1] >= own[-1] * (1 - 1e-9) if self.kind == ".tran" else len(times) == len(own)
+
     def is_random(self):
         """Whether the cell compares the statistics of a random waveform, which another step or another deck draws anew."""
         return any(name.startswith(("statistics(", "spectrum(")) for name, _ in self.quantities)
@@ -784,7 +801,7 @@ class TransientCheck:
             excess = case.contract.excess(contract, case.reading(case.answer, name), case.reading(fine, name, times))
             if excess.max() > worst:
                 worst, where = float(excess.max()), f"{name} at {case.place(times, excess):g} s against a step of {finest:g} s"
-        return Verdict("pass" if worst <= 1.0 else "fail", worst, where)
+        return Verdict("pass" if worst <= Contract.ROOM else "fail", worst, where)
 
     @classmethod
     def refined(cls, deck):
@@ -863,7 +880,7 @@ class SolutionCheck:
             excess = case.contract.excess(contract, case.reading(case.answer, name), case.reading(other, name, times))
             if excess.max() > worst:
                 worst, where = float(excess.max()), f"{name} at {case.place(times, excess):g} s with {options}"
-        return Verdict("pass" if worst <= 1.0 else "fail", worst, where)
+        return Verdict("pass" if worst <= Contract.ROOM else "fail", worst, where)
 
 
 class SweepCheck:
@@ -931,7 +948,6 @@ class ConservationCheck:
 
     NAME = "conservation"
     COPIES = 8
-    ROOM = 0.5  # bounds: a golden off by more than half of the contract leaves the twin no room of its own
     REGROUND_LIMIT = 20  # seconds: with another ground some decks go round Newton's iterations and end nowhere
     STEP = 1e-4
     # A: 5e-11 at 10 V on the series conductances of HiSIM_HV (1e-17 on the devices at ground), 2e-10 at a step of 3 fs, where the
@@ -985,7 +1001,7 @@ class ConservationCheck:
             size, touched = self.size(case, devices, largest)
             note = f"{where}; {kind}; put on each terminal in turn it moves what the cell compares by {size:.2g} bounds at most ({touched})"
         # the finer run holds the whole error of the steps as well, so its bound is the contract itself
-        return Verdict("small" if size <= (1.0 if case.kind == ".tran" and rounding else self.ROOM) else "fail", worst, note)
+        return Verdict("small" if size <= Contract.ROOM else "fail", worst, note)
 
     def regrounded(self, case, deck, devices, bound):
         """How far the compared quantities are from those of the same circuit with its ground named at another terminal, where the rounding of
@@ -1184,18 +1200,289 @@ class HeatingCheck:
         return rise, abs(sum(answer.vector(f"i({sensor})") * (0.0 if node == "0" else answer.vector(f"v({node.lower()})")) for sensor, node, _ in sensors))
 
 
+@dataclasses.dataclass(frozen=True)
+class AtRest:
+    """Params a cell names that move nothing of what it compares, on purpose or by a property of the model: the matrix, case and param patterns, and why."""
+
+    matrix: str
+    case: str
+    params: str
+    cause: str
+
+    def covers(self, matrix, case, name):
+        """Whether the row speaks of the param `name` of the case."""
+        return bool(re.fullmatch(self.matrix, matrix) and re.fullmatch(self.case, case) and re.fullmatch(self.params, name))
+
+
+AT_REST = [
+]
+
+
+class ParamsCheck:
+    """Each param a cell names in its condition, against the same deck without it: at its default the cell has to give another answer,
+    or it would pass whatever the module did with the param. A name is a word of the condition, or `word*` for all that begin so."""
+
+    NAME = "params"
+    LIMIT = 60  # seconds
+    # names that are words of the text as well: a param only where a value or a list follows
+    WORDS = ("is", "as", "a", "b", "m", "at", "in", "on", "off", "area", "temp", "level", "type", "version")
+
+    def __init__(self):
+        self.used = set()
+        self.named_in, self.held_in = collections.defaultdict(set), collections.defaultdict(set)
+
+    def judge(self, case):
+        """The verdict on `case`, its size that of the param that moves least."""
+        moved, given = {}, self.given(case.deck)
+        for cell in case.cells:
+            for name in self.named(case.deck, cell["condition"]):
+                moved.setdefault(name, []).append(self.moves(case, cell, name, given[name]))
+        self.named_in[case.matrix] |= set(moved)
+        self.held_in[case.matrix] |= {name for name, sizes in moved.items() if any(size >= 1.0 and "selector" not in how for size, how in sizes)}
+        if not moved:
+            return Verdict("n/a", note="no cell names a param the deck gives")
+        still, rest = {}, []
+        for name, sizes in moved.items():
+            size, how = min(sizes)
+            row = next((row for row in AT_REST if row.covers(case.matrix, case.name, name)), None) if size < 1.0 else None
+            if row:
+                self.used.add(row)
+                rest.append(f"{name}: {row.cause}")
+            elif size < 1.0:
+                still[name] = f"{name}={given[name]} {how}"
+            elif how:
+                rest.append(f"{name}={given[name]} {how}")
+        least = min(size for sizes in moved.values() for size, _ in sizes)
+        return Verdict("fail" if still else "pass", least if still else 0.0, "; ".join([*still.values(), *rest]))
+
+    def moves(self, case, cell, name, value):
+        """How far the cell moves without the param, and the words for it; a value that is the default is moved by a fifth, which shows
+        whether what the param enters is held. A deck that does not end without it is held by the end alone."""
+        size = self.size(case, cell, case.run(self.without(case.deck, name), limit=self.LIMIT))
+        if math.isinf(size):
+            return math.inf, "is one ngspice does not end the deck without"
+        if size >= 1.0:
+            return size, ""
+        other = self.size(case, cell, case.run(self.without(case.deck, name, value=repr(Deck.number(value) * 1.2)), limit=self.LIMIT))
+        if other < 1.0 and re.fullmatch(r"-?[0-6]", value):
+            return math.inf, f"is a selector, and moves {size:.2g} without it"
+        return (other, f"moves {size:.2g} without it and {other:.3g} a fifth above") if other > size else (size, f"moves {size:.2g}")
+
+    @staticmethod
+    def nowhere(checks):
+        """The params each matrix names and no cell of it holds."""
+        return [(matrix, sorted(names - check.held_in[matrix])) for check in checks if isinstance(check, ParamsCheck) for matrix, names in check.named_in.items() if names - check.held_in[matrix]]
+
+    @staticmethod
+    def given(deck):
+        """The params the cards and devices of the deck give."""
+        lines = [line.replace("(", " ").replace(")", " ") for line in deck.lines if line.lower().startswith(".model") or deck.is_device(line)]
+        return {word.partition("=")[0].lower(): word.partition("=")[2] for line in lines for word in line.split() if "=" in word}
+
+    @classmethod
+    def named(cls, deck, condition):
+        """The given params the condition names."""
+        given, text = cls.given(deck), condition.lower()
+        found = {word for word in re.findall(r"(?<![\w.])[a-z][a-z0-9_]*(?![\w*])", text)}
+        found -= {word for word in cls.WORDS if not re.search(rf"\b{word}\s*(=|,|\))", text)}
+        starts = tuple(re.findall(r"(?<![\w.])([a-z][a-z0-9_]*)\*", text))
+        return [name for name in given if name in found or starts and name.startswith(starts)]
+
+    @staticmethod
+    def without(deck, name, value=None):
+        """The deck with the param `name` given nowhere, or with `value` where it is given."""
+        lines = []
+        for line in deck.lines:
+            if line.lower().startswith(".model") or deck.is_device(line):
+                words = [f"{name}={value}" if value and word.partition("=")[0].lower() == name else word for word in re.sub(r"([()])", r" \1 ", line).split()]
+                line = " ".join(word for word in words if value or word.partition("=")[0].lower() != name)
+            lines.append(line)
+        return Deck(deck.model, lines)
+
+    @staticmethod
+    def size(case, cell, other):
+        """The largest change of what the cell compares, in its bounds; infinite when the other deck does not end."""
+        times, worst = case.answer.scale(), 0.0
+        if not len(other.scale()) or (other.scale()[-1] < times[-1] * (1 - 1e-9) if case.kind == ".tran" else len(other.scale()) != len(times)):
+            return math.inf
+        for name in cell["quantities"]:
+            own = case.reading(case.answer, name)
+            try:
+                changed = case.reading(other, name, times if case.kind == ".tran" else None)
+            except TypeError:  # the noise of an element the param makes
+                changed = None
+            if changed is None:
+                return math.inf
+            worst = max(worst, float(numpy.max(case.contract.excess(cell["contract"], own, changed))))
+        return worst
+
+
+class InstancesCheck:
+    """A deck of several devices against the same deck with a model card of its own for each, and, where every node of a device is held by
+    sources, against each device alone. ngspice keeps the values that follow from a size once per card and size, and some it takes
+    from the last instance set up (ledger B3SOIPD-2, -3, B3SOIFD-3, B3SOIDD-3): a golden that has them is of the company, not of the device."""
+
+    NAME = "instances"
+
+    def judge(self, case):
+        """The verdict on `case`."""
+        devices = [line.split()[0].lower() for line in case.deck.lines if case.deck.is_device(line)]
+        if not case.deck.model.carded or not devices or len(devices) + sum(line[:1].lower() == "x" for line in case.deck.lines) < 2:
+            return Verdict("n/a", note="one device, or none with a card")
+        worst, where = self.excess(case, self.carded(case.deck), [name for name, _ in case.quantities], "a card of its own for each device")
+        for device in devices:
+            own = self.own_quantities(case, device)
+            if own:
+                size, note = self.excess(case, self.alone(case.deck, device), own, f"{device} alone")
+                worst, where = max((worst, where), (size, note))
+        return Verdict("pass" if worst <= Contract.ROOM else "fail", worst, where)
+
+    @staticmethod
+    def excess(case, deck, names, words):
+        """The largest excess of the quantities `names` in `deck`, and where."""
+        other, times = case.ngspice.run(deck, [name for name, _ in case.quantities]), case.answer.scale()
+        if not case.covered_by(other):
+            return math.inf, f"no run to the end with {words}"
+        worst, where = 0.0, ""
+        for name, contract in case.quantities:
+            if name in names:
+                excess = case.contract.excess(contract, case.reading(case.answer, name), case.reading(other, name, times if case.kind == ".tran" else None))
+                if excess.max() > worst:
+                    worst, where = float(excess.max()), f"{name} at {case.place(times, excess):g} with {words}"
+        return worst, where
+
+    @staticmethod
+    def carded(deck):
+        """The deck with a copy of its card for each device; in a subcircuit the copy is inside, so each instance has one."""
+        cards = {line.replace("(", " ").split()[1].lower(): line for line in deck.lines if line.lower().startswith(".model")}
+        lines, count = [], itertools.count(1)
+        for line in deck.lines:
+            if deck.is_device(line):
+                name, nodes, rest = deck.device(line)
+                copy = f"{rest[0]}_own{next(count)}"
+                lines.append(re.sub(rf"(?i)^(\.model\s+){re.escape(rest[0])}\b", lambda found: found[1] + copy, cards[rest[0].lower()]))
+                line = " ".join([name, *(node for node, _ in nodes), copy, *rest[1:]])
+            lines.append(line)
+        return Deck(deck.model, lines)
+
+    @staticmethod
+    def alone(deck, device):
+        """The deck without the other devices."""
+        return Deck(deck.model, [line for line in deck.lines if not deck.is_device(line) or line.split()[0].lower() == device])
+
+    @staticmethod
+    def own_quantities(case, device):
+        """The quantities the device alone decides: what it reports, and the currents of sources to ground on nodes no other element has,
+        when a source holds each of its nodes. None when another element shares one."""
+        if any(line.lower().startswith(".subckt") for line in case.deck.lines):
+            return []
+        elements = [line for line in case.deck.lines if line[:1] not in "*.+"]
+        place = next(line for line in elements if line.split()[0].lower() == device)
+        nodes = {node.lower() for node, role in case.deck.device(place)[1]} - {"0"}
+        users = collections.Counter(word.lower() for line in elements for word in set(line.split()[1:7]))
+        sources = {line.split()[1].lower(): line.split()[0].lower() for line in elements if line[:1].lower() == "v" and line.split()[2] == "0"}
+        if any(node not in sources and users[node] > 1 for node in nodes):
+            return []
+        own = {f"i({sources[node]})" for node in nodes if node in sources and users[node] == 2} | {f"v({node})" for node in nodes if node not in sources}
+        return [name for name, _ in case.quantities if name.lower() in own or name.lower().startswith(f"@{device}[")]
+
+
+class DigitCheck:
+    """The deck with the values of its sources moved by some 1e-14 of themselves: no twin computes a bias, or what follows from one, with
+    ngspice's own rounding, so a golden that moves with it holds an arithmetic and no model (a difference of two nearly equal roots)."""
+
+    NAME = "digit"
+    SHIFTS = ((3, -7, 5, -2, 9), (-4, 6, -9, 8, -1), (8, 1, -3, -6, 2), (-1, -8, 7, 4, -5))  # 1e-14 of the value, taken in turn
+
+    def judge(self, case):
+        """The verdict on `case`."""
+        worst, where, times = 0.0, "", case.answer.scale()
+        for shifts in self.SHIFTS[:2] if case.kind == ".tran" else self.SHIFTS:
+            other = case.ngspice.run(self.shifted(case.deck, shifts), [name for name, _ in case.quantities])
+            if not case.covered_by(other):
+                return Verdict("fail", math.inf, "no run to the end with the last digits of the sources moved")
+            for name, contract in case.quantities:
+                excess = case.contract.excess(contract, case.reading(case.answer, name), case.reading(other, name, times if case.kind == ".tran" else None))
+                if not excess.max() <= worst:
+                    worst, where = float(excess.max()), f"{name} at {case.place(times, excess):g}, {int((excess > Contract.ROOM).sum())} points past half a bound"
+        return Verdict("pass" if worst <= Contract.ROOM else "fail", worst, where)
+
+    @staticmethod
+    def shifted(deck, shifts):
+        """The deck with every level of a source, and the start of a sweep, moved."""
+        turn = itertools.cycle(shifts)
+
+        def moved(text):
+            """The number `text`, moved; what is none stays."""
+            try:
+                return repr(Deck.number(text) * (1.0 + next(turn) * 1e-14))
+            except TypeError:
+                return text
+
+        lines = []
+        for line in deck.lines:
+            if line[:1].lower() in "vi":
+                line = re.sub(r"(?i)\bDC ([^\s()]+)", lambda found: "DC " + moved(found[1]), line)
+                line = re.sub(r"(?i)\b(PULSE|SIN|EXP)\s*\(\s*(\S+) ([^\s)]+)", lambda found: f"{found[1]}({moved(found[2])} {moved(found[3])}", line)
+            elif line.lower().startswith(".dc"):
+                words = line.split()
+                for at in range(2, len(words), 4):
+                    shift = Deck.number(words[at]) * next(turn) * 1e-14
+                    words[at], words[at + 1] = (repr(Deck.number(words[place]) + shift) for place in (at, at + 1))  # both ends, so no point is lost
+                line = " ".join(words)
+            lines.append(line)
+        return Deck(deck.model, lines)
+
+
+class FallbackCheck:
+    """An operating point ngspice reached by stepping its sources, against one it reached without: the stepping leaves a conductance
+    `gmin` from every node to ground (cktop.c 643)."""
+
+    NAME = "fallback"
+    DONE = "Source stepping completed"
+    OPTIONS = ("itl1=100 itl2=50", "itl1=20000 itl2=20000", "reltol=1e-5 vntol=1e-8 itl1=5000 itl2=500", "reltol=1e-4 vntol=1e-7 abstol=1e-13 itl1=500 itl2=100", "reltol=1e-3 vntol=1e-6 abstol=1e-12 itl1=100 itl2=50")
+
+    def judge(self, case):
+        """The verdict on `case`."""
+        if self.DONE not in case.answer.log:
+            return Verdict("pass")
+        times = case.answer.scale()
+        for options in self.OPTIONS:
+            other = case.ngspice.run(case.deck.with_options(options), [name for name, _ in case.quantities], limit=60)
+            if self.DONE in other.log or not case.covered_by(other):
+                continue
+            sizes = [(float(excess.max()), f"{name} at {case.place(times, excess):g}") for name, contract in case.quantities
+                     for excess in [case.contract.excess(contract, case.reading(case.answer, name), case.reading(other, name, times if case.kind == ".tran" else None))]]
+            worst, where = max(sizes)
+            return Verdict("pass" if worst <= 0.1 else "fail", worst, f"solved by source stepping; {where} against a run without it, with {options}")
+        return self.swept(case) or Verdict("fail", math.inf, "solved by source stepping, and by nothing else the tool tries")
+
+    def swept(self, case):
+        """An operating point against the end of a sweep of one source from 0, which needs no stepping; none when each sweep does."""
+        for name, _, _, _, level in [line.split()[:5] for line in case.deck.lines if case.kind == ".op" and re.match(r"(?i)v\S+ \S+ 0 dc \S+$", line)]:
+            value = Deck.number(level)
+            other = case.ngspice.run(case.deck.with_analysis(f".dc {name} 0 {value!r} {value / 20!r}"), [quantity for quantity, _ in case.quantities], limit=60) if value else None
+            if other and len(other.scale()) == 21 and self.DONE not in other.log:
+                worst = max(float(case.contract.excess(contract, case.reading(case.answer, quantity), case.reading(other, quantity)[-1:]).max()) for quantity, contract in case.quantities)
+                return Verdict("pass" if worst <= 0.1 else "fail", worst, f"solved by source stepping; against the end of a sweep of {name} without it")
+        return None
+
+
 class Audit:
     """The checks over the cases of the matrices, and the report."""
 
-    CHECKS = (TransientCheck(), SolutionCheck(), SweepCheck(), ConservationCheck(), PolarityCheck(), HeatingCheck(), MagnitudeCheck())
+    CHECKS = (TransientCheck(), SolutionCheck(), SweepCheck(), ConservationCheck(), PolarityCheck(), HeatingCheck(), MagnitudeCheck(), InstancesCheck(), DigitCheck(), FallbackCheck())
+    # run by name alone: some decks a run for each of a hundred params
+    ON_REQUEST = (ParamsCheck(),)
     STATUSES = ("pass", "model", "mirror", "small", "unseen", "fail", "n/a")
 
     def __init__(self, matrices, prefix, checks, margin):
         self.matrices, self.prefix, self.margin = matrices, prefix, margin
-        self.checks = [check for check in self.CHECKS if not checks or check.NAME in checks]
+        self.checks = [check for check in self.CHECKS + self.ON_REQUEST if (check.NAME in checks if checks else check in self.CHECKS)]
         self.contract = Contract(CONTRACT.read_text())
         self.totals = {}
         self.used = set()
+        self.idle_params = {}
 
     @staticmethod
     def on_disk():
@@ -1259,6 +1546,8 @@ class Audit:
             print(f"{matrix:28} {check:13}" + "".join(f"{counts[status]:10}" for status in self.STATUSES))
         names = {check.NAME for check in self.checks}
         idle = [row for row in EXPLANATIONS if row not in self.used and row.check in names and set() < {name for name in self.on_disk() if re.fullmatch(row.matrix, name)} <= set(self.matrices)] if not self.prefix else []
+        for matrix, named in ParamsCheck.nowhere(self.checks):
+            print(f"named in {matrix} and held by no cell: {', '.join(named)}")
         for row in idle:
             print(f"explains nothing: {row.check} {row.matrix} {row.case}")
         return sum(counts["fail"] for counts in self.totals.values()) + len(idle)
@@ -1273,10 +1562,12 @@ class CommandLine:
         parser = argparse.ArgumentParser(description="Audits the ngspice goldens of the device matrices.")
         parser.add_argument("matrices", nargs="*", default=sorted({name.split("/")[0] for name in Audit.on_disk()}))
         parser.add_argument("--case", default="")
-        parser.add_argument("--check", action="append", choices=[check.NAME for check in Audit.CHECKS])
+        parser.add_argument("--check", action="append", choices=[check.NAME for check in Audit.CHECKS + Audit.ON_REQUEST])
         parser.add_argument("--margins", type=float, default=math.inf)
         given = parser.parse_args()
         matrices = [matrix for name in given.matrices for matrix in Audit.on_disk() if name in (matrix.split("/")[0], matrix)]
+        if not matrices:
+            parser.error(f"no matrix of that name under {MATRICES}")
         return Audit(matrices, given.case, given.check, given.margins)
 
 
