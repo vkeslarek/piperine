@@ -562,7 +562,7 @@ mod tests {
         // those and `--project` exists (`--help` is clap's, added when the command is built)
         let flags = [
             "bench", "top", "analysis", "stop", "max-step", "print-step", "sweep", "from", "to", "step", "per-decade", "points", "print", "stream", "param", "csv", "records", "plot", "all-checks",
-            "reltol", "abstol", "vntol", "trtol", "temp", "resolution", "maxrounds", "maxmicro", "max-steps", "ttol", "dt-min", "nodeset", "input", "output", "wrt", "period", "tstab", "simparam",
+            "reltol", "abstol", "vntol", "trtol", "temp", "resolution", "maxrounds", "maxmicro", "max-steps", "ttol", "dt-min", "nodeset", "input", "output", "wrt", "period", "tstab", "simparam", "sweeps", "mc", "vary", "jobs",
         ];
         let command = Cli::command();
         let run = command.find_subcommand("run").expect("a `run` command");
@@ -579,6 +579,7 @@ mod tests {
             "--reltol", "1e-4", "--abstol", "1e-13", "--vntol", "2e-6", "--trtol", "5", "--temp", "-40", "--resolution", "1e-12", "--maxrounds", "30", "--maxmicro", "500", "--max-steps", "4000000", "--ttol", "2e-12", "--dt-min", "3e-15", "--nodeset", "Top.a=1.5",
             "--nodeset", "Top.b=0", "--input", "v1", "--output", "Top.out", "--wrt", "r1.r", "--wrt", "r2.r", "--period", "1e-3", "--tstab", "5e-3",
             "--simparam", "gain=2", "--simparam", "bias=0.5",
+            "--sweeps", "r1.r=1e3,2e3", "--sweeps", "c1.c=1e-9:3e-9:1e-9", "--mc", "draws=8,seed=7", "--vary", "r1.r=normal,rel=0.01", "--jobs", "2",
         ];
         let Ok(Invocation::Run { target, overrides, .. }) = Cli::parse(args) else { panic!("the flags parse as a run") };
         assert_eq!(target.as_deref(), Some("x"));
@@ -623,10 +624,10 @@ mod tests {
             simparam: vec![("gain".into(), 2.0), ("bias".into(), 0.5)],
             table_file: None,
             record_file: None,
-            sweeps: texts("sweeps"),
-            mc: text("mc"),
-            vary: texts("vary"),
-            jobs: count("jobs").map(|jobs| jobs as usize),
+            sweeps: vec!["r1.r=1e3,2e3".into(), "c1.c=1e-9:3e-9:1e-9".into()],
+            mc: Some("draws=8,seed=7".into()),
+            vary: vec!["r1.r=normal,rel=0.01".into()],
+            jobs: Some(2),
         };
         assert_eq!(overrides, want);
         // a flag not given leaves its field alone, and a bad value is a usage error

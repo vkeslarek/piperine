@@ -241,8 +241,11 @@ enum PointKind {
 
 /// The sink of a batch: what each point says, written at once or held until the report.
 struct BatchPrinter {
+    /// What the points are.
     kind: PointKind,
+    /// Whether the run is judged and not shown.
     judge: bool,
+    /// Where a line written at once goes.
     out: Out,
     /// The constraint targets of the run.
     constraints: Vec<String>,
