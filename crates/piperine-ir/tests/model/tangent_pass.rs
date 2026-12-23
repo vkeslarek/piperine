@@ -5,7 +5,7 @@
 
 use std::collections::BTreeSet;
 
-use crate::machine::{Machine, Value};
+use crate::machine::{Machine, Point, Value};
 use crate::tangents::{Bench, Bodies, Captured, Types, Writer};
 use piperine_ir::{BinaryOp, Differentiation, Expression, ExpressionId, FunctionId, Ir, IrBuilder, Local, MathFn, NotDifferentiable, Projection, Statement, StatementId, TangentCode, Terminal, ValueMethod, ValueType, Variable};
 use piperine_ir_fixtures::operators::Operators;
@@ -78,7 +78,7 @@ impl TangentPass {
     /// `v(a, gnd)`, the variable of a derivative no test says otherwise of.
     pub(crate) const OWN: Variable = Variable::Potential { plus: Terminal::Node(0), minus: Terminal::Ground };
     /// `v(b, gnd)`, another.
-    const OTHER: Variable = Variable::Potential { plus: Terminal::Node(1), minus: Terminal::Ground };
+    pub(crate) const OTHER: Variable = Variable::Potential { plus: Terminal::Node(1), minus: Terminal::Ground };
 
     /// The pass over the block `write` gives with its locals.
     fn run(write: impl FnOnce(&mut IrBuilder) -> (Vec<Local>, Vec<StatementId>)) -> Result<TangentPass, NotDifferentiable> {
@@ -95,7 +95,17 @@ impl TangentPass {
 
     /// The locals after the block at `v(a) = x`.
     pub(crate) fn locals_at(&self, x: f64) -> Vec<Value> {
-        Machine::new(&self.ir, Bench::at(x)).locals_after(&self.code.statements, self.code.locals.len())
+        self.locals_at_point(Bench::at(x))
+    }
+
+    /// The locals after the block at `point`.
+    pub(crate) fn locals_at_point(&self, point: Point) -> Vec<Value> {
+        Machine::new(&self.ir, point).locals_after(&self.code.statements, self.code.locals.len())
+    }
+
+    /// How many choices the block holds.
+    pub(crate) fn choices(&self) -> usize {
+        self.ir.expressions().filter(|expression| matches!(expression, Expression::If { .. })).count()
     }
 
     /// The size of the block.
@@ -819,4 +829,51 @@ fn a_ddx_left_in_a_finished_ir_is_refused_and_printed() {
     assert_eq!(findings, ["a `ddx` the tangent pass did not resolve"]);
     let printed = ir.to_string();
     assert!(printed.contains("ddx(probe(a, gnd), probe(a, gnd))"), "{printed}");
+}
+
+impl Chain {
+    /// The program of a chain of `links` links, its value the last.
+    fn program(b: &mut IrBuilder, links: usize) -> Program {
+        let mut s = Writer::new(b);
+        let (mut locals, mut statements) = (Vec::new(), Vec::new());
+        let last = Self::write(&mut s, links, &mut locals, &mut statements);
+        Program { locals, statements, value: s.local(last, ValueType::F64) }
+    }
+
+    /// `links` times `y = if y > 0.5 { let t = y * y; t * t } else { y };` from `y = v(a)`: an arm that binds a local yields the
+    /// pair of its value and its tangent.
+    fn of_choices(b: &mut IrBuilder, links: usize) -> Program {
+        let mut s = Writer::new(b);
+        let mut locals = vec![Program::local("y", ValueType::F64, true)];
+        let first = s.variable();
+        let mut statements = vec![s.bind(0, first)];
+        for link in 0..links {
+            let held = 1 + link as u32;
+            locals.push(Program::local("t", ValueType::F64, false));
+            let [compared, left, right, kept] = [(); 4].map(|()| s.local(0, ValueType::F64));
+            let half = s.real(0.5);
+            let over = s.binary(BinaryOp::GreaterThan, compared, half);
+            let square = s.binary(BinaryOp::Mul, left, right);
+            let bind = s.bind(held, square);
+            let [left, right] = [(); 2].map(|()| s.local(held, ValueType::F64));
+            let fourth = s.binary(BinaryOp::Mul, left, right);
+            let arm = s.block(vec![bind], Some(fourth), ValueType::F64);
+            let next = s.choice(over, arm, kept);
+            statements.push(s.assign(0, vec![], None, next));
+        }
+        Program { locals, statements, value: s.local(0, ValueType::F64) }
+    }
+}
+
+#[test]
+fn a_third_derivative_costs_a_factor_that_does_not_grow_with_the_block() {
+    // statements and expressions of a body of 50 and of 100 statements with its three orders of tangents
+    let sizes = |write: fn(&mut IrBuilder, usize) -> Program| {
+        [50, 100].map(|links| {
+            let size = TangentPass::derivatives(&[TangentPass::OWN; 3], |b| write(b, links)).0.size();
+            (size.statements, size.expressions)
+        })
+    };
+    assert_eq!(sizes(Chain::program), [(206, 3154), (406, 6354)]);
+    assert_eq!(sizes(Chain::of_choices), [(709, 10209), (1409, 20409)]);
 }

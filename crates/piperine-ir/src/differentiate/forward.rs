@@ -197,6 +197,20 @@ impl Differentiation<'_> {
         }
     }
 
+    /// Whether `operand` is the exponent of the power `kind`, read from a name and lowered by the power rules: a difference costs
+    /// less than a local, which would make the choice around the power one with statements.
+    fn is_lowered_exponent(&self, kind: &Expression, operand: ExpressionId) -> bool {
+        let Expression::Method { method: ValueMethod::Powf | ValueMethod::Powi, arguments, .. } = kind else { return false };
+        let mut at = operand;
+        while let Some(Expression::Binary { operator: BinaryOp::Sub, left, right }) = self.builder.expression_kind(at) {
+            if self.constant_exponent(*right) != Some(1.0) {
+                return false;
+            }
+            at = *left;
+        }
+        arguments.contains(&operand) && self.is_atom(at)
+    }
+
     /// Whether control leaves at the value `expression`, which so yields none.
     fn leaves(&self, expression: ExpressionId) -> bool {
         match self.builder.expression_kind(expression) {
@@ -296,7 +310,7 @@ impl Differentiation<'_> {
         let types: Vec<ValueType> = operands.iter().map(|operand| self.type_of(*operand)).collect();
         let rereads = Rereads::of(kind, &types, &moves);
         for ((operand, flat), read) in operands.iter().zip(flats).zip(&rereads.operands) {
-            if *read {
+            if *read && !self.is_lowered_exponent(kind, *operand) {
                 self.hold(*operand, flat)?;
             }
         }
@@ -373,6 +387,7 @@ impl Differentiation<'_> {
         let held = self.add_expression(kind, value_type.clone(), &origin);
         let local = self.fresh_local("value$".into(), value_type.clone(), false, &origin)?;
         let statement = self.write(Statement::Let { local, initial_value: held }, &origin)?;
+        self.code()?.values.insert(local, held);
         if wanted && self.carries(&value_type) {
             let function = self.frozen_function(held);
             let tangent = if flat.moves { self.tangent_of_bound(held, local)? } else { Tangent::Zero };

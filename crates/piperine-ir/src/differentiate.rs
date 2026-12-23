@@ -49,7 +49,7 @@ mod shape;
 mod statements;
 
 pub use block::TangentCode;
-use shape::Tangent;
+use shape::{Tangent, TangentShape};
 use statements::TangentFrame;
 
 use serde::{Deserialize, Serialize};
@@ -172,7 +172,7 @@ impl<'b> Differentiation<'b> {
     /// Whether a value of `value_type` has a tangent: it holds an `f64` part, in a field, an element or the payload of an `Option`
     /// (§14.2.3).
     pub fn has_tangent(builder: &IrBuilder, value_type: &ValueType) -> bool {
-        shape::TangentShape::carries(builder, value_type)
+        TangentShape::carries(builder, value_type)
     }
 
     /// `∂expression/∂variable` where `expression` reads the locals of a loop that stays a loop: `tangents` gives the local that
@@ -661,6 +661,7 @@ impl<'b> Differentiation<'b> {
             let lowered = self.difference(read, one, origin);
             let read = self.again(base);
             let reduced = self.method_of(ValueMethod::Powf, read, &[lowered], origin);
+            let reduced = self.unless_the_power_is_constant(reduced, base, exponent, origin);
             let scaled = self.product_of(exponent, reduced, origin);
             self.product(scaled, d_base, origin)
         };
@@ -686,9 +687,56 @@ impl<'b> Differentiation<'b> {
         match self.builder.expression_kind(exponent)? {
             Expression::Real(value) => Some(value.get()),
             Expression::Integer(value) => Some(*value as f64),
+            Expression::Unary { operator: UnaryOp::Neg, expression } => Some(-self.constant_exponent(*expression)?),
+            Expression::Cast { expression, to: ValueType::F64 } => self.constant_exponent(*expression),
+            // a whole number an `i32` holds is itself in every integer at least as wide
+            Expression::Cast { expression, to: ValueType::Integer(32..) } => self.constant_exponent(*expression).filter(|value| f64::from(*value as i32) == *value),
             Expression::Binary { operator: BinaryOp::Sub, left, right } => Some(self.constant_exponent(*left)? - self.constant_exponent(*right)?),
             _ => None,
         }
+    }
+
+    /// `reduced`, which is `base` to `exponent - 1`, or 0 where the exponent is 0 in the run: the power is 1 everywhere, where
+    /// `0·powf(0, -1)` is NaN. An exponent known here gets no choice. One that may itself move keeps `reduced` wherever it is
+    /// finite: the derivative of `e·a^(e-1)` against `e` is `a^(e-1)` at `e = 0` too.
+    fn unless_the_power_is_constant(&mut self, reduced: ExpressionId, base: ExpressionId, exponent: ExpressionId, origin: &IrOrigin) -> ExpressionId {
+        if self.constant_exponent(exponent).is_some() {
+            return reduced;
+        }
+        let exponent_type = self.type_of(exponent);
+        let nothing = if exponent_type == ValueType::F64 { Expression::Real(IrReal::new(0.0)) } else { Expression::Integer(0) };
+        let nothing = self.add_expression(nothing, exponent_type, origin);
+        let mut condition = self.compared(BinaryOp::Eq, exponent, nothing, origin);
+        if !self.is_fixed(exponent) {
+            let (one, read) = (self.one(origin), self.again(base));
+            let inverse = self.add_expression(Expression::Binary { operator: BinaryOp::Div, left: one, right: read }, ValueType::F64, origin);
+            let infinite = self.add_expression(Expression::Method { method: ValueMethod::IsInfinite, receiver: inverse, arguments: vec![] }, ValueType::Bool, origin);
+            condition = self.add_expression(Expression::Binary { operator: BinaryOp::And, left: condition, right: infinite }, ValueType::Bool, origin);
+        }
+        let zero = self.zero(origin);
+        self.add_expression(Expression::If { condition, then: zero, otherwise: reduced }, ValueType::F64, origin)
+    }
+
+    /// Whether `expression` has the derivative 0 against every variable, as far as the code says: it reads params, the
+    /// environment and constants alone, through locals bound once. An integer never moves.
+    fn is_fixed(&self, expression: ExpressionId) -> bool {
+        let mut open = vec![expression];
+        let mut met = std::collections::BTreeSet::new();
+        while let Some(at) = open.pop() {
+            if !met.insert(at) || !TangentShape::carries(self.builder, &self.type_of(at)) {
+                continue;
+            }
+            match self.builder.expression_kind(at) {
+                Some(Expression::Real(_) | Expression::Param(_) | Expression::Environment(_) | Expression::SessionParameter { .. }) => {}
+                Some(Expression::Local(local)) => match self.frame.as_ref().and_then(|frame| frame.bound_once(*local)) {
+                    Some(value) => open.push(value),
+                    None => return false,
+                },
+                Some(kind @ (Expression::Unary { .. } | Expression::Binary { .. } | Expression::Cast { .. } | Expression::Math { .. } | Expression::Method { .. } | Expression::If { .. })) => open.extend(kind.operands()),
+                _ => return false,
+            }
+        }
+        true
     }
 
     /// `powi(a, n)' = n·powi(a, n - 1)·a'`, `n` an integer expression.
@@ -702,6 +750,7 @@ impl<'b> Differentiation<'b> {
         let lowered = self.add_expression(Expression::Binary { operator: BinaryOp::Sub, left: read, right: one }, exponent_type, origin);
         let read = self.again(base);
         let reduced = self.method_of(ValueMethod::Powi, read, &[lowered], origin);
+        let reduced = self.unless_the_power_is_constant(reduced, base, exponent, origin);
         let read = self.again(exponent);
         let factor = self.add_expression(Expression::Cast { expression: read, to: ValueType::F64 }, ValueType::F64, origin);
         let scaled = self.product(factor, reduced, origin);
