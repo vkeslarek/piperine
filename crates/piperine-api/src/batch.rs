@@ -16,7 +16,10 @@
 use crate::cancel::CancelToken;
 use crate::failure::Failure;
 use crate::host_value::HostValue;
+use crate::outcome::RunOutcome;
+use crate::record::Record;
 use crate::table::Table;
+use crate::verdict::Verdict;
 
 mod axis;
 mod bounds;
@@ -199,10 +202,17 @@ pub struct BatchOptions {
 }
 
 /// What one point of a batch gives: its rows and what its run gives beside them.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub struct PointResult {
     /// The table of the point's run.
     pub table: Table,
+    /// What the run gave beside its table, as `Session::outcome` gives it for a run alone.
+    pub outcome: RunOutcome,
+    /// The checks and the targets of the run, judged as `piperine test` judges a run alone.
+    pub verdict: Verdict,
+    /// The records of the streams the request keeps, in the order the run gave them. They live as long as the table does: a
+    /// batch drops them once its sink returns, and no report holds them.
+    pub records: Vec<Record>,
 }
 
 /// What a host lends a batch to observe it: each point as it is done, in the order of the points.

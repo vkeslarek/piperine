@@ -1,1 +1,161 @@
 //! The engine of a batch: a point run, one build for each structure, the order of delivery, the window ahead and the cancel. Lane A.
+
+use std::path::Path;
+
+use piperine_api::{BatchOptions, BatchSink, CompiledDesign, Failure, HostValue, PointResult, Project, RequestOverrides, RunSpec, Settings, Sweep, SweepAxis, Table, TableCell, Verdict};
+use piperine_parity::compile_cache::{CompileCache, FreshCache};
+use piperine_parity::sinks::Kept;
+
+/// A request on one of the fixtures, and its design.
+struct EngineRun {
+    /// The request.
+    spec: RunSpec,
+    /// The design it was built into.
+    design: CompiledDesign,
+}
+
+impl EngineRun {
+    /// `overrides` on the fixture `name`, built with `settings`.
+    fn built(name: &str, overrides: &RequestOverrides, settings: &Settings) -> EngineRun {
+        let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures").join(name);
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let spec = project.request(None, overrides).unwrap_or_else(|f| panic!("{f}"));
+        let design = CompiledDesign::build(&project, &spec, settings).unwrap_or_else(|f| panic!("{f}"));
+        EngineRun { spec, design }
+    }
+
+    /// [`EngineRun::built`] in the tests' one cache.
+    fn shared(name: &str, overrides: &RequestOverrides) -> EngineRun {
+        EngineRun::built(name, overrides, &CompileCache::shared().settings())
+    }
+
+    /// The sweep of `axes` with `jobs` points at once, each point to `sink`.
+    fn sweep(&self, axes: Vec<SweepAxis>, jobs: usize, sink: &mut dyn BatchSink) -> Table {
+        let options = BatchOptions { jobs: Some(jobs), ..BatchOptions::default() };
+        Sweep { axes }.run(&self.design, &self.spec, &options, sink).unwrap_or_else(|f| panic!("{f}"))
+    }
+
+    /// A transient to 2 us that prints `out`.
+    fn transient() -> RequestOverrides {
+        RequestOverrides { analysis: Some("transient".into()), stop: Some(2e-6), print: vec!["out".into()], ..RequestOverrides::default() }
+    }
+
+    /// A small-signal sweep from 1 kHz to 100 kHz that prints `out`.
+    fn response() -> RequestOverrides {
+        RequestOverrides { analysis: Some("ac".into()), from: Some(1e3), to: Some(1e5), per_decade: Some(2), print: vec!["out".into()], ..RequestOverrides::default() }
+    }
+
+    /// The axis of `values`, reals.
+    fn reals(param: &str, values: &[f64]) -> SweepAxis {
+        SweepAxis::Values { param: param.into(), values: values.iter().copied().map(HostValue::Real).collect() }
+    }
+
+    /// Every cell of `table`, a real by its bits.
+    fn cells(table: &Table) -> Vec<Vec<String>> {
+        let cell = |cell: &TableCell| match cell {
+            TableCell::Real(value) => format!("{:016x}", value.to_bits()),
+            other => format!("{other:?}"),
+        };
+        table.rows.iter().map(|row| row.iter().map(cell).collect()).collect()
+    }
+
+    /// The names of the designs in the cache directory `cache`, sorted: neither the library of the ABI nor a lock file.
+    fn entries(cache: &Path) -> Vec<String> {
+        let names = std::fs::read_dir(cache.join("rust")).expect("the entries").map(|entry| entry.expect("an entry").file_name().to_string_lossy().into_owned());
+        let mut designs: Vec<String> = names.filter(|name| !name.starts_with("abi-") && !name.contains('.')).collect();
+        designs.sort();
+        designs
+    }
+}
+
+/// A point as the sink saw it.
+struct SeenPoint {
+    /// Its number.
+    index: u32,
+    /// The value of each param it set.
+    values: Vec<(String, HostValue)>,
+    /// Its result, or the stage and the text of its failure.
+    result: Result<PointResult, (&'static str, String)>,
+}
+
+/// A sink that keeps what it is handed.
+#[derive(Default)]
+struct Watch {
+    /// The points, in the order they came.
+    seen: Vec<SeenPoint>,
+}
+
+impl BatchSink for Watch {
+    fn point(&mut self, index: u32, values: &[(String, HostValue)], result: &Result<PointResult, Failure>) {
+        let result = result.as_ref().map(Clone::clone).map_err(|failure| (failure.stage(), failure.to_string()));
+        self.seen.push(SeenPoint { index, values: values.to_vec(), result });
+    }
+}
+
+impl Watch {
+    /// The numbers of the points, in the order they came.
+    fn indices(&self) -> Vec<u32> {
+        self.seen.iter().map(|point| point.index).collect()
+    }
+
+    /// The result of the point that came at `place`, which ran.
+    fn ran(&self, place: usize) -> &PointResult {
+        self.seen[place].result.as_ref().unwrap_or_else(|(stage, text)| panic!("point {place}: {stage}: {text}"))
+    }
+}
+
+#[test]
+fn smo02_ac9_a_failed_point_is_handed_over_and_the_batch_goes_on() {
+    let run = EngineRun::shared("batch_stall.msl", &EngineRun::transient());
+    let mut watch = Watch::default();
+    let table = run.sweep(vec![EngineRun::reals("Stall.gain", &[-1.0, 1.0, -1.0])], 1, &mut watch);
+    assert_eq!(watch.indices(), [0, 1, 2]);
+    assert_eq!(watch.seen[1].values, [("Stall.gain".to_string(), HostValue::Real(1.0))]);
+    match &watch.seen[1].result {
+        Err((stage, _)) => assert_eq!(*stage, "solver"),
+        Ok(_) => panic!("the node has no operating point at `gain = 1`"),
+    }
+    let rows = [watch.ran(0), watch.ran(2)].map(|point| EngineRun::cells(&point.table));
+    assert!(!rows[0].is_empty());
+    let given: Vec<Vec<String>> = EngineRun::cells(&table).into_iter().map(|row| row[1..].to_vec()).collect();
+    assert_eq!(given, rows.concat(), "the rows of the points 0 and 2, and no other");
+    assert!(table.rows.iter().all(|row| row[0] == TableCell::Real(-1.0)));
+}
+
+#[test]
+fn smo03_ac10_a_value_axis_builds_nothing() {
+    // a cache of its own, so that the entries counted are this test's
+    let cache = FreshCache::seeded();
+    let run = EngineRun::built("batch_family.msl", &EngineRun::response(), &cache.settings());
+    let built = EngineRun::entries(cache.path());
+    assert_eq!(built.len(), 1, "{built:?}");
+    let mut watch = Watch::default();
+    run.sweep(vec![EngineRun::reals("Rc.r1.r", &[1e3, 2e3, 4e3, 8e3])], 2, &mut watch);
+    assert!((0..4).all(|place| !watch.ran(place).table.rows.is_empty()));
+    assert_eq!(EngineRun::entries(cache.path()), built, "four values add nothing to the cache");
+}
+
+#[test]
+fn smo01_a_point_keeps_its_run_outcome() {
+    // two periods of 1 MHz fit in the 2 us
+    let run = EngineRun::shared("batch_divider.msl", &RequestOverrides { fourier: Some(1e6), ..EngineRun::transient() });
+    let mut watch = Watch::default();
+    run.sweep(vec![EngineRun::reals("Divider.r1.r", &[1e3, 3e3])], 2, &mut watch);
+    assert_eq!(watch.indices(), [0, 1]);
+    for (place, point) in watch.seen.iter().enumerate() {
+        let alone = run.spec.with_values(&point.values).unwrap_or_else(|f| panic!("{f}"));
+        let mut session = run.design.session(&alone).unwrap_or_else(|f| panic!("{f}"));
+        let mut kept = Kept::default();
+        session.run(&mut kept).unwrap_or_else(|f| panic!("{f}"));
+        let given = watch.ran(place);
+        assert_eq!(given.outcome.fourier.len(), 1, "one printed signal");
+        // as text: a measure without a value is `NaN`, which equals nothing
+        assert_eq!(format!("{:?}", given.outcome.fourier), format!("{:?}", session.outcome().fourier), "point {place}");
+        assert!(given.outcome.statistics.is_some(), "a transient counts its steps");
+        assert!(!kept.0.is_empty(), "the divider writes a target and a require");
+        assert_eq!(given.records, kept.0, "point {place}");
+        assert_eq!(given.verdict, Verdict::judge(&kept.0), "point {place}");
+    }
+    // 1 V over 1 kOhm and 1 kOhm is inside the window, over 3 kOhm and 1 kOhm it is not
+    assert_eq!([0, 1].map(|place| watch.ran(place).verdict.passed()), [true, false]);
+}
