@@ -1,0 +1,37 @@
+//! Twin of `turned_noise_nlev2.cir`: the noise of an nsoi with its body floating (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10, kf 1e-25, af 1.2, nlev 2) in saturation, the drain fed through 2 kOhm; the drain and the source of the device exchanged, so the sources of the drain drive its source.
+mod devices;
+use devices::*;
+use std::spice::soi::{Soi3, Soi3Polarity};
+
+/// The card of the twin (`.model NS`).
+alias Ns = Soi3 {
+    polarity: Soi3Polarity::Nsoi,
+    tof: 1e-08,
+    tob: 4e-07,
+    tb: 2e-07,
+    nsub: Some(1e+17),
+    u0: Some(500.0),
+    vto: Some(0.6),
+    theta: 0.05,
+    lambda: Some(2e-08),
+    rd: Some(10.0),
+    rs: Some(10.0),
+    js: 1e-10,
+    kf: 1e-25,
+    af: 1.2,
+    nlev: 2,
+};
+
+module TurnedNoiseNlev2() {
+    signal d: Electrical;
+    signal dd: Electrical;
+    signal g: Electrical;
+    signal gb: Electrical;
+    signal s: Electrical;
+    let vdd = Source { dc: 3.0 }(dd, gnd);
+    let rd = NoisyResistor { r: 2000.0 }(dd, d);
+    let vg = Source { dc: 1.5, ac: 1.0 }(g, gnd);
+    let vs = Source { dc: 0.0 }(s, gnd);
+    let vgb = Source { dc: 0.0 }(gb, gnd);
+    let m1 = Ns { l: Some(1e-06), w: Some(1e-05) }(s, g, d, gb);
+}

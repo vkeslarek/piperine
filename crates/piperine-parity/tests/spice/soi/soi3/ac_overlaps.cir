@@ -18,10 +18,10 @@ M1 d g s gb m1_b m1_t NS l=1e-06 w=1e-05 as=2e-11 ad=2e-11 ab=1e-11
 + rd=10.0
 + rs=10.0
 + js=1e-10
-+ cgfso=3e-10
++ cgfso=2e-10
 + cgfdo=3e-10
 + cgfbo=1e-10
-+ cgbso=1e-05
++ cgbso=2e-05
 + cgbdo=1e-05
 + cgbbo=1e-05
 + ld=5e-08

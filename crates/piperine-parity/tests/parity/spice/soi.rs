@@ -27,25 +27,25 @@ impl SoiMatrix {
 #[test]
 fn the_soi3_transistor_matches_ngspice_in_every_cell_of_its_matrix() {
     let (cells, comparisons) = SoiMatrix::walk("soi3");
-    assert!(cells >= 77 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+    assert!(cells >= 81 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
 }
 
 #[test]
 fn the_partially_depleted_bsim3soi_transistor_matches_ngspice_in_every_cell_of_its_matrix() {
     let (cells, comparisons) = SoiMatrix::walk("bsim3_soi_pd");
-    assert!(cells >= 122 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+    assert!(cells >= 130 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
 }
 
 #[test]
 fn the_fully_depleted_bsim3soi_transistor_matches_ngspice_in_every_cell_of_its_matrix() {
     let (cells, comparisons) = SoiMatrix::walk("bsim3_soi_fd");
-    assert!(cells >= 92 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+    assert!(cells >= 98 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
 }
 
 #[test]
 fn the_dynamically_depleted_bsim3soi_transistor_matches_ngspice_in_every_cell_of_its_matrix() {
     let (cells, comparisons) = SoiMatrix::walk("bsim3_soi_dd");
-    assert!(cells >= 105 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+    assert!(cells >= 111 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
 }
 
 #[test]
@@ -81,5 +81,5 @@ fn every_terminal_list_of_the_bsim4soi_transistor_solves_its_smoke_operating_poi
 #[test]
 fn the_bsim4soi_transistor_matches_ngspice_in_every_cell_of_its_matrix() {
     let (cells, comparisons) = SoiMatrix::walk("bsim4_soi");
-    assert!(cells >= 570 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+    assert!(cells >= 605 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
 }

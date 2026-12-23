@@ -1,4 +1,4 @@
-* an nsoi with its body held at 0.7 V (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 with js 1e-6, js1 1e-5, etad1 1.8, chid 1.3e4, chid1 1.4e4, dvt 0.2), vgf 2 V: the junction currents at the temperature the channel heats to
+* an nsoi with its body held at 0.7 V (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 with js 1e-6, js1 1e-5, etad1 1.8, chid 1.6e4, chid1 2.1e4, dvt 0.2), vgf 2 V: the junction currents at the temperature the channel heats to
 VD d 0 DC 0.0
 VG g 0 DC 2.0
 VS s 0 DC 0.0
@@ -19,8 +19,8 @@ M1 d g s gb b m1_t NS l=1e-06 w=1e-05
 + js=1e-06
 + js1=1e-05
 + etad1=1.8
-+ chid=13000.0
-+ chid1=14000.0
++ chid=16000.0
++ chid1=21000.0
 + dvt=0.2
 .dc vd 0 3 0.05
 .end

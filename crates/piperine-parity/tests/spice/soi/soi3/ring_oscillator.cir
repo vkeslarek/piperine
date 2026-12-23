@@ -1,7 +1,10 @@
-* a three-stage SOI CMOS ring oscillator of the nsoi and psoi cards, bodies floating, started by a 2 ns pulse through 100 kOhm into its first node: the first oscillations
+* a three-stage SOI CMOS ring oscillator of the nsoi and psoi cards, bodies floating, 1 pF on each node, started by a 10 ns pulse through 3 kOhm into its first node: the first oscillations
 VDD dd 0 DC 3.0
-VK kick 0 DC 0.0 PULSE(0.0 3.0 1e-10 1e-10 1e-10 2e-09 0.001)
-RK kick n1 100000.0
+VK kick 0 DC 0.0 PULSE(0.0 3.0 1e-10 1e-09 1e-09 1e-08 1.0)
+RK kick n1 3000.0
+CN1 n1 0 1e-12
+CN2 n2 0 1e-12
+CN3 n3 0 1e-12
 MP1 n2 n1 dd 0 mp1_b mp1_t PS l=1e-06 w=2e-05
 MN1 n2 n1 0 0 mn1_b mn1_t NS l=1e-06 w=1e-05
 MP2 n3 n2 dd 0 mp2_b mp2_t PS l=1e-06 w=2e-05
@@ -32,5 +35,6 @@ MN3 n1 n3 0 0 mn3_b mn3_t NS l=1e-06 w=1e-05
 + rd=10.0
 + rs=10.0
 + js=1e-10
-.tran 0.05n 20n
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 trtol=1
+.tran 0.1n 20n 0 10p
 .end

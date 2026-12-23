@@ -1,6 +1,6 @@
 * an SOI CMOS inverter of the nsoi and psoi cards, bodies floating, back gates grounded, driven by a pulse through 1 kOhm: its transient
 VDD dd 0 DC 3.0
-VIN drive 0 DC 0.0 PULSE(0.0 3.0 1e-09 5e-10 5e-10 5e-09 1e-08)
+VIN drive 0 DC 0.0 PULSE(0.0 3.0 1e-10 5e-10 5e-10 1e-09 1.0)
 RIN drive nin 1000.0
 MP nout nin dd 0 mp_b mp_t PS l=1e-06 w=2e-05
 MN nout nin 0 0 mn_b mn_t NS l=1e-06 w=1e-05
@@ -29,5 +29,7 @@ CL nout 0 5e-14
 + rd=10.0
 + rs=10.0
 + js=1e-10
-.tran 0.05n 20n
+.options itl1=5000
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 trtol=1
+.tran 0.005n 2.5n 0 0.5p
 .end

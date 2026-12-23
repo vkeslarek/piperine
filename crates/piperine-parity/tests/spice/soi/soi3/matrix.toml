@@ -1,7 +1,7 @@
 # The parity matrix of the SOI3 transistor (ngspice level 60, STAG) (design §6.2): the library's Soi3, Soi3Body and
 # Soi3BodySelfHeating against ngspice-47. ngspice reads all six nodes of SOI3, so a case of a shorter terminal list leaves
 # its missing nodes unconnected in the deck. ngspice has no regression deck of SOI3; the cards are the smoke matrix's.
-# Written by T132's generator; every twin is compiled.
+# Written by T132's generator.
 # No case moves vfbb, nqfb, nssb and gammab: they reach the evaluation as the arguments vgB and gammaB of SOI3cap, which ignores
 # them (soi3cap.c 75-77, soi3load.c 2020 and 2039); off seeds only the first iteration.
 # No case of its own, measured with ngspice-47: the back gate at a second bias (the card's back gate moves no current: -5,
@@ -183,7 +183,7 @@ quantities = ["v(d)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
-condition = "an nsoi with its body held at 0.7 V (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 with js 1e-6, js1 1e-5, etad1 1.8, chid 1.3e4, chid1 1.4e4, dvt 0.2), vgf 2 V: the junction currents at the temperature the channel heats to: the drain current through the linear region into saturation"
+condition = "an nsoi with its body held at 0.7 V (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 with js 1e-6, js1 1e-5, etad1 1.8, chid 1.6e4, chid1 2.1e4, dvt 0.2), vgf 2 V: the junction currents at the temperature the channel heats to: the drain current through the linear region into saturation"
 analysis = "dc"
 case = "self_heating_junctions"
 quantities = ["i(vd)", "i(vb)"]
@@ -337,7 +337,7 @@ quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "an nsoi with its body floating (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10) at -40 °C, vgf 1.5 V: the drain current through the linear region into saturation"
+condition = "an nsoi with its body held at the source (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10) at -40 °C, vgf 1.5 V: the drain current through the linear region into saturation"
 analysis = "dc"
 case = "temperature_m40_output"
 quantities = ["i(vd)"]
@@ -477,10 +477,10 @@ quantities = ["i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "an nsoi with its body floating and its parasitic bipolar transistor (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 with alpha0 1e6, lm 1e-7, betabjt 10, betaexp 2.2), vgf 1.5 V: the drain current through the linear region into saturation"
+condition = "an nsoi with its body held at 0.7 V and its parasitic bipolar transistor (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 with alpha0 1e6, lm 1e-7, betabjt 1e-12, betaexp 2.2: a gain of 16 at 1 um), vgf 1.5 V: the drain current through the linear region into saturation"
 analysis = "dc"
 case = "parasitic_bipolar"
-quantities = ["i(vd)"]
+quantities = ["i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
@@ -526,7 +526,7 @@ quantities = ["i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "an nsoi with its body held through 10 kOhm (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10) started with uic from icvds 1 V, icvgfs 1 V, icvgbs 0.5 V and icvbs 0.2 V, the back gate on 100 kOhm: the drain on 1 pF charged to 1 V and fed through 10 kOhm, rd and rs keeping the holds from closing a loop of potentials: the drain, body and back gate voltages"
+condition = "an nsoi with its body held through 1 MOhm (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10) started with uic from icvds 1 V, icvgfs 1 V, icvgbs 0.5 V and icvbs 0.2 V, the back gate on 10 MOhm: the drain on 1 pF charged to 1 V and fed through 10 kOhm, rd and rs keeping the holds from closing a loop of potentials: the drain, body and back gate voltages"
 analysis = "tran"
 case = "initial_conditions"
 quantities = ["v(d)", "v(b)", "v(gb)"]
@@ -540,11 +540,39 @@ quantities = ["v(nout)", "v(nin)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
-condition = "a three-stage SOI CMOS ring oscillator of the nsoi and psoi cards, bodies floating, started by a 2 ns pulse through 100 kOhm into its first node: the first oscillations: the three node voltages"
+condition = "a three-stage SOI CMOS ring oscillator of the nsoi and psoi cards, bodies floating, 1 pF on each node, started by a 10 ns pulse through 3 kOhm into its first node: the first oscillations: the three node voltages"
 analysis = "tran"
 case = "ring_oscillator"
 quantities = ["v(n1)", "v(n2)", "v(n3)"]
 contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "an nsoi with its body held at the source (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 with alpha0 1e6, beta0 2e6, lm 1e-7, lm1 1e-8, lm2 1e-9), vgf 1.5 V: the body current; the drain and the source of the device exchanged, so the sources of the drain drive its source: the drain current through the linear region into saturation"
+analysis = "dc"
+case = "turned_impact_ionisation"
+quantities = ["i(vd)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "an nsoi with its body held at 0.7 V and its parasitic bipolar transistor (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 with alpha0 1e6, lm 1e-7, betabjt 1e-12, betaexp 2.2: a gain of 16 at 1 um), vgf 1.5 V; the drain and the source of the device exchanged, so the sources of the drain drive its source: the drain current through the linear region into saturation"
+analysis = "dc"
+case = "turned_parasitic_bipolar"
+quantities = ["i(vd)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the charges of an nsoi with its body floating (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 with every overlap capacitance given, ld 50 nm, fmin 0.5, csf 0.6, nplus 5e19), the source, drain and body areas given, the drain fed from 2 V through 10 kOhm and the gate from 1.5 V through 100 kOhm; the drain and the source of the device exchanged, so the sources of the drain drive its source: the gate and drain voltages, magnitude and phase"
+analysis = "ac"
+case = "turned_ac_overlaps"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the noise of an nsoi with its body floating (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10, kf 1e-25, af 1.2, nlev 2) in saturation, the drain fed through 2 kOhm; the drain and the source of the device exchanged, so the sources of the drain drive its source: the output noise density and its total"
+analysis = "noise"
+case = "turned_noise_nlev2"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
 
 [[cell]]
 condition = "an nsoi placed with ngspice's four- or five-node list"

@@ -1,4 +1,4 @@
-//! Twin of `self_heating_junctions.cir`: an nsoi with its body held at 0.7 V (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 with js 1e-6, js1 1e-5, etad1 1.8, chid 1.3e4, chid1 1.4e4, dvt 0.2), vgf 2 V: the junction currents at the temperature the channel heats to.
+//! Twin of `self_heating_junctions.cir`: an nsoi with its body held at 0.7 V (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 with js 1e-6, js1 1e-5, etad1 1.8, chid 1.6e4, chid1 2.1e4, dvt 0.2), vgf 2 V: the junction currents at the temperature the channel heats to.
 mod devices;
 use devices::*;
 use std::spice::soi::{Soi3Body, Soi3Polarity};
@@ -19,8 +19,8 @@ alias NsBody = Soi3Body {
     js: 1e-06,
     js1: 1e-05,
     etad1: 1.8,
-    chid: Some(13000.0),
-    chid1: Some(14000.0),
+    chid: Some(16000.0),
+    chid1: Some(21000.0),
     dvt: 0,
 };
 

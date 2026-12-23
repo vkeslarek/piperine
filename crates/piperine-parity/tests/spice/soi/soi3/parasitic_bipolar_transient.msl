@@ -34,7 +34,7 @@ module ParasiticBipolarTransient() {
     signal s: Electrical;
     let vdd = Source { dc: 3.0 }(dd, gnd);
     let rd = Resistor { r: 1000.0 }(dd, d);
-    let vg = VoltageSource(g, gnd) { dc: Some(0.0), waveform: pulse { v1: 0.0, v2: 2.0, td: 1e-09, tr: 1e-10, tf: 1e-10, pw: Some(5e-09), per: Some(1e-08) } };
+    let vg = VoltageSource(g, gnd) { dc: Some(0.0), waveform: pulse { v1: 0.0, v2: 2.0, td: 1e-09, tr: 1e-10, tf: 1e-10, pw: Some(5e-09), per: Some(1.0) } };
     let vs = Source { dc: 0.0 }(s, gnd);
     let vgb = Source { dc: 0.0 }(gb, gnd);
     let m1 = Ns { l: Some(1e-06), w: Some(1e-05) }(d, g, s, gb);

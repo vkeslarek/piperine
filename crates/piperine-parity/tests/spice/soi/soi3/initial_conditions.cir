@@ -1,11 +1,11 @@
-* an nsoi with its body held through 10 kOhm (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10) started with uic from icvds 1 V, icvgfs 1 V, icvgbs 0.5 V and icvbs 0.2 V, the back gate on 100 kOhm: the drain on 1 pF charged to 1 V and fed through 10 kOhm, rd and rs keeping the holds from closing a loop of potentials
+* an nsoi with its body held through 1 MOhm (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10) started with uic from icvds 1 V, icvgfs 1 V, icvgbs 0.5 V and icvbs 0.2 V, the back gate on 10 MOhm: the drain on 1 pF charged to 1 V and fed through 10 kOhm, rd and rs keeping the holds from closing a loop of potentials
 VDD dd 0 DC 2.0
 RD dd d 10000.0
 CD d 0 1e-12 ic=1.0
 VG g 0 DC 1.0
 VS s 0 DC 0.0
-RGB gb 0 100000.0
-RB b 0 10000.0
+RGB gb 0 10000000.0
+RB b 0 1000000.0
 M1 d g s gb b m1_t NS l=1e-06 w=1e-05 icvds=1.0 icvgfs=1.0 icvgbs=0.5 icvbs=0.2
 .model NS nsoi level=60
 + tof=1e-08
@@ -19,5 +19,6 @@ M1 d g s gb b m1_t NS l=1e-06 w=1e-05 icvds=1.0 icvgfs=1.0 icvgbs=0.5 icvbs=0.2
 + rd=10.0
 + rs=10.0
 + js=1e-10
-.tran 0.1n 20n uic
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 trtol=1
+.tran 0.1n 20n 1n 10p uic
 .end
