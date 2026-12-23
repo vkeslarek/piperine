@@ -49,7 +49,7 @@ fn pos02_ac5_where_signal_reads_anything_but_committed_value() {
 }
 
 #[test]
-fn chk01_ac1_signal_where_is_not_handed_to_an_instance() {
+fn chk01_ac7_signal_where_is_not_handed_to_an_instance() {
     // §5.1.11: the module that declares the signal drives it, so no commit escapes the check
     let child = "module Child(out q: Bit<u8> = 1) {}\n";
     let src = format!("{child}{}", WhereSource::top("signal code: Bit<u8> = 0 where code <= 168; let c = Child(code);"));

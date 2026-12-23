@@ -159,7 +159,7 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 7c | Templates, aliases, generated arrays, reach; A4: closures in the behavioural sources, multiplicity, the word "operand" | T321–T327, T481, T483, T484, T608 | 11 |
 | 7d | A4: a past belongs to a carrier | T488–T501 | 14 |
 | 8a | Phase 8 opens; who drives (T2) | T328–T343 | 16 |
-| 8b | `where` is the one check form (F2) | T344–T352 | 9 |
+| 8b | `where` is the one check form (F2) | T344–T352, T820 | 10 |
 | 8c | Fixed point is a library (F3) | T353–T358 | 6 |
 | 9a | Phase 9 opens; warnings | T359–T369 | 11 |
 | 9b | The grammar is the boundary; `P` codes; messages | T370–T378, T600, T642, T645, T647 | 13 |
@@ -173,7 +173,7 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 13 | Fable correctness and bug review | T459–T460 | 2 |
 | 14 | Final verification | T461–T462 | 2 |
 
-**660 tasks.** By design phase: 0: 50, 1: 29, 2: 32, 3: 24 (3b: 14), 4: 149, 5: 41, 6: 150, 7: 41, 8: 31, 9: 41, 10: 23, 11: 41, 12: 4, 13: 2, 14: 2.
+**661 tasks.** By design phase: 0: 50, 1: 29, 2: 32, 3: 24 (3b: 14), 4: 149, 5: 41, 6: 150, 7: 41, 8: 32, 9: 41, 10: 23, 11: 41, 12: 4, 13: 2, 14: 2.
 
 ### Phase 0a: Ground
 
@@ -1940,6 +1940,7 @@ starts: T344, T349
 T336 -> T344
 T344 -> T345
 T345 -> T346
+T345 -> T820
 T346 -> T347
 T347 -> T348
 T342 -> T349
@@ -1951,7 +1952,7 @@ T350 -> T352
 | Lane | Tasks, in order | Waits for (other lanes of this sub-phase) |
 | --- | --- | --- |
 | front end: syntax | T344 | — |
-| front end: checker | T345 | T344 |
+| front end: checker | T345, T820 | T344 |
 | piperine-transpile | T346 | T345 |
 | front end: elaboration | T347, T349 | T346 |
 | piperine-api | T348 | T347 |
@@ -13232,6 +13233,25 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 ---
 
+#### T820: A signal with a `where` is not handed to an instance
+
+**What**: Connecting a signal that has a `where` to an `out` port of an instance is `E0318` (§5.1.11): the instance would drive it, and no commit would check the `where`.
+**Where**: `crates/piperine-language/src/types/module/module.rs`
+**Depends on**: T345
+**Requirement**: CHK-01
+**Touches**: front end
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] C635 (CHK-01 AC 7): `signal_where::chk01_ac7_signal_where_is_not_handed_to_an_instance` passes (`lang-types-carriers`)
+
+**Tests**: integration: `crates/piperine-language/tests/types_carriers/signal_where.rs`
+**Gate**: Build; Run lang-types-carriers
+**Commit**: `fix(lang): a signal with a where is not handed to an instance`
+
+---
+
 ### Phase 8c: Fixed point is a library (F3)
 
 #### T353: `SFix` and `UFix`
@@ -17065,6 +17085,9 @@ Proof: run lang-elab-analog | test operators::a_function_that_holds_ac_stim_or_b
 **C634** - WHEN an `Option` argument of a module of `std::core` is written `Some(x)` or `None` THEN the system SHALL read it as it reads that argument given bare or left out: the `ac_stim` phase, the `ddt` abstol and the `limit` seed. (SM-23, AC 7)
 Proof: run lang-elab-analog | test operators::an_option_argument_of_a_core_module_is_read_whatever_its_spelling ... ok
 
+**C635** - IF a signal with a `where` is connected to an `out` port of an instance THEN the system SHALL report `E0318`. (CHK-01, AC 7)
+Proof: run lang-types-carriers | test signal_where::chk01_ac7_signal_where_is_not_handed_to_an_instance ... ok
+
 ---
 
 ## Requirement Traceability
@@ -17160,7 +17183,7 @@ Proof: run lang-elab-analog | test operators::an_option_argument_of_a_core_modul
 | INST-01 | 6 | C432–C437 | T479, T480 | 7a |
 | OWN-01 | 5 | C245–C249 | T336, T337, T338 | 8a |
 | OWN-02 | 10 | C250–C259 | T337, T339, T340, T341, T342, T369 | 8a, 9a |
-| CHK-01 | 6 | C260–C265 | T344, T346, T347, T348, T349, T350, T352 | 8b |
+| CHK-01 | 7 | C260–C265, C635 | T344, T346, T347, T348, T349, T350, T352, T820 | 8b |
 | STRM-01 | 6 | C266–C271 | T379, T380, T381, T382, T383 | 9c |
 | STRM-02 | 1 | C272–C272 | T384, T385 | 9c |
 | DIAG-01 | 4 | C273–C276 | T370, T371, T372, T509 | 4e, 9b |

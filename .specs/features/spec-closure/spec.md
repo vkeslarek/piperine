@@ -1035,6 +1035,7 @@ generated items to be what the tool does.
 4. IF a host `set` gives a param a value that fails its `where`, or the `where` of a module that reads it, a scalar param and a leaf of a composite param alike, with or without a device pin THEN the system SHALL refuse the `set` with `E0802`.
 5. IF a param fails its `where` at elaboration THEN the system SHALL report `E0317`.
 6. IF a model calls `Option::expect` THEN the system SHALL report `E0161`; `unwrap` SHALL stay.
+7. IF a signal with a `where` is connected to an `out` port of an instance THEN the system SHALL report `E0318`: every value it has is one its own module commits.
 
 **STRM-01. Streams are global (F4; CD-22, SC-3, H17).**
 
