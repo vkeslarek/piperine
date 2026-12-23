@@ -816,3 +816,15 @@ fn eval01_ac3_a_wide_index_at_run_time_is_read_saturated_by_the_transpiler() {
     assert_eq!(rust[at..end].matches("runtime::ControlIndex::at(&").count(), 1, "one checked read:\n{}", &rust[at..end]);
     assert_eq!(rust[at..end].matches("runtime::IndexPosition::position(").count(), 1, "its index read saturated:\n{}", &rust[at..end]);
 }
+
+#[test]
+fn a_module_body_tuple_holding_an_emitting_function_elaborates() {
+    // a function value that is held and never called writes no record (§19), so it leaves no trace site
+    let held = "fn note(x: f64) -> f64 { emit(\"note\", x: x); x }\nmodule Top() { let h = (note, 1.0); p: f64 = h.1; }";
+    let ir = SourceElaboration::ir(held, "Top");
+    assert!(!ir.print_structural().contains("trace"), "{}", ir.print_structural());
+    assert_eq!(ElaborationForms::param_values(held), ["1.0"]);
+    let called = "fn note(x: f64) -> f64 { emit(\"note\", x: x); x }\nmodule Top() { let h = (note, 1.0); let z = (h.0)(1.0); }";
+    let refused = SourceElaboration::run(called, "Top").expect_err("a call of a function that emits in a module body");
+    assert_eq!(SourceElaboration::codes(&refused), ["E0601"]);
+}
