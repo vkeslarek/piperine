@@ -36,6 +36,8 @@ pub enum DigitalError {
         statement: u32,
         /// The tick of the instant the statement ran at.
         tick: i64,
+        /// Whether the statement is an `at` arming its time; else it is a commit.
+        arms: bool,
     },
     /// E0435: a commit made with a NaN delay.
     NanDelay {
@@ -116,12 +118,13 @@ impl fmt::Display for DigitalError {
                 f,
                 "DAG digital eval: back-edge loop did not converge in {iterations} iters at t={time}"
             ),
-            DigitalError::TickRange { code, seconds, instance, statement, tick } => {
+            DigitalError::TickRange { code, seconds, instance, statement, tick, arms } => {
                 write!(f, "{code}: {seconds} s is outside the range of the tick count")?;
                 if instance.is_empty() {
                     return Ok(());
                 }
-                write!(f, " in statement {statement} of `{instance}` at tick {tick}")
+                let what = if *arms { "`at`" } else { "commit" };
+                write!(f, " in the {what} (statement {statement}) of `{instance}` at tick {tick}")
             }
             DigitalError::NanDelay { code, instance, statement } => {
                 write!(f, "{code}: NaN delay in statement {statement} of `{instance}`")

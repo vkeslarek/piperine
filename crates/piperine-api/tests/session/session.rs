@@ -898,6 +898,21 @@ fn a_stop_under_one_tick_is_a_named_error_and_a_stop_of_a_few_ticks_runs() {
 }
 
 #[test]
+fn e0502_says_whether_an_at_or_a_commit_scheduled_the_time() {
+    // §15 T2: the report names the statement that scheduled the time, the `at` or the commit
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let settings = CompileCache::shared().settings();
+    let top = "module Top() {\n    signal q: Bit;\n    let m = Far(q);\n}\n";
+    for (statement, what) in [("on at(1e30) { q <- true; }", "`at`"), ("on init() { q <- true after 1e30; }", "commit")] {
+        let source = format!("module Far(out q: Bit = false) {{}}\ndigital for Far {{ {statement} }}\n{top}");
+        let failure = StopDesigns::times(&source, "Top.q", 1e-9, None, &settings).expect_err("1e30 s is no tick").to_string();
+        for part in ["E0502", what, "`Top.m`"] {
+            assert!(failure.contains(part), "{statement}: `{failure}` does not name {part}");
+        }
+    }
+}
+
+#[test]
 fn core03_ac3_where_run_key_ttol_dt_min_given() {
     // CORE-03 AC 3, Appendix C.2.1: `dt_min` is the smallest step the transient takes and `ttol` the session's
     // crossing time tolerance. An RC to 1 us with `dt_min = max_step = 0.1 us` takes no step under 0.1 us;
