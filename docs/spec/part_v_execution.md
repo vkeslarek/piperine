@@ -796,7 +796,8 @@ module with a result (§14); each use is an instance.
 
 1. At iteration `k` the instance returns `x̂_k = f(x_k, x̂_{k−1})`, where `x̂_{k−1}` is what
    this instance returned before. On the first iteration of an equilibrium solve, `x̂_{k−1}`
-   is `seed` when given, else the last accepted value or the initial guess.
+   is `seed` when given, else the last accepted value or the initial guess; at a sweep point
+   that starts from the one before (§16.1 rule 5) it is the value held there, seed or not.
 2. While the instance still holds its seed and the limited value would fall below it, the
    seed is kept. A junction opens near its turn-on point (ngspice `MODEINITJCT`).
 3. `x̂_k` replaces `x` in the rest of the expression. For differentiation `limit` is

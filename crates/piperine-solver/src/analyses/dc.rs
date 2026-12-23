@@ -331,6 +331,7 @@ impl<'a> DcSolver<'a> {
         let mut start = rows.clone();
         start.push(&previous.view());
         self.solver.restore_state(start);
+        self.system.circuit.abi.analog.continue_from_accepted();
         match self.newton_from_latest() {
             Ok(solution) => Some(solution),
             Err(_) => {

@@ -56,7 +56,7 @@ element count, or `WHOLE_ARRAY` (`u64::MAX`), in which case the read holds an `A
 | `TERM_DELAY` | 7 | `terms` | 8 | — | the delay, in seconds, of a `DELAY` term |
 | `LIMIT_VALUE` | 8 | `limits` | 8 | `x̂` | `x̂` |
 | `LIMIT_PREVIOUS` | 9 | `limits` | 8 | the value held before this iteration | — |
-| `LIMIT_AGE` | 10 | `limits` | 1 | 0 none held; 1 from the last accepted solution; 2 from the previous iteration | — |
+| `LIMIT_AGE` | 10 | `limits` | 1 | 0 none held; 1 from the last accepted solution; 2 from the previous iteration, or held by the previous point of a sweep that this one starts from | — |
 | `LIMIT_PROPOSED` | 11 | `limits` | 8 | — | `x` |
 | `SMALL_SIGNAL_SOURCE_VALUE` | 12 | `small_signal_sources` | 8 | 0 | — |
 | `SMALL_SIGNAL_SOURCE_STRENGTH` | 13 | `small_signal_sources` | 8 for `NOISE`, 16 for `STIMULUS` | — | the strength (6.3) |

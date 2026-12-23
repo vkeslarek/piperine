@@ -448,6 +448,12 @@ impl Assembly {
         }
     }
 
+    /// Makes the next equilibrium solve a sequel of the last accepted solution (the next point of a sweep, Part V §16.1
+    /// rule 5): every limit goes on from the value it holds, not from its seed.
+    pub fn continue_from_accepted(&mut self) {
+        self.state.iter_mut().for_each(Limits::keep);
+    }
+
     /// Accepts the solution `x` at `amb.time`: evaluates there, with the
     /// functions writing `VAR`, `CROSS` and `CAP` watches; every written
     /// limit's `LAST` becomes its `x̂` with `AGE = 1`; every `DELAY` term's

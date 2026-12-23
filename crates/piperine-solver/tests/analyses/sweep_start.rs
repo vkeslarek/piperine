@@ -10,6 +10,7 @@ use piperine_analog_solver::netlist::AnalogNetlist;
 use piperine_analog_solver::tolerances::{Policy, Tolerances};
 use piperine_device_fixtures::analog::FixtureModules;
 use piperine_device_fixtures::circuits::CircuitBuilding;
+use piperine_device_fixtures::solver_devices::limiting_report::LimitedDiode;
 use piperine_solver::device_authoring::{BindPort, ParamValue};
 use piperine_solver::prelude::{AnalogReference, AnalysisContext, CircuitBuilder, CircuitInstance};
 
@@ -51,6 +52,14 @@ impl SweptCircuit {
     /// `v1` through a kilohm into a diode.
     fn diode() -> SweptCircuit {
         SweptCircuit::with(1.0e3, |builder, mid, ground| CircuitBuilding::add_diode(builder, "d1", 1.0e-14, mid, ground))
+    }
+
+    /// `v1` through a kilohm into a diode whose junction voltage is limited, from its critical voltage when nothing is held.
+    fn limited_diode() -> SweptCircuit {
+        SweptCircuit::with(1.0e3, |builder, mid, ground| {
+            let ends = [BindPort::Node(mid.clone()), BindPort::Node(ground.clone())];
+            builder.device(LimitedDiode::module(), "d1", &[("is_sat", ParamValue::Real(1.0e-14))], &ends);
+        })
     }
 
     /// `v1` through `series` ohms into what `load` places between `mid` and the ground.
@@ -105,6 +114,16 @@ fn a_point_that_changes_nothing_needs_no_search() {
     assert!((warm - cold).abs() < 1e-9, "the same solution: {warm} and {cold}");
     assert!(first > 4, "the diode is searched for from zero: {first}");
     assert!(again <= 2, "Newton starts at the solution: {again}");
+}
+
+#[test]
+fn a_limit_goes_on_from_the_value_it_held_at_the_point_before() {
+    let mut circuit = SweptCircuit::limited_diode();
+    // well below the critical voltage, where a limit that starts from its seed vetoes the first iterations
+    circuit.point(0.3, false, ConvergencePlan::default());
+    let (voltage, again) = circuit.point(0.3, true, ConvergencePlan::default());
+    assert!((voltage - 0.3).abs() < 1e-5, "the diode is off: {voltage}");
+    assert_eq!(again, 1, "the limit holds what the point before accepted");
 }
 
 #[test]

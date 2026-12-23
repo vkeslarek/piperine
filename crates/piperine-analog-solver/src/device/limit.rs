@@ -100,6 +100,14 @@ impl<'a> Limits<'a> {
         }
     }
 
+    /// Makes every held value one of the previous iteration (`AGE = 2`), so that an equilibrium solve goes on from it instead
+    /// of from the seed.
+    pub fn keep(st: &mut InstanceState) {
+        for held in st.held.iter_mut().filter(|held| held.age != 0) {
+            held.age = 2;
+        }
+    }
+
     /// Advances every written limit's `LAST` to its `x̂` with `AGE = age`.
     pub fn advance(&self, st: &mut InstanceState, age: u8) {
         for (x, h) in self.instance.limits.iter().zip(st.held.iter_mut()) {
