@@ -17,6 +17,7 @@ mod reactions;
 mod records;
 pub(super) mod references;
 pub(super) mod resolvers;
+mod signal_where;
 pub(super) mod state;
 
 use std::ops::{Deref, DerefMut};

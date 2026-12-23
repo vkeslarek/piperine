@@ -898,7 +898,7 @@ impl<'a> ExpressionPrinter<'a> {
             Expression::Break(value) => self.leave_loop(e, *value),
             Expression::Continue => self.continue_loop(e),
             Expression::Return(value) => self.return_from_function(e, *value),
-            Expression::Panic { message } => self.panic_with(e, *message),
+            Expression::Panic { message, shown } => self.panic_with(e, *message, *shown),
             Expression::FunctionRef(function) => self.typed_function_value(e, self.function_value(*function)?),
             Expression::CallValue { callee, arguments: args } => self.call_value(e, *callee, args),
             Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::Unwrap { .. } | Expression::Default(_) => self.aggregate(e),
@@ -1101,7 +1101,7 @@ impl<'a> ExpressionPrinter<'a> {
     /// `panic(message)`: the fault of the run naming the text `message` holds, spelled in place when it is one text,
     /// else read from the design's text table by the value `message` computes. Its type is written when it has one: an
     /// operand or a method receiver gives Rust nothing to take the type of what never returns from.
-    fn panic_with(&self, e: ExpressionId, message: ExpressionId) -> Result<ExpressionPiece, TranspileError> {
+    fn panic_with(&self, e: ExpressionId, message: ExpressionId, shown: Option<ExpressionId>) -> Result<ExpressionPiece, TranspileError> {
         let written = match self.ir.expression(message) {
             Expression::Integer(index) => u32::try_from(*index).ok().and_then(|index| self.ir.text(index)),
             _ => None,
@@ -1109,6 +1109,10 @@ impl<'a> ExpressionPrinter<'a> {
         let text = match written {
             Some(written) => format!("{written:?}.to_string()"),
             None => format!("{}.to_string()", self.held_text(message)?),
+        };
+        let text = match shown {
+            Some(shown) => self.followed_by(text, shown)?,
+            None => text,
         };
         let ty = self.ir.expression_type(e);
         if *ty == ValueType::Unit {

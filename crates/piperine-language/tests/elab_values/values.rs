@@ -603,7 +603,7 @@ fn a_str_the_run_chooses_is_read_by_panic_expect_and_a_comparison() {
     // comparisons. `Option::expect` left the library (CHK-01 AC 6).
     let read = ElaborationForms::reaching("fn why() -> str { \"it is there\" }\nfn f(c: bool) -> u8 { if c { 1 } else { panic(why()) } }", &["f(true)"]);
     let ir = SourceElaboration::ir(&read, "Top");
-    let written: Vec<Option<&str>> = ir.expressions().filter_map(|e| match e { Expression::Panic { message } => Some(match ir.expression(*message) { Expression::Integer(index) => ir.text(u32::try_from(*index).expect("an index")), _ => None }), _ => None }).collect();
+    let written: Vec<Option<&str>> = ir.expressions().filter_map(|e| match e { Expression::Panic { message, .. } => Some(match ir.expression(*message) { Expression::Integer(index) => ir.text(u32::try_from(*index).expect("an index")), _ => None }), _ => None }).collect();
     assert_eq!(written, [Some("it is there")]);
     let items = "fn pick(c: bool) -> str { if c { \"b\" } else { \"a\" } }\n\
                  fn failed(c: bool) -> u8 { if c { panic(pick(c)) } else { 1 } }\n\
@@ -615,7 +615,7 @@ fn a_str_the_run_chooses_is_read_by_panic_expect_and_a_comparison() {
     {
         let name = "failed";
         let reached = read.reach_through_calls(read.body_of(name));
-        let messages: Vec<ValueType> = reached.iter().filter_map(|e| match ir.expression(*e) { Expression::Panic { message } => Some(ir.expression_type(*message).clone()), _ => None }).collect();
+        let messages: Vec<ValueType> = reached.iter().filter_map(|e| match ir.expression(*e) { Expression::Panic { message, .. } => Some(ir.expression_type(*message).clone()), _ => None }).collect();
         assert_eq!(messages, [ValueType::Text], "`{name}` panics with a `str` of the run:\n{}", read.function_text(name));
     }
     for (name, operator) in [("ordered", BinaryOp::LessThan), ("same", BinaryOp::Eq)] {
@@ -641,7 +641,7 @@ fn a_panic_fits_the_type_its_position_expects() {
             .reach_through_calls(read.body_of(name))
             .into_iter()
             .filter_map(|e| match ir.expression(e) {
-                Expression::Panic { message } => {
+                Expression::Panic { message, .. } => {
                     let written = match ir.expression(*message) {
                         Expression::Integer(index) => ir.text(u32::try_from(*index).expect("an index")).map(str::to_string),
                         _ => None,

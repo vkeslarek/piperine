@@ -6,6 +6,7 @@
 //! byte, nonzero when it fires (ABI §7.1). An event fires when its source fired and its guard
 //! holds; the guard is evaluated only then.
 
+mod commit_checks;
 pub mod cross;
 pub mod reaction;
 

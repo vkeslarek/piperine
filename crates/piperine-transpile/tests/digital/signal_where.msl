@@ -1,0 +1,21 @@
+//! Signals with a `where` (part II §5.1.11): one reaction commits a value the `where` holds for, others one it refuses.
+
+module Holds(out seen: Bit<u8> = 0) { signal code: Bit<u8> = 0 where code <= 168; }
+digital for Holds {
+    on at(1n) { code <- 100; }
+    on at(2n) { emit("held", x: code); }
+}
+
+module Committed() { limit: u8 = 168; signal code: Bit<u8> = 0 where code <= limit; }
+digital for Committed {
+    on at(1n) { code <- code + 200; }
+}
+
+module Defined() { signal big: Bit<u8> = 0; signal code: Bit<u8> = 0 where code <= 168; code = big; }
+digital for Defined {
+    on at(1n) { big <- 201; }
+}
+
+module Bench() { signal seen: Bit<u8>; let p = Holds(seen); }
+module Refused() { let p = Committed(); }
+module RefusedDefinition() { let p = Defined(); }

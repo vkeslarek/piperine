@@ -15,6 +15,7 @@ use super::DigitalLowering;
 use super::drive_overlaps::DriveWay;
 use super::element_commits::PlaceTarget;
 use super::elements::{ElementLookup, ElementRef};
+use super::signal_where::SignalCommit;
 use piperine_ir::{CarrierRole, Expression, ExpressionId as LoweredExpr, IrOrigin, Statement, StatementId as LoweredStmt, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
@@ -227,7 +228,7 @@ impl DigitalLowering<'_, '_, '_> {
     }
 
     /// A read of a new local named `name` holding `value`, its `let` appended to `out`.
-    fn held(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, name: &str, value: LoweredExpr, origin: &IrOrigin) -> LoweredExpr {
+    pub(super) fn held(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, name: &str, value: LoweredExpr, origin: &IrOrigin) -> LoweredExpr {
         let ty = self.type_of(value);
         let local = self.store_local(scope, out, name.to_string(), value);
         self.emit(Expression::Local(local), ty, origin.clone())
@@ -279,7 +280,7 @@ impl DigitalLowering<'_, '_, '_> {
             }
             None => None,
         };
-        let statement = self.commit_statement(scope, reference, (span, &origin), value, after);
+        let Some(statement) = self.commit_statement(scope, reference, (span, &origin), value, after) else { return false };
         out.push(statement);
         true
     }
@@ -293,21 +294,21 @@ impl DigitalLowering<'_, '_, '_> {
     }
 
     /// The statement that commits `value` to the place of `reference` the conditions choose.
-    fn commit_statement(&mut self, scope: &ElaboratorScope, reference: &BoundReference, at: (crate::msl::Span, &IrOrigin), value: LoweredExpr, after: Option<LoweredExpr>) -> LoweredStmt {
+    fn commit_statement(&mut self, scope: &mut ElaboratorScope, reference: &BoundReference, at: (crate::msl::Span, &IrOrigin), value: LoweredExpr, after: Option<LoweredExpr>) -> Option<LoweredStmt> {
         let (span, origin) = at;
         match reference {
             BoundReference::Place(place) => {
                 self.record_drive_site(place, DriveWay::Commit, scope.values.file, span);
                 self.state.digital.structure.committed.insert(place.carrier);
-                self.statement(Statement::Commit { carrier: place.carrier, value, after, target: place.commit_target() })
+                self.guarded_commit(scope, SignalCommit { carrier: place.carrier, value, after, target: place.commit_target() }, at)
             }
             BoundReference::Choice { condition, then, otherwise } => {
-                let then = self.commit_statement(scope, then, at, value, after);
-                let otherwise = self.commit_statement(scope, otherwise, at, value, after);
+                let then = self.commit_statement(scope, then, at, value, after)?;
+                let otherwise = self.commit_statement(scope, otherwise, at, value, after)?;
                 let then = self.emit(Expression::Block { statements: vec![then], value: None }, ValueType::Unit, origin.clone());
                 let otherwise = self.emit(Expression::Block { statements: vec![otherwise], value: None }, ValueType::Unit, origin.clone());
                 let chosen = self.emit(Expression::If { condition: *condition, then, otherwise }, ValueType::Unit, origin.clone());
-                self.statement(Statement::Expression(chosen))
+                Some(self.statement(Statement::Expression(chosen)))
             }
         }
     }

@@ -40,7 +40,9 @@ impl DigitalLowering<'_, '_, '_> {
             }
             let origin = self.state.locator.declaration(child);
             self.record_drive_site(&target, DriveWay::Definition, scope.values.file, self.state.design.expression_node(definition.place).span);
-            if let Some((value, after)) = self.lower_drive_value(scope, definition.value, definition.after) {
+            if let Some((value, after)) = self.lower_drive_value(scope, definition.value, definition.after)
+                && let Some(value) = self.guarded_definition(scope, target.carrier, value, &origin)
+            {
                 self.state.digital.structure.drives.push(Drive { carrier: target.carrier, value, after, origin, element: target.constant, path: target.path });
             }
         }

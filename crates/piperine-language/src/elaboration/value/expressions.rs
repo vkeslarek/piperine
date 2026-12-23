@@ -521,6 +521,12 @@ impl ValueLowering<'_, '_, '_> {
     /// hoisted module's caller gave it, or the empty array.
     fn lower_carrier_path(&mut self, scope: &mut ElaboratorScope, decl: DeclarationId, expr: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expression_node(expr).span;
+        // the signal's own name in its `where` is the value being committed (§5.1.11)
+        if let Some((signal, value)) = scope.values.committed_value
+            && signal == decl
+        {
+            return Some(value);
+        }
         // a carrier declared inside generation, read inside its loops, is the iteration's element (§8.2.23)
         if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Signal(_)) && !self.digital().generated_carrier_levels(scope, expr).is_empty() {
             return match self.digital().element_lookup(scope, expr) {
