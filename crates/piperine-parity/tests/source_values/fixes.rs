@@ -1238,21 +1238,18 @@ fn a_const_takes_the_forms_a_run_takes() {
 #[test]
 fn a_const_computes_over_wide_ranges_and_written_sums() {
     // §1.5, H.7 rule 9 (T264): ranges and `for` over integers wider than 64 bits (5 + 60 + 600 + 1000), and `sum` through a
-    // written `impl Add` from its `impl Zero` (0.5 + 1 + 2), values a run refuses by name
+    // written `impl Add` from its `impl Zero` (0.5 + 1 + 2), in a param value
     for (node, value) in [("a1", 1665.0), ("a2", 3.5)] {
         ToleranceContract::DC_VOLTAGE.assert(&Point::new("BenchP", &format!("v({node})"), Coordinate::OperatingPoint), value, FixesReadings::node_op("const_only_forms.msl", "BenchP", node));
     }
 }
 
 #[test]
-fn a_form_no_run_writes_is_refused_by_name() {
-    // GAPS L114 and L115 (T753): a `sum` through a written `impl Add` at run time and a cast to a const-expression width are
-    // `P0001` naming the form, never an internal error
-    for (top, form) in [("BenchSum", "`sum` at run time of a type whose `+` is a written `impl`"), ("BenchCast", "a cast to an integer width written as a const expression")] {
-        let refused = FixesModels::project("refused_forms.msl").compile(top).err().unwrap_or_else(|| panic!("{top} is refused"));
-        let named = refused.diagnostics.iter().any(|found| found.diagnostic.code.to_string() == "P0001" && found.diagnostic.message.contains(form));
-        assert!(named, "{top}: {refused}");
-    }
+fn a_sum_through_a_written_add_and_a_cast_to_a_const_width_run() {
+    // §1.3, H.7 rule 9 (T753): a `sum` through a written `impl Add` from its `impl Zero` (0.5 + 1 + 2 and 0.5 + 1 + 4 + 8) and
+    // casts to `UInt<{N + 1}>`, `Int<{N + 1}>` and `UInt<{two() + N}>` (200 and 13 in 4 bits: 8, -3, 8), in a param value, an
+    // analog body and a reaction
+    FixesReadings::assert_rows(&["written_forms.msl"], &[3.5, 13.5, 8.0, -3.0, 8.0]);
 }
 
 #[test]

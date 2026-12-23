@@ -26,7 +26,6 @@ use piperine_numbers::quad::Float128;
 use super::floats::Ieee754;
 use piperine_numbers::dynamic::DynamicInteger;
 use super::{ConstEval, ConstFault};
-use crate::refusal::forms::ValueForm;
 use super::operator_plan::OperatorImplementation;
 use crate::msl::lexer::NumberLiteral;
 use crate::pom::{BinaryOperator, BodyExpressionId, LiteralKind, SyntaxUnaryOperator};
@@ -673,6 +672,23 @@ impl ConstEval<'_, '_> {
         Ok(width.wrap(value))
     }
 
+    /// The type of `expr` in the instance being evaluated, a width no fold of its tokens reads (`UInt<{two() * N}>`)
+    /// evaluated by the rule of a const argument.
+    pub(in crate::elaboration) fn settled_type(&mut self, expr: BodyExpressionId) -> Result<Option<CheckedType>, ConstFault> {
+        let typed = self.typed(expr);
+        let Some(CheckedType::GenericInteger { signed, width: ConstTerm::Expression(width) }) = &typed else { return Ok(typed) };
+        let (signed, width) = (*signed, *width);
+        let bits = match self.const_argument(width)? {
+            ConstTerm::Value(count) => u32::try_from(count).ok().filter(|bits| *bits > 0),
+            _ => None,
+        };
+        Ok(match bits {
+            Some(bits) if signed => Some(CheckedType::Integer(bits)),
+            Some(bits) => Some(CheckedType::UnsignedInteger(bits)),
+            None => typed,
+        })
+    }
+
     /// `operand as T`: among the integer types by truncation and sign extension (§1 rule 1),
     /// from `f64` saturating with NaN as 0 (G4), from `bool` as 0 or 1; to `f64` exactly as the
     /// compiled code converts.
@@ -704,19 +720,16 @@ impl ConstEval<'_, '_> {
         {
             return number;
         }
-        let converted = match (self.typed(expr), value) {
+        let converted = match (self.settled_type(expr)?, value) {
             (Some(CheckedType::F64), TypeConstant::Integer(v)) => TypeConstant::Real(IrReal::new(v as f64)),
             (Some(CheckedType::F64), TypeConstant::Real(r)) => TypeConstant::Real(r),
-            // a width written as a const expression over a generic parameter (GAPS L115): refused until a run writes it
-            (Some(CheckedType::GenericInteger { width: ConstTerm::Expression(_), .. }), _) => return Err(ConstFault::refused(expr, ValueForm::CastToWidthWrittenAsExpression)),
             (Some(to), value) => match (Width::of(&to), value) {
                 (Some(width), TypeConstant::Integer(v)) => width.wrap(v),
                 (Some(width), TypeConstant::Real(r)) => width.saturate(r.get()),
                 (Some(width), TypeConstant::Bool(b)) => width.wrap(i128::from(b)),
                 (None, _) | (Some(_), TypeConstant::Aggregate(_) | TypeConstant::FloatBits(_) | TypeConstant::Wide(_)) => return Err(ConstFault::without_row(expr, "this cast")),
             },
-            // `x as UInt<{N + 1}>`: the check gives the cast no value type, and the run refuses it too (GAPS L115)
-            (None, _) => return Err(ConstFault::refused(expr, ValueForm::CastToWidthWrittenAsExpression)),
+            (None, _) => return Err(ConstFault::internal(expr, "a cast the check gave no type")),
         };
         Ok(converted)
     }

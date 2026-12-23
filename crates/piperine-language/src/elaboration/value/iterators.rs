@@ -12,13 +12,14 @@
 //! stands for the chain written there, whose closures capture by value (§1.4.6).
 
 use super::ValueLowering;
-use piperine_ir::{BinaryOp, Expression, ExpressionId as LoweredExpr, Local, IrOrigin, Place, Statement, StatementId as LoweredStmt, UnaryOp, ValueType};
+use piperine_ir::{BinaryOp, Expression, FunctionId, ExpressionId as LoweredExpr, Local, IrOrigin, Place, Statement, StatementId as LoweredStmt, UnaryOp, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::refusal::forms::ValueForm;
 use crate::msl::Span;
 use crate::pom::{BlockNode, BodyExpressionId, BodyExpressionKind, PatternId, BodyPatternKind, PomResolution};
 use crate::types::{CalleeMethod, CheckedType};
+use crate::elaboration::constants::ConstFault;
 
 /// Where the elements of a sequence come from.
 enum IteratorSource {
@@ -122,10 +123,20 @@ struct SearchedElement {
     element: CheckedType,
 }
 
+/// The addition of a `sum` of a type that is no number.
+struct WrittenSum {
+    /// The instance of the written `add`.
+    add: FunctionId,
+    /// What it returns.
+    result: ValueType,
+    /// The written `ZERO` the sum starts from.
+    zero: LoweredExpr,
+}
+
 /// What a consumer does with each element.
 enum Consumer {
-    /// `sum()`.
-    Sum,
+    /// `sum()`: the call.
+    Sum(BodyExpressionId),
     /// `count()`.
     Count,
     /// `fold(init, f)`: the closure literal.
@@ -514,7 +525,7 @@ impl ValueLowering<'_, '_, '_> {
             }
             CalleeMethod::IteratorSum | CalleeMethod::IteratorCount | CalleeMethod::IteratorFold | CalleeMethod::IteratorAny | CalleeMethod::IteratorAll => {
                 let consumer = match (method, args) {
-                    (CalleeMethod::IteratorSum, []) => Consumer::Sum,
+                    (CalleeMethod::IteratorSum, []) => Consumer::Sum(expr),
                     (CalleeMethod::IteratorCount, []) => Consumer::Count,
                     (CalleeMethod::IteratorFold, [_, f]) => Consumer::Fold(*f),
                     (CalleeMethod::IteratorAny, [f]) => Consumer::Any(*f),
@@ -549,13 +560,21 @@ impl ValueLowering<'_, '_, '_> {
     /// block's value. `prelude` holds what was evaluated before the sequence.
     fn lower_consumer_with(&mut self, scope: &mut ElaboratorScope, mut stmts: Vec<LoweredStmt>, sequence: Sequence, consumer: Consumer, started: Option<u32>, ty: ValueType, origin: IrOrigin, span: Span) -> Option<LoweredExpr> {
         let prepared = self.prepare(scope, &sequence, &mut stmts, &origin, span)?;
+        // a type that is no number is summed by its written `impl Add`, from the `ZERO` of its written `impl Zero`
+        let written = match consumer {
+            Consumer::Sum(call) if !matches!(ty, ValueType::F64 | ValueType::F32 | ValueType::F16 | ValueType::F128 | ValueType::UnsignedInteger(_) | ValueType::Integer(_)) => Some(self.written_sum(scope, call, &ty, &origin)?),
+            _ => None,
+        };
         let accumulator = match started {
             Some(local) => local,
             None => {
                 let first = match (&consumer, &ty) {
                     (Consumer::Any(_) | Consumer::Contains(_), _) => self.emit(Expression::Bool(false), ValueType::Bool, origin.clone()),
                     (Consumer::All(_), _) => self.emit(Expression::Bool(true), ValueType::Bool, origin.clone()),
-                    (_, ty) => self.zero(ty, origin.clone())?,
+                    (_, ty) => match &written {
+                        Some(written) => written.zero,
+                        None => self.zero(ty, origin.clone())?,
+                    },
                 };
                 self.hold_mutable(scope, &mut stmts, "acc", first, span)
             }
@@ -566,14 +585,14 @@ impl ValueLowering<'_, '_, '_> {
         let element = self.element(scope, &prepared, prepared.stages.len(), j, &mut body, &origin)?;
         let own = Place { local: accumulator, path: Vec::new() };
         match consumer {
-            Consumer::Sum => {
-                // `+=` adds numbers: a type that adds through its own `impl` is summed in a const only (GAPS L114)
-                if !matches!(ty, ValueType::F64 | ValueType::F32 | ValueType::F16 | ValueType::F128 | ValueType::UnsignedInteger(_) | ValueType::Integer(_)) {
-                    self.refuse(scope.values.file, span, ValueForm::SumThroughWrittenAdd);
-                    return None;
+            Consumer::Sum(_) => match written {
+                Some(written) => {
+                    let held = self.read(scope, accumulator, &origin);
+                    let next = self.emit(Expression::Call { function: written.add, arguments: vec![held, element] }, written.result, origin.clone());
+                    body.statements.push(self.statement(Statement::Assign { place: own, operator: None, value: next }));
                 }
-                body.statements.push(self.statement(Statement::Assign { place: own, operator: Some(BinaryOp::Add), value: element }));
-            }
+                None => body.statements.push(self.statement(Statement::Assign { place: own, operator: Some(BinaryOp::Add), value: element })),
+            },
             Consumer::Count => {
                 let one = self.emit(Expression::Integer(1), ValueType::UnsignedInteger(64), origin.clone());
                 body.statements.push(self.statement(Statement::Assign { place: own, operator: Some(BinaryOp::Add), value: one }));
@@ -603,6 +622,24 @@ impl ValueLowering<'_, '_, '_> {
         let result = self.read(scope, accumulator, &origin);
         let result_ty = self.type_of(result);
         Some(self.emit(Expression::Block { statements: stmts, value: Some(result) }, result_ty, origin))
+    }
+
+    /// What the loop of the `sum` call `call` of values of type `ty` adds with: the instance of the element's written `add`,
+    /// and its written `ZERO` lowered. `None` after a diagnostic.
+    fn written_sum(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, ty: &ValueType, origin: &IrOrigin) -> Option<WrittenSum> {
+        let span = self.state.design.expression_node(call).span;
+        let plan = self.typed(call).and_then(|own| self.state.constants.written_sum(&own));
+        let Some((add, zero)) = plan else {
+            self.const_fault(&ConstFault::internal(call, "a `sum` of a type with no written `Add` and `Zero` the check accepted"), "a `sum`");
+            return None;
+        };
+        let arguments = add.instance_arguments(self.state.design)?;
+        let instance = arguments.iter().map(|value| self.functions().concrete_argument(value, scope.values.file, span)).collect::<Option<Vec<_>>>()?;
+        let (function, result) = self.functions().request_instance(add.item, instance)?;
+        let outer = self.state.constants.set_substitution(zero.substitution);
+        let lowered = self.lower_constant(scope, zero.item, call, ty.clone(), origin.clone());
+        self.state.constants.set_substitution(outer);
+        Some(WrittenSum { add: function, result, zero: lowered? })
     }
 
     /// `if decided { acc = value; break }`: the rest of the elements are not visited (H.7 rule 10).
