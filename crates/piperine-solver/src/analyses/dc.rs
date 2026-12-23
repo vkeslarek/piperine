@@ -181,6 +181,8 @@ pub struct DcSolver<'a> {
     sweep_point: bool,
     /// Another point of a sweep came before this one: the discrete side goes on from the state it left (§16.1 rule 2).
     after_point: bool,
+    /// The solution of the point before this one, until the first solve starts from it (§16.1 rule 5).
+    previous_point: Option<Vec<f64>>,
 }
 
 impl<'a> DcSolver<'a> {
@@ -221,6 +223,7 @@ impl<'a> DcSolver<'a> {
             more_points: false,
             sweep_point: false,
             after_point: false,
+            previous_point: None,
         };
         // every analysis that takes an operating point of its own builds this solver, so the
         // context's nodeset reaches them all (ac, transient, tf, pz, sens, pss)
@@ -265,7 +268,7 @@ impl<'a> DcSolver<'a> {
     }
 
     /// Whether another point of a sweep came before this solve (§16.1 rule 2): the discrete side then does not start
-    /// again, and commits only what the host changed since that point.
+    /// again, and commits only what the host changed since that point, and Newton starts from that point's solution (rule 5).
     pub fn after_another_point(mut self, after_point: bool) -> Self {
         self.after_point = after_point;
         self
@@ -294,19 +297,48 @@ impl<'a> DcSolver<'a> {
     }
 
     /// One equilibrium solve of a circuit of devices: the first runs the
-    /// convergence plan (plain Newton, then the homotopies), a later round
+    /// convergence plan (plain Newton, then the homotopies), unless Newton
+    /// converges from the previous sweep point (§16.1 rule 5); a later round
     /// re-solves from the last solution with the plan's Newton strategy.
     pub(crate) fn equilibrium(&mut self, first: bool) -> crate::circuit::result::Result<ndarray::Array1<f64>> {
         if first {
+            if let Some(solution) = self.from_previous_point() {
+                return Ok(solution);
+            }
             let plan = std::sync::Arc::clone(&self.plan);
             let trace = self.policy.trace.clone();
             let outcome = plan.solve_traced(self, trace)?;
             self.homotopy_strategy = outcome.strategy;
             return Ok(outcome.solution);
         }
+        self.newton_from_latest()
+    }
+
+    /// One Newton solve from the newest row of the solver's history, with the plan's Newton strategy.
+    fn newton_from_latest(&mut self) -> crate::circuit::result::Result<ndarray::Array1<f64>> {
         let policy = self.policy.clone();
         let tolerances = self.system.context.tolerances.clone();
         self.solver.solve_with_strategy(&mut self.system, self.plan.newton(), &tolerances, &policy)
+    }
+
+    /// The solution Newton reaches from that of the sweep point before this one (§16.1 rule 5), where the limits still
+    /// hold what that point accepted. `None` when no point came before or Newton does not converge from it: the history
+    /// and the devices are then as they were, and the first solve goes on as at a first point.
+    fn from_previous_point(&mut self) -> Option<ndarray::Array1<f64>> {
+        let previous = ndarray::Array1::from(self.previous_point.take()?);
+        let rows = self.solver.state_snapshot();
+        let devices = self.system.circuit.abi.analog.snapshot();
+        let mut start = rows.clone();
+        start.push(&previous.view());
+        self.solver.restore_state(start);
+        match self.newton_from_latest() {
+            Ok(solution) => Some(solution),
+            Err(_) => {
+                self.solver.restore_state(rows);
+                self.system.circuit.abi.analog.restore(&devices);
+                None
+            }
+        }
     }
 
     /// The operating point of a circuit of devices, through the protocol
@@ -325,6 +357,7 @@ impl<'a> DcSolver<'a> {
         // instant runs after the last solve of its sequence (ABI §7.1).
         digital.set_continuation(self.system.context.tolerances.gmin, 1.0);
         let changes = std::mem::take(&mut bound.host_changes);
+        self.previous_point = bound.sweep_solution.take().filter(|_| self.after_point);
         let after_point = self.after_point;
         let analyses: &[LinkageKind] = if self.sweep_point { &[self.analysis, LinkageKind::AnalysisDcSweep] } else { &[self.analysis] };
         let mut side = DigitalSolverAdapter::new(digital, bound, analyses)?;
@@ -347,6 +380,9 @@ impl<'a> DcSolver<'a> {
         let solution = analog.solution;
         let bound = &mut self.system.circuit.abi;
         bound.digital = side.into_digital();
+        if ran.is_ok() && more_points {
+            bound.sweep_solution = solution.as_ref().map(|solution| solution.to_vec());
+        }
         ran.map_err(|error| self.system.circuit.name_error(error))?;
         // A design with no continuous pin runs its instants with no solve.
         let mut values = HashMap::new();
