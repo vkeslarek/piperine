@@ -10,7 +10,7 @@
 //! (`FunctionResult`): every return and the tail are held to it.
 
 use super::ValueLowering;
-use piperine_ir::{Expression, ExpressionId as LoweredExpr, Local, IrOrigin, Place, Statement, StatementId, ValueType};
+use piperine_ir::{LevelPart, Expression, ExpressionId as LoweredExpr, Local, IrOrigin, Place, Statement, StatementId, ValueType};
 
 use super::control::ValueLoopFrame;
 
@@ -201,6 +201,10 @@ impl ValueLowering<'_, '_, '_> {
             let (function, instance) = dispatched?;
             return self.lower_option_halves(scope, expr, function, instance);
         }
+        // one that reaches an analog intrinsic is expanded where it stands, its `Option` packed (`intrinsic_reach.rs`)
+        if let Some(expanded) = self.expand_option_call(scope, expr, function) {
+            return expanded;
+        }
         // a generic function runs for the arguments the checker recorded at the call, one instance of each half (§3.8.10)
         let instance = if self.runs_for_arguments(function) { Some(self.functions().concrete_instance(expr)?) } else { None };
         let arguments = instance.as_ref().map(|instance| instance.arguments.clone()).unwrap_or_default();
@@ -212,6 +216,30 @@ impl ValueLowering<'_, '_, '_> {
             return inlined;
         }
         self.lower_option_halves(scope, expr, function, arguments)
+    }
+
+    /// The call `expr` of `function`, which returns an `Option`, expanded where it stands and split into its halves. `None`
+    /// for a call that is not expanded, or whose body the expansion has no reading of; `Some(None)` after a diagnostic.
+    fn expand_option_call(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, function: DeclarationId) -> Option<Option<Pair>> {
+        if !self.analog().expands_call(scope, expr, function) {
+            return None;
+        }
+        let before = self.state.diagnostics.len();
+        let Some(packed) = self.analog().expand_function_call_symbolically(scope, expr)? else {
+            if !self.analog().only_refusals_since(before) {
+                return Some(None);
+            }
+            self.state.diagnostics.truncate(before);
+            return None;
+        };
+        let ValueType::Option(payload) = self.type_of(packed) else {
+            self.internal_error("an expanded call that returns an `Option` lowered to another type");
+            return Some(None);
+        };
+        let origin = self.expression_origin(expr);
+        let is = self.emit(Expression::OptionPart { option: packed, part: LevelPart::Is }, ValueType::Bool, origin.clone());
+        let value = self.emit(Expression::OptionPart { option: packed, part: LevelPart::Value }, *payload, origin);
+        Some(Some(Pair { is, value, literal: None }))
     }
 
     /// The call `expr` of `function` for the instance `arguments` that returns an `Option`: a call of each half, the arguments

@@ -366,6 +366,10 @@ impl AnalogLowering<'_, '_, '_> {
         if !self.core_site_allowed(scope, span, "ac_stim") {
             return None;
         }
+        // read by the host at the accepted solution, a stimulus is its large-signal value, 0 (§14.3.1)
+        if scope.analog.observed {
+            return Some(self.emit(Expression::Real(piperine_ir::IrReal::new(0.0)), ty, origin));
+        }
         let site = scope.analog.stimuli.len() as u32;
         // the first site is the analysis `ac`; a later one is numbered, since the transpiler prints a site by its name
         let name = if site == 0 { "ac".to_string() } else { format!("ac{site}") };
@@ -420,11 +424,24 @@ impl AnalogLowering<'_, '_, '_> {
             return Some(false);
         }
         let [arg] = &args[..] else { return Some(false) };
+        // the value the host reads caps no step
+        if scope.analog.observed {
+            return Some(true);
+        }
         // Under a condition or in a nested block the call moves to the top of the analog block with
         // `when`, the conjunction of its conditions (§14.10.2), its step lowered standalone.
-        let nested = !scope.analog.guards.is_empty() || scope.analog.block_depth > 0;
+        let nested = !scope.analog.guards.is_empty() || !scope.analog.branch_conditions.is_empty() || scope.analog.block_depth > 0;
         let when = if nested { self.standalone_guard(scope, node.span, "a `bound_step`") } else { Some(None) };
-        let Some(when) = when else { return Some(false) };
+        let Some(mut when) = when else { return Some(false) };
+        for condition in scope.analog.branch_conditions.clone() {
+            when = Some(match when {
+                Some(held) => {
+                    let origin = self.expression_origin(expr);
+                    self.emit(Expression::Binary { operator: BinaryOp::And, left: held, right: condition }, ValueType::Bool, origin)
+                }
+                None => condition,
+            });
+        }
         let mut standalone = Self::standalone_scope(scope);
         let value = if nested { self.values().lower_expression(&mut standalone, arg.value) } else { self.values().lower_expression(scope, arg.value) }?;
         if !standalone.values.locals.is_empty() {

@@ -17,13 +17,13 @@
 
 use super::AnalogLowering;
 use crate::elaboration::value::ValueLowering;
-use piperine_ir::{TypeConstant, Expression, ExpressionId as LoweredExpr};
+use piperine_ir::{TypeConstant, Expression, ExpressionId as LoweredExpr, ValueType};
 
 use super::expansion::Environment;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::refusal::forms::AnalogForm;
 use crate::msl::Span;
-use crate::pom::{BlockNode, DeclarationId, BodyExpressionId, BodyExpressionKind, BodyPatternKind, PomResolution, BodyStatementId, BodyStatementKind};
+use crate::pom::{BlockNode, DeclarationId, BodyExpressionId, BodyExpressionKind, BodyPatternKind, LanguageItem, PomResolution, BodyStatementId, BodyStatementKind};
 use crate::types::CheckedType;
 
 /// The most forks one expansion makes: each `if` that does not fold doubles the paths still to run.
@@ -43,6 +43,18 @@ pub(in crate::elaboration) enum SymbolicStep {
     Iterate(DeclarationId, i128),
     /// A loop variable goes out of scope.
     Leave(DeclarationId),
+}
+
+/// What the value of an expanded body is.
+#[derive(Clone, Default)]
+pub(in crate::elaboration) enum ResultShape {
+    /// A value, lowered as it is written.
+    #[default]
+    Value,
+    /// `()`: a body that runs for its effect, such as a `bound_step`.
+    Unit,
+    /// An `Option`, packed into the one value of this type.
+    Packed(ValueType),
 }
 
 /// What a body is expanded for: it words the refusal of a form the expansion cannot run, so a diagnostic names the
@@ -101,7 +113,22 @@ impl AnalogLowering<'_, '_, '_> {
                 return Some(value);
             }
         }
-        None
+        // the end of a body with no value is `()`
+        matches!(scope.analog.result_shape, ResultShape::Unit).then(|| self.unit_value(scope, at))
+    }
+
+    /// `()`, the value of a body that runs for its effect.
+    fn unit_value(&mut self, scope: &ElaboratorScope, at: Span) -> LoweredExpr {
+        let origin = self.state.locator.origin(scope.values.file, at);
+        self.emit(Expression::Unit, ValueType::Unit, origin)
+    }
+
+    /// The value `value` of the body being expanded, as the call reads it.
+    fn expanded_result(&mut self, scope: &mut ElaboratorScope, value: BodyExpressionId) -> Option<LoweredExpr> {
+        match scope.analog.result_shape.clone() {
+            ResultShape::Packed(packed) => self.values().lower_stored(scope, value, &packed),
+            ResultShape::Value | ResultShape::Unit => self.values().lower_expression(scope, value),
+        }
     }
 
     /// Pushes the statements `stmts` of a block on `steps`, the first to run last; the last of them, written with
@@ -145,6 +172,8 @@ impl AnalogLowering<'_, '_, '_> {
                 let pair = self.values().lower_option(scope, init)?;
                 scope.analog.option_values.insert(binding, (pair.is, pair.value));
             }
+            // a function or a closure that holds a site has no value: the name stands for its source
+            _ if self.holds_site_callable(scope, init) => self.values().bind_source(scope, binding, init),
             _ => self.set_expanded_name(scope, binding, init)?,
         }
         Some(())
@@ -169,7 +198,18 @@ impl AnalogLowering<'_, '_, '_> {
         let expr = self.peel_parentheses(expr);
         let node = self.state.design.expression_node(expr).clone();
         match &node.kind {
-            BodyExpressionKind::Return(Some(returned)) => Some(SymbolicFlow::Done(self.values().lower_expression(scope, *returned)?)),
+            BodyExpressionKind::Return(Some(returned)) => Some(SymbolicFlow::Done(self.expanded_result(scope, *returned)?)),
+            BodyExpressionKind::Return(None) if matches!(scope.analog.result_shape, ResultShape::Unit) => Some(SymbolicFlow::Done(self.unit_value(scope, at))),
+            // a `bound_step` of the body is a step of the `analog` block, under what the body runs under
+            BodyExpressionKind::Call { .. } if self.state.types.core_item(expr) == Some(LanguageItem::BoundStep) => {
+                scope.analog.block_depth += 1;
+                let placed = self.lower_bound_step(scope, &mut Vec::new(), expr);
+                scope.analog.block_depth -= 1;
+                if placed != Some(true) {
+                    return None;
+                }
+                Some(SymbolicFlow::Next)
+            }
             BodyExpressionKind::Assign { .. } => {
                 self.run_assignment(scope, expr, ExpandedBody::Differentiated)?;
                 Some(SymbolicFlow::Next)
@@ -189,10 +229,28 @@ impl AnalogLowering<'_, '_, '_> {
             BodyExpressionKind::Break(_) | BodyExpressionKind::Continue | BodyExpressionKind::Return(None) => {
                 None
             }
-            _ if value => Some(SymbolicFlow::Done(self.values().lower_expression(scope, expr)?)),
+            _ if value => Some(SymbolicFlow::Done(self.expanded_result(scope, expr)?)),
+            // a call made for its effect has a reading when what it calls bounds the step: the value is `()`
+            BodyExpressionKind::Call { .. } if self.call_bounds_the_step(scope, expr) => {
+                self.values().lower_expression(scope, expr)?;
+                Some(SymbolicFlow::Next)
+            }
             _ => {
                 None
             }
+        }
+    }
+
+    /// Whether the call `call` runs a function or a closure that reaches `bound_step`.
+    fn call_bounds_the_step(&self, scope: &ElaboratorScope, call: BodyExpressionId) -> bool {
+        match self.state.types.callee(call) {
+            Some(crate::types::Callee::Function(function) | crate::types::Callee::Method(function)) => self.function_reach(function).bounds,
+            Some(crate::types::Callee::Bound { item }) => self.function_reach(item).bounds,
+            None => {
+                let BodyExpressionKind::Call { callee, .. } = &self.state.design.expression_node(call).kind else { return false };
+                self.intrinsic_callable(scope, *callee).is_some_and(|(_, reach)| reach.bounds)
+            }
+            _ => false,
         }
     }
 
@@ -246,22 +304,30 @@ impl AnalogLowering<'_, '_, '_> {
         }
         let test = self.values().lower_expression(scope, cond)?;
         let origin = self.expression_origin(cond);
+        let refused = self.emit(Expression::Unary { operator: piperine_ir::UnaryOp::Not, expression: test }, ValueType::Bool, origin.clone());
         let before = Environment::of(scope);
         scope.values.decisions += 1;
         let mut taken = steps.clone();
         self.push_block(&mut taken, &then.statements, value);
+        scope.analog.branch_conditions.push(test);
         let first = self.run_steps(scope, taken, at);
+        scope.analog.branch_conditions.pop();
         before.clone().restore(scope);
         let mut skipped = steps.clone();
         let pushed = match else_ {
             Some(otherwise) => self.push_else(scope, otherwise, value, &mut skipped, ExpandedBody::Differentiated),
             None => Some(()),
         };
+        scope.analog.branch_conditions.push(refused);
         let second = pushed.and_then(|()| self.run_steps(scope, skipped, at));
+        scope.analog.branch_conditions.pop();
         before.restore(scope);
         scope.values.decisions -= 1;
         let (first, second) = (first?, second?);
         let ty = self.type_of(first);
+        if ty == ValueType::Unit {
+            return Some(SymbolicFlow::Done(first));
+        }
         Some(SymbolicFlow::Done(self.emit(Expression::If { condition: test, then: first, otherwise: second }, ty, origin)))
     }
 

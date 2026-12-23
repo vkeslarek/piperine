@@ -154,6 +154,9 @@ impl ValueLowering<'_, '_, '_> {
     pub(super) fn lower_function_value(&mut self, scope: &mut ElaboratorScope, function: DeclarationId, ty: ValueType, span: Span, origin: IrOrigin) -> Option<LoweredExpr> {
         let parameters = self.state.design.declaration_data(function).children.iter().filter(|c| matches!(self.state.design.declaration_data(**c).kind, DeclarationKind::FnParam(_))).count();
         let ValueType::Fn(types, _) = &ty else { return None };
+        if self.function_reach(function).holds_site() {
+            return self.refuse_site_value(scope, span);
+        }
         if types.len() != parameters || self.calls_option_function_declaration(function) {
             self.refuse(scope.values.file, span, ValueForm::FunctionWithOptionParameterOrResultUsed);
             return None;
@@ -213,6 +216,13 @@ impl ValueLowering<'_, '_, '_> {
             }
             _ => return None,
         };
+        self.expand_closure_body(scope, (source, bound_as), args)
+    }
+
+    /// The body of the closure `source`, read through the name `bound_as`, lowered where its call with `args` stands, its
+    /// parameters standing for the lowered arguments. `None` for an expression that is no closure, one that leaves early or
+    /// takes another number of parameters; `Some(None)` after a diagnostic.
+    pub(in crate::elaboration) fn expand_closure_body(&mut self, scope: &mut ElaboratorScope, (source, bound_as): (BodyExpressionId, Option<DeclarationId>), args: &[BodyExpressionId]) -> Option<Option<LoweredExpr>> {
         let BodyExpressionKind::Closure { params, body, .. } = self.state.design.expression_node(self.peel_parentheses(source)).kind.clone() else { return None };
         // a closure that leaves early is called, its `return` and `?` leaving it alone (§1.5.15)
         if self.leaves_early(body) {
@@ -226,6 +236,12 @@ impl ValueLowering<'_, '_, '_> {
         let (before, options_before) = (scope.analog.values.clone(), scope.analog.option_values.clone());
         // each parameter stands for its lowered argument: an `Option` for the pair of its halves
         for (name, arg) in names.into_iter().zip(args) {
+            if self.analog().holds_site_callable(scope, *arg) {
+                let environment = std::rc::Rc::new(scope.current_environment());
+                scope.values.let_sources.insert(name, *arg);
+                scope.values.let_environment.insert(name, environment);
+                continue;
+            }
             if self.typed(*arg).is_some_and(|ty| ty.is_optional(self.state.design)) {
                 let Some(pair) = self.lower_option(scope, *arg) else { return Some(None) };
                 scope.analog.option_values.insert(name, (pair.is, pair.value));
