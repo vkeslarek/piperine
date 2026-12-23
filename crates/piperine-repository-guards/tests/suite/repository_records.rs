@@ -206,6 +206,55 @@ fn proof04_ac1_feature_merges_gaps_md_list_no_row() {
     }
 }
 
+/// The decisions of `spec-closure` that `.specs/STATE.md` records, and the items of Appendix G it answers.
+struct ClosureDecisions;
+
+impl ClosureDecisions {
+    /// Each decision's number and a text its entry holds.
+    const RECORDED: [(u32, &'static str); 8] = [
+        (95, "`emit` record"),
+        (97, "twelve exceptions"),
+        (98, "`const`, `param`, `analysis`, `discrete`, `solve`, `continuous`, `linearized`"),
+        (99, "`<module>#[<k>]`"),
+        (100, "known by its name alone"),
+        (101, "`E0231`"),
+        (102, "`SFix<N, F>`"),
+        (103, "A value has no memory and a carrier has"),
+    ];
+
+    /// The entry `MD-<number>` of `state`: its heading and the lines to the next heading.
+    fn entry(state: &str, number: u32) -> Option<&str> {
+        let heading = format!("\n### MD-{number}: ");
+        let from = &state[state.find(&heading)? + 1..];
+        Some(from.split("\n##").next().unwrap_or(from))
+    }
+
+    /// The status the first table of Appendix G gives the item `id`: its last cell.
+    fn status<'a>(appendix: &'a str, id: &str) -> Option<&'a str> {
+        let row = appendix.lines().find(|line| line.starts_with(&format!("| {id} |")))?;
+        row.trim_end_matches([' ', '|']).rsplit(" | ").next()
+    }
+}
+
+#[test]
+fn proof04_ac2_feature_merges_appendix_g_record_g1_g2() {
+    // spec-closure PROOF-04 AC 2 (C370): Appendix G records G1 (fixed point is a library) and G2 (`where` on a signal) with the
+    // answer, G.67 and G.68 are closed, and `.specs/STATE.md` holds the decisions of the feature
+    let appendix = RepositoryRecords::read("docs/spec/appendix_g_scope.md");
+    for (id, answer) in [("G1", "a library in MSL"), ("G2", "`where` on a signal")] {
+        let row = appendix.lines().find(|line| line.starts_with(&format!("| {id} |"))).unwrap_or_else(|| panic!("Appendix G has no row {id}"));
+        assert!(row.contains(answer), "{id} is recorded with its answer: {row}");
+    }
+    let state = RepositoryRecords::read(".specs/STATE.md");
+    for (number, held) in ClosureDecisions::RECORDED {
+        let entry = ClosureDecisions::entry(&state, number).unwrap_or_else(|| panic!("STATE.md has no MD-{number}"));
+        assert!(entry.contains(held) && entry.contains("**Status:**"), "MD-{number} states `{held}` and its status: {entry}");
+    }
+    for id in ["G.67", "G.68"] {
+        assert_eq!(ClosureDecisions::status(&appendix, id), Some("Closed"), "{id}");
+    }
+}
+
 #[test]
 fn the_generics_checks_file_holds_every_phase() {
     // generics GN-31 AC 1 (T115): `checks.md` gathers the build line, the union of the `Run` lines and every check of the four

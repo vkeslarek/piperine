@@ -2198,6 +2198,111 @@ Rules:
 **Scope:** `.specs/features/spec-closure/` (SM-03, T53, T54), `piperine-api` (`Recorder`, `Tap`, `Table`).
 **Status:** AFK decision 2026-12-11, ruled by the orchestrator, for the user's review.
 
+### MD-97: the language is five principles, three tables and twelve listed exceptions
+
+`spec-closure`, its spec and design. MD-96 is the host loop's, of `sweeps-montecarlo-optimization`.
+
+Rules:
+
+1. Declared names: a name is a keyword or a declaration; what the engine provides is declared in `std` as `extern "intrinsic"`,
+   the operators included.
+2. Elaboration values: a value with no `Repr` is a choice among the sites of the source with an environment, and may be bound,
+   passed, returned and stored; only a use that makes structure needs one known site.
+3. One evaluator gives the value language its meaning in every position; `ddx` is the forward tangent of what it leaves.
+4. Stages: every expression has a stage, and every position states the latest stage it admits (MD-98).
+5. One callable, one instance: one rule binds and types every call, and a placement is always an instance.
+6. What is no consequence of these is one of the twelve exceptions of the design, or a row of its tables T1 to T3. A new rule names
+   the principle it follows from, or is brought to the user as a new exception.
+
+**Scope:** `docs/spec/`, `piperine-language`; `.specs/features/spec-closure/design.md` ("Exceptions that remain").
+**Status:** approved by the user, 2026-12-11.
+
+### MD-98: one table says where an expression may stand
+
+`spec-closure` (design, T1 and P4; open question 23).
+
+Rules:
+
+1. The stages are seven, in order: `const`, `param`, `analysis`, `discrete`, `solve`, `continuous`, `linearized`.
+2. A position is a row of one table (Appendix B.2): the latest stage it admits, whether it may emit or place, its code, and whether
+   a param read there becomes structural. The checker holds the same table as data, and a guard compares the two.
+3. An intrinsic states its stage in its declaration, `#[stage(..)]`. No check asks for the name of one function.
+
+**Scope:** `docs/spec/appendix_b_grammar.md`, `piperine-language/src/types/stage/`.
+**Status:** approved by the user, 2026-12-11.
+
+### MD-99: an instance with no name is `<module>#[<k>]`
+
+`spec-closure` CD-11 (open question 1).
+
+Rules:
+
+1. `k` is the position of the instance among those of its module in the body, as written.
+2. `#` stands in no identifier, so the path collides with no array of instances and with no name of the author's.
+
+**Scope:** `docs/spec/`, `piperine-language`, every printed path.
+**Status:** approved by the user, 2026-12-11: option (a).
+
+### MD-100: a stream is one for the design
+
+`spec-closure` CD-22, CD-68 (open questions 9 and 22).
+
+Rules:
+
+1. A stream is known by its name alone. Records of every instance that writes the name are in it, in time order, and each carries
+   its time, its microstep and the path of its instance.
+2. Fields of one name have one type at every site of the design (`E0605`).
+3. A name is identifiers joined by dots (`mylib.trace`), a flat name whose dots say nothing (`E0607`).
+4. `sim` and `checks` are the reserved ones; `log` is not.
+
+**Scope:** `docs/spec/part_vi_io.md` §19, `piperine-ir`, `piperine-api`, the Book.
+**Status:** approved by the user, 2026-12-11.
+
+### MD-101: `where` is the one form that checks a value
+
+`spec-closure` CD-13, CD-86, CD-92 and G2 (the ranged integer of the buck).
+
+Rules:
+
+1. A param and a signal take a `where`. A false one is `E0317` on a param at elaboration, `E0802` at a host `set`, and `E0231` on a
+   signal, at its initial value and at a commit.
+2. There is no ranged integer type, and `Option::expect` left the library.
+
+**Scope:** `docs/spec/` §5.1.11, §8.1; Appendix G, G2.
+**Status:** approved by the user, 2026-12-11.
+
+### MD-102: fixed point is a library
+
+`spec-closure` G1 (open question 8), which changes the approval of 2026-11-18.
+
+Rules:
+
+1. `SFix<N, F>` and `UFix<N, F>` are structs of `std::values`, written in MSL over `Int<N>` and `UInt<N>`.
+2. They have no intrinsic, no literal and no `as`; operators are `impl`s of the operator traits, which a model may write too.
+
+**Scope:** `docs/spec/` §22.1.9; Appendix G, G1.
+**Status:** approved by the user, 2026-12-11: option (a).
+
+### MD-103: amendment A4, devices take carriers; a value has no memory
+
+`spec-closure`, amendment A4 and its decision A4.7.
+
+Rules:
+
+1. A module with no result is placed and its ports are carriers (`E0324`); a module with a result is called and takes operands after
+   its carrier ports.
+2. An expression enters a device as a param of closure type over the device's own ports; what keeps a state enters as a template of a
+   module with a result, a source's waveform being one.
+3. A nature is a name, and what it can do is what it implements: `Discrete<V>`, or `Potential<Q>` with or without `Flow<Q>`. `v`, `i`,
+   `temp` and `pwr` are functions bounded by a quantity.
+4. A device that implements `InstanceMultiplicity` writes one copy, and the simulator applies `count`. No other device is scaled.
+5. A physical constant has its full name, in `std::constants`.
+6. A value has no memory and a carrier has: `ddt`, `delay`, `convolve`, `limit`, `cross` and their like take a node or a signal, and an
+   expression gets one of its own (`signal q: Charge;`); a value there is `E0187`.
+
+**Scope:** `docs/spec/`, `std/`, `std/spice/`, the Book; `.specs/features/spec-closure/amendment/a4-devices-and-instances.md`.
+**Status:** AFK decision 2026-12-11, ruled by the orchestrator under the user's delegation, for the user's review.
+
 ## Handoff Snapshot
 
 ### Feature - `interpreter-removal` (2026-12-10)
