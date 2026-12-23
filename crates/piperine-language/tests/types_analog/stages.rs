@@ -474,3 +474,60 @@ fn the_result_of_a_call_through_a_bound_holds_its_function_value() {
     assert!(message.contains("`t` then `mk` then `later`"), "{message}");
     CheckedSource::assert_standard_top_clean(&format!("{items}const K: f64 = t(E {{ k: 1.0 }});\nmodule Top() {{ let q = K; }}"), "Top");
 }
+
+/// Locals that reassign each other in a ring, every one in a component with every other.
+struct ReassignedLocals;
+
+impl ReassignedLocals {
+    /// `count` locals `a0..`, each `x * (i + 1)` with `x` a node's potential, then each reassigned from its two neighbours
+    /// under the `if` that `branches` writes around the statement `a{i} = a{i} + a{next};` and its `else`.
+    fn source(count: usize, branches: impl Fn(usize, String, String) -> String) -> String {
+        let mut body = "let x = v(p);\n".to_string();
+        (0..count).for_each(|at| body.push_str(&format!("let a{at} = x * {}.0;\n", at + 1)));
+        for at in 0..count {
+            let grows = format!("a{at} = a{at} + a{};", (at + 1) % count);
+            let scales = format!("a{at} = a{at} * a{};", (at + 2) % count);
+            body.push_str(&branches(at, grows, scales));
+        }
+        format!("module Top(p: Electrical) {{ k: i32 = 1; }}\nanalog for Top {{\n{body}i(p) +> a0 * 1e-6;\n}}\n")
+    }
+
+    /// The work of checking the ring of `count` locals, once its contribution reads the node's stage.
+    fn decisions(count: usize, branches: impl Fn(usize, String, String) -> String) -> u64 {
+        let src = Self::source(count, branches);
+        let design = CheckedSource::standard_design_of(&src);
+        let types = Types::check(&design, "Top").unwrap_or_else(|found| panic!("{:?}", CheckedSource::messages(&found)));
+        for text in ["a0 * 1e-6", "x * 1.0"] {
+            assert_eq!(StagedSource::stage_of(&design, &types, &src, text), Some(Stage::Continuous), "`{text}` of {count} locals");
+        }
+        types.stage_decisions()
+    }
+}
+
+#[test]
+fn stage_of_locals_that_reassign_each_other_is_linear_work() {
+    // T758: the stage of a ring of reassigned locals is one least fixed point, reached in work linear in the source. A walk
+    // that decides a part again on every path through the ring is exponential: four times the locals would be far past
+    // five times the decisions.
+    let flat = |at: usize, grows: String, scales: String| format!("if x > {at}.0 {{ {grows} }} else {{ {scales} }}\n");
+    let nested = |at: usize, grows: String, scales: String| format!("if x > {at}.0 {{ match k {{ 0 => {{ {grows} }} _ => {{ if x < 1.0 {{ {scales} }} }} }} }}\n");
+    let (few, many) = (ReassignedLocals::decisions(10, flat), ReassignedLocals::decisions(40, flat));
+    assert!(many <= 5 * few, "10 locals take {few} decisions, 40 take {many}");
+    let (few, many) = (ReassignedLocals::decisions(10, nested), ReassignedLocals::decisions(40, nested));
+    assert!(many <= 5 * few, "10 nested locals take {few} decisions, 40 take {many}");
+}
+
+#[test]
+fn stage_of_a_cycle_rises_when_it_is_decided_again() {
+    // T758: in a ring one read is decided while the value it reads is still open, as `const`; it rises to `param` when the
+    // ring closes, and the chain of each read ends at the param, never turning on itself
+    let src = "module Top() { p: f64 = 1.0; }\nanalog for Top { let a = 0.0; let b = 0.0; a = b + 0.0; b = a * 2.0; b = p + 1.0; }\n";
+    let design = CheckedSource::standard_design_of(src);
+    let types = Types::check(&design, "Top").unwrap_or_else(|found| panic!("{:?}", CheckedSource::messages(&found)));
+    for (text, chain) in [("b + 0.0", &["b", "p at `p`"][..]), ("a * 2.0", &["a", "b", "p at `p`"][..])] {
+        let found = CheckedSource::expressions_reading(&design, &types, src, text);
+        assert_eq!(found.len(), 1, "one expression `{text}`");
+        assert_eq!(types.stage(found[0]), Some(Stage::Param), "{text}");
+        assert_eq!(StagedSource::chain_names(&design, &types, src, found[0]), chain, "{text}");
+    }
+}

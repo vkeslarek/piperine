@@ -16,8 +16,9 @@
 //! - a discrete carrier: the latest stage `#[stage(S)]` declares on a trait its nature implements, its supertraits included;
 //! - anything else (an intrinsic item that writes no stage, a parameter, a closure parameter, a type): `const`.
 //!
-//! A recursive call reads nothing its body does not already read, so a declaration whose value is being decided carries
-//! `const` to the calls inside it; a stage decided under such a cut is not kept until the cut declaration is decided.
+//! A read of a value still being decided is `const` there, and what read it so is decided again when the values that
+//! reach each other are all decided, until none rises (`fixed_point.rs`). A decision keeps its cause unless it rises, so
+//! the chain of causes leads to the declaration that carries the stage and never turns on itself.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -26,6 +27,7 @@ use crate::stack::Stack;
 use crate::types::{Callee, CheckedType, Substitution, Types};
 
 use super::environments::{EnvironmentId, InstanceEnvironments};
+use super::fixed_point::{Propagation, StageNode, ValueDefinition};
 use super::held::{FunctionFlow, Held, HeldValues, PartPath, PartPaths, PartStep};
 use super::{BindingValues, Stage, StageContract};
 
@@ -141,6 +143,19 @@ struct ValueStage {
     held: HeldValues,
 }
 
+impl ValueStage {
+    /// The value once decided again as `fresh`: the later stage and its root (on a tie the one it has, which was
+    /// reached first), the first emitting root and the function values of both.
+    fn raised_by(mut self, fresh: ValueStage) -> ValueStage {
+        if fresh.stage > self.stage {
+            (self.stage, self.root) = (fresh.stage, fresh.root);
+        }
+        self.emitting_root = self.emitting_root.or(fresh.emitting_root);
+        self.held.join(&fresh.held);
+        self
+    }
+}
+
 /// One step of the chain from an expression to what sets its stage (P4.3: the message of a position names the chain).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StageLink {
@@ -169,10 +184,8 @@ enum ChainPlace {
 pub(in crate::types) struct StageTable {
     /// The stage of each expression and why, in each instance environment it is read in.
     expressions: BTreeMap<(EnvironmentId, BodyExpressionId), Staged>,
-    /// What each expression decided under a recursive cut was when it was decided (the cut declaration read as `const`): not its
-    /// stage, which is decided again where the cut is settled, but why it has the one it had, so a chain walks through it.
-    /// Pinned by `a_for_pattern_binds_an_element_of_what_it_iterates` (without it the row 7 chain ends at `s`, short of the leaf).
-    under_cut: BTreeMap<(EnvironmentId, BodyExpressionId), Staged>,
+    /// How many decisions the inference took, a decision taken again included.
+    decisions: u64,
     /// The stage of the value of each declaration read through.
     values: BTreeMap<(EnvironmentId, DeclarationId), ValueStage>,
     /// Every instance environment the inference met.
@@ -187,11 +200,9 @@ impl StageTable {
         self.expressions.get(&(EnvironmentId::GENERIC, expr)).map(|staged| staged.stage)
     }
 
-    /// The expression's decision for a chain: the one it had under a recursive cut, which reads the cut declaration as `const`
-    /// and so never leads back to it, else the stage kept. A chain that followed the stage kept of a part that reads the
-    /// declaration being walked would turn on itself and end before the leaf.
-    fn decided(&self, environment: EnvironmentId, expr: BodyExpressionId) -> Option<&Staged> {
-        self.under_cut.get(&(environment, expr)).or_else(|| self.expressions.get(&(environment, expr)))
+    /// How many decisions the inference took: the work it did.
+    pub(in crate::types) fn decisions(&self) -> u64 {
+        self.decisions
     }
 
     /// Why `expr` has its stage; `None` for an expression the inference did not reach.
@@ -201,7 +212,7 @@ impl StageTable {
 
     /// Why `expr`, read in `environment`, has its stage.
     fn cause_in(&self, environment: EnvironmentId, expr: BodyExpressionId) -> Option<StageCause> {
-        self.decided(environment, expr).map(|staged| staged.cause)
+        self.expressions.get(&(environment, expr)).map(|staged| staged.cause)
     }
 
     /// The root of the value of `declaration` that sets its stage; `None` when the value is `const` or was not decided.
@@ -221,12 +232,12 @@ impl StageTable {
 
     /// Why `expr`, read in `environment`, emits.
     fn emission_in(&self, environment: EnvironmentId, expr: BodyExpressionId) -> Option<EmitCause> {
-        self.decided(environment, expr).and_then(|staged| staged.emits)
+        self.expressions.get(&(environment, expr)).and_then(|staged| staged.emits)
     }
 
     /// The function value `expr` holds at `path`, if any.
     fn held(&self, environment: EnvironmentId, expr: BodyExpressionId, path: PartPath) -> Option<Held> {
-        self.decided(environment, expr).and_then(|staged| staged.held.at(path))
+        self.expressions.get(&(environment, expr)).and_then(|staged| staged.held.at(path))
     }
 
     /// The function value the value of `declaration` holds at `path`, if any.
@@ -342,12 +353,20 @@ pub(in crate::types) struct StageInference<'a, 'd> {
     open: BTreeSet<(EnvironmentId, DeclarationId)>,
     /// The open declarations met while deciding the current expression or value, which carried `const` there.
     recursive_reads: BTreeSet<(EnvironmentId, DeclarationId)>,
+    /// The decision being taken, which the reads made now are of.
+    reading: Option<StageNode>,
+    /// What each value decided is the value of.
+    definitions: BTreeMap<(EnvironmentId, DeclarationId), ValueDefinition>,
+    /// Who read what, and what is to be decided again.
+    propagation: Propagation,
+    /// Whether decisions are being taken again: nothing new is decided then.
+    settling: bool,
 }
 
 impl<'a, 'd> StageInference<'a, 'd> {
     /// An inference over the check `types` of `design`, with the bindings of the design.
     pub(in crate::types) fn new(design: &'d Design, types: &'a Types<'d>, bindings: &'a BindingValues) -> Self {
-        StageInference { design, types, bindings, table: StageTable::default(), current: EnvironmentId::GENERIC, open: BTreeSet::new(), recursive_reads: BTreeSet::new() }
+        StageInference { design, types, bindings, table: StageTable::default(), current: EnvironmentId::GENERIC, open: BTreeSet::new(), recursive_reads: BTreeSet::new(), reading: None, definitions: BTreeMap::new(), propagation: Propagation::default(), settling: false }
     }
 
     /// How many instances of one declaration may be open at once: a generic function that calls itself at an ever larger
@@ -379,26 +398,64 @@ impl<'a, 'd> StageInference<'a, 'd> {
         self.table
     }
 
-    /// The stage of `expr`, decided once.
+    /// The stage of `expr`, decided once, and raised when what it read rises.
     fn staged(&mut self, expr: BodyExpressionId) -> Staged {
         let key = (self.current, expr);
+        let node = StageNode::Expression(self.current, expr);
+        self.propagation.read(node, self.reading);
         if let Some(known) = self.table.expressions.get(&key) {
             return known.clone();
         }
-        let outer = std::mem::take(&mut self.recursive_reads);
+        let outer = self.reading.replace(node);
         let staged = Stack::deep(|| self.decide(expr));
-        let inner = std::mem::replace(&mut self.recursive_reads, outer);
-        if inner.is_empty() {
-            self.table.expressions.insert(key, staged.clone());
-        } else {
-            self.table.under_cut.entry(key).or_insert_with(|| staged.clone());
-        }
-        self.recursive_reads.extend(inner);
+        self.reading = outer;
+        self.table.expressions.insert(key, staged.clone());
         staged
+    }
+
+    /// Takes again every decision scheduled, and those that read one that rises, until none does.
+    fn settle(&mut self) {
+        let (current, reading) = (self.current, self.reading);
+        self.settling = true;
+        while let Some(node) = self.propagation.next() {
+            self.reading = Some(node);
+            match node {
+                StageNode::Expression(environment, expr) => self.decide_again(environment, expr),
+                StageNode::Value(environment, declaration) => self.value_again(environment, declaration),
+            }
+        }
+        self.settling = false;
+        (self.current, self.reading) = (current, reading);
+    }
+
+    /// Decides `expr` again in `environment`; an expression still being decided reads what it reads when it gets there.
+    fn decide_again(&mut self, environment: EnvironmentId, expr: BodyExpressionId) {
+        let Some(known) = self.table.expressions.get(&(environment, expr)).cloned() else { return };
+        self.current = environment;
+        let fresh = self.decide(expr);
+        let raised = known.clone().latest(fresh);
+        if raised != known {
+            self.table.expressions.insert((environment, expr), raised);
+            self.propagation.raised(StageNode::Expression(environment, expr));
+        }
+    }
+
+    /// Decides the value of `declaration` again in `environment`.
+    fn value_again(&mut self, environment: EnvironmentId, declaration: DeclarationId) {
+        let key = (environment, declaration);
+        let (Some(known), Some(definition)) = (self.table.values.get(&key).cloned(), self.definitions.get(&key).cloned()) else { return };
+        self.current = environment;
+        let fresh = self.value_of(declaration, &definition);
+        let raised = known.clone().raised_by(fresh);
+        if raised != known {
+            self.table.values.insert(key, raised);
+            self.propagation.raised(StageNode::Value(environment, declaration));
+        }
     }
 
     /// The latest stage of what `expr` names or calls and of its parts, and the function values it holds.
     fn decide(&mut self, expr: BodyExpressionId) -> Staged {
+        self.table.decisions += 1;
         let design = self.design;
         let mut staged = self.own(expr);
         let limited = self.limited_inputs(expr);
@@ -599,23 +656,30 @@ impl<'a, 'd> StageInference<'a, 'd> {
 
     /// The stage a read of `declaration` carries, and the function values it holds.
     fn carried(&mut self, declaration: DeclarationId) -> Staged {
-        let assigned: Vec<(BodyExpressionId, bool)> = self.bindings.assigned_to(declaration).to_vec();
-        // which of its values a local holds is decided by the conditions that reach its assignments
-        let reaching: Vec<BodyExpressionId> = self.bindings.reaching(declaration).to_vec();
-        if let Some(value) = self.bindings.value_of(declaration) {
-            // a local's value is the join of its initial value and of every value assigned to it (§1.2.11)
-            let roots = std::iter::once(value).chain(assigned.iter().map(|(right, _)| *right)).chain(reaching.iter().copied()).collect();
-            let yields = std::iter::once(value).chain(assigned.iter().filter(|(_, plain)| *plain).map(|(right, _)| *right)).collect();
-            let staged = self.through(declaration, roots, yields);
+        let bindings = self.bindings;
+        if let Some(value) = bindings.value_of(declaration) {
+            let staged = self.through(declaration, || {
+                // a local's value is the join of its initial value and of every value assigned to it (§1.2.11); which of
+                // them it holds is decided by the conditions that reach its assignments
+                let assigned = bindings.assigned_to(declaration);
+                let reaching = bindings.reaching(declaration).iter().copied();
+                let roots = std::iter::once(value).chain(assigned.iter().map(|(right, _)| *right)).chain(reaching).collect();
+                let yields = std::iter::once(value).chain(assigned.iter().filter(|(_, plain)| *plain).map(|(right, _)| *right)).collect();
+                ValueDefinition { roots, yields }
+            });
             return self.binding_part(declaration, staged);
         }
-        if !assigned.is_empty() || !self.bindings.parts_assigned_to(declaration).is_empty() {
-            let yields = assigned.iter().filter(|(_, plain)| *plain).map(|(right, _)| *right).collect();
-            return self.through(declaration, assigned.iter().map(|(right, _)| *right).chain(reaching).collect(), yields);
+        if !bindings.assigned_to(declaration).is_empty() || !bindings.parts_assigned_to(declaration).is_empty() {
+            return self.through(declaration, || {
+                let assigned = bindings.assigned_to(declaration);
+                let roots = assigned.iter().map(|(right, _)| *right).chain(bindings.reaching(declaration).iter().copied()).collect();
+                let yields = assigned.iter().filter(|(_, plain)| *plain).map(|(right, _)| *right).collect();
+                ValueDefinition { roots, yields }
+            });
         }
         match &self.design.declaration_data(declaration).kind {
             DeclarationKind::Param(_) => Staged::reading(Stage::Param, StageCause::Declared(declaration)),
-            DeclarationKind::Const(constant) => constant.value.map_or_else(Staged::constant, |value| self.through(declaration, vec![value], vec![value])),
+            DeclarationKind::Const(constant) => constant.value.map_or_else(Staged::constant, |value| self.through(declaration, || ValueDefinition { roots: vec![value], yields: vec![value] })),
             DeclarationKind::Port(_) | DeclarationKind::Signal(_) => self.carrier(declaration),
             // a function named as a value is a function value, as a closure is: it holds what its call would read and the
             // effect its call has
@@ -669,47 +733,61 @@ impl<'a, 'd> StageInference<'a, 'd> {
         let design = self.design;
         match &design.declaration_data(declaration).kind {
             DeclarationKind::Fn(function) => match &function.body {
-                Some(body) => {
-                    let walk = BodyWalk::new(design);
-                    let yields = FunctionFlow::yields_of_block(design, body);
-                    self.through(declaration, walk.block_expressions(body), yields)
-                }
+                // the body is walked once, when the value is first decided, never per call
+                Some(body) => self.through(declaration, || ValueDefinition { roots: BodyWalk::new(design).block_expressions(body), yields: FunctionFlow::yields_of_block(design, body) }),
                 None => Staged::constant(),
             },
-            DeclarationKind::Module(module) => module.result.map_or_else(Staged::constant, |result| self.through(declaration, vec![result], vec![result])),
+            DeclarationKind::Module(module) => module.result.map_or_else(Staged::constant, |result| self.through(declaration, || ValueDefinition { roots: vec![result], yields: vec![result] })),
             _ => Staged::constant(),
         }
     }
 
-    /// The stage of the value of `declaration`, the latest stage of `roots`, and the function values it holds, those of
-    /// `yields` (what the value is: the tail and the `return`s of a body), decided once; a declaration being decided
-    /// carries `const` to the reads inside it.
-    fn through(&mut self, declaration: DeclarationId, roots: Vec<BodyExpressionId>, yields: Vec<BodyExpressionId>) -> Staged {
+    /// The stage of the value of `declaration` as a read of it carries it: the value `define` says it is, decided once; a
+    /// declaration being decided carries `const` to the reads inside it until it is decided.
+    fn through(&mut self, declaration: DeclarationId, define: impl FnOnce() -> ValueDefinition) -> Staged {
         let key = (self.current, declaration);
-        let value = match self.table.values.get(&key) {
-            Some(known) => known.clone(),
-            None => {
-                let open: Vec<(EnvironmentId, DeclarationId)> = self.open.iter().copied().filter(|(_, open)| *open == declaration).collect();
-                let cut = if open.contains(&key) { Some(key) } else { open.first().copied().filter(|_| open.len() >= Self::OPEN_INSTANCES) };
-                if let Some(cut) = cut {
-                    self.recursive_reads.insert(cut);
-                    return Staged::constant();
-                }
-                self.open.insert(key);
-                let outer = std::mem::take(&mut self.recursive_reads);
-                let mut value = self.value_of(roots, yields);
-                let assigned_parts = self.held_by_assigned_parts(declaration);
-                value.held.join(&assigned_parts);
-                self.open.remove(&key);
-                let mut inner = std::mem::replace(&mut self.recursive_reads, outer);
-                inner.remove(&key);
-                if inner.is_empty() {
-                    self.table.values.insert(key, value.clone());
-                }
-                self.recursive_reads.extend(inner);
-                value
+        self.propagation.read(StageNode::Value(key.0, key.1), self.reading);
+        if !self.table.values.contains_key(&key) {
+            // taking a decision again decides nothing new: a value never decided was cut, and stays `const`
+            if self.settling {
+                return Staged::constant();
             }
-        };
+            let open: Vec<(EnvironmentId, DeclarationId)> = self.open.iter().copied().filter(|(_, open)| *open == declaration).collect();
+            let cut = if open.contains(&key) { Some(key) } else { open.first().copied().filter(|_| open.len() >= Self::OPEN_INSTANCES) };
+            if let Some(cut) = cut {
+                self.recursive_reads.insert(cut);
+                self.propagation.cut(cut, self.reading);
+                return Staged::constant();
+            }
+            self.decide_value(key, define());
+        }
+        self.table.values.get(&key).map_or_else(Staged::constant, |value| self.read_of(declaration, value))
+    }
+
+    /// Decides the value `key`, which `definition` says what it is, and settles its component if it closes here.
+    fn decide_value(&mut self, key: (EnvironmentId, DeclarationId), definition: ValueDefinition) {
+        let mark = self.propagation.mark();
+        self.open.insert(key);
+        let outer = std::mem::take(&mut self.recursive_reads);
+        let outer_reading = self.reading.replace(StageNode::Value(key.0, key.1));
+        let value = self.value_of(key.1, &definition);
+        self.reading = outer_reading;
+        self.definitions.insert(key, definition);
+        self.table.values.insert(key, value);
+        self.propagation.decided(key);
+        self.open.remove(&key);
+        let mut inner = std::mem::replace(&mut self.recursive_reads, outer);
+        inner.remove(&key);
+        // nothing under this value read one still open above it: every value that reaches another here is decided
+        if inner.is_empty() {
+            self.propagation.close(mark);
+            self.settle();
+        }
+        self.recursive_reads.extend(inner);
+    }
+
+    /// What a read of `declaration`, whose value is `value`, carries in the current environment.
+    fn read_of(&self, declaration: DeclarationId, value: &ValueStage) -> Staged {
         let mut held = HeldValues::default();
         for (path, root) in value.held.iter() {
             held.join_at(path, Held { stage: root.stage, cause: StageCause::Holds(declaration, path, self.current), emits: root.emits.map(|_| EmitCause::Holds(declaration, path, self.current)) });
@@ -722,10 +800,12 @@ impl<'a, 'd> StageInference<'a, 'd> {
         Staged { stage, cause, emits, held }
     }
 
-    /// The value of a declaration whose roots are `roots` and which is what `yields` are.
-    fn value_of(&mut self, roots: Vec<BodyExpressionId>, yields: Vec<BodyExpressionId>) -> ValueStage {
+    /// The value of `declaration`: the latest stage of the roots of `definition`, and the function values of what it
+    /// yields (the tail and the `return`s of a body) and of what is assigned to its parts.
+    fn value_of(&mut self, declaration: DeclarationId, definition: &ValueDefinition) -> ValueStage {
+        self.table.decisions += 1;
         let mut value = ValueStage { stage: Stage::Const, root: None, emitting_root: None, held: HeldValues::default() };
-        for root in roots {
+        for &root in &definition.roots {
             let staged = self.staged(root);
             if value.emitting_root.is_none() && staged.emits.is_some() {
                 value.emitting_root = Some(root);
@@ -734,11 +814,13 @@ impl<'a, 'd> StageInference<'a, 'd> {
                 (value.root, value.stage) = (Some(root), staged.stage);
             }
         }
-        for root in yields {
+        for &root in &definition.yields {
             let staged = self.staged(root);
             let kept = self.kept(root, &staged.held, None);
             value.held.join(&kept);
         }
+        let assigned_parts = self.held_by_assigned_parts(declaration);
+        value.held.join(&assigned_parts);
         value
     }
 

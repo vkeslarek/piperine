@@ -456,6 +456,11 @@ impl<'d> Types<'d> {
         self.stages.stage(expr)
     }
 
+    /// How many decisions the stage inference took, one taken again included: its work, linear in the design.
+    pub fn stage_decisions(&self) -> u64 {
+        self.stages.decisions()
+    }
+
     /// The content stage of an expression of the reachable set (P2.6): the later of its stage and of what a call of
     /// a function value it holds reads (a closure's body, its parameters `const`, over what it captures; one chosen by a
     /// selector or held in an aggregate); `None` outside it.
