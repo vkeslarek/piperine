@@ -14,17 +14,25 @@ const DESIGN: &str = "#[derive(Repr, PartialEq)]\nstruct Gains { a: u8, b: f64 }
 module Top(in clk: Bit) where low < high {\n    low: f64 = 1.0;\n    high: f64 = 2.0;\n    r: f64 = 1.0 where r > 0.0;\n    g: Gains = Gains { a: 3, b: 0.5 } where g.a < 10;\n}\n\
 digital for Top {\n    on clk.rise() { emit(\"seen\", low: low, high: high, r: r, a: g.a); }\n}\n";
 
-/// The session of `DESIGN` over a transient that sees one rising edge of `clk` at 100 ns.
+/// Modules with no port and no behaviour, so nothing but their `where` gives them a device: a param derived from the one
+/// set, a param forwarded to a child, and one nothing reads.
+const UNREAD: &str = "module Held() { r: f64 = 2.0 where r > 0.0; }\n\
+module Middle() { g: f64 = 1.0 where g < 5.0; let held = Held() { r: g }; }\n\
+module Lone() { k: f64 = 1.0 where k > 0.0; }\n\
+module Top(in clk: Bit) { x: f64 = 1.0; let derived = Held() { r: x - 0.5 }; let middle = Middle(); let lone = Lone(); }\n\
+digital for Top {\n    on clk.rise() { emit(\"seen\", x: x); }\n}\n";
+
+/// The session of a design over a transient that sees one rising edge of `clk` at 100 ns.
 struct WhereHost {
     session: Session,
 }
 
 impl WhereHost {
-    /// The session, its `clk` driven low and then high at 100 ns.
-    fn open() -> WhereHost {
+    /// The session of `design`, its `clk` driven low and then high at 100 ns.
+    fn open(design: &str) -> WhereHost {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");
-        std::fs::write(&file, DESIGN).expect("write");
+        std::fs::write(&file, design).expect("write");
         let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("transient".into()), stop: Some(2e-7), max_step: Some(1e-8), ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
@@ -54,7 +62,7 @@ impl WhereHost {
 
 #[test]
 fn chk01_ac4_host_set_gives_param_value_fails_where() {
-    let mut host = WhereHost::open();
+    let mut host = WhereHost::open(DESIGN);
     // the param's own `where`, a composite's by one leaf, and the module's, from either side
     host.refused("Top.r", -1.0);
     host.refused("Top.g.a", 12.0);
@@ -73,4 +81,22 @@ fn chk01_ac4_host_set_gives_param_value_fails_where() {
             ("a".to_string(), ApiRecordField::Integer(3)),
         ]
     );
+}
+
+#[test]
+fn chk01_ac4_host_set_reaches_where_of_param_no_device_reads() {
+    let mut host = WhereHost::open(UNREAD);
+    // a param derived from the one set
+    host.refused("Top.x", 0.25);
+    // a param forwarded to a child: the child's `where`, then the parent's own
+    host.refused("Top.middle.g", -1.0);
+    host.refused("Top.middle.g", 9.0);
+    // a param nothing reads
+    host.refused("Top.lone.k", -1.0);
+    // each accepts a value its `where`s hold for
+    host.session.set_at("Top.middle.g", 4.0, 0.0).expect("g below 5, the child's r above 0");
+    host.session.set_at("Top.lone.k", 2.0, 0.0).expect("k above 0");
+    host.session.set_at("Top.x", 3.0, 0.0).expect("the derived r is above 0");
+    host.refused("Top.x", 0.5);
+    assert_eq!(host.seen(), [("x".to_string(), ApiRecordField::Real(3.0))]);
 }
