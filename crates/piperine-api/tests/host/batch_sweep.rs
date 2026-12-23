@@ -124,10 +124,10 @@ fn smo01_ac1_two_axes_give_the_product_outermost_first() {
         let alone = fixture.alone(&[("Rc.r1.r", HostValue::Real(r)), ("Rc.c1.c", HostValue::Real(c))]);
         assert_eq!(table.columns[2..], alone.columns[..]);
         let family = SweptFixture::family(&table, &[r, c]);
-        assert!(SweptFixture::same_rows(&family, &alone.rows), "r = {r}, c = {c}: {family:?} and {:?}", alone.rows);
+        assert!(SweptFixture::same_rows(&family, &alone.rows.to_vec()), "r = {r}, c = {c}: {family:?} and {:?}", alone.rows);
         rows.extend(alone.rows.into_iter().map(|row| [vec![TableCell::Real(r), TableCell::Real(c)], row].concat()));
     }
-    assert!(SweptFixture::same_rows(&table.rows, &rows), "the families in the order of the grid");
+    assert!(SweptFixture::same_rows(&table.rows.to_vec(), &rows), "the families in the order of the grid");
 }
 
 #[test]
@@ -144,10 +144,10 @@ fn smo01_ac2_the_dc_sweep_is_the_innermost_axis() {
     let fixture = SweptFixture::of("batch_divider.msl", &dc);
     let table = fixture.sweep(vec![SweptFixture::values("r1.r", &[1e3, 3e3])], &mut Unwatched).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(table.columns[..2], ["Divider.r1.r".to_string(), "Divider.v1.dc".to_string()]);
-    assert_eq!(SweptFixture::reals(&table.rows, 0), [1e3, 1e3, 1e3, 3e3, 3e3, 3e3]);
-    assert_eq!(SweptFixture::reals(&table.rows, 1), [0.0, 0.5, 1.0, 0.0, 0.5, 1.0]);
+    assert_eq!(SweptFixture::reals(&table.rows.to_vec(), 0), [1e3, 1e3, 1e3, 3e3, 3e3, 3e3]);
+    assert_eq!(SweptFixture::reals(&table.rows.to_vec(), 1), [0.0, 0.5, 1.0, 0.0, 0.5, 1.0]);
     let out = SweptFixture::column(&table, "out");
-    for (row, value) in SweptFixture::reals(&table.rows, out).into_iter().enumerate() {
+    for (row, value) in SweptFixture::reals(&table.rows.to_vec(), out).into_iter().enumerate() {
         // r2 is 1 kohm: the middle is the source times r2 / (r1 + r2)
         let (r1, source) = ([1e3, 3e3][row / 3], [0.0, 0.5, 1.0][row % 3]);
         let point = Point::new("batch_divider", "v(out)", Coordinate::Sweep(source));
@@ -159,12 +159,12 @@ fn smo01_ac2_the_dc_sweep_is_the_innermost_axis() {
 fn smo01_ac3_values_are_taken_in_the_order_given() {
     let fixture = SweptFixture::of("batch_family.msl", &SweptFixture::response());
     let table = fixture.sweep(vec![SweptFixture::values("r1.r", &[4e3, 1e3, 2e3])], &mut Unwatched).unwrap_or_else(|f| panic!("{f}"));
-    let mut order = SweptFixture::reals(&table.rows, 0);
+    let mut order = SweptFixture::reals(&table.rows.to_vec(), 0);
     order.dedup();
     assert_eq!(order, [4e3, 1e3, 2e3]);
     for r in order {
         let alone = fixture.alone(&[("Rc.r1.r", HostValue::Real(r))]);
-        assert!(SweptFixture::same_rows(&SweptFixture::family(&table, &[r]), &alone.rows), "r = {r}");
+        assert!(SweptFixture::same_rows(&SweptFixture::family(&table, &[r]), &alone.rows.to_vec()), "r = {r}");
     }
 
     let rest = RequestOverrides { analysis: Some("op".into()), print: vec!["out".into()], ..RequestOverrides::default() };
@@ -173,7 +173,7 @@ fn smo01_ac3_values_are_taken_in_the_order_given() {
     let table = ladder.sweep(vec![sections], &mut Unwatched).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(table.rows.iter().map(|row| row[0].clone()).collect::<Vec<_>>(), [TableCell::Integer(3), TableCell::Integer(2)]);
     let out = SweptFixture::column(&table, "value");
-    for (value, sections) in SweptFixture::reals(&table.rows, out).into_iter().zip([3.0, 2.0]) {
+    for (value, sections) in SweptFixture::reals(&table.rows.to_vec(), out).into_iter().zip([3.0, 2.0]) {
         let point = Point::new("batch_ladder", "v(out)", Coordinate::OperatingPoint);
         ToleranceContract::DC_VOLTAGE.assert(&point, 1.0 / (sections + 1.0), value);
     }
@@ -200,8 +200,8 @@ fn smo02_ac8_a_point_failing_where_is_skipped_with_e0802() {
     assert_eq!(seen.0[0].result, Err("E0802".to_string()));
     let alone = fixture.alone(&[("SizeRc.r", HostValue::Real(2e3))]);
     let handed = seen.0[1].result.as_ref().unwrap_or_else(|code| panic!("point 1 ran, found {code}"));
-    assert!(SweptFixture::same_rows(&handed.rows, &alone.rows));
-    assert!(SweptFixture::same_rows(&SweptFixture::family(&table, &[2e3]), &alone.rows));
+    assert!(SweptFixture::same_rows(&handed.rows.to_vec(), &alone.rows.to_vec()));
+    assert!(SweptFixture::same_rows(&SweptFixture::family(&table, &[2e3]), &alone.rows.to_vec()));
     assert_eq!(table.rows.len(), alone.rows.len(), "the rows of `r = 2e3` alone");
 }
 

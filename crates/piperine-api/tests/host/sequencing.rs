@@ -458,7 +458,7 @@ fn a_continued_run_keeps_its_queue_and_state() {
     session.continue_to(3e-6).unwrap_or_else(|f| panic!("{f}"));
     let continued = Pieces::run(&mut session, &mut records);
     assert_eq!(records.0, whole_records.0);
-    assert_eq!(continued.rows[..first.rows.len()], first.rows[..], "the rows of the first part are unchanged");
+    assert!(continued.rows.iter().take(first.rows.len()).eq(&first.rows), "the rows of the first part are unchanged");
     Pieces::assert_rows(&continued, &whole, 3);
     // the stop may move again before anything runs, and once more after
     for stop in [3.5e-6, 3.7e-6] {
@@ -475,14 +475,14 @@ fn a_run_shares_its_rows_and_a_continuation_leaves_them() {
     let mut records = Kept::default();
     let first = Pieces::run(&mut session, &mut records);
     assert!(!first.rows.is_empty());
-    assert!(std::ptr::eq(first.rows.as_ptr(), session.table().rows.as_ptr()), "a run in one piece holds its rows once");
+    assert!(std::ptr::eq(&first.rows[0], &session.table().rows[0]), "a run in one piece holds its rows once");
     let kept = first.rows.to_vec();
     session.continue_to(2e-6).unwrap_or_else(|f| panic!("{f}"));
     let continued = Pieces::run(&mut session, &mut records);
     assert_eq!(first.rows, kept, "the table already returned is as it was");
     assert!(continued.rows.len() > kept.len());
-    assert_eq!(continued.rows[..kept.len()], kept[..]);
-    assert!(std::ptr::eq(continued.rows.as_ptr(), session.table().rows.as_ptr()), "the longer table is held once too");
+    assert!(continued.rows.iter().take(kept.len()).eq(&kept));
+    assert!(std::ptr::eq(&continued.rows[0], &session.table().rows[0]), "the longer table is held once too");
 }
 
 #[test]
@@ -495,7 +495,7 @@ fn a_continued_run_is_not_static() {
     let start = Pieces::real(&first.rows.last().expect("a row")[3]);
     session.continue_to(3e-6).unwrap_or_else(|f| panic!("{f}"));
     let table = Pieces::run(&mut session, &mut records);
-    for row in &table.rows[first.rows.len()..] {
+    for row in table.rows.iter().skip(first.rows.len()) {
         let time = Pieces::real(&row[0]);
         let wanted = 1.0 - (1.0 - start) * (-(time - 1e-6) / TIME_CONSTANT).exp();
         ToleranceContract::TRAN_VOLTAGE.assert(&Point::new("a continued run", "out", Coordinate::Time(time)), wanted, Pieces::real(&row[3]));
@@ -519,7 +519,7 @@ fn an_action_between_two_runs_is_a_commit() {
     let [heard] = heard.as_slice() else { panic!("one record, found {heard:?}") };
     assert!(Pieces::is_at(heard.time, 1.03e-6), "{heard:?}");
     assert_eq!(heard.fields, [("level".to_string(), RecordField::Integer(7))]);
-    assert_eq!(table.rows[..first.rows.len()], first.rows[..]);
+    assert!(table.rows.iter().take(first.rows.len()).eq(&first.rows));
     // seven time constants after the source went to 2 V
     let last = Pieces::real(&table.rows.last().expect("a row")[3]);
     assert!(last > 1.99 && last < 2.0, "{last}");

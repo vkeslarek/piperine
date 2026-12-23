@@ -253,6 +253,7 @@ becomes
 before
 began
 begin
+begun
 behave
 behavior
 behaviors
@@ -1216,6 +1217,7 @@ finds
 fine
 fingerprint
 finish
+finishing
 finished
 finisher
 finishes
@@ -1602,6 +1604,7 @@ interpolation
 interpreted
 interpreter
 interpreters
+interrupt
 interrupted
 interval
 intervals

@@ -105,7 +105,7 @@ fn a_continued_clock_has_the_edges_of_one_run() {
     assert!(edges_at_first_stop > 3 && records.0.len() > edges_at_first_stop + 6, "{} then {} records", edges_at_first_stop, records.0.len());
     assert_eq!(edges(&records.0), edges(&whole_records.0));
     assert_eq!(continued, whole);
-    assert_eq!(continued.rows[..first.rows.len()], first.rows[..], "the rows of the first part are kept as they were");
+    assert!(continued.rows.iter().take(first.rows.len()).eq(&first.rows), "the rows of the first part are kept as they were");
     assert!(matches!(session.state(), SessionState::Finished(at) if Continued::ticks(at.time) == Continued::ticks(3e-6)), "{:?}", session.state());
 }
 

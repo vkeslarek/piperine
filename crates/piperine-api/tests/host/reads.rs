@@ -120,15 +120,15 @@ fn a_set_where_the_run_is_suspended_shows_after_the_instant_it_makes() {
         let mut session = ReadBench::open_printing(STAGE, print);
         session.set("stage.r", HostValue::Real(2e3), At::Time(5e-7)).unwrap_or_else(|f| panic!("{f}"));
         let both = |session: &Session| (ReadBench::read(session, "stage.r"), ReadBench::read(session, "stage.inner.r"));
-        let ohms = |value: f64| (TableCell::Real(value), TableCell::Real(value));
+        let resistance = |value: f64| (TableCell::Real(value), TableCell::Real(value));
         session.run_until(&[], Some(1e-6), &mut Ignore).unwrap_or_else(|f| panic!("{f}"));
-        assert_eq!(both(&session), ohms(2e3), "the timed set was done on the way");
+        assert_eq!(both(&session), resistance(2e3), "the timed set was done on the way");
         for value in [3e3, 4e3] {
             session.set("stage.r", HostValue::Real(value), At::Now).unwrap_or_else(|f| panic!("{f}"));
-            assert_eq!(both(&session), ohms(2e3), "nothing happened since the stop");
+            assert_eq!(both(&session), resistance(2e3), "nothing happened since the stop");
         }
         session.run_until(&[], Some(1.5e-6), &mut Ignore).unwrap_or_else(|f| panic!("{f}"));
-        assert_eq!(both(&session), ohms(4e3));
+        assert_eq!(both(&session), resistance(4e3));
         // 1 V over 4 kOhm
         let TableCell::Real(current) = ReadBench::read(&session, "i(stage.inner)") else { panic!("a real") };
         ToleranceContract::DC_CURRENT.assert(&Point::new("stage", "i(stage.inner)", Coordinate::Time(1.5e-6)), 2.5e-4, current);

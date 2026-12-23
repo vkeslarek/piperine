@@ -330,6 +330,18 @@ Table::with_operating_point_variables	-	exception	the Rust analysis adds the ope
 TableCell	-	exception	table cells are converted to typed Python values
 TableCell::decode	-	exception	table cells are converted to typed Python values
 TableCell::decode_param	-	exception	table cells are converted to typed Python values
+TableRows	-	exception	the rows of a table in Rust; Python reads a table by its columns and its length
+TableRows::first	-	exception	the rows of a table in Rust; Python reads a table by its columns and its length
+TableRows::get	-	exception	the rows of a table in Rust; Python reads a table by its columns and its length
+TableRows::is_empty	-	exception	the rows of a table in Rust; Python reads a table by its columns and its length
+TableRows::iter	-	exception	the rows of a table in Rust; Python reads a table by its columns and its length
+TableRows::iter_mut	-	exception	the rows of a table in Rust; Python reads a table by its columns and its length
+TableRows::last	-	exception	the rows of a table in Rust; Python reads a table by its columns and its length
+TableRows::len	-	exception	the rows of a table in Rust; Python reads a table by its columns and its length
+TableRows::push	-	exception	the rows of a table in Rust; Python reads a table by its columns and its length
+TableRows::range	-	exception	the rows of a table in Rust; Python reads a table by its columns and its length
+TableRows::to_vec	-	exception	the rows of a table in Rust; Python reads a table by its columns and its length
+TableRowsIterator	-	exception	the rows of a table in Rust; Python reads a table by its columns and its length
 TransientStatistics	TransientStatistics	bound	a frozen dataclass of the protocol count and the analog count
 TransientStatistics::analog	TransientStatistics.analog	bound	AnalogCounts: iterations, accepted and rejected attempts with their causes, jump steps
 TransientStatistics::new	-	exception	the session builds the counts; a host never constructs them

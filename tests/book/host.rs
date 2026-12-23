@@ -493,7 +493,8 @@ fn a_session_takes_what_its_state_allows() {
     let before = Divider::read(&session);
     let point = session.analyze_here(RequestAnalysis::Op, &[], &mut Unobserved).unwrap_or_else(|failure| panic!("{failure}"));
     assert_eq!(point.columns, ["signal", "value"]);
-    let [row] = point.rows.as_slice() else { panic!("one printed signal, found {:?}", point.rows) };
+    assert_eq!(point.rows.len(), 1, "one printed signal, found {:?}", point.rows);
+    let row = &point.rows[0];
     let TableCell::Real(settled) = row[1] else { panic!("a potential, found {:?}", row[1]) };
     ToleranceContract::DC_VOLTAGE.assert(&Point::new("divider", "b", Coordinate::OperatingPoint), Divider::FINAL, settled);
     assert_eq!(Divider::read(&session), before);
