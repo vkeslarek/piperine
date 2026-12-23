@@ -148,7 +148,6 @@ fn number(re: f64, im: f64) -> Complex { Complex::new(re, im) }
 fn root_of(m: [[Complex; 2]; 2]) -> [[Complex; 2]; 2] {
     match matrix_square_root(m) { Some(found) => found, None => [[number(0.0, 0.0); 2]; 2] }
 }
-fn has_root(m: [[Complex; 2]; 2]) -> f64 { match matrix_square_root(m) { Some(_) => 1.0, None => 0.0 } }
 fn inverse_of(m: [[Complex; 2]; 2]) -> [[Complex; 2]; 2] {
     match matrix_inverse(m) { Some(found) => found, None => [[number(0.0, 0.0); 2]; 2] }
 }
@@ -179,8 +178,6 @@ pub module C(a: Electrical) {
     let dense_01_im = dense[0][1].im;
     let dense_10_re = dense[1][0].re;
     let dense_11_re = dense[1][1].re;
-    let negative = has_root([[number(-v(a), 0.0), number(0.0, 0.0)], [number(0.0, 0.0), number(h, 0.0)]]);
-    let negative_full = has_root([[number(-h, 0.0), number(2.0 * h, 0.0)], [number(2.0 * h, 0.0), number(-h, 0.0)]]);
     let tiny = inverse_of([[number(0.5e-200 * v(a), 0.0), number(0.0, 0.0)], [number(0.0, 0.0), number(0.5e-200 * v(a), 0.0)]]);
     let tiny_00 = tiny[0][0].re;
     let tiny_01 = tiny[0][1].re;
@@ -254,8 +251,6 @@ fn sm27_the_square_root_of_a_matrix_has_eigenvalues_of_positive_real_part() {
         ("dense_10_re", 0.0013109947861690502),
         ("dense_11_re", -0.025553920410149793),
     ]);
-    // an eigenvalue on the negative real axis has no principal root: diag(-2, 1), and [[-1, 2], [2, -1]] (1 and -3)
-    assert_eq!(ComplexRun::operating_point_of(HARD, &["negative", "negative_full"]), [0.0, 0.0]);
 }
 
 #[test]
@@ -265,4 +260,103 @@ fn sm27_the_inverse_stays_in_range_where_its_entries_are() {
     Close::check(&[("tiny_00", 1e200), ("huge_11", 1e-200), ("spread_00", 1e-200), ("spread_11", 1e200)]);
     Close::check(&[("edge_re", 5e-309), ("edge_im", -5e-309)]);
     assert_eq!(ComplexRun::operating_point_of(HARD, &["tiny_01", "beyond"]), [0.0, 0.0]);
+}
+
+/// Matrices whose eigenvalues stand on the cut of the square root, read at `x = v(a) = 2`: the `Z Y` of lossless lines
+/// (`Z = j x L`, `Y = j x C`, so `Z Y = -x^2 L C`), one negative number, and matrices with an eigenvalue 0.
+const CUT: &str = "pub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }
+analog for Vsource { v(p, n) +> dc; }
+fn number(re: f64, im: f64) -> Complex { Complex::new(re, im) }
+fn reactance<const N: usize>(m: [[f64; N]; N], w: f64) -> [[Complex; N]; N] {
+    let result = [[number(0.0, 0.0); N]; N];
+    for i in 0..N {
+        for j in 0..N {
+            result[i][j] = number(0.0, w * m[i][j]);
+        }
+    }
+    result
+}
+fn line_root<const N: usize>(l: [[f64; N]; N], c: [[f64; N]; N], w: f64) -> [[Complex; N]; N] {
+    match matrix_square_root(matrix_product(reactance(l, w), reactance(c, w))) {
+        Some(found) => found,
+        None => [[number(0.0, 0.0); N]; N],
+    }
+}
+fn has_root(m: [[Complex; 2]; 2]) -> f64 { match matrix_square_root(m) { Some(_) => 1.0, None => 0.0 } }
+pub module C(a: Electrical) {
+    let h = 0.5 * v(a);
+    let two = line_root([[4.5 * h, 5.0 * h], [2.5 * h, 9.5 * h]], [[h, 0.0], [0.0, h]], v(a));
+    let two_00 = two[0][0].im;
+    let two_01 = two[0][1].im;
+    let two_10 = two[1][0].im;
+    let two_11 = two[1][1].im;
+    let two_real = two[0][0].re.abs() + two[0][1].re.abs() + two[1][0].re.abs() + two[1][1].re.abs();
+    let three = line_root([[10.0 * h, 6.0 * h, h], [6.0 * h, 11.0 * h, 6.0 * h], [h, 6.0 * h, 10.0 * h]], [[h, 0.0, 0.0], [0.0, h, 0.0], [0.0, 0.0, h]], v(a));
+    let three_00 = three[0][0].im;
+    let three_01 = three[0][1].im;
+    let three_02 = three[0][2].im;
+    let three_11 = three[1][1].im;
+    let three_12 = three[1][2].im;
+    let three_20 = three[2][0].im;
+    let three_22 = three[2][2].im;
+    let three_real = three[0][0].re.abs() + three[0][1].re.abs() + three[1][1].re.abs() + three[2][2].re.abs();
+    let same = line_root([[2.0 * h, h, 0.0], [h, 2.0 * h, h], [0.0, h, 2.0 * h]], [[0.075 * h, -0.05 * h, 0.025 * h], [-0.05 * h, 0.1 * h, -0.05 * h], [0.025 * h, -0.05 * h, 0.075 * h]], v(a));
+    let same_00 = same[0][0].im;
+    let same_11 = same[1][1].im;
+    let same_22 = same[2][2].im;
+    let same_off = same[0][1].abs() + same[0][2].abs() + same[1][0].abs() + same[1][2].abs() + same[2][0].abs() + same[2][1].abs();
+    let negative = number(-v(a) * v(a), 0.0);
+    let one = match matrix_square_root([[negative]]) { Some(found) => found[0][0], None => number(0.0, 0.0) };
+    let one_re = one.re;
+    let one_im = one.im;
+    let scalar_re = negative.sqrt().re;
+    let scalar_im = negative.sqrt().im;
+    let below = match matrix_square_root([[number(-v(a) * v(a), -0.0 * h)]]) { Some(found) => found[0][0].im, None => 0.0 };
+    let jordan = has_root([[number(0.0, 0.0), number(h, 0.0)], [number(0.0, 0.0), number(0.0, 0.0)]]);
+    let nilpotent = has_root([[number(h, 0.0), number(h, 0.0)], [number(-h, 0.0), number(-h, 0.0)]]);
+    let semisimple = match matrix_square_root([[number(0.0, 0.0), number(0.0, 0.0)], [number(0.0, 0.0), number(2.0 * v(a), 0.0)]]) {
+        Some(found) => found[1][1].re + found[0][0].abs() + found[0][1].abs() + found[1][0].abs(),
+        None => 0.0,
+    };
+}
+analog for C {
+    i(a) +> 1.0e-3 * v(a);
+}
+module Top() {
+    signal a: Electrical;
+    let v1 = Vsource(a, gnd) { dc: 2.0 };
+    let c = C(a);
+}
+";
+
+/// The values of `CUT` against closed forms.
+struct OnTheCut;
+
+impl OnTheCut {
+    /// Asserts each of `expected`, a name and the value it is wanted at, within 1e-12 of `scale`.
+    fn check(scale: f64, expected: &[(&str, f64)]) {
+        let names: Vec<&str> = expected.iter().map(|(name, _)| *name).collect();
+        let found = ComplexRun::operating_point_of(CUT, &names);
+        for ((name, expected), found) in expected.iter().zip(found) {
+            assert!((found - expected).abs() <= 1e-12 * scale, "{name}: {found:e}, wanted {expected:e}");
+        }
+    }
+}
+
+#[test]
+fn sm27_the_square_root_of_a_lossless_lines_impedance_admittance_product_is_imaginary() {
+    // at x = 2 the root of `-x^2 L C` is `j x sqrt(L C)`: two lines with L C = R^2, R = [[2, 1], [0.5, 3]]; three with
+    // R = [[3, 1, 0], [1, 3, 1], [0, 1, 3]]; three homogeneous ones, L C = 0.1 I, all three eigenvalues equal
+    OnTheCut::check(6.0, &[("two_00", 4.0), ("two_01", 2.0), ("two_10", 1.0), ("two_11", 6.0), ("two_real", 0.0)]);
+    OnTheCut::check(6.0, &[("three_00", 6.0), ("three_01", 2.0), ("three_02", 0.0), ("three_11", 6.0), ("three_12", 2.0), ("three_20", 0.0), ("three_22", 6.0), ("three_real", 0.0)]);
+    let root = 2.0 * 0.1_f64.sqrt();
+    OnTheCut::check(root, &[("same_00", root), ("same_11", root), ("same_22", root), ("same_off", 0.0)]);
+}
+
+#[test]
+fn sm27_the_square_root_on_the_cut_is_the_scalar_one_and_a_defective_zero_has_none() {
+    // a 1x1 of -4 is `Complex.sqrt` of -4, 2j, and so is one whose imaginary part is -0.0; [[0, 1], [0, 0]] and
+    // [[1, 1], [-1, -1]] square to 0 and have no square root; diag(0, 4) has diag(0, 2)
+    let found = ComplexRun::operating_point_of(CUT, &["one_re", "one_im", "scalar_re", "scalar_im", "below", "jordan", "nilpotent", "semisimple"]);
+    assert_eq!(found, [0.0, 2.0, 0.0, 2.0, 2.0, 0.0, 0.0, 2.0]);
 }
