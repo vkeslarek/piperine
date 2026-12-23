@@ -64,8 +64,6 @@ pub(in crate::elaboration) enum ArmCondition {
     /// The arm of a test already lowered, taken when it `holds`: the arm after a `break` or a `continue` of an unrolled loop that is
     /// decided in the run, which a later iteration cannot lower again from the source (its loop variable has another value there).
     Lowered { condition: piperine_ir::ExpressionId, holds: bool, standalone: ExitStandalone, origin: piperine_ir::IrOrigin },
-    /// An arm of `if let`, whose scrutinee is read once.
-    IfLet,
 }
 
 /// What code standing alone reads for the test of an exit of an unrolled loop.
@@ -239,7 +237,7 @@ impl AnalogLowering<'_, '_, '_> {
 impl AnalogLowering<'_, '_, '_> {
     /// The conjunction of the conditions of the arms `scope` sits in, lowered standalone (no local
     /// in reach, §14 rule 9); `Some(None)` when nothing encloses the code, `None` after a diagnostic
-    /// (`P0001` for an `if let` arm).
+    /// .
     pub(in crate::elaboration) fn standalone_guard(&mut self, scope: &ElaboratorScope, span: Span, what: &str) -> Option<Option<LoweredExpr>> {
         self.guard_read(scope, &scope.analog.guards, span, what, false)
     }
@@ -298,10 +296,6 @@ impl AnalogLowering<'_, '_, '_> {
                     let arm_tests = self.values().standalone_arm_tests(&mut standalone, *scrutinee, earlier, *arm);
                     standalone.restore_environment(Some(entered));
                     tests.extend(arm_tests?);
-                }
-                ArmCondition::IfLet => {
-                    self.refuse_with(scope.values.file, span, ValueForm::UnderIfLet, [what.to_string()]);
-                    return None;
                 }
             }
         }

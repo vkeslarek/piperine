@@ -17,7 +17,7 @@ use piperine_ir::{BinaryOp, Expression, ExpressionId as LoweredExpr, Local, IrOr
 
 use super::compound::EnumLayout;
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::elaboration::analog::selectors::ArmCondition;
+use crate::elaboration::analog::selectors::{ArmCondition, ArmSelector, ExitStandalone};
 use crate::refusal::forms::PatternForm;
 use crate::msl::Span;
 use crate::pom::{BlockNode, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, LiteralKind, PatternId, BodyPatternKind, PomResolution, BodyStatementId};
@@ -329,15 +329,23 @@ impl ValueLowering<'_, '_, '_> {
         let matched = self.test_pattern(scope, &subject, pat)?;
         let names = self.bind_names(scope, &matched.bindings)?;
         let test = self.condition_of(&matched, &origin);
+        // code standing alone tests the arms of an `if let` as those of a `match` of one arm and the rest
+        let (selector, read) = (ArmSelector { pattern: pat, guard: None }, std::rc::Rc::new(scope.current_environment()));
+        let taken_arm = ArmCondition::MatchArm { scrutinee: expr, earlier: Vec::new(), arm: Some(selector), environment: read.clone() };
+        // a pattern that matches everything leaves no `match` arm for the rest: its `else` is under the test itself, which is `true`
+        let other_arm = match matched.test {
+            Some(_) => ArmCondition::MatchArm { scrutinee: expr, earlier: vec![selector], arm: None, environment: read },
+            None => ArmCondition::Lowered { condition: test, holds: false, standalone: ExitStandalone::AsTaken, origin: origin.clone() },
+        };
         let arm = AnalogLowering::enter_arm(scope, Some(test), true);
-        scope.analog.guards.push(ArmCondition::IfLet);
+        scope.analog.guards.push(taken_arm);
         let span = self.state.design.pattern_node(pat).span;
         let lets = self.binding_lets(scope, &names, span);
         let taken = self.bound_block(scope, lets, &then.statements, then.span);
         scope.analog.guards.pop();
         AnalogLowering::leave_arm(scope, arm);
         let arm = AnalogLowering::enter_arm(scope, Some(test), false);
-        scope.analog.guards.push(ArmCondition::IfLet);
+        scope.analog.guards.push(other_arm);
         let otherwise = match else_ {
             Some(else_) => self.lower_expression(scope, else_),
             None => Some(self.emit(Expression::Unit, ValueType::Unit, origin.clone())),

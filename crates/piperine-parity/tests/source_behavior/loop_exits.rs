@@ -154,3 +154,11 @@ fn a_counter_a_loop_only_increments_is_declared_in_the_generated_code() {
     let [value] = RUN.operating_point("exit_locals.msl", "CountedBench", &["o"])[..] else { panic!("one output") };
     ToleranceContract::DC_VOLTAGE.assert(&Point::new("CountedBench", "v(o)", Coordinate::OperatingPoint), 0.75, value);
 }
+
+#[test]
+fn a_break_under_an_if_let_leaves_an_unrolled_loop_and_keeps_its_derivative() {
+    // `w` doubles from 0.5 to 4, over 2: the fourth iteration gives 0.8 and leaves; the derivative is 2^3 * 0.2
+    let [value, slope] = RUN.operating_point("exit_locals.msl", "IfLetBreakUBench", &["o", "d"])[..] else { panic!("two outputs") };
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("IfLetBreakUBench", "v(o)", Coordinate::OperatingPoint), 0.8, value);
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("IfLetBreakUBench", "v(d)", Coordinate::OperatingPoint), 1.6, slope);
+}
