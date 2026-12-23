@@ -144,6 +144,23 @@ def test_the_buck_readme_sketch_is_marked_as_deferred_to_host_iii() -> None:
     assert "No such host exists yet for Python" not in readme
 
 
+def test_the_outcome_of_the_chapter_is_a_mapping_of_fourier_tables(tmp_path: Path) -> None:
+    """The ``outcome`` listing's request: nothing before the run, then one table by signal, which ``Fourier.of`` gives again."""
+    import piperine
+
+    directory = Layout.build(BLOCKS, LISTINGS["outcome"], tmp_path)
+    keywords = {"analysis": "pss", "period": 4e-6, "tstab": 8e-6, "max_step": 1e-9, "print": ["vout"], "fourier": 250e3}
+    with piperine.Session(directory / "pulse.msl", **keywords) as session:
+        assert (session.outcome.noise, dict(session.outcome.fourier), session.outcome.statistics) == (None, {}, None)
+        table = session.run()
+        tables = session.outcome.fourier
+    assert list(tables) == ["Steady.vout"]
+    found = tables["Steady.vout"]
+    assert [harmonic.index for harmonic in found.harmonics] == list(range(10))
+    assert f"{found.thd:.1f}" == "14.0"
+    assert f"{piperine.Fourier.of(table, 'Steady.vout', 250e3).thd:.1f}" == "14.0"
+
+
 def test_the_host_chapter_outcome_claims_hold(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     """Chapter 23 claims host~c3ca6aa0, host~2e9b18dd, host~cf031d09, host~a88812e8, host~a05cecec,
     host~cf9dc36f, host~fd0455cc and host~44f20c77, each held at the code the sentence describes."""

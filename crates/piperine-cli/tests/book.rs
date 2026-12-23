@@ -422,8 +422,8 @@ fn every_cli_listing_of_the_book_is_what_the_binary_prints() {
     // selects the lines the page shows, so a line it leaves out is held all the same
     let all: Vec<&Checked> = HeldListings::checked().iter().collect();
     let commands = HeldListings::hold(&all);
-    // the Book shows 64 listings of the binary (three are the sweep, the Monte Carlo run and the sizing of chapter 11; four of them stand beside the Python and Rust run examples of PYH-15.2, in the chapters that teach each thing); the buck's moved to `book_buck` (MD-77), so exactly 63 are held here
-    assert_eq!(commands.len(), 63, "the Book shows {} listings: {commands:?}", commands.len());
+    // the Book shows 68 listings of the binary (three are the sweep, the Monte Carlo run and the sizing of chapter 11; four are the current of a part, the Fourier table, the `sp` run and the operating-point variables of chapter 15; four of them stand beside the Python and Rust run examples of PYH-15.2, in the chapters that teach each thing); the buck's moved to `book_buck` (MD-77), so exactly 67 are held here
+    assert_eq!(commands.len(), 67, "the Book shows {} listings: {commands:?}", commands.len());
     let html = BookHtml::content();
     let (from, to) = BookHtml::span_of(&html, "cli");
     assert!(all.iter().any(|c| c.at >= from && c.at < to) && all.iter().any(|c| c.at < from), "listings of chapter `cli` and of the other chapters are held");
@@ -583,7 +583,7 @@ fn the_chapter_shows_the_session_options() {
         assert!(has(flag), "the chapter names the flag `{flag}`");
     }
     // the key table gives the noise analysis its keys: the sweep ends, the grid, `output` and `input`
-    for read_by_noise in ["<code>dc</code>, <code>ac</code>, <code>noise</code></td><td>The ends of the sweep", "<code>--per-decade</code></td><td><code>ac</code>, <code>noise</code>", "<code>--points</code></td><td><code>ac</code>, <code>noise</code>", "<code>tf</code>, <code>pz</code>, <code>noise</code></td><td>The voltage source that excites"] {
+    for read_by_noise in ["<code>dc</code>, <code>ac</code>, <code>noise</code>, <code>sp</code></td><td>The ends of the sweep", "<code>--per-decade</code></td><td><code>ac</code>, <code>noise</code>", "<code>--points</code></td><td><code>ac</code>, <code>noise</code>", "<code>tf</code>, <code>pz</code>, <code>noise</code></td><td>The voltage source that excites"] {
         assert!(html.contains(read_by_noise), "the key table says `noise` reads the key of {read_by_noise}");
     }
     let out = ListingRun::run_listing("piperine run lowpass.msl --analysis op --reltol");
@@ -595,10 +595,11 @@ fn the_chapter_shows_the_session_options() {
 fn the_chapter_runs_each_new_analysis() {
     // HII-22 AC 2: one listing per new analysis, and `piperine info`, each the binary's output; the
     // values are the divider's: gain 3/4, input resistance 4 kOhm, one pole at -1/(R1||R2)/C, the
-    // two sensitivities, a periodic orbit whose last row is its first, and the three tables of `info`
+    // two sensitivities, a periodic orbit whose last row is its first, the harmonics of that orbit,
+    // the S matrix of a two-port, and the tables of `info`
     let html = BookHtml::chapter(&BookHtml::content(), "cli");
     let spans = BookHtml::code_spans(&html);
-    for key in ["--input", "--output", "--wrt", "--period", "--tstab"] {
+    for key in ["--input", "--output", "--wrt", "--period", "--tstab", "--fourier", "--harmonics", "--ports", "--z0"] {
         assert!(spans.iter().any(|span| span == key || span.starts_with(&format!("{key} "))), "the chapter names `{key}`");
     }
     let number = |line: &str, at: usize| -> f64 { line.split_whitespace().nth(at).and_then(|w| w.parse().ok()).unwrap_or_else(|| panic!("a number at {at} of `{line}`")) };
@@ -621,9 +622,19 @@ fn the_chapter_runs_each_new_analysis() {
     let (first, last) = (number(orbit[0], 1), number(orbit[orbit.len() - 1], 1));
     assert!((first - last).abs() < 1e-3, "the orbit closes: {first} against {last}");
 
+    let fourier = ListingRun::run_listing("piperine run pulse.msl --analysis pss --period 4e-6 --tstab 8e-6 --max-step 1e-9 --print-step 1e-6 --fourier");
+    assert!(fourier.lines().any(|l| l == "fourier Steady.vout"), "{fourier}");
+    for measure in ["thd", "hd2", "hd3"] {
+        assert!(number(&row(&fourier, measure), 1).is_finite(), "{fourier}");
+    }
+
+    let scattering = ListingRun::run_listing("piperine run twoport.msl --analysis sp");
+    assert_eq!(row(&scattering, "freq").split_whitespace().count(), 9, "the frequency and the four entries: {scattering}");
+
     let info = ListingRun::run_listing("piperine info lowpass.msl");
-    let titles: Vec<&str> = info.lines().filter(|l| ["params", "ports", "streams"].contains(l)).collect();
-    assert_eq!(titles, ["params", "ports", "streams"], "{info}");
+    let tables = ["params", "ports", "streams", "aliases", "opvars"];
+    let titles: Vec<&str> = info.lines().filter(|l| tables.contains(l)).collect();
+    assert_eq!(titles, tables, "{info}");
     assert!(info.contains("Lowpass.r1.r") && info.contains("1.000000e3"), "{info}");
 }
 
