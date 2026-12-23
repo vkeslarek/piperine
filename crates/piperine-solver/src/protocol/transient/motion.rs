@@ -1,51 +1,45 @@
-//! How the time a step ends at moves with each param (§23.3): the time of an event moves with the event, a time the host or
-//! the step control chose does not, and a step that holds a backward-Euler stage carries the motion of its start, so that its
-//! length does not move and the next TR-BDF2 step takes the change up at second order.
+//! How the time a step ends at moves with each param (§23.3): the time of an event moves with the event, and a time the host or
+//! the step control chose does not.
 
 /// What chose the end of an accepted step.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum MovedEnd<'a> {
     /// An event, whose time moves so by param; a number, or the position of the reason it has none.
     Event(&'a [Result<f64, u32>]),
-    /// The stop, a print breakpoint or an action of the host: a fixed time.
+    /// The stop, a print breakpoint, an action of the host or the step control: a fixed time.
     Fixed,
-    /// The step control.
-    Controlled {
-        /// Whether the step holds a backward-Euler stage: it reads a jump, or it restarts the integration.
-        backward_euler: bool,
-    },
 }
 
-/// `d(time)/d(param)` of the last accepted point, by param.
+/// `d(time)/d(param)` of the last accepted point, by param. Always numbers: an event whose motion is missing ends its step as a
+/// fixed time does, and what is missing is said of the values it reaches, so the rest of the circuit goes on.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct EventMotion {
-    /// By param: the derivative, or the position of the reason it has none.
-    times: Vec<Result<f64, u32>>,
+    /// By param: the derivative.
+    times: Vec<f64>,
 }
 
 impl EventMotion {
-    /// The start of a run, a fixed time for each of `params` params.
+    /// A fixed time for each of `params` params, as the start of a run is.
     pub(crate) fn still(params: usize) -> EventMotion {
-        EventMotion { times: vec![Ok(0.0); params] }
+        EventMotion { times: vec![0.0; params] }
     }
 
-    /// The motion of the end of the step that starts here and ends at `end`.
+    /// The motion of the end of a step that `end` chose.
     pub(crate) fn after(&self, end: MovedEnd<'_>) -> EventMotion {
         match end {
-            MovedEnd::Event(times) => EventMotion { times: times.to_vec() },
-            MovedEnd::Fixed | MovedEnd::Controlled { backward_euler: false } => EventMotion::still(self.times.len()),
-            MovedEnd::Controlled { backward_euler: true } => self.clone(),
+            MovedEnd::Event(times) => EventMotion { times: times.iter().map(|time| time.unwrap_or(0.0)).collect() },
+            MovedEnd::Fixed => EventMotion::still(self.times.len()),
         }
     }
 
     /// `dt/dp` of the point, by param.
-    pub(crate) fn times(&self) -> &[Result<f64, u32>] {
+    pub(crate) fn times(&self) -> &[f64] {
         &self.times
     }
 
     /// The derivative at the fixed time of the point of a value that moves by `moving` with param `param` along the motion
     /// of the point and by `rate` with time.
-    pub(crate) fn at_fixed_time(&self, param: usize, moving: f64, rate: f64) -> Result<f64, u32> {
-        self.times[param].map(|time| moving - rate * time)
+    pub(crate) fn at_fixed_time(&self, param: usize, moving: f64, rate: f64) -> f64 {
+        moving - rate * self.times[param]
     }
 }

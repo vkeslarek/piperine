@@ -1,4 +1,4 @@
-"""The step rule of design.md, checked on the smallest circuit with an event (run with `python3 -B`).
+"""The differentiated steps of design.md, checked on the smallest circuit with an event (run with `python3 -B`).
 
 A capacitor C charges from 0 through R towards VS until it crosses VTH at t*; the source then drops to 0.
 Closed forms: t* = -R C ln(1 - VTH/VS), dt*/dR = t*/R,
@@ -6,6 +6,7 @@ x(T) = VTH VS / (VS - VTH) exp(-T / (R C)), dx(T)/dR = x(T) T / (R^2 C).
 
 Every step is differentiated as computed, in R and in its own length. `carry` keeps the motion of the event through
 the backward-Euler step that reads the jump, so the next TR-BDF2 step absorbs it; without it that step absorbs it.
+The design carries nothing since its first review: it moves the end of that step by the rate of `rate.py`, next to this file.
 """
 import math
 

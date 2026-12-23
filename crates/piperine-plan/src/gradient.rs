@@ -45,14 +45,15 @@ impl GradientReach {
     }
 }
 
-/// The reads of one body whose partials a request needs.
+/// The reads of one body whose partials a request needs: what may move in a run with gradients. An event moves the time and what it
+/// commits for the whole circuit, so a body no param reaches needs its carriers and its time all the same.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct BodyGradientReads {
-    /// The params, by index in the body.
+    /// The params, by index in the body: those asked and every one derived from them.
     pub params: BTreeSet<u32>,
-    /// The carriers with an `f64` in their value, by index in the body.
+    /// The carriers with an `f64` in their value that a term, the input of a limit or a crossing of the body reads, by index in the body.
     pub carriers: BTreeSet<u32>,
-    /// Whether the time is one of them: an event moves the end of a step.
+    /// Whether one of those reads the time: an event moves the end of a step.
     pub time: bool,
 }
 
@@ -67,18 +68,18 @@ impl BodyGradientReads {
 /// body are those of all its instances.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct GradientReads {
-    /// The bodies a tangent reaches; no entry is empty.
+    /// Every body of the design that reads something that may move; none for the empty request.
     bodies: BTreeMap<BodyId, BodyGradientReads>,
 }
 
 impl GradientReads {
-    /// The reads of a request for `params`, closed over the params others derive from them and the real carriers their
-    /// tangents reach. The walk is not written and this is empty: the solver refuses a run with a request.
+    /// The reads of a request for `params`, closed over the params others derive from them, with what each body of the
+    /// design reads of the carriers and of the time. The walk is not written and this is empty: the solver refuses a run with a request.
     pub fn of(_ir: &Ir, _params: &[(InstanceId, u32)]) -> GradientReads {
         GradientReads::default()
     }
 
-    /// The reads of `body`: empty for a body no tangent reaches.
+    /// The reads of `body`: empty for one that reads nothing that may move, and for every one with the empty request.
     pub fn body(&self, body: BodyId) -> BodyGradientReads {
         self.bodies.get(&body).cloned().unwrap_or_default()
     }

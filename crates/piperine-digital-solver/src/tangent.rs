@@ -29,6 +29,13 @@ pub enum TangentCause {
         /// The reaction's index in the instance's shape.
         reaction: u32,
     },
+    /// Commits due at one instant have due times that move apart, so any move of the param puts one before the other.
+    OrderChanges {
+        /// The position in the plan of the instance that made the later one.
+        instance: u32,
+        /// The index in the instance's shape of the reaction that made it.
+        reaction: u32,
+    },
 }
 
 /// A derivative with respect to one param, or its cause to be missing.
@@ -54,8 +61,6 @@ pub struct TangentSeed {
 /// One param of a request, and every net that holds it or a param derived from it.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ParamSeeds {
-    /// The param's value: what the step of a difference is relative to.
-    pub value: f64,
     /// The nets that move with it: its own by 1.
     pub nets: Vec<TangentSeed>,
 }
@@ -63,9 +68,13 @@ pub struct ParamSeeds {
 /// How what an instant reads from the owner moves, for every param of the request.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SampleTangents {
-    /// By param: `dt/dp` of the instant.
+    /// By param: the change of the param that the step of a difference is relative to, above 0. It is the size of a param that is
+    /// not 0; one that is 0 has none, and the owner gives the change that would move the solution by its own size.
+    pub scales: Vec<f64>,
+    /// By param: `dt/dp` of the instant: 0 but at an event that moves.
     pub time: Vec<Tangent>,
-    /// By param, then by position in the instant's samples: the derivative along the motion of the instant.
+    /// By param, then by position in the instant's samples: the derivative along the motion of the instant, so at a fixed time
+    /// where the instant does not move.
     pub samples: Vec<Vec<Tangent>>,
 }
 
@@ -101,8 +110,6 @@ pub struct RecordTangent {
 /// The tangents of an engine's nets, for every param of a request.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct CarrierTangents {
-    /// By param: its value.
-    params: Vec<f64>,
     /// By param: the reals that move, by net and byte. One that is not here does not move.
     carriers: Vec<BTreeMap<(DigitalNetId, u32), Tangent>>,
     /// By param: `dt/dp` of the earliest pending commit.
@@ -117,7 +124,6 @@ impl CarrierTangents {
     /// The tangents of a request for `params` before the engine starts: the seeds, and nothing else moves.
     pub fn new(params: &[ParamSeeds]) -> CarrierTangents {
         CarrierTangents {
-            params: params.iter().map(|param| param.value).collect(),
             carriers: params.iter().map(|param| param.nets.iter().map(|seed| ((seed.net, seed.leaf), Tangent::Known(seed.value))).collect()).collect(),
             due: vec![None; params.len()],
             samples: SampleTangents::default(),
@@ -125,9 +131,9 @@ impl CarrierTangents {
         }
     }
 
-    /// The value of each param, in the order of the request.
-    pub fn params(&self) -> &[f64] {
-        &self.params
+    /// How many params the request has.
+    pub fn params(&self) -> usize {
+        self.carriers.len()
     }
 
     /// The derivative of the real at byte `leaf` of `net` with respect to param `param`: 0 of one nothing that moves wrote.
@@ -135,7 +141,8 @@ impl CarrierTangents {
         self.carriers[param].get(&(net, leaf)).copied().unwrap_or(Tangent::Known(0.0))
     }
 
-    /// `dt/dp` of the earliest pending commit; `None` with none pending.
+    /// `dt/dp` of the earliest pending commit; `None` with none pending. Missing as [`TangentCause::OrderChanges`] when several are
+    /// due at that instant and their times do not move alike.
     pub fn due(&self, param: usize) -> Option<Tangent> {
         self.due[param]
     }

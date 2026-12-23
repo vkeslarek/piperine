@@ -50,10 +50,10 @@ impl CrossingMotion {
 }
 
 impl Assembly {
-    /// The motion of crossing `watch` at the point `at`, solved on a step with a free end: `base` is the tangent of the
-    /// unknowns with the end held and `direction` what a motion of the end by 1 adds to it. `before` is the slope at the
+    /// The motion of crossing `watch` at the point `at`, whose own time does not move there: `fixed` is the derivative of the
+    /// unknowns at that time and `rate` their `dx/dt`. `before` is the slope at the
     /// accepted point before it.
-    pub fn crossing_motion(&mut self, _watch: (usize, usize), _at: &PointTangent<'_>, _base: &[f64], _direction: &[f64], _before: Option<CrossingSlope>) -> Result<CrossingMotion, AnalogError> {
+    pub fn crossing_motion(&mut self, _watch: (usize, usize), _at: &PointTangent<'_>, _fixed: &[f64], _rate: &[f64], _before: Option<CrossingSlope>) -> Result<CrossingMotion, AnalogError> {
         Err(Assembly::no_tangent("the motion of a crossing", "T15"))
     }
 }

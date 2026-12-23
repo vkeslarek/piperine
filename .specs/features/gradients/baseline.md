@@ -124,7 +124,7 @@ A run without `gradients`, and the same run with it, give the same bytes. T35 an
 
 ## 7. The tree after the contract
 
-The branch was taken from `3b7546972` and stands on `origin/all-join` at `9b403d0e9` (merges `946441d08` and `cd3d2ea18`). Read again at T8, nothing compiled. What moved in the areas above:
+The branch was taken from `3b7546972` and stands on `origin/all-join` at `35c3af106` (merges `946441d08`, `cd3d2ea18` and `8f8780510`). Read again at T8, nothing compiled. What moved in the areas above:
 
 | Moved | So |
 | ----- | -- |
