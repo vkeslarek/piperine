@@ -27,7 +27,7 @@ struct Alone;
 
 impl Alone {
     fn origin(file: &str, line: u32, col: u32) -> IrOrigin {
-        IrOrigin { file: file.to_string(), line, column: col }
+        IrOrigin { file: file.into(), line, column: col }
     }
 
     /// The design holding the body `make` builds, which must pass `check()`.

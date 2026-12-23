@@ -62,7 +62,7 @@ fn a_lowered_expression_carries_its_type_and_the_origin_of_its_construct() {
     let piperine_ir::Statement::Let { initial_value: init, .. } = ir.statement(first) else { panic!("a `let`") };
     let call_col = src.lines().nth(1).unwrap().find("pnjlim").unwrap() as u32 + 1;
     let origin = ir.expression_origin(*init);
-    assert_eq!((origin.file.as_str(), origin.line, origin.column), ("top.msl", 2, call_col), "the start of the call");
+    assert_eq!((&*origin.file, origin.line, origin.column), ("top.msl", 2, call_col), "the start of the call");
     assert_eq!(ir.expression_type(*init), &piperine_ir::ValueType::F64);
 }
 

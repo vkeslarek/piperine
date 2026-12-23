@@ -198,7 +198,7 @@ impl<'b> Differentiation<'b> {
     pub(crate) fn tangent(&mut self, expression: ExpressionId) -> Result<Tangent, NotDifferentiable> {
         let (kind, value_type, origin) = match self.builder.expression_data(expression) {
             Some(data) => (data.kind.clone(), data.value_type.clone(), data.origin.clone()),
-            None => return Err(NotDifferentiable { form: "an expression that is not in the IR", origin: IrOrigin { file: String::new(), line: 0, column: 0 } }),
+            None => return Err(NotDifferentiable { form: "an expression that is not in the IR", origin: IrOrigin { file: "".into(), line: 0, column: 0 } }),
         };
         // an integer, a boolean, a unit or a text has no tangent against a real variable
         if !self.carries(&value_type) {
@@ -360,7 +360,7 @@ impl<'b> Differentiation<'b> {
 
     /// The origin of expression `id`; an empty origin for an id the builder never handed out.
     fn origin_of(&self, id: ExpressionId) -> IrOrigin {
-        self.builder.expression_origin(id).cloned().unwrap_or(IrOrigin { file: String::new(), line: 0, column: 0 })
+        self.builder.expression_origin(id).cloned().unwrap_or(IrOrigin { file: "".into(), line: 0, column: 0 })
     }
 
     /// `if c { a } else { b }`: the same choice over the tangents of the arms.

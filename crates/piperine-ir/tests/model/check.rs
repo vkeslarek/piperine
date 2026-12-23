@@ -398,7 +398,7 @@ fn a_wrong_type_in_an_analog_position_is_named() {
     let line = v["expressions"][probe]["origin"]["line"].as_u64().expect("line");
     Json::value_type(&mut v, probe, "Bool");
     let broken = Json::broken(v);
-    let hits: Vec<&Broken> = broken.iter().filter(|b| b.origin.line as u64 == line && b.origin.file == "devices.msl").collect();
+    let hits: Vec<&Broken> = broken.iter().filter(|b| b.origin.line as u64 == line && &*b.origin.file == "devices.msl").collect();
     assert!(!hits.is_empty(), "{broken:?}");
     assert!(hits.iter().any(|b| b.what.contains("must be f64, found bool")), "{hits:?}");
 
@@ -410,7 +410,7 @@ fn a_wrong_type_in_an_analog_position_is_named() {
     Json::value_type(&mut v, value, "Bool");
     let broken = Json::broken(v);
     let hits = Entries::with(&broken, "must be f64, found bool");
-    assert!(hits.iter().any(|b| b.item == "body Vsource" && b.origin.file == "devices.msl" && b.origin.line == 21), "{broken:?}");
+    assert!(hits.iter().any(|b| b.item == "body Vsource" && &*b.origin.file == "devices.msl" && b.origin.line == 21), "{broken:?}");
 
     // The input of a `limit` that is not `f64`.
     let mut v = Corpus::value();

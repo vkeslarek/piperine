@@ -8,7 +8,7 @@ pub struct Alone;
 
 impl Alone {
     fn origin() -> IrOrigin {
-        IrOrigin { file: "top.msl".to_string(), line: 1, column: 1 }
+        IrOrigin { file: "top.msl".into(), line: 1, column: 1 }
     }
 
     /// The design holding the body `make` builds, which must pass `check()`.

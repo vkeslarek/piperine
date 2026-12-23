@@ -45,7 +45,7 @@ impl<'b> DigitalExpressionBuilder<'b> {
 
     /// The origin of the current position.
     pub fn origin(&self) -> IrOrigin {
-        IrOrigin { file: self.file.to_string(), line: self.line, column: self.column }
+        IrOrigin { file: self.file.into(), line: self.line, column: self.column }
     }
 
     /// Moves the position the next nodes are attributed to.
@@ -191,7 +191,7 @@ impl Buck {
 
     /// The origin `file:line:column`.
     pub fn origin(file: &str, line: u32, column: u32) -> IrOrigin {
-        IrOrigin { file: file.to_string(), line, column }
+        IrOrigin { file: file.into(), line, column }
     }
 
     /// An empty body named `name`, declared at `file:line:1`.

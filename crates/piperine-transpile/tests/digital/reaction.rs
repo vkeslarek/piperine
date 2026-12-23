@@ -186,7 +186,7 @@ impl ReactionBodies {
         let mut x = DigitalExpressionBuilder::new(b, F, 41, 9);
         let (a, c) = (x.carrier(0, ValueAliases::unsigned(8)), x.carrier(1, ValueAliases::unsigned(8)));
         let quotient = x.bin(BinaryOp::Div, a, c, ValueAliases::unsigned(8));
-        let origin = IrOrigin { file: F.to_string(), line: 41, column: 5 };
+        let origin = IrOrigin { file: F.into(), line: 41, column: 5 };
         b.drive(body, Drive { carrier: 2, value: quotient, after: None, origin, element: None, path: vec![] }).expect("a body this builder handed out");
         body
     }

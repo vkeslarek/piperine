@@ -527,3 +527,13 @@ fn elab11_ac2_such_parameter_bound_reference_lifted_lift_call() {
         assert_eq!(CheckedSource::standard_findings(&src), [], "{call}");
     }
 }
+
+#[test]
+fn two_methods_of_one_name_are_each_judged_over_their_own_body() {
+    // §3.1.5: `pick` of `Warm` keeps `self` twice in an array and `pick` of `Cool` once in a tuple: three `E0133`, each for the
+    // body that holds the use
+    let source = "nature Warm;\nimpl Potential<Temperature> for Warm {}\nnature Cool;\nimpl Potential<Temperature> for Cool {}\nimpl Warm { fn pick(self) -> f64 { let h = [self, self]; 1.0 } }\nimpl Cool { fn pick(self) -> f64 { let h = (self, 1.0); 1.0 } }\nmodule Top() { signal t: Warm; signal u: Cool; signal o: Electrical; }\nanalog for Top { v(o) +> t.pick() + u.pick(); }\n";
+    let found = CheckedSource::standard_findings(source);
+    let kept = |how: &str| found.iter().filter(|(code, message)| code == "E0133" && message.contains(how)).count();
+    assert_eq!((kept("stored in an array element"), kept("stored in a tuple element")), (2, 1), "{found:?}");
+}

@@ -296,7 +296,7 @@ mod tests {
         let mut elaboration = Elaboration::new(&design, &types, StructuralOverrides::default(), Vec::new());
         elaboration.state.structure.frames = vec![CarrierFrame::root(top)];
         let pair = elaboration.state.builder.aggregate(piperine_ir::AggregateData { value_type: ValueType::Array(Box::new(ValueType::F64), 2), variant: None, parts: vec![piperine_ir::TypeConstant::Real(piperine_ir::IrReal::new(1.0)); 2] });
-        let origin = piperine_ir::IrOrigin { file: "top.msl".to_string(), line: 1, column: 1 };
+        let origin = piperine_ir::IrOrigin { file: "top.msl".into(), line: 1, column: 1 };
         elaboration.values().constant_expression(piperine_ir::TypeConstant::Aggregate(pair), ValueType::Bool, origin);
         let codes: Vec<&str> = elaboration.state.diagnostics.iter().map(|d| d.diagnostic.code.as_ref()).collect();
         assert_eq!(codes, ["P0004"], "{:?}", elaboration.state.diagnostics);
