@@ -48,7 +48,7 @@ fn an_operating_point_that_never_settles_stops_after_20_rounds_with_e0506_naming
     let failure = Model::written("m.msl", &source).run(Faulty::operating_point_of("Top")).err().expect("the operating point does not settle");
     let said = format!("{failure:#}");
     assert!(said.contains("E0506: the operating point did not settle in 20 rounds; nets still changing: "), "{said}");
-    assert!(said.contains("Top.transition$0.x"), "the nets that kept moving are named: {said}");
+    assert!(said.contains("Top.transition#[0].x"), "the nets that kept moving are named: {said}");
 }
 
 #[test]

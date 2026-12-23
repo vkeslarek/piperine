@@ -132,14 +132,14 @@ fn dpwm_and_analog_to_digital_differ_only_as_listed() {
     // head split per disjunct), its body under the `fired` guard, where the fixture has one
     // reaction per cross and no `init`.
     let a2d_extras = [
-        Extra("  carrier above$0.init$0.up: bool signal init true"),
-        Extra("  carrier above$1.init$0.up: bool signal init true"),
-        Extra("  hoisted above$0: above"),
-        Extra("  hoisted above$0.init$0: init"),
-        Extra("  hoisted above$1: above"),
-        Extra("  hoisted above$1.init$0: init"),
-        Extra("  event E1 changed above$0.init$0.up"),
-        Extra("  event E3 changed above$1.init$0.up"),
+        Extra("  carrier above#[0].init#[0].up: bool signal init true"),
+        Extra("  carrier above#[1].init#[0].up: bool signal init true"),
+        Extra("  hoisted above#[0]: above"),
+        Extra("  hoisted above#[0].init#[0]: init"),
+        Extra("  hoisted above#[1]: above"),
+        Extra("  hoisted above#[1].init#[0]: init"),
+        Extra("  event E1 changed above#[0].init#[0].up"),
+        Extra("  event E3 changed above#[1].init#[0].up"),
         Extra("  reaction R0 on (E0, E1)"),
         Extra("    if (fired(E0) || (fired(E1) && (((probe(a, gnd) - vth) - (hyst / 2.0)) > 0.0))) { d <- true } else { () }"),
         Extra("  reaction R1 on (E2, E3)"),

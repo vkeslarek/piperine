@@ -487,12 +487,12 @@ fn an_anonymous_instance_records_under_its_own_path() {
     };
     let mut trips: Vec<(String, f64)> = records.iter().filter(|record| record.stream == "trip").map(|record| (record.instance.clone(), field(record))).collect();
     trips.sort_by(|a, b| a.1.total_cmp(&b.1));
-    let expected = [("Top.mon.bound", 1.0), ("Top.mon.Trip$0", 2.0), ("Top.mon.deep.inner", 3.0), ("Top.mon", 4.0)];
+    let expected = [("Top.mon.bound", 1.0), ("Top.mon.Trip#[0]", 2.0), ("Top.mon.deep.inner", 3.0), ("Top.mon", 4.0)];
     assert_eq!(trips, expected.map(|(path, value)| (path.to_string(), value)));
     // a reserved stream of an operator is the reserved stream
     let mut checks: Vec<&str> = records.iter().filter(|record| record.stream == "checks").map(|record| record.instance.as_str()).collect();
     checks.sort_unstable();
-    assert_eq!(checks, ["Top.mon.Trip$0", "Top.mon.bound", "Top.mon.deep.inner"]);
+    assert_eq!(checks, ["Top.mon.Trip#[0]", "Top.mon.bound", "Top.mon.deep.inner"]);
     // a run keeps a stream by its name, which every instance writes, or by the path of one
     assert_eq!(RecordRun::kept_records(&design, &["trip"]).unwrap_or_else(|f| panic!("{f}")).len(), 4);
     let one = RecordRun::kept_records(&design, &["Top.mon.bound.trip"]).unwrap_or_else(|f| panic!("{f}"));

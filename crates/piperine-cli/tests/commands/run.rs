@@ -506,7 +506,7 @@ fn check_refuses_a_deferred_where_that_is_false_on_the_defaults_naming_its_param
     let file = files.path().join("bench.msl");
     let out = PiperineProcess::piperine_cached(files.path(), CompileCache::shared().path(), &["check", &file.to_string_lossy()]);
     let err = PiperineProcess::failed(&out, 1);
-    assert!(err.contains("E0317") && err.contains("laplace_nd$0.den"), "{err}");
+    assert!(err.contains("E0317") && err.contains("laplace_nd#[0].den"), "{err}");
     assert!(!err.contains("check:"), "{err}");
 }
 

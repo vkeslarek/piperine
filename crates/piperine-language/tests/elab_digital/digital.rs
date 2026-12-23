@@ -912,10 +912,10 @@ fn a_generic_event_function_runs_for_the_nature_it_is_called_at() {
 #[test]
 fn an_event_function_as_the_result_of_a_module_is_its_event_in_the_module_frame() {
     // §13 (UE-04 AC 1): `module Ready(..) -> Event { handshake(c, e) }` placed in a head is the event of its body, over the
-    // module's own ports (`Ready$0.c`, `Ready$0.e`)
+    // module's own ports (`Ready#[0].c`, `Ready#[0].e`)
     let functions = "fn handshake(c: Bit, e: Bit) -> Event { c.rise() && e }\nmodule Ready(in c: Bit, in e: Bit) -> Event { handshake(c, e) }\n";
     let printed = Head::reaction(functions, "Ready(clk, en)");
-    assert!(printed.contains("event E0 changed Ready$0.c guard (((!Ready$0.c.prev()) && Ready$0.c) && Ready$0.e)"), "{printed}");
+    assert!(printed.contains("event E0 changed Ready#[0].c guard (((!Ready#[0].c.prev()) && Ready#[0].c) && Ready#[0].e)"), "{printed}");
 }
 
 #[test]
