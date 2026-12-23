@@ -1,18 +1,291 @@
-//! An analysis at the last instant of a finished transient (§16.4 rule 2).
+//! An analysis at the last instant of a finished transient (§16.4 rule 2): the request's `op`, `dc`, `ac` or `noise` turned
+//! into the solver's `InstantAnalysis`, and its result into the table that analysis gives run alone. Nothing of a solved
+//! point is left once the solver returns, so the points of `op` and `dc` are read as they are observed, by the reader a
+//! printed column has.
 
-use super::Session;
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use piperine_solver::prelude::{CircuitInstance, FlowTerm, HostHands, InstantAnalysis, InstantResult, InstantWrite, LiveTransient, ParamValue, StepObserver, StepView};
+
+use super::{ParamPath, Session};
 use crate::failure::Failure;
+use crate::host::TimedSet;
+use crate::noise::{NoiseProbe, NoiseReport};
+use crate::params::Params;
+use crate::pins::PinPins;
+use crate::probe::{Column, Probe};
+use crate::recorder::Tap;
 use crate::request::RequestAnalysis;
 use crate::run_control::SessionCall;
 use crate::run_sink::RunSink;
-use crate::table::Table;
+use crate::table::{TableCell, Table};
+
+/// How the result of an analysis at an instant becomes its table.
+enum InstantShape {
+    /// `signal` and `value`.
+    OperatingPoint,
+    /// One row per value of the swept param.
+    Sweep {
+        /// The full path of the param.
+        label: String,
+        /// Its values, in order.
+        values: Vec<f64>,
+    },
+    /// One row per frequency of an `ac` sweep.
+    Frequency,
+    /// One row per frequency of a noise run.
+    Noise(NoiseProbe),
+}
+
+/// An analysis ready to run at the instant.
+struct InstantJob {
+    /// What the solver is asked for.
+    analysis: InstantAnalysis,
+    /// How its result is shown.
+    shape: InstantShape,
+    /// The signals the table shows.
+    probes: Vec<Probe>,
+    /// The columns of each point the solver observes, in order: none for `ac` and `noise`, which observe none.
+    points: Vec<Vec<Column>>,
+}
+
+/// The pins of a sweep point, collected instead of written: the solver writes them on the run's circuit and puts the run
+/// back afterwards.
+struct SweepPins<'t> {
+    /// The run, which checks a value against a param's `where`.
+    transient: &'t LiveTransient,
+    /// What the point writes, in order.
+    writes: Vec<InstantWrite>,
+}
+
+impl PinPins for SweepPins<'_> {
+    fn holds(&self, instance: &str, param: &str) -> bool {
+        self.transient.circuit().holds(instance, param)
+    }
+
+    fn check(&self, instance: &str, param: &str, value: &ParamValue) -> Result<(), String> {
+        self.transient.check_set(instance, param, value).map_err(|error| error.to_string())
+    }
+
+    fn write(&mut self, instance: &str, param: &str, value: ParamValue) -> Result<(), String> {
+        // refused here as the write of a `dc` run alone refuses it, before the solver is called
+        self.check(instance, param, &value)?;
+        self.writes.push(InstantWrite { path: instance.to_string(), param: param.to_string(), value });
+        Ok(())
+    }
+}
+
+/// The observer of the solved points: each is read into the cells of the printed signals.
+struct PointReader {
+    /// The columns of each point, in order.
+    points: Vec<Vec<Column>>,
+    /// The label of each column.
+    labels: Vec<String>,
+    /// The cells of each point observed so far.
+    read: Rc<RefCell<Vec<Result<Vec<TableCell>, Failure>>>>,
+}
+
+impl PointReader {
+    /// The cells of the point `step`, the `at`-th observed.
+    fn cells(&self, at: usize, step: &StepView<'_>) -> Result<Vec<TableCell>, Failure> {
+        let columns = self.points.get(at).ok_or_else(|| Failure::Backend("the analysis solved more points than it was asked".into()))?;
+        columns
+            .iter()
+            .zip(&self.labels)
+            .map(|(column, label)| Tap::cell(column, step)?.ok_or_else(|| Failure::Backend(format!("the operating point holds no value for `{label}`"))))
+            .collect()
+    }
+}
+
+impl StepObserver for PointReader {
+    fn step(&mut self, step: &StepView<'_>) {
+        let at = self.read.borrow().len();
+        let cells = self.cells(at, step);
+        self.read.borrow_mut().push(cells);
+    }
+}
 
 impl Session {
-    /// Runs `analysis` (`op`, `dc`, `ac` or `noise`) from the state the transient reached and gives its table; the transient,
-    /// its table and its outcome stay as they were, whatever happened.
-    pub fn analyze_here(&mut self, analysis: RequestAnalysis, sink: &mut dyn RunSink) -> Result<Table, Failure> {
-        let _ = (analysis, sink);
+    /// Runs `analysis` (`op`, `dc`, `ac` or `noise`) from the state the transient reached and gives the table that analysis
+    /// gives run alone; the transient, its table and its outcome stay as they were, whatever happened, so a noise run's
+    /// totals are not in `outcome`. The records the analysis writes reach `sink`; the `record_file` and the `table_file`
+    /// of the run are the transient's and are not written.
+    ///
+    /// `print` names the signals of the table, as the `print` of a request does, and an entry the analysis cannot give is
+    /// refused by name, as when it runs alone: a discrete net or a param in `ac` (`E0801`), anything but an
+    /// operating-point variable in `noise` (`P0010`). A `let` is given only when the run's own `print` names it
+    /// (`E0801`). With an empty `print` the table takes the entries of the run's `print` that this analysis can give, and
+    /// leaves out the others: all of them for `op` and `dc`, the nodes, flows and variables for `ac`, the variables for
+    /// `noise`.
+    ///
+    /// `P0010` for any other analysis, `P0012` unless the transient is finished. A circuit with co-simulated firmware takes
+    /// no `op` and no `dc`, and a structural param is not swept: each is refused with its reason.
+    pub fn analyze_here(&mut self, analysis: RequestAnalysis, print: &[String], sink: &mut dyn RunSink) -> Result<Table, Failure> {
         self.admit(SessionCall::AnalyzeHere)?;
-        Err(SessionCall::AnalyzeHere.not_written("T24"))
+        let time = self.suspended()?.at().time;
+        let job = self.instant_job(&analysis, print, time)?;
+        let design = self.design.ir().clone();
+        let seconds_per_tick = self.suspended()?.digital_plan().resolution.seconds_per_tick;
+        let broken_record = Rc::new(RefCell::new(None));
+        let delivery = self.delivery(seconds_per_tick, sink, &broken_record);
+        let read = Rc::new(RefCell::new(Vec::new()));
+        let labels = job.probes.iter().map(Probe::label).collect();
+        let reader = PointReader { points: job.points, labels, read: Rc::clone(&read) };
+        let transient = self.transient_mut().ok_or_else(Session::no_transient)?;
+        let result = transient.analyze(&job.analysis, HostHands { sink: delivery, observer: Box::new(reader) });
+        // a record that could not be decoded is a defect the call reports first, as a run does
+        if let Some(broken) = broken_record.borrow_mut().take() {
+            return Err(broken);
+        }
+        let result = result.map_err(|error| Failure::from_fault(analysis.name(), error, Some(time), &design))?;
+        let points = read.take().into_iter().collect::<Result<Vec<_>, Failure>>()?;
+        self.instant_table(job.shape, &job.probes, result, points)
+    }
+
+    /// The finished transient an admitted call runs on.
+    fn suspended(&self) -> Result<&LiveTransient, Failure> {
+        self.transient().ok_or_else(Session::no_transient)
+    }
+
+    /// A state that admits an analysis and holds no transient: a defect.
+    fn no_transient() -> Failure {
+        Failure::Backend("the session holds no transient".into())
+    }
+
+    /// The signals of the table of `request`: the entries of `print`, each refused when the analysis cannot give it; with
+    /// none, those of the run's `print` it can give.
+    fn instant_probes(&self, request: &RequestAnalysis, print: &[String]) -> Result<Vec<Probe>, Failure> {
+        let refusal = |probe: &Probe, entry: &str| match request {
+            RequestAnalysis::Ac { .. } => probe.without_phasor(),
+            RequestAnalysis::Noise { .. } => probe.outside_noise(entry),
+            _ => None,
+        };
+        if print.is_empty() {
+            return Ok(self.probes.iter().filter(|probe| refusal(probe, &probe.label()).is_none()).cloned().collect());
+        }
+        let mut probes = Vec::new();
+        for entry in print {
+            for probe in Probe::resolve_all(self.ir(), self.ir().top().path(), entry)? {
+                if let Some(refused) = refusal(&probe, entry) {
+                    return Err(refused);
+                }
+                self.require_computed(entry, &probe)?;
+                probes.push(probe);
+            }
+        }
+        Ok(probes)
+    }
+
+    /// `request` as the solver takes it at the instant `time`; every name is resolved and every refusal of the request made
+    /// before the solver is called.
+    fn instant_job(&self, request: &RequestAnalysis, print: &[String], time: f64) -> Result<InstantJob, Failure> {
+        let table = self.params_at(time)?;
+        let probes = self.instant_probes(request, print)?;
+        Ok(match request {
+            RequestAnalysis::Op => {
+                let points = vec![self.instant_columns(&probes, &table)?];
+                InstantJob { analysis: InstantAnalysis::OperatingPoint, shape: InstantShape::OperatingPoint, probes, points }
+            }
+            RequestAnalysis::Dc { sweep, from, to, step } => self.instant_sweep(probes, table, sweep, (*from, *to, *step))?,
+            RequestAnalysis::Ac { from, to, grid } => {
+                let options = grid.sweep(*from, *to);
+                // the terms of each printed branch that is no potential branch, whose phasors the sweep has to be asked for
+                let terms = Session::flows(&probes, self.suspended()?.circuit())?.concat();
+                let analysis = match terms.is_empty() {
+                    true => InstantAnalysis::Ac(options),
+                    false => InstantAnalysis::AcWithTerms { options, terms },
+                };
+                InstantJob { analysis, shape: InstantShape::Frequency, probes, points: Vec::new() }
+            }
+            RequestAnalysis::Noise { output, input, from, to, grid } => {
+                let probe = NoiseProbe::resolve(self.ir(), self.ir().top().path(), output, input.as_deref())?;
+                let analysis = InstantAnalysis::Noise(probe.options(grid.sweep(*from, *to)));
+                InstantJob { analysis, shape: InstantShape::Noise(probe), probes, points: Vec::new() }
+            }
+            RequestAnalysis::Transient { .. }
+            | RequestAnalysis::Tf { .. }
+            | RequestAnalysis::Pz { .. }
+            | RequestAnalysis::Sensitivity { .. }
+            | RequestAnalysis::Pss { .. }
+            | RequestAnalysis::Sp { .. } => {
+                let message = format!("a `{}` analysis is not run at a transient's last instant: `op`, `dc`, `ac` and `noise` are", request.name());
+                return Err(Failure::Host { code: "P0010", message });
+            }
+        })
+    }
+
+    /// The terms of each signal of `probes` that is a branch with no potential contribution, in their order.
+    fn flows(probes: &[Probe], circuit: &CircuitInstance) -> Result<Vec<Vec<FlowTerm>>, Failure> {
+        probes.iter().map(|probe| probe.flow_outputs(circuit)).collect()
+    }
+
+    /// Where each signal of `probes` sits in a solved point, the params no net holds read from `table`.
+    fn instant_columns(&self, probes: &[Probe], table: &Params) -> Result<Vec<Column>, Failure> {
+        let transient = self.suspended()?;
+        let plan = transient.digital_plan();
+        let held = self.held_in(probes, table, plan, &[])?;
+        probes.iter().map(|probe| probe.column_with_in(transient.circuit(), plan, &held)).collect()
+    }
+
+    /// A `dc` request: the writes of each point, derived params included, as a `dc` run alone makes them, over a copy of
+    /// `table`.
+    fn instant_sweep(&self, probes: Vec<Probe>, mut table: Params, sweep: &str, (from, to, step): (f64, f64, f64)) -> Result<InstantJob, Failure> {
+        if step == 0.0 || !step.is_finite() || (to - from) * step < 0.0 {
+            let message = format!("a `dc` sweep from {from} to {to} takes a step that is not 0 and points toward `to`, not {step}");
+            return Err(Failure::Host { code: "P0010", message });
+        }
+        let ir = self.design.ir().clone();
+        let path = ParamPath::resolve(&ir, ir.top().path(), sweep)?;
+        path.refuse_structural(&ir, self.design.compiled().external_structure())?;
+        // the points of a `dc` run (`DcSweepRunner`), with the same tolerance on their number
+        let count = ((to - from) / step + 1e-9).floor() as usize + 1;
+        let values: Vec<f64> = (0..count).map(|k| from + k as f64 * step).collect();
+        let mut writes = Vec::with_capacity(count);
+        let mut points = Vec::with_capacity(count);
+        for value in &values {
+            let mut pins = SweepPins { transient: self.suspended()?, writes: Vec::new() };
+            Session::set_swept(&mut table, self.design.compiled(), &mut pins, &ir, &path, *value)?;
+            writes.push(pins.writes);
+            points.push(self.instant_columns(&probes, &table)?);
+        }
+        Ok(InstantJob { analysis: InstantAnalysis::Sweep { points: writes }, shape: InstantShape::Sweep { label: path.label(), values }, probes, points })
+    }
+
+    /// The table of `result`, whose solved points were read into `points`.
+    fn instant_table(&self, shape: InstantShape, probes: &[Probe], result: InstantResult, points: Vec<Vec<TableCell>>) -> Result<Table, Failure> {
+        let other = || Failure::Backend("the analysis at the last instant gave another kind of result, or not every point".into());
+        let transient = self.suspended()?;
+        // `ac` and `noise` solve no point: an operating-point variable is the one of the instant (§21 rule 6)
+        let view = transient.view();
+        let variable = |instance: &str, name: &str| view.operating_point_variable(instance, name).map(<[u8]>::to_vec);
+        match (shape, result) {
+            (InstantShape::OperatingPoint, InstantResult::OperatingPoint(_)) => {
+                let cells = points.into_iter().next().ok_or_else(other)?;
+                Ok(Table::signals(probes, cells))
+            }
+            (InstantShape::Sweep { label, values }, InstantResult::Dc(_)) if values.len() == points.len() => {
+                Ok(Table::sweep(&label, probes, values.into_iter().zip(points).collect()))
+            }
+            (InstantShape::Frequency, InstantResult::Ac(result)) => Table::frequency(probes, &result, &Session::flows(probes, transient.circuit())?, &variable),
+            (InstantShape::Noise(probe), InstantResult::Noise(result)) => {
+                let report = NoiseReport::of(&result, probe.unit());
+                Table::noise(&report).with_operating_point_variables(probes, &variable)
+            }
+            _ => Err(other()),
+        }
+    }
+
+    /// The table of params in force at `time`: the session's, with every timed `set` before it applied, in time order. A
+    /// `set` at `time` itself applies after the step to it, as in a row.
+    pub(crate) fn params_at(&self, time: f64) -> Result<Params, Failure> {
+        let mut due: Vec<&TimedSet> = self.timed_sets.iter().filter(|set| set.at < time).collect();
+        due.sort_by(|a, b| a.at.total_cmp(&b.at));
+        let mut table = self.params.clone();
+        for set in due {
+            let changes = table.changes(&set.path.instance, &set.path.param, set.value, self.design.compiled())?;
+            table.apply(&changes);
+        }
+        Ok(table)
     }
 }

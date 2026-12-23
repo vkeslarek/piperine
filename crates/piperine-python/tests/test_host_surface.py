@@ -66,6 +66,11 @@ FACADE_CLASSES = (
     "SweptReport",
     "MonteCarloReport",
     "OptimizeReport",
+    "Wait",
+    "Instant",
+    "Stop",
+    "SessionState",
+    "Progress",
 )
 
 NATIVE_CLASSES = {
@@ -112,6 +117,7 @@ FACADE_ONLY = {
     ("Session", "__exit__"),
     ("CancelToken", "__init__"),  # `CancelToken::new`: the constructor builds the native token
     ("Session", "__init__"),  # `Session::open`: the constructor opens through `_Project.session`
+    ("Table", "records"),  # the records of an `analyze_here`, which `_Session.analyze_here` returns beside its table
 }
 
 INSTANCE_ATTRIBUTES = {
@@ -149,7 +155,13 @@ SIGNATURE_ADAPTATIONS = {
     "Fourier::of": ({"request"}, ("table", "signal", "fundamental", "harmonics"), "Python gives the two numbers of the `FourierRequest` as arguments, `harmonics` with the Rust default"),
     "Table::expanded": ({"with_text"}, {"path"}, "`Table.to_csv(path)` writes the expanded cells with Python's CSV layout (MD-89)"),
     "Plot::of": ({"table", "analysis"}, set(), "`Table.plot()` plots its own table with Matplotlib (MD-89)"),
-    "Session::run": ({"sink"}, set(), "the session keeps its records; `Session.records` reads them (no callback sink)"),
+    "Session::run": ({"sink"}, ("sink",), "the sink is optional"),
+    "Session::run_until": (set(), set(), "waits, stop and sink are optional: no wait, the run's stop, no sink"),
+    "Session::analyze_here": ({"analysis", "print", "sink"}, ("analysis", "print", "sink", "keys"), "the analysis is its name and its run keys as keywords; `print` and the sink are optional"),
+    "Session::set": (set(), set(), "`at` defaults to `START`"),
+    "Session::drive": (set(), set(), "`at` defaults to `START`"),
+    "Session::force": (set(), set(), "`at` defaults to `NOW`"),
+    "Session::release": (set(), set(), "`at` defaults to `NOW`"),
     "Sweep::run": ({"design", "spec", "options", "sink"}, ("run", "axes", "jobs", "on_point", "overrides"), "the design, the request and the options come of the project, the run and the keywords; the batch's own fields are arguments, `jobs` and `on_point` the options and the sink"),
     "MonteCarlo::run": (
         {"design", "spec", "options", "sink"},
@@ -175,6 +187,11 @@ SHAPE_ADAPTATIONS: dict[str, tuple[str, str]] = {
         f"SessionBuilt::{variant}": ("Built.kind", "the build outcome is the `kind` name; `Built.source` carries the source")
         for variant in ("Compiled", "Cached")
     },
+    **{
+        f"SessionState::{variant}": ("SessionState.kind", "the variant is the `kind` name")
+        for variant in ("Ready", "Suspended", "Finished", "Failed")
+    },
+    "At::Time": ("Session.force", "a time is a number of seconds where an action takes `at`"),
     "DrawOutcome.result": ("Draw.failure", "a draw that ran has `targets`, `requires` and `fatal`; one that did not has its `failure`"),
     "RunOutcome.timing": ("Session.run", "the timing of a run's phases is the Rust bench's measurement; a Python host times its own `run`"),
     "RunOutcome.fusion": ("Session.outcome", "the fusion report is the Rust host's diagnostic; a Python member waits for question D2's run key"),

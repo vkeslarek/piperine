@@ -100,9 +100,7 @@ impl AnalogSide for TransientSide<'_, '_> {
     }
 
     fn watch_crossings(&mut self, watches: &[(u32, HostCrossing)]) {
-        if !watches.is_empty() {
-            unimplemented!("the locator takes no crossing of the host's yet: host-iii T11 writes it");
-        }
+        self.tran.device_watch_crossings(&mut self.run, watches);
     }
 
     fn drain_traces(&mut self, out: &mut Vec<SideObservation>) {

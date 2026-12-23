@@ -108,6 +108,11 @@ impl SparseArray {
         self.written.get(&element).map_or(self.initial_changed_at == step, |state| state.changed_at == step)
     }
 
+    /// Whether any element changed in microstep `step`, the landing of the initial commit included.
+    pub fn any_changed(&self, step: u64) -> bool {
+        self.initial_changed_at == step || self.written.values().any(|state| state.changed_at == step)
+    }
+
     /// Records the microstep the initial commit lands in (part IV §13 rule 6).
     pub(crate) fn stamp_initial(&mut self, step: u64) {
         self.initial_changed_at = step;

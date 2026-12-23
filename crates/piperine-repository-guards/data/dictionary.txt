@@ -117,6 +117,7 @@ analyses
 analysis
 analytic
 analyze
+analyzed
 anchor
 anchored
 anchors
@@ -172,6 +173,7 @@ arrow
 arrows
 article
 as
+aside
 ask
 asked
 asker
@@ -627,6 +629,7 @@ contexts
 contextual
 continuation
 continue
+continued
 continues
 continuing
 continuity
@@ -1729,6 +1732,7 @@ line
 linear
 linearization
 linearized
+linearizes
 linearly
 lines
 link
@@ -2391,6 +2395,7 @@ raise
 raised
 raises
 ramp
+ramped
 ramps
 ran
 random
@@ -2599,6 +2604,7 @@ restamp
 restart
 restarts
 restore
+restored
 restores
 rests
 result

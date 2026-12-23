@@ -1,16 +1,127 @@
-//! Reading a session: the value of any path at the instant the run is at, whether or not the run prints it.
+//! Reading a session: the value of any path at the instant the run is at, whether or not the run prints it. Where the run
+//! is suspended or finished, a value is read by the reader a printed column has (`Probe`, `Column`, `Tap::cell`) over
+//! `LiveTransient::view`, so a read and a cell are the same value; before the run only the params and the carriers have one.
+
+use piperine_solver::prelude::{CircuitInstance, LiveTransient};
 
 use super::Session;
+use super::live::RunStage;
 use crate::failure::Failure;
+use crate::held::Held;
+use crate::params::Params;
+use crate::probe::Probe;
+use crate::recorder::Tap;
 use crate::run_control::SessionCall;
 use crate::table::TableCell;
 
 impl Session {
     /// The value of `path`, any entry a run prints (a carrier, a param, a node, `i(<instance>)`), at the instant the session
-    /// is at, as the cell a column of it holds. Before the run a param or a carrier has a value and a node has none.
+    /// is at, as the cell a column of it holds. Before the run a param or a carrier has a value and a node has none
+    /// (`P0012`). A `let` the run does not print is computed by no one: `E0801`, saying to print it.
     pub fn read(&self, path: &str) -> Result<TableCell, Failure> {
-        let _ = path;
         self.admit(SessionCall::Read)?;
-        Err(SessionCall::Read.not_written("T25"))
+        let probe = self.read_probe(path)?;
+        if matches!(probe, Probe::Empty { .. }) {
+            return Ok(Probe::empty_array());
+        }
+        match &self.stage {
+            RunStage::Live(run) => self.read_instant(&run.transient, &probe),
+            RunStage::Ready => self.read_before_run(&probe),
+            // an analysis that is no transient leaves the params' table and nothing else
+            RunStage::Over | RunStage::Failed(_) => self.table_param(&self.params, &probe).unwrap_or_else(|| {
+                let message = format!("`{}` cannot be read: the analysis kept nothing but its params; its values are in its table", probe.label());
+                Err(Failure::Host { code: "P0012", message })
+            }),
+        }
+    }
+
+    /// The one probe `path` names.
+    fn read_probe(&self, path: &str) -> Result<Probe, Failure> {
+        let mut probes = Probe::resolve_all(self.ir(), self.ir().top().path(), path)?;
+        let (Some(probe), true) = (probes.pop(), probes.is_empty()) else {
+            let message = format!("`{path}` does not name one value: read each element by its own path");
+            return Err(Failure::Host { code: "E0801", message });
+        };
+        self.require_computed(path, &probe)?;
+        Ok(probe)
+    }
+
+    /// `E0801` when `probe`, which `path` names, is a `let` the run does not print: the design was built to compute the
+    /// ones it prints and no other (§21 rule 6).
+    pub(crate) fn require_computed(&self, path: &str, probe: &Probe) -> Result<(), Failure> {
+        let Probe::OperatingPointVariable { instance, name, .. } = probe else { return Ok(()) };
+        if self.probes.iter().any(|printed| matches!(printed, Probe::OperatingPointVariable { instance: i, name: n, .. } if i == instance && n == name)) {
+            return Ok(());
+        }
+        let message = format!("`{path}` is a `let` the run does not print, so its value is not computed: add it to the run's `print`");
+        Err(Failure::Host { code: "E0801", message })
+    }
+
+    /// The value of `probe` at the instant of `transient`.
+    fn read_instant(&self, transient: &LiveTransient, probe: &Probe) -> Result<TableCell, Failure> {
+        let view = transient.view();
+        let table = self.params_at(view.time())?;
+        let plan = transient.digital_plan();
+        let held = self.held_in(std::slice::from_ref(probe), &table, plan, &[])?;
+        // a param of a number width no device pin holds has no net and no `f64`: the table holds its bytes
+        if let Probe::Param { path, .. } = probe
+            && plan.net_by_name(path).is_none()
+            && let Some(cell) = self.table_param(&table, probe)
+        {
+            return cell;
+        }
+        let column = probe.column_with_in(transient.circuit(), plan, &held)?;
+        Tap::cell(&column, &view)?.ok_or_else(|| Failure::Backend(format!("the instant holds no value for `{}`", probe.label())))
+    }
+
+    /// The value of `probe` before the run.
+    fn read_before_run(&self, probe: &Probe) -> Result<TableCell, Failure> {
+        if let Some(cell) = self.table_param(&self.params, probe) {
+            return cell;
+        }
+        let unknown = || {
+            let message = format!("`{}` has no value before the run: it comes from the operating point, which has not run", probe.label());
+            Failure::Host { code: "P0012", message }
+        };
+        let circuit = self.circuit.as_ref().ok_or_else(unknown)?;
+        match probe {
+            Probe::Net { path, value_type } => TableCell::decode(value_type, &Session::bytes_before_run(circuit, path).ok_or_else(unknown)?),
+            Probe::Shaped { path, shape, leaf, .. } => Probe::shown(shape, leaf.as_deref(), &Session::bytes_before_run(circuit, path).ok_or_else(unknown)?),
+            _ => Err(unknown()),
+        }
+    }
+
+    /// The bytes the carrier at `path` starts the run with: what the host wrote, else its initial value; `None` when it has
+    /// neither.
+    fn bytes_before_run(circuit: &CircuitInstance, path: &str) -> Option<Vec<u8>> {
+        let bound = circuit.bound();
+        let id = bound.digital.plan().net_by_name(path)?;
+        if let Some((_, bytes)) = bound.host_writes.iter().find(|(net, _)| *net == id) {
+            return Some(bytes.clone());
+        }
+        if bound.digital.plan().nets[id.0 as usize].initial_value.is_empty() {
+            return None;
+        }
+        Session::discrete(circuit, path)
+    }
+
+    /// The value `table` gives `probe` when it is a param or part of one; `None` for anything else.
+    fn table_param(&self, table: &Params, probe: &Probe) -> Option<Result<TableCell, Failure>> {
+        match probe {
+            Probe::Param { path, value_type } => {
+                let (instance, param) = path.rsplit_once('.')?;
+                if let Some(bytes) = table.exact_bytes(instance, param) {
+                    return Some(TableCell::decode_param(value_type, bytes));
+                }
+                let value = table.get(instance, param);
+                Some(Ok(value.map_or(TableCell::Absent, |value| Held::new(path.clone(), value_type.clone(), value, Vec::new()).cell_at(0.0))))
+            }
+            Probe::Shaped { path, shape, leaf, .. } => {
+                let (instance, param) = path.rsplit_once('.')?;
+                let bytes = table.composite_bytes(instance, param)?;
+                Some(Probe::shown(shape, leaf.as_deref(), bytes))
+            }
+            _ => None,
+        }
     }
 }

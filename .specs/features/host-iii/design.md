@@ -63,7 +63,7 @@ impl Session {
     pub fn set(&mut self, path: &str, value: HostValue, at: At) -> Result<(), Failure>;     // was set_at, set_text
     pub fn drive(&mut self, port: &str, value: HostValue, at: At) -> Result<(), Failure>;   // was drive, drive_pattern, source_at
     pub fn continue_to(&mut self, stop: f64) -> Result<(), Failure>;                        // moves the stop, runs nothing
-    pub fn analyze_here(&mut self, analysis: RequestAnalysis, sink: &mut dyn RunSink) -> Result<Table, Failure>;
+    pub fn analyze_here(&mut self, analysis: RequestAnalysis, print: &[String], sink: &mut dyn RunSink) -> Result<Table, Failure>; // empty print: the run's entries the analysis can give
     pub fn table(&self) -> &Table;                                                          // the rows so far
 }
 // removed: set_at, set_text, drive_pattern, source_at; circuit and ir become pub(crate)
@@ -268,7 +268,7 @@ The epoch (runs past 2^52 ticks) is told the new stop at the next `rebase`; `ext
 - a branch unknown `force(<node>)`;
 - a discrete net `$force:<node>` with the layout `{ value: f64, on: u8 }`, read by the analog side, zero at the start.
 
-The `Assembly` stamps one row pair per forced node in every analysis: `+i` in the node's equation, and `v(node) = value` when `on`, else `i = 0`. A force is a host commit of the net. The rest is what a commit of a net `analog` reads already does: it is a landing and a time point, it is delivered with `Restart::Integrator` (the step that reads it reads a jump), a rejected step takes it back. In the small-signal system the row is `v = 0` or `i = 0`.
+The `Assembly` stamps one row pair per forced node in every analysis: `+i` in the node's equation, and `v(node) = value` when `on`, else `i = 0`. A force is a force of the net by the host, as of any carrier, and a release its release: each action is recorded on its own, and a release is judged against the forces given for before it. The net is on no pin of an instance, so it is forced beside a fused unit too. The rest is what a commit of a net `analog` reads already does: it is a landing and a time point, it is delivered with `Restart::Integrator` (the step that reads it reads a jump), a rejected step takes it back. In the small-signal system the row is `v = 0` or `i = 0`.
 
 Two potential sources on one node make the matrix singular: `E0503` names `force(<node>)` through `NameMap::describe`. `i(...)`, `print` defaults, `piperine info` and a sink never list the net or the branch (names starting `$force:`).
 
@@ -276,10 +276,10 @@ Two potential sources on one node make the matrix singular: `E0503` names `force
 
 `LiveTransient::analyze` (`analyses/last_instant.rs`):
 
-1. saves the engine (`checkpoint`), the assembly (`snapshot`) **and its slots** (`slots`, `written`, `previous`, which `AssemblySnapshot` does not hold), `host_writes`, `host_changes`, the recipe's values a `Dc` sweep writes, the Newton rows, and what a term's flow is read from: the last evaluation of each function and the assembly's `stage` (a `DDT` flow is a companion current of that stage);
-2. gives the engine back to the circuit and runs `DcSolver::at_instant(circuit, context, InstantPoint { time, tick, solution, linkage })`: the discrete side continues (`continue_sweep`, `continuing`), the protocol starts at `tick`, the instant is reopened at its next microstep, Newton starts from `solution` with no homotopy first;
+1. sets aside the engine (`EngineDigital::set_aside`: the originals leave, with their journals, and the analysis works on copies), the whole assembly (`Assembly::set_aside`: what `AssemblySnapshot` holds, the slots, and what a term's flow is read from, the last evaluation of each function and the `stage`), `host_writes`, `host_changes`, `sweep_solution`, and the recipe's values a sweep writes. The Newton rows stay in the run's parts, which an analysis never touches: it builds solvers of its own;
+2. lends the engine to the circuit and runs `DcSolver::at_instant(circuit, context, InstantPoint { time, tick, solution, linkage })`: the discrete side continues (`continue_sweep`, `continuing`), the protocol starts at `tick`, and each solved point is a fresh instant from microstep 0 of that tick, as every round of an operating point and every sweep point is. Newton starts from `solution`, the transient's final one; a sweep point after the first starts from the point before (Part V §16.1 rule 5) and, when Newton does not converge from there, from `solution`. The homotopies come only after that fails;
 3. for `Ac` and `Noise`, builds the small-signal solver on that point (`AcSolver::at_point`, `NoiseSolver::at_point`) instead of solving one; `now()` in the sweep is the instant (§16.2 rule 3);
-4. restores everything, also after a failure.
+4. puts everything back, also after a failure or a cancel.
 
 **`is_static()` is false while the solve is an equilibrium.** `SolveEnvironment::is_static` means two things today: what a device reads and that the solve is an equilibrium (`Assembly::accept` hands it to the convolution history). It splits into `is_static` (read by devices) and `equilibrium` (used by the solver). `InstantMode::is_static` is the reactions' side of the first.
 

@@ -8,8 +8,10 @@ use piperine_device_fixtures::digital::CallCounts;
 use piperine_device_fixtures::fused::PassChain;
 use piperine_digital_solver::engine::{EngineDigital, EngineHorizon, EngineMode};
 use piperine_digital_solver::error::DigitalError;
+use piperine_digital_solver::host_watch::{EngineHostStop, HostWatch, WatchCondition};
 use piperine_digital_solver::landing::TimePointRule;
 use piperine_digital_solver::limits::DigitalLimits;
+use piperine_digital_solver::net::DigitalNetSpec;
 use piperine_digital_solver::observe::ObserveObservation;
 use piperine_digital_solver::plan::DigitalPlan;
 use piperine_digital_solver::tick::{DigitalTick, TickResolution};
@@ -40,10 +42,15 @@ struct ChainOutcome {
 impl ChainRun {
     /// The chain at `c` on its nets, a unit of one member (itself) when `fused`.
     fn plan(fused: bool) -> DigitalPlan {
+        ChainRun::plan_beside(fused, Vec::new())
+    }
+
+    /// The same, with `nets` on no pin of an instance.
+    fn plan_beside(fused: bool, nets: Vec<DigitalNetSpec>) -> DigitalPlan {
         let pins = vec![("clk", "clk"), ("limit", "limit"), ("span", "span"), ("log", "c.log"), ("fault_at", "fault_at")];
         let placed: Vec<Placed<'_>> = vec![("c", PassChain::handle(), pins)];
         let units = |nets: &[_]| if fused { vec![(0, PassChain::table(nets, "c"))] } else { Vec::new() };
-        PlanBinding::bind_units(placed, Vec::new(), units, TickResolution::default()).expect("binds")
+        PlanBinding::bind_units(placed, nets, units, TickResolution::default()).expect("binds")
     }
 
     /// An engine over the chain, started, with `limit` and `span` written at tick 0.
@@ -184,4 +191,62 @@ fn a_unit_still_live_at_the_bound_is_e0501_at_the_engines_microstep() {
     let plain = ChainRun { span: 1, ..chain }.run(false);
     assert!(matches!(&fused.microsteps, Err(DigitalError::NotQuiet { code: "E0501", tick: 3, .. })), "{:?}", fused.microsteps);
     assert_eq!((fused.microsteps, fused.seen), (plain.microsteps, plain.seen));
+}
+
+#[test]
+fn a_host_commit_past_a_pass_that_ran_is_refused() {
+    // feature `host-iii`: the instant stops after microstep 0 at the time the host waits for; the one call of the unit
+    // there ran the passes of the microsteps after it, so a commit due at microstep 1 would never be read by them
+    let chain = ChainRun { limit: 4, span: 10, bound: 1000 };
+    let whole = chain.run(true);
+    CallCounts::reset();
+    let mut engine = chain.engine(true);
+    engine.watch_host(Vec::new(), Some(DigitalTick(3)));
+    let limits = EngineHorizon::uniform(DigitalTick(100));
+    let first = engine.run_instant(DigitalTick(3), &[], limits, EngineMode::default()).expect("microstep 0");
+    assert_eq!(first.host_stop, Some(EngineHostStop { fired: Vec::new(), microstep: 0 }), "a stop at a time is allowed beside a unit");
+    let limit = PlanBinding::net_named(engine.plan(), "limit");
+    match engine.host_commit(limit, 0, &[2], DigitalTick(3)) {
+        Err(DigitalError::HostWrite { net, reason }) => assert!(net == "limit" && reason.contains("fused unit already ran past"), "{net}: {reason}"),
+        other => panic!("the commit was not refused: {other:?}"),
+    }
+    let microsteps = ChainRun::instant(&mut engine, 3);
+    let resumed = ChainOutcome { microsteps, seen: engine.drain_observations(), calls: CallCounts::of("pass_chain").1 };
+    assert_eq!(resumed, whole, "the refusal changed nothing: the instant is the one that never stopped");
+    engine.host_commit(limit, 0, &[2], DigitalTick(3)).expect("the instant is over: no pass of it is ahead");
+    engine.host_commit(limit, 0, &[2], DigitalTick(4)).expect("a later instant");
+}
+
+#[test]
+fn a_net_on_no_pin_is_forced_beside_a_fused_unit() {
+    // the net of a node the host holds: the analog side alone reads it, so no pass of a unit can miss its force
+    let mut engine = EngineDigital::new(ChainRun::plan_beside(true, vec![DigitalNetSpec::discrete("held", 1, 1)]), DigitalLimits::default(), TimePointRule::Declared);
+    engine.start().expect("start");
+    ChainRun::instant(&mut engine, 0).expect("the instant of tick 0");
+    let held = PlanBinding::net_named(engine.plan(), "held");
+    engine.host_force(held, None, &[1], DigitalTick(1)).expect("no unit reads the net");
+    ChainRun::instant(&mut engine, 1).expect("the instant runs");
+    assert_eq!(engine.read(held), [1]);
+    engine.host_release(held, None, DigitalTick(2)).expect("it is forced");
+    ChainRun::instant(&mut engine, 2).expect("the instant runs");
+    assert_eq!(engine.read(held), [0]);
+}
+
+#[test]
+fn a_watch_and_a_force_beside_a_fused_unit_are_refused_by_name() {
+    // feature `host-iii`: as a host waiter, neither runs beside a unit, whose members are not nets of the engine's
+    let mut engine = ChainRun { limit: 4, span: 10, bound: 1000 }.engine(true);
+    let clock = PlanBinding::net_named(engine.plan(), "clk");
+    match engine.host_force(clock, None, &[1], DigitalTick(1)) {
+        Err(DigitalError::HostWrite { net, reason }) => assert!(net == "clk" && reason.contains("fused units"), "{net}: {reason}"),
+        other => panic!("the force was not refused: {other:?}"),
+    }
+    engine.watch_host(vec![(0, HostWatch { place: (clock, None), condition: WatchCondition::Change })], None);
+    match ChainRun::instant(&mut engine, 1) {
+        Err(DigitalError::Bind { rule: "wait", what }) => {
+            let text = what.join(" | ");
+            assert!(text.contains("`clk`") && text.contains("fused units c"), "{text}");
+        }
+        other => panic!("the watch was not refused: {other:?}"),
+    }
 }

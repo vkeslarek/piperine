@@ -8,10 +8,12 @@
 use std::cell::{Cell as StdCell, RefCell};
 use std::collections::VecDeque;
 use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 use piperine_analog_solver::error::Result;
 use piperine_solver::protocol::{
-    AnalogCopySlot, EventNetId, NetId, AcceptedSolution, AdvanceOutcome, AnalogSide, AttemptOutcome, DeliveredChange, DigitalSide, DigitalWaits, HostCrossing, HostPlace, InstantDelivery, SideHorizon, InstantMode, SideObservation, SideObservations, SideOrigin, InstantOutcome,
+    AnalogCopySlot, EventNetId, NetId, AcceptedSolution, AdvanceOutcome, AnalogSide, AttemptOutcome, DeliveredChange, DigitalSide, DigitalWaits, HostCrossing, HostPlace, HostWork, InstantDelivery, SideHorizon, InstantMode, SideObservation, SideObservations, SideOrigin, InstantOutcome,
     ProposalBound, Restart, ShadowOutcome, Tick,
 };
 
@@ -267,8 +269,14 @@ impl DigitalSide for ScriptedDiscrete {
     fn watch_host(&mut self, waits: &DigitalWaits) {
         self.record(Call::WatchHost(waits.clone()));
     }
+    /// The script says where `advance` lands, so the flag is not read.
+    fn heed_cancel(&mut self, _flag: Option<Arc<AtomicBool>>) {}
     fn stop_first_microstep(&mut self, tick: Tick) {
         self.record(Call::StopFirstMicrostep(tick));
+    }
+    /// The script refuses nothing.
+    fn check_host(&self, _work: &HostWork, _at: Tick) -> Result<()> {
+        Ok(())
     }
     fn force(&mut self, place: HostPlace, bytes: &[u8], at: Tick) -> Result<()> {
         self.record(Call::Force(place, bytes.to_vec(), at));

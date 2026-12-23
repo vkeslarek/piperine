@@ -214,5 +214,5 @@ def test_metadata_lists_the_origin_of_every_param_and_the_aliases_with_their_ins
     assert (aliases["Base"].target, aliases["Base"].bindings) == ("Resistor", (("tc", "1m"),))
     assert aliases["Base"].instances[:2] == ("Top.r1", "Top.r2") and len(aliases["Base"].instances) == 4
     assert aliases["Unused"].instances == ()
-    session.set_at("r1.r", 2000.0, 0.0)
+    session.set("r1.r", 2000.0, 0.0)
     assert {param.path: param.origin for param in session.metadata().params}["Top.r1.r"] == "host"

@@ -5,6 +5,9 @@
 //! neither sub-solver depends on the owner; `solver-abi-integration` writes one
 //! thin adapter per side.
 
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+
 use piperine_analog_solver::crossing::CrossDirection;
 use piperine_analog_solver::error::Result;
 
@@ -69,13 +72,15 @@ pub enum SideLandingCause {
     HostWaiter,
     /// The host waits for the instant's time (`DigitalWaits::stop`).
     HostStop,
+    /// The host's cancel flag is set (`DigitalSide::heed_cancel`), and no other cause makes the instant a landing.
+    HostCancel,
 }
 
 impl SideLandingCause {
-    /// Whether the instant is a time point of §17.2 rule 2: false for `Irreversible` and
-    /// `HostWaiter`, which land the step without making the instant a time point.
+    /// Whether the instant is a time point of §17.2 rule 2: false for `Irreversible`,
+    /// `HostWaiter` and `HostCancel`, which land the step without making the instant a time point.
     pub fn is_time_point(&self) -> bool {
-        !matches!(self, SideLandingCause::Irreversible | SideLandingCause::HostWaiter)
+        !matches!(self, SideLandingCause::Irreversible | SideLandingCause::HostWaiter | SideLandingCause::HostCancel)
     }
 }
 
@@ -86,6 +91,30 @@ pub struct HostPlace {
     pub net: NetId,
     /// The element of an array net; `None` for the whole net.
     pub element: Option<u64>,
+}
+
+/// What a host does to a run it pauses, resolved: every net by its id, every value as its bytes.
+#[derive(Clone, Debug, PartialEq)]
+pub enum HostWork {
+    /// A write of a whole net.
+    Commit {
+        /// The net.
+        net: NetId,
+        /// Its bytes.
+        bytes: Vec<u8>,
+    },
+    /// A force of a net or an element.
+    Force {
+        /// What is forced.
+        place: HostPlace,
+        /// The bytes it holds.
+        bytes: Vec<u8>,
+    },
+    /// The release of a forced net or element.
+    Release {
+        /// What is released.
+        place: HostPlace,
+    },
 }
 
 /// When a watch of the host's on a net fires, judged at the end of each microstep.
@@ -477,6 +506,10 @@ pub trait DigitalSide {
     /// Runs the due instants strictly before `to`, stopping before a landing (ABI §8.5, Annex D). After each instant that
     /// ran and stays run the side calls `delivery.instant_finished`; an instant it rewinds is never delivered.
     fn advance(&mut self, to: Tick, delivery: &mut dyn InstantDelivery) -> Result<AdvanceOutcome>;
+    /// The flag `advance` reads before each instant from now on: once it is set the next instant is a landing
+    /// (`SideLandingCause::HostCancel`). `None` reads nothing. The owner gives it for a step with no analog unknown, which
+    /// may hold the whole run.
+    fn heed_cancel(&mut self, flag: Option<Arc<AtomicBool>>);
     /// Commits a firing of event pin `net` due at microstep 0 of `at` (C6).
     fn fire(&mut self, net: EventNetId, at: Tick) -> Result<()>;
     /// Reopens the instant `at` that `run_instant` just ran to its end, so the next `run_instant(at)`
@@ -529,6 +562,9 @@ pub trait DigitalSide {
     /// The instant `tick`, which the owner is about to run, suspends after its microstep 0
     /// (`InstantOutcome::host_stop`): the analog side reached a crossing the host waits for there.
     fn stop_first_microstep(&mut self, tick: Tick);
+    /// Refuses by name the `work` that `host_commit`, `force` or `release_force` at `at` would refuse for what it asks.
+    /// Nothing changes: the owner asks before it opens the instant `at` again.
+    fn check_host(&self, work: &HostWork, at: Tick) -> Result<()>;
     /// Forces `place` to `bytes` from `at` on, whatever its writers give: due at microstep 0 of `at`, or at the next
     /// microstep when `at` is the instant suspended or reopened, as `host_commit` is.
     fn force(&mut self, place: HostPlace, bytes: &[u8], at: Tick) -> Result<()>;

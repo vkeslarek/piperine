@@ -115,7 +115,7 @@ def test_a_timed_source_change_is_a_jump(tmp_path: Path) -> None:
     package = write_project(tmp_path, "jump_source", run, {"src/lib.msl": SOURCE})
     session = piperine.Project.open(package).session("main")
     session.source("a", piperine.NodeSource(1.0))
-    session.source_at("a", 3.0, jump)
+    session.drive("a", 3.0, jump)
     table = session.run()
     before = [(time, value) for time, value in zip(table["time"].tolist(), table["Top.a"].tolist()) if time < jump - 1e-9]
     after = [(time, value) for time, value in zip(table["time"].tolist(), table["Top.a"].tolist()) if time > jump + 1e-9]
@@ -136,7 +136,7 @@ def test_an_undriven_node_port_is_e0810_and_there_is_no_implicit_source(tmp_path
 
     transient = write_project(tmp_path, "timed_without_source", TRANSIENT_RUN, {"src/lib.msl": SOURCE})
     session = piperine.Project.open(transient).session("main")
-    session.source_at("a", 2.0, 1e-6)
+    session.drive("a", 2.0, 1e-6)
     with pytest.raises(piperine.HostError) as raised:
         session.run()
     assert raised.value.code == "E0810", "source_at alone is no source"
@@ -163,7 +163,7 @@ def test_source_refusals_leave_the_session_as_it_was(tmp_path: Path) -> None:
         session.source("a", corners)
     assert raised.value.code == "P0010", "corners need a transient to land on"
     with pytest.raises(piperine.HostError) as raised:
-        session.source_at("a", 3.0, -1.0)
+        session.drive("a", 3.0, -1.0)
     assert raised.value.code == "E0806"
     with pytest.raises(piperine.HostError) as raised:
         session.run()

@@ -511,11 +511,14 @@ impl NameRanks {
         }
     }
 
-    /// The rank of the name `event` is ordered by; none for a change of an element of an array net (`name[element]`).
+    /// The rank of the name `event` is ordered by; none for a change, a force or a release of an element of an array net (`name[element]`).
     pub(crate) fn of_event<Bytes>(&self, event: &ObservedEvent<Bytes>) -> Option<u32> {
         match event {
-            ObservedEvent::Change { net, element: None, .. } | ObservedEvent::Fire { net, .. } => self.nets.get(net.0 as usize).copied(),
-            ObservedEvent::Change { element: Some(_), .. } => None,
+            ObservedEvent::Change { net, element: None, .. }
+            | ObservedEvent::Fire { net, .. }
+            | ObservedEvent::Force { net, element: None, .. }
+            | ObservedEvent::Release { net, element: None, .. } => self.nets.get(net.0 as usize).copied(),
+            ObservedEvent::Change { element: Some(_), .. } | ObservedEvent::Force { element: Some(_), .. } | ObservedEvent::Release { element: Some(_), .. } => None,
             ObservedEvent::Commit { instance, .. } => self.instances.get(*instance as usize).copied(),
             ObservedEvent::Record { instance, pin, .. } => self.streams.get(*instance as usize).and_then(|table| table.get(*pin)).copied(),
         }
@@ -697,6 +700,13 @@ impl DigitalPlan {
     /// Whether some instance of the plan is a fused unit.
     pub fn holds_units(&self) -> bool {
         self.fused.holds_units()
+    }
+
+    /// Whether a pin of some instance is on `net`, or `net` is a member's of a fused unit. The analog side alone reads one
+    /// that is neither.
+    pub fn is_on_a_pin(&self, net: DigitalNetId) -> bool {
+        let on_a_pin = |instance: &DigitalInstancePlan| instance.pins.discrete.iter().chain(&instance.pins.event).any(|binding| binding.net() == Some(net));
+        self.slice(net).is_some() || self.instances.iter().any(on_a_pin)
     }
 
     /// The names an observation of this plan is named and ordered by.
