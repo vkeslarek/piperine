@@ -170,7 +170,7 @@ pub struct DcSolver<'a> {
     /// The homotopy that converged the first equilibrium of a circuit of devices.
     homotopy_strategy: Option<&'static str>,
     /// The host's sink and waiters, for a circuit of devices.
-    pub(crate) host: crate::analyses::adapters::HostHooks,
+    pub(crate) host: crate::analyses::adapters::HostHooks<'a>,
     /// The analysis linkage (`AnalysisDc`, `AnalysisTransient`, `AnalysisAc` or `AnalysisNoise`) the operating
     /// point's digital side carries: the analysis the operating point is for.
     analysis: LinkageKind,

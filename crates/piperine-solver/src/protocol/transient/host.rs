@@ -58,7 +58,7 @@ impl HostContext<'_> {
 pub type Waiter = Box<dyn FnMut(&mut HostContext<'_>)>;
 
 
-impl<D: DigitalSide, A: AnalogSide> Protocol<D, A> {
+impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
     /// Checks a host write on the shadow, then commits it at `at`.
     pub(super) fn host_write(
         discrete: &mut D,

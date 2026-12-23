@@ -172,6 +172,13 @@ pub enum AnalogError {
         drives: Vec<String>,
     },
 
+    /// The host's cancel flag was set: the transient ended after the accepted step at `time`. Nothing failed.
+    #[error("Transient: cancelled at t = {time:e} s")]
+    Cancelled {
+        /// The time of the last accepted step, seconds.
+        time: f64,
+    },
+
     /// A domain failure retaining an underlying error.
     #[error("{domain}: {detail}\nCaused by: {cause}")]
     WithCause {

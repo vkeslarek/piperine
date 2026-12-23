@@ -9,7 +9,7 @@ use super::super::sides::{AnalogSide, SideAnalysisKind, DigitalSide, SideHorizon
 use super::{Ended, Protocol};
 
 
-impl<D: DigitalSide, A: AnalogSide> Protocol<D, A> {
+impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
     /// The `E0506` error: the rounds of an operating point exceeded `max`;
     /// `nets` names the nets still changing.
     fn too_many_rounds(max: u32, nets: &[String]) -> AnalogError {
