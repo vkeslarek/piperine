@@ -107,7 +107,7 @@ impl Optimize {
 #[derive(Debug, Clone, PartialEq)]
 struct SearchSpace {
     /// One for each param, in the order of `vary`.
-    coordinates: Vec<Coordinate>,
+    coordinates: Vec<VariedParam>,
 }
 
 impl SearchSpace {
@@ -118,7 +118,7 @@ impl SearchSpace {
         let coordinate = |path: &ParamPath| match trial.params().get(&path.instance, &path.param) {
             Some(start) => {
                 trial.takes(&path.label(), &HostValue::Real(start))?;
-                Ok(Coordinate::new(path.label(), start, WhereBox::of(design.ir(), path)))
+                Ok(VariedParam::new(path.label(), start, WhereBox::of(design.ir(), path)))
             }
             None => Err(Optimize::refused(&format!("`vary` names `{}`, which has no value to start from", path.label()))),
         };
@@ -149,7 +149,7 @@ impl SearchSpace {
 
     /// The bounds of each coordinate.
     fn limits(&self) -> Vec<WhereBox> {
-        self.coordinates.iter().map(Coordinate::range).collect()
+        self.coordinates.iter().map(VariedParam::range).collect()
     }
 
     /// The params `point` puts on a bound, by full path.
@@ -166,7 +166,7 @@ impl SearchSpace {
 /// One varied param: how its value and its coordinate give each other. A param with both bounds goes from 0 to 1 over them; any
 /// other is measured in the magnitude of its start.
 #[derive(Debug, Clone, PartialEq)]
-struct Coordinate {
+struct VariedParam {
     /// Full path of the param.
     label: String,
     /// The value the search starts from.
@@ -177,10 +177,10 @@ struct Coordinate {
     limits: WhereBox,
 }
 
-impl Coordinate {
+impl VariedParam {
     /// The coordinate of the param `label`, from the value `start`.
-    fn new(label: String, start: f64, limits: WhereBox) -> Coordinate {
-        let mut coordinate = Coordinate { label, start, origin: 0.0, limits };
+    fn new(label: String, start: f64, limits: WhereBox) -> VariedParam {
+        let mut coordinate = VariedParam { label, start, origin: 0.0, limits };
         coordinate.origin = match coordinate.span() {
             Some((lo, width)) if width > 0.0 => (start - lo) / width,
             // one value alone is allowed: every coordinate gives it
@@ -452,7 +452,7 @@ impl<'a> Candidates<'a> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Coordinate, JudgedCandidate};
+    use super::{JudgedCandidate, VariedParam};
     use crate::batch::bounds::WhereBox;
     use crate::batch::search::CandidateRank;
     use crate::batch::{Combine, Method, Objective, Optimize};
@@ -545,10 +545,10 @@ mod tests {
     #[test]
     fn smo10_a_coordinate_gives_its_start_exactly_and_stays_in_its_box() {
         // `lo + t * (hi - lo)` rounds the start 2000 to 2000.0000000000002
-        let boxed = Coordinate::new("Top.r".into(), 2e3, WhereBox { lo: Some(100.0), hi: Some(1e5) });
+        let boxed = VariedParam::new("Top.r".into(), 2e3, WhereBox { lo: Some(100.0), hi: Some(1e5) });
         assert_eq!([boxed.origin, 0.0, 1.0].map(|at| boxed.value(at)), [2e3, 100.0, 1e5]);
         // with one bound or none, the unit is the magnitude of the start
-        let above = Coordinate::new("Top.r".into(), -4.0, WhereBox { lo: Some(-6.0), hi: None });
+        let above = VariedParam::new("Top.r".into(), -4.0, WhereBox { lo: Some(-6.0), hi: None });
         assert_eq!((above.origin, above.span()), (-1.0, None));
         assert_eq!([-1.0, -0.5, -9.0].map(|at| above.value(at)), [-4.0, -2.0, -6.0]);
         assert_eq!(above.range(), WhereBox { lo: Some(-1.5), hi: None });
@@ -556,10 +556,10 @@ mod tests {
         assert_eq!([0.0, 0.5, 1.0].map(|at| boxed.is_at_bound(at)), [true, false, true]);
         assert_eq!([-1.5, -1.0].map(|at| above.is_at_bound(at)), [true, false]);
         assert_eq!(above.value(-1.5), -6.0);
-        let zero = Coordinate::new("Top.r".into(), 0.0, WhereBox::default());
+        let zero = VariedParam::new("Top.r".into(), 0.0, WhereBox::default());
         assert_eq!([0.0, 0.05].map(|at| zero.value(at)), [0.0, 0.05]);
         // a `where` that allows one value alone
-        let fixed = Coordinate::new("Top.r".into(), 3.0, WhereBox { lo: Some(3.0), hi: Some(3.0) });
+        let fixed = VariedParam::new("Top.r".into(), 3.0, WhereBox { lo: Some(3.0), hi: Some(3.0) });
         assert_eq!([0.0, 0.05, 1.0].map(|at| fixed.value(at)), [3.0; 3]);
     }
 }
