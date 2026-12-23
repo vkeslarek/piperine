@@ -85,6 +85,11 @@ impl FixtureTwin {
         FixtureTwin { fixture: "noise_mos_linear", family: "mos1", model: "tests/spice/mosfet/mos1/noise_mos_linear.msl", reading: Reading::Noise { node: "d", rows: 21 } },
         FixtureTwin { fixture: "noise_mos_cox0", family: "mos1", model: "tests/spice/mosfet/mos1/noise_mos_cox0.msl", reading: Reading::Noise { node: "d", rows: 11 } },
         FixtureTwin { fixture: "noise_mos_tox1e7", family: "mos1", model: "tests/spice/mosfet/mos1/noise_mos_tox1e7.msl", reading: Reading::Noise { node: "d", rows: 11 } },
+        FixtureTwin { fixture: "nmos2_fixed", family: "mos2", model: "tests/spice/mosfet/mos2/nmos2_fixed.msl", reading: Reading::OperatingPoint(&["d", "g"]) },
+        FixtureTwin { fixture: "nmos2_id_vds", family: "mos2", model: "tests/spice/mosfet/mos2/nmos2_id_vds.msl", reading: Reading::Sweep { swept: "vd", measured: "vd", rows: 26 } },
+        FixtureTwin { fixture: "nmos2_id_vgs", family: "mos2", model: "tests/spice/mosfet/mos2/nmos2_id_vgs.msl", reading: Reading::Sweep { swept: "vg", measured: "vd", rows: 26 } },
+        FixtureTwin { fixture: "nmos2_load", family: "mos2", model: "tests/spice/mosfet/mos2/nmos2_load.msl", reading: Reading::OperatingPoint(&["d"]) },
+        FixtureTwin { fixture: "noise_mos2_linear", family: "mos2", model: "tests/spice/mosfet/mos2/noise_mos2_linear.msl", reading: Reading::Noise { node: "d", rows: 21 } },
     ];
 
     /// The twin's file.
