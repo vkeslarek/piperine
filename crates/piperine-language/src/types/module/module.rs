@@ -110,6 +110,12 @@ impl ModuleTyping<'_, '_> {
             self.state.positions.note_default_owner(default, decl);
             self.within(TypeCheckContext::Const, |this| this.expressions().check(default, &expected));
         }
+        // the value nothing binds is folded from the body of `omitted` (§8.1.17), so the check reaches it
+        if let (Some(ty), None) = (&ty, param.default)
+            && let Some(omitted) = self.expressions().omission(ty)
+        {
+            self.reach(omitted.item);
+        }
         if let Some(cond) = param.where_ {
             self.state.positions.note(cond, 9, "the `where` of a param");
             self.within(TypeCheckContext::Const, |this| this.expressions().check_as(cond, &CheckedType::Bool, "E0318"));

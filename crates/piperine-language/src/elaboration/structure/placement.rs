@@ -346,14 +346,14 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The value of each param of the instance, the one the host bound before the run to a key param, else the one given, else
     /// the default (one that reads earlier params folded over their values here, §8.1.16), and the bindings its children's param
-    /// values read. A required param left out is `E0319`; a false `where` is `E0317`, naming the param's path.
+    /// values read. A required param left out, by the placement or, for the top, by the host, is `E0319`; a false `where` is `E0317`, naming the param's path.
     fn bind_params(&mut self, placing: &Placing, plans: &[ParamPlan]) -> Option<(Vec<TypeConstant>, Bindings)> {
         let mut values = Vec::new();
         let mut bindings = Bindings::new();
         let mut ok = true;
         for (index, param) in plans.iter().enumerate() {
             let given = placing.given.iter().find(|(i, _, _)| *i as usize == index).map(|(_, value, _)| *value);
-            let chosen = match self.host_override(placing.module, &placing.path, plans, index, (placing.file, placing.span)).or(given) {
+            let bound = match self.host_override(placing.module, &placing.path, plans, index, (placing.file, placing.span)).or(given) {
                 Some(value) => Some(value),
                 None => match self.default_of_instance(placing, param, &bindings) {
                     Ok(value) => value,
@@ -362,6 +362,11 @@ impl StructureLowering<'_, '_, '_> {
                         continue;
                     }
                 },
+            };
+            // the top has no placement to bind a required param: the host does (§8.1.17)
+            let chosen = match bound {
+                None if placing.parent.is_none() => self.required_by_the_host(&placing.path, param, (placing.file, placing.span)),
+                bound => bound,
             };
             match chosen {
                 Some(value) => {

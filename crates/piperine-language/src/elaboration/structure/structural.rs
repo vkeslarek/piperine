@@ -1145,8 +1145,8 @@ impl StructureLowering<'_, '_, '_> {
 
 /// The before-run bindings of params a host gives the elaborator (`Elaborator::run_with`):
 /// `<instance>.<param>` and the value, the instance as its full path or relative to the top. A
-/// binding of a key param selects the variant of that value at that instance; a binding of any other
-/// param is ignored here, it stays the host's write before the run (design mechanism 4, C6).
+/// binding of a key param selects the variant of that value at that instance, and one of a required param of the top is its value
+/// (§8.1.17); a binding of any other param is ignored here, it stays the host's write before the run (design mechanism 4, C6).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct StructuralOverrides {
     /// The bindings, in the order given.
@@ -1155,7 +1155,7 @@ pub struct StructuralOverrides {
 
 /// A value a host binds to a key param before the run: a number, or a text the elaborator reads by the param's type.
 #[derive(Debug, Clone, PartialEq)]
-enum StructuralGiven {
+pub(super) enum StructuralGiven {
     /// A number, as the type of the param's default holds it.
     Number(f64),
     /// A text: an integer literal, a variant name, `None`, `Some(value)`, a value of `T` for an `Option<T>`.
@@ -1212,8 +1212,7 @@ impl StructureLowering<'_, '_, '_> {
         if !self.state.structure.keys.is_key(module, key) {
             return None;
         }
-        let top = path.split('.').next().unwrap_or(path);
-        let given = self.state.overrides.value(top, path, &plans[index].name).cloned()?;
+        let given = self.host_given(path, &plans[index].name)?;
         // a `str` param is fixed at elaboration: the host gives it no value (§23.1 rule 7, D-15)
         if self.is_text_param(key) {
             let message = format!("`{path}.{}` is a `str` param: a param of an elaboration-value type is fixed at elaboration, so a host cannot set it", plans[index].name);
@@ -1226,18 +1225,39 @@ impl StructureLowering<'_, '_, '_> {
             self.report(at.0, crate::msl::Diagnostic::new("E0803", message, at.1, "a module-typed param is bound in the source"));
             return None;
         }
-        match (&given, plans[index].default) {
-            (StructuralGiven::Text(text), _) => match self.constant_of_text(key, text) {
-                Ok(value) => Some(value),
-                Err(why) => {
-                    let message = format!("`{path}.{}` refuses the value `{text}`: {why}", plans[index].name);
-                    self.report(at.0, crate::msl::Diagnostic::new("E0802", message, at.1, "the value a host gave"));
-                    None
-                }
-            },
-            (StructuralGiven::Number(given), Some(TypeConstant::Bool(_))) => Some(TypeConstant::Bool(*given != 0.0)),
-            (StructuralGiven::Number(given), Some(TypeConstant::Integer(_))) => Some(TypeConstant::Integer(*given as i128)),
-            (StructuralGiven::Number(given), _) => Some(TypeConstant::Real(piperine_ir::IrReal::new(*given))),
+        self.given_constant(path, &plans[index], &given, at)
+    }
+
+    /// What the host bound before the run to the param `name` of the instance `path`.
+    pub(super) fn host_given(&self, path: &str, name: &str) -> Option<StructuralGiven> {
+        let top = path.split('.').next().unwrap_or(path);
+        self.state.overrides.value(top, path, name).cloned()
+    }
+
+    /// The value `given` of the host as a value of the param `plan` of the instance `path`: a number as the param's default holds
+    /// it, or, with no default to say so, as the param's type reads it. `None` after `E0802` for one the type does not hold.
+    pub(super) fn given_constant(&mut self, path: &str, plan: &super::body::ParamPlan, given: &StructuralGiven, at: (FileId, crate::msl::Span)) -> Option<TypeConstant> {
+        let text = match (given, plan.default) {
+            (StructuralGiven::Number(given), Some(TypeConstant::Bool(_))) => return Some(TypeConstant::Bool(*given != 0.0)),
+            (StructuralGiven::Number(given), Some(TypeConstant::Integer(_))) => return Some(TypeConstant::Integer(*given as i128)),
+            (StructuralGiven::Number(given), Some(_)) => return Some(TypeConstant::Real(piperine_ir::IrReal::new(*given))),
+            (StructuralGiven::Number(given), None) if self.is_flag_param(plan.declaration) => return Some(TypeConstant::Bool(*given != 0.0)),
+            (StructuralGiven::Number(given), None) => given.to_string(),
+            (StructuralGiven::Text(text), _) => text.clone(),
+        };
+        match self.constant_of_text(plan.declaration, &text) {
+            Ok(value) => Some(value),
+            Err(why) => {
+                let message = format!("`{path}.{}` refuses the value `{text}`: {why}", plan.name);
+                self.report(at.0, crate::msl::Diagnostic::new("E0802", message, at.1, "the value a host gave"));
+                None
+            }
         }
+    }
+
+    /// Whether the param `param` is a `bool`.
+    fn is_flag_param(&self, param: DeclarationId) -> bool {
+        let DeclarationKind::Param(declared) = &self.state.design.declaration_data(param).kind else { return false };
+        self.typed_written(declared.value_type) == Some(crate::types::CheckedType::Bool)
     }
 }

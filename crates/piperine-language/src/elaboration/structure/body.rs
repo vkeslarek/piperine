@@ -93,7 +93,7 @@ impl StructureLowering<'_, '_, '_> {
                         continue;
                     }
                 },
-                None => (self.absent_option(p), None),
+                None => (self.omitted_param(p), None),
             };
             plans.push(ParamPlan { declaration: param, name, default, default_over_params, where_: p.where_ });
         }
@@ -105,17 +105,12 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// The plan of the value input `input` as a param of an instance that keeps its own body (`hoist.rs`): named as the port,
-    /// with no `where`; an `Option` input left out holds `None`, any other has no default.
+    /// with no `where`; an input left out is the `Omittable::omitted()` of its type (§3.2.2), and one of any other type has no default.
     fn value_input_plan(&mut self, input: DeclarationId) -> Option<ParamPlan> {
         let data = self.state.design.declaration_data(input).clone();
         let DeclarationKind::Port(port) = &data.kind else { return None };
         let written = self.typed_written(port.value_type)?;
-        let default = if written.is_optional(self.state.design) {
-            let stored = self.values().value_type(&written)?;
-            self.digital().default_constant(&written, &stored)
-        } else {
-            None
-        };
+        let default = self.omitted_value(&written);
         let name = data.name.as_ref().map_or_else(String::new, |n| n.text.clone());
         Some(ParamPlan { declaration: input, name, default, default_over_params: None, where_: None })
     }
@@ -151,23 +146,6 @@ impl StructureLowering<'_, '_, '_> {
             Some(instance) => self.state.structure.instance_param_plans.get(instance),
             None => self.state.structure.param_plans.get(&module),
         }
-    }
-
-    /// The default of a param `declared` with none written: `None` for an `Option` param (§3.2.10), so an instance that binds nothing reads the absent case. A required param (§8.1.17, `ParamRequirement`, the
-    /// rule the checker's templates follow) has no default to give (explicit-unknowns D4: no numeric, `bool` or enum `Default`).
-    pub(super) fn absent_option(&mut self, declared: &crate::pom::ParamData) -> Option<TypeConstant> {
-        let written = self.typed_written(declared.value_type)?;
-        if crate::types::ParamRequirement::new(declared, self.is_omittable(&written)).is_required() {
-            return None;
-        }
-        let stored = self.values().value_type(&written)?;
-        self.digital().default_constant(&written, &stored)
-    }
-
-    /// Whether `ty` implements `Omittable` (§3.2.2): a param of it may be left out.
-    fn is_omittable(&self, ty: &crate::types::CheckedType) -> bool {
-        let Some(omitted) = self.state.design.language_items().declaration(crate::pom::LanguageItem::OmittableOmitted) else { return false };
-        self.state.impls.implementation(omitted, ty, &mut |_, _| true).is_some()
     }
 
     /// Lower the body `key` of the module `module`, whose key params hold `keys`, and remember

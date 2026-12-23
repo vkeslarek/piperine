@@ -1,9 +1,9 @@
 //! Scope: the session options of a run: the keys `reltol`,
 //! `abstol`, `vntol`, `trtol`, `temp`, `resolution`, `maxrounds`, `maxmicro` and `nodeset` reach
 //! the context and the binding of every session, and a run that gives none keeps the solver's
-//! defaults. Each fixture is MSL written by the test; expected values come from the circuit's
-//! closed form or from the option's own definition. Sessions build into a cache
-//! directory of this target.
+//! defaults; and the order in which a param takes its value, the host last. Each fixture is MSL
+//! written by the test; expected values come from the circuit's closed form or from the option's own
+//! definition. Sessions build into a cache directory of this target.
 
 use std::cell::RefCell;
 use std::path::Path;
@@ -398,4 +398,26 @@ fn the_time_point_rule_is_a_host_option_with_no_run_key() {
     assert_eq!(StepBudget::bound_rule(Some(TimePointRule::Declared)), TimePointRule::Declared);
     let faults = Manifest::run("time_point_rule = \"declared\"\n").expect_err("no such key");
     assert!(format!("{faults:?}").contains("unknown key `time_point_rule`"), "{faults:?}");
+}
+
+#[test]
+fn own02_ac10_give_param_last_value_bound_order_default() {
+    // §8.1.17: a param holds the last value that bound it, in the order default, alias, placement, host. Each level drives a node at
+    // the value its `Level` holds
+    let source = "module Level(p: Electrical) { volts: f64 = 1.0; }\nanalog for Level { v(p, gnd) +> volts; }\nalias Two = Level { volts: 2.0 };\n\
+                  module Top() {\n    g: f64;\n    signal a: Electrical; signal b: Electrical; signal c: Electrical; signal d: Electrical; signal e: Electrical;\n\
+                  let by_default = Level(a); let by_alias = Two(b); let by_block = Two(c) { volts: 3.0 }; let by_host = Two(d) { volts: 3.0 };\n    let of_top = Level(e) { volts: g };\n}\n";
+    let bound = |params: &[(&str, f64)]| RequestOverrides { params: params.iter().map(|(name, value)| (name.to_string(), *value)).collect(), ..OptionsSession::op(&["a", "b", "c", "d", "e"]) };
+    let (table, _) = OptionsSession::run(source, bound(&[("by_host.volts", 4.0), ("Top.g", 5.0)])).unwrap_or_else(|f| panic!("{f}"));
+    let volts: Vec<f64> = ["Top.a", "Top.b", "Top.c", "Top.d", "Top.e"].iter().map(|signal| OperatingPointReading::value(&table, signal)).collect();
+    assert_eq!(volts, [1.0, 2.0, 3.0, 4.0, 5.0]);
+    // `g` has no default and no placement binds the top: with no host value the design has none
+    match OptionsSession::open(source, bound(&[("by_host.volts", 4.0)])) {
+        Err(Failure::Diagnostics { found, .. }) => {
+            assert_eq!(found.iter().map(|found| found.diagnostic.code.to_string()).collect::<Vec<_>>(), ["E0319"]);
+            assert!(found[0].diagnostic.message.contains("`g`"), "{}", found[0].diagnostic.message);
+        }
+        Err(other) => panic!("the elaboration's diagnostic, found {other}"),
+        Ok(_) => panic!("a session of a top with an unbound required param"),
+    }
 }

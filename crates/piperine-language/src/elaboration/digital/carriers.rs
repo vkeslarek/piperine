@@ -395,11 +395,18 @@ impl DigitalLowering<'_, '_, '_> {
     fn written_default(&mut self, ty: &CheckedType, nominal: &Nominal, stored: &ValueType) -> Option<TypeConstant> {
         // the impl the type's own choice gives (`chosen_impl`), as the value path reads it: never the first impl of the head
         let function = self.state.constants.written_default(ty)?.item;
+        let arguments = nominal.arguments.iter().map(crate::elaboration::functions::instances::ConcreteValue::of).collect::<Option<Vec<_>>>()?;
+        let substitution = self.instance_substitution(function, &arguments);
+        self.tail_constant(function, substitution, stored)
+    }
+
+    /// The constant the function `function` of no parameter returns under `substitution`, held as `stored`: its tail, folded.
+    /// `None` when the body is no tail expression that folds.
+    pub(in crate::elaboration) fn tail_constant(&mut self, function: DeclarationId, substitution: crate::types::Substitution, stored: &ValueType) -> Option<TypeConstant> {
         let DeclarationKind::Fn(data) = &self.state.design.declaration_data(function).kind else { return None };
         let body = data.body.clone()?;
         let Some(crate::pom::BodyStatementKind::Expression { expression: expr, semi: false }) = body.statements.last().map(|stmt| self.state.design.statement_node(*stmt).kind.clone()) else { return None };
-        let arguments = nominal.arguments.iter().map(crate::elaboration::functions::instances::ConcreteValue::of).collect::<Option<Vec<_>>>()?;
-        let outer = self.elaboration.state.constants.set_substitution(self.instance_substitution(function, &arguments));
+        let outer = self.elaboration.state.constants.set_substitution(substitution);
         // the tail is read at the type it is held as: the body of a generic `impl` (`Option<T>`'s `None`) has no type of
         // its own, and an enum is a composite whatever its variant holds
         let folded = if stored.is_composite() || matches!(stored, ValueType::Enum(_)) { self.values().composite_constant_as(expr, &Bindings::new(), stored) } else { self.state.constants.value(expr, &Bindings::new()) };
