@@ -271,6 +271,43 @@ impl ValueLowering<'_, '_, '_> {
         self.emit(Expression::Local(local), scope.values.locals[local as usize].value_type.clone(), origin.clone())
     }
 
+    /// A second read of `value`, which computes a position or an element from locals, constants and fields: an expression has one
+    /// parent, so each reader has its own.
+    pub(in crate::elaboration) fn read_again(&mut self, value: LoweredExpr) -> LoweredExpr {
+        let Some(form) = self.state.builder.expression_kind(value).cloned() else { return value };
+        let operands: Vec<LoweredExpr> = form.operands().into_iter().map(|operand| self.read_again(operand)).collect();
+        let origin = self.state.values.expression_origins[value.index()].clone();
+        self.emit(form.with_operands(&operands).unwrap_or(form), self.type_of(value), origin)
+    }
+
+    /// `value` to be read more than once with [`Self::read_again`]: itself when it reads a place or is a constant, else a read of a
+    /// local that holds it, bound in `statements`, so it is computed once.
+    pub(super) fn read_once(&mut self, scope: &mut ElaboratorScope, statements: &mut Vec<LoweredStmt>, what: &str, value: LoweredExpr, origin: &IrOrigin) -> LoweredExpr {
+        if self.reads_a_place(value) {
+            return value;
+        }
+        let local = self.hold(scope, statements, what, value);
+        self.read(scope, local, origin)
+    }
+
+    /// Whether `value` is a constant, a param, a local or a field of one: reading it again computes nothing again.
+    fn reads_a_place(&self, value: LoweredExpr) -> bool {
+        match self.state.builder.expression_kind(value) {
+            Some(Expression::Local(_) | Expression::Param(_) | Expression::Integer(_) | Expression::Real(_) | Expression::Bool(_)) => true,
+            Some(Expression::Field { expression, .. } | Expression::VariantField { expression, .. }) => self.reads_a_place(*expression),
+            _ => false,
+        }
+    }
+
+    /// `value` after `statements`: a block when there are any.
+    pub(super) fn after(&mut self, statements: Vec<LoweredStmt>, value: LoweredExpr, origin: &IrOrigin) -> LoweredExpr {
+        if statements.is_empty() {
+            return value;
+        }
+        let value_type = self.type_of(value);
+        self.emit(Expression::Block { statements, value: Some(value) }, value_type, origin.clone())
+    }
+
     /// The number of integers of the range of `element` whose bounds are held in `bounds`, a
     /// `usize` held in a local (H.6 rule 3): nothing when the bound is not above the first value.
     fn range_length(&mut self, scope: &mut ElaboratorScope, prelude: &mut Vec<LoweredStmt>, bounds: (u32, u32), element: &ValueType, inclusive: bool, origin: &IrOrigin) -> LoweredExpr {
@@ -296,13 +333,14 @@ impl ValueLowering<'_, '_, '_> {
     /// The smaller of two position counts, held in a local.
     fn shorter(&mut self, scope: &mut ElaboratorScope, prelude: &mut Vec<LoweredStmt>, a: LoweredExpr, b: LoweredExpr, origin: &IrOrigin) -> LoweredExpr {
         let cond = self.emit(Expression::Binary { operator: BinaryOp::LessThan, left: a, right: b }, ValueType::Bool, origin.clone());
+        let (a, b) = (self.read_again(a), self.read_again(b));
         let smaller = self.emit(Expression::If { condition: cond, then: a, otherwise: b }, ValueType::UnsignedInteger(64), origin.clone());
         let local = self.hold(scope, prelude, "len", smaller);
         self.read(scope, local, origin)
     }
 
     /// The element of `prepared` after its first `upto` stages at position `j`, its statements added
-    /// to `body`. The result is a read of a local, so it can be used more than once.
+    /// to `body`. The result is a read of a local; what reads it a second time takes [`Self::read_again`] of it.
     fn element(&mut self, scope: &mut ElaboratorScope, prepared: &Prepared, upto: usize, j: LoweredExpr, body: &mut LoopBody, origin: &IrOrigin) -> Option<LoweredExpr> {
         let Some(stage) = upto.checked_sub(1).map(|k| &prepared.stages[k]) else {
             return Some(self.source_element(scope, prepared, j, body, origin));
@@ -317,9 +355,10 @@ impl ValueLowering<'_, '_, '_> {
                 let inner = self.element(scope, prepared, upto - 1, j, body, origin)?;
                 let keep = self.apply(scope, *closure, &[inner], body)?;
                 body.guards.push((body.statements.len(), keep));
-                Some(inner)
+                Some(self.read_again(inner))
             }
             IteratorStage::Enumerate(counter) => {
+                let position = self.read_again(j);
                 let inner = self.element(scope, prepared, upto - 1, j, body, origin)?;
                 let index = match counter {
                     Some(counter) => {
@@ -329,22 +368,24 @@ impl ValueLowering<'_, '_, '_> {
                         body.statements.push(self.statement(Statement::Assign { place: Place { local: *counter, path: Vec::new() }, operator: Some(BinaryOp::Add), value: one }));
                         self.read(scope, taken, origin)
                     }
-                    None => j,
+                    None => position,
                 };
                 let pair_ty = ValueType::Tuple(vec![ValueType::UnsignedInteger(64), self.type_of(inner)]);
                 let pair = self.emit(Expression::Tuple(vec![index, inner]), pair_ty, origin.clone());
                 self.bind_element(scope, body, "pair", pair, origin)
             }
             IteratorStage::Zip(other) => {
+                let position = self.read_again(j);
                 let first = self.element(scope, prepared, upto - 1, j, body, origin)?;
-                let second = self.element(scope, other, other.stages.len(), j, body, origin)?;
+                let second = self.element(scope, other, other.stages.len(), position, body, origin)?;
                 let pair_ty = ValueType::Tuple(vec![self.type_of(first), self.type_of(second)]);
                 let pair = self.emit(Expression::Tuple(vec![first, second]), pair_ty, origin.clone());
                 self.bind_element(scope, body, "pair", pair, origin)
             }
             IteratorStage::Rev(length) => {
                 let one = self.emit(Expression::Integer(1), ValueType::UnsignedInteger(64), origin.clone());
-                let last = self.emit(Expression::Binary { operator: BinaryOp::Sub, left: *length, right: one }, ValueType::UnsignedInteger(64), origin.clone());
+                let length = self.read_again(*length);
+                let last = self.emit(Expression::Binary { operator: BinaryOp::Sub, left: length, right: one }, ValueType::UnsignedInteger(64), origin.clone());
                 let from_end = self.emit(Expression::Binary { operator: BinaryOp::Sub, left: last, right: j }, ValueType::UnsignedInteger(64), origin.clone());
                 self.element(scope, prepared, upto - 1, from_end, body, origin)
             }
@@ -422,7 +463,8 @@ impl ValueLowering<'_, '_, '_> {
                 };
                 let origin = self.state.values.expression_origins[value.index()].clone();
                 for (k, (sub, part)) in pats.iter().zip(parts).enumerate() {
-                    let field = self.emit(Expression::Field { expression: value, index: k as u32 }, part, origin.clone());
+                    let whole = self.read_again(value);
+                    let field = self.emit(Expression::Field { expression: whole, index: k as u32 }, part, origin.clone());
                     self.bind_pattern(scope, *sub, field, stmts)?;
                 }
                 Some(())
@@ -452,7 +494,8 @@ impl ValueLowering<'_, '_, '_> {
     fn position_loop(&mut self, scope: &mut ElaboratorScope, prepared: &Prepared, counter: u32, body: Vec<LoweredStmt>, origin: &IrOrigin) -> LoweredStmt {
         let low = self.emit(Expression::Integer(0), ValueType::UnsignedInteger(64), origin.clone());
         let _ = scope;
-        let looped = self.emit(Expression::ForRange { local: counter, low, high: prepared.length, inclusive: false, reverse: false, body }, ValueType::Unit, origin.clone());
+        let high = self.read_again(prepared.length);
+        let looped = self.emit(Expression::ForRange { local: counter, low, high, inclusive: false, reverse: false, body }, ValueType::Unit, origin.clone());
         self.statement(Statement::Expression(looped))
     }
 

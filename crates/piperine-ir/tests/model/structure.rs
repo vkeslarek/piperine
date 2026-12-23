@@ -547,6 +547,28 @@ fn a_bound_step_with_when_reads_its_condition() {
     assert!(Switching::names(&wrong.check(), "the `when` of a `bound_step`"), "{:?}", wrong.check());
 }
 
+#[test]
+fn a_design_being_built_says_what_can_fault() {
+    // T776: what the elaborator may move above the condition it stands under. A real quotient never faults; an integer one, a panic
+    // in a block, and a function not built yet do. A search reads what an earlier one found clean as it stands
+    let mut b = IrBuilder::new();
+    let mut free = piperine_ir::FaultFree::default();
+    let (x, y) = (Switching::expression_builder(&mut b).real(1.0), Switching::expression_builder(&mut b).real(0.0));
+    let quotient = Switching::expression_builder(&mut b).binary(BinaryOp::Div, x, y);
+    assert!(!b.expression_can_fault(&mut free, quotient));
+    let bind = b.statement(Statement::Let { local: 0, initial_value: quotient });
+    assert!(!b.statement_can_fault(&mut free, bind));
+    let parts = [ValueType::UnsignedInteger(32), ValueType::UnsignedInteger(32)].map(|width| b.expression(Expression::Param(0), width, Switching::at()));
+    let [left, right] = parts;
+    let whole = b.expression(Expression::Binary { operator: BinaryOp::Div, left, right }, ValueType::UnsignedInteger(32), Switching::at());
+    assert!(b.expression_can_fault(&mut free, whole), "an integer division by zero");
+    let bind = b.statement(Statement::Let { local: 1, initial_value: whole });
+    let value = Switching::expression_builder(&mut b).real(2.0);
+    let block = Switching::expression_builder(&mut b).block(vec![bind], Some(value), ValueType::F64);
+    assert!(b.expression_can_fault(&mut free, block), "a statement of a block");
+    assert!(b.expression_can_fault(&mut free, whole), "what was found to fault is not taken as clean later");
+}
+
 /// Designs that place children, to merge their nodes or reach into them.
 struct Placements;
 

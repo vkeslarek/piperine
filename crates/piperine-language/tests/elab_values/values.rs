@@ -881,41 +881,70 @@ impl LetChain {
     /// The links of the chain.
     const LINKS: usize = 40;
 
-    /// The `let`s `a0 = first;`, `a1 = a0 + a0;` up to `a40`.
-    fn lets(first: &str) -> String {
-        let links: Vec<String> = (1..=Self::LINKS).map(|link| format!("let a{link} = a{previous} + a{previous};", previous = link - 1)).collect();
-        format!("let a0 = {first}; {}", links.join(" "))
+    /// The `let`s `a0 = first;`, `a1 = a0 + a0;` up to `a<links>`.
+    fn lets(first: &str, links: usize) -> String {
+        let rest: Vec<String> = (1..=links).map(|link| format!("let a{link} = a{previous} + a{previous};", previous = link - 1)).collect();
+        format!("let a0 = {first}; {}", rest.join(" "))
     }
 
-    /// `body` declared beside the chain in `Top`, with the `analog` block `analog` when it is not empty.
-    fn top(body: &str, analog: &str) -> String {
-        let lets = Self::lets("g");
+    /// `body` declared beside a chain of `links` in `Top`, with the `analog` block `analog` when it is not empty.
+    fn top(links: usize, body: &str, analog: &str) -> String {
+        let lets = Self::lets("g", links);
         let block = if analog.is_empty() { String::new() } else { format!("analog for Top {{ {analog} }}") };
         format!("module Top() {{ signal a: Electrical; g: f64 = 1.0; {lets} {body} }}\n{block}")
+    }
+
+    /// The expressions of the design `source` gives for a chain, by its links.
+    fn expressions(source: impl Fn(usize) -> String, links: usize) -> usize {
+        SourceElaboration::ir(&source(links), "Top").expressions().count()
+    }
+
+    /// The expressions one link more costs, when every link costs the same.
+    fn cost_of_a_link(source: impl Fn(usize) -> String) -> usize {
+        let [few, some, many] = [Self::LINKS / 2, Self::LINKS, 2 * Self::LINKS].map(|links| Self::expressions(&source, links));
+        assert_eq!(many - some, 2 * (some - few), "{few}, {some}, {many} expressions for {}", source(2));
+        assert_eq!((some - few) % (Self::LINKS / 2), 0, "{few}, {some} expressions for {}", source(2));
+        (some - few) / (Self::LINKS / 2)
     }
 }
 
 #[test]
 fn a_chain_of_module_body_lets_is_read_once_per_name() {
-    // T759: a drive, a `ddt` state and a closure bind each name of the chain once in the value that reads it, and the
-    // operating-point variables of the chain place the same statements: the design is linear in the chain, at most 16
-    // expressions a link
-    let drive = LetChain::top("signal y: Bit<f64>; y = a40;", "");
-    let state = LetChain::top("", "i(a, gnd) +> v(a) * ddt(a40 * v(a)) * 1.0e-12;");
-    let closure = LetChain::top("", "let scaled = |x: f64| x * a40; i(a, gnd) +> scaled(v(a));");
+    // T759, T777: a drive, a `ddt` state and a closure bind each name of the chain once in the root that reads it, and all the
+    // operating-point variables of the chain are one root: a link is `a + a` in each root and the read each variable is
+    let drive = |links| LetChain::top(links, &format!("signal y: Bit<f64>; y = a{links};"), "");
+    let state = |links| LetChain::top(links, "", &format!("i(a, gnd) +> v(a) * ddt(a{links} * v(a)) * 1.0e-12;"));
+    let closure = |links| LetChain::top(links, "", &format!("let scaled = |x: f64| x * a{links}; i(a, gnd) +> scaled(v(a));"));
     // the same chain over a probe, read by the `analog` block itself
-    let probes = format!("module Top() {{ signal a: Electrical; {} }}\nanalog for Top {{ i(a, gnd) +> a40 * 1.0e-12; }}", LetChain::lets("v(a)"));
-    for source in [drive, state, closure, probes] {
-        let ir = SourceElaboration::ir(&source, "Top");
-        let expressions = ir.expressions().count();
-        assert!(expressions <= 16 * LetChain::LINKS, "{expressions} expressions for {source}");
-    }
+    let probes = |links| format!("module Top() {{ signal a: Electrical; {} }}\nanalog for Top {{ i(a, gnd) +> a{links} * 1.0e-12; }}", LetChain::lets("v(a)", links));
+    assert_eq!([LetChain::cost_of_a_link(drive), LetChain::cost_of_a_link(state), LetChain::cost_of_a_link(closure), LetChain::cost_of_a_link(probes)], [7, 7, 7, 7]);
+}
+
+#[test]
+fn a_faulting_body_let_is_bound_once_where_it_is_read() {
+    // T777: a chain whose links divide integers, so none of them may move to where it is not read: read twice under one `if` it is
+    // bound once in the arm, and a link costs the same however long the chain is
+    let source = |links: usize| {
+        let rest: String = (1..=links).map(|link| format!(" let n{link} = (n{previous} + n{previous}) / d;", previous = link - 1)).collect();
+        format!(
+            "module Top() {{ signal a: Electrical; d: u32 = 2; let n0 = d;{rest} }}\n\
+             analog for Top {{ if v(a) > 0.5 {{ i(a, gnd) +> (n{links} as f64) * v(a); i(a, gnd) +> (n{links} as f64) * 1.0e-3; }} }}"
+        )
+    };
+    LetChain::cost_of_a_link(source);
+    let ir = SourceElaboration::ir(&source(3), "Top");
+    let body = ir.bodies().find(|body| body.name() == "Top").expect("the body of `Top`");
+    let block = body.analog().expect("the `analog` block of `Top`");
+    assert!(
+        !block.iter().any(|at| matches!(ir.statement(*at), piperine_ir::Statement::Let { .. })),
+        "a value that can fault is computed under the condition alone: {ir}"
+    );
 }
 
 #[test]
 fn a_chain_of_module_body_lets_is_evaluated_once_per_name() {
     // T759: the evaluator reads a chain once per name, so the condition is decided, with the exact value 2^40
-    let lets = LetChain::lets("1.0");
+    let lets = LetChain::lets("1.0", LetChain::LINKS);
     for (expected, children) in [("1099511627776.0", vec!["taken"]), ("1099511627775.0", vec![])] {
         let source = format!("module Mark() {{ g: f64 = 1.0; }}\nmodule Top() {{ {lets} if a40 == {expected} {{ let taken = Mark(); }} }}");
         let ir = SourceElaboration::ir(&source, "Top");
@@ -927,16 +956,18 @@ fn a_chain_of_module_body_lets_is_evaluated_once_per_name() {
 
 #[test]
 fn a_chain_of_analog_lets_is_lowered_once_in_each_value_that_stands_alone() {
-    // T761: a `ddx` value, a `ddt` state and a noise density read an `analog` `let` as its source; each binds the names of
-    // a chain once, so the design is linear in the chain, at most 64 expressions a link (each path of this chain apart
-    // would be 2^40 of them)
-    let links: Vec<String> = (1..=LetChain::LINKS).map(|link| format!("let x{link} = (x{previous} + x{previous}) * 0.5;", previous = link - 1)).collect();
-    for contribution in ["i(a, gnd) +> ddx(x40 * x40, v(a));", "i(a, gnd) +> ddt(x40) * 1.0e-12;", "i(a, gnd) +> noise(x40 * x40, \"chain\");"] {
-        let source = format!("module Top() {{ signal a: Electrical; }}\nanalog for Top {{ let x0 = v(a); {} {contribution} }}", links.join(" "));
-        let ir = SourceElaboration::ir(&source, "Top");
-        let expressions = ir.expressions().count();
-        assert!(expressions <= 64 * LetChain::LINKS, "{expressions} expressions for {contribution}");
-    }
+    // T761, T776: a `ddx` value, a `ddt` state and a noise density read an `analog` `let` as the local it is, so a link costs its
+    // own statement and nothing more; under the `ddx` it also costs the statement of its tangent
+    let chain = |contribution: fn(usize) -> String| {
+        move |count: usize| {
+            let links: String = (1..=count).map(|link| format!("let x{link} = (x{previous} + x{previous}) * 0.5; ", previous = link - 1)).collect();
+            format!("module Top() {{ signal a: Electrical; }}\nanalog for Top {{ let x0 = v(a); {links}{} }}", contribution(count))
+        }
+    };
+    let derivative = LetChain::cost_of_a_link(chain(|end| format!("i(a, gnd) +> ddx(x{end} * x{end}, v(a));")));
+    let state = LetChain::cost_of_a_link(chain(|end| format!("i(a, gnd) +> ddt(x{end}) * 1.0e-12;")));
+    let density = LetChain::cost_of_a_link(chain(|end| format!("i(a, gnd) +> noise(x{end} * x{end}, \"chain\");")));
+    assert_eq!([derivative, state, density], [10, 5, 5]);
 }
 
 #[test]

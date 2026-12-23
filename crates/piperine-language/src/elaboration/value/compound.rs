@@ -382,11 +382,15 @@ impl ValueLowering<'_, '_, '_> {
         };
         let payload = self.option_payload(&ty)?;
         let (a, b) = (self.lower_expression(scope, recv)?, self.lower_expression(scope, other)?);
+        let mut statements = Vec::new();
+        let a = self.read_once(scope, &mut statements, "left", a, &origin);
+        let b = self.read_once(scope, &mut statements, "right", b, &origin);
         let overflowed = self.emit(Expression::Method { method: overflows, receiver: a, arguments: vec![b] }, ValueType::Bool, origin.clone());
         let present = self.emit(Expression::Unary { operator: UnaryOp::Not, expression: overflowed }, ValueType::Bool, origin.clone());
-        let (a, b) = (self.lower_expression(scope, recv)?, self.lower_expression(scope, other)?);
+        let (a, b) = (self.read_again(a), self.read_again(b));
         let value = self.emit(Expression::Binary { operator: op, left: a, right: b }, payload, origin.clone());
-        self.option_when(&ty, present, value, origin)
+        let option = self.option_when(&ty, present, value, origin.clone())?;
+        Some(self.after(statements, option, &origin))
     }
 
     /// `o.unwrap()` and `o.expect(msg)` (H.4 rule 2): the payload of `Some`, a run fault naming the message on `None`.
