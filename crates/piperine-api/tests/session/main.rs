@@ -3,6 +3,7 @@
 mod aliases;
 mod analog_intrinsics;
 mod analog_reach;
+mod anonymous_paths;
 mod bindings;
 mod bound_dispatch;
 mod complex_numbers;

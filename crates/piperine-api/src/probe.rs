@@ -10,6 +10,7 @@ use crate::composite::CellShape;
 use crate::failure::Failure;
 use crate::table::TableCell;
 use crate::held::ApiHeld;
+use crate::session::paths::PrunedPlacement;
 
 /// A column's signal, with its full path and what the solver knows it by.
 #[derive(Debug, Clone, PartialEq)]
@@ -205,7 +206,7 @@ impl Probe {
     pub fn resolve(ir: &Ir, top: &str, entry: &str) -> Result<Probe, Failure> {
         let full = |path: &str| [path.to_string(), format!("{top}.{path}")];
         if let Some(inner) = entry.strip_prefix("i(").and_then(|rest| rest.strip_suffix(')')) {
-            let Some(named) = NamedFlow::of(ir, top, entry, inner.trim()) else { return Err(Probe::nothing(entry, "no instance of that path")) };
+            let Some(named) = NamedFlow::of(ir, top, entry, inner.trim()) else { return Err(Probe::missing(ir, top, entry, "no instance of that path")) };
             let NamedFlow { path, holder, source } = named?;
             let term = format!("b{}.flow", source.branch);
             let instance = holder.path().to_string();
@@ -234,7 +235,7 @@ impl Probe {
         }
         // a field of an element of an array of bundles is the element of the field's array (struct of arrays): `Top.lanes[1].a`
         // reads `Top.lanes.a[1]` and keeps the name it is written with
-        if let Some(field_first) = Probe::field_first(entry)
+        if let Some(field_first) = Probe::field_first(ir, top, entry)
             && let Ok(found) = Probe::resolve(ir, top, &field_first)
         {
             let label = found.label();
@@ -265,14 +266,17 @@ impl Probe {
                 }
             }
         }
-        Err(Probe::nothing(entry, "no node, net, param, operating-point variable or `i(<instance>)` of that path"))
+        Err(Probe::missing(ir, top, entry, "no node, net, param, operating-point variable or `i(<instance>)` of that path"))
     }
 
     /// The struct-of-arrays name of `entry` when it names a field of an element of an array of bundles: the subscripts of the
     /// element move after the field's path (`Top.lanes[1].a` is `Top.lanes.a[1]`, `Top.tx[1].bits[0]` is `Top.tx.bits[1][0]`).
-    /// `None` when no subscript of `entry` is followed by a field.
-    fn field_first(entry: &str) -> Option<String> {
-        let (base, rest) = entry.split_at(entry.find('[')?);
+    /// The subscripts of the instances the path goes through (`Top.cells[0]`, `Top.Cell#[0]`) stay where they are. `None` when no
+    /// subscript of `entry` is followed by a field.
+    fn field_first(ir: &Ir, top: &str, entry: &str) -> Option<String> {
+        let instance = |path: &str| [path.to_string(), format!("{top}.{path}")].iter().any(|path| ir.instance_at(path).is_some() || ir.operator_at(path).is_some());
+        let below = entry.rmatch_indices('.').map(|(dot, _)| dot).find(|dot| instance(&entry[..*dot])).unwrap_or(0);
+        let (base, rest) = entry.split_at(below + entry[below..].find('[')?);
         let mut end = 0;
         while rest[end..].starts_with('[') {
             end += rest[end..].find(']')? + 1;
@@ -343,24 +347,10 @@ impl Probe {
     /// The net a path names with a leaf after it: `Top.st.n` is the leaf `n` of the net `Top.st`,
     /// `Top.v[2]` the leaf `[2]` of `Top.v`. The longest net path wins.
     fn leaf_of<'ir>(ir: &'ir Ir, entry: &str) -> Option<(piperine_ir::NetHandle<'ir>, String)> {
-        let (base, tail) = match entry.find('[') {
-            Some(at) => entry.split_at(at),
-            None => (entry, ""),
-        };
-        let segments: Vec<&str> = base.split('.').collect();
-        for split in (1..=segments.len()).rev() {
-            let path = segments[..split].join(".");
-            let dotted = segments[split..].join(".");
-            let leaf = match (dotted.is_empty(), tail.is_empty()) {
-                (true, true) => continue,
-                (true, false) => tail.to_string(),
-                (false, _) => format!("{dotted}{tail}"),
-            };
-            if let Some(net) = ir.net_at(&path) {
-                return Some((net, leaf));
-            }
-        }
-        None
+        entry.rmatch_indices(['.', '[']).find_map(|(at, mark)| {
+            let leaf = if mark == "[" { &entry[at..] } else { &entry[at + 1..] };
+            Some((ir.net_at(&entry[..at])?, leaf.to_string()))
+        })
     }
 
     /// The cell of an array of no element: `[]` at every row.
@@ -515,6 +505,11 @@ impl Probe {
     /// Reports why a requested probe cannot be resolved.
     fn nothing(entry: &str, why: &str) -> Failure {
         Failure::Host { code: "E0801", message: format!("`{entry}` names nothing in the design: {why}") }
+    }
+
+    /// `E0801` for the path `entry` nothing of `ir` has: why, or that it goes through a placement elaboration pruned.
+    fn missing(ir: &Ir, top: &str, entry: &str, why: &str) -> Failure {
+        PrunedPlacement::refusal(ir, top, entry).unwrap_or_else(|| Probe::nothing(entry, why))
     }
 }
 

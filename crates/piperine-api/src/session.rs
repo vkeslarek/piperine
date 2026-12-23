@@ -28,6 +28,7 @@ use piperine_transpile::{Compiled, Settings, Transpiler};
 mod frequency;
 pub(crate) mod observables;
 mod operating_point;
+pub(crate) mod paths;
 mod periodic;
 mod run;
 mod sensitivity;
@@ -157,9 +158,10 @@ impl ParamPath {
     pub fn resolve(ir: &Ir, top: &str, entry: &str) -> Result<ParamPath, Failure> {
         let nothing = |why: &str| Failure::Host { code: "E0801", message: format!("`{entry}` names no param of the design: {why}") };
         let (path, param) = entry.rsplit_once('.').ok_or_else(|| nothing("a param path is <instance>.<param>"))?;
-        let paths = [path.to_string(), format!("{top}.{path}")];
-        let Some(instance) = paths.iter().find_map(|p| ir.instance_at(p)) else {
-            let operator = paths.iter().find_map(|p| ir.operator_at(p)).ok_or_else(|| nothing("no instance of that path"))?;
+        let instances = [path.to_string(), format!("{top}.{path}")];
+        let Some(instance) = instances.iter().find_map(|p| ir.instance_at(p)) else {
+            let missing = || paths::PrunedPlacement::refusal(ir, top, entry).unwrap_or_else(|| nothing("no instance of that path"));
+            let operator = instances.iter().find_map(|p| ir.operator_at(p)).ok_or_else(missing)?;
             return Err(ParamPath::refuse_operator(&operator, param));
         };
         if !instance.body().params().iter().any(|p| p.name == param && !p.is_inherited()) {

@@ -89,7 +89,7 @@ fn call03_ac2_not_refuse_change_meaning_placement_because_how() {
         format!(
             "{CLOCK}{SOURCE}module Twice(x: u32) -> u32 {{ x + x }}\n\
              module Add(in a: Bit<u32>, out y: Bit<u32>) {{ {y} }}\n\
-             module Late(in a: Bit<u32>, out y: Bit<u32>) {{ {late} }}\n\
+             module Late(in a: Bit<u32>, out y: Bit<u32> = 0) {{ {late} }}\n\
              module Top() {{\n    signal clk: Bit;\n    signal n: Bit<u32>;\n    signal m: Bit<u32>;\n    signal l: Bit<u32>;\n\
              \x20   let osc = Osc(clk);\n    let src = Src(clk, n);\n    let add = Add(n, m);\n    let late = Late(n, l);\n}}\n"
         )
