@@ -213,7 +213,7 @@ fn the_memory_bank_of_bundle_cells_runs() {
     // array net `wl` (`ron` when it is high, `rleak` when it is low), and the top raises `wl[0]`: the storage node of a cell
     // of row 0 follows its bit line, one of row 1 sits between the bit line and ground through two `rleak` (half of it)
     let chapter = Chapter::read();
-    let top = format!("module Top() {{\n    signal wl: [Bit; 64] = [false; 64];\n    signal bl: [Electrical; 32];\n    {}\n}}\nanalog for Top {{ for k in 0..32 {{ i(bl[k], gnd) +> (v(bl[k]) - 1.0) / 1k; }} }}\ndigital for Top {{ on at(0n) {{ wl[0] <- true; }} }}\n", chapter.text("modules#11"));
+    let top = format!("module Top() {{\n    signal wl: [Bit; 64] = [false; 64];\n    signal bl: [Electrical; 32];\n    {}\n}}\nanalog for Top {{ for k in 0..32 {{ i(bl[k], gnd) +> (v(bl[k]) - 1.0) / 1k; }} }}\ndigital for Top {{ on init() {{ wl[0] <- true; }} }}\n", chapter.text("modules#11"));
     let cell = "analog for Dram1T1C {\n    i(c.bl, sn) +> v(c.bl, sn) / (if c.wl { ron } else { rleak });\n    i(sn, gnd) +> v(sn) / rleak + ddt(cs * v(sn));\n}\n";
     let overrides = RequestOverrides { print: ["Top.bl[0]", "Top.bl[31]", "Top.bank.cells[0][0].sn", "Top.bank.cells[0][31].sn", "Top.bank.cells[1][0].sn", "Top.bank.cells[63][31].sn"].map(String::from).to_vec(), ..Commands::of_top() };
     let ran = chapter.wrapped("bank.msl", "", "modules#10", &format!("{cell}{top}")).run(overrides).unwrap_or_else(|failure| panic!("{failure}"));
