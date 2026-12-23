@@ -9880,8 +9880,8 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C175 (EVAL-07 AC 5): `number_widths::eval07_ac5_shift_amount_negative_panic_e0104_required_evaluation` passes (`lang-elab-values`)
-- [ ] C379 (edge case 3): `number_widths::edge3_shift_amount_equals_n_1_give_ordinary` passes (`lang-elab-values`)
+- [x] C175 (EVAL-07 AC 5): `number_widths::eval07_ac5_shift_amount_negative_panic_e0104_required_evaluation` passes (`lang-elab-values`)
+- [x] C379 (edge case 3): `number_widths::edge3_shift_amount_equals_n_1_give_ordinary` passes (`lang-elab-values`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_values/number_widths.rs`
 **Gate**: Build; Run lang-elab-values
@@ -9900,8 +9900,8 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C377 (edge case 1): `number_widths::edge1_0_0_uint_1_1_9999_uint` passes (`parity-values`)
-- [ ] C378 (edge case 2): `number_widths::edge2_0_0_i8_computed_give_0` passes (`parity-values`)
+- [x] C377 (edge case 1): `number_widths::edge1_0_0_uint_1_1_9999_uint` passes (`parity-values`)
+- [x] C378 (edge case 2): `number_widths::edge2_0_0_i8_computed_give_0` passes (`parity-values`)
 
 **Tests**: parity: `crates/piperine-parity/tests/source_values/number_widths.rs`
 **Gate**: Build; Run parity-values
@@ -9920,7 +9920,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `constants::an_f64_constant_uses_the_runtime_rounding` passes (`lang-elab-values`)
+- [x] `constants::an_f64_constant_uses_the_runtime_rounding` passes (`lang-elab-values`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_values/constants.rs`
 **Gate**: Build; Run lang-elab-values
@@ -9939,8 +9939,8 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C185 (EVAL-09 AC 1): `elaboration_equality::eval09_ac1_f64_method_appendix_h_evaluated_elaboration_over` passes (`parity-values`)
-- [ ] C186 (EVAL-09 AC 2): `text_decisions::eval09_ac2_name_three_exposures_remain_powi_cached_device` passes (`lang-spec`)
+- [x] C185 (EVAL-09 AC 1): `elaboration_equality::eval09_ac1_f64_method_appendix_h_evaluated_elaboration_over` passes (`parity-values`)
+- [x] C186 (EVAL-09 AC 2): `text_decisions::eval09_ac2_name_three_exposures_remain_powi_cached_device` passes (`lang-spec`)
 
 **Tests**: parity: `crates/piperine-parity/tests/source_values/elaboration_equality.rs`
 **Gate**: Build; Run parity-values; Run lang-spec
@@ -9999,7 +9999,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `constants::a_cast_to_its_own_type_folds_in_a_const` passes (`lang-elab-values`)
+- [x] `constants::a_cast_to_its_own_type_folds_in_a_const` passes (`lang-elab-values`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_values/`
 **Gate**: Build; Run lang-elab-values; Run lang-spec
@@ -10018,8 +10018,8 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `fixes::a_const_generic_impl_runs_in_a_param_value_inside_a_generic_function` passes: the bound and the operator rows by value in a param value, as in an analog body and a reaction (`parity-values`)
-- [ ] `fixes::an_integer_of_a_generic_function_lifts_through_a_const_width_impl` reads its row in a param value too (`in_param` holds row 1): 3 207 807 in BenchP of `generic_int_lift.msl` and `generic_int_lift_after.msl` (`parity-values`)
+- [x] `fixes::a_const_generic_impl_runs_in_a_param_value_inside_a_generic_function` passes: the bound and the operator rows by value in a param value, as in an analog body and a reaction (`parity-values`)
+- [x] `fixes::an_integer_of_a_generic_function_lifts_through_a_const_width_impl` reads its row in a param value too (`in_param` holds row 1): 3 207 807 in BenchP of `generic_int_lift.msl` and `generic_int_lift_after.msl` (`parity-values`)
 
 **Tests**: integration: `crates/piperine-parity/tests/source_values/fixes.rs`
 **Gate**: Build; Run parity-values
@@ -10059,7 +10059,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `bound_dispatch::a_sequence_row_takes_any_function_value` passes: `[1.0, 2.0].map(q)` with `let q = h2`, `.map(s.f)`, `.map(if c { h1 } else { h2 })` and `.fold(0.0, (t.0))` give the values of the closures written in place, in a param value, an analog body and a reaction, both orders of the items (`api-session`)
+- [x] `bound_dispatch::a_sequence_row_takes_any_function_value` passes: `[1.0, 2.0].map(q)` with `let q = h2`, `.map(s.f)`, `.map(if c { h1 } else { h2 })` and `.fold(0.0, (t.0))` give the values of the closures written in place, in a param value, an analog body and a reaction, both orders of the items (`api-session`)
 
 **Tests**: integration: `crates/piperine-api/tests/session/bound_dispatch.rs`
 **Gate**: Build; Run api-session
@@ -10099,7 +10099,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `bound_dispatch::a_constant_of_a_function_type_is_called` passes: `G(3.0) + K(2.0) * 10.0` with `const G: fn(f64) -> f64 = h2` and `const K: fn(f64) -> f64 = |a: f64| a * 5.0` is 106, in a param value, an analog body and a reaction, both orders of the items (`api-session`)
+- [x] `bound_dispatch::a_constant_of_a_function_type_is_called` passes: `G(3.0) + K(2.0) * 10.0` with `const G: fn(f64) -> f64 = h2` and `const K: fn(f64) -> f64 = |a: f64| a * 5.0` is 106, in a param value, an analog body and a reaction, both orders of the items (`api-session`)
 
 **Tests**: integration: `crates/piperine-api/tests/session/bound_dispatch.rs`
 **Gate**: Build; Run api-session
@@ -10119,7 +10119,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `bound_dispatch::a_const_path_is_read_by_include_str` passes: `include_str(PATH)` with `const PATH: str = "data.txt"` reads the file, in a param value, an analog body and a reaction (`api-session`)
+- [x] `bound_dispatch::a_const_path_is_read_by_include_str` passes: `include_str(PATH)` with `const PATH: str = "data.txt"` reads the file, in a param value, an analog body and a reaction (`api-session`)
 
 **Tests**: integration: `crates/piperine-api/tests/session/bound_dispatch.rs`
 **Gate**: Build; Run api-session
@@ -10139,7 +10139,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `fixes::a_closure_with_a_unit_result_is_called_in_a_param_value` passes: the design above gives 5 in a param value, an analog body and a reaction, and a panic in the unit closure's body is `E0104` in the param value (`parity-values`)
+- [x] `fixes::a_closure_with_a_unit_result_is_called_in_a_param_value` passes: the design above gives 5 in a param value, an analog body and a reaction, and a panic in the unit closure's body is `E0104` in the param value (`parity-values`)
 
 **Tests**: integration: `crates/piperine-parity/tests/source_values/fixes.rs`
 **Gate**: Build; Run parity-values
@@ -10159,7 +10159,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `bound_dispatch::a_literal_include_str_reads_the_file_anywhere` passes: a literal path reads the file in a param default, a module-body `let`, an analog body and a reaction (`api-session`)
+- [x] `bound_dispatch::a_literal_include_str_reads_the_file_anywhere` passes: a literal path reads the file in a param default, a module-body `let`, an analog body and a reaction (`api-session`)
 
 **Tests**: integration: `crates/piperine-api/tests/session/bound_dispatch.rs`
 **Gate**: Build; Run api-session
@@ -10179,7 +10179,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `bound_dispatch::a_str_returned_by_a_function_is_read` passes: a `str` a function returns, chosen by an `if` or held by a `const`, is read by `parse_hex`, `==` and `include_str` in a param value, an analog body and a reaction (`api-session`)
+- [x] `bound_dispatch::a_str_returned_by_a_function_is_read` passes: a `str` a function returns, chosen by an `if` or held by a `const`, is read by `parse_hex`, `==` and `include_str` in a param value, an analog body and a reaction (`api-session`)
 
 **Tests**: integration: `crates/piperine-api/tests/session/bound_dispatch.rs`
 **Gate**: Build; Run api-session
