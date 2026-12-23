@@ -175,7 +175,7 @@ impl DigitalLowering<'_, '_, '_> {
         let recursion: &RecordedFunctions = &shared;
         let entry = recursion.functions.first()?;
         let (id, result) = (entry.id?, entry.result.clone());
-        let every = self.count(-1, &origin);
+        let every = self.record_count(-1, &origin);
         let start = self.empty_log(recursion, every, &origin)?;
         let returned = self.call_with_log(scope, &mut out, (id, &result), (arguments, start), &origin);
         // the replay of a loop reads its values, and the loop it replays has written its records (`replays.rs`)
@@ -199,7 +199,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// The loop that delivers every record in the order written: one call per record, which wants that one.
     fn deliver_in_order(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, (recursion, id, result): (&RecordedFunctions, FunctionId, &ValueType), (arguments, counted): (&[u32], u32), origin: &IrOrigin) -> Option<()> {
         let index = Self::new_local(scope, "record", COUNT, true);
-        let first = self.count(0, origin);
+        let first = self.record_count(0, origin);
         out.push(self.statement(Statement::Let { local: index, initial_value: first }));
         let mut body = Vec::new();
         let wanted = self.emit(Expression::Local(index), COUNT, origin.clone());
@@ -413,7 +413,7 @@ impl DigitalLowering<'_, '_, '_> {
         let record = self.emit(Expression::Tuple(parts), record, origin.clone());
         let place = Place { local, path: path.into_iter().map(Projection::Field).collect() };
         let write = self.statement(Statement::Assign { place, operator: None, value: record });
-        let (wanted, none) = (self.log_part(scope, local, &RecordedFunctions::WANTED, origin)?, self.count(0, origin));
+        let (wanted, none) = (self.log_part(scope, local, &RecordedFunctions::WANTED, origin)?, self.record_count(0, origin));
         let every = self.emit(Expression::Binary { operator: BinaryOp::LessThan, left: wanted, right: none }, ValueType::Bool, origin.clone());
         let (wanted, written) = (self.log_part(scope, local, &RecordedFunctions::WANTED, origin)?, self.log_part(scope, local, &RecordedFunctions::WRITTEN, origin)?);
         let this = self.emit(Expression::Binary { operator: BinaryOp::Eq, left: wanted, right: written }, ValueType::Bool, origin.clone());
@@ -441,7 +441,7 @@ impl DigitalLowering<'_, '_, '_> {
     fn empty_log(&mut self, recursion: &RecordedFunctions, wanted: LoweredExpr, origin: &IrOrigin) -> Option<LoweredExpr> {
         let log = recursion.log.clone()?;
         let ValueType::Tuple(parts) = &log else { return None };
-        let written = self.count(0, origin);
+        let written = self.record_count(0, origin);
         let records = self.empty_value(parts.last()?, origin)?;
         Some(self.emit(Expression::Tuple(vec![written, wanted, records]), log, origin.clone()))
     }
@@ -477,7 +477,7 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// The statement that adds one to the count at the steps `path` of the local `local`.
     fn step_count(&mut self, scope: &ElaboratorScope, local: u32, path: &[u32], origin: &IrOrigin) -> Option<LoweredStmt> {
-        let (read, one) = (self.log_part(scope, local, path, origin)?, self.count(1, origin));
+        let (read, one) = (self.log_part(scope, local, path, origin)?, self.record_count(1, origin));
         let next = self.emit(Expression::Binary { operator: BinaryOp::Add, left: read, right: one }, COUNT, origin.clone());
         let place = Place { local, path: path.iter().copied().map(Projection::Field).collect() };
         Some(self.statement(Statement::Assign { place, operator: None, value: next }))
@@ -492,7 +492,7 @@ impl DigitalLowering<'_, '_, '_> {
     }
 
     /// The count `number`.
-    fn count(&mut self, number: i128, origin: &IrOrigin) -> LoweredExpr {
+    fn record_count(&mut self, number: i128, origin: &IrOrigin) -> LoweredExpr {
         self.emit(Expression::Integer(number), COUNT, origin.clone())
     }
 

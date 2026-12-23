@@ -652,13 +652,24 @@ impl StructureLowering<'_, '_, '_> {
         // a choice a probe reads is a dispatch on its selector: its params stay settable (`probe_choices.rs`)
         let types = self.state.types;
         let probed = ProbeChoices::of(self.state.design, |call| types.core_item(call) == Some(crate::pom::LanguageItem::Ddx));
+        let arrays = self.choices_of_array_references();
         for index in 0..self.state.design.expression_count() {
             let expr = BodyExpressionId(index as u32);
-            if probed.contains(&expr) || !owners.contains(&self.state.design.expression_node(expr).owner) || !matches!(self.typed(expr), Some(crate::types::CheckedType::Node(_) | crate::types::CheckedType::AnyNode)) {
+            let gives_a_node = || {
+                let given = self.typed(expr);
+                matches!(given, Some(crate::types::CheckedType::Node(_) | crate::types::CheckedType::AnyNode)) || self.is_bundle(given.as_ref())
+            };
+            if probed.contains(&expr) || !owners.contains(&self.state.design.expression_node(expr).owner) || !(arrays.contains(&expr) || gives_a_node()) {
                 continue;
             }
             match &self.state.design.expression_node(expr).kind {
                 BodyExpressionKind::If { condition: cond, .. } => self.collect_choice_params(*cond, &mut found, &mut Vec::new()),
+                // a function that gives a node chooses it by the values it is given
+                BodyExpressionKind::Call { arguments, .. } | BodyExpressionKind::MethodCall { arguments, .. } => {
+                    for argument in arguments {
+                        self.collect_choice_params(argument.value, &mut found, &mut Vec::new());
+                    }
+                }
                 BodyExpressionKind::Match { scrutinee, arms } => {
                     self.collect_choice_params(*scrutinee, &mut found, &mut Vec::new());
                     for guard in arms.iter().filter_map(|arm| arm.guard) {
@@ -669,6 +680,21 @@ impl StructureLowering<'_, '_, '_> {
             }
         }
         found
+    }
+
+    /// The `if`s and `match`es in the initializer of a `let` of an array of carriers or of nodes: which array the name stands for is
+    /// chosen at elaboration (`digital/references.rs`).
+    fn choices_of_array_references(&self) -> BTreeSet<BodyExpressionId> {
+        let design = self.state.design;
+        let mut inside = Vec::new();
+        for index in 0..design.statement_count() as u32 {
+            let BodyStatementKind::Let { pattern, initial_value: Some(initial), .. } = &design.statement_node(BodyStatementId(index)).kind else { continue };
+            let BodyPatternKind::Identifier { binding, .. } = &design.pattern_node(*pattern).kind else { continue };
+            if self.state.types.handle(*binding) && matches!(self.typed_local(*binding), Some(crate::types::CheckedType::Array(..))) {
+                crate::pom::BodyWalk::new(design).descendants_depth_first(*initial, &mut inside);
+            }
+        }
+        inside.into_iter().filter(|expression| matches!(design.expression_node(*expression).kind, BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. })).collect()
     }
 
     /// Adds every param a node choice's condition `expr` reads to `found`, through the initializers of the `let`s it reads

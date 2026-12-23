@@ -291,12 +291,12 @@ impl<'a> AnalogPrinter<'a> {
         for id in block[..before.min(block.len())].iter().rev() {
             let stmt = self.ir.statement(*id);
             let keep = match stmt {
-                Statement::Let { local, .. } => needed.contains(local) || roots(*id),
+                Statement::Let { local, initial_value } => needed.contains(local) || self.writes_a_needed(*initial_value, &needed) || roots(*id),
                 // an assignment is kept for the later reads of the local it writes (§1.5.12); its
                 // operands, and for a compound one the local itself, feed the earlier statements
-                Statement::Assign { place, .. } => needed.contains(&place.local) || roots(*id),
+                Statement::Assign { place, value, .. } => needed.contains(&place.local) || self.writes_a_needed(*value, &needed) || roots(*id),
                 // a loop, an `if` or a block that assigns a local kept later is kept as one
-                Statement::Expression(written) => self.ir.written_locals(*written).iter().any(|local| needed.contains(local)) || roots(*id),
+                Statement::Expression(written) => self.writes_a_needed(*written, &needed) || roots(*id),
                 _ => roots(*id),
             };
             if !keep {
@@ -313,11 +313,17 @@ impl<'a> AnalogPrinter<'a> {
         Slice { statements: kept, sources }
     }
 
+    /// Whether `expression` assigns one of the locals `needed`.
+    fn writes_a_needed(&self, expression: ExpressionId, needed: &BTreeSet<u32>) -> bool {
+        self.ir.written_locals(expression).iter().any(|local| needed.contains(local))
+    }
+
     /// The locals a top-level statement assigns that it does not declare itself: the place of an assignment, and every
-    /// local a loop, an `if` or a block writes.
+    /// local a loop, an `if` or a block writes, one that is the value of a `let` or of an assignment included.
     fn written_by(&self, statement: &Statement) -> Vec<u32> {
         match statement {
-            Statement::Assign { place, .. } => vec![place.local],
+            Statement::Assign { place, value, .. } => std::iter::once(place.local).chain(self.ir.written_locals(*value)).collect(),
+            Statement::Let { initial_value, .. } => self.ir.written_locals(*initial_value),
             Statement::Expression(written) => self.ir.written_locals(*written),
             _ => Vec::new(),
         }
@@ -718,6 +724,7 @@ impl<'a> AnalogPrinter<'a> {
     fn shadowed_lines(&self, slice: &Slice) -> Result<(Vec<BlockUnit>, BTreeSet<String>), TranspileError> {
         let mut lines: Vec<BlockUnit> = Vec::new();
         let mut defined: BTreeSet<String> = BTreeSet::new();
+        let read = self.locals_read_in(slice);
         for id in &slice.statements {
             match self.ir.statement(*id) {
                 Statement::Contribute { branch, quantity, addends } => {
@@ -746,7 +753,7 @@ impl<'a> AnalogPrinter<'a> {
                         }
                     }
                 }
-                _ => lines.push(self.block_unit(*id)?),
+                _ => lines.push(self.slice_unit(*id, &read)?),
             }
         }
         Ok((lines, defined))
@@ -756,7 +763,31 @@ impl<'a> AnalogPrinter<'a> {
     /// lines: the slice as written, every contribution an addition to its sum where it stands. The accumulators before
     /// them and the `E0418` checks after them are printed by `terms_block`.
     fn structured_lines(&self, slice: &Slice) -> Result<Vec<BlockUnit>, TranspileError> {
-        slice.statements.iter().map(|id| self.block_unit(*id)).collect()
+        let read = self.locals_read_in(slice);
+        slice.statements.iter().map(|id| self.slice_unit(*id, &read)).collect()
+    }
+
+    /// The locals the statements of `slice` read in `terms`: a site's own arguments are not among them.
+    fn locals_read_in(&self, slice: &Slice) -> BTreeSet<u32> {
+        let (mut read, mut sources) = (BTreeSet::new(), BTreeSet::new());
+        for id in &slice.statements {
+            for operand in self.ir.statement(*id).operands() {
+                self.reads(operand, PlanMode::Terms, &mut read, &mut sources);
+            }
+        }
+        read
+    }
+
+    /// The unit of the statement `id` of a slice whose statements read the locals `read`. A `let` none of them reads is
+    /// kept for the fault its value can raise, and its name is unused.
+    fn slice_unit(&self, id: StatementId, read: &BTreeSet<u32>) -> Result<BlockUnit, TranspileError> {
+        let unit = self.block_unit(id)?;
+        match (self.ir.statement(id), unit) {
+            (Statement::Let { local, .. }, BlockUnit::Lines(lines)) if !read.contains(local) => {
+                Ok(BlockUnit::Lines(lines.into_iter().map(|line| if line.starts_with("let ") { format!("#[allow(unused_variables)] {line}") } else { line }).collect()))
+            }
+            (_, unit) => Ok(unit),
+        }
     }
 
     /// Statement `id` as a unit of a block that may be split: an `if` of more statements than the bound as its arms,

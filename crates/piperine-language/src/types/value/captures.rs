@@ -137,6 +137,11 @@ impl ExpressionTyping<'_, '_> {
         self.state.values.captures.opened(ty)
     }
 
+    /// The type of a choice, from the type of the first of its values that gives one: see [`CheckedType::of_a_choice`].
+    pub(super) fn opened_choice(&mut self, ty: &CheckedType) -> CheckedType {
+        self.opened(ty).of_a_choice()
+    }
+
     /// The value `expr`, found of type `found`, takes the type `wanted` it is checked against: a coercion (§1.2.11).
     pub(super) fn convert_capture(&mut self, expr: BodyExpressionId, found: &CheckedType, wanted: &CheckedType) {
         let file = self.file_of_expression(expr);

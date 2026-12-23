@@ -136,3 +136,29 @@ fn an_exit_that_ends_the_body_of_an_unrolled_loop_leaves_the_later_iterations() 
         ToleranceContract::DC_VOLTAGE.assert(&Point::new(bench, "v(o)", Coordinate::OperatingPoint), wanted, actual);
     }
 }
+
+#[test]
+fn an_exit_under_a_local_of_the_loop_is_held_for_the_later_iterations() {
+    // by hand at `v(x)` = 0.5: `z` is 0.5 and 1.4, each under its bound, and 2.3 over 4 - 2, so `w` is 1.15 and its
+    // derivative 0.5. At 1.3 the `match` takes the arm that breaks in the first iteration: 2.3
+    let [value, slope] = RUN.operating_point("exit_locals.msl", "LetBreakUBench", &["o", "d"])[..] else { panic!("two outputs") };
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("LetBreakUBench", "v(o)", Coordinate::OperatingPoint), 1.15, value);
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("LetBreakUBench", "v(d)", Coordinate::OperatingPoint), 0.5, slope);
+    let [value] = RUN.operating_point("exit_locals.msl", "MatchBreakUBench", &["o"])[..] else { panic!("one output") };
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("MatchBreakUBench", "v(o)", Coordinate::OperatingPoint), 2.3, value);
+}
+
+#[test]
+fn a_counter_a_loop_only_increments_is_declared_in_the_generated_code() {
+    // `w` doubles from 0.5 to 4, over 3: the loop gives 0.5 + 0.5 * 0.5
+    let [value] = RUN.operating_point("exit_locals.msl", "CountedBench", &["o"])[..] else { panic!("one output") };
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("CountedBench", "v(o)", Coordinate::OperatingPoint), 0.75, value);
+}
+
+#[test]
+fn a_break_under_an_if_let_leaves_an_unrolled_loop_and_keeps_its_derivative() {
+    // `w` doubles from 0.5 to 4, over 2: the fourth iteration gives 0.8 and leaves; the derivative is 2^3 * 0.2
+    let [value, slope] = RUN.operating_point("exit_locals.msl", "IfLetBreakUBench", &["o", "d"])[..] else { panic!("two outputs") };
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("IfLetBreakUBench", "v(o)", Coordinate::OperatingPoint), 0.8, value);
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("IfLetBreakUBench", "v(d)", Coordinate::OperatingPoint), 1.6, slope);
+}

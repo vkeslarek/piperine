@@ -25,7 +25,7 @@ impl ExpressionTyping<'_, '_> {
         if let Some(t) = &scrut
             && !t.is_float()
             && !t.is_open_integer()
-            && !matches!(t, CheckedType::Enum(_) | CheckedType::Bool | CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) | CheckedType::Tuple(_) | CheckedType::Struct(_) | CheckedType::Array(..))
+            && !matches!(t, CheckedType::Enum(_) | CheckedType::Bool | CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) | CheckedType::Tuple(_) | CheckedType::Struct(_) | CheckedType::Array(..) | CheckedType::Str)
         {
             let span = self.state.design.expression_node(*scrutinee).span;
             self.checker.refuse_with(file, span, ValueForm::MatchExpressionOver, [t.name(self.checker.state.design).to_string()]);
@@ -96,7 +96,7 @@ impl ExpressionTyping<'_, '_> {
             match &typed {
                 None => {
                     // the arms meet in the `match`'s type (§1.2.11)
-                    let t = self.infer(body).map(|found| self.opened(&found));
+                    let t = self.infer(body).map(|found| self.opened_choice(&found));
                     if t != Some(CheckedType::Never) {
                         typed = Some(t);
                     }

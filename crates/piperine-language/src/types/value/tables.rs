@@ -27,6 +27,9 @@ pub(in crate::types) struct ValueTables {
     /// The one expression that may be an `Event`: an event position hands it down just before it
     /// types the expression, which judges an `Event` anywhere else.
     pub(super) event_slot: Option<BodyExpressionId>,
+    /// The parts an expression in an event position handed that position to (the arms of an `if`, the arguments of a call), each
+    /// until it is typed.
+    pub(super) event_parts: BTreeSet<BodyExpressionId>,
     /// Set while the guard of an event, the right operand of `ev && guard`, is typed.
     pub(super) in_guard: bool,
     /// Bindings whose value could not be typed: a read of one is silent, so one mistake is
@@ -52,7 +55,7 @@ pub(in crate::types) struct ValueTables {
     /// The locals bound to a closure whose parameters wait for the first call to be typed.
     pub(super) pending_closures: BTreeMap<DeclarationId, BodyExpressionId>,
     /// The `let`s holding a generic function that no call has instantiated yet, each with the name that was written.
-    pub(super) pending_functions: BTreeMap<DeclarationId, BodyExpressionId>,
+    pub(super) pending_functions: BTreeMap<DeclarationId, Vec<BodyExpressionId>>,
     /// The type the context expects of each call, handed down by `check_as` just before the call
     /// is typed: the result type of a call that is generic over its result (`logic`, `cast`).
     pub(super) call_expected: BTreeMap<BodyExpressionId, CheckedType>,
@@ -176,6 +179,7 @@ impl Default for ValueTables {
             context: TypeCheckContext::Module,
             fn_where: false,
             event_slot: None,
+            event_parts: BTreeSet::new(),
             in_guard: false,
             poisoned: BTreeSet::new(),
             reference_calls: BTreeMap::new(),
@@ -253,6 +257,20 @@ impl ValueTables {
         self.event_slot = Some(expr);
     }
 
+    /// Hands the event position of an expression to `parts`, the expressions that give it its value.
+    pub(super) fn hand_event_position_to(&mut self, parts: impl IntoIterator<Item = BodyExpressionId>) {
+        self.event_parts.extend(parts);
+    }
+
+    /// Whether `expr`, about to be typed, stands in an event position: it was handed down as the slot, or as a part of an
+    /// expression that stands in one, which makes it the slot.
+    pub(super) fn enters_event_position(&mut self, expr: BodyExpressionId) -> bool {
+        if self.event_parts.remove(&expr) {
+            self.event_slot = Some(expr);
+        }
+        self.event_slot == Some(expr)
+    }
+
     /// Whether the guard of an event is being typed.
     pub(in crate::types) fn in_guard(&self) -> bool {
         self.in_guard
@@ -295,6 +313,11 @@ impl ValueTables {
     /// The closure the local `decl` is bound to by `let`.
     pub(in crate::types) fn closure_of(&self, decl: DeclarationId) -> Option<BodyExpressionId> {
         self.closure_locals.get(&decl).copied()
+    }
+
+    /// The `let` of `binding` holds the generic function `name` writes: its first call instantiates it (§1.4.4).
+    pub(in crate::types) fn wait_for_first_call(&mut self, binding: DeclarationId, name: BodyExpressionId) {
+        self.pending_functions.insert(binding, vec![name]);
     }
 
     /// Record that the local `binding` is bound to `closure`.

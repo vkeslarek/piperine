@@ -217,13 +217,12 @@ impl ValueLowering<'_, '_, '_> {
             scope.values.unrolled_exit = Some(exit);
             return Some(self.emit(Expression::Unit, ValueType::Unit, origin));
         }
-        let what = if exit == UnrolledExit::Break { "a `break`" } else { "a `continue`" };
-        if scope.analog.guards[unrolled.guards..].iter().any(|guard| matches!(guard, ArmCondition::IfLet)) {
-            return self.refuse_under(scope, span, ValueForm::UnderIfLet, what);
-        }
         // the conditions are read again after the arm: where one reads a `let` the body assigns, that would read what the arm
         // and what followed it left there, so the exit holds that it was taken in a flag of its own
-        let flagged = self.reads_assigned_let(&scope.analog.guards[unrolled.guards..]);
+        // a local declared inside the loop (a `let` of its body, the scrutinee of a `match`) does not live where a later
+        // statement or iteration tests the exit, so it takes a flag too
+        let conditions: Vec<LoweredExpr> = scope.analog.conditions[unrolled.conditions..].iter().map(|condition| condition.expression).collect();
+        let flagged = self.reads_assigned_let(&scope.analog.guards[unrolled.guards..]) || conditions.into_iter().any(|condition| self.reads_local_since(condition, unrolled.locals));
         let (taken, lowered) = if flagged {
             self.flag_exit(scope, origin.clone())?
         } else {
@@ -240,6 +239,19 @@ impl ValueLowering<'_, '_, '_> {
         Some(lowered)
     }
 
+    /// Whether the lowered `expr` reads a local at index `first` or past it.
+    fn reads_local_since(&self, expr: LoweredExpr, first: usize) -> bool {
+        let mut pending = vec![expr];
+        while let Some(next) = pending.pop() {
+            let Some(kind) = self.state.builder.expression_kind(next) else { continue };
+            if matches!(kind, Expression::Local(local) if *local as usize >= first) {
+                return true;
+            }
+            pending.extend(kind.operands());
+        }
+        false
+    }
+
     /// Whether a test of one of the arms `guards` reads a `let` some statement assigns.
     fn reads_assigned_let(&self, guards: &[ArmCondition]) -> bool {
         let mut read: Vec<BodyExpressionId> = Vec::new();
@@ -250,7 +262,7 @@ impl ValueLowering<'_, '_, '_> {
                     read.push(*scrutinee);
                     read.extend(earlier.iter().chain(arm.iter()).filter_map(|selector| selector.guard));
                 }
-                ArmCondition::Lowered { .. } | ArmCondition::IfLet => {}
+                ArmCondition::Lowered { .. } => {}
             }
         }
         read.into_iter().any(|condition| self.read_bindings(condition).into_iter().any(|binding| self.state.types.is_assigned(binding)))
@@ -269,12 +281,6 @@ impl ValueLowering<'_, '_, '_> {
         let lowered = self.emit(Expression::Block { statements: vec![assignment], value: None }, ValueType::Unit, origin.clone());
         let taken = self.emit(Expression::Local(local), ValueType::Bool, origin);
         Some((taken, lowered))
-    }
-
-    /// The refusal of `form` for `what`, `None`.
-    fn refuse_under(&mut self, scope: &ElaboratorScope, span: crate::msl::Span, form: ValueForm, what: &str) -> Option<LoweredExpr> {
-        self.refuse_with(scope.values.file, span, form, [what.to_string()]);
-        None
     }
 
     /// The test that every one of `conditions` holds in its arm: the exit under them taken exactly then.

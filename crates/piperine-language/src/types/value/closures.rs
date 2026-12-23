@@ -82,7 +82,7 @@ impl ExpressionTyping<'_, '_> {
     /// `E0181` for each closure bound by `let` whose parameters were never given a type by a call, and for each generic
     /// function held by one that no call instantiated.
     pub(in crate::types) fn report_uncalled_closures(&mut self) {
-        for init in std::mem::take(&mut self.state.values.pending_functions).into_values() {
+        for init in std::mem::take(&mut self.state.values.pending_functions).into_values().flatten() {
             // the function is named, so its body is checked and an error of its own is not hidden by this one
             if let Some(function) = self.generic_function_named(init) {
                 self.reach(function);
@@ -121,23 +121,23 @@ impl ExpressionTyping<'_, '_> {
 
     /// The generic function bound to the local `binding`, instantiated at the arguments of its first call.
     fn settle_pending_function(&mut self, binding: DeclarationId, args: &[BodyArgument]) {
-        let Some(init) = self.state.values.pending_functions.remove(&binding) else { return };
-        let Some(function) = self.generic_function_named(init) else { return };
-        self.require_visible_at(init, function);
-        self.reach(function);
+        let Some(inits) = self.state.values.pending_functions.remove(&binding) else { return };
         let declared: Option<Vec<CheckedType>> = args.iter().map(|a| self.infer(a.value).map(|found| self.opened(&found))).collect();
         let Some(declared) = declared else {
             self.state.values.poisoned.insert(binding);
             return;
         };
-        let declared: Vec<Option<CheckedType>> = declared.into_iter().map(Some).collect();
-        match self.generics().generic_function_value(init, function, &declared, None) {
-            Some(found) => {
-                self.state.result.expressions[init.index()] = Some(found.clone());
-                self.state.result.locals.insert(binding, found);
-            }
-            None => {
-                self.state.values.poisoned.insert(binding);
+        // one instance per name the local was given, each at the arguments of this call
+        for init in inits {
+            let Some(function) = self.generic_function_named(init) else { continue };
+            match self.generic_function_for(init, function, &declared, None) {
+                Some(found) => {
+                    self.state.result.expressions[init.index()] = Some(found.clone());
+                    self.state.result.locals.insert(binding, found);
+                }
+                None => {
+                    self.state.values.poisoned.insert(binding);
+                }
             }
         }
     }

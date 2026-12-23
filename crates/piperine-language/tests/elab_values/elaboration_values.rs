@@ -291,3 +291,72 @@ fn elab06_ac5_closure_map_value_no_closure_literal_accept() {
     let values = IrReading::param_values(&ElaborationForms::with_params(items, params));
     assert_eq!(values, ["2", "4", "7", "6"]);
 }
+
+/// The designs of C123: one per kind of elaboration value, each bound, passed, returned, stored or chosen as its kind allows.
+struct ValuePositions;
+
+impl ValuePositions {
+    /// The reactions of a `Top` with a carrier `q: Bit<u8>`, each after the items it calls.
+    const REACTIONS: [(&'static str, &'static str, &'static str); 4] = [
+        ("range", "fn span(n: u8) -> Range<u8> { 0u8..n } fn sum(r: Range<u8>) -> u8 { r.sum() } struct Held { r: Range<u8> }",
+         "let r = if q > 1 { span(q) } else { 1u8..3 }; r = 0u8..2; let h = Held { r: r }; q <- sum(h.r) + match q { 0 => 0u8..1, _ => span(3) }.sum();"),
+        ("iterator", "fn odd(n: u8) -> Iterator<u8> { (0u8..n).filter(|x| x % 2 == 1) } fn sum(i: Iterator<u8>) -> u8 { i.sum() } struct Held { i: Iterator<u8> }",
+         "let i = if q > 1 { odd(q) } else { [1u8, 2].iter() }; i = odd(3); let h = Held { i: i }; q <- sum(h.i) + match q { 0 => odd(1), _ => odd(5) }.sum();"),
+        ("closure", "fn adder() -> fn(u8) -> u8 { |x: u8| x + 2 } fn call<F: Fn(u8) -> u8>(f: F) -> u8 { f(1) }",
+         "let f = if q > 1 { adder() } else { |x: u8| x + q }; f = |x: u8| x * 3; let pair = (f, 1u8); q <- call(pair.0);"),
+        ("text", "fn name(c: bool) -> str { if c { \"high\" } else { \"low\" } }",
+         "let s = name(q > 1); s = \"high\"; let pair = (s, 1u8); q <- (pair.0 == match q { 0 => \"low\", _ => name(true) }) as u8;"),
+    ];
+
+    /// A `Top` whose `analog` block binds, passes, returns and chooses a bundle, one whose reaction binds, chooses and indexes an
+    /// array of carriers, one whose head chooses, passes and stores events, and one that places the template a function chooses.
+    const MODULES: [(&'static str, &'static str); 4] = [
+        ("bundle", "struct Pair { p: Electrical, n: Electrical }\nfn volts(b: Pair) -> f64 { v(b.p, b.n) }\n\
+          fn first(s: bool, a: Pair, b: Pair) -> Pair { if s { a } else { b } }\n\
+          module Top() { signal a: Pair; signal b: Pair; k: f64 = 1.0; }\n\
+          analog for Top { let c: Pair = a; let d = if k > 0.5 { a } else { b }; let e = first(k > 2.0, c, b); let f = if v(d.p) > 1.0 { d } else { e };\n\
+          i(a.p, a.n) +> volts(c) + volts(d); i(b.p, b.n) +> volts(e) + v(f.p) - v(f.n); }"),
+        ("array of carriers", "const FIRST: bool = true;\nmodule Top(in clk: Bit) { signal m: [Bit<u8>; 2] = [0, 0]; signal o: [Bit<u8>; 2] = [0, 0]; }\n\
+          digital for Top { on clk.rise() { let t: [Bit<u8>; 2] = if FIRST { m } else { o }; t[1] <- t[0] + 1; } }"),
+        ("event", "fn other(e: Event) -> Event { e }\nmodule Top(in clk: Bit, in go: Bit) { signal q: Bit<u8> = 0; let pair = (clk.rise(), 1u8); }\n\
+          digital for Top { on other(if go { pair.0 } else { clk.fall() }) { q <- 1; } }"),
+        ("template", "module Cell(a: Electrical) { cs: f64 = 1.0; }\nanalog for Cell { i(a, gnd) +> cs * v(a); }\n\
+          fn pick(big: bool) -> Cell { if big { Cell { cs: 2.0 } } else { Cell } }\n\
+          module Top() { signal x: Electrical; let t = if true { pick(true) } else { Cell }; let c1 = t(x); }"),
+    ];
+}
+
+#[test]
+fn elab06_ac1_bundle_array_carriers_template_str_range_iterator() {
+    // C123 (ELAB-06 AC 1): each kind is accepted bound by a `let`, assigned, passed, returned, stored in an aggregate, matched and
+    // chosen by an `if`, and its IR checks (`SourceElaboration::ir`).
+    for (kind, items, body) in ValuePositions::REACTIONS {
+        let ir = SourceElaboration::ir(&ElaborationForms::reacting(items, body), "Top");
+        assert!(ir.print_structural().contains("Top"), "{kind}");
+    }
+    for (kind, source) in ValuePositions::MODULES {
+        let ir = SourceElaboration::ir(source, "Top");
+        assert!(ir.print_structural().contains("Top"), "{kind}");
+    }
+
+    // a loop over a range written where it runs, or bound by a `let`, reads its bounds: no range is made
+    let text = IrReading::function_text(&SourceElaboration::ir(&ElaborationForms::reacting("fn sum(n: u8) -> u8 { let t = 0u8; for k in 0u8..n { t += k; } let r = 0u8..n; t + r.sum() }", "q <- sum(q);"), "Top"), "sum");
+    assert!(!text.contains("true") && !text.contains("call_value"), "{text}");
+    // the evaluator gives what the run gives: 0 + 1 + 2 and 1 + 3
+    let items = "fn span(n: u8) -> Range<u8> { 0u8..n } fn odd(n: u8) -> Iterator<u8> { (0u8..n).filter(|x| x % 2 == 1) }";
+    assert_eq!(IrReading::param_values(&ElaborationForms::with_params(items, "p: u8 = span(3).sum() * 10 + odd(5).sum();")), vec!["34".to_string()]);
+}
+
+#[test]
+fn a_filter_closure_stands_once_where_what_passes_is_numbered() {
+    // T884, H.7 rule 4: a closure runs once per element, so its body is written in one loop only: read by a consumer, where both
+    // sides of a `zip` are filtered, and held as a value, where what passes is gathered (one array of the source's 4, blocks of 64)
+    let items = "fn read(n: u32) -> u32 { (0u32..n).filter(|x| x % 7 == 1).zip((0u32..n).filter(|y| y % 5 == 2)).fold(0u32, |a, (x, y)| a + x * y) }\n\
+        fn known(a: u32) -> Iterator<(usize, u32)> { [a, 2, 3, 4].iter().filter(|x| x % 7 == 1).enumerate() }\n\
+        fn unknown(n: u32) -> Iterator<(usize, u32)> { (0u32..n).filter(|x| x % 7 == 1).enumerate() }";
+    let ir = SourceElaboration::ir(&ElaborationForms::reacting(items, "q <- (read(q as u32) + known(q as u32).count() as u32 + unknown(q as u32).count() as u32) as u8;"), "Top");
+    let (read, known, unknown) = (IrReading::function_text(&ir, "read"), IrReading::function_text(&ir, "known"), IrReading::function_text(&ir, "unknown"));
+    assert_eq!((read.matches("% 7u32").count(), read.matches("% 5u32").count()), (1, 1), "{read}");
+    assert_eq!((known.matches("% 7u32").count(), known.contains("% 64u64")), (1, false), "{known}");
+    assert_eq!((unknown.matches("% 7u32").count(), unknown.contains("% 64u64")), (1, true), "{unknown}");
+}

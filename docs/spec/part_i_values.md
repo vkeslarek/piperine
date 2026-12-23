@@ -813,7 +813,8 @@ stmt           ::= ';'
   which may have another type, and hides the earlier one.
 - **§1.7.4** `let pat: T = expr;` requires `expr` to have the type `T`.
 - **§1.7.5** `let x;` and `let x: T;` declare a variable without a value. It **MUST** be
-  assigned on every path before it is read (`E0183`).
+  assigned on every path before it is read (`E0183`). Only a name is declared so: a `let` of
+  another pattern takes its value (`E0183`).
 - **§1.7.6** `let pat = expr else { … };` takes a refutable pattern. When the pattern does not
   match, the `else` block runs; that block **MUST NOT** complete: it ends in `return`,
   `break`, `continue` or a `loop` without `break`.

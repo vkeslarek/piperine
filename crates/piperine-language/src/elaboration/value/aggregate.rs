@@ -50,6 +50,11 @@ impl ValueLowering<'_, '_, '_> {
         }
     }
 
+    /// Whether `call` is a call of the constructor of a struct or a variant with positional fields.
+    pub(in crate::elaboration) fn is_constructor_call(&self, call: BodyExpressionId) -> bool {
+        matches!(self.state.design.expression_node(call).kind, BodyExpressionKind::Call { callee, .. } if self.constructed_declaration(callee).is_some())
+    }
+
     /// What building the struct or variant `owner` as a value of `ty` makes, and the types of its
     /// fields.
     fn built_by(&self, owner: DeclarationId, ty: &ValueType) -> Option<(AggregateBuilt, Vec<ValueType>)> {

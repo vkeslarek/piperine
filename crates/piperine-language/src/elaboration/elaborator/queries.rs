@@ -14,6 +14,11 @@ impl<'d, 't> Elaboration<'d, 't> {
         expr
     }
 
+    /// Whether `ty` is the type of a bundle.
+    pub(in crate::elaboration) fn is_bundle(&self, ty: Option<&CheckedType>) -> bool {
+        matches!(ty, Some(CheckedType::Struct(nominal)) if self.state.design.is_bundle_struct(nominal.declaration))
+    }
+
     /// Whether `function` takes a handle: a parameter the checker found to be one.
     pub(in crate::elaboration) fn takes_handle(&self, function: DeclarationId) -> bool {
         self.state.design.declaration_data(function).children.iter().any(|child| matches!(self.state.design.declaration_data(*child).kind, DeclarationKind::FnParam(_)) && self.state.types.handle(*child))

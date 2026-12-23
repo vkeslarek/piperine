@@ -109,16 +109,17 @@ impl DigitalLowering<'_, '_, '_> {
     }
 
     /// Whether a call of `function`, its generic arguments those of the substitution in force, is inlined where it stands: it reaches
-    /// `emit` (§19 rule 10), takes a `str`, a text that exists at elaboration only (§1.2.9), or reads a session parameter, which the
-    /// IR keeps in the body that reads it and never in a function (`multiplicity()`, §8.5.2), or reaches `ac_stim` or `bound_step`,
-    /// sites of the body that calls it (§14.2.1).
+    /// `emit` (§19 rule 10), takes a `str`, a text that exists at elaboration only (§1.2.9), or a range or an iterator, read as the
+    /// chain the call writes (`value/sequence_values.rs`), or reads a session parameter, which the IR keeps in the body that reads it
+    /// and never in a function (`multiplicity()`, §8.5.2), or reaches `ac_stim` or `bound_step`, sites of the body that calls it
+    /// (§14.2.1).
     fn is_inlined(&mut self, function: DeclarationId) -> bool {
         // an `extern` function has no body to inline; its call is the call of a generic `extern` function, refused by name
         if matches!(&self.state.design.declaration_data(function).kind, DeclarationKind::Fn(f) if f.abi.is_some()) {
             return false;
         }
-        let takes_text = self.state.design.declaration_data(function).children.iter().any(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::FnParam(_)) && matches!(self.typed_local(*c), Some(CheckedType::Str)));
-        if takes_text || self.takes_handle(function) || self.state.design.named_variadic(function).is_some() {
+        let takes_source = self.state.design.declaration_data(function).children.iter().any(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::FnParam(_)) && matches!(self.typed_local(*c), Some(CheckedType::Str | CheckedType::Range { .. } | CheckedType::Iterator { .. })));
+        if takes_source || self.takes_handle(function) || self.state.design.named_variadic(function).is_some() {
             return true;
         }
         let reach = self.functions().call_reach(function);
@@ -513,12 +514,12 @@ impl DigitalLowering<'_, '_, '_> {
     }
 
     /// The statements and the value of the body of the function of `inlined`, for its call:
-    /// each `&str` param bound to its text, each other param to a local holding its argument, both under the caller's
-    /// substitution, then the body's statements under the instance's. A function that reaches itself is a function of its own that gives
+    /// each `str` param bound to its text, each range or iterator param to the chain given it, each other param to a local holding its
+    /// argument, all under the caller's substitution, then the body's statements under the instance's. A function that reaches itself is a function of its own that gives
     /// what it emits beside its value (`recorded_calls.rs`), unless it is expanded (`expand_recursion`). `None` after a diagnostic.
     fn inline_emitting_parts(&mut self, scope: &mut ElaboratorScope, inlined: &InlinedCall<'_>) -> Option<(Vec<LoweredStmt>, Option<LoweredExpr>)> {
-        let InlinedCall { call, slots, function, under } = inlined;
-        let (call, slots, function) = (*call, *slots, *function);
+        let InlinedCall { call, function, under, .. } = inlined;
+        let (call, function) = (*call, *function);
         if let Some(expanded) = self.expand_recursion(scope, inlined) {
             return expanded.map(|value| (Vec::new(), Some(value)));
         }
@@ -528,7 +529,7 @@ impl DigitalLowering<'_, '_, '_> {
         self.under_instance(under.as_ref(), |this| this.refuse_optional_references(function))?;
         // the parameters stand for their arguments in the code of this body alone
         let caller = CapturedNames::of(scope, Substitution::new());
-        let (mut out, body) = self.bind_inlined_arguments(scope, (call, slots), function)?;
+        let (mut out, body) = self.bind_inlined_arguments(scope, inlined)?;
         let origin = self.expression_origin(call);
         // the value the host reads holds no local of its own, but the body inlined into it binds real locals of the body
         let alone = scope.analog.observed.then(|| (std::mem::replace(&mut scope.digital.no_locals, false), std::mem::replace(&mut scope.values.inline_lets, false)));
@@ -543,15 +544,14 @@ impl DigitalLowering<'_, '_, '_> {
         Some((out, value))
     }
 
-    /// The `let`s that bind the params of `function` for the call `call` (each `str` param to its
-    /// text, each other param to a local holding its argument), and the body to inline after them. Each
-    /// param takes the argument of its slot in `slots`, the checker's binding (§3.2), so a named argument
+    /// The `let`s that bind the params of the function of `inlined` for its call ([`InlinedArgument`]), and the body to inline after
+    /// them. Each param takes the argument of its slot, the checker's binding (§3.2), so a named argument
     /// binds the param it names and one left out takes `Omittable::omitted()` (§3.2.2) where it stands.
     /// `None` after a diagnostic.
-    pub(in crate::elaboration) fn bind_inlined_arguments(&mut self, scope: &mut ElaboratorScope, (call, slots): (BodyExpressionId, &[Option<BodyExpressionId>]), function: DeclarationId) -> Option<(Vec<LoweredStmt>, BlockNode)> {
-        let (name, body) = self.inlined_body(scope, function)?;
+    fn bind_inlined_arguments(&mut self, scope: &mut ElaboratorScope, inlined: &InlinedCall<'_>) -> Option<(Vec<LoweredStmt>, BlockNode)> {
+        let (name, body) = self.inlined_body(scope, inlined.function)?;
         let mut out = Vec::new();
-        for argument in self.inlined_arguments(scope, &mut out, (call, slots), function, &name)? {
+        for argument in self.inlined_arguments(scope, &mut out, inlined, &name)? {
             argument.bind(scope);
         }
         Some((out, body))
@@ -570,17 +570,21 @@ impl DigitalLowering<'_, '_, '_> {
         Some((data.name.as_ref().map_or_else(String::new, |name| name.text.clone()), body.clone()))
     }
 
-    /// Each parameter of `function`, named `name`, with the argument `slots` give it at the call `call`, all evaluated where the call
+    /// Each parameter of the function of `inlined`, named `name`, with the argument the call gives it, all evaluated where the call
     /// stands: the `let`s of the locals that hold them are appended to `out`. A parameter left out is `Omittable::omitted()` of its
     /// type (§3.2.2). `None` after a diagnostic.
-    pub(in crate::elaboration) fn inlined_arguments(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, (call, slots): (BodyExpressionId, &[Option<BodyExpressionId>]), function: DeclarationId, name: &str) -> Option<Vec<InlinedArgument>> {
-        let children = self.state.design.declaration_data(function).children.clone();
+    pub(in crate::elaboration) fn inlined_arguments(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, inlined: &InlinedCall<'_>, name: &str) -> Option<Vec<InlinedArgument>> {
+        let children = self.state.design.declaration_data(inlined.function).children.clone();
         let parameters = children.into_iter().filter(|child| matches!(self.state.design.declaration_data(*child).kind, DeclarationKind::FnParam(_))).collect::<Vec<_>>();
         let mut given = Vec::with_capacity(parameters.len());
-        for (index, (parameter, slot)) in parameters.iter().zip(slots.iter().copied()).enumerate() {
+        for (index, (parameter, slot)) in parameters.iter().zip(inlined.slots.iter().copied()).enumerate() {
             given.push(match slot {
-                Some(argument) => self.inlined_argument(scope, out, name, *parameter, argument),
-                None => self.omitted_argument(scope, out, name, *parameter, (call, index)),
+                Some(argument) => {
+                    // the parameter has the type of the instance, its argument that of the caller
+                    let taken = self.under_instance(inlined.under.as_ref(), |digital| digital.typed_local(*parameter));
+                    self.inlined_argument(scope, out, name, (*parameter, taken), argument)
+                }
+                None => self.omitted_argument(scope, out, name, *parameter, (inlined.call, index)),
             });
         }
         given.into_iter().collect()
@@ -597,8 +601,9 @@ impl DigitalLowering<'_, '_, '_> {
         lowered
     }
 
-    /// `P0001` for a parameter of `function` that is an optional reference: it has no run-time form to hold in a local, so an inlined
-    /// call refuses it by name, as a lowered function does (`declarations.rs`). `None` after the diagnostic.
+    /// `P0001` for a parameter of `function` that is an optional node: it has no run-time form to hold in a local, so an inlined
+    /// call refuses it by name, as a lowered function does (`declarations.rs`). An optional discrete reference is the optional of the
+    /// value it reads (§3.2.8). `None` after the diagnostic.
     pub(super) fn refuse_optional_references(&mut self, function: DeclarationId) -> Option<()> {
         let design = self.state.design;
         for param in &design.declaration_data(function).children {
@@ -686,7 +691,14 @@ impl DigitalLowering<'_, '_, '_> {
         let params = children.into_iter().filter(|c| *c != variadic && matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::FnParam(_))).collect::<Vec<_>>();
         let mut out = Vec::new();
         // a left-out optional parameter is bound as an inlined call leaves one: not at all
-        let given: Vec<Option<InlinedArgument>> = params.iter().zip(slots).filter_map(|(param, slot)| slot.map(|argument| self.inlined_argument(scope, &mut out, &name, *param, argument))).collect();
+        let given: Vec<Option<InlinedArgument>> = params
+            .iter()
+            .zip(slots)
+            .filter_map(|(param, slot)| {
+                let taken = self.typed_local(*param);
+                slot.map(|argument| self.inlined_argument(scope, &mut out, &name, (*param, taken), argument))
+            })
+            .collect();
         let fields = self.bind_record_fields(scope, &mut out, call, &name, variadic);
         let given = given.into_iter().collect::<Option<Vec<_>>>()?;
         let fields = fields?;

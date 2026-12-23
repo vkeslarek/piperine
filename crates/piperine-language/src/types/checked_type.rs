@@ -298,8 +298,8 @@ impl CheckedType {
             (CheckedType::GenericFloat { width }, other) | (other, CheckedType::GenericFloat { width }) if !matches!(width, ConstTerm::Value(_)) => other.is_float(),
             (CheckedType::Tuple(found), CheckedType::Tuple(wanted)) => found.len() == wanted.len() && found.iter().zip(wanted).all(|(found, wanted)| found.fits(wanted)),
             // a range and an iterator fit by their elements, as an array does, with the same flags
-            (CheckedType::Range { element: found, iterable: found_iterable }, CheckedType::Range { element: wanted, iterable: wanted_iterable }) => found_iterable == wanted_iterable && found.fits(wanted),
-            (CheckedType::Iterator { element: found, reversible: found_reversible }, CheckedType::Iterator { element: wanted, reversible: wanted_reversible }) => found_reversible == wanted_reversible && found.fits(wanted),
+            (CheckedType::Range { element: found, iterable: found_iterable }, CheckedType::Range { element: wanted, iterable: wanted_iterable }) => (*found_iterable || !*wanted_iterable) && found.fits(wanted),
+            (CheckedType::Iterator { element: found, reversible: found_reversible }, CheckedType::Iterator { element: wanted, reversible: wanted_reversible }) => (*found_reversible || !*wanted_reversible) && found.fits(wanted),
             (CheckedType::Fn(found, found_result, _), CheckedType::Fn(wanted, wanted_result, _)) => found.len() == wanted.len() && found.iter().zip(wanted).all(|(found, wanted)| found.fits(wanted)) && found_result.fits(wanted_result),
             (CheckedType::Struct(found), CheckedType::Struct(wanted)) | (CheckedType::Enum(found), CheckedType::Enum(wanted)) | (CheckedType::Module(found), CheckedType::Module(wanted)) => {
                 found.declaration == wanted.declaration
@@ -454,6 +454,15 @@ impl CheckedType {
     /// Whether this is a source `rev` applies to (H.7 rule 3): an iterator known to be reversible, or an integer range with both bounds.
     pub fn is_reversible_source(&self) -> bool {
         matches!(self, CheckedType::Iterator { reversible: true, .. } | CheckedType::Range { iterable: true, .. })
+    }
+
+    /// The type of a choice whose first value has this type: an iterator a choice gives is no source H.7 rule 3 lists, so it
+    /// cannot run backwards, whichever its values could; any other type is itself.
+    pub fn of_a_choice(self) -> CheckedType {
+        match self {
+            CheckedType::Iterator { element, .. } => CheckedType::Iterator { element, reversible: false },
+            other => other,
+        }
     }
 
     /// The payload type when this is the optional enum `std` declares (`T?`); `None` for any other type.
@@ -808,6 +817,17 @@ impl CheckedType {
             CheckedType::Node(_) | CheckedType::AnyNode | CheckedType::Module(_) | CheckedType::Carrier { .. } | CheckedType::Event | CheckedType::Never => false,
             // a record is passed whole to another named variadic, never bound or stored (§3.2.15)
             CheckedType::Record(_) => false,
+        }
+    }
+
+    /// Whether a value of this type may be held by a field of a struct, a tuple or an array: a value, or an `Event`, an
+    /// elaboration value that may be stored like any other (§13 rule 8).
+    pub fn may_be_held(&self) -> bool {
+        match self {
+            CheckedType::Event => true,
+            CheckedType::Array(element, _) | CheckedType::Range { element, .. } | CheckedType::Iterator { element, .. } => element.may_be_held(),
+            CheckedType::Tuple(items) => items.iter().all(CheckedType::may_be_held),
+            other => other.is_value(),
         }
     }
 

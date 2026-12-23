@@ -510,6 +510,12 @@ impl<'d, 't> ConstEval<'d, 't> {
             },
             BodyPatternKind::Literal(lit) => {
                 let named = self.fold(*lit, bindings)?;
+                // a `str` is compared by its text, which each value holds apart
+                if matches!(self.typed(*lit), Some(CheckedType::Str)) {
+                    let (_, subject) = self.held_text(at, value)?;
+                    let (_, wanted) = self.held_text(*lit, named)?;
+                    return Ok(subject == wanted);
+                }
                 self.scalar_equal(self.typed(*lit).as_ref(), value, named).ok_or_else(|| ConstFault::internal(at, "a pattern compared with no type that reads it"))
             }
             BodyPatternKind::Path(path) => match self.named_constant(self.design.path_node(*path).segments.last().map_or(PomResolution::Unresolved, |s| s.resolution)) {

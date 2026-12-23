@@ -1223,6 +1223,20 @@ fn a_str_returned_by_a_function_is_read() {
     }
 }
 
+/// A `str` local bound to a literal and assigned afterwards holds the last text written to it.
+#[test]
+fn a_str_local_that_is_assigned_holds_the_last_text() {
+    let expression = "{ let s = \"z\"; if 2.0 > 1.0 { s = \"y\"; } if s == \"y\" { 3.0 } else { 1.0 } }";
+    BoundDispatchDesign::assert_in_every_position("", expression, 3.0);
+}
+
+/// A closure takes and gives a `str` as it does any value.
+#[test]
+fn a_closure_takes_and_gives_a_str() {
+    let expression = "{ let f = |s: str| s; if f(\"a\") == \"a\" { 3.0 } else { 1.0 } }";
+    BoundDispatchDesign::assert_in_every_position("", expression, 3.0);
+}
+
 /// `parse_table` and `parse_hex` take a text of stage `const`, so a call stands wherever an expression does and is the array it
 /// reads (§22.6.4 rule 1): the row `1 2` gives 1 + 10 * 2 = 21 and the words `0a 0b` give 10 + 100 * 11 = 1110, in a param value,
 /// an analog body and a digital body, in both orders of the items.
@@ -1429,13 +1443,15 @@ fn a_trait_impl_is_reached_by_a_path_through_an_owner() {
 }
 
 /// `Self` in an `impl` is the type it is written for (§3.7.9), so `Self::k(self)` is that `impl`'s `k`: 32 through
-/// `impl G<f32>` and 64 through `impl G<f64>`, 6432, whichever is written first.
+/// `impl G<f32>` and 64 through `impl G<f64>`, 6432, whichever is written first. A literal with no suffix is one both
+/// `impl`s accept, so it is `E0181` (§1.4.2).
 #[test]
 fn self_with_self_in_a_concrete_impl_calls_its_own_method() {
     let narrow = "impl G<f32> { fn k(self) -> f64 { 32.0 } fn m(self) -> f64 { Self::k(self) } }";
     let wide = "impl G<f64> { fn k(self) -> f64 { 64.0 } fn m(self) -> f64 { Self::k(self) } }";
     for items in [format!("struct G<T> {{ v: T }}\n{narrow}\n{wide}"), format!("struct G<T> {{ v: T }}\n{wide}\n{narrow}")] {
-        BoundDispatchDesign::assert_in_every_position(&items, "(G { v: 1.0f32 }).m() + (G { v: 1.0 }).m() * 100.0", 6432.0);
+        BoundDispatchDesign::assert_in_every_position(&items, "(G { v: 1.0f32 }).m() + (G { v: 1.0f64 }).m() * 100.0", 6432.0);
+        BoundDispatchDesign::assert_refused_in_every_position(&items, "(G { v: 1.0 }).m()", "E0181");
     }
 }
 
@@ -1539,4 +1555,46 @@ fn a_panic_in_an_analog_body_with_no_contribution_fails_the_run() {
     let design = "module Body(p: Electrical, n: Electrical) {}\nanalog for Body { if v(p, n) > -1.0 { panic(\"nothing contributed\"); } }\n\
                   module Top() {\n    signal b: Electrical;\n    let b1 = Body(b, gnd);\n    let r = Body2(b, gnd);\n}\nmodule Body2(p: Electrical, n: Electrical) {}\nanalog for Body2 { v(p, n) +> 1.0; }\n";
     BoundDispatchDesign::assert_run_fails_naming(design, "op", "nothing contributed");
+}
+
+/// A generic function is a value where the function type expected of it, or the first call of the `let` holding it, gives its
+/// arguments (§1.4.4, §3.8.6, T599): assigned to a `let` declared with no value, passed to a parameter `fn(T) -> T` of a generic
+/// function and to the `Fn` bound of a method of `std`, 4, 3 and 3 in every position, and held by a module-body `let`, 2.
+#[test]
+fn a_generic_function_is_a_value_wherever_something_gives_its_arguments() {
+    let items = "fn idf<T>(x: T) -> T { x }\nfn twice<T>(f: fn(T) -> T, x: T) -> T { f(f(x)) }";
+    for (expression, wanted) in [
+        ("{ let g; g = idf; g(4.0) }", 4.0),
+        ("twice(idf, 3.0)", 3.0),
+        ("Some(3.0).map(idf).unwrap_or(0.0)", 3.0),
+    ] {
+        BoundDispatchDesign::assert_in_every_position(items, expression, wanted);
+    }
+    let held = format!("{items}\nmodule Top() {{ let g = idf; let y = g(2.0); }}\ndigital for Top {{ on at(1u) {{ emit(\"r\", g: y); }} }}\n");
+    assert_eq!(BoundDispatchDesign::emitted(&held), [("g".to_string(), 2.0)]);
+}
+
+/// A function that takes a range or an iterator runs it in every position (H.9): `0..4` sums to 6, `2..5` has 3 elements,
+/// and the elements of an array, reversed or not, sum to 6.
+#[test]
+fn a_function_takes_a_range_or_an_iterator_in_every_position() {
+    let items = "fn total(r: Range<u32>) -> u32 { r.sum() }\nfn size(r: Range<u32>) -> usize { let mut n = 0usize; for i in r { n += 1; } n }\n\
+                 fn add(i: Iterator<f64>) -> f64 { i.sum() }";
+    for (expression, wanted) in [
+        ("total(0u32..4u32) as f64", 6.0),
+        ("size(2u32..5u32) as f64", 3.0),
+        ("add([1.0, 2.0, 3.0].iter())", 6.0),
+        ("add([1.0, 2.0, 3.0].iter().rev())", 6.0),
+    ] {
+        BoundDispatchDesign::assert_in_every_position(items, expression, wanted);
+    }
+}
+
+/// A `str` pattern and the name of a unit struct as a pattern (§1.6.3, §1.6.6) match in every position.
+#[test]
+fn a_str_and_a_unit_struct_pattern_match_in_every_position() {
+    let items = "struct U;\nfn pick(s: str) -> f64 { match s { \"off\" => 1.0, \"on\" => 2.0, _ => 3.0 } }\nfn one(u: U) -> f64 { match u { U => 4.0 } }";
+    for (expression, wanted) in [("pick(\"on\")", 2.0), ("pick(\"idle\")", 3.0), ("one(U)", 4.0)] {
+        BoundDispatchDesign::assert_in_every_position(items, expression, wanted);
+    }
 }

@@ -20,6 +20,15 @@ impl ExpressionTyping<'_, '_> {
         lowered
     }
 
+    /// [`ExpressionTyping::lower_type`] where a reference may stand, a parameter, a result or the type of a `let`: a bundle there is
+    /// the type of a reference to it (§7 rule 9).
+    pub(in crate::types) fn lower_reference_type(&mut self, ty: BodyTypeId) -> Option<CheckedType> {
+        if self.state.design.bundle_struct_of_type(ty).is_some() {
+            return self.modules().bundle_type(ty);
+        }
+        self.lower_type(ty)
+    }
+
     /// Whether the path of a struct or enum type writes no generic argument where the declaration `decl`
     /// has no generic parameter: `Pair<4>` over a plain `struct Pair` is `P0001` (it would be read as `Pair`,
     /// silently ignoring `4`). A generic declaration is read by `generic_nominal`.
@@ -91,7 +100,7 @@ impl ExpressionTyping<'_, '_> {
             BodyTypeKind::Path(path) => match self.state.design.type_resolution(ty) {
                 resolution if let Some(primitive) = self.state.design.language_items().primitive(resolution) => self.lower_primitive_type(primitive, *path, file, node.span),
                 // H.9: `Range<T>` and `Iterator<T>`, the two types of `std/sequences.msl`
-                PomResolution::Declaration(d) if let Some(item) = self.state.design.language_items().item(d).filter(|item| item.is_sequence_type()) => self.sequence_type(item, *path, node.owner, file, node.span),
+                PomResolution::Declaration(d) if let Some(item) = self.state.design.language_items().item(d).filter(|item| item.is_sequence_type()) => self.sequence_type(item, *path, file, node.span),
                 PomResolution::Declaration(d) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Nature(_)) && NatureRules::of(self.state.design, d).carries_values => self.carriers().discrete_carrier_type(d, file, node.span, *path),
                 PomResolution::Declaration(d) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Nature(_)) => Some(CheckedType::Node(d)),
                 // §3.8.5: a generic struct or enum is written with its arguments; its fields are typed where it is used

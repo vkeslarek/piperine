@@ -146,14 +146,53 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// The length an array type or an array repeat gives, when `expr` folds to one.
-    pub(in crate::types) fn fold_length(&self, expr: BodyExpressionId) -> Option<u64> {
+    pub(in crate::types) fn fold_length(&mut self, expr: BodyExpressionId) -> Option<u64> {
         u64::try_from(self.fold_integer(expr, NESTING)?).ok()
     }
 
-    /// The value of the const expression `expr` when it is a non-negative integer the folder
-    /// computes; `None` for anything else, an overflow or a division by zero included.
-    pub(in crate::types) fn fold_integer(&self, expr: BodyExpressionId, nesting: u8) -> Option<u128> {
-        IntegerFolder::of(self.state.design).fold(expr, nesting)
+    /// The value of the const expression `expr` when it is a non-negative integer read with no name of a generic
+    /// parameter; `None` for anything else. One that computes (an operator or a cast) on an operand of a written type (a
+    /// suffix, a `const`, a cast) is the evaluator's value, which wraps at that type (§1 rule 6); the folder only says
+    /// that it reads constants alone. One over plain literals is exact as the folder reads it.
+    pub(in crate::types) fn fold_integer(&mut self, expr: BodyExpressionId, nesting: u8) -> Option<u128> {
+        let read = IntegerFolder::of(self.state.design).fold(expr, nesting);
+        if read.is_none() || !self.computes_at_a_written_type(expr, nesting) {
+            return read;
+        }
+        let file = self.file_of_expression(expr);
+        match self.evaluated_integer(file, expr, ConstPosition::ArrayLength) {
+            EvaluatedInteger::Value(value) => Some(value),
+            _ => None,
+        }
+    }
+
+    /// Whether `expr`, or a `const` it names, applies a cast, or an operator one of whose operands has a written type.
+    fn computes_at_a_written_type(&self, expr: BodyExpressionId, nesting: u8) -> bool {
+        let Some(nesting) = nesting.checked_sub(1) else { return false };
+        match &self.state.design.expression_node(expr).kind {
+            BodyExpressionKind::Cast { .. } => true,
+            BodyExpressionKind::Binary { left, right, .. } => self.has_a_written_type(*left, nesting) || self.has_a_written_type(*right, nesting),
+            BodyExpressionKind::Parenthesized(inner) => self.computes_at_a_written_type(*inner, nesting),
+            BodyExpressionKind::Block(block) if let [only] = block.statements.as_slice() && let crate::pom::BodyStatementKind::Expression { expression: inner, semi: false } = &self.state.design.statement_node(*only).kind => self.computes_at_a_written_type(*inner, nesting),
+            BodyExpressionKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
+                Some(PomResolution::Declaration(decl)) if let DeclarationKind::Const(data) = &self.state.design.declaration_data(decl).kind => data.value.is_some_and(|value| self.computes_at_a_written_type(value, nesting)),
+                _ => false,
+            },
+            _ => false,
+        }
+    }
+
+    /// Whether the operand `expr` says its type: a suffixed literal, a `const` or a cast, or an operator over one.
+    fn has_a_written_type(&self, expr: BodyExpressionId, nesting: u8) -> bool {
+        let Some(nesting) = nesting.checked_sub(1) else { return false };
+        match &self.state.design.expression_node(expr).kind {
+            BodyExpressionKind::Literal(lit) => matches!(&lit.kind, LiteralKind::Integer(text) if !NumberLiteral::new(text).integer_suffix_text().is_empty()),
+            BodyExpressionKind::Cast { .. } => true,
+            BodyExpressionKind::Binary { left, right, .. } => self.has_a_written_type(*left, nesting) || self.has_a_written_type(*right, nesting),
+            BodyExpressionKind::Parenthesized(inner) => self.has_a_written_type(*inner, nesting),
+            BodyExpressionKind::Path(path) => matches!(self.state.design.path_node(*path).segments.last().map(|s| s.resolution), Some(PomResolution::Declaration(decl)) if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Const(_))),
+            _ => false,
+        }
     }
 }
 

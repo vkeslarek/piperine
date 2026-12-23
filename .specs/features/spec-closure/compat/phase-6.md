@@ -206,3 +206,36 @@ rows are in the ledger and in spec.md's tables, marked PARA REVISÃO.
   Re-pinned to `[fn(f64) -> f64; 2]`, still `P0001`: `tests/book/welcome.rs`, `tests/book/compiler.rs`,
   `elab_values/entry_points.rs`, the Book's status sentence and its inventory row. The `E0803` of a host `set` names "a param of a
   module or a function type".
+
+## Lane sc-6-write-d (T880 to T885, 2026-12-23)
+
+- T880: an `Event` in a tuple, an array or a struct, chosen by an `if` or a `match`, passed as an argument or as `self` was `P0001` or
+  `E0441`; it is accepted. An `on` head whose `Event` the run chooses runs, each arm's event guarded by what selects the arm (§13
+  rule 8); only a head whose **carrier** the run chooses stays `E0133` (ELAB-03 AC 1). An `Event` found where another type is
+  expected is `E0441` at the value in every context, where one passed to a function could be `E0180`.
+- T881: a reference bound to a `match` with a guard, to a call whose function returns early or binds a `let`, or to a method's result
+  was `P0001`; it is accepted. A node given by a function with more than one name in its body was `P0001`; it folds per call, is probed
+  by the arm the run takes, and is `E0133` where it makes structure. In a function, a node chosen by a parameter was `E0133` at the
+  definition; it is judged at each call. A `let` of an array of carriers was `P0001`; it names the array, and is `E0133` when the
+  run chooses it. `f(a, f(b, c))` of an inlined function read the parameters of the inner call in the outer body; it reads its own.
+- T882: a range or an iterator given by a call, held in a field, chosen in the run or assigned was `P0001`; it is accepted. So are `zip`
+  of a filtered iterator, `enumerate` of one that is a value, and `for`, `contains`, `is_empty` and the consumers over any of them. A `let`
+  of a chain that reads a local assigned after it read the later value; it reads the value at the `let` (§1.4.6). `rev` of an iterator an
+  `if` or a `match` gives is `E0180` (H.7 rule 3), and so is `..` where `Range<T>` over an integer type is written, as `1..` already was.
+  `is_empty` of a range value without a bound is false (PARA REVISAO: H.6 rule 2 is silent; written in place it stays `P0001`, owner T302).
+- T884: `zip` of a filtered sequence was `P0001` before T882, which searched for each element from the start; each side is walked once,
+  as H.7 rule 4 says. An iterator held as a value whose chain numbers filtered elements (`enumerate` or `zip` after a `filter`) gathers
+  them where it is made: the closures before that point run there, once each, not when a consumer asks.
+- T885: a `const` of type `Iterator<T>` read in run code was `E0180` (a composite with no constant form); its elements are constants.
+- T883: a bundle bound by a `let`, returned or chosen was `E0264`; it is a reference (§7 rule 9). A field is read-only through a bound
+  name, `E0133` (PARA REVISAO: §7 rule 13 says it of `self` and a parameter). A choice the run makes is `E0133` in a module body, a
+  connection and the target of a contribution, and so is a choice at a connection that hands the instance a drive.
+
+## The join of the four write lanes (2026-12-23)
+
+- Both lanes a and d wrote the inlining of a call, the reference given to one and the event held as a value. One of each stays: the
+  arguments of an inlined call are evaluated where it stands and bound after (T659, T852), a reference through a call is a
+  `ReferenceSelection` (T881), an event held is a `bool` or the name of its source (T880).
+- Refused-after: an event read as a `bool` in an `analog` block, one held in an aggregate among them, is `P0001` (`FormOfEvent`): no
+  reaction watches it, so it has no microstep to be read in.
+- A recursion given a range or an iterator holds it as a value at each level (T659 with T882).

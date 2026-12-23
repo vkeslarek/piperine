@@ -10,10 +10,12 @@ use std::rc::Rc;
 use piperine_ir::{Expression, ExpressionId as LoweredExpr, IrOrigin, StatementId as LoweredStmt, ValueType};
 
 use super::records::InlinedCall;
+use super::references::BoundReference;
 use super::DigitalLowering;
 use crate::elaboration::analog::expansion::Environment;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::value::environment::BoundEnvironment;
+use crate::elaboration::structure::bundle_references::{BoundBundle, BundleName};
 use crate::elaboration::structure::callables::CallableBody;
 use crate::pom::{BodyClosureParam, BodyExpressionId, BodyExpressionKind, BodyPatternKind, DeclarationId, DeclarationKind, FileId, PatternId, PomResolution};
 use crate::refusal::forms::ValueForm;
@@ -56,7 +58,8 @@ pub(in crate::elaboration) struct CapturedNames {
     substitution: Substitution,
 }
 
-/// One parameter of an inlined body with its argument, evaluated where the call stands before any parameter is bound.
+/// One parameter of an inlined body with its argument, evaluated where the call stands before any parameter is bound; or a `let` of a
+/// reference with what it stands for, which binds its name alike.
 pub(in crate::elaboration) enum InlinedArgument {
     /// A handle: the caller's node or carrier.
     Handle {
@@ -64,6 +67,29 @@ pub(in crate::elaboration) enum InlinedArgument {
         parameter: DeclarationId,
         /// What it stands for.
         target: BodyExpressionId,
+    },
+    /// A reference to one of several carriers, which the run chose where the call stands.
+    Reference {
+        /// The parameter.
+        parameter: DeclarationId,
+        /// The choice.
+        reference: BoundReference,
+    },
+    /// A bundle.
+    Bundle {
+        /// The parameter.
+        parameter: DeclarationId,
+        /// The bundle it stands for.
+        bundle: BoundBundle,
+    },
+    /// A range or an iterator written at the call: the parameter stands for the chain, read where it is used.
+    Sequence {
+        /// The parameter.
+        parameter: DeclarationId,
+        /// The chain.
+        source: BodyExpressionId,
+        /// What the names of the chain stood for.
+        environment: Rc<BoundEnvironment>,
     },
     /// A `str` known at elaboration.
     Text {
@@ -95,7 +121,13 @@ impl InlinedArgument {
     /// The parameter.
     pub(in crate::elaboration) fn parameter(&self) -> DeclarationId {
         match self {
-            InlinedArgument::Handle { parameter, .. } | InlinedArgument::Text { parameter, .. } | InlinedArgument::Callable { parameter, .. } | InlinedArgument::Value { parameter, .. } => *parameter,
+            InlinedArgument::Handle { parameter, .. }
+            | InlinedArgument::Reference { parameter, .. }
+            | InlinedArgument::Bundle { parameter, .. }
+            | InlinedArgument::Sequence { parameter, .. }
+            | InlinedArgument::Text { parameter, .. }
+            | InlinedArgument::Callable { parameter, .. }
+            | InlinedArgument::Value { parameter, .. } => *parameter,
         }
     }
 
@@ -107,11 +139,31 @@ impl InlinedArgument {
         }
     }
 
-    /// Binds the parameter in `scope`.
+    /// Binds the parameter in `scope`. What it stood for at a call around this one, or in the iteration before of an unrolled loop, is
+    /// gone: one table alone holds it.
     pub(in crate::elaboration) fn bind(self, scope: &mut ElaboratorScope) {
+        let parameter = self.parameter();
+        scope.digital.handles.remove(&parameter);
+        scope.digital.references.remove(&parameter);
+        scope.digital.bundles.remove(&BundleName::Declared(parameter));
+        scope.digital.texts.remove(&parameter);
+        scope.digital.emitting.remove(&parameter);
+        scope.values.local_index.remove(&parameter);
+        scope.values.let_sources.remove(&parameter);
+        scope.values.let_environment.remove(&parameter);
         match self {
             InlinedArgument::Handle { parameter, target } => {
                 scope.digital.handles.insert(parameter, target);
+            }
+            InlinedArgument::Reference { parameter, reference } => {
+                scope.digital.references.insert(parameter, reference);
+            }
+            InlinedArgument::Bundle { parameter, bundle } => {
+                scope.digital.bundles.insert(BundleName::Declared(parameter), bundle);
+            }
+            InlinedArgument::Sequence { parameter, source, environment } => {
+                scope.values.let_sources.insert(parameter, source);
+                scope.values.let_environment.insert(parameter, environment);
             }
             InlinedArgument::Text { parameter, text } => {
                 scope.digital.texts.insert(parameter, text);
@@ -120,8 +172,6 @@ impl InlinedArgument {
                 scope.digital.emitting.insert(parameter, callable);
             }
             InlinedArgument::Value { parameter, local, source } => {
-                // the parameter may have held a function value that emits at a call around this one
-                scope.digital.emitting.remove(&parameter);
                 scope.values.local_index.insert(parameter, local);
                 if let Some((source, environment)) = source {
                     scope.values.let_sources.insert(parameter, source);
@@ -333,7 +383,8 @@ impl DigitalLowering<'_, '_, '_> {
         let mut parameters = children.into_iter().filter(|child| matches!(self.state.design.declaration_data(*child).kind, DeclarationKind::FnParam(_))).collect::<Vec<_>>().into_iter();
         let (receiver, operand) = (parameters.next()?, parameters.next()?);
         let mut out = Vec::new();
-        let given = self.inlined_argument(scope, &mut out, &name, receiver, left)?;
+        let taken = self.under_instance(Some(under), |this| this.typed_local(receiver));
+        let given = self.inlined_argument(scope, &mut out, &name, (receiver, taken), left)?;
         let (copies, lets) = self.values().copy_captured(scope, right);
         out.extend(lets);
         let names = Rc::new(CapturedNames::of(scope, self.state.constants.substitution().clone()));
@@ -362,7 +413,10 @@ impl DigitalLowering<'_, '_, '_> {
         let mut given = Vec::with_capacity(arguments.len());
         for (parameter, argument) in parameters.iter().zip(arguments) {
             match self.state.design.pattern_node(parameter.pattern).kind {
-                BodyPatternKind::Identifier { binding, sub: None, .. } => given.push(self.inlined_argument(scope, out, "closure", binding, *argument)?),
+                BodyPatternKind::Identifier { binding, sub: None, .. } => {
+                    let taken = self.typed_local(binding);
+                    given.push(self.inlined_argument(scope, out, "closure", (binding, taken), *argument)?);
+                }
                 // a parameter with no name reads nothing, and its argument runs all the same
                 BodyPatternKind::Wild if !self.is_emitting_callable(scope, *argument) => {
                     let value = self.values().lower_expression(scope, *argument)?;
@@ -380,24 +434,42 @@ impl DigitalLowering<'_, '_, '_> {
         Some(given)
     }
 
-    /// The parameter `parameter` of the inlined body named `body_name` with the argument `argument`: a function value that emits stands
-    /// for itself, a handle for its target, a `str` for its text; any other is held by a local, whose `let` is appended to `out`. `None`
-    /// after a diagnostic.
-    pub(super) fn inlined_argument(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, body_name: &str, parameter: DeclarationId, argument: BodyExpressionId) -> Option<InlinedArgument> {
+    /// The parameter `parameter`, of the type `taken`, of the inlined body named `body_name` with the argument `argument`: a function
+    /// value that emits stands for itself, a handle for its target, a `str` for its text, a range or an iterator for the chain written;
+    /// any other is held by a local, whose `let` is appended to `out`. `None` after a diagnostic.
+    pub(super) fn inlined_argument(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, body_name: &str, (parameter, taken): (DeclarationId, Option<CheckedType>), argument: BodyExpressionId) -> Option<InlinedArgument> {
         if let Some(callable) = self.emitting_callable(scope, out, argument) {
             return Some(InlinedArgument::Callable { parameter, callable });
         }
         if self.state.types.handle(parameter) {
-            return Some(InlinedArgument::Handle { parameter, target: self.functions().handle_argument_target(scope, argument) });
+            let target = self.functions().handle_argument_target(scope, argument);
+            // a choice or a call gives the reference once, where the call stands (`references.rs`)
+            if self.gives_a_reference(target) && matches!(taken, Some(CheckedType::Carrier { .. })) {
+                return self.named_reference(scope, out, parameter, target);
+            }
+            if self.is_bundle(taken.as_ref()) {
+                return self.structure().bundle_argument(scope, out, parameter, target);
+            }
+            return Some(InlinedArgument::Handle { parameter, target });
         }
         // a `str` known here binds the parameter to its text; one chosen at run time is held by a local, as any value is
         if matches!(self.typed(argument), Some(CheckedType::Str)) && self.is_text_known(scope, argument) {
             return Some(InlinedArgument::Text { parameter, text: self.required_text(scope, argument)? });
         }
         let environment = Rc::new(scope.current_environment());
+        if !self.is_expanded_again(scope, parameter) && self.values().stands_for_sequence(scope, parameter, argument) {
+            return Some(InlinedArgument::Sequence { parameter, source: argument, environment });
+        }
         let value = self.values().lower_expression(scope, argument)?;
         let name = format!("{body_name}.{}", self.parameter_name(parameter));
         Some(InlinedArgument::Value { parameter, local: self.store_local(scope, out, name, value), source: Some((argument, environment)) })
+    }
+
+    /// Whether the function of `parameter` is one whose recursion is being expanded: a level gives the parameter a value, for a chain
+    /// that names the parameter of the level around it would stand for itself.
+    fn is_expanded_again(&self, scope: &ElaboratorScope, parameter: DeclarationId) -> bool {
+        let owner = self.state.design.declaration_data(parameter).parent;
+        scope.analog.expanding.iter().any(|open| Some(open.function) == owner)
     }
 
     /// The name of `parameter` as written.

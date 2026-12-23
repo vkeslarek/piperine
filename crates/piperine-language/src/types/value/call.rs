@@ -438,9 +438,13 @@ impl ExpressionTyping<'_, '_> {
     pub(super) fn method_call(&mut self, expr: BodyExpressionId) -> Option<CheckedType> {
         let node = self.state.design.expression_node(expr).clone();
         let file = self.file_of_expression(expr);
-        let BodyExpressionKind::MethodCall { receiver: recv, arguments: args, .. } = &node.kind else { return None };
+        let BodyExpressionKind::MethodCall { receiver: recv, method, arguments: args, .. } = &node.kind else { return None };
         if self.refuse_forward(file, *recv, args) {
             return None;
+        }
+        // a call that returns a reference is known for one once it is typed, so a receiver of a carrier method is typed first
+        if self.is_call(*recv) && self.carrier_trait_declaring(expr, method.text.as_str()).is_some() {
+            self.receiver_once(*recv)?;
         }
         // §3.7.8: the carrier methods are trait functions of `std`, found by the one lookup beside every other candidate; the
         // engine that reads one is chosen by the identity of the declaration the lookup gave
@@ -669,6 +673,9 @@ impl ExpressionTyping<'_, '_> {
     /// The type of the receiver `recv` of a method call. An `Event` where events are read (a guard, a reaction body) stays
     /// an `Event` here, so the lookup tries its own ranks before those of the `bool` it reads as (§3.7.8, §13 rule 2).
     fn method_receiver(&mut self, recv: BodyExpressionId) -> Option<CheckedType> {
+        if let Some(found) = self.typed_reference_call(recv) {
+            return Some(found);
+        }
         if !self.carriers().reads_events() {
             return self.infer(recv);
         }
@@ -677,6 +684,28 @@ impl ExpressionTyping<'_, '_> {
         let found = self.infer(recv);
         self.state.values.event_slot = saved;
         found
+    }
+
+    /// The type of `recv`, typed here unless it is a call that returns a reference and was typed already: a call is typed once.
+    pub(in crate::types) fn receiver_once(&mut self, recv: BodyExpressionId) -> Option<CheckedType> {
+        self.typed_reference_call(recv).or_else(|| self.infer(recv))
+    }
+
+    /// The type a read of `recv` gives, when it is a call, through parentheses, that returns a reference and has been typed.
+    fn typed_reference_call(&self, recv: BodyExpressionId) -> Option<CheckedType> {
+        match self.state.design.expression_node(recv).kind {
+            BodyExpressionKind::Parenthesized(inner) => self.typed_reference_call(inner),
+            _ if self.state.values.reference_calls.contains_key(&recv) => self.state.result.expressions[recv.index()].clone(),
+            _ => None,
+        }
+    }
+
+    /// Whether `expr`, through parentheses, is a call.
+    fn is_call(&self, expr: BodyExpressionId) -> bool {
+        match self.state.design.expression_node(expr).kind {
+            BodyExpressionKind::Parenthesized(inner) => self.is_call(inner),
+            ref kind => matches!(kind, BodyExpressionKind::Call { .. } | BodyExpressionKind::MethodCall { .. }),
+        }
     }
 
     /// The built-in a stdlib item resolved to, or the built-in row of the language: `Continue` with it (`None` for a method

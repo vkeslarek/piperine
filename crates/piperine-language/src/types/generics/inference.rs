@@ -430,7 +430,10 @@ impl GenericsSolver<'_, '_> {
     fn recorded_argument(&mut self, parameter: &GenericParameter, declared: &[CheckedType], args: &[BodyArgument], substitution: &Substitution) -> Option<GenericValue> {
         let callable = parameter.bounds.iter().any(|bound| matches!(bound, GenericBound::Callable { .. }));
         let passed = declared.iter().position(|ty| *ty == CheckedType::Param(parameter.declaration)).and_then(|index| args.get(index));
-        if let (true, Some(arg)) = (callable, passed) {
+        // a generic function passed for such a parameter is held as the value its instance is (§3.8.6)
+        if let (true, Some(arg)) = (callable, passed)
+            && self.expressions().generic_function_named(arg.value).is_none()
+        {
             if let Some(closure) = self.expressions().closure_expression(arg.value) {
                 return Some(GenericValue::Closure(closure));
             }
@@ -546,8 +549,16 @@ impl GenericsSolver<'_, '_> {
                 }
             }
             for (declared, value, _) in staged.iter().filter(|(_, _, of)| *of == stage) {
+                // a generic function's name takes its arguments from its parameter, so it teaches nothing: it is judged where
+                // the argument is checked (§1.4.4)
+                if self.expressions().generic_function_named(*value).is_some() {
+                    continue;
+                }
                 if self.callable_bound_of(declared).is_some() || Self::closed(declared, &known) || (stage != ArgumentStage::Own && !self.mentions_open_parameter(declared, inference)) {
                     continue;
+                }
+                if self.modules().is_bundle_type(declared) {
+                    self.modules().note_bundle_position(*value);
                 }
                 let found = if self.modules().takes_reference(declared) { self.modules().infer_carrier(*value) } else { self.expressions().infer(*value) };
                 if let Some(found) = found {
@@ -594,7 +605,7 @@ impl GenericsSolver<'_, '_> {
     /// `impl<const N: usize, const M: usize> Shl<UInt<M>> for UInt<N>`, §3.8.5).
     pub(in crate::types) fn open_argument_types(&mut self, inference: &mut Inference<'_>, params: &[CheckedType], args: &[BodyArgument]) {
         for (arg, declared) in args.iter().zip(params) {
-            if !self.mentions_open_parameter(declared, inference) || self.callable_bound_of(declared).is_some() {
+            if !self.mentions_open_parameter(declared, inference) || self.callable_bound_of(declared).is_some() || self.expressions().generic_function_named(arg.value).is_some() {
                 continue;
             }
             if let Some(given) = self.expressions().infer(arg.value) {
@@ -612,7 +623,13 @@ impl GenericsSolver<'_, '_> {
             let Some(wanted) = self.callable_bound_of(declared) else { continue };
             let wanted = outer.apply(&wanted);
             let expected = inference.found().apply(&wanted);
-            let ty = if self.expressions().is_function_value(arg.value) && !self.mentions_open_parameter(&expected, inference) {
+            let generic = self.expressions().generic_function_named(arg.value);
+            let ty = if let (CheckedType::Fn(parameters, ..), Some(function)) = (&expected, generic)
+                && !parameters.iter().any(|parameter| self.mentions_open_parameter(parameter, inference))
+            {
+                // a generic function's name is the instance the bound's parameters pick; its result gives the open one
+                self.expressions().generic_function_for(arg.value, function, parameters, None)
+            } else if self.expressions().is_function_value(arg.value) && !self.mentions_open_parameter(&expected, inference) {
                 self.expressions().check(arg.value, &expected);
                 self.state.result.expressions[arg.value.index()].clone()
             } else if let (CheckedType::Fn(parameters, ..), Some(closure)) = (&expected, self.expressions().closure_expression(arg.value))
@@ -808,7 +825,7 @@ impl GenericsSolver<'_, '_> {
     /// for the binder to refuse.
     fn arguments_meet_their_parameters(&mut self, params: &[CheckedType], args: &[BodyArgument], substitution: &Substitution) {
         for (declared, arg) in params.iter().zip(args) {
-            if !declared.has_param() || self.callable_bound_of(declared).is_some() {
+            if !declared.has_param() || self.callable_bound_of(declared).is_some() || self.expressions().generic_function_named(arg.value).is_some() {
                 continue;
             }
             // the type the argument was already found to have, else its own type when it has one (a call of a generic `impl`'s
@@ -839,7 +856,7 @@ impl GenericsSolver<'_, '_> {
             return Some(());
         }
         for (declared, arg) in params.iter().zip(args) {
-            if !declared.has_param() || self.callable_bound_of(declared).is_some() {
+            if !declared.has_param() || self.callable_bound_of(declared).is_some() || self.expressions().generic_function_named(arg.value).is_some() {
                 continue;
             }
             let Some(found) = self.expressions().infer(arg.value) else { continue };

@@ -488,6 +488,14 @@ mod delay_row {
     }
 
     #[test]
+    fn a_td_assigned_after_a_conditional_break_is_e0452() {
+        // row 15 and §1.4.7: whether the statements of a loop after a `break` run is decided by the condition around it, so a
+        // value assigned there is of that condition's stage
+        let src = "module Top(a: Electrical, o: Electrical) { }\nanalog for Top { let lt = 1n; for q in 0..2 { if v(a, gnd) > 0.0 { break; } lt = 2n; } v(o, gnd) +> delay(v(a, gnd), lt); }";
+        PositionSource::assert_refused(src, "E0452", "lt", &["lt", "v"]);
+    }
+
+    #[test]
     fn pos03_ac4_td_delay_whose_max_left_out_later() {
         // POS-03 AC 4, row 15: the `td` of a `delay` with no `max` admits `analysis`: a later read is `E0452`, written there or
         // reached through a `let` or a function; with a `max` the `td` is free, and an `analysis` read is allowed

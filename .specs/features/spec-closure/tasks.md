@@ -53,7 +53,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run transpile-digital**: `cargo test -p piperine-transpile --test digital`
 **Run transpile-print**: `cargo test -p piperine-transpile --test print`
 
-**665 tasks in fifteen phase numbers** (the coordinator added sub-phase 6i, T730 to T738, 2026-12-22, for the `spice-models` needs SC22, SC24, SC25, SC26, SC27, SC28 and SC29; 462 as approved; amendment A4 added 39, T463 to T501, and removed T162; the phase 2 verification of 2026-12-13 added 6, T502 to T507, for finds outside phase 2; the phase 4a verification added T508, 2026-12-13; the phase 4b verification added T509, 2026-12-13; the verification of T156 and T157 added T524, 2026-12-15; the verification of phase 4e round 3 added T525 to T527 at its merge point, 2026-12-15; merge point 4f added T528 to T538, 2026-12-16 (T538 belongs to phase 12); merge point 4g added T539 to T576, 2026-12-18 and 2026-12-19 (T539 to T558 and T561 to T576 in phase 4h, T559 in 6h, T560 in 12; T561 and T562, two silent values, first in 4h); the verification of the 4h checker lane added T582, 2026-12-19, and its third round T583 and T584 (filed as T577 to T579 and renumbered at merge point 4h, whose T577 to T581 are the 4h elaboration lane's); merge point 4h added T585 to T592, 2026-12-19, and by its relocation rule (a pre-existing find goes to the earliest later phase that owns its area) moved T582 to T584 out of 4h (T583, T589, T590 and T592 in 5b; T582 and T588 in 6b; T584 in 6c; T585 to T587 and T591 in 6f); the verification of the elaboration lane of 4h added T577 to T580 and its round 3 T581, 2026-12-19, which the same rule moved (T579 and T581 to 5b, T577 to 6b, T578 to 6c, T580 to 6g), and its round 5 six tasks for finds outside 4h, filed as T582 to T587 and renumbered T593 to T598 at merge point 4h (T593 in 6g, T594 to T597 in 6c, T598 in 9d), and its round 6 T599 (6f) and T600 (9b), 2026-12-20, its third find folded into T592; the phase 5a verification added T601 (5b), 2026-12-20, and its round 2 T610 (5b) and T611 (6b), filed from T610 because T602 onward may be taken by the rows lane of 5b; the verification of phase 5b added T602 to T609, 2026-12-21 (T602 to T605 in 5c, T606 in 6g, T607 in 6c, T608 in 7c, T609 in 6a); the 5c verification added T643 (6a), 2026-12-21; the phase 5 integration added T651 to T655 (6a), 2026-12-22, from the 5a round 6 and T229 verifications (their trait-bound find folded into T601), and the merge-5 verification T656 (6a), 2026-12-22, three of its finds folded into T650 and T655, and the v6a-check verification T657 to T659 (T657 in 6f, T658 in 6b, T659 in 6g), 2026-12-22, for its finds L2, L3 and L4 outside 6a (its L1 closed by T650); the verification of 6a round 1 added T680 (6c), 2026-12-22, a pre-existing find moved to the earliest later phase that owns `std`, and its round 5 T660 (6g) and T661 (6b), 2026-12-22, two pre-existing finds moved the same way; T253 added T700 (6c), 2026-12-22, a pre-existing find of the checker; T248 left T690 and T691 (6b), 2026-12-22; the v6c verification added T715 (6h), T716 (6c) and T717 (9d), 2026-12-22; the T620 step of `sc-6c-rest` added T750 and T751 (6c), 2026-12-22, pre-existing finds of the evaluator and the `str` readers; the 6c verification added T752 (6c), 2026-12-23, a closure that read the generic arguments of its caller, and T753 (6c), the two forms it left refused by name; the needs of the SPICE models added T754 and T755 (6c), 2026-12-23, and their review T756, T758 and T759 (6c); the write lane of phase 6 added T851 and T852 (6g) and T853 (6f), 2026-12-23, the holes T280, T659 and T476 left open; the orchestrator's ruling of 2026-12-12 added phase 3b, T510–T523, and removed T482, whose work T518 does): the design's phases 0 to 11, then 12 (Fable simplification review), 13 (Fable correctness and bug review) and 14 (the full gate and the Verifier). The worktree is `~/Git/piperine-closure`, branch `feature/spec-closure`, planned at `780f8e8b8` on `main` `c4cb78069`.
+**671 tasks in fifteen phase numbers** (the coordinator added sub-phase 6i, T730 to T738, 2026-12-22, for the `spice-models` needs SC22, SC24, SC25, SC26, SC27, SC28 and SC29; 462 as approved; amendment A4 added 39, T463 to T501, and removed T162; the phase 2 verification of 2026-12-13 added 6, T502 to T507, for finds outside phase 2; the phase 4a verification added T508, 2026-12-13; the phase 4b verification added T509, 2026-12-13; the verification of T156 and T157 added T524, 2026-12-15; the verification of phase 4e round 3 added T525 to T527 at its merge point, 2026-12-15; merge point 4f added T528 to T538, 2026-12-16 (T538 belongs to phase 12); merge point 4g added T539 to T576, 2026-12-18 and 2026-12-19 (T539 to T558 and T561 to T576 in phase 4h, T559 in 6h, T560 in 12; T561 and T562, two silent values, first in 4h); the verification of the 4h checker lane added T582, 2026-12-19, and its third round T583 and T584 (filed as T577 to T579 and renumbered at merge point 4h, whose T577 to T581 are the 4h elaboration lane's); merge point 4h added T585 to T592, 2026-12-19, and by its relocation rule (a pre-existing find goes to the earliest later phase that owns its area) moved T582 to T584 out of 4h (T583, T589, T590 and T592 in 5b; T582 and T588 in 6b; T584 in 6c; T585 to T587 and T591 in 6f); the verification of the elaboration lane of 4h added T577 to T580 and its round 3 T581, 2026-12-19, which the same rule moved (T579 and T581 to 5b, T577 to 6b, T578 to 6c, T580 to 6g), and its round 5 six tasks for finds outside 4h, filed as T582 to T587 and renumbered T593 to T598 at merge point 4h (T593 in 6g, T594 to T597 in 6c, T598 in 9d), and its round 6 T599 (6f) and T600 (9b), 2026-12-20, its third find folded into T592; the phase 5a verification added T601 (5b), 2026-12-20, and its round 2 T610 (5b) and T611 (6b), filed from T610 because T602 onward may be taken by the rows lane of 5b; the verification of phase 5b added T602 to T609, 2026-12-21 (T602 to T605 in 5c, T606 in 6g, T607 in 6c, T608 in 7c, T609 in 6a); the 5c verification added T643 (6a), 2026-12-21; the phase 5 integration added T651 to T655 (6a), 2026-12-22, from the 5a round 6 and T229 verifications (their trait-bound find folded into T601), and the merge-5 verification T656 (6a), 2026-12-22, three of its finds folded into T650 and T655, and the v6a-check verification T657 to T659 (T657 in 6f, T658 in 6b, T659 in 6g), 2026-12-22, for its finds L2, L3 and L4 outside 6a (its L1 closed by T650); the verification of 6a round 1 added T680 (6c), 2026-12-22, a pre-existing find moved to the earliest later phase that owns `std`, and its round 5 T660 (6g) and T661 (6b), 2026-12-22, two pre-existing finds moved the same way; T253 added T700 (6c), 2026-12-22, a pre-existing find of the checker; T248 left T690 and T691 (6b), 2026-12-22; the v6c verification added T715 (6h), T716 (6c) and T717 (9d), 2026-12-22; the T620 step of `sc-6c-rest` added T750 and T751 (6c), 2026-12-22, pre-existing finds of the evaluator and the `str` readers; the 6c verification added T752 (6c), 2026-12-23, a closure that read the generic arguments of its caller, and T753 (6c), the two forms it left refused by name; the needs of the SPICE models added T754 and T755 (6c), 2026-12-23, and their review T756, T758 and T759 (6c); the write lane of phase 6 added T851 and T852 (6g) and T853 (6f), 2026-12-23, the holes T280, T659 and T476 left open; its lane d added T880 to T885 (6f), 2026-12-23, the values ELAB-06 AC 1 and AC 2 still lacked; the orchestrator's ruling of 2026-12-12 added phase 3b, T510–T523, and removed T482, whose work T518 does): the design's phases 0 to 11, then 12 (Fable simplification review), 13 (Fable correctness and bug review) and 14 (the full gate and the Verifier). The worktree is `~/Git/piperine-closure`, branch `feature/spec-closure`, planned at `780f8e8b8` on `main` `c4cb78069`.
 
 **Executors (user rule).** Sonnet implements every task unless the task names another executor; **Opus verifies**. After **three failed verifications of the same work**, the next fixes of that work are made by **Opus**. A task marked **Executor: Opus** is implemented by Opus from the start (the evaluator's core, the tangent rewrite, lookup, the binder, the solver's new term kind, the hard parity twins); a task marked **Fable** is a review by Fable and is never fixed by its author. An author never verifies their own work.
 
@@ -150,7 +150,7 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 6c | Const contexts through the evaluator | T253–T265, T505, T578, T584, T594–T597, T607, T620, T680, T700, T716, T750–T756, T758–T763 | 38 |
 | 6d | Structure: unrolling, required and residual | T266–T268, T506, T507 | 5 |
 | 6e | Reactions and definitions | T269–T278 | 10 |
-| 6f | Elaboration values stand everywhere; A4: closure params | T279–T289, T476–T478, T585–T587, T591, T599, T657, T853 | 21 |
+| 6f | Elaboration values stand everywhere; A4: closure params | T279–T289, T476–T478, T585–T587, T591, T599, T657, T853, T880, T881, T882, T883, T884, T885 | 27 |
 | 6g | `analog` and the body | T290–T296, T580, T593, T606, T659, T660, T757, T851, T852 | 15 |
 | 6h | The `Value` and `Analog` families; one evaluator | T297–T306, T559, T715 | 12 |
 | 6i | spice-models needs (SC22, SC24, SC25, SC26, SC27, SC28, SC29) | T730–T738 | 9 |
@@ -1674,6 +1674,12 @@ T476 -> T477
 T282 -> T478
 T476 -> T478
 T585 -> T586
+T279 -> T880
+T279 -> T881
+T881 -> T882
+T882 -> T883
+T882 -> T884
+T884 -> T885
 T279 -> T599
 T230 -> T657
 T476 -> T853
@@ -1682,7 +1688,7 @@ T288 -> T853
 
 | Lane | Tasks, in order | Waits for (other lanes of this sub-phase) |
 | --- | --- | --- |
-| front end: evaluator | T279, T281, T288 | — |
+| front end: evaluator | T279, T281, T288, T880, T881, T882, T883, T884, T885 | — |
 | front end: elaboration | T280, T287, T476, T599, T853 | T279, T288 |
 | front end: checker | T282, T283, T289, T478, T657 | T279, T476 |
 | piperine-api | T477 | T476 |
@@ -9768,7 +9774,7 @@ A function with no `self` and a constant of a trait reached through a type param
 ---
 #### T641: `Self::k(self)` in a concrete `impl` calls its own method
 
-**What**: In `impl G<f32> { fn k(self) -> f64 { 32.0 } fn m(self) -> f64 { Self::k(self) } }` beside `impl G<f64>` writing the same two, `(G { v: 1.0f32 }).m() + (G { v: 1.0 }).m() * 100` is `E0180` (`v5c`, later item 4; pre-existing at 997a8a62b, loud): the path `Self::k` takes the method of the first `impl` written. `Self` in an `impl` is the type that `impl` is written for (§3.7.9), so `Self::k(self)` is the method of that `impl`'s type, by the lookup of §3.7.8 with the owner's arguments those of `Self`; the result is 6432.
+**What**: In `impl G<f32> { fn k(self) -> f64 { 32.0 } fn m(self) -> f64 { Self::k(self) } }` beside `impl G<f64>` writing the same two, `(G { v: 1.0f32 }).m() + (G { v: 1.0f64 }).m() * 100` is `E0180` (`v5c`, later item 4; pre-existing at 997a8a62b, loud): the path `Self::k` takes the method of the first `impl` written. `Self` in an `impl` is the type that `impl` is written for (§3.7.9), so `Self::k(self)` is the method of that `impl`'s type, by the lookup of §3.7.8 with the owner's arguments those of `Self`; the result is 6432. `(G { v: 1.0 }).m()` is `E0181`: both `impl`s accept the open literal (§1.4.2).
 **Where**: `crates/piperine-language/src/types/value/associated_items.rs`
 **Depends on**: T250
 **Requirement**: NAME-06
@@ -10740,9 +10746,9 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C109 (ELAB-02 AC 2): `commits::elab02_ac2_mem_addr_usize_7_written_addr_signal` passes (`lang-elab-digital`)
+- [ ] C109 (ELAB-02 AC 2): `commits::elab02_ac2_memory_address_usize_7_written_address_signal` passes (`lang-elab-digital`)
 - [ ] C110 (ELAB-02 AC 3): `commits::elab02_ac3_index_dispatched_commit_read_out_range_run` passes (`lang-elab-digital`)
-- [ ] C111 (ELAB-02 AC 4): `commits::elab02_ac4_guarded_commit_d_0_ys_0_acc` passes (`lang-elab-digital`)
+- [ ] C111 (ELAB-02 AC 4): `commits::elab02_ac4_guarded_commit_d_0_outputs_0_accumulator` passes (`lang-elab-digital`)
 - [ ] C112 (ELAB-02 AC 5): `commits::elab02_ac5_commit_s_selector_not_const_drive_checks` passes (`lang-elab-digital`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_digital/commits.rs`
@@ -10830,6 +10836,143 @@ A function with no `self` and a constant of a trait reached through a type param
 **Tests**: integration: `elab_values/elaboration_values.rs`, `types_values/values.rs`
 **Gate**: Build; Run lang-elab-values; Run lang-types-values
 **Commit**: `feat(lang): elaboration values bound like any`
+
+---
+
+#### T880: An `Event` is chosen, passed, returned, stored and given as `self`
+
+**What**: §13 rule 8. Where the event itself is asked for (a head, a module-body `let`, the body of a function called there) a name, a parameter or a part of an aggregate stands for its source, read in the environment it was bound in, and an `if` or a `match` guards the event of each arm by what selects it. In a guard or a reaction body an `Event` is held as the `bool` it reads as (§13 rule 2), read once where it is bound. A tuple, an array and a struct hold one. The row `EventPassedAsSelf` is deleted (the note of T279).
+**Where**: `crates/piperine-language/src/elaboration/digital/event_values.rs`
+**Depends on**: T279
+**Requirement**: ELAB-06
+**Touches**: front end
+**Owner**: front end: evaluator lane of 6f
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `event_values::an_event_goes_through_a_name_a_call_and_an_aggregate_as_the_event_it_is` passes (`lang-elab-digital`)
+- [ ] `event_values::an_event_chosen_by_an_if_or_a_match_fires_as_the_chosen_one` passes (`lang-elab-digital`)
+- [ ] `event_values::an_event_held_in_a_reaction_is_whether_it_fired` passes (`lang-elab-digital`)
+- [ ] `digital::an_event_passed_as_self_to_a_method_runs_the_method_of_its_impl` passes (`lang-elab-digital`)
+
+**Tests**: integration: `crates/piperine-language/tests/elab_digital/event_values.rs`, `digital.rs`
+**Gate**: Build; Run lang-elab-digital
+**Commit**: `feat(lang): an event stands where a value may`
+
+---
+
+#### T881: A reference goes through a choice, a call, a `let` and an early return
+
+**What**: P2.8, §3.1.6. Where a reference to a discrete carrier is bound, its initializer is lowered once, in place, as the pair of the place chosen and the element computed (`ReferenceSelection`), so `match` arms with guards, a guarded call, a `let` and an early `return` on the way run as they do for a value and no continuation is copied; a reference parameter given a choice or a call is bound the same way. A node is folded through the body of the function that gives it, and one the run chooses is probed through the function inlined. A `let` of an array of carriers or of nodes stands for the array it names, chosen at elaboration (`E0133` when the run chooses it, `E0188` for an index that does not fold). The row `ArrayOfCarriersAsLetType` is deleted. A call inlined inside another call of its own function leaves the outer parameters bound.
+**Where**: `crates/piperine-language/src/elaboration/digital/references.rs`
+**Depends on**: T279
+**Requirement**: ELAB-06
+**Touches**: front end
+**Owner**: front end: evaluator lane of 6f
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `handles::a_reference_through_a_match_a_method_and_an_early_return_names_its_carriers` passes (`lang-types-carriers`)
+- [ ] `carrier_arrays::a_let_of_an_array_of_carriers_stands_for_the_array_it_names` passes (`lang-types-carriers`)
+- [ ] `handles::a_node_a_function_chooses_folds_to_the_node_it_gives` passes (`lang-elab-structure`)
+- [ ] `elaboration_values::a_reference_goes_through_a_match_a_call_and_an_early_return` passes (`api-session`)
+- [ ] `elaboration_values::a_let_of_an_array_of_carriers_is_the_array_it_names` passes (`api-session`)
+- [ ] `elaboration_values::a_probe_of_the_node_a_function_gives_reads_the_node_chosen` passes (`api-session`)
+
+**Tests**: integration: `crates/piperine-language/tests/types_carriers/handles.rs`, `carrier_arrays.rs`, `elab_structure/handles.rs`; `crates/piperine-api/tests/session/elaboration_values.rs`
+**Gate**: Build; Run lang-types-carriers; Run lang-elab-structure; Run api-session
+**Commit**: `feat(lang): a reference goes through choices and calls`
+
+---
+
+#### T882: A range and an iterator are values of their types
+
+**What**: H.6, H.7 rule 1. `Range<T>` is the tuple of its bounds, whether it has each, and whether the high one is included; `Iterator<T>` is the number of its positions and the function that gives what stands at one, which captures its sources and the closures of its adaptors by value where the iterator is made. A call's result, a field, a choice of the run, an assigned local and a local that reads one assigned later hold such a value; a chain written where it is read, or bound by a `let` or a parameter that stands for it, is the loop it was, with the same IR. An iterator a choice gives is no source of H.7 rule 3 (`rev` is `E0180`). `..` where an integer `Range<T>` is written is a mismatch, as `1..` is. A closure copies what it captures of every value that holds a function. Six `Value` rows are deleted.
+**Where**: `crates/piperine-language/src/elaboration/value/sequence_values.rs`
+**Depends on**: T881
+**Requirement**: ELAB-06
+**Touches**: front end
+**Owner**: front end: evaluator lane of 6f
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] C123 (ELAB-06 AC 1), the bundle by T883: `elaboration_values::elab06_ac1_bundle_array_carriers_template_str_range_iterator` passes (`lang-elab-values`)
+- [ ] `elaboration_values::ranges_and_iterators_are_values_of_their_types` passes (`api-session`)
+- [ ] `elaboration_values::a_range_assigned_or_reading_an_assigned_local_holds_its_own_value` passes (`api-session`)
+- [ ] C124 (ELAB-06 AC 2): `values::elab06_ac2_range_t_iterator_t_written_type_model` still passes (`lang-types-values`)
+
+**Tests**: integration: `crates/piperine-language/tests/elab_values/elaboration_values.rs`, `crates/piperine-api/tests/session/elaboration_values.rs`
+**Gate**: Build; Run lang-elab-values; Run lang-types-values; Run api-session
+**Commit**: `feat(lang): a range and an iterator are values`
+
+---
+
+#### T883: A bundle is bound, returned and chosen as a reference
+
+**What**: §7 rule 9, P2.8: a bundle is a function parameter and a function result as any reference is. A `let` of a bundle, a function that returns one and a choice of one were `E0264`. A name of a bundle stands for the place of a port or a signal, resolved where the name is bound (`digital.bundles`); a choice elaboration makes folds to one place through the fold a node uses. One the run makes is bound once, as the number of the place it takes, and what reads a field through the name is lowered for each place under the test of that number; in a module body, a connection or the target of a contribution it is `E0133` (§1.4.7). Every field stays read-only through a bound name (§7 rule 13). `E0264` stays for an operand, a literal outside a connection and a signal's or a port's initial value; the `let` case of the test is re-pinned to accepted.
+**Where**: `crates/piperine-language/src/elaboration/structure/bundle_references.rs`
+**Depends on**: T882
+**Requirement**: ELAB-06
+**Touches**: front end
+**Owner**: front end: evaluator lane of 6f
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] C123 (ELAB-06 AC 1), the bundle: `bundles::a_bundle_is_bound_returned_and_chosen_as_a_reference` passes (`lang-elab-digital`)
+- [ ] `bundles::a_literal_outside_a_connection_or_a_bundle_operand_is_e0264`, re-pinned, passes (`lang-types-carriers`)
+- [ ] `bundles::a_bundle_bound_by_a_name_connects_as_the_bundle` passes (`lang-elab-digital`)
+- [ ] `bundles::a_bundle_the_run_chooses_makes_no_structure` passes (`lang-types-carriers`)
+- [ ] `elaboration_values::a_bundle_the_run_chooses_is_read_field_by_field` passes (`api-session`)
+- [ ] `elaboration_values::a_probe_through_a_bundle_the_run_chooses_reads_the_nodes_chosen` passes (`api-session`)
+
+**Tests**: integration: `crates/piperine-language/tests/elab_digital/bundles.rs`, `types_carriers/bundles.rs`; `crates/piperine-api/tests/session/elaboration_values.rs`
+**Gate**: Build; Run lang-elab-digital; Run lang-types-carriers; Run api-session
+**Commit**: `feat(lang): a bundle is bound as a reference`
+
+---
+
+#### T884: What a filter lets pass is numbered by one walk
+
+**What**: H.7 rule 4: the closure of an adaptor runs once per element, in the order of the sequence. `enumerate` and `zip` need the number of an element among those that passed. In a chain a `for` or a consumer reads the number is a counter beside the one loop: `zip` reads the other sequence at it, or, where the other is the filtered one, looks for its next element from where the last search stopped, and the loop ends where either does. An iterator held as a value is read by position, so the loop runs where the iterator is made and gathers what passed into an array of the source's length with its count; where elaboration does not know the length, or it is above 4096, into arrays of 64, each full one joined to those before it by the function that reads them. The search from the start T882 wrote is deleted.
+**Where**: `crates/piperine-language/src/elaboration/value/filtered_sequences.rs`
+**Depends on**: T882
+**Requirement**: ELAB-06
+**Touches**: front end
+**Owner**: front end: evaluator lane of 6f
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] H.7 rule 4: `elaboration_values::a_filtered_sequence_is_numbered_by_one_walk` passes (`api-session`)
+- [ ] H.7 rule 4: `elaboration_values::a_filter_closure_stands_once_where_what_passes_is_numbered` passes (`lang-elab-values`)
+
+**Tests**: integration: `crates/piperine-language/tests/elab_values/elaboration_values.rs`, `crates/piperine-api/tests/session/elaboration_values.rs`
+**Gate**: Build; Run lang-elab-values; Run api-session
+**Commit**: `fix(lang): number filtered elements by one walk`
+
+---
+
+#### T885: A `const` iterator is read in run code
+
+**What**: H.7 rule 1: a `const` of type `Iterator<T>` folds to its elements. Read in run code it is the iterator of those constants: their number, and a function of the design that reads them by position; a `for`, a consumer, an adaptor, a choice and a call take it as any iterator value.
+**Where**: `crates/piperine-language/src/elaboration/value/sequence_values.rs`
+**Depends on**: T884
+**Requirement**: ELAB-06
+**Touches**: front end
+**Owner**: front end: evaluator lane of 6f
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] ELAB-06 AC 1, the iterator of a `const`: `elaboration_values::a_const_iterator_is_read_in_the_run` passes (`api-session`)
+
+**Tests**: integration: `crates/piperine-api/tests/session/elaboration_values.rs`
+**Gate**: Build; Run api-session
+**Commit**: `feat(lang): a const iterator is read in run code`
 
 ---
 
@@ -11065,7 +11208,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C418 (ELAB-12 AC 3): `closure_environment::elab12_ac3_closure_captured_param_host_sets_recompute_environment` passes (`api-params`)
+- [ ] C418 (ELAB-12 AC 3): `closure_environment::elab12_ac3_closure_captured_param_host_sets_computes_environment_again` passes (`api-params`)
 
 **Tests**: integration: `crates/piperine-api/tests/params/closure_environment.rs`
 **Gate**: Build; Run api-params
@@ -16037,13 +16180,13 @@ Proof: run lang-elab-values | test closures::elab01_ac4_call_chain_through_envir
 Proof: run lang-elab-values | test elaboration_values::elab02_ac1_elaboration_value_chosen_run_time_called_read ... ok
 
 **C109** - WHEN `mem[addr as usize] <- 7;` is written with `addr` a signal THEN the system SHALL commit to the element the index selects. (ELAB-02, AC 2)
-Proof: run lang-elab-digital | test commits::elab02_ac2_mem_addr_usize_7_written_addr_signal ... ok
+Proof: run lang-elab-digital | test commits::elab02_ac2_memory_address_usize_7_written_address_signal ... ok
 
 **C110** - IF the index of a dispatched commit or read is out of range in the run THEN the run SHALL fail with `E0105`, a literal index (`xs[7] <- 7;`) included. (ELAB-02, AC 3)
 Proof: run lang-elab-digital | test commits::elab02_ac3_index_dispatched_commit_read_out_range_run ... ok
 
 **C111** - WHEN a guarded commit `if D > 0 { ys[0] <- acc; }` is elaborated at `D = 0` THEN the system SHALL accept it. (ELAB-02, AC 4)
-Proof: run lang-elab-digital | test commits::elab02_ac4_guarded_commit_d_0_ys_0_acc ... ok
+Proof: run lang-elab-digital | test commits::elab02_ac4_guarded_commit_d_0_outputs_0_accumulator ... ok
 
 **C112** - WHEN a commit's selector is not `const` THEN the drive checks `E0220`, `E0221` and `E0222` SHALL count it as a commit of every leaf of its set. (ELAB-02, AC 5)
 Proof: run lang-elab-digital | test commits::elab02_ac5_commit_s_selector_not_const_drive_checks ... ok
@@ -16966,7 +17109,7 @@ Proof: run lang-elab-analog | test closure_params::elab12_ac1_module_calls_param
 Proof: run lang-elab-analog | test closure_params::elab12_ac2_ddx_f_v_a_v_a_closure_param ... ok
 
 **C418** - WHEN the closure captured a param of the placer and the host `set`s that param THEN the system SHALL recompute the environment, the captured param SHALL stay settable (`structural false`), and the leaf SHALL stay fixed. (ELAB-12, AC 3)
-Proof: run api-params | test closure_environment::elab12_ac3_closure_captured_param_host_sets_recompute_environment ... ok
+Proof: run api-params | test closure_environment::elab12_ac3_closure_captured_param_host_sets_computes_environment_again ... ok
 
 **C419** - IF the closure bound to a param probes a node it captured, reads a carrier it captured, or reads `now()` or `temperature()` THEN the system SHALL report `E0321`, or `E0323` for an `analysis`-stage read. (ELAB-12, AC 4)
 Proof: run lang-types-analog | test closure_params::elab12_ac4_bound_closure_probes_captured_node_reads_now ... ok
@@ -17229,7 +17372,7 @@ Proof: run lang-elab-analog | test operators::an_option_argument_of_a_core_modul
 | ELAB-03 | 3 | C114–C116 | T277 | 6e |
 | ELAB-04 | 3 | C117–C119 | T266 | 6d |
 | ELAB-05 | 3 | C120–C122 | T226, T227 | 5c |
-| ELAB-06 | 5 | C123–C127 | T515, T279, T280, T281, T599 | 3b, 6f |
+| ELAB-06 | 5 | C123–C127 | T515, T279, T280, T281, T599, T880, T881, T882, T883, T884, T885 | 3b, 6f |
 | ELAB-07 | 4 | C128–C131 | T282 | 6f |
 | ELAB-08 | 3 | C132–C134 | T283, T284, T285, T286 | 6f |
 | ELAB-09 | 3 | C135–C137 | T287 | 6f |

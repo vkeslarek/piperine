@@ -20,6 +20,7 @@ use crate::elaboration::value::ValueLowering;
 use piperine_ir::{TypeConstant, Expression, ExpressionId as LoweredExpr, ValueType};
 
 use super::expansion::Environment;
+use crate::elaboration::digital::event_values::EventSourceBinding;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::refusal::forms::AnalogForm;
 use crate::msl::Span;
@@ -172,6 +173,12 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// The name `binding` holds the value of `source` from here on, and the constant it folds to, when it does.
     fn set_expanded_name(&mut self, scope: &mut ElaboratorScope, binding: DeclarationId, source: BodyExpressionId) -> Option<()> {
+        // a name that holds an event stands for its source as it is here (§13 rule 8, `event_values.rs`)
+        if self.typed_local(binding).is_some_and(|held| self.digital().holds_event(&held)) {
+            let held = EventSourceBinding::here(scope, source);
+            scope.digital.event_sources.insert(binding, held);
+            return Some(());
+        }
         let folded = self.fold_scalar(scope, source);
         let value = self.values().lower_expression(scope, source)?;
         scope.analog.values.insert(binding, value);
@@ -252,7 +259,7 @@ impl AnalogLowering<'_, '_, '_> {
         let target = self.peel_parentheses(lhs);
         let named = match &self.state.design.expression_node(target).kind {
             BodyExpressionKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
-                Some(PomResolution::Declaration(decl)) if scope.analog.values.contains_key(&decl) => Some(decl),
+                Some(PomResolution::Declaration(decl)) if scope.analog.values.contains_key(&decl) || (op.is_none() && scope.digital.event_sources.contains_key(&decl)) => Some(decl),
                 _ => None,
             },
             _ => None,

@@ -157,6 +157,7 @@ impl AnalogLowering<'_, '_, '_> {
         standalone.digital.handles = scope.digital.handles.clone();
         standalone.digital.references = scope.digital.references.clone();
         standalone.digital.emitting = scope.digital.emitting.iter().map(|(name, callable)| (*name, callable.without_locals())).collect();
+        standalone.digital.bundles = scope.digital.bundles.clone();
         standalone.values.unrolled = scope.values.unrolled.clone();
         // what is being expanded and what the expansion runs under are the same in a value nested in it
         standalone.analog.expanding = scope.analog.expanding.clone();

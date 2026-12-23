@@ -3,7 +3,6 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::refusal::RefusedForm;
 use crate::refusal::forms::StructureForm;
 use crate::msl::{Diagnostic, Span};
 use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, Direction, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, FileId, LetData, ParamData, BodyPatternKind, PortData, PomResolution, SignalData, StructClass, BodyTypeId};
@@ -227,12 +226,18 @@ impl ModuleTyping<'_, '_> {
             return;
         }
         let BodyPatternKind::Identifier { sub: None, binding, resolution: PomResolution::Unresolved, .. } = &pat.kind else {
-            self.refuse(file, pat.span, RefusedForm::pattern(&pat.kind));
+            self.coded(file, "E0180", pat.span, "a `let` of a module body takes a name or a tuple of names (§8.2.13)".to_string(), "no other pattern here");
             self.carriers().infer_event_position(data.value);
             return;
         };
+        // `let g = idf;` of a generic function waits for its first call, as in a body (§1.4.4)
+        if self.expressions().generic_function_named(data.value).is_some() {
+            self.state.values.wait_for_first_call(*binding, data.value);
+            return;
+        }
         self.state.modules.lets_open.insert(*binding, data.value);
         let reported = self.state.diagnostics.count();
+        self.note_bundle_position(data.value);
         let ty = self.carriers().infer_event_position(data.value);
         self.state.modules.lets_open.remove(binding);
         // a template whose value was refused (a choice of two modules, `E0180`) holds no template to place: its reads and
@@ -249,7 +254,9 @@ impl ModuleTyping<'_, '_> {
             Some(ty) => {
                 self.hold_accepted_feedback(file, pat.span, *binding, &ty);
                 // inside a generation `for` the binding is the array of its element (§8.2.23)
-                let held = self.generated_type(decl, ty);
+                self.note_bundle_binding(*binding, &ty);
+                // a bundle is named inside the iteration that binds it, never held as an array of them
+                let held = if self.is_bundle_type(&ty) { ty } else { self.generated_type(decl, ty) };
                 self.state.result.locals.insert(*binding, held);
             }
             None => {
@@ -535,6 +542,10 @@ impl ModuleTyping<'_, '_> {
         if matches!(&self.state.design.declaration_data(decl).kind, DeclarationKind::Port(p) if p.direction == Some(crate::msl::ast::Direction::In)) {
             let message = "an `in` port of the parent is connected to an `out` port: the parent may not hand over what it does not drive (§8.1.11)".to_string();
             self.coded(file, "E0314", span, message, "an `in` port at an `out` port");
+            return;
+        }
+        if self.is_field_of_a_bundle_reference(arg) {
+            self.written_through_a_bundle(arg);
             return;
         }
         let named = self.carriers().element_named_by(arg);

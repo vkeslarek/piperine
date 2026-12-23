@@ -43,7 +43,7 @@ enum ElementCommitStep {
 impl DigitalLowering<'_, '_, '_> {
     /// Whether `place` names an element of an array of no carrier of the frame.
     pub(super) fn writes_empty_array(&mut self, scope: &ElaboratorScope, place: BodyExpressionId) -> bool {
-        let (root, steps) = self.place_steps(place);
+        let (root, steps) = self.place_steps(scope, place);
         !steps.is_empty() && self.root_declaration(scope, root).is_some_and(|d| self.state.structure.frames.get(scope.values.frame).is_some_and(|f| f.empty_arrays.contains(&d)))
     }
 
@@ -52,7 +52,7 @@ impl DigitalLowering<'_, '_, '_> {
         if let Some(reached) = self.structure().reached_place_target(scope, place) {
             return reached;
         }
-        let (root, steps) = self.place_steps(place);
+        let (root, steps) = self.place_steps(scope, place);
         if self.root_declaration(scope, root).is_some_and(|d| self.state.structure.frames.get(scope.values.frame).is_some_and(|f| f.empty_arrays.contains(&d))) {
             self.element_of_empty_array(scope.values.file, self.state.design.expression_node(place).span);
             return None;
@@ -117,8 +117,8 @@ impl DigitalLowering<'_, '_, '_> {
         Some(PlaceTarget { carrier, element, constant, path })
     }
 
-    /// The root expression of a place and the steps from it, outermost last.
-    fn place_steps(&self, place: BodyExpressionId) -> (BodyExpressionId, Vec<ElementCommitStep>) {
+    /// The root expression of a place written in `scope` and the steps from it, outermost last.
+    fn place_steps(&self, scope: &ElaboratorScope, place: BodyExpressionId) -> (BodyExpressionId, Vec<ElementCommitStep>) {
         let mut steps = Vec::new();
         let mut at = self.peel_parentheses(place);
         loop {
@@ -137,6 +137,8 @@ impl DigitalLowering<'_, '_, '_> {
                     steps.push(ElementCommitStep::Field { inner: expr, name: name.text });
                     at = self.peel_parentheses(expr);
                 }
+                // an element of a `let` of an array of carriers is that element of the array it stands for (`references.rs`)
+                _ if !steps.is_empty() && let Some(array) = self.referenced_array(scope, at) => at = self.peel_parentheses(array),
                 _ => break,
             }
         }

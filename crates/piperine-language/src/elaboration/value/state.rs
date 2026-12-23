@@ -2,6 +2,7 @@
 //! [`ValueScope`], what the value code being lowered names. Both go to `elab/value/` with the methods that read them.
 
 use crate::elaboration::analog::node_choice::ChosenOperand;
+use crate::elaboration::digital::references::ReferenceSelection;
 use crate::elaboration::analog::selectors::ExitStandalone;
 use std::collections::BTreeMap;
 
@@ -51,6 +52,8 @@ pub(in crate::elaboration) struct UnrolledLoop {
     pub(in crate::elaboration) guards: usize,
     /// The `break`s and `continue`s met under a condition that did not fold, in the order they were lowered.
     pub(in crate::elaboration) exits: Vec<RuntimeExit>,
+    /// How many locals the body had where the loop began: one at this index or past it is declared inside the loop.
+    pub(in crate::elaboration) locals: usize,
     /// The `let`s of the flags the exits of the iteration being lowered set, placed before its statements.
     pub(in crate::elaboration) flags: Vec<piperine_ir::StatementId>,
 }
@@ -60,7 +63,7 @@ pub(in crate::elaboration) struct UnrolledLoop {
 #[derive(Clone)]
 pub(in crate::elaboration) struct RuntimeExit {
     /// The test that the exit is taken: the conditions of the arms it stands in, all holding, or, where one of them reads a
-    /// `let` the body assigns, the flag the exit sets where it stands.
+    /// `let` the body assigns or a local declared inside the loop, the flag the exit sets where it stands.
     pub(in crate::elaboration) taken: piperine_ir::ExpressionId,
     /// What code standing alone reads for `taken`.
     pub(in crate::elaboration) standalone: ExitStandalone,
@@ -172,6 +175,8 @@ pub(in crate::elaboration) struct ValueScope {
     pub(super) inline_exits: Vec<InlineExit>,
     /// The probe the run-time choice being lowered gives the value of (`node_choice.rs`); `None` elsewhere.
     pub(in crate::elaboration) chosen_operand: Option<ChosenOperand>,
+    /// The reference being bound to a carrier the run chooses (`digital/references.rs`); `None` elsewhere.
+    pub(in crate::elaboration) reference_selection: Option<ReferenceSelection>,
     /// The body `let`s the function being lowered binds once (`bound_lets.rs`); inactive outside an `analog` block.
     pub(in crate::elaboration) named: NamedValues,
     /// While the operating-point variables of a body are lowered (`observables.rs`), each body `let` already lowered for one
@@ -224,6 +229,7 @@ impl ValueScope {
             pending: Vec::new(),
             inline_exits: Vec::new(),
             chosen_operand: None,
+            reference_selection: None,
             named: NamedValues::default(),
             shared_lets: None,
             payload: None,

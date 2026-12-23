@@ -17,11 +17,13 @@ use crate::types::CheckedType;
 
 
 impl ExpressionTyping<'_, '_> {
-    /// Types `expr` as a reference of the carrier type `expected` when it names one: a port, a signal, a handle, an element of
-    /// an array of carriers, a bound reference or a call that returns one. The expression then has the type a read of it gives,
+    /// Types `expr` as a reference of the type `expected`, a carrier or an array of carriers, when it names one: a port, a signal, a
+    /// handle, an element of an array of carriers, a bound reference or a call that returns one. The expression then has the type a read of it gives,
     /// and whoever asked keeps the reference. `false` when `expr` names no reference, which the plain check then judges.
     pub(in crate::types) fn reference_stands(&mut self, expr: BodyExpressionId, expected: &CheckedType) -> bool {
-        let CheckedType::Carrier { value, .. } = expected else { return false };
+        if !expected.is_carrier_element() || !matches!(expected.innermost(), CheckedType::Carrier { .. }) {
+            return false;
+        }
         let node = self.state.design.expression_node(expr).clone();
         let found = match &node.kind {
             BodyExpressionKind::Parenthesized(inner) => {
@@ -55,7 +57,7 @@ impl ExpressionTyping<'_, '_> {
         if found.is_none() {
             return false;
         }
-        self.state.result.expressions[expr.index()] = Some((**value).clone());
+        self.state.result.expressions[expr.index()] = Some(expected.read_value());
         true
     }
 

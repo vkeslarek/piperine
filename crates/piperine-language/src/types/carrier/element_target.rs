@@ -92,9 +92,57 @@ impl CarrierTyping<'_, '_> {
     /// The target of an element or field place `place` (`what`: "commit" or "definition"); `None` after reporting a
     /// target that is no carrier of this module's.
     pub(super) fn projected_target(&mut self, place: BodyExpressionId, what: &str) -> Option<DriveTarget> {
+        let (root, steps) = self.place_steps(place);
+        self.target_of_steps(place, (root, &steps), what)
+    }
+
+    /// Whether the place `place` is an element of a `let` of an array of carriers (`r[k]`), which stands for the arrays its
+    /// initializer names.
+    pub(super) fn names_through_a_let(&self, place: BodyExpressionId) -> bool {
+        let (root, steps) = self.place_steps(place);
+        !steps.is_empty() && self.array_binding(root).is_some()
+    }
+
+    /// The targets of a commit at `place`, an element of a `let` of an array of carriers: that element of each array the `let`
+    /// stands for. `None` when one of them is not known where it is written; a target that may not be driven is reported.
+    pub(super) fn targets_through_a_let(&mut self, place: BodyExpressionId, what: &str) -> Option<Vec<DriveTarget>> {
+        let mut targets = Vec::new();
+        for (root, steps) in self.places_named(place)? {
+            if let Some(target) = self.target_of_steps(place, (root, &steps), what) {
+                let element = self.judged_element(place, target.carrier, target.element);
+                targets.push(DriveTarget { element, ..target });
+            }
+        }
+        Some(targets)
+    }
+
+    /// The `let` of an array of carriers the root `root` of a place names, when it does.
+    fn array_binding(&self, root: BodyExpressionId) -> Option<DeclarationId> {
+        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(root).kind else { return None };
+        let Some(PomResolution::Declaration(binding)) = self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution) else { return None };
+        let bound = self.state.result.handles.contains(&binding) && matches!(self.state.design.declaration_data(binding).kind, DeclarationKind::Binding(_));
+        (bound && matches!(self.state.result.locals.get(&binding), Some(CheckedType::Array(..)))).then_some(binding)
+    }
+
+    /// The root and the steps of `place`, and where its root is a `let` of an array of carriers those of each array it stands for,
+    /// the steps of `place` after them. `None` when one is not known where it is written.
+    fn places_named(&mut self, place: BodyExpressionId) -> Option<Vec<(BodyExpressionId, Vec<ElementTargetStep>)>> {
+        let (root, steps) = self.place_steps(place);
+        let Some(binding) = self.array_binding(root) else { return Some(vec![(root, steps)]) };
+        let mut named = Vec::new();
+        for array in self.modules().referenced_places(binding)? {
+            for (root, mut before) in self.places_named(array)? {
+                before.extend(steps.iter().copied());
+                named.push((root, before));
+            }
+        }
+        Some(named)
+    }
+
+    /// The target the steps `steps` name from the root `root`, written at `place`.
+    fn target_of_steps(&mut self, place: BodyExpressionId, (root, steps): (BodyExpressionId, &[ElementTargetStep]), what: &str) -> Option<DriveTarget> {
         let file = self.file_of_expression(place);
         let span = self.state.design.expression_node(place).span;
-        let (root, steps) = self.place_steps(place);
         let Some(decl) = self.carrier_root(root) else {
             self.coded(file, "E0222", span, format!("the target of a {what} is not a discrete carrier of this module (§8.2.10)"), "not a carrier");
             self.expressions().infer(place);

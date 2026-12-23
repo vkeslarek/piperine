@@ -11,6 +11,7 @@ use piperine_ir::{Expression, ExpressionId as LoweredExpr, Local, IrOrigin, Plac
 
 use super::control::ValueLoopFrame;
 
+use crate::elaboration::digital::references::ReferenceSelection;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::refusal::forms::ValueForm;
 use crate::msl::Span;
@@ -77,7 +78,7 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// Whether the closure body `body` holds a `return` or a `?`, which leave the closure (§1.5.15).
-    pub(super) fn leaves_early(&self, body: BodyExpressionId) -> bool {
+    pub(in crate::elaboration) fn leaves_early(&self, body: BodyExpressionId) -> bool {
         let mut inside = Vec::new();
         crate::pom::BodyWalk::new(self.state.design).descendants_depth_first(body, &mut inside);
         inside.iter().any(|e| matches!(self.state.design.expression_node(*e).kind, BodyExpressionKind::Return(_) | BodyExpressionKind::Try(_)))
@@ -119,7 +120,7 @@ impl ValueLowering<'_, '_, '_> {
         if !self.returns_early(body) {
             return self.lower_statements(scope, &body.statements);
         }
-        let result = self.declared_result(function).unwrap_or(ValueType::Unit);
+        let result = self.inlined_result(function, scope).unwrap_or(ValueType::Unit);
         self.run_inlined(scope, result, origin, |values, scope| values.lower_inlined_body(scope, body))
     }
 
@@ -199,6 +200,23 @@ impl ValueLowering<'_, '_, '_> {
         let value = self.declare_typed(scope, "inlined.result", result, origin)?;
         let flag = self.declare_typed(scope, "inlined.left", ValueType::Bool, origin)?;
         Some(InlineExit { value, flag, depth: scope.values.loops.len() + 1, flag_uses: 0, loop_flagged: false })
+    }
+
+    /// The IR type of the result of the inlined `function`: that of a reference is the pair of its place where one is being bound
+    /// (`digital/references.rs`), else the value a read of it gives; that of a node is the probe of it (`analog/node_choice.rs`).
+    fn inlined_result(&self, function: DeclarationId, scope: &ElaboratorScope) -> Option<ValueType> {
+        let returned = match &self.state.design.declaration_data(function).kind {
+            DeclarationKind::Fn(written) => written.return_type.and_then(|written| self.typed_written(written)),
+            _ => None,
+        };
+        let gives_a_bundle = matches!(&self.state.design.declaration_data(function).kind, DeclarationKind::Fn(written) if written.return_type.is_some_and(|written| self.state.design.bundle_struct_of_type(written).is_some()));
+        match returned {
+            _ if gives_a_bundle && scope.values.reference_selection.is_some() => Some(ReferenceSelection::value_type()),
+            Some(CheckedType::Node(_) | CheckedType::AnyNode) if let Some(chosen) = &scope.values.chosen_operand => Some(chosen.value_type()),
+            Some(CheckedType::Carrier { .. }) if scope.values.reference_selection.is_some() => Some(ReferenceSelection::value_type()),
+            Some(CheckedType::Carrier { value, .. }) => self.computed_value_type(&self.state.constants.substitution().apply(&value)),
+            _ => self.declared_result(function),
+        }
     }
 
     /// The result type of the innermost inlined function that leaves early, its temporary's.

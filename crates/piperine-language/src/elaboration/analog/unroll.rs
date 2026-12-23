@@ -350,7 +350,7 @@ impl AnalogLowering<'_, '_, '_> {
         let inside = self.body_expressions(body);
         let placements: Vec<BodyExpressionId> = inside.iter().copied().filter(|e| self.hoisted_callee(*e).is_some()).collect();
         let mut ok = true;
-        scope.values.unrolled_loops.push(UnrolledLoop { decisions: scope.values.decisions, loops: scope.values.loops.len(), conditions: scope.analog.conditions.len(), guards: scope.analog.guards.len(), exits: Vec::new(), flags: Vec::new() });
+        scope.values.unrolled_loops.push(UnrolledLoop { decisions: scope.values.decisions, loops: scope.values.loops.len(), conditions: scope.analog.conditions.len(), guards: scope.analog.guards.len(), exits: Vec::new(), locals: scope.values.locals.len(), flags: Vec::new() });
         let outer_exit = scope.values.unrolled_exit.take();
         let mut earlier_breaks: Vec<RuntimeExit> = Vec::new();
         for value in first..end {
@@ -466,7 +466,7 @@ impl AnalogLowering<'_, '_, '_> {
         let folded: Vec<Option<TypeConstant>> = slots.iter().map(|slot| slot.and_then(|arg| self.state.constants.value(arg, &bindings).ok())).collect();
         let name = data.name.as_ref().map_or_else(String::new, |n| n.text.clone());
         let mut stmts = Vec::new();
-        let arguments = self.digital().inlined_arguments(scope, &mut stmts, (call, slots), function, &name)?;
+        let arguments = self.digital().inlined_arguments(scope, &mut stmts, inlined, &name)?;
         let caller = CapturedNames::of(scope, Substitution::new());
         for (argument, constant) in arguments.into_iter().zip(folded) {
             let parameter = argument.parameter();

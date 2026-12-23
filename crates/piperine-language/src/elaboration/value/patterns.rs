@@ -17,9 +17,8 @@ use piperine_ir::{BinaryOp, Expression, ExpressionId as LoweredExpr, Local, IrOr
 
 use super::compound::EnumLayout;
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::elaboration::analog::selectors::ArmCondition;
-use crate::refusal::forms::PatternForm;
-use crate::msl::Span;
+use crate::elaboration::analog::selectors::{ArmCondition, ArmSelector, ExitStandalone};
+use crate::msl::{Diagnostic, Span};
 use crate::pom::{BlockNode, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, LiteralKind, PatternId, BodyPatternKind, PomResolution, BodyStatementId};
 
 /// The scrutinee of a `match`, as each test reads it.
@@ -81,7 +80,7 @@ impl ValueLowering<'_, '_, '_> {
                     ValueType::Enum(_) => self.test_variant_pattern(scope, subject, pat, &base, origin),
                     ValueType::Tuple(_) | ValueType::Struct(_) => self.test_aggregate_pattern(scope, subject, pat, &base, origin),
                     _ => {
-                        self.refuse(scope.values.file, node.span, PatternForm::PatternWithFieldsOverValueThatIs);
+                        self.report(scope.values.file, Diagnostic::new("E0180", "mismatched types: a pattern with fields over a value that has none".to_string(), node.span, "not a pattern of this type"));
                         None
                     }
                 }
@@ -111,7 +110,7 @@ impl ValueLowering<'_, '_, '_> {
             }
             BodyPatternKind::Identifier { resolution: res @ (PomResolution::Declaration(_) | PomResolution::PreludeFamily { .. } | PomResolution::Ground), sub: None, .. } => self.test_named_value(scope, subject, *res, origin),
             _ => {
-                self.refuse(scope.values.file, node.span, PatternForm::ThisPattern);
+                self.report(scope.values.file, Diagnostic::new("E0180", "mismatched types: a pattern that tests no value of this type".to_string(), node.span, "not a pattern of this type"));
                 None
             }
         }
@@ -119,6 +118,10 @@ impl ValueLowering<'_, '_, '_> {
 
     /// `subject == the value the path names`: a unit variant or a `const`.
     fn test_named_value(&mut self, scope: &mut ElaboratorScope, subject: &PatternSubject, res: PomResolution, origin: IrOrigin) -> Option<PatternTest> {
+        // a unit struct has one value, so its name matches every one
+        if let PomResolution::Declaration(declaration) = res && matches!(self.state.design.declaration_data(declaration).kind, DeclarationKind::Struct(_)) {
+            return Some(PatternTest::everything());
+        }
         let read = self.read_subject(scope, subject, origin.clone())?;
         let base = self.type_of(read);
         // An enum value is tested for its variant.
@@ -329,15 +332,23 @@ impl ValueLowering<'_, '_, '_> {
         let matched = self.test_pattern(scope, &subject, pat)?;
         let names = self.bind_names(scope, &matched.bindings)?;
         let test = self.condition_of(&matched, &origin);
+        // code standing alone tests the arms of an `if let` as those of a `match` of one arm and the rest
+        let (selector, read) = (ArmSelector { pattern: pat, guard: None }, std::rc::Rc::new(scope.current_environment()));
+        let taken_arm = ArmCondition::MatchArm { scrutinee: expr, earlier: Vec::new(), arm: Some(selector), environment: read.clone() };
+        // a pattern that matches everything leaves no `match` arm for the rest: its `else` is under the test itself, which is `true`
+        let other_arm = match matched.test {
+            Some(_) => ArmCondition::MatchArm { scrutinee: expr, earlier: vec![selector], arm: None, environment: read },
+            None => ArmCondition::Lowered { condition: test, holds: false, standalone: ExitStandalone::AsTaken, origin: origin.clone() },
+        };
         let arm = AnalogLowering::enter_arm(scope, Some(test), true);
-        scope.analog.guards.push(ArmCondition::IfLet);
+        scope.analog.guards.push(taken_arm);
         let span = self.state.design.pattern_node(pat).span;
         let lets = self.binding_lets(scope, &names, span);
         let taken = self.bound_block(scope, lets, &then.statements, then.span);
         scope.analog.guards.pop();
         AnalogLowering::leave_arm(scope, arm);
         let arm = AnalogLowering::enter_arm(scope, Some(test), false);
-        scope.analog.guards.push(ArmCondition::IfLet);
+        scope.analog.guards.push(other_arm);
         let otherwise = match else_ {
             Some(else_) => self.lower_expression(scope, else_),
             None => Some(self.emit(Expression::Unit, ValueType::Unit, origin.clone())),

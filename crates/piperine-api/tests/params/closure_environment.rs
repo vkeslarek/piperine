@@ -23,7 +23,7 @@ const PASSED_ON: &str = "module Dev<F: Fn(f64) -> f64>(o: Electrical, c: Electri
     let d = Outer(o, c) { g: |x: f64| 2.0 * law(x) * x }; let r = Load(o); }\n";
 
 #[test]
-fn elab12_ac3_closure_captured_param_host_sets_recompute_environment() {
+fn elab12_ac3_closure_captured_param_host_sets_computes_environment_again() {
     ClosureEnvironmentRun::assert_follows_the_param(CAPTURING);
 }
 

@@ -211,7 +211,7 @@ impl<'a> ExpressionPrinter<'a> {
         Ok(ExpressionPiece::new(format!("{{\n{}\n}}", Self::indent(&lines.join("\n"))), Precedence::Low))
     }
 
-    /// The function-valued locals closure `e` reads that are bound outside it, in index order:
+    /// The locals closure `e` reads that are bound outside it and hold a shared part (a function value, alone or in a composite), in index order:
     /// every `Local` read in its body but its own params, the params of the closures inside it
     /// and the `let` and `for` locals of the blocks and loops inside it.
     fn captured_function_values(&self, e: ExpressionId) -> Vec<u32> {
@@ -225,7 +225,7 @@ impl<'a> ExpressionPrinter<'a> {
                 Expression::ForRange { local, .. } => {
                     bound.insert(*local);
                 }
-                Expression::Local(i) if matches!(self.ir.expression_type(id), ValueType::Fn(..)) => {
+                Expression::Local(i) if TypeItems::holds_shared(self.ir, self.ir.expression_type(id)) => {
                     read.insert(*i);
                 }
                 _ => {}

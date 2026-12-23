@@ -12,6 +12,7 @@ use piperine_ir::{BinaryOp, TypeConstant, Expression, ExpressionId as LoweredExp
 
 use crate::elaboration::digital::elements::DigitalElementPart;
 use crate::elaboration::digital::records::InlinedCall;
+use crate::elaboration::digital::references::ReferenceSelection;
 use super::compound::EnumLayout;
 use crate::elaboration::constants::Bindings;
 use crate::elaboration::elaborator::{ElaboratorScope};
@@ -41,22 +42,34 @@ impl ValueTypes<'_> {
             CheckedType::F16 => Some(ValueType::F16),
             CheckedType::F128 => Some(ValueType::F128),
             CheckedType::Bool => Some(ValueType::Bool),
+            // an `Event` held where events are read is whether it fired in the microstep (§13 rule 2, `event_values.rs`)
+            CheckedType::Event => Some(ValueType::Bool),
             CheckedType::Unit => Some(ValueType::Unit),
             CheckedType::UnsignedInteger(n) => Some(ValueType::UnsignedInteger(*n)),
             CheckedType::Integer(n) => Some(ValueType::Integer(*n)),
+            // a `str` taken or given by a closure is the index of its text, as one held by a composite value
             CheckedType::Fn(params, ret, _) => {
-                let params: Option<Vec<ValueType>> = params.iter().map(|p| self.of(p)).collect();
-                Some(ValueType::Fn(params?, Box::new(self.of(ret)?)))
+                let params: Option<Vec<ValueType>> = params.iter().map(|p| self.part(p)).collect();
+                Some(ValueType::Fn(params?, Box::new(self.part(ret)?)))
             }
             // A struct, an enum, a tuple and an array are the arena's entries and their composition.
             // a `str` held by a composite value is the leaf that selects its text (§22.9.1 rule 3)
-            CheckedType::Struct(_) | CheckedType::Enum(_) | CheckedType::Tuple(_) | CheckedType::Array(..) => self.arena.of(ty, |part| self.of(part).or_else(|| matches!(part, CheckedType::Str).then_some(ValueType::Text))),
-            CheckedType::Node(_) | CheckedType::AnyNode | CheckedType::Module(_) | CheckedType::Carrier { .. } | CheckedType::Event | CheckedType::Str | CheckedType::Never | CheckedType::Range { .. } | CheckedType::Iterator { .. } => None,
+            CheckedType::Struct(_) | CheckedType::Enum(_) | CheckedType::Tuple(_) | CheckedType::Array(..) => self.arena.of(ty, |part| self.part(part)),
+            CheckedType::Node(_) | CheckedType::AnyNode | CheckedType::Module(_) | CheckedType::Carrier { .. } | CheckedType::Str | CheckedType::Never => None,
+            // a range is its bounds and an iterator the function of its positions (`sequence_values.rs`)
+            CheckedType::Range { element, .. } => self.part(element).map(ValueLowering::range_type),
+            CheckedType::Iterator { element, .. } => self.part(element).map(ValueLowering::iterator_type),
             // a record type is the fields of a call, each lowered where it is written (§3.2.13): no value holds one
             CheckedType::Record(_) => None,
             // the elaborator reads types through the substitution (T32): a parameter never reaches the IR
             CheckedType::Param(_) | CheckedType::GenericInteger { .. } | CheckedType::OpenInteger(_) | CheckedType::GenericFloat { .. } => None,
         }
+    }
+
+    /// The IR type of `ty` as a part of another value: [`Self::of`], and for a `str` the index of its text
+    /// (`ValueType::Text`, §22.9.1 rule 3).
+    fn part(&self, ty: &CheckedType) -> Option<ValueType> {
+        self.of(ty).or_else(|| matches!(ty, CheckedType::Str).then_some(ValueType::Text))
     }
 }
 
@@ -146,15 +159,44 @@ impl ValueLowering<'_, '_, '_> {
         let node = self.state.design.expression_node(expr).clone();
         let file = self.state.design.declaration_data(node.owner).file;
         let origin = self.expression_origin(expr);
+        // Where a reference is being bound, an expression that gives it is lowered as the pair of the place it names, and a call
+        // that does not is a value of its own (`digital/references.rs`).
+        let selects = scope.values.reference_selection.as_ref().map(|selection| selection.selects(expr) && self.typed(expr) != Some(CheckedType::Never));
+        match (selects, &node.kind) {
+            (Some(true), BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } | BodyExpressionKind::Block(_) | BodyExpressionKind::Parenthesized(_)) => {}
+            (Some(true), BodyExpressionKind::Call { .. } | BodyExpressionKind::MethodCall { .. }) => {
+                if !self.digital().note_returned_references(scope, expr) {
+                    return None;
+                }
+            }
+            (Some(true), _) => return self.digital().lower_selected_place(scope, expr),
+            (Some(false), BodyExpressionKind::Call { .. } | BodyExpressionKind::MethodCall { .. } | BodyExpressionKind::Closure { .. }) => {
+                let selection = scope.values.reference_selection.take();
+                let lowered = self.lower_expression_unchecked(scope, expr);
+                scope.values.reference_selection = selection;
+                return lowered;
+            }
+            _ => {}
+        }
+        // a field of a bundle the run chose is read of each under the test that chose it (`structure/bundle_references.rs`); under a
+        // probe a node field is the probe of it
+        let probed = scope.values.chosen_operand.as_ref().is_some_and(|chosen| chosen.value_type_of(expr).is_some());
+        if !probed && let Some(name) = self.structure().bundle_read_by(scope, expr) {
+            return self.structure().lower_over_bundle(scope, name, |structure, scope| structure.values().lower_expression(scope, expr));
+        }
         // Under a probe of a node chosen at run time, the choice gives the probe: an arm that names a node is the probe of it
         // (`node_choice.rs`).
         let chosen = scope.values.chosen_operand.as_ref().and_then(|chosen| chosen.value_type_of(expr));
-        if chosen.is_some() && !matches!(node.kind, BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } | BodyExpressionKind::Block(_) | BodyExpressionKind::Parenthesized(_)) {
+        if chosen.is_some()
+            && !matches!(node.kind, BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } | BodyExpressionKind::Block(_) | BodyExpressionKind::Parenthesized(_))
+            && self.analog().node_function(expr).is_none()
+        {
             return self.analog().lower_chosen_node(scope, expr);
         }
         // `!` is no value: a diverging expression is `()` until its position gives it a type (`exits.rs`).
         let ty = match self.typed(expr) {
             _ if chosen.is_some() => chosen,
+            _ if selects == Some(true) => Some(ReferenceSelection::value_type()),
             Some(CheckedType::Never) => Some(ValueType::Unit),
             // an instance of a generic type that only a module's parameters name (`A<N>` under `M<2>`) is entered in the
             // IR's types where its first value is read
@@ -174,8 +216,9 @@ impl ValueLowering<'_, '_, '_> {
         if matches!(node.kind, BodyExpressionKind::Path(_)) && self.is_leaf_site(scope, expr) {
             return self.lower_leaf(scope, expr, origin);
         }
-        // An event read as a `bool` is `fired(k)` (§13 rules 2 and 9, `event_reads.rs`).
-        if self.state.types.event_read(expr) {
+        // An event read as a `bool` is `fired(k)` (§13 rules 2 and 9, `event_reads.rs`); one a local holds, or a choice among
+        // them, is the `bool` it was evaluated to, lowered form by form below (`event_values.rs`).
+        if (self.state.types.event_read(expr) || self.typed(expr) == Some(CheckedType::Event)) && !self.digital().event_is_held(scope, expr) {
             return self.digital().lower_event_read(scope, expr);
         }
         // a text known here is its place in the table; one chosen at run time is lowered form by form below
@@ -185,6 +228,10 @@ impl ValueLowering<'_, '_, '_> {
         }
         if let Some(folded) = self.lower_folded_expression(scope, expr, &ty, &origin) {
             return folded;
+        }
+        // a range or an iterator written here, or a name that stands for one, as a value (`sequence_values.rs`)
+        if let Some(sequence) = self.lower_sequence_value(scope, expr, &ty, &origin) {
+            return sequence;
         }
         match &node.kind {
             BodyExpressionKind::Literal(_) => self.lower_literal(expr, ty, origin),
@@ -571,14 +618,12 @@ impl ValueLowering<'_, '_, '_> {
         if let Some(value) = scope.analog.values.get(&decl).copied() {
             return Some(value);
         }
-        // a reference read: the carrier a parameter or a `let` of a reference type stands for (`references.rs`)
-        if self.state.types.handle(decl) {
-            if let Some(reference) = scope.digital.references.get(&decl).cloned() {
-                return Some(self.digital().read_reference(scope, &reference, origin));
-            }
-            if let Some(bound) = scope.digital.handles.get(&decl).copied() {
-                return self.lower_expression(scope, bound);
-            }
+        // a name that stands for a source that holds an event (`event_values.rs`)
+        if let Some(value) = self.digital().event_source_value(scope, decl) {
+            return value;
+        }
+        if let Some(read) = self.read_bound_reference(scope, decl, &origin) {
+            return read;
         }
         if let Some(value) = scope.values.unrolled.get(decl) {
             return Some(self.constant_expression(value, ty, origin));
@@ -618,6 +663,19 @@ impl ValueLowering<'_, '_, '_> {
                 None
             }
         }
+    }
+
+    /// A reference read: the carrier the parameter or the `let` `decl` of a reference type stands for (`references.rs`). `None` where
+    /// `decl` stands for none.
+    fn read_bound_reference(&mut self, scope: &mut ElaboratorScope, decl: DeclarationId, origin: &IrOrigin) -> Option<Option<LoweredExpr>> {
+        if !self.state.types.handle(decl) {
+            return None;
+        }
+        if let Some(reference) = scope.digital.references.get(&decl).cloned() {
+            return Some(self.digital().read_reference(scope, &reference, origin.clone()));
+        }
+        let bound = scope.digital.handles.get(&decl).copied()?;
+        Some(self.lower_expression(scope, bound))
     }
 
     /// A function or a closure that holds `ac_stim` or `bound_step`, or writes a record no closure can write, used where a value is read.
@@ -930,12 +988,8 @@ impl ValueLowering<'_, '_, '_> {
             }
         }
         // a block's tail that gives no value is its last statement: it runs only where no exit before it did
-        if !after_exits.is_empty()
-            && let Some(tail) = value
-            && self.type_of(tail) == ValueType::Unit
-        {
+        if !after_exits.is_empty() && let Some(tail) = value.take_if(|tail| self.type_of(*tail) == ValueType::Unit) {
             out.push(self.statement(Statement::Expression(tail)));
-            value = None;
         }
         self.guard_statements_after_exits(scope, &mut out, after_exits);
         scope.values.named.leave();
@@ -1005,24 +1059,29 @@ impl ValueLowering<'_, '_, '_> {
             return true;
         }
         match self.state.design.pattern_node(pat).kind.clone() {
-            // a `str` chosen at run time is no text of the name's own: it falls through to a local holding its index
-            BodyPatternKind::Identifier { binding, sub: None, .. } if matches!(self.typed_local(binding), Some(CheckedType::Str)) && self.digital().is_text_known(scope, init) => self.digital().lower_text_let(scope, binding, init),
+            // a `str` chosen at run time, or one a statement assigns, is no text of the name's own: it falls through to a local holding its index
+            BodyPatternKind::Identifier { binding, sub: None, .. } if matches!(self.typed_local(binding), Some(CheckedType::Str)) && !self.state.types.is_assigned(binding) && self.digital().is_text_known(scope, init) => self.digital().lower_text_let(scope, binding, init),
             BodyPatternKind::Identifier { binding, sub: None, .. } if self.holds_function_in_a_module_body(binding) => {
                 self.bind_source(scope, binding, init);
                 true
             }
-            // An iterator, a range, or a function or closure that holds a site holds no value: the name stands for its source
-            BodyPatternKind::Identifier { binding, sub: None, .. } if self.is_sequence_binding(binding) || self.analog().holds_site_callable(scope, init) => {
+            // A range or an iterator written here, or a function or closure that holds a site, holds no value: the name stands for
+            // its source
+            BodyPatternKind::Identifier { binding, sub: None, .. } if self.stands_for_sequence(scope, binding, init) || self.analog().holds_site_callable(scope, init) => {
                 self.bind_source(scope, binding, init);
                 true
             }
             // A `cross` or an `at` placed in an `analog` block is watched by no reaction: the name holds no value (§13 rule 10)
-            BodyPatternKind::Identifier { binding, sub: None, .. } if matches!(self.typed_local(binding), Some(CheckedType::Event)) => {
+            BodyPatternKind::Identifier { binding, sub: None, .. } if scope.analog.in_analog_block && matches!(self.typed_local(binding), Some(CheckedType::Event)) => {
                 self.bind_source(scope, binding, init);
                 self.digital().judge_unwatched_event(scope, init)
             }
+            // A `let` of a bundle holds no value: the name stands for the bundle (§7 rule 9)
+            BodyPatternKind::Identifier { binding, sub: None, .. } if self.is_bundle(self.typed_local(binding).as_ref()) => self.structure().bind_bundle(scope, out, binding, init),
             // A `let` of a discrete reference type holds no value: the name stands for the carrier (§3.1.6)
             BodyPatternKind::Identifier { binding, sub: None, .. } if self.state.types.handle(binding) && matches!(self.typed_local(binding), Some(CheckedType::Carrier { .. })) => self.digital().lower_reference_let(scope, out, binding, init),
+            // A `let` of an array of carriers or of nodes stands for the array it names (§3.1.6, §5.1.3)
+            BodyPatternKind::Identifier { binding, sub: None, .. } if self.state.types.handle(binding) && matches!(self.typed_local(binding), Some(CheckedType::Array(..))) => self.digital().lower_array_reference(scope, binding, init),
             // A `let` bound to a node holds no value: the name stands for the node, as a handle does (`let y = x; v(y)`, §6 rule 4)
             BodyPatternKind::Identifier { binding, sub: None, .. } if matches!(self.typed_local(binding), Some(CheckedType::Node(_) | CheckedType::AnyNode)) => {
                 let node = self.digital().returned_argument(init).unwrap_or(init);
