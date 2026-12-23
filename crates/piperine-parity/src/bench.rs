@@ -4,10 +4,12 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use piperine_ir::{BranchKind, Ir};
+use piperine_abi::raw::leaf;
+use piperine_ir::{BranchKind, Ir, ValueType};
 use piperine_language::elaboration::{Elaborator, StructuralOverrides};
 use piperine_language::types::Types;
 use piperine_language::pom::{Design, DesignDiagnostic, Reflect};
+use piperine_plan::CompositeLayout;
 use piperine_solver::prelude::{BranchIdentifier, CircuitInstance, NodeIdentifier, ParamValue};
 use piperine_transpile::{Compiled, Settings, Transpiler};
 
@@ -162,9 +164,31 @@ impl Bench {
         BranchIdentifier::new(path, format!("b{branch}.flow"))
     }
 
-    /// Sets a param of an instance of the top module, as `CircuitInstance::set` does.
+    /// Sets a param of an instance of the top module, as `CircuitInstance::set` does; an `Option<f64>`, as the `dc` of the
+    /// library's sources is, takes `Some(value)`.
     pub fn set(&mut self, instance: &str, param: &str, value: f64) {
         let path = self.path(instance);
-        self.circuit.set(&path, param, ParamValue::Real(value)).unwrap_or_else(|error| panic!("{}: set {path}.{param}: {error}", self.fixture));
+        let held = self.held(&path, param, value);
+        self.circuit.set(&path, param, held).unwrap_or_else(|error| panic!("{}: set {path}.{param}: {error}", self.fixture));
+    }
+
+    /// `value` as the param `param` of the instance at `path` holds it: the bytes of `Some(value)` for an `Option<f64>`, else the
+    /// number, which the circuit encodes or refuses.
+    fn held(&self, path: &str, param: &str, value: f64) -> ParamValue {
+        let optional = self.ir.instance_at(path).and_then(|instance| instance.body().params().iter().find(|declared| declared.name == param)).and_then(|declared| self.some(&declared.value_type, value));
+        optional.map_or(ParamValue::Real(value), ParamValue::Bytes)
+    }
+
+    /// The bytes of `Some(value)` held as `ty` (ABI §4.2: the tag, then the payload); `None` for a type with no such payload.
+    fn some(&self, ty: &ValueType, value: f64) -> Option<Vec<u8>> {
+        /// The tag of `Some`, the second variant of `Option`.
+        const SOME: u8 = 1;
+        let layout = CompositeLayout::of(&self.ir, ty)?;
+        let offset = |name: &str, scalar: u32| layout.leaves().iter().find(|part| part.name == name && part.leaf == scalar).map(|part| part.offset as usize);
+        let (tag, payload) = (offset("tag", leaf::U8)?, offset("Some.0", leaf::F64)?);
+        let mut bytes = vec![0; layout.width() as usize];
+        *bytes.get_mut(tag)? = SOME;
+        bytes.get_mut(payload..payload + size_of::<f64>())?.copy_from_slice(&value.to_le_bytes());
+        Some(bytes)
     }
 }
