@@ -8,7 +8,7 @@ use super::StructureLowering;
 use super::callables::CallableValue;
 use piperine_ir::{AggregateData, TypeConstant, ValueType};
 
-use crate::elaboration::constants::{Bindings, ConstEval, ConstFault, ConstTree};
+use crate::elaboration::constants::{Bindings, ConstEval, ConstFault, ConstTree, GivenLength};
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::functions::instances::ConcreteValue;
 use crate::refusal::forms::StructureForm;
@@ -25,6 +25,25 @@ pub(in crate::elaboration) struct TemplateValue {
     /// (`ConstTree`), so it belongs to no arena (the evaluator's and the IR's composites are numbered separately) and two
     /// templates with equal values are equal (§8.4: two equal templates are one value).
     pub(in crate::elaboration) fields: Vec<(DeclarationId, ConstTree, BodyExpressionId)>,
+    /// What the text of each field's value says of its type where the template is written, one for each of `fields`: a placement in
+    /// another module reads none of the names a length there is written over.
+    pub(in crate::elaboration) written: Vec<WrittenField>,
+}
+
+/// The type of a value a template's block gives, read where the template is folded.
+#[derive(Debug, Clone, PartialEq)]
+pub(in crate::elaboration) struct WrittenField {
+    /// The type of the value; `None` for one the check gave none.
+    pub(in crate::elaboration) value_type: Option<crate::types::CheckedType>,
+    /// The lengths the value has where the param it is given to declares one.
+    pub(in crate::elaboration) lengths: Vec<GivenLength>,
+}
+
+impl TemplateValue {
+    /// The lengths the values of its block have, to compare with those its module declares where it is placed.
+    pub(in crate::elaboration) fn lengths(&self) -> Vec<GivenLength> {
+        self.written.iter().flat_map(|field| field.lengths.iter().cloned()).collect()
+    }
 }
 
 /// What holds the elements of an array of templates.
@@ -105,8 +124,10 @@ impl StructureLowering<'_, '_, '_> {
     /// binds (`children.rs`, `hoist.rs`). A value the placement's `Option` param takes from a bare `T` is `Some` of it (§3.2.3).
     pub(super) fn template_constants(&mut self, template: &TemplateValue) -> Result<Vec<(DeclarationId, TypeConstant, BodyExpressionId)>, ConstFault> {
         let mut constants = Vec::with_capacity(template.fields.len());
-        for (param, tree, expr) in &template.fields {
-            let value = self.template_field_constant(*expr, tree)?;
+        for ((param, tree, expr), written) in template.fields.iter().zip(&template.written) {
+            // the type the value has where it is written, unless it holds a parameter only the placement gives
+            let held = written.value_type.clone().filter(|held| !held.has_param()).or_else(|| self.typed(*expr));
+            let value = self.typed_field_constant(*expr, tree, held)?;
             constants.push((*param, value, *expr));
         }
         Ok(constants)
@@ -115,13 +136,19 @@ impl StructureLowering<'_, '_, '_> {
     /// The tree `tree`, the value of the expression `expr` of a template's block, as a constant of the IR's arena. The value of a
     /// bare `T` bound to an `Option<T>` param is held as its `Some` (`fold_param_value`, `template_literal`), so it has that type.
     pub(in crate::elaboration) fn template_field_constant(&mut self, expr: BodyExpressionId, tree: &ConstTree) -> Result<TypeConstant, ConstFault> {
+        let held = self.typed(expr);
+        self.typed_field_constant(expr, tree, held)
+    }
+
+    /// [`template_field_constant`](Self::template_field_constant) of an expression of type `held`.
+    fn typed_field_constant(&mut self, expr: BodyExpressionId, tree: &ConstTree, held: Option<crate::types::CheckedType>) -> Result<TypeConstant, ConstFault> {
         // an array of templates: the aggregate of the numbers of its elements (`fold_template_array`)
-        if let Some(crate::types::CheckedType::Array(element, _)) = self.typed(expr)
-            && matches!(*element, crate::types::CheckedType::Module(_))
+        if let Some(crate::types::CheckedType::Array(element, _)) = &held
+            && matches!(**element, crate::types::CheckedType::Module(_))
         {
             return self.import_template_numbers(expr, tree);
         }
-        let checked = match self.typed(expr) {
+        let checked = match held {
             Some(held) if self.state.types.implicit_some(expr) => crate::types::CheckedType::optional(self.state.design, held),
             other => other,
         };
@@ -270,8 +297,10 @@ impl StructureLowering<'_, '_, '_> {
         }
         let outer = self.elaboration.state.constants.set_substitution(substitution);
         let folded = self.fold_template_fields(&fields, bindings);
+        let values: Vec<BodyExpressionId> = folded.iter().flatten().map(|(_, _, value)| *value).collect();
+        let written = self.state.constants.written_fields(&values, bindings);
         self.elaboration.state.constants.set_substitution(outer);
-        Ok(self.state.constants.intern_template(TemplateValue { module, arguments, fields: folded? }))
+        Ok(self.state.constants.intern_template(TemplateValue { module, arguments, fields: folded?, written }))
     }
 
     /// The constant a param holds for `text`: its index in the design's table, which the constant evaluator remembers so a

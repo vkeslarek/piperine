@@ -150,13 +150,13 @@ impl ValueLowering<'_, '_, '_> {
         match self.state.types.lifted(expr).filter(|_| scope.values.payload != Some(expr) && !BodyWalk::new(self.state.design).always_leaves(expr)).cloned() {
             // an argument the checker lifted is the `lift` of its `Lift` impl applied to it (§3.2.3): `Some` of it for a `T?`
             Some(lift) => self.lower_expression_unchecked(scope, expr).and_then(|written| self.lower_lift(scope, expr, &lift, written)),
-            None => self.lower_unlifted(scope, expr),
+            None => self.lower_before_its_lift(scope, expr),
         }
     }
 
     /// `expr` lowered form by form, before any lift the checker recorded on it: one that never gives a value has the type its
     /// position gives it (§1.5.16). `None` after a diagnostic.
-    pub(in crate::elaboration) fn lower_unlifted(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId) -> Option<LoweredExpr> {
+    pub(in crate::elaboration) fn lower_before_its_lift(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId) -> Option<LoweredExpr> {
         let lowered = self.lower_expression_unchecked(scope, expr)?;
         let of_a_choice = scope.values.chosen_operand.is_some() || scope.values.reference_selection.is_some();
         if of_a_choice || !self.state.values.divergences.diverges(lowered) || self.state.types.lifted(expr).is_some() {

@@ -271,6 +271,13 @@ the head pins the earlier behaviour (grep of the `if` and `match` selectors of e
   exit is of type `!` and fits any type.
 - T905, changed: a `break` or a `continue` under an `if let` or a `let .. else` in an unrolled `analog` loop was taken as decided at
   elaboration, whatever the run chose, silently; the run decides it.
+- T907, refused-after: a length read through an instance (`let x: [f64; 2] = c.t` where `c` has `n: 3`), and a length over `n` nested in
+  the block of a module that places itself, passed in silence; both are `E0180`. A template placed by another module was `P0004`, and
+  is `E0180` at the value written.
+- T907, accepted-after: `[1.0; m]` in a template or a block (`P0001`, or `E0180` in a module that places itself), and an item of an
+  instance whose length is over a param, held by a `let` (`P0001`).
+- T907, PARA REVISAO: a length read through the instances of a generation is one length: where they have different ones it is `E0180`.
+  A length written in an arm of a generation `if` that a body does not elaborate is not compared.
 - T905, PARA REVISAO: §1.5.16 says that a form one of whose operands never produces a value never produces one, and §1.8.10 that the
   condition of a `while` and the sequence of a `for` stand outside their loop, as the check already had it: an exit there is of the
   loop around it.

@@ -364,14 +364,20 @@ impl StructureLowering<'_, '_, '_> {
 
     /// `read` of the generation of `module` expanded under the keys and generic arguments of `frame`, the state of the body being
     /// lowered put back after.
-    fn with_generation_of<T>(&mut self, frame: usize, module: DeclarationId, read: impl FnOnce(&mut Self, &Bindings) -> T) -> T {
-        let keys = self.frame_bindings(frame);
+    pub(super) fn with_generation_of<T>(&mut self, frame: usize, module: DeclarationId, read: impl FnOnce(&mut Self, &Bindings) -> T) -> T {
+        let (keys, substitution) = (self.frame_bindings(frame), self.state.structure.frames[frame].substitution.clone());
+        self.with_generation_under(&keys, &substitution, module, |this| read(this, &keys))
+    }
+
+    /// `read` of the generation of `module` expanded under the params `keys` and the generic arguments `substitution`, the state of the
+    /// body being lowered put back after.
+    pub(super) fn with_generation_under<T>(&mut self, keys: &Bindings, substitution: &crate::types::Substitution, module: DeclarationId, read: impl FnOnce(&mut Self) -> T) -> T {
         let outer_generated = std::mem::take(&mut self.state.structure.generated);
         let outer_keys = std::mem::replace(&mut self.state.structure.body_keys, keys.clone());
         let outer_params = self.state.constants.set_frame_params(keys.clone());
-        let outer_substitution = self.elaboration.state.constants.set_substitution(self.state.structure.frames[frame].substitution.clone());
+        let outer_substitution = self.elaboration.state.constants.set_substitution(substitution.clone());
         self.expand_generation(module);
-        let found = read(self, &keys);
+        let found = read(self);
         self.state.constants.set_substitution(outer_substitution);
         self.state.constants.set_frame_params(outer_params);
         self.state.structure.body_keys = outer_keys;

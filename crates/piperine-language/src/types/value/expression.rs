@@ -88,6 +88,8 @@ impl ExpressionTyping<'_, '_> {
             self.meet_literals(expr, found, expected);
         }
         let (found, expected) = (found.map(|found| self.resolved(&found)), self.resolved(expected));
+        // a length only the placement knows is not the value's own
+        let expected = found.as_ref().map_or(expected.clone(), |found| expected.with_the_lengths_of(found));
         let own = found.as_ref().is_some_and(|found| self.generics().length_is_written_in_the_definition(found, &expected));
         let recorded = found.filter(|found| own || found.has_a_length_the_expected_expression_hides(&expected));
         self.state.result.expressions[expr.index()] = Some(recorded.unwrap_or(expected));

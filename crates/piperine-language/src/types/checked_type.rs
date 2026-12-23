@@ -1,7 +1,7 @@
 //! The types of the supported subset, as data.
 
 use crate::pom::{BodyExpressionId, CalleeMethod, DeclarationId, DeclarationKind, Design, NumberFamily, PrimitiveType, Reflect};
-use super::GivenExpression;
+use super::{GivenExpression, PlacedTerm};
 
 /// A type of the subset. There is no inference variable but the capture of a function type ([`Capture`]): what is outside
 /// the subset is refused by the checker, never given a `CheckedType`. The one open type is [`CheckedType::Param`], a generic parameter of the
@@ -351,6 +351,8 @@ impl CheckedType {
                     && found.arguments.len() == wanted.arguments.len()
                     && found.arguments.iter().zip(&wanted.arguments).all(|pair| match pair {
                         (GenericValue::Type(found), GenericValue::Type(wanted)) => found.fits(wanted),
+                        // an argument of a placed module has its value where the module is placed
+                        (GenericValue::Const(found), GenericValue::Const(wanted)) => found == wanted || !found.placed_terms().is_empty() || !wanted.placed_terms().is_empty(),
                         (found, wanted) => found == wanted,
                     })
             }
@@ -404,6 +406,7 @@ impl CheckedType {
             (CheckedType::Struct(found), CheckedType::Struct(wanted)) | (CheckedType::Enum(found), CheckedType::Enum(wanted)) | (CheckedType::Module(found), CheckedType::Module(wanted)) => {
                 found.arguments.iter().zip(&wanted.arguments).flat_map(|pair| match pair {
                     (GenericValue::Type(found), GenericValue::Type(wanted)) => found.deferred_lengths(wanted),
+                    (GenericValue::Const(found), GenericValue::Const(wanted)) if found != wanted => vec![(Length::Generic(found.clone()), Length::Generic(wanted.clone()))],
                     _ => Vec::new(),
                 }).collect()
             }
@@ -496,7 +499,7 @@ impl CheckedType {
             CheckedType::Array(element, length) => element.has_param() || matches!(length, Length::Generic(_)),
             CheckedType::Struct(nominal) | CheckedType::Enum(nominal) | CheckedType::Module(nominal) => nominal.arguments.iter().any(|argument| match argument {
                 GenericValue::Type(ty) => ty.has_param(),
-                GenericValue::Const(ConstTerm::Param(_) | ConstTerm::Width(_) | ConstTerm::Expression(_) | ConstTerm::Given(_)) => true,
+                GenericValue::Const(ConstTerm::Param(_) | ConstTerm::Width(_) | ConstTerm::Expression(_) | ConstTerm::Given(_) | ConstTerm::Placed(_)) => true,
                 _ => false,
             }),
             _ => false,
@@ -628,6 +631,14 @@ impl Length {
         }
     }
 
+    /// The length as a const term: a number is its value.
+    pub fn into_term(self) -> ConstTerm {
+        match self {
+            Length::Fixed(count) => ConstTerm::Value(i128::from(count)),
+            Length::Generic(term) => term,
+        }
+    }
+
     /// The length as a number, `None` for a generic one.
     pub fn fixed(&self) -> Option<u64> {
         match self {
@@ -645,6 +656,7 @@ impl Length {
             Length::Generic(ConstTerm::Param(param)) => design.declaration_data(*param).name.as_ref().map_or_else(|| "N".to_string(), |n| n.text.clone()),
             Length::Generic(ConstTerm::Expression(expr)) => format!("{{{}}}", design.expression(*expr).text()),
             Length::Generic(ConstTerm::Given(given)) => format!("{{{}}}", given.name(design)),
+            Length::Generic(ConstTerm::Placed(placed)) => Length::Generic(placed.term().clone()).name(design),
             Length::Generic(ConstTerm::Width(param)) => format!("{}::WIDTH", design.declaration_data(*param).name.as_ref().map_or("T", |n| n.text.as_str())),
             Length::Generic(ConstTerm::Inferred(_)) => "_".to_string(),
         }
@@ -715,6 +727,9 @@ pub enum ConstTerm {
     /// An expression over the const parameters of another generic item, with what the use of that item gives them: the length
     /// `N + 1` of a field of `Tail<N>` read from a `Tail<M>`. Folded as an expression is, over its arguments' values.
     Given(Box<GivenExpression>),
+    /// A term of a placed module read through the placement: the `n` of `t: [f64; n]` in `c.t`. It has the value the params of that
+    /// instance give it, in the body that places it.
+    Placed(Box<PlacedTerm>),
     /// `T::WIDTH` of a type parameter bound by `Repr` (§2): the number of levels of whatever `T` is
     /// instantiated with.
     Width(DeclarationId),

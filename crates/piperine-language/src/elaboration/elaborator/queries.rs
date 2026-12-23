@@ -184,6 +184,7 @@ impl<'d, 't> Elaboration<'d, 't> {
         for (param, value) in &self.state.structure.frames[frame].params {
             self.bind_param(&mut bindings, *param, *value);
         }
+        bindings.hold_placed(self.state.structure.frames[frame].placed.clone());
         bindings
     }
 

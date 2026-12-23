@@ -156,6 +156,12 @@ impl GenericsSolver<'_, '_> {
 
     /// The type of a port as a placement sees it: its declared type under the arguments the placement gives.
     pub(in crate::types) fn port_type_under_placement(&mut self, ty: BodyTypeId) -> Option<CheckedType> {
+        self.port_type_given(ty, None)
+    }
+
+    /// The type `value` is to have where the placement gives it to a port of type `ty`: a length over the params of the placed
+    /// module is read through the placement.
+    pub(in crate::types) fn port_type_given(&mut self, ty: BodyTypeId, value: Option<BodyExpressionId>) -> Option<CheckedType> {
         let declared = match &self.state.generics.placement_substitution {
             Some(_) => {
                 let outer = std::mem::replace(&mut self.checker.state.generics.generic_item, self.checker.state.modules.innermost_placement());
@@ -165,6 +171,7 @@ impl GenericsSolver<'_, '_> {
             }
             None => self.carriers().port_type(ty),
         };
+        let declared = declared.map(|declared| value.map_or(declared.clone(), |value| declared.wanted_of(self.state.design, value)));
         match (&self.state.generics.placement_substitution, declared) {
             (Some(substitution), Some(declared)) => Some(substitution.apply(&declared)),
             (_, declared) => declared,

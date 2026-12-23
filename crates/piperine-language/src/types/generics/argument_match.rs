@@ -173,6 +173,7 @@ impl<'d, 'a> ArgumentMatch<'d, 'a> {
                 GenericValue::Const(held) => self.reads_open(held),
                 _ => false,
             }),
+            ConstTerm::Placed(placed) => self.reads_open(placed.term()),
             _ => false,
         }
     }

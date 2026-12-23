@@ -446,11 +446,15 @@ impl StructureLowering<'_, '_, '_> {
                 return None;
             }
         }
-        let values: Vec<BodyExpressionId> = through.iter().flat_map(|template| template.fields.iter().map(|(_, _, value)| *value)).chain(fields.iter().map(|field| field.value)).chain(args.iter().map(|argument| argument.value)).collect();
-        let (caller, params) = (self.frame_bindings(parent), self.frame_bindings(index));
+        // a template fixed the lengths of its values where it was folded
+        let written = fields.iter().map(|field| field.value).filter(|_| through.is_none());
+        let values: Vec<BodyExpressionId> = written.chain(args.iter().map(|argument| argument.value)).collect();
+        let params = self.frame_bindings(index);
         // what the placement gives is read as the caller reads it
         let placed = self.state.constants.set_substitution(outer.clone());
-        let lengths_agree = self.functions().given_lengths_agree((module, instance.as_ref()), (&caller, &params), &values);
+        let mut given = self.state.constants.given_lengths(&values, &caller_values);
+        given.extend(through.iter().flat_map(|template| template.lengths()));
+        let lengths_agree = self.functions().given_lengths_agree((module, instance.as_ref()), &params, &given);
         self.state.constants.set_substitution(placed);
         if !lengths_agree {
             self.state.constants.set_substitution(outer);
@@ -490,8 +494,12 @@ impl StructureLowering<'_, '_, '_> {
         let outer_keys = std::mem::replace(&mut self.state.structure.body_keys, keys.clone());
         let outer_params = self.state.constants.set_frame_params(keys);
         self.expand_generation_of(module, index);
-        self.state.constants.set_frame_params(outer_params);
+        self.hold_placed_lengths(index, module);
+        let keys_with_lengths = self.frame_bindings(index);
+        self.state.structure.body_keys = keys_with_lengths.clone();
+        self.state.constants.set_frame_params(keys_with_lengths);
         self.functions().discharge_body(module);
+        self.state.constants.set_frame_params(outer_params);
         let lowered = self.hoist_contents(scope, &opened, &caller);
         self.state.structure.body_keys = outer_keys;
         self.state.structure.frames[index].generated = std::mem::take(&mut self.state.structure.generated);

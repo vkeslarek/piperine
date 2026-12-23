@@ -212,7 +212,7 @@ impl ValueLowering<'_, '_, '_> {
             return Some(true);
         }
         let start = out.len();
-        let lowered = self.lower_unlifted(scope, operand);
+        let lowered = self.lower_before_its_lift(scope, operand);
         self.place_declared(scope, out, start);
         let lowered = lowered?;
         if scope.values.unrolled_exit.is_some() {

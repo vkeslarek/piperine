@@ -10,6 +10,7 @@ mod length_identity;
 mod module_bounds;
 mod module_generics;
 pub(super) mod obligations;
+pub(super) mod placed_term;
 pub(super) mod substitution;
 pub(super) mod tables;
 

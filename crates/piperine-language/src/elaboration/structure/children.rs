@@ -204,12 +204,13 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// The default of `plan`, a param of a module placed as `instance`, folded over the params before it (`earlier`) under the
-    /// generic arguments of the instance, not those of the body that places it.
+    /// generic arguments of the instance, not those of the body that places it; a length in it is over those params as well.
     fn default_of_instance(&mut self, instance: Option<&FunctionInstance>, plan: &ParamPlan, earlier: &Bindings) -> Result<Option<TypeConstant>, ConstFault> {
         let own = instance.map_or_else(Substitution::new, |instance| self.instance_substitution(instance.item, &instance.arguments));
-        let outer = self.elaboration.state.constants.set_substitution(own);
+        let outer = (self.state.constants.set_substitution(own), self.state.constants.set_frame_params(earlier.clone()));
         let folded = self.default_at(plan, earlier);
-        self.state.constants.set_substitution(outer);
+        self.state.constants.set_substitution(outer.0);
+        self.state.constants.set_frame_params(outer.1);
         folded
     }
 
@@ -296,6 +297,8 @@ impl StructureLowering<'_, '_, '_> {
         }
         let Ok(through) = self.template_through(scope, call, class) else { return None };
         let fields = if through.is_some() { Vec::new() } else { self.placement_fields(call, module) };
+        // a template fixed the lengths of its values where it was folded
+        let template_lengths = through.as_ref().map_or_else(Vec::new, TemplateValue::lengths);
         let module_name = self.state.design.declaration_data(module).name.as_ref().map_or_else(String::new, |n| n.text.clone());
         let name = self.placement_name(call, &module_name, ordinal);
         let ports: Vec<DeclarationId> = self.state.design.declaration_data(module).children.iter().copied().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::Port(_))).collect();
@@ -307,9 +310,11 @@ impl StructureLowering<'_, '_, '_> {
         if !self.port_shapes_agree(scope, &ports, args, &key_values) {
             return None;
         }
-        let values: Vec<BodyExpressionId> = given.iter().map(|(_, _, value)| *value).chain(args.iter().map(|argument| argument.value)).collect();
-        let caller = self.frame_bindings(scope.values.frame);
-        if !self.functions().given_lengths_agree((module, instance.as_ref()), (&caller, &key_values), &values) {
+        let values: Vec<BodyExpressionId> = fields.iter().map(|field| field.value).chain(args.iter().map(|argument| argument.value)).collect();
+        let caller = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
+        let mut lengths = self.state.constants.given_lengths(&values, &caller);
+        lengths.extend(template_lengths);
+        if !self.functions().given_lengths_agree((module, instance.as_ref()), &key_values, &lengths) {
             return None;
         }
         let passed = self.lower_given_environment(scope, file, (module, index), &key_values, &mut given)?;

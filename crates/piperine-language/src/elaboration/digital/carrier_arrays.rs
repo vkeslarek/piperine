@@ -9,7 +9,7 @@
 use super::DigitalLowering;
 use piperine_ir::{AggregateData, TypeConstant, NodeArray, ValueType};
 
-use crate::elaboration::constants::Bindings;
+use crate::elaboration::constants::{Bindings, PlacedLength};
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::refusal::forms::DigitalForm;
 use crate::pom::{DeclarationId, BodyExpressionId, BodyExpressionKind};
@@ -137,6 +137,11 @@ impl DigitalLowering<'_, '_, '_> {
                 Length::Generic(crate::types::ConstTerm::Expression(expr)) => match self.state.constants.value(*expr, bindings) {
                     Ok(piperine_ir::TypeConstant::Integer(count)) => u64::try_from(count).map_err(|_| LengthFault::Negative(count))?,
                     _ => return Err(LengthFault::NotConstant),
+                },
+                // the length of an item of an instance, read through it
+                Length::Generic(crate::types::ConstTerm::Placed(placed)) => match bindings.placed(placed) {
+                    Some(PlacedLength::One(count)) => u64::try_from(count).map_err(|_| LengthFault::Negative(count))?,
+                    Some(PlacedLength::Several) | None => return Err(LengthFault::NotConstant),
                 },
                 Length::Generic(_) => return Err(LengthFault::NotConstant),
             };

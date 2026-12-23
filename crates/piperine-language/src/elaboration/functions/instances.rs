@@ -132,7 +132,7 @@ impl FunctionLowering<'_, '_, '_> {
                     }
                 }
             }
-            given @ ConstTerm::Given(_) => {
+            given @ (ConstTerm::Given(_) | ConstTerm::Placed(_)) => {
                 let folded = self.number_of(&given, &self.enclosing_values());
                 if folded.is_none() {
                     self.report(file, Diagnostic::new("E0104", "a const argument does not fold: it underflows, overflows or divides by zero for these arguments".to_string(), span, "panics"));
@@ -267,7 +267,7 @@ impl FunctionLowering<'_, '_, '_> {
                 ConstTerm::Value(value) => u128::try_from(*value).ok(),
                 ConstTerm::Param(own) => values.get(own).copied(),
                 ConstTerm::Expression(expr) => self.state.types.fold_with(*expr, values.clone()),
-                ConstTerm::Given(_) => self.number_of(term, values).and_then(|value| u128::try_from(value).ok()),
+                ConstTerm::Given(_) | ConstTerm::Placed(_) => self.number_of(term, values).and_then(|value| u128::try_from(value).ok()),
                 _ => None,
             };
             if let Some(value) = value {
@@ -289,6 +289,8 @@ impl FunctionLowering<'_, '_, '_> {
                 let arguments = given.values(&|argument| self.number_of(argument, values), &levels);
                 self.state.types.fold_with(given.expression(), arguments).and_then(|number| i128::try_from(number).ok())
             }
+            // the body that reads a length through an instance knows it, whatever the parameters have
+            ConstTerm::Placed(_) => self.state.constants.number_of(term),
             ConstTerm::Bool(_) | ConstTerm::Inferred(_) => None,
         }
     }
