@@ -369,3 +369,20 @@ fn every_passive_fixture_has_a_twin_within_the_contract() {
     // PROOF-02 AC 1 (U1)
     FixtureTwin::compare_family("passive");
 }
+
+#[test]
+fn proof02_ac1_feature_merges_remaining_cir_fixture_have_msl() {
+    // PROOF-02 AC 1 (U1): every fixture has a twin, beside it or in the table, and the urc ladders are compared here
+    let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/e2e/twins");
+    let entries = std::fs::read_dir(&directory).unwrap_or_else(|error| panic!("{}: {error}", directory.display()));
+    let paths: Vec<PathBuf> = entries.map(|entry| entry.unwrap_or_else(|error| panic!("{}: {error}", directory.display())).path()).collect();
+    let mut without: Vec<String> = paths.iter().filter(|path| path.extension().is_some_and(|found| found == "cir") && !path.with_extension("msl").is_file()).filter_map(|path| path.file_stem().map(|stem| stem.to_string_lossy().into_owned())).collect();
+    without.sort();
+    let mut listed: Vec<String> = FixtureTwin::ALL.iter().map(|twin| twin.fixture.to_string()).collect();
+    listed.sort();
+    assert_eq!(listed, without, "the table names the fixtures with no model beside them, each once");
+    for twin in FixtureTwin::ALL {
+        assert!(twin.path().is_file(), "{}: no model at {}", twin.fixture, twin.model);
+    }
+    FixtureTwin::compare_family("urc");
+}

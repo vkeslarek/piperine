@@ -100,6 +100,12 @@ impl FixtureTwin {
         FixtureTwin { fixture: "pz_rc", family: "passive", model: "tests/fixture_twins/pz_rc.msl", reading: Reading::Pole { input: "in", output: "out" } },
         FixtureTwin { fixture: "tran_pwl_rc", family: "passive", model: "tests/fixture_twins/tran_pwl_rc.msl", reading: Reading::Transient { node: "out", stop: 10e-6, step: 10e-9, rows: 100 } },
         FixtureTwin { fixture: "tran_square_rc", family: "passive", model: "tests/fixture_twins/tran_square_rc.msl", reading: Reading::Transient { node: "out", stop: 42e-6, step: 10e-9, rows: 420 } },
+        FixtureTwin { fixture: "urc_fmax", family: "urc", model: "tests/fixture_twins/urc_fmax.msl", reading: Reading::OperatingPoint(&["vin", "vout"]) },
+        FixtureTwin { fixture: "urc_lump2", family: "urc", model: "tests/fixture_twins/urc_lump2.msl", reading: Reading::OperatingPoint(&["vin", "vout"]) },
+        FixtureTwin { fixture: "urc_lump5", family: "urc", model: "tests/fixture_twins/urc_lump5.msl", reading: Reading::OperatingPoint(&["vin", "vout"]) },
+        FixtureTwin { fixture: "urc_lump10", family: "urc", model: "tests/fixture_twins/urc_lump10.msl", reading: Reading::OperatingPoint(&["vin", "vout"]) },
+        FixtureTwin { fixture: "urc_isperl", family: "urc", model: "tests/fixture_twins/urc_isperl.msl", reading: Reading::OperatingPoint(&["in", "out"]) },
+        FixtureTwin { fixture: "urc_taper", family: "urc", model: "tests/fixture_twins/urc_taper.msl", reading: Reading::Sweptac { node: "out", rows: 41 } },
     ];
 
     /// The twin's file.
