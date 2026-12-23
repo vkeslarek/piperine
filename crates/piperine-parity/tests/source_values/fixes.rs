@@ -1177,3 +1177,10 @@ fn min_and_max_order_the_signed_zeros_in_every_float() {
     // param value as in an analog body and a reaction: -2 * 10 + 2
     FixesReadings::assert_rows(&["signed_zeros.msl"], &[-18.0, -18.0, -18.0, -18.0]);
 }
+
+#[test]
+fn a_wide_integer_has_its_layout_in_a_const() {
+    // §2 rule 8 (T264): `encode` of an integer wider than 64 bits and `decode` of one with the top bit set give the run's
+    // value in a param value and a `const` item
+    FixesReadings::assert_rows(&["wide_levels.msl"], &[3.0, 3.0, 14.0, 1.0]);
+}

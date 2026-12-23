@@ -9964,6 +9964,7 @@ A function with no `self` and a constant of a trait reached through a type param
 - [ ] C314 (REF-01 AC 1): `constants::ref01_ac1_row_constant_family_reached_evaluate_form_type` passes (`lang-elab-values`)
 - [ ] `fixes::rest_stands_for_the_parts_a_pattern_leaves_out` passes: `..` in every pattern, a const as the run (`parity-values`)
 - [ ] `fixes::min_and_max_order_the_signed_zeros_in_every_float` passes: a const as the run for `min` and `max` of signed zeros in the four float types (`parity-values`)
+- [ ] `fixes::a_wide_integer_has_its_layout_in_a_const` passes: `encode` of a wide integer and `decode` with the top bit set, a const as the run (`parity-values`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_values/constants.rs` (one form per sub-family run, one refusal per code)
 **Gate**: Build; Run lang-elab-values

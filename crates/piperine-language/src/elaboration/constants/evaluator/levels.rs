@@ -2,7 +2,10 @@
 //! levels, and read one back, by the layouts of §2's table, so `encode`, `decode`, `cast` and `same` fold as they run. A type
 //! with a hand-written `impl Repr` is laid out by its own `encode` and `decode`, called in its instance.
 
+use std::cmp::Ordering;
+
 use piperine_ir::{IrReal, TypeConstant};
+use piperine_numbers::dynamic::DynamicInteger;
 
 use super::composite::CompositeKind;
 use super::control::ControlArgument;
@@ -139,7 +142,14 @@ impl ConstEval<'_, '_> {
         match (ty, value) {
             (CheckedType::Unit, _) => {}
             (CheckedType::Bool, TypeConstant::Bool(level)) => out.push(level),
-            (CheckedType::UnsignedInteger(bits) | CheckedType::Integer(bits), TypeConstant::Integer(word)) => out.extend((0..u32::from(*bits)).map(|k| k < 128 && (word >> k) & 1 == 1)),
+            (CheckedType::UnsignedInteger(bits) | CheckedType::Integer(bits), value) => {
+                let width = u32::from(*bits);
+                let integer = self.integer_of(ty, value).ok_or_else(no_layout)?;
+                let limbs = integer.canonical_limbs();
+                let negative = ty.integer_shape().is_some_and(|(_, signed)| integer.compare(&DynamicInteger::from_i128(width, signed, 0)) == Ordering::Less);
+                let fill = if negative { u64::MAX } else { 0 };
+                out.extend((0..width).map(|k| (limbs.get(k as usize / 64).copied().unwrap_or(fill) >> (k % 64)) & 1 == 1));
+            }
             (CheckedType::F64, TypeConstant::Real(real)) => Self::put_word(u128::from(real.get().to_bits()), 64, out),
             (CheckedType::F16 | CheckedType::F32 | CheckedType::F128, TypeConstant::FloatBits(bits)) => Self::put_word(bits, self.level_count(site, ty)?, out),
             (CheckedType::Array(element, _), value) => {
@@ -230,11 +240,14 @@ impl ConstEval<'_, '_> {
         Ok(Some(match ty {
             CheckedType::Unit => self.make(CompositeKind::Tuple, Vec::new()),
             CheckedType::Bool => TypeConstant::Bool(levels.first().copied().unwrap_or(false)),
-            CheckedType::UnsignedInteger(bits) => TypeConstant::Integer(word(u32::from(*bits)) as i128),
-            CheckedType::Integer(bits) => {
-                let raw = word(u32::from(*bits)) as i128;
-                let bits = u32::from(*bits);
-                TypeConstant::Integer(if bits < 128 && levels.get(bits as usize - 1).copied().unwrap_or(false) { raw - (1_i128 << bits) } else { raw })
+            CheckedType::UnsignedInteger(bits) | CheckedType::Integer(bits) => {
+                let width = u32::from(*bits);
+                let mut limbs = vec![0_u64; width.div_ceil(64) as usize];
+                for (k, level) in levels.iter().take(width as usize).enumerate() {
+                    limbs[k / 64] |= u64::from(*level) << (k % 64);
+                }
+                let signed = matches!(ty, CheckedType::Integer(_));
+                self.integer_constant(&DynamicInteger::from_pattern(width, signed, &limbs))
             }
             CheckedType::F64 => TypeConstant::Real(IrReal::new(f64::from_bits(word(64) as u64))),
             CheckedType::F16 | CheckedType::F32 | CheckedType::F128 => TypeConstant::FloatBits(word(self.level_count(site, ty)?)),
