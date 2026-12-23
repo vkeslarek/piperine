@@ -276,6 +276,14 @@ class Soi3Bench:
         c.analysis = '.op'
         # gmb, of the back gate, is 0 on this card (the back gate moves no current, see transfer_back_gate_m5)
         c.cell('op', ['@m1[%s=device.%s]' % (q, q) for q in ('id', 'gmf', 'gmbs', 'gds', 'von', 'vdsat')], 'DC_CURRENT', 'the reported id, gmf, gmbs, gds, von and vdsat')
+        # the back flat band reaches the reported value alone: SOI3cap ignores it and the back body factor (soi3cap.c 75-77); nssb makes a
+        # charge no line reads (soi3temp.c 112)
+        for tag, words, changes in (('given', 'vfbf -0.9 V and vfbb -0.5 V given, gammab 0.4', {'vfbf': '-0.9', 'vfbb': '-0.5', 'gammab': '0.4'}),
+                                    ('doping', 'from the doping with nqff 1e10, nqfb 2e10 and nssb 1e10', {'nqff': '10000000000.0', 'nqfb': '20000000000.0', 'nssb': '10000000000.0'})):
+            c = self.new('reported_flat_bands_%s' % tag, 'an nsoi with its body floating (%s without vto) at vds 2 V and vgf 1.5 V, the flat-band voltages %s: the two ngspice reports of the instance (soi3ask.c 140, 340)' % (base, words))
+            self.bias(c, 'nsoi', 'floating', 2.0, 1.5, changes=changes, drop=('vto',))
+            c.analysis = '.op'
+            c.cell('op', ['@m1[vfbf=device.vfbf]', '@m1[vfbb=device.vfbb]'], 'DC_CURRENT', 'the reported vfbf and vfbb')
         # the other polarity, in reverse mode, with m 3 and at 75 °C, where von is no longer vto (soi3ask.c reports the mode's
         # values, the currents and conductances times m)
         c = self.new('reported_quantities_psoi_reverse', 'three parallel psoi with their bodies floating (%s, m 3) in reverse mode at 75 °C, the drain 1 V above the source and the gate at -1.5 V: the values ngspice reports of the instance (soi3ask.c)' % pbase)
