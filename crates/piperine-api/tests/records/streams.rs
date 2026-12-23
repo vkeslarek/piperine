@@ -29,6 +29,22 @@ fn strm01_ac1_identify_stream_name_alone_across_design_records() {
 }
 
 #[test]
+fn strm01_ac1_records_of_one_microstep_come_in_the_order_of_paths() {
+    // §19 rule 8, §4 rule 2: the instance paths are compared segment by segment, the indexes as numbers. The instances are
+    // written against that order: `z` before the loop, whose element 10 comes after element 2, and the top's own site last
+    let modules = "module M() {}\ndigital for M { on at(1u) { emit(\"s\", a: 1u8); } }\n\
+                   module Wrap() { let inner = M(); }\n\
+                   digital for Top { on at(1u) { emit(\"s\", a: 1u8); } }\n";
+    let text = RecordSource::design(modules, "    let z = M();\n    for k in 0..11 { let cell = M(); }\n    let b = Wrap();\n    let b1 = M();\n");
+    let records = RecordRun::kept_records(&text, &["s"]).unwrap_or_else(|failure| panic!("{failure}"));
+    let seen: Vec<String> = records.iter().map(|record| record.instance.clone()).collect();
+    let mut expected = vec!["Top".to_string(), "Top.b.inner".to_string(), "Top.b1".to_string()];
+    expected.extend((0..11).map(|k| format!("Top.cell[{k}]")));
+    expected.push("Top.z".to_string());
+    assert_eq!(seen, expected);
+}
+
+#[test]
 fn strm01_ac6_model_writes_emit_log_accept_log_not() {
     // STRM-01 AC 6 (§19 rule 12): `log` is an ordinary stream. A model writes it with a field `std`'s `log` does not
     // have, and both sites are records of the one stream

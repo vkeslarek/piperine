@@ -640,6 +640,34 @@ fn a_firing_after_a_reopened_instant_is_due_at_the_next_microstep() {
     assert!(!seen.iter().any(|o| matches!(o, ObserveObservation::Fire { at: (_, 0), .. })), "nothing restarts at microstep 0: {seen:?}");
 }
 
+#[test]
+fn a_reopened_instant_with_nothing_due_keeps_its_last_microstep() {
+    // §15 step 3.4, §19 rule 1: the loop goes on only while something is pending, so a round that fires nothing has no
+    // microstep of its own: the settle phase after it is stamped with the last one the instant ran, 1
+    let mut d = EngineBinding::engine(vec![
+        ("sr", SettleRecorder::handle(), vec![("log", "log")]),
+        ("ff", DataFlipFlop::handle(), vec![("clk", "clk"), ("d", "d"), ("q", "q")]),
+    ]);
+    d.start().unwrap();
+    EngineBinding::instant(&mut d, DigitalTick(0));
+    d.host_commit(EngineBinding::net(&d, "clk"), 0, &LOW, DigitalTick(1)).unwrap();
+    d.host_commit(EngineBinding::net(&d, "clk"), 0, &HIGH, DigitalTick(2)).unwrap();
+    EngineBinding::instant(&mut d, DigitalTick(1));
+    d.drain_observations();
+    let round = |d: &mut EngineDigital, settle: bool| {
+        d.run_instant(DigitalTick(2), &[], EngineHorizon::uniform(DigitalTick(10 * NS)), EngineMode { is_static: true, settle }).expect("runs")
+    };
+    assert_eq!(round(&mut d, false).microsteps, 2, "microsteps 0 and 1");
+    d.reopen(DigitalTick(2), true);
+    let quiet = round(&mut d, false);
+    assert_eq!((quiet.microsteps, quiet.boundary.len()), (2, 0), "nothing was due at microstep 2");
+    d.reopen(DigitalTick(2), false);
+    round(&mut d, true);
+    let seen = d.drain_observations();
+    let stamps: Vec<_> = seen.iter().filter_map(|o| if let ObserveObservation::Record { at, .. } = o { Some(*at) } else { None }).collect();
+    assert_eq!(stamps, [(DigitalTick(2), 1)], "{seen:?}");
+}
+
 /// A pulser on `seat` (read by the analog side) and a settler on `late`, for the passing values of
 /// an instant.
 struct PulseBench;

@@ -161,12 +161,16 @@ impl DigitalSolverAdapter {
     }
 
     /// This side as the next point of a sweep: the engine holds what the point before left, `changes` are the nets the
-    /// host wrote since, with the values they held, and the analog copy holds what the engine's nets read now.
-    pub(crate) fn continuing(mut self, changes: Vec<(DigitalNetId, Vec<u8>)>) -> Result<DigitalSolverAdapter> {
+    /// host wrote since, with the values they held, and the analog copy holds what the engine's nets read now. So does the
+    /// assembly of `bound`, which the settle phase of the point before did not reach (§16.1 rule 4).
+    pub(crate) fn continuing(mut self, bound: &mut BindBound, changes: Vec<(DigitalNetId, Vec<u8>)>) -> Result<DigitalSolverAdapter> {
         if self.digital.is_running() {
             for slot in 0..self.slot_nets.len() {
                 let whole = self.digital.read_analog(self.slot_nets[slot]);
                 self.copy[slot] = self.slot_of_bytes(slot, &whole)?;
+                if bound.analog.discrete(slot as u32) != self.copy[slot].as_slice() {
+                    bound.analog.set_discrete(slot as u32, &self.copy[slot]);
+                }
             }
         }
         self.changes = changes;

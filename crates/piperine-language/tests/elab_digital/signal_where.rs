@@ -34,3 +34,18 @@ fn chk01_ac3_initial_value_signal_fails_where_report_e0231() {
         SourceElaboration::ir(&format!("module Top() {{ {body} }}"), "Top");
     }
 }
+
+#[test]
+fn chk01_ac3_initial_value_is_judged_over_the_params_each_instance_has() {
+    // §5.1.11: a required param, bound by the placement
+    let held = |limit: &str, placements: &str| format!("module Held() {{ limit: u8{limit}; signal code: Bit<u8> = 100 where code <= limit; }}\nmodule Top() {{ {placements} }}");
+    SourceElaboration::ir(&held("", "let h = Held() { limit: 168 };"), "Top");
+    InitialSource::refused(&held("", "let h = Held() { limit: 50 };"), "100", "Top.h.code");
+    // a default the `where` is false for, which no instance takes, and one instance that does
+    SourceElaboration::ir(&held(" = 50", "let h = Held() { limit: 168 };"), "Top");
+    InitialSource::refused(&held(" = 50", "let h = Held() { limit: 168 }; let g = Held();"), "100", "Top.g.code");
+    // a value forwarded from the parent's param
+    let forwarded = |lim: u8| format!("module Held() {{ limit: u8 = 0; signal code: Bit<u8> = 100 where code <= limit; }}\nmodule Middle() {{ lim: u8; let h = Held() {{ limit: lim }}; }}\nmodule Top() {{ let m = Middle() {{ lim: {lim} }}; }}");
+    SourceElaboration::ir(&forwarded(168), "Top");
+    InitialSource::refused(&forwarded(50), "100", "Top.m.h.code");
+}

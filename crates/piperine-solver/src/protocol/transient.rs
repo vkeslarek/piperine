@@ -144,6 +144,9 @@ pub struct Protocol<'s, D: DigitalSide, A: AnalogSide> {
     /// A settle commit was delivered to the analog side: the step that arrives at the next time
     /// point reads a jump (is sized and tested by §15.2 rule 6), until one is accepted (§15 S3).
     pub(super) settle_delivered: bool,
+    /// What the settle phase of the last operating point changed and committed, not delivered yet: the analog side keeps
+    /// the state its last round was solved with until a time point follows (§15 S3, §16.1 rule 4).
+    pub(super) held_settle: Option<InstantOutcome>,
     /// How the accepted steps ended.
     pub(super) statistics: StepStatistics,
     /// Whether the step being taken reads a jump.
@@ -386,6 +389,7 @@ impl<'s, D: DigitalSide, A: AnalogSide> Protocol<'s, D, A> {
         self.started = true;
         self.finished = None;
         self.settle_delivered = false;
+        self.held_settle = None;
         self.samples = samples;
     }
 
@@ -409,6 +413,7 @@ impl<'s, D: DigitalSide, A: AnalogSide> Protocol<'s, D, A> {
         if let Some(t) = self.finished {
             return Ok(Ended::Finish(t));
         }
+        self.deliver_held_settle();
         self.in_transient = true;
         let ended = self.stop_tick(stop).and_then(|stop_tick| {
             self.jump = JumpRetake::new(self.settle_delivered);

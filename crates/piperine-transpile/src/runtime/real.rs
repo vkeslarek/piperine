@@ -52,9 +52,9 @@ pub trait RuntimeReal:
     fn sqrt(self) -> Self;
     /// The derivative is `sign(v)`; at exactly zero it is zero.
     fn abs(self) -> Self;
-    /// The smaller of the two; the tangent is that of the one chosen, `self` on a tie.
+    /// The smaller of the two, the other one when one is NaN; the tangent is that of the one chosen, `self` on a tie.
     fn min(self, other: Self) -> Self;
-    /// The larger of the two; the tangent is that of the one chosen, `self` on a tie.
+    /// The larger of the two, the other one when one is NaN; the tangent is that of the one chosen, `self` on a tie.
     fn max(self, other: Self) -> Self;
     /// `self` held in `lo..=hi`, as `self.max(lo).min(hi)`, NaN staying NaN; `lo > hi` or a NaN bound is the
     /// model's panic (`E0105`), raised with the runtime's message. The tangent is that of the bound
@@ -423,12 +423,12 @@ impl<const N: usize> RuntimeReal for RealDual<N> {
     }
 
     fn min(self, other: RealDual<N>) -> RealDual<N> {
-        // `-0.0` is below `+0.0` (H.2 rule 3); the tangent is `self`'s on any other tie
-        if self.value < other.value || (self.value == other.value && (self.value.is_sign_negative() || !other.value.is_sign_negative())) { self } else { other }
+        // the other operand of a NaN, and `-0.0` below `+0.0` (H.2 rule 3); the tangent is `self`'s on any other tie
+        if other.value.is_nan() || self.value < other.value || (self.value == other.value && (self.value.is_sign_negative() || !other.value.is_sign_negative())) { self } else { other }
     }
 
     fn max(self, other: RealDual<N>) -> RealDual<N> {
-        if self.value > other.value || (self.value == other.value && (!self.value.is_sign_negative() || other.value.is_sign_negative())) { self } else { other }
+        if other.value.is_nan() || self.value > other.value || (self.value == other.value && (!self.value.is_sign_negative() || other.value.is_sign_negative())) { self } else { other }
     }
 
     fn clamp(self, lo: RealDual<N>, hi: RealDual<N>) -> RealDual<N> {
@@ -790,6 +790,21 @@ mod tests {
             assert_eq!(RuntimeReal::floor(v).to_bits(), v.floor().to_bits());
             assert_eq!(RuntimeReal::min(v, 1.0).to_bits(), v.min(1.0).to_bits());
             assert_eq!(RuntimeReal::max(v, 1.0).to_bits(), v.max(1.0).to_bits());
+        }
+    }
+
+    #[test]
+    fn min_and_max_over_the_dual_choose_as_over_the_plain_real() {
+        // H.2 rule 3 is one rule at both reals: a NaN gives the other operand with its tangent, and `-0.0` is below `+0.0`
+        let values = [f64::NAN, f64::NEG_INFINITY, -1.5, -0.0, 0.0, 2.0, f64::INFINITY];
+        for (x, y) in values.into_iter().flat_map(|x| values.map(|y| (x, y))) {
+            let (first, second) = (RealDual::<2>::seeded(x, 0), RealDual::<2>::seeded(y, 1));
+            for (dual, plain) in [(first.min(second), RuntimeReal::min(x, y)), (first.max(second), RuntimeReal::max(x, y))] {
+                assert!(dual.value.to_bits() == plain.to_bits() || (dual.value.is_nan() && plain.is_nan()), "{x} and {y}: {} over the dual, {plain} over f64", dual.value);
+                if x.is_nan() != y.is_nan() {
+                    assert_eq!(dual.derivatives, if x.is_nan() { [0.0, 1.0] } else { [1.0, 0.0] }, "{x} and {y}: the tangent of the one that is a number");
+                }
+            }
         }
     }
 

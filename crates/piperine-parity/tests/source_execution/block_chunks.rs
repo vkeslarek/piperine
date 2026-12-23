@@ -111,12 +111,12 @@ impl StructuredBlock {
         // and a block whose `if` has arms over the bound, split inside the `if`; a mutable local leaves the arm
         let conditional = ConditionalBlock::text();
         let structured: &[&str] = &["fn terms_block_5<", "_on_ = false;", "E0418"];
-        // and the param-only `let`s `terms` computes in `f64`, in runs of 2 lines
+        // and the steps of the values params alone give, in runs of 2 lines
         let cases = [
             (true, StructuredBlock::text(true, false), structured, StructuredBlock::BOUND),
             (false, StructuredBlock::text(false, false), structured, StructuredBlock::BOUND),
             (true, conditional, &["fn terms_block_3<", "} else {", "{ acc = "][..], StructuredBlock::BOUND),
-            (true, ParamOnlyChain::text(true), &["fn terms_params_1("][..], 2),
+            (true, ParamOnlyChain::text(true), &["fn prepared_block_1<"][..], 2),
         ];
         for (en, text, markers, bound) in cases {
             let design = TwinDesign::new(&text);

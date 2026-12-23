@@ -756,6 +756,47 @@ fn cross_tolerances_lower_to_the_event() {
 }
 
 #[test]
+fn a_cross_with_no_etol_takes_the_abstol_of_the_nature_it_crosses() {
+    // CORE-05 AC 1 (§17.3 rule 2, §4 rule 5): the default `etol` is the `ABSTOL` of the nature of the quantity crossed, whatever
+    // the natures its defining expression reads: of an explicit node, of a port, of a node a generic module or function takes,
+    // and of the other end where the first is `gnd`. A nature that keeps the default 1 uV leaves it to the session, and an
+    // `etol` written stands.
+    let src = "pub struct Level;\n\
+               pub nature Coarse;\n\
+               impl Potential<Level> for Coarse { const ABSTOL: f64 = 10m; }\n\
+               module Watch<N: Continuous>(a: N) -> Event { cross(a) }\n\
+               fn risen<N: Continuous>(a: N) -> Event { cross(a) }\n\
+               module M(a: Electrical, c: Coarse, out q: Bit = false) { signal over: Coarse; }\n\
+               analog for M { potential(over) +> v(a) - 0.5; }\n\
+               digital for M {\n\
+                 on cross(over) { q <- true; }\n\
+                 on cross(c, None, None, None) { q <- true; }\n\
+                 on cross(gnd, c) { q <- true; }\n\
+                 on Watch(over) { q <- true; }\n\
+                 on risen(over) { q <- true; }\n\
+                 on cross(over, etol: 1u) { q <- true; }\n\
+                 on cross(a) { q <- true; }\n\
+               }\n\
+               module Top() { signal n: Electrical; signal c: Coarse; signal q: Bit; let m = M(n, c, q); }";
+    let ir = SourceElaboration::ir(src, "Top");
+    use piperine_ir::{EventSource, Expression};
+    let tolerances: Vec<Option<f64>> = Read { ir: &ir }
+        .body("M")
+        .events()
+        .iter()
+        .map(|event| match event.source {
+            EventSource::Cross { ttol: None, etol, .. } => etol.map(|etol| match ir.expression(etol) {
+                Expression::Real(real) => real.get(),
+                other => panic!("a constant: {other:?}"),
+            }),
+            ref other => panic!("a cross with no ttol: {other:?}"),
+        })
+        .collect();
+    let coarse = Some(10e-3);
+    assert_eq!(tolerances, [coarse, coarse, coarse, coarse, coarse, Some(1e-6), None]);
+}
+
+#[test]
 fn a_cross_tolerance_that_is_not_constant_is_p0001() {
     // FIX-12 AC 4, re-pinned by T228 (D-3, row 17 of T1; the name is kept, older ledgers cite it): a tolerance that reads a carrier or a probe is later than `param` and
     // is `E0444` at the checker, no longer the `P0001` of the form refusal; a block with a local of a constant is stage `const`,

@@ -1,0 +1,17 @@
+# code	page	words its row holds (`;;` between)	words its row no longer holds (`;;` between): the code map of spec-closure (CODE-01 AC 4)
+E0125	part_i_values.md	on a function, a module, a struct or a trait outside the crate `std`;;`#[stage]` outside the crate `std`	
+E0126	part_i_values.md	a recursion whose body makes structure;;whose depth is not `const`	
+E0133	part_i_values.md	structure chosen by a value later than `const`	
+E0162	part_i_values.md	a function declared by two inherent `impl`s whose headers overlap (§3.7.6)	
+E0185	part_i_values.md	`break` or `continue` outside a loop;;`return` outside a function and a closure	
+E0188	part_i_values.md	an array length;;the `where` of a `fn`;;(a definition, an event head, a connection, a node in `analog`)	`const fn`
+E0210	part_ii_carriers.md	an initial value of a signal or node of the wrong type or length, or one that reads a carrier or a probe	`analysis`
+E0304	part_iii_structure.md	is not a `bool` expression over const generics and params	
+E0318	part_iii_structure.md	the `where` of a signal is included	
+E0380	part_iii_structure.md	the target of an alias is not a module with a body, an `extern` module that is not intrinsic, or an alias	
+E0382	part_iii_structure.md	an alias in a type position other than the head of an `impl`	
+E0441	part_iv_behavior.md	an `Event` read as a `bool` outside a guard or a reaction body;;committed where the type is not `bool`, or carried	
+E0450	part_iv_behavior.md	an expression of stage `linearized` in a reaction body, written there or reached through a function or a `let`	
+E0457	part_iv_behavior.md	an item or a binding of a value named `gnd`	`Nature`;;`str`
+E0601	part_vi_io.md	`emit` written, or reached through a function or a function value;;outside a reaction and `analog`	
+E0611	part_vi_io.md	The argument of `include_str` is not a `str` known at elaboration	

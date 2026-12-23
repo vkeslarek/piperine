@@ -4,6 +4,7 @@ mod digital_only;
 mod extern_records;
 mod files;
 mod grid;
+mod operating_points;
 mod records;
 mod streams;
 mod traces;

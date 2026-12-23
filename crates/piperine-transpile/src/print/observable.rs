@@ -11,7 +11,7 @@
 //! a function that writes no trace (ABI §6.6 rule 4).
 
 use piperine_ir::{ExpressionId, ValueType};
-use piperine_plan::{PlanMode, PlanSource, PlanTarget};
+use piperine_plan::{FunctionPlan, PlanMode, PlanSource, PlanTarget};
 
 use crate::TranspileError;
 use crate::print::frame::FrameAccess;
@@ -47,7 +47,7 @@ impl<'p, 'a> OperatingPointPrinter<'p, 'a> {
         let writes: Vec<String> = f.writes.iter().map(|w| printer.write_name(*w)).collect();
         t.line(&format!("// function {k} `operating_point`: reads {}; writes {} @ {}", names.join(", "), writes.join(", "), printer.function_origin(k)));
         t.line("fn operating_point(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {");
-        let body = self.writer_lines(&reads, &values, &writes)?;
+        let body = self.writer_lines(f, &reads, &values, &writes)?;
         t.indented(|t| {
             for line in &body {
                 t.line(line);
@@ -83,9 +83,9 @@ impl<'p, 'a> OperatingPointPrinter<'p, 'a> {
 
     /// The body of `operating_point`: the reads bound, the block run over `f64`, and each value written: an `f64` as a real,
     /// any other value as its pin bytes, which `runtime::Carried` lays out.
-    fn writer_lines(&self, reads: &[(usize, PlanSource)], values: &[ExpressionId], writes: &[String]) -> Result<Vec<String>, TranspileError> {
+    fn writer_lines(&self, f: &FunctionPlan, reads: &[(usize, PlanSource)], values: &[ExpressionId], writes: &[String]) -> Result<Vec<String>, TranspileError> {
         let printer = self.printer;
-        let mut body = printer.bind_reads(reads)?;
+        let mut body = printer.bind_reads(f, reads)?;
         body.push(format!("let values_ = Self::operating_point_block::<f64>({});", printer.block_arguments(reads)));
         for (j, value) in values.iter().enumerate() {
             body.push(format!("// write {j} `{}`: the value of its `let` at the accepted solution", writes[j]));

@@ -14,6 +14,7 @@
 //! - `implementations`: `ImplementationScan`, the scan of every declaration the impl index of a design replaces.
 //! - `std_crate`: `StdCrate`, a standard library written in a test and a root crate over it.
 //! - `twin`: `TwinSource`, a twin of `tests/e2e/twins/` loaded from disk.
+//! - `gallery`: `GalleryText`, the gallery fences of Appendices D, E and F and the models each is assembled with.
 //! - `spec_corpus` and `spec_tables`: the fenced blocks and the tables of the specification's markdown.
 //!
 //! Data path: `PomSource` (a design built from text) → `CheckedSource` (the same source type checked) → `Ir`.
@@ -26,6 +27,7 @@ pub mod checked;
 pub mod elaboration;
 pub mod elaboration_forms;
 pub mod fragments;
+pub mod gallery;
 pub mod generic_sources;
 pub mod implementations;
 pub mod lowering;
