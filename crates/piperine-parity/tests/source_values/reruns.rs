@@ -89,3 +89,13 @@ fn wide_runs_from_source() {
     // PROOF-01 AC 1, GAPS §4.7-b: integers wider than 64 bits through the compiled backend
     Reruns::wide_integers();
 }
+
+#[test]
+fn h9_runs_from_source() {
+    // GAPS H9, §8.2.23: 1 kOhm and 2 kOhm in parallel are 2/3 kOhm; under the 1 kOhm feed from 1 V that is 0.4 V
+    let ir = RERUNS.project("generation.msl").elaborate("Bench").unwrap_or_else(|refused| panic!("{refused}"));
+    assert!(ir.instance_at("Bench.load[1]").is_some(), "the second iteration's instance");
+    assert!(ir.instance_at("Bench.load[2]").is_none(), "a range of two has no third");
+    let solved = RERUNS.operating_point("generation.msl", "Bench", &["mid"]);
+    assert!((solved[0] - 0.4).abs() <= SOLVE * 0.4, "v(mid) is 0.4 V, the operating point has {:?}", solved[0]);
+}
