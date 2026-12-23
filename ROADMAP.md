@@ -87,7 +87,8 @@ code (user, 2026-11-18 and 2026-11-21).
 15. `lang-server`
 16. `book-excellence` — the whole Book reviewed until it earns "excellent": didactic and precise, an internal arc (each chapter knows where it comes from and where it goes), organised around what one does with the language and not only the language itself; idea in `.specs/features/book-excellence/idea.md` (user, 2026-12-07)
 17. `mcu-toolkit`: grows `piperine-mcu` and `std::mcu` out of the `mcu-cosim` proof of concept into an MCU integration kit (user, 2026-12-21: "o std::mcu vai ser bem alterado até o final"); then `arduino-simulator` and `esp32-simulator` on top of it
-18. `kicad-plugin` — last, after the emulators (user, 2026-12-12): a design becomes a KiCad project through a package outside the core (`piperine kicad`); symbol and footprint are separate attributes from `design-attributes`, attachable by external packages and overridden per instance; a beautiful schematic is a goal; idea in `.specs/features/kicad-plugin/idea.md`
+18. `kicad-plugin` — after the emulators (user, 2026-12-12): a design becomes a KiCad project through a package outside the core (`piperine kicad`); symbol and footprint are separate attributes from `design-attributes`, attachable by external packages and overridden per instance; a beautiful schematic is a goal; idea in `.specs/features/kicad-plugin/idea.md`
+19. `pss-improvements` — last (user, 2026-12-23): the PSS and optimization start from an averaged or an earlier solution instead of the operating point; idea in `.specs/features/pss-improvements/idea.md`
 
 Not in v1: `periodic-small-signal`, `surrogate-models`, real-time streams / GUI (after the core and plugins).
 
@@ -119,6 +120,7 @@ Not in v1: `periodic-small-signal`, `surrogate-models`, real-time streams / GUI 
 | `esp32-simulator` | An ESP32 firmware co-simulated with the circuit through Renode (MIT, to confirm; QEMU fork as the alternative) behind a device plugin: GPIO, LEDC, ADC, DAC, UART; pull-on-read sync with validity windows | idea in `.specs/features/esp32-simulator/idea.md`; **depends on `device-plugins`**; **much later** (user, 2026-11-24) |
 | `python-host` | The Python host over the current host library: `piperine` package, `piperine py init`, typed tables and failures, a mapping gate to the Rust host. `host-iii` capabilities (force/release, waits, `run_until`, continuations) stay deferred | delivered on `feature/python-host` for the current host (B4 current-host part); the `host-iii` Python counterpart follows `host-iii` (PYH-16) |
 | `book-excellence` | The whole Book reviewed by Fable against a rubric for "excellent": didactic and precise, a coherent arc, task-first (what one does with Piperine) with the language taught along the way; every listing still held by a test | idea in `.specs/features/book-excellence/idea.md`; after `lang-server` (user, 2026-12-07) |
+| `pss-improvements` | A start state for expensive analyses (capacitor voltages, inductor currents, discrete registers), taken from an averaged model or from an earlier point's solution, so the PSS and each optimization point begin near their answer | idea in `.specs/features/pss-improvements/idea.md`; last (user, 2026-12-23) |
 | `lang-server` | The language server, rebuilt on the POM's reflection (the old crate and the VS Code extension were removed by `code-clarity`) | last (user) |
 
 ---
