@@ -14,7 +14,7 @@ The solver's half, read on the branch `h3-solver` over `bc56ec437`. The API's ha
 | 6 | `LiveInstant::microstep` at a stop, an end and a finish | the seam does not say which microstep ran last | `DigitalSide::last_microstep`, over `EngineDigital::last_microstep` |
 | 7 | `HostHands<'h>` lends its boxes for one call | the protocol held its observer as `'static` | `Protocol<'s, ..>` and `StepView::observe` take an observer of the lifetime of the sink |
 | 8 | `LiveTransient` holds `parts: RunParts` | a run that has not begun has no parts | `parts: Option<RunParts>`; the engine is in `circuit.abi.digital` until the first call and in `parts.digital` from then on |
-| 9 | - | `StepEnd::ALL` lists every end | it holds `Landing(HostStop)` too, and its unit tests are re-pinned |
+| 9 | - | `StepEnd::ALL` lists every end | it holds `Landing(HostStop)` too, and its unit tests are re-pinned; `HostCancel` later, as the design of the cancel asks |
 
 ## Where each lane finds what it calls
 

@@ -570,7 +570,16 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
         // Step 2: the discrete instants before t_c, stopping before a landing.
         let (mut settle, mut final_mark) = (true, false);
         self.delivery.stream_instants((!unknowns).then_some(self.options.seconds_per_tick));
-        let advanced = self.discrete.advance(tick_c, &mut self.delivery).map_err(|e| Self::at(self.time(tick_c), e))?;
+        // a step with no unknown may hold the whole run, so the look-ahead reads the cancel; a cancel shortens no other step
+        let heeds = !unknowns && self.cancel.is_some();
+        if heeds {
+            self.discrete.heed_cancel(self.cancel.clone());
+        }
+        let advanced = self.discrete.advance(tick_c, &mut self.delivery).map_err(|e| Self::at(self.time(tick_c), e));
+        if heeds {
+            self.discrete.heed_cancel(None);
+        }
+        let advanced = advanced?;
         self.delivery.stream_instants(None);
         match advanced {
             AdvanceOutcome::Reached => {}

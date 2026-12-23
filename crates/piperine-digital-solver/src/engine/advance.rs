@@ -2,6 +2,9 @@
 //! a target time, each under a sub-checkpoint, and stop before the first one
 //! that touches the analog side.
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use crate::engine::{EngineDigital, EngineHorizon, EngineMode, EngineOutcome};
 use crate::instant::Stepped;
 use crate::landing::DigitalLandingCause;
@@ -59,6 +62,17 @@ impl EngineDigital {
         }
     }
 
+    /// The flag every look-ahead reads before each instant from now on: once it is set the next instant is a landing,
+    /// left untouched. `None` reads nothing.
+    pub fn heed_cancel(&mut self, flag: Option<Arc<AtomicBool>>) {
+        self.cancel = flag;
+    }
+
+    /// Whether the flag the look-ahead heeds is set.
+    fn is_cancelled(&self) -> bool {
+        self.cancel.as_ref().is_some_and(|flag| flag.load(Ordering::Relaxed))
+    }
+
     /// One iteration of the look-ahead: the next due instant strictly before `to`, run under its own
     /// sub-checkpoint, or reported when it is a landing or a finish (then it is restored, untouched).
     ///
@@ -66,6 +80,9 @@ impl EngineDigital {
     /// host's is one when no other cause made it a landing: it ran to its end first, so a cause that makes it a time
     /// point is reported as without the watch. One that fails after a watch fired is one too: the host is told of the
     /// watch before the instant goes on to the failure.
+    ///
+    /// The first instant after the host's cancel is one too when no other cause made it a landing: it runs first, as for a
+    /// watch, so that a time point stays one.
     pub fn advance_instant(&mut self, to: DigitalTick) -> Result<AdvanceStep, DigitalError> {
         let Some(s) = self.next_due() else { return Ok(AdvanceStep::Reached) };
         if s >= to {
@@ -75,10 +92,11 @@ impl EngineDigital {
             return Ok(AdvanceStep::Landing { tick: s, cause: DigitalLandingCause::HostStop });
         }
         self.host_waits.note_ahead(false);
+        let cancelled = self.is_cancelled();
         let sub = self.mark();
         let stepped = self.microsteps(s, &[], EngineHorizon::uniform(to), EngineMode::default(), true);
         let watched = self.host_waits.fired_ahead();
-        if watched || matches!(&stepped, Ok(Stepped::Landing { .. }) | Ok(Stepped::Done(EngineOutcome { finish: true, .. }))) {
+        if watched || cancelled || matches!(&stepped, Ok(Stepped::Landing { .. }) | Ok(Stepped::Done(EngineOutcome { finish: true, .. }))) {
             self.rewind(&sub);
         }
         self.release(sub);
@@ -86,6 +104,7 @@ impl EngineDigital {
             Ok(Stepped::Landing { cause }) => AdvanceStep::Landing { tick: s, cause },
             Ok(Stepped::Done(outcome)) if outcome.finish => AdvanceStep::Final(s),
             _ if watched => AdvanceStep::Landing { tick: s, cause: DigitalLandingCause::HostWaiter },
+            Ok(Stepped::Done(_)) if cancelled => AdvanceStep::Landing { tick: s, cause: DigitalLandingCause::HostCancel },
             Ok(Stepped::Done(_)) => AdvanceStep::Ran(s),
             Err(error) => return Err(error),
         })

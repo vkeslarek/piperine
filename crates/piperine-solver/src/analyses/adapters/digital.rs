@@ -3,6 +3,7 @@
 
 use std::collections::HashMap;
 use std::ops::Range;
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use piperine_abi::shape::specification::LinkageKind;
@@ -37,6 +38,7 @@ impl From<DigitalLandingCause> for SideLandingCause {
             DigitalLandingCause::Irreversible => SideLandingCause::Irreversible,
             DigitalLandingCause::HostWaiter => SideLandingCause::HostWaiter,
             DigitalLandingCause::HostStop => SideLandingCause::HostStop,
+            DigitalLandingCause::HostCancel => SideLandingCause::HostCancel,
         }
     }
 }
@@ -326,6 +328,10 @@ impl DigitalSide for DigitalSolverAdapter {
                 AdvanceStep::Final(tick) => return Ok(AdvanceOutcome::Final(tick.0)),
             }
         }
+    }
+
+    fn heed_cancel(&mut self, flag: Option<Arc<AtomicBool>>) {
+        self.digital.heed_cancel(flag);
     }
 
     fn fire(&mut self, net: EventNetId, at: Tick) -> Result<()> {

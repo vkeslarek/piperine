@@ -2,6 +2,9 @@
 //! stops before the first one that touches the analog side, restoring that
 //! instant whole; `HORIZON` and `TICK`; times that round to one tick.
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use super::engine_binding::EngineBinding;
 use piperine_device_fixtures::digital::{And2, ClockWatch, DataFlipFlop, LaterDelayed, Inverter, Lagged, Odd, Sampler, Setter, Settler, Stub, Timer};
 use piperine_device_fixtures::binding::{Placed, PlanBinding};
@@ -98,6 +101,30 @@ fn a_landing_instant_is_rewound_and_reported_once() {
     assert_eq!(d.checkpoint(), before, "the landing instant is untouched");
     d.run_instant(DigitalTick(5), &[], EngineHorizon::uniform(DigitalTick(20)), EngineMode::default()).unwrap();
     assert_eq!(d.advance_instant(DigitalTick(20)).unwrap(), AdvanceStep::Reached, "once run, the landing is not reported again");
+}
+
+#[test]
+fn a_cancel_lands_the_next_instant_and_a_time_point_stays_one() {
+    let flag = Arc::new(AtomicBool::new(false));
+    let mut d = EngineBinding::started(Landings::engine_with(vec![("clock", Timer::handle(), vec![("out", "clk")])], &[]));
+    d.heed_cancel(Some(Arc::clone(&flag)));
+    let to = DigitalTick(100 * NS);
+    assert_eq!(d.advance_instant(to).unwrap(), AdvanceStep::Ran(DigitalTick(10 * NS)));
+    flag.store(true, Ordering::Relaxed);
+    let before = d.checkpoint();
+    let landing = AdvanceStep::Landing { tick: DigitalTick(20 * NS), cause: DigitalLandingCause::HostCancel };
+    assert_eq!(d.advance_instant(to).unwrap(), landing);
+    assert_eq!(d.checkpoint(), before, "the landing instant is untouched");
+    assert!(!DigitalLandingCause::HostCancel.is_time_point());
+    d.heed_cancel(None);
+    assert_eq!(d.advance_instant(to).unwrap(), AdvanceStep::Ran(DigitalTick(20 * NS)), "without the flag the run goes on");
+
+    // an instant that is a landing of its own keeps its cause
+    let mut d = EngineBinding::started(Landings::engine_with(vec![("inv", Inverter::handle(), vec![("a", "a"), ("y", "y")])], &["y"]));
+    d.host_commit(EngineBinding::net(&d, "a"), 0, &HIGH, DigitalTick(5)).unwrap();
+    d.heed_cancel(Some(flag));
+    let own = AdvanceStep::Landing { tick: DigitalTick(5), cause: DigitalLandingCause::AnalogReadChanged };
+    assert_eq!(d.advance_instant(DigitalTick(20)).unwrap(), own);
 }
 
 #[test]

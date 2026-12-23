@@ -5,6 +5,9 @@
 pub mod advance;
 pub mod instant;
 
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+
 use crate::engine::instant::{ReachedNets, SettleSlots, SettledNets};
 use crate::fused::FusedPasses;
 use crate::host_watch::{EngineHostStop, HostWaits};
@@ -228,6 +231,8 @@ pub struct EngineDigital {
     pub(crate) suspended: Option<(DigitalTick, u32)>,
     /// What a host that pauses the run waits for: nothing in a run no host pauses.
     pub(crate) host_waits: HostWaits,
+    /// The flag a look-ahead reads before each instant; `None` reads nothing (`heed_cancel`).
+    pub(crate) cancel: Option<Arc<AtomicBool>>,
     /// The instant whose settle phase ran before a wait of the host's suspended it: resumed, it does not run it again.
     pub(crate) settle_ran: Option<DigitalTick>,
     /// What the analog-read nets have passed through in the instant being run, over all its parts:
@@ -280,6 +285,7 @@ impl EngineDigital {
             waited: Vec::new(),
             suspended: None,
             host_waits: HostWaits::default(),
+            cancel: None,
             settle_ran: None,
             passing: PassingValues::default(),
             last_run: None,

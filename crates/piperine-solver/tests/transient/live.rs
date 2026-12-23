@@ -12,7 +12,7 @@ use piperine_device_fixtures::digital;
 use piperine_device_fixtures::mixed_design;
 use piperine_solver::device_authoring::{BindPort, ParamValue};
 use piperine_solver::prelude::{
-    ActAt, AnalysisContext, CircuitBuilder, CircuitInstance, HostHands, HostPlace, LiveAction, LiveOptions, LiveReason, LiveStop, LiveTransient, NetId, Policy, SetOutcome, Solver,
+    ActAt, AnalogError, AnalysisContext, CircuitBuilder, CircuitInstance, HostHands, HostPlace, LiveAction, LiveOptions, LiveReason, LiveStop, LiveTransient, NetId, Policy, SetOutcome, Solver,
     TransientAnalysisOptions, TransientAnalysisResult, Until,
 };
 use piperine_solver::protocol::{ObservationKind, SideObservation, Sink, StepObserver, StepView, Tick};
@@ -30,6 +30,25 @@ struct Tape(Rc<RefCell<Vec<SideObservation>>>);
 impl Sink for Tape {
     fn observe(&mut self, o: &SideObservation) {
         self.0.borrow_mut().push(o.clone());
+    }
+}
+
+/// Keeps every observation, and sets a flag with the commit the clock makes at the tick `at`.
+struct CancellingTape {
+    /// The observations.
+    tape: Rc<RefCell<Vec<SideObservation>>>,
+    /// The flag.
+    flag: Arc<AtomicBool>,
+    /// The tick of the edge that sets it.
+    at: Tick,
+}
+
+impl Sink for CancellingTape {
+    fn observe(&mut self, o: &SideObservation) {
+        self.tape.borrow_mut().push(o.clone());
+        if matches!(o.kind, ObservationKind::Commit { made, .. } if made == self.at) {
+            self.flag.store(true, Ordering::Relaxed);
+        }
     }
 }
 
@@ -76,6 +95,13 @@ impl Live {
         b.device(mixed_design::BitDigitalToAnalog::module(), "dac", &[("vref", ParamValue::Real(1.0))], &[net("code"), BindPort::Node(o.clone())]);
         CircuitBuilding::add_resistor(&mut b, "r1", 1.0e3, &o, &c);
         CircuitBuilding::add_capacitor(&mut b, "c1", 1.0e-7, &c, &gnd);
+        b.build().expect("build")
+    }
+
+    /// A clock of half period `HALF` and nothing analog.
+    fn clock_alone() -> CircuitInstance {
+        let mut b = CircuitBuilder::new("clock");
+        b.device(digital::Timer::module(), "clk", &[("half", ParamValue::Real(HALF))], &[BindPort::Net("code".to_string())]);
         b.build().expect("build")
     }
 
@@ -278,6 +304,30 @@ fn a_cancelled_run_goes_on() {
     let result = live.finish().expect("the run ends");
     assert_eq!(Live::last_solution(&result), Live::last_solution(&reference));
     assert_eq!(*tape.borrow(), *plain.borrow());
+}
+
+#[test]
+fn a_design_with_no_analog_unknown_is_cancelled_at_the_next_instant() {
+    let whole = Rc::new(RefCell::new(Vec::new()));
+    let mut live = Live::of(Live::clock_alone(), Live::options());
+    Live::run_to(&mut live, None, &whole);
+
+    // the whole run is one step: the edge at 300 us sets the flag, and the run stops at the one after it
+    let half: Tick = 100_000_000_000;
+    let (flag, tape) = (Arc::new(AtomicBool::new(false)), Rc::new(RefCell::new(Vec::new())));
+    let sink = CancellingTape { tape: Rc::clone(&tape), flag: Arc::clone(&flag), at: 3 * half };
+    let mut live = Live::of(Live::clock_alone(), Live::options().with_cancel(Arc::clone(&flag)));
+    let stop = live.advance(&Until::default(), HostHands { sink: Box::new(sink), observer: Box::new(NoHands) }).expect("a cancel is no failure");
+    assert_eq!((stop.reason, stop.at.tick), (LiveReason::Cancelled, 4 * half));
+    flag.store(false, Ordering::Relaxed);
+    assert_eq!(Live::run_to(&mut live, None, &tape).reason, LiveReason::End);
+    assert_eq!(*tape.borrow(), *whole.borrow(), "the cancel changes nothing of the run");
+
+    // a run no host pauses ends there
+    let sink = CancellingTape { tape: Rc::default(), flag: Arc::clone(&flag), at: 3 * half };
+    let mut solver = Solver::new(Live::clock_alone()).with_tran_opts(Live::options().with_cancel(flag)).with_sink(Box::new(sink));
+    let error = solver.tran().expect("tran").solve().expect_err("the run is cancelled");
+    assert!(matches!(error, AnalogError::Cancelled { time } if (time - 4.0e-4).abs() < 1.0e-15), "{error}");
 }
 
 #[test]
