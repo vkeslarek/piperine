@@ -124,15 +124,6 @@ impl AnalogLowering<'_, '_, '_> {
     /// probe's nodes, or the flow of the branch between them (the type checker accepted a probe call only). A
     /// branch the module gives no potential contribution is a leaf like any other (`flow_leaf_branch`), so a probe
     /// of the same flow contributes 1 and any other quantity is held constant (§14.2.3). `None` is a diagnostic.
-    pub(in crate::elaboration) fn ddx_variable(&mut self, scope: &mut ElaboratorScope, probe: BodyExpressionId) -> Option<(Variable, bool)> {
-        let mut terminals = Vec::new();
-        for operand in self.probe_nodes(probe)? {
-            terminals.push(self.lower_terminal(scope, operand)?);
-        }
-        self.ddx_variable_of(scope, probe, &terminals)
-    }
-
-    /// [`AnalogLowering::ddx_variable`] of the probe `probe` over the branch `terminals` name.
     pub(super) fn ddx_variable_of(&mut self, scope: &mut ElaboratorScope, probe: BodyExpressionId, terminals: &[Terminal]) -> Option<(Variable, bool)> {
         let node = self.state.design.expression_node(probe).clone();
         let BodyExpressionKind::Call { callee, .. } = &node.kind else { return None };

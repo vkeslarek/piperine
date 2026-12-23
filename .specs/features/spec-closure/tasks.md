@@ -10490,7 +10490,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 #### T278: The `EventFunction` family
 
-**What**: A function returning `Event` with a guarded or binding `match` arm, `if let`, a loop, `break`, `continue`, a bare `return` or a pattern `let` elaborates; an `on` head with more than one leaf set at run time is `E0133`; the 11 rows are deleted (L75).
+**What**: A function returning `Event` with a guarded or binding `match` arm, `if let`, a loop, `break`, `continue`, a bare `return` or a pattern `let` elaborates; an `on` head with more than one leaf set at run time is `E0133`; the 11 rows are deleted (L75). A device site after a `break` or `continue` of an unrolled loop whose condition reads a `let` the loop assigns (`UnderExitThatSetsFlag`, refused since the join of the phase 6 stack) is lowered, and its row deleted.
 **Where**: `crates/piperine-language/src/elaboration/functions/events.rs`
 **Depends on**: T270, T277
 **Requirement**: REF-03

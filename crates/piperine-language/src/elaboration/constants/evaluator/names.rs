@@ -148,7 +148,7 @@ impl ConstEval<'_, '_> {
 
     /// The value a module-body `let` binding stands for: the whole value of an identifier pattern,
     /// the matching component of a tuple pattern over a tuple expression.
-    pub(in crate::elaboration) fn body_let_value(design: &Design, binding: DeclarationId) -> Option<BodyExpressionId> {
+    pub(crate) fn body_let_value(design: &Design, binding: DeclarationId) -> Option<BodyExpressionId> {
         let data = design.declaration_data(binding);
         let DeclarationKind::Binding(b) = &data.kind else { return None };
         if b.origin != crate::pom::BindingOrigin::BodyLet {

@@ -365,6 +365,8 @@ pub enum ValueForm {
     UnaryExpression,
     /// {} under a condition that binds a local
     UnderConditionThatBindsLocal,
+    /// {} after a `break` or `continue` whose condition reads an assigned `let`
+    UnderExitThatSetsFlag,
     /// {} under an `if let`
     UnderIfLet,
     /// unit type
@@ -573,6 +575,7 @@ impl ValueForm {
         ValueForm::TypeThatHasNoValueInIr,
         ValueForm::UnaryExpression,
         ValueForm::UnderConditionThatBindsLocal,
+        ValueForm::UnderExitThatSetsFlag,
         ValueForm::UnderIfLet,
         ValueForm::UnitType,
         ValueForm::UnresolvedName,
@@ -768,6 +771,7 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::TypeThatHasNoValueInIr), text: "a type that has no value in the IR", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::UnaryExpression), text: "unary expression", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::UnderConditionThatBindsLocal), text: "{} under a condition that binds a local", owner: RefusalOwner::Unswept },
+        RefusalRow { form: RefusedForm::Value(ValueForm::UnderExitThatSetsFlag), text: "{} after a `break` or `continue` whose condition reads a `let` the loop assigns", owner: RefusalOwner::Task("T278") },
         RefusalRow { form: RefusedForm::Value(ValueForm::UnderIfLet), text: "{} under an `if let`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::UnitType), text: "unit type", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::UnresolvedName), text: "an unresolved name", owner: RefusalOwner::Unswept },

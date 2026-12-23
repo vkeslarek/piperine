@@ -137,7 +137,7 @@ analog for AssignedExits {
 }
 
 /// The loops of `AssignedExits` unrolled, `ddx` reading each result: the values are constants, their slopes 0.
-module AssignedExitsUnrolled(a: Electrical, o1: Electrical, o2: Electrical, o3: Electrical, o4: Electrical, s1: Electrical, s2: Electrical, s3: Electrical, s4: Electrical) {}
+module AssignedExitsUnrolled(a: Electrical, o1: Electrical, o2: Electrical, o3: Electrical, o4: Electrical, o5: Electrical, s1: Electrical, s2: Electrical, s3: Electrical, s4: Electrical, s5: Electrical) {}
 analog for AssignedExitsUnrolled {
     let b = v(a, gnd);
     for k in 0..3 { if b < 1.0 { b = 2.0; break; } b = b + 100.0; }
@@ -156,6 +156,11 @@ analog for AssignedExitsUnrolled {
     for k in 0..3 { match one { n if e < n => { e = 2.0; break; } _ => {} } e = e + 100.0; }
     v(o4, gnd) +> e;
     v(s4, gnd) +> ddx(e, v(a, gnd));
+    let f = v(a, gnd);
+    let g = 0.0;
+    for k in 0..3 { if f < 1.0 { f = 2.0; break; } f = f + 100.0; g = g + ddx(f * f, v(a, gnd)); }
+    v(o5, gnd) +> f;
+    v(s5, gnd) +> g;
 }
 
 /// `a` at 0.5 V under the exits whose conditions read what their arms assign.
@@ -168,7 +173,7 @@ module AssignedExitsRun() {
 /// `a` at 0.5 V under the same, unrolled.
 module AssignedExitsUnrolledRun() {
     signal a: Electrical; signal o1: Electrical; signal o2: Electrical; signal o3: Electrical; signal o4: Electrical;
-    signal s1: Electrical; signal s2: Electrical; signal s3: Electrical; signal s4: Electrical;
+    signal s1: Electrical; signal s2: Electrical; signal s3: Electrical; signal s4: Electrical; signal s5: Electrical; signal o5: Electrical;
     let s = Src(a, gnd) { dc: 0.5 };
-    let d = AssignedExitsUnrolled(a, o1, o2, o3, o4, s1, s2, s3, s4);
+    let d = AssignedExitsUnrolled(a, o1, o2, o3, o4, o5, s1, s2, s3, s4, s5);
 }

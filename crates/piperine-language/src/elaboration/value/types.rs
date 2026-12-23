@@ -34,6 +34,11 @@ impl TypeArena {
         TypeArena { ids: decls.iter().enumerate().map(|(index, decl)| (*decl, IrTypeId(index as u32))).collect(), instances: BTreeMap::new(), shapes: Vec::new() }
     }
 
+    /// How many entries the arena holds, which names the next one apart from them all.
+    pub(super) fn entry_count(&self) -> usize {
+        self.shapes.len()
+    }
+
     /// The entry of the instance `nominal` of a generic struct or enum, `None` before it is registered.
     fn instance_id(&self, nominal: &Nominal) -> Option<IrTypeId> {
         self.instances.get(nominal).copied()

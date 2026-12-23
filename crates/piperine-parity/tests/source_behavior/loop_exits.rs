@@ -89,6 +89,11 @@ fn an_exit_under_a_condition_that_reads_what_its_arm_assigns_is_taken_where_it_s
             ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, name, Coordinate::OperatingPoint), wanted, actual);
         }
     }
+    // the `ddx` in the body unrolls the loop, and no iteration reaches it: the `break` leaves in the first one
+    let seen = RUN.operating_point("loop_exits.msl", "AssignedExitsUnrolledRun", &["o5", "s5"]);
+    for ((name, wanted), actual) in ["break before a ddx", "the sum of no ddx"].into_iter().zip([2.0, 0.0]).zip(seen) {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("AssignedExitsUnrolledRun", name, Coordinate::OperatingPoint), wanted, actual);
+    }
 }
 
 #[test]

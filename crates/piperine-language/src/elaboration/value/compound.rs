@@ -274,7 +274,7 @@ impl ValueLowering<'_, '_, '_> {
     /// assignment being `E0183`; one that did would stop the run by name, never a silent value.
     fn unassigned_function(&mut self, params: &[ValueType], result: &ValueType, origin: &IrOrigin) -> Option<FunctionId> {
         // the body is the `unwrap` of a variant that is not the one it asks: a fault of the run, of the result's type
-        let spelling = format!("UnassignedResult{}", self.state.values.type_arena.shapes.len());
+        let spelling = format!("UnassignedResult{}", self.state.values.type_arena.entry_count());
         let variant = |name: &str, discriminant, form, fields| TypeVariantData { name: name.to_string(), discriminant, form, fields };
         let kind = ModelTypeKind::Enum {
             tag_levels: 1,

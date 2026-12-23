@@ -30,7 +30,8 @@ fn elab10_ac1_function_item_closure_captures_nothing_stands_where() {
     ] {
         let source = Module::of(body);
         CheckedSource::assert_clean(&source);
-        SourceElaboration::ir(&source, "Top").check().unwrap_or_else(|errors| panic!("{body}: {errors:?}"));
+        let broken = SourceElaboration::ir(&source, "Top").check();
+        assert!(broken.is_empty(), "{body}: {broken:?}");
     }
 }
 

@@ -193,14 +193,13 @@ impl ValueLowering<'_, '_, '_> {
         let slots = self.call_slots(call);
         let groups = parameters.into_iter().zip(slots).filter_map(|(parameter, slot)| slot.and_then(|argument| self.leaf_group_of_expression(argument)).map(|group| (parameter, group))).collect();
         LeafArguments::new(groups)
+    }
 
     /// Whether code lowered in `scope` holds the enum of a group: an arm of its dispatch binds the environment of its leaf to
     /// locals, so code that holds no local (a value lowered standalone, where a `ddx` runs the functions it calls
     /// symbolically, `analog/expansion.rs`) keeps each closure a function value, whose tangent the differentiator carries.
     fn holds_leaf_enums(scope: &ElaboratorScope) -> bool {
         !scope.digital.no_locals
-    }
-
     }
 
     /// The arena entry of the enum of `group` under the substitution being lowered, added on its first use.

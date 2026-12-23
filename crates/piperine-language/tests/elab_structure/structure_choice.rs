@@ -16,7 +16,7 @@ impl ChosenUse {
     /// The codes and messages of `source`, which must be refused.
     fn refused(source: &str) -> Vec<(String, String)> {
         let found = SourceElaboration::run(source, "Top").expect_err("a choice of structure by a value later than `const`");
-        found.iter().map(|d| (d.diagnostic.code.clone(), d.diagnostic.message.clone())).collect()
+        found.iter().map(|d| (d.diagnostic.code.to_string(), d.diagnostic.message.clone())).collect()
     }
 }
 

@@ -603,7 +603,7 @@ fn expect_with_a_message_elaboration_cannot_read_is_p0001() {
     // result is one (T750, §1.2.9); a text chosen by a run-time value is not, and is `P0001` naming `expect`.
     let read = ElaborationForms::reaching("fn why() -> str { \"it is there\" }\nfn f(o: Option<u8>) -> u8 { o.expect(why()) }", &["f(Some(3))"]);
     let ir = SourceElaboration::ir(&read, "Top");
-    assert_eq!(ir.expressions().filter_map(|e| match e { piperine_ir::Expression::Unwrap { message, .. } => message.clone(), _ => None }).collect::<Vec<_>>(), ["it is there"]);
+    assert_eq!(ir.expressions().filter_map(|e| match e { piperine_ir::Expression::Unwrap { message, .. } => Some(message.clone()), _ => None }).collect::<Vec<_>>(), ["it is there"]);
     let source = ElaborationForms::reaching("fn f(o: Option<u8>, c: bool) -> u8 { o.expect(if c { \"a\" } else { \"b\" }) }", &["f(Some(3), true)"]);
     let refused = SourceElaboration::run(&source, "Top").expect_err("a message chosen at run time");
     assert_eq!(SourceElaboration::codes(&refused), ["P0001"], "{source}");

@@ -262,7 +262,7 @@ impl AnalogLowering<'_, '_, '_> {
                 }
                 // the flag of an exit is a local of the body: a test that reads it cannot stand alone
                 ArmCondition::Lowered { flagged: true, .. } => {
-                    self.refuse_with(scope.values.file, span, ValueForm::UnderConditionThatBindsLocal, [what.to_string()]);
+                    self.refuse_with(scope.values.file, span, ValueForm::UnderExitThatSetsFlag, [what.to_string()]);
                     return None;
                 }
                 ArmCondition::Lowered { condition, holds, origin, .. } => {

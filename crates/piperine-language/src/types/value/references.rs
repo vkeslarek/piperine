@@ -229,9 +229,9 @@ impl ModuleTyping<'_, '_> {
                 Some(CheckedType::Array(Box::new(element), length))
             }
             _ => {
-                let outer = std::mem::replace(&mut self.state.modules.naming_bundle, true);
+                let outer = self.state.modules.replace_naming_bundle(true);
                 let lowered = self.expressions().lower_type(ty);
-                self.state.modules.naming_bundle = outer;
+                self.state.modules.replace_naming_bundle(outer);
                 lowered
             }
         }
