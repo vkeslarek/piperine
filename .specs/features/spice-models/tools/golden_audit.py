@@ -234,7 +234,7 @@ EXPLANATIONS = [
     Explanation("heating", "hisim/hisim_hv[12]", "[np]mos_self_heating_(params|power)_hot", 960.0,
                 "the rise ends at shemax, whose smooth clamp takes from the power (hsmhvld.c 1416-1419, hsmhv2ld.c 1560-1562), and powrat splits the power",
                 (("shemax", 1e9), ("powrat", 1), ("lpowrat", 0), ("wpowrat", 0), ("ppowrat", 0), ("prattemp1", 0), ("prattemp2", 0))),
-    Explanation("sweep", "hisim/hisim2", "[np]mos_reported_charges_sweep", math.inf, "ngspice evaluates the reported charges at an operating point and reports 0 in a sweep, which is what the cell asks",
+    Explanation("sweep", "hisim/hisim2", "[np]mos_reported_charges_sweep", 1001.0, "ngspice evaluates the reported charges at an operating point and reports 0 in a sweep, which is what the cell asks",
                 where="hisim2.msl, the charges under is_operating_point()"),
     Explanation("polarity", "mosfet/mos[12369]", ".*aluminium.*", 1001.0, "tpg 0 is an aluminium gate in both polarities, its work function the 3.2 V of mos*temp.c", (("tpg", 1),)),
     Explanation("polarity", "mesfet/hfet2", ".*", 900.0, "vt1 and vt2 default to the vto of the card, before its sign: a p-channel device has another capacitance (hfet2temp.c 36-39)", (("vt1", 0.7), ("vt2", 0.2))),
@@ -244,12 +244,10 @@ EXPLANATIONS = [
                 options="gmin=1e-16"),
     Explanation("heating", "hisim/hisim_hv[12]", "nmos_qa_dcsw_nf_rth0w_t27", 3.5, "the rise nears shemax, whose smooth clamp takes from the power (hsmhvld.c 1416-1419, hsmhv2ld.c 1560-1562)", (("shemax", 1e5),)),
     Explanation("polarity", "soi/soi3", "threshold_tpg0", 1001.0, "tpg 0 is an aluminium gate in both polarities, its work function the 3.2 eV of soi3temp.c 156", (("tpg", 1),)),
-    Explanation("polarity", "soi/(smoke_)?bsim3_soi_(pd|fd|dd)", ".*self_heating(?!_transient).*|full_card_(ac|noise|output|transfer)|instance_parameters", 400.0,
+    Explanation("polarity", "soi/(smoke_)?bsim3_soi_(pd|fd|dd)", ".*self_heating.*|full_card_(ac|noise|output|transfer)|instance_parameters", 400.0,
                 "the thermal terms of the load carry no polarity, so a p-channel device solves another circuit (ledger B3SOIFD-5, B3SOIDD-4, B3SOIPD-6)", (("shmod", 0),), wrong="p"),
     Explanation("heating", "soi/(smoke_)?bsim3_soi_(fd|dd)", ".*self_heating.*|full_card_(noise|output|transfer)|instance_parameters", 100.0,
                 "the thermal terms of the load carry no polarity, so the current of a p-channel device is not the one that heats it (ledger B3SOIFD-5, B3SOIDD-4)", (("shmod", 0),), wrong="p"),
-    Explanation("polarity", "soi/bsim3_soi_(pd|fd|dd)", "self_heating_transient.*", math.inf,
-                "the thermal terms of the load carry no polarity, and the p-channel device they give finds no operating point (ledger B3SOIFD-5, B3SOIDD-4, B3SOIPD-6)", (("shmod", 0),), wrong="p"),
     Explanation("polarity", "soi/bsim4_soi", "nmos_transient_self_heating", 400.0, "the charge terms of the temperature lack the polarity (ledger B4SOI-6)", (("shmod", 0),), wrong="p"),
     Explanation("conservation", "soi/bsim3_soi_fd", ".*transient.*|initial_conditions|sidewall_.*_alone", 1e8, "the load puts no current in the row of the body: the charge of the body leaves through no terminal (b3soifdld.c 3131-3139)", (("debug", -1),), where="bsim3_soi_fd.msl, the one-node flows of the charges"),
     Explanation("conservation", "soi/(smoke_)?bsim4_soi", "[np]mos_(ac|noise)_rbodymod1", 250.0, "rbodymod 1 stamps a current that leaves through no terminal (ledger B4SOI-2)", (("rbodymod", 0),), wrong="both"),
@@ -1067,15 +1065,20 @@ class PolarityCheck:
     """The deck against its mirror of the other polarity."""
 
     NAME = "polarity"
+    OPTIONS = ("", "reltol=1e-5 vntol=1e-8 abstol=1e-13 trtol=7", "reltol=1e-3 vntol=1e-6 abstol=1e-12 trtol=7")  # the deck's own first; a mirror ngspice loses at them is still measured
 
     def judge(self, case):
         """The verdict on `case`."""
         try:
-            mirror = case.run(case.deck.mirrored())
+            mirrored = case.deck.mirrored()
         except NoMirror as reason:
             return Verdict("n/a", note=str(reason))
-        times, mirror_times = case.answer.scale(), mirror.scale()
-        if not len(mirror_times) or (case.kind == ".tran" and mirror_times[-1] < times[-1] * (1 - 1e-9)) or (case.kind != ".tran" and len(times) != len(mirror_times)):
+        times = case.answer.scale()
+        for options in self.OPTIONS:
+            mirror = case.run(mirrored.with_options(options))
+            if self.ends(case, times, mirror.scale()):
+                break
+        else:
             return Verdict("fail", math.inf, "the mirror does not solve")
         heat = {f"v({node.lower()})" for node in case.deck.temperature_nodes()}
         worst, where = 0.0, ""
@@ -1089,7 +1092,14 @@ class PolarityCheck:
             if not excess.max() <= worst:
                 at = int(excess.argmax())
                 worst, where = float(excess.max()), f"{name} {own[at]:.6g} against {other[at]:.6g} at {case.place(times, excess):g}"
-        return Verdict("pass" if worst <= 1.0 else "fail", worst, where)
+        return Verdict("pass" if worst <= 1.0 else "fail", worst, where + (f"; the mirror ends only with {options}" if options else ""))
+
+    @staticmethod
+    def ends(case, times, mirror_times):
+        """Whether the mirror's run covers the deck's."""
+        if case.kind == ".tran":
+            return len(mirror_times) > 0 and mirror_times[-1] >= times[-1] * (1 - 1e-9)
+        return len(mirror_times) == len(times)
 
 
 class HeatingCheck:
