@@ -300,8 +300,8 @@ impl FunctionLowering<'_, '_, '_> {
         None
     }
 
-    /// `selector`, or its negation when it does not hold, joins the guard of `disjunct`; each disjunct has its own lowering (an IR
-    /// expression has one place). `None` after a diagnostic.
+    /// `selector`, or its negation when it does not hold, joins the guard of `disjunct`, before what it leads to; each
+    /// disjunct has its own lowering (an IR expression has one place). `None` after a diagnostic.
     fn guard_by_selector(&mut self, scope: &mut ElaboratorScope, selector: SymbolicSelector, holds: bool, disjunct: &mut Disjunct) -> Option<()> {
         let locals = scope.values.locals.len();
         let tests = match selector {
@@ -314,10 +314,16 @@ impl FunctionLowering<'_, '_, '_> {
                 if holds { self.arm_tests(scope, subject, &[], Some(arm))? } else { self.arm_tests(scope, subject, &[arm], None)? }
             }
         };
-        for test in tests {
-            self.digital().add_conjunct(scope, test, locals, disjunct);
-        }
+        self.guard_by_tests(scope, tests, locals, disjunct);
         Some(())
+    }
+
+    /// `tests`, in order, join the guard of `disjunct` (`DigitalLowering::guard_under`); `locals` is how many locals the
+    /// scope held before they were lowered.
+    fn guard_by_tests(&mut self, scope: &ElaboratorScope, tests: Vec<LoweredExpr>, locals: usize, disjunct: &mut Disjunct) {
+        let mut digital = self.digital();
+        let outer = tests.into_iter().map(|test| digital.conjunct(scope, test, locals)).collect();
+        digital.guard_under(outer, disjunct);
     }
 
     /// `!lowered`, the negation of the condition `condition`.
@@ -365,9 +371,8 @@ impl FunctionLowering<'_, '_, '_> {
             for mut disjunct in found? {
                 let locals = scope.values.locals.len();
                 let tested = (!takes_the_rest || arm.guard.is_some()).then(|| ArmSelector::of(arm));
-                for test in self.arm_tests(scope, scrutinee, &earlier, tested)? {
-                    self.digital().add_conjunct(scope, test, locals, &mut disjunct);
-                }
+                let tests = self.arm_tests(scope, scrutinee, &earlier, tested)?;
+                self.guard_by_tests(scope, tests, locals, &mut disjunct);
                 all.push(disjunct);
             }
             if takes_the_rest && arm.guard.is_none() {
