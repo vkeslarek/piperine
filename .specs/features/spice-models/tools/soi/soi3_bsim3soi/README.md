@@ -15,3 +15,6 @@ unchanged tree gives no diff.
 - `twin.py`: a case written as its `.cir` and its `.msl`; `cards.py`, `params.py`: the ngspice cards and the module params.
 - `check.py`: the port count of every placement in the twins; `missing.py`, `zeros.py`: the params a card leaves out (used
   when the value tables were written).
+
+`tools/golden_audit.py` runs every deck again in forms whose answer is known (a finer step, tighter tolerances, the sum of the terminal
+currents, the other polarity, the thermal resistance); run it after a change of the decks.

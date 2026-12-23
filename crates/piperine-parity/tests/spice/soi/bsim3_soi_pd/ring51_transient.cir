@@ -1,5 +1,5 @@
-* ngspice's tests/bsim3soipd/ring51.cir (its nodes in and out named nin and nout, its options left out): the 51-stage floating-body ring oscillator started by the supply ramp and the kick between its ends, its transient
-VIN nin nout DC 2.0 PULSE(2.0 0.0 1e-10 5e-09 1.0 1.0 1.0)
+* ngspice's tests/bsim3soipd/ring51.cir (its nodes in and out named nin and nout, its options left out): the 51-stage floating-body ring oscillator, held by the 2 V between its ends until the supply has settled and then released, its transient
+VIN nin nout DC 2.0 PULSE(2.0 0.0 3e-09 5e-10 1.0 1.0 1.0)
 VDD dd 0 DC 0.0 PULSE(0.0 2.0 0.0 1e-09 1.0 1.0 1.0)
 VSS ss 0 DC 0.0
 VE sub 0 DC 0.0
@@ -269,5 +269,6 @@ xinv3 dd ss sub 2 3 inv5
 xinv4 dd ss sub 3 4 inv5
 xinv5 dd ss sub 4 out inv5
 .ends inv25
-.tran 0.2n 50n
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 trtol=1
+.tran 0.05n 5.5n 3n 5p
 .end

@@ -1,7 +1,7 @@
 # The parity matrix of the dynamically depleted BSIM3SOI transistor (ngspice level 56, B3SOIDD 2.1) (design §6.2): the library's Bsim3SoiDd and its terminal lists against ngspice-47.
 # The cards are those of ngspice's tests/bsim3soidd/{nmosdd.mod,pmosdd.mod}; the decks t3, t4, t5, inv2, RampVg2 and ring51 of that
 # directory are translated case by case (a nested sweep becomes one case per value of its second source, `.option` lines
-# other than temp are left out because the twin has no such knob). Written by T132's generator; every twin is compiled.
+# other than temp are left out because the twin has no such knob). Written by T132's generator.
 # Left out: t4 at a body bias of -0.3 V and 0 V (the answer of t5_ve0), junction_reverse (the
 # reverse diode current is 1.3e-17 A, below the floor), ac_saturation_capmod2 (capmod 2 gives ac_saturation's
 # answer of the card's capmod 3 within 0.63 of the bound, measured); mobmod 3 (the card's mobmod 0 runs its law,
@@ -81,13 +81,6 @@ condition = "ngspice's tests/bsim3soidd/RampVg2.cir with debug=-1 (no charge is 
 analysis = "tran"
 case = "ramp_vg2"
 quantities = ["v(d)"]
-contract = "TRAN_VOLTAGE"
-
-[[cell]]
-condition = "ngspice's tests/bsim3soidd/ring51.cir (its nodes in and out named nin and nout, its options left out): the 51-stage floating-body ring oscillator started by the supply ramp and the kick between its ends, its transient: the output of the ring and of its buffer"
-analysis = "tran"
-case = "ring51_transient"
-quantities = ["v(nout)", "v(buf)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
@@ -217,9 +210,16 @@ quantities = ["@m1[ids=device.ids]", "@m1[gm=device.gm]", "@m1[gds=device.gds]",
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "an n-channel floating-body device (the card of tests/bsim3soidd/nmosdd.mod, shmod 1, cth0 1e-5 and 1e-7 on the instance) fed through 1 kOhm, its gate pulsed from 0.5 to 2 V: the thermal time constant in transient: the drain voltage"
+condition = "an n-channel floating-body device (the card of tests/bsim3soidd/nmosdd.mod, shmod 1, rth0 0.05, cth0 1e-07 on the card and 2e-08 on the instance) fed through 1 kOhm, its gate pulsed from 0.5 to 2 V: the thermal time constant in transient: the drain voltage"
 analysis = "tran"
 case = "self_heating_transient"
+quantities = ["v(d)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "an n-channel floating-body device (the card of tests/bsim3soidd/nmosdd.mod, shmod 1, rth0 0.05, cth0 2e-08 on the card) fed through 1 kOhm, its gate pulsed from 0.5 to 2 V: the thermal time constant in transient: the drain voltage"
+analysis = "tran"
+case = "self_heating_transient_card"
 quantities = ["v(d)"]
 contract = "TRAN_VOLTAGE"
 
@@ -308,7 +308,7 @@ quantities = ["v(g)", "v(d)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "the inverter of inv2.cir driven by a 0.5 to 2 V pulse through 1 kOhm and loaded by 10 fF: the intrinsic, overlap and junction charges in transient: the output and input voltages"
+condition = "the inverter of inv2.cir driven by a 0.5 to 2 V pulse through 10 kOhm and loaded by 50 fF: the intrinsic, overlap and junction charges in transient: the output and input voltages"
 analysis = "tran"
 case = "inverter_transient"
 quantities = ["v(nout)", "v(nin)"]
@@ -637,14 +637,14 @@ quantities = ["v(g)", "v(d)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "an n-channel floating-body device of every param of the module the cards of tests/bsim3soidd leave at their defaults given another value (the full card), ad, as 2e-11 and pd, ps 1.4e-5, vds 1 V and vgs 1 V, its back gate pulsed from 0 to 3 V through 100 kOhm: the diffusion-to-back-gate charges qde, qse through vsdfb, vsdth and the sidewall: the back gate voltage"
+condition = "an n-channel floating-body device of every param of the module the cards of tests/bsim3soidd leave at their defaults given another value (the full card), ad, as 2e-11 and pd, ps 1.4e-5, vds 1 V and vgs 1 V, shmod 0, its back gate pulsed from 0 to 3 V through 100 kOhm: the diffusion-to-back-gate charges qde, qse through vsdfb, vsdth and the sidewall: the back gate voltage"
 analysis = "tran"
 case = "full_card_back_gate_transient"
 quantities = ["v(e)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
-condition = "an n-channel floating-body device of every param of the module the cards of tests/bsim3soidd leave at their defaults given another value (the full card), ad, as 2e-11, pd, ps 2e-4 and the binning terms lvsdfb, lvsdth 0.02, wvsdfb, wvsdth 0.5 and pvsdfb, pvsdth 0.2, vds 1 V and vgs 1 V, its back gate pulsed from 0 to 3 V through 100 kOhm: the diffusion-to-back-gate charges qde, qse through vsdfb, vsdth and the sidewall: the back gate voltage"
+condition = "an n-channel floating-body device of every param of the module the cards of tests/bsim3soidd leave at their defaults given another value (the full card), ad, as 2e-11, pd, ps 2e-4 and the binning terms lvsdfb, lvsdth 0.02, wvsdfb, wvsdth 0.5 and pvsdfb, pvsdth 0.2, vds 1 V and vgs 1 V, shmod 0, its back gate pulsed from 0 to 3 V through 100 kOhm: the diffusion-to-back-gate charges qde, qse through vsdfb, vsdth and the sidewall: the back gate voltage"
 analysis = "tran"
 case = "back_gate_transient_sidewall"
 quantities = ["v(e)"]
@@ -749,14 +749,56 @@ quantities = ["v(d)", "v(p)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
+condition = "the capacitances of an n-channel floating-body device (the card of tests/bsim3soidd/nmosdd.mod with cgdo 5e-10, cgso 2e-10, cgdl 1e-9, cgsl 4e-10 and ckappa 0.1), the overlaps of the two sides unlike, the drain fed from 2 V through 10 kOhm and the gate from 0.7 V through 100 kOhm: the gate and drain voltages, magnitude and phase"
+analysis = "ac"
+case = "ac_overlaps_unlike"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the capacitances of an n-channel floating-body device (the card of tests/bsim3soidd/nmosdd.mod with cgdo 5e-10, cgso 2e-10, cgdl 1e-9, cgsl 4e-10 and ckappa 0.1), the overlaps of the two sides unlike, the drain fed from 2 V through 10 kOhm and the gate from 0.7 V through 100 kOhm; the drain and the source of the device exchanged, so the sources of the drain drive its source: the gate and drain voltages, magnitude and phase"
+analysis = "ac"
+case = "turned_ac_overlaps_unlike"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the noise of an n-channel floating-body device (the card of tests/bsim3soidd/nmosdd.mod, kf 1e-26, af 1.2, ef 1.1, noimod 4) with the drain fed through 2 kOhm; the drain and the source of the device exchanged, so the sources of the drain drive its source: the output noise density and its total"
+analysis = "noise"
+case = "turned_noise_noimod4"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "an n-channel tied-body device (the card of tests/bsim3soidd/nmosdd.mod, w 1 um, l 0.25 um), the l, w and p binning terms of the impact ionization term cii alone, the contact at 0 V, vgs 1 V; the drain and the source of the device exchanged, so the sources of the drain drive its source: the drain current through the linear region into saturation"
+analysis = "dc"
+case = "turned_binned_ionization"
+quantities = ["i(vd)", "i(vp)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "an n-channel tied-body device (the card of tests/bsim3soidd/nmosdd.mod with agidl 1e-10, bgidl 1e9 and ngidl 1.0), vds 3 V, the gate swept from -2 to 0 V: the drain leakage into the body; the drain and the source of the device exchanged, so the sources of the drain drive its source: the drain and contact currents"
+analysis = "dc"
+case = "turned_gate_induced_drain_leakage"
+quantities = ["i(vd)", "i(vp)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "an n-channel tied-body device with its temperature terminal (the card of tests/bsim3soidd/nmosdd.mod, shmod 1), vgs 1.6 V; the drain and the source of the device exchanged, so the sources of the drain drive its source: the drain current through the linear region into saturation"
+analysis = "dc"
+case = "turned_self_heating_contact"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
 condition = "ngspice's tests/bsim3soidd/RampVg2.cir: the body potential @m1[vbs] its print line reads"
 analysis = "tran"
 reason = "the floating body is a signal inside the device module; the walker reads a reported value (`@m1[name=device.name]`, SPM-17) at an operating point only, and RampVg2 is a transient, so the drain voltage of the case ramp_vg2 is compared instead (the case reported_quantities compares reported values at an operating point)"
 
 [[cell]]
-condition = "ngspice's tests/bsim3soidd/ring51.cir: the supply sweep"
-analysis = "dc"
-reason = "the deck comments its `.dc vdd 0 2 0.01` out (`*.dc`), so ngspice's own regression has no DC run of this model's ring; the transient is the case ring51_transient"
+condition = "ngspice's tests/bsim3soidd/ring51.cir: the oscillation of the 51-stage ring"
+analysis = "tran"
+reason = "ngspice has no waveform to compare: it solves the ring only at its loose tolerances and a coarse step, where v(buf) is some 900 times the bound from the run at a step five times finer, and at that step it ends at the falling edge of the kick with 'Timestep too small' (a device leaving a gate at 0 V, the fault that ends inverter_transient from an input at 0 V). The charges of both polarities are held by inverter_transient"
 
 [[cell]]
 condition = "the device of pmos_self_heating (p-channel, shmod 1) at vds -3 V and vgs -2 V: the drain current i(vd)"

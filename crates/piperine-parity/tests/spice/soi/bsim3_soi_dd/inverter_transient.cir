@@ -1,12 +1,12 @@
-* the inverter of inv2.cir driven by a 0.5 to 2 V pulse through 1 kOhm and loaded by 10 fF: the intrinsic, overlap and junction charges in transient
-VIN drive 0 DC 0.5 PULSE(0.5 2.0 1e-10 1e-10 1e-10 1e-09 2e-09)
-RIN drive nin 1000.0
+* the inverter of inv2.cir driven by a 0.5 to 2 V pulse through 10 kOhm and loaded by 50 fF: the intrinsic, overlap and junction charges in transient
+VIN drive 0 DC 0.5 PULSE(0.5 2.0 1e-10 2e-10 2e-10 8e-10 1.0)
+RIN drive nin 10000.0
 VDD dd 0 DC 2.5
 VSS ss 0 DC 0.0
 VE e 0 DC 0.0
 M1 nout nin dd e P1 w=2e-05 l=2.5e-07
 M2 nout nin ss e N1 w=1e-05 l=2.5e-07
-CL nout 0 1e-14
+CL nout 0 5e-14
 .model P1 pmos level=56
 + tnom=27
 + tox=4.5e-09
@@ -230,5 +230,6 @@ CL nout 0 1e-14
 + tt=3e-10
 + asd=0.3
 + csdesw=1e-12
-.tran 5p 3n
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 trtol=1
+.tran 20p 2.4n 0 2p
 .end

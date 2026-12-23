@@ -4,6 +4,12 @@ A case holds elements (sources, resistors, capacitors, devices, helper subcircui
 cells of `matrix.toml` it feeds. Node `0` of ngspice is `gnd` in MSL; every other node keeps its name.
 """
 import os, re
+
+# ngspice's own tolerances (reltol 1e-3, abstol 1e-12, vntol 1e-6) leave a transient up to tens of times the bound from its own limit
+# at the corners of a pulse: every transient deck solves each step to these
+TRANSIENT_OPTIONS = '.options reltol=1e-6 abstol=1e-15 vntol=1e-9 trtol=1'
+# what a turned case says of its circuit
+TURNED = '; the drain and the source of the device exchanged, so the sources of the drain drive its source'
 REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), *['..'] * 6))  # the repository root
 NGSPICE = os.environ.get('NGSPICE_SOURCE', os.path.expanduser('~/Git/ngspice-47'))  # ngspice-47's source tree, read only
 
@@ -131,6 +137,19 @@ class Case:
         msl = '    let %s = %s { %s }(%s);' % (name.lower(), card.alias, fields, ', '.join(msl_ports)) if fields else '    let %s = %s(%s);' % (name.lower(), card.alias, ', '.join(msl_ports))
         self.elements.append((cir.rstrip(), msl))
 
+    def turn(self):
+        """Exchanges the drain and the source of the device `m1`, so the sources of the drain drive its source and the C reaches its
+        reverse mode by the exchange of the two."""
+        for i, (cir, msl) in enumerate(self.elements):
+            if cir.startswith('M1 '):
+                words = cir.split(' ')
+                words[1], words[3] = words[3], words[1]
+                head, ports = msl.rsplit('(', 1)
+                nodes = ports.split(', ')
+                nodes[0], nodes[2] = nodes[2], nodes[0]
+                self.elements[i] = (' '.join(words), head + '(' + ', '.join(nodes))
+        self.title += TURNED
+
     def raw(self, cir, msl):
         self.elements.append((cir, msl))
 
@@ -148,6 +167,8 @@ class Case:
         for helper_cir, _ in self.helpers:
             cir += helper_cir
         cir += self.options
+        if self.analysis.startswith('.tran'):
+            cir.append(TRANSIENT_OPTIONS)
         cir.append(self.analysis)
         cir.append('.end')
         open(os.path.join(directory, self.name + '.cir'), 'w').write('\n'.join(cir) + '\n')

@@ -1,4 +1,4 @@
-* an n-channel floating-body device of every param of the module the cards of tests/bsim3soidd leave at their defaults given another value (the full card), ad, as 2e-11 and pd, ps 1.4e-5, vds 1 V and vgs 1 V, its back gate pulsed from 0 to 3 V through 100 kOhm: the diffusion-to-back-gate charges qde, qse through vsdfb, vsdth and the sidewall
+* an n-channel floating-body device of every param of the module the cards of tests/bsim3soidd leave at their defaults given another value (the full card), ad, as 2e-11 and pd, ps 1.4e-5, vds 1 V and vgs 1 V, shmod 0, its back gate pulsed from 0 to 3 V through 100 kOhm: the diffusion-to-back-gate charges qde, qse through vsdfb, vsdth and the sidewall
 VD d 0 DC 1.0
 VG g 0 DC 1.0
 VS s 0 DC 0.0
@@ -78,7 +78,7 @@ M1 d g s e N1 w=1e-05 l=2.5e-07 ad=2e-11 as=2e-11 pd=1.4e-05 ps=1.4e-05 nrd=2.0 
 + pdiblc2=0.004
 + pdiblcb=-0.234
 + pvag=12
-+ shmod=1
++ shmod=0
 + tbox=8e-08
 + tsi=5e-08
 + xj=8e-08
@@ -154,5 +154,6 @@ M1 d g s e N1 w=1e-05 l=2.5e-07 ad=2e-11 as=2e-11 pd=1.4e-05 ps=1.4e-05 nrd=2.0 
 + af=1.1
 + kf=1e-26
 + noif=1.1
-.tran 10p 5n
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 trtol=1
+.tran 25p 5n 0 2.5p
 .end

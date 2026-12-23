@@ -1,4 +1,4 @@
-//! Twin of `back_gate_transient_sidewall.cir`: an n-channel floating-body device of every param of the module the cards of tests/bsim3soifd leave at their defaults given another value (the full card), ad, as 2e-11, pd, ps 2e-4 and the binning terms lvsdfb, lvsdth 0.02, wvsdfb, wvsdth 0.5 and pvsdfb, pvsdth 0.2, vds 1 V and vgs 1 V, its back gate pulsed from 0 to 3 V through 100 kOhm: the diffusion-to-back-gate charges qde, qse through vsdfb, vsdth and the sidewall.
+//! Twin of `back_gate_transient_sidewall.cir`: an n-channel floating-body device of every param of the module the cards of tests/bsim3soifd leave at their defaults given another value (the full card), ad, as 2e-11, pd, ps 2e-4 and the binning terms lvsdfb, lvsdth 0.02, wvsdfb, wvsdth 0.5 and pvsdfb, pvsdth 0.2, vds 1 V and vgs 1 V, shmod 0, its back gate pulsed from 0 to 3 V through 100 kOhm: the diffusion-to-back-gate charges qde, qse through vsdfb, vsdth and the sidewall.
 mod devices;
 use devices::*;
 use std::spice::mosfet::MosfetPolarity;
@@ -80,7 +80,7 @@ alias N1 = Bsim3SoiFd {
     pdiblc2: 0.004,
     pdiblcb: -0.234,
     pvag: 12.0,
-    shmod: 1,
+    shmod: 0,
     tbox: 8e-08,
     tsi: 5e-08,
     xj: Some(8e-08),

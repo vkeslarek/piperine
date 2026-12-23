@@ -154,5 +154,6 @@ M1 d g s e N1 w=1e-05 l=2.5e-07 pd=3e-05 ps=3e-05
 + af=1.1
 + kf=1e-26
 + noif=1.1
-.tran 10p 3n
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 trtol=1
+.tran 0.02n 3n 0 2p
 .end

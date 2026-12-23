@@ -1,4 +1,4 @@
-//! Twin of `ring51_transient.cir`: ngspice's tests/bsim3soipd/ring51.cir (its nodes in and out named nin and nout, its options left out): the 51-stage floating-body ring oscillator started by the supply ramp and the kick between its ends, its transient.
+//! Twin of `ring51_transient.cir`: ngspice's tests/bsim3soipd/ring51.cir (its nodes in and out named nin and nout, its options left out): the 51-stage floating-body ring oscillator, held by the 2 V between its ends until the supply has settled and then released, its transient.
 mod devices;
 use devices::*;
 use std::spice::mosfet::MosfetPolarity;
@@ -424,7 +424,7 @@ module Ring51Transient() {
     signal out50: Electrical;
     signal ss: Electrical;
     signal sub: Electrical;
-    let vin = VoltageSource(nin, nout) { dc: Some(2.0), waveform: pulse { v1: 2.0, v2: 0.0, td: 1e-10, tr: 5e-09, tf: 1.0, pw: Some(1.0), per: Some(1.0) } };
+    let vin = VoltageSource(nin, nout) { dc: Some(2.0), waveform: pulse { v1: 2.0, v2: 0.0, td: 3e-09, tr: 5e-10, tf: 1.0, pw: Some(1.0), per: Some(1.0) } };
     let vdd = VoltageSource(dd, gnd) { dc: Some(0.0), waveform: pulse { v1: 0.0, v2: 2.0, td: 0.0, tr: 1e-09, tf: 1.0, pw: Some(1.0), per: Some(1.0) } };
     let vss = Source { dc: 0.0 }(ss, gnd);
     let ve = Source { dc: 0.0 }(sub, gnd);

@@ -3,11 +3,11 @@
 Run: python3 gen_bsim3soi.py pd|fd|dd. Writes crates/piperine-parity/tests/spice/soi/bsim3_soi_<x>/ and prints the params
 no twin sets to a non-default value.
 """
-import os, sys, shutil
+import copy, os, sys, shutil
 sys.path.insert(0, os.path.dirname(__file__))
 from params import module_params
 from cards import card as read_card, NG
-from twin import Case, Card, Param, number, write_matrix, write_devices
+from twin import Case, Card, Param, TURNED, number, write_matrix, write_devices
 REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), *['..'] * 6))  # the repository root
 NGSPICE = os.environ.get('NGSPICE_SOURCE', os.path.expanduser('~/Git/ngspice-47'))  # ngspice-47's source tree, read only
 
@@ -311,14 +311,15 @@ class Bench:
     def inverter_transient(self, name='inverter_transient', what='the intrinsic, overlap and junction charges in transient', nmos_instance=None):
         # B3SOIDD: from an input at 0 V ngspice-47 aborts at the first time point ('Timestep too small ... trouble with node
         # ve#branch', its operating point found by source stepping only); from 0.5 V it steps
-        low, high = (0.5, 2.0) if self.m.key == 'dd' else (0.0, 2.5)
-        c = self.new(name, 'the inverter of inv2.cir driven by a %g to %g V pulse through 1 kOhm and loaded by 10 fF: %s' % (low, high, what))
-        c.pulse('vin', 'drive', '0', low, low, high, 1e-10, 1e-10, 1e-10, 1e-09, 2e-09)
-        c.resistor('rin', 'drive', 'nin', 1000.0)
+        # the others start 0.2 V from the rail, where a voltage is held by its own size and not by the floor of 1e-6 V
+        low, high = (0.5, 2.0) if self.m.key == 'dd' else (0.2, 2.5)
+        c = self.new(name, 'the inverter of inv2.cir driven by a %g to %g V pulse through 10 kOhm and loaded by 50 fF: %s' % (low, high, what))
+        c.pulse('vin', 'drive', '0', low, low, high, 1e-10, 2e-10, 2e-10, 8e-10, 1.0)
+        c.resistor('rin', 'drive', 'nin', 10000.0)
         c.source('vdd', 'dd', '0', 2.5); c.source('vss', 'ss', '0', 0.0); c.source('ve', 'e', '0', 0.0)
         self.inverter(c, nmos_instance)
-        c.capacitor('cl', 'nout', '0', 1e-14)
-        c.analysis = '.tran 5p 3n'
+        c.capacitor('cl', 'nout', '0', 5e-14)
+        c.analysis = '.tran 20p 2.4n 0 2p'
         c.cell('tran', ['v(nout)', 'v(nin)'], 'TRAN_VOLTAGE', 'the output and input voltages')
 
     def deck_ramp(self):
@@ -373,12 +374,17 @@ class Bench:
         c.raw('XDUM ss dum', '    let xdum = Dum(ss);')
 
     def deck_ring(self):
-        c = self.new('ring51_transient', "ngspice's tests/%s/ring51.cir (its nodes in and out named nin and nout, its options left out): the 51-stage floating-body ring oscillator started by the supply ramp and the kick between its ends, its transient" % self.m.spec['sub'])
-        c.pulse('vin', 'nin', 'nout', 2.0, 2.0, 0.0, 1e-10, 5e-09, 1.0, 1.0, 1.0)
+        if self.m.key == 'dd':
+            self.refusals.append(("ngspice's tests/bsim3soidd/ring51.cir: the oscillation of the 51-stage ring", 'tran', "ngspice has no waveform to compare: it solves the ring only at its loose tolerances and a coarse step, where v(buf) is some 900 times the bound from the run at a step five times finer, and at that step it ends at the falling edge of the kick with 'Timestep too small' (a device leaving a gate at 0 V, the fault that ends inverter_transient from an input at 0 V). The charges of both polarities are held by inverter_transient"))
+            return
+        c = self.new('ring51_transient', "ngspice's tests/%s/ring51.cir (its nodes in and out named nin and nout, its options left out): the 51-stage floating-body ring oscillator, held by the 2 V between its ends until the supply has settled and then released, its transient" % self.m.spec['sub'])
+        # the deck of ngspice releases the ring while the supply ramps, when every inner node is still near its unstable point:
+        # the waveform is then set by the step and not by the model
+        c.pulse('vin', 'nin', 'nout', 2.0, 2.0, 0.0, 3e-09, 5e-10, 1.0, 1.0, 1.0)
         c.pulse('vdd', 'dd', '0', 0.0, 0.0, 2.0, 0.0, 1e-09, 1.0, 1.0, 1.0)
         self.ring(c)
-        c.analysis = '.tran 0.2n 50n'
-        c.cell('tran', ['v(nout)', 'v(buf)'], 'TRAN_VOLTAGE', 'the output of the ring and of its buffer')
+        c.analysis = '.tran 0.05n 5.5n 3n 5p'
+        c.cell('tran', ['v(buf)'], 'TRAN_VOLTAGE', 'the output of the buffer after the ring')
         if self.m.key == 'pd':
             c = self.new('ring51_dc', "ngspice's tests/bsim3soipd/ring51.cir (its nodes in and out named nin and nout, its options left out): the 51-stage ring oscillator, its supply swept from 0 to 2 V")
             c.source('vin', 'nin', 'nout', 2.0)
@@ -387,7 +393,7 @@ class Bench:
             c.analysis = '.dc vdd 0 2 0.01'
             c.cell('dc', ['v(nout)'], 'DC_VOLTAGE', 'the output of the ring')
         else:
-            self.refusals.append(("ngspice's tests/%s/ring51.cir: the supply sweep" % self.m.spec['sub'], 'dc', "the deck comments its `.dc vdd 0 2 0.01` out (`*.dc`), so ngspice's own regression has no DC run of this model's ring; the transient is the case ring51_transient"))
+            self.refusals.append(("ngspice's tests/%s/ring51.cir: the supply sweep" % self.m.spec['sub'], 'dc', "the deck comments its `.dc vdd 0 2 0.01` out (`*.dc`), so ngspice's own regression has no DC run of this model's ring" + ('' if self.m.key == 'dd' else '; the transient is the case ring51_transient')))
 
     # --- the generated rows -------------------------------------------------------------------------------------------
     def bias(self, c, polarity, variant, vd, vg, vb=0.0, ve=0.0, changes=None, instance=None, alias_suffix='', full=False, binned=None):
@@ -466,16 +472,19 @@ class Bench:
 
     def back_gate_transient(self, full, name='full_card_back_gate_transient', what='ad, as 2e-11 and pd, ps 1.4e-5', instance=None, binned=None, changes=None):
         """The full card's diffusion-to-back-gate charge in transient: the back gate driven through 100 kOhm across every branch
-        of qse and qde (b3soifdld.c 2615-2723), the areas and perimeters given."""
-        c = self.new(name, 'an n-channel floating-body device of %s, %s, vds 1 V and vgs 1 V, its back gate pulsed from 0 to 3 V through 100 kOhm: the diffusion-to-back-gate charges qde, qse through vsdfb, vsdth and the sidewall' % (full, what))
+        of qse and qde (b3soifdld.c 2615-2723), the areas and perimeters given. With shmod 1 ngspice evaluates the operating point
+        and the first step at the nominal `phi` and the later ones at that of the device's temperature (b3soifdld.c 361, 435,
+        710-739; the same lines in the other two), so the back gate jumps by some 1e-4 V at the second step, whenever that is: a
+        waveform that follows the step and not the model. The heating is held by the self_heating_* cases."""
+        c = self.new(name, 'an n-channel floating-body device of %s, %s, vds 1 V and vgs 1 V, shmod 0, its back gate pulsed from 0 to 3 V through 100 kOhm: the diffusion-to-back-gate charges qde, qse through vsdfb, vsdth and the sidewall' % (full, what))
         c.source('vd', 'd', '0', 1.0); c.source('vg', 'g', '0', 1.0); c.source('vs', 's', '0', 0.0)
         c.pulse('vback', 'drive', '0', 0.0, 0.0, 3.0, 1e-10, 5e-10, 5e-10, 2e-09, 5e-09)
         c.resistor('re', 'drive', 'e', 100000.0)
         inst = {'w': '1e-05', 'l': '2.5e-07'}
         inst.update(self.full_instance())
         inst.update(instance or {})
-        self.place(c, 'm1', self.card(c, 'nmos', 'floating', changes, full=True, binned=binned), 'floating', 'd', 'g', 's', 'e', instance=inst)
-        c.analysis = '.tran 10p 5n'
+        self.place(c, 'm1', self.card(c, 'nmos', 'floating', dict(changes or {}, shmod='0'), full=True, binned=binned), 'floating', 'd', 'g', 's', 'e', instance=inst)
+        c.analysis = '.tran 25p 5n 0 2.5p'
         c.cell('tran', ['v(e)'], 'TRAN_VOLTAGE', 'the back gate voltage')
         return c
 
@@ -490,7 +499,7 @@ class Bench:
         c.resistor('re', 'drive', 'e', 100000.0)
         card = self.card(c, 'nmos', 'floating', {'wint': '-5e-07', 'csdesw': '1e-10', 'rth0': None, 'cth0': None}, full=True)
         self.place(c, 'm1', card, 'floating', 'd', 'g', 's', 'e', instance={'w': '1e-05', 'l': '2.5e-07', 'pd': perimeter, 'ps': perimeter})
-        c.analysis = '.tran 10p 3n'
+        c.analysis = '.tran 0.02n 3n 0 2p'
         c.cell('tran', ['v(e)'], 'TRAN_VOLTAGE', 'the back gate voltage')
         return c
 
@@ -513,6 +522,29 @@ class Bench:
         else:
             c.cell('noise', ['onoise', 'onoise_total'], 'NOISE', 'the output noise density and its total')
         return c
+
+    def turned(self, *names):
+        """The named cases again with the drain and the source of the device exchanged: which side each current, charge and noise source
+        lands on in reverse mode, and which side's params it reads."""
+        for name in names:
+            case = copy.deepcopy(next(c for c in self.cases if c.name == name))
+            case.name = 'turned_' + name
+            for cell in case.cells:
+                cell['case'] = case.name
+                cell['condition'] = cell['condition'].replace(case.title, case.title + TURNED, 1)
+            case.turn()
+            self.cases.append(case)
+
+    def reverse_mode(self):
+        """The mechanisms the C exchanges when the drain is below the source, with the two sides' values unlike. The self-heating of
+        B3SOIPD is not among them: ngspice has it wrong in reverse mode (ledger B3SOIPD-6)."""
+        nm = "the card of tests/%s/%s" % (self.m.spec['sub'], self.m.spec['nmod'])
+        self.ac('ac_overlaps_unlike', 'the capacitances of an n-channel floating-body device (%s with cgdo 5e-10, cgso 2e-10, cgdl 1e-9, cgsl 4e-10 and ckappa 0.1), the overlaps of the two sides unlike' % nm, 0.7, 2.0,
+                changes={'cgdo': '5e-10', 'cgso': '2e-10', 'cgdl': '1e-09', 'cgsl': '4e-10', 'ckappa': '0.1'})
+        self.turned('ac_overlaps_unlike', 'noise_noimod4', *{
+            'pd': ('binned_ionization', 'binned_bipolar', 'gate_induced_drain_leakage', 'gate_current_igmod1'),
+            'dd': ('binned_ionization', 'gate_induced_drain_leakage', 'self_heating_contact'),
+            'fd': ('output_contact_vg10', 'self_heating_contact')}[self.m.key])
 
     def generated(self):
         m = self.m
@@ -557,18 +589,22 @@ class Bench:
         # B3SOIDD: from a gate at 0 V ngspice-47 aborts at the first steps ('Timestep too small ... trouble with node ve#branch');
         # from 0.5 V it steps
         low = 0.5 if m.key == 'dd' else 0.0
-        # B3SOIPD: on the card's rth0 0.005 with cth0 1e-5 the thermal time constant is far beyond the 4 ns run and shmod moves
-        # v(d) by 0.1 of the bound; rth0 0.05 with cth0 1e-9 puts it inside the pulse (measured: shmod 34 and cth0 22 times the
-        # bound)
-        thermal = {'shmod': '1', 'rth0': '0.05', 'cth0': '1e-09'} if m.key == 'pd' else {'shmod': '1', 'cth0': '1e-05'}
-        given = '5e-10' if m.key == 'pd' else '1e-07'  # the instance's cth0, which replaces the card's
-        c = self.new('self_heating_transient', 'an n-channel floating-body device (%s, %s) fed through 1 kOhm, its gate pulsed%s to 2 V: the thermal time constant in transient' % (nm, 'shmod 1, rth0 0.05, cth0 1e-9 and 5e-10 on the instance' if m.key == 'pd' else 'shmod 1, cth0 1e-5 and 1e-7 on the instance', ' from %g' % low if low else ''))
-        c.source('vdd', 'dd', '0', 2.5); c.resistor('rd', 'dd', 'd', 1000.0)
-        c.pulse('vg', 'g', '0', low, low, 2.0, 1e-10, 1e-10, 1e-10, 2e-09, 4e-09)
-        c.source('vs', 's', '0', 0.0); c.source('ve', 'e', '0', 0.0)
-        self.place(c, 'm1', self.card(c, 'nmos', 'floating', thermal), 'floating', 'd', 'g', 's', 'e', instance={'w': '1e-05', 'l': '2.5e-07', 'cth0': given})
-        c.analysis = '.tran 10p 4n'
-        c.cell('tran', ['v(d)'], 'TRAN_VOLTAGE', 'the drain voltage')
+        # on the cards' own rth0 (0.005, 0.006) with cth0 1e-5 the thermal time constant is far beyond the 4 ns run and cth0 moves
+        # v(d) by less than the bound; rth0 0.05 with these values puts it inside the pulse
+        thermal = {'shmod': '1', 'rth0': '0.05', 'cth0': '1e-09' if m.key == 'pd' else '1e-07'}
+        given = '5e-10' if m.key == 'pd' else '2e-08'  # the instance's cth0, which replaces the card's
+        # one case takes cth0 from the instance, over the card's, and one from the card alone
+        for name, on_card, on_instance, words in (('self_heating_transient', thermal['cth0'], {'cth0': given}, '%s on the card and %s on the instance' % (thermal['cth0'], given)),
+                                                  ('self_heating_transient_card', given, {}, '%s on the card' % given)):
+            c = self.new(name, 'an n-channel floating-body device (%s, shmod 1%s, cth0 %s) fed through 1 kOhm, its gate pulsed%s to 2 V: the thermal time constant in transient' % (nm, ', rth0 0.05', words, ' from %g' % low if low else ''))
+            c.source('vdd', 'dd', '0', 2.5); c.resistor('rd', 'dd', 'd', 1000.0)
+            c.pulse('vg', 'g', '0', low, low, 2.0, 1e-10, 1e-10, 1e-10, 2e-09, 1.0)
+            c.source('vs', 's', '0', 0.0); c.source('ve', 'e', '0', 0.0)
+            self.place(c, 'm1', self.card(c, 'nmos', 'floating', dict(thermal, cth0=on_card)), 'floating', 'd', 'g', 's', 'e', instance=dict({'w': '1e-05', 'l': '2.5e-07'}, **on_instance))
+            # B3SOIDD conducts before the pulse: v(d) jumps by 4 mV at the first step, whatever its length, where phi takes the
+            # temperature (b3soiddld.c 462-467), so the comparison starts at 50 ps
+            c.analysis = '.tran 50p 4n 50p 5p' if m.key == 'dd' else '.tran 50p 4n 0 5p'
+            c.cell('tran', ['v(d)'], 'TRAN_VOLTAGE', 'the drain voltage')
         # the junctions of the body
         for name, sweep, what in (('junction_forward', '.dc vp 0 0.9 0.02', 'forward'), ('junction_reverse', '.dc vp -2 0 0.05', 'reverse')):
             if m.key == 'fd' or (m.key == 'dd' and what == 'reverse'):
@@ -831,7 +867,7 @@ class Bench:
         c.source('vg', 'g', '0', 1.0); c.source('vs', 's', '0', 0.0); c.source('ve', 'e', '0', 0.0)
         c.resistor('rp', 'p', '0', 10000.0)
         self.place(c, 'm1', self.card(c, 'nmos', 'contact', {'rsh': '10.0'}), 'contact', 'd', 'g', 's', 'e', p='p', instance={'w': '1e-05', 'l': '2.5e-07', 'ic': (1.0, 1.0, 0.0, 0.0, 0.0)})
-        c.analysis = '.tran 10p 2n uic'
+        c.analysis = '.tran 50p 2n 10p 5p uic'
         c.cell('tran', ['v(d)', 'v(p)'], 'TRAN_VOLTAGE', 'the drain and contact voltages')
         # the terminal lists ngspice cannot write
         if m.key in ('fd', 'dd'):
@@ -1050,7 +1086,8 @@ NO_CELL_MOVES = {
         'Params no case moves (each param of every deck taken back to its default, those the defaults hide scaled by 1.5; measured',
         'on ngspice-47). Terms of the body current or charge b3soifdld.c computes and never loads: the impact ionization aii bii',
         'cii dii alpha0 alpha1 beta0, the gate-induced leakage agidl bgidl ngidl, the parasitic bipolar, diode, recombination and',
-        'tunnel currents edl isbjt istun kbjt1 ndiode ntun xbjt xrec xtun isdif isrec, the l, w and p terms of each, the body',
+        'tunnel currents edl isbjt istun kbjt1 ndiode ntun xbjt xrec xtun, the l, w and p terms of each, isdif and isrec with theirs',
+        '(b3soifdtemp.c 743-744 makes the current minIsub of them, which b3soifdld.c 2181 and 2193 do load: 2.5e-19 A), the body',
         'resistance rbody rbsh nrb, the transit time tt and the gate-body sidewall cjswg mjswg pbswg. abp and labp wabp pabp: a',
         'term of the channel, but of the ratio Vcs / (abp Vgst2Vtm) (1493-1494) with Vcs = Vbsdio - Vbs0eff (1119), which is 0',
         'because 1090 sets Vbsdio to Vbs0eff. bjtoff (stored, never read); off (seeds only the first iteration, 349); noif',
@@ -1082,13 +1119,14 @@ def main(key):
     bench = Bench(model)
     bench.deck_t3(); bench.deck_t4(); bench.deck_t5(); bench.deck_inv2(); bench.deck_ramp(); bench.deck_ring()
     bench.generated()
+    bench.reverse_mode()
     bench.drop_quiet()
     for case in bench.cases:
         case.write(directory)
     header = ['The parity matrix of the %s (design §6.2): the library\'s %s and its terminal lists against ngspice-47.' % (model.spec['long'], model.spec['base']),
               "The cards are those of ngspice's tests/%s/{%s,%s}; the decks t3, t4, t5, inv2, RampVg2 and ring51 of that" % (model.spec['sub'], model.spec['nmod'], model.spec['pmod']),
               'directory are translated case by case (a nested sweep becomes one case per value of its second source, `.option` lines',
-              'other than temp are left out because the twin has no such knob). Written by T132\'s generator; every twin is compiled.']
+              'other than temp are left out because the twin has no such knob). Written by T132\'s generator.']
     header += NO_CELL_MOVES[key]
     write_matrix(directory, header, bench.cases, bench.refusals)
     write_devices(directory)

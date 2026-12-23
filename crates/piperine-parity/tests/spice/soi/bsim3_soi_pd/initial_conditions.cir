@@ -128,5 +128,6 @@ M1 d g s e m1_b m1_t p N1 w=1e-05 l=2.5e-07 ic=1.0,1.0,0.0,0.0,0.0
 + mjswg=0.5
 + pbswg=1
 + rsh=10.0
-.tran 10p 2n uic
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 trtol=1
+.tran 50p 2n 10p 5p uic
 .end
