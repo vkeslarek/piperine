@@ -30,10 +30,10 @@ EXPECTED_HEADER = (
     "Top.mode",
     "Top.pair.a",
     "Top.pair.b",
-    "Top.opt.some",
-    "Top.opt.value",
-    "Top.nested.some",
-    "Top.nested.value.some",
+    "Top.opt",
+    "Top.opt.Some.0",
+    "Top.nested",
+    "Top.nested.Some.0",
     "Top.tx",
     "Top.tx.Data.n",
     "Top.text",
@@ -109,9 +109,9 @@ def test_csv_expands_composites_keeps_types_and_never_reruns(
     assert first_row[3] == "f128:0x3ffb999999999999999999999999999a"
     assert first_row[5] == "-123456789012345678901234567"
     assert first_row[8] == "7" and first_row[9] == "true"
-    assert first_row[10] == "false"
+    assert first_row[10] == "None"
     assert first_row[11] == ""
-    assert first_row[12] == "true" and first_row[13] == "false"
+    assert first_row[12] == "Some" and first_row[13] == "None"
     assert first_row[14] == "Idle"
     assert first_row[15] == ""
     assert first_row[16] == "1010"

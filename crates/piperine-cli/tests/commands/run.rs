@@ -658,7 +658,7 @@ module Top() {\n    signal clk: Bit;\n    signal o: Bit<Option<u8>>;\n    let os
 #[test]
 fn an_option_cell_prints_none_or_the_value() {
     // EU-15 AC 5 (explicit-unknowns T39): an absent `Option` is written `None`, a present one `Some(x)`,
-    // and no format has an unknown cell: the text table and CSV (one column per leaf, `some` and `value`);
+    // and no format has an unknown cell: the text table and CSV (one column per leaf, the variant and `Some.0`);
     // the record line and JSON Lines (`None` as `None` and `null`, `Some` as its payload) are held by an `emit`
     // field of type `Option` (§19 rule 11): the record before the commit is `None`, after it `Some(7)`
     let dir = ProjectDirectory::written(&[("bench.msl", OPTIONS)]);
@@ -673,9 +673,9 @@ fn an_option_cell_prints_none_or_the_value() {
     PiperineProcess::piperine_cached(dir.path(), CompileCache::shared().path(), &["run", "bench.msl", "--analysis", "transient", "--stop", "1e-8", "--max-step", "1e-9", "--print", "o", "--csv", "out.csv"]);
     let csv = std::fs::read_to_string(dir.path().join("out.csv")).expect("out.csv");
     let mut rows = csv.lines();
-    assert_eq!(rows.next(), Some("time,Top.o.some,Top.o.value"), "one CSV column per leaf: {csv}");
-    assert_eq!(rows.next().map(|row| row.split(',').skip(1).collect::<Vec<_>>()), Some(vec!["false", ""]), "an absent Option has no `value` leaf: {csv}");
-    assert!(csv.lines().last().is_some_and(|row| row.ends_with(",true,7")), "the last row is `Some(7)`: {csv}");
+    assert_eq!(rows.next(), Some("time,Top.o,Top.o.Some.0"), "one CSV column per leaf: {csv}");
+    assert_eq!(rows.next().map(|row| row.split(',').skip(1).collect::<Vec<_>>()), Some(vec!["None", ""]), "an absent Option has no `Some.0` leaf: {csv}");
+    assert!(csv.lines().last().is_some_and(|row| row.ends_with(",Some,7")), "the last row is `Some(7)`: {csv}");
 }
 
 #[test]

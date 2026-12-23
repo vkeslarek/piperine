@@ -127,7 +127,12 @@ param by path. A **host drive** writes one of the drives the host holds (rule 1)
 > variant `{"Variant": {..}}`), and one column per dotted leaf in CSV and a plot (`st.n`,
 > `bits[3]`, `t.0`; an enum a variant column and its payload leaves `st.Data.n`). An enum with no
 > payload reads as the name of its variant, not its tag; the names live in the module's metadata,
-> and the bytes of a net do not change. A printed path that names a leaf (`Top.st.n`,
+> and the bytes of a net do not change. *(PARA REVISÃO, pending user review)* An `Option` is an enum here
+> as everywhere: its column holds `None` or `Some` and its payload is the leaf `Some.0`; in JSON Lines `None` is `null` and
+> `Some(x)` is `x`, save where `x` is an `Option` itself, written `{"Some": x}` (`Some(None)` is `{"Some":null}`). A host
+> writes the variant of an enum or an `Option` by the leaf `tag` under its path, its discriminant (`0` for `None`, `1` for
+> `Some`), and a printed `<path>.tag` reads the variant column; a tag that names no variant is refused with `E0802`.
+> A printed path that names a leaf (`Top.st.n`,
 > `Top.v[2]`) prints that leaf alone. A composite param is set by the path of one leaf
 > (`Top.f.num[2]`, `Top.p.x`, `Top.t.0`), before the run; a scheduled
 > write of a leaf is refused with `E0806`; the `where` of the param is checked on the whole value

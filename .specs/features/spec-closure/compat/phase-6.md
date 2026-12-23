@@ -122,3 +122,11 @@ arms; §8.1.2 says so in one sentence.
 The check refuses a `td` later than `analysis` only where the `max` is `None` in every reading (§14.6.2: with a `max`, `td` MAY be
 any expression of stage at most `continuous`). A `max` it cannot settle is folded per instance by elaboration, which says `E0452` at
 the `td` where an instance holds `None`, never `P0004`.
+
+## Fix round 1 of 6b: the leaves of an `Option` and a tag out of range
+
+Behaves-otherwise: `o.some`, `o.value` of a table are now `o` (`None` or `Some`) and `o.Some.0`; `--param` names are `tag` and
+`Some.0`; JSON Lines writes `Some(None)` as `{"Some":null}`. Refused-after: a write of a tag that names no variant, an enum's or
+an `Option`'s, is `E0802`. Re-pinned: `piperine-cli/tests/commands/run.rs` (`an_option_cell_prints_none_or_the_value`),
+`piperine-api/src/table.rs` (the absent cell), `piperine-python/tests/test_table.py`, `test_csv.py`, `test_dataframes.py`. Both
+rows are in the ledger and in spec.md's tables, marked PARA REVISÃO.
