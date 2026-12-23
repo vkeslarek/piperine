@@ -126,6 +126,15 @@ impl Failure {
         matches!(self, Failure::Host { code: "E0802" | "E0317", .. })
     }
 
+    /// What a `where` says of `values`, the structural values a design was elaborated with, when this is why it was not: a
+    /// diagnostic says that a `where` is false (`E0317`). It is then the refusal a `set` of any other value gets, `E0802`, for the points
+    /// that give those values; `None` for a design that failed in any other way.
+    pub(crate) fn where_refusal(&self, values: &str) -> Option<Failure> {
+        let Failure::Diagnostics { found, .. } = self else { return None };
+        let refusal = found.iter().find(|one| one.diagnostic.code == "E0317")?;
+        Some(Failure::Host { code: "E0802", message: format!("the design refuses {values}: {}", refusal.diagnostic.message) })
+    }
+
     /// This failure again, for a second reader: a batch hands the failure of a point to its sink and keeps it in its report. The
     /// variant and the text are the same; an error of the system or under a solver's error is kept as its text.
     pub(crate) fn duplicate(&self) -> Failure {

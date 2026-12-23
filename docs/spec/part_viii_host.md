@@ -99,7 +99,8 @@ param path (PARA REVISAO). A **host drive** writes one of the drives the host ho
    instance or globally, and sets the values before elaboration. A value of a non-structural
    param is a `set` before the run, which rule 4 makes the same thing. A point of a sweep, a draw
    or a candidate whose values a `where` refuses is **skipped**: it is not simulated, it is
-   reported with the code of the refusal, and the others go on. A value the type of its param
+   reported with the code of the refusal, and the others go on; a structural value is skipped as
+   any other, though the `where` is judged at elaboration. A value the type of its param
    does not hold, and a param that is not set (one a placement gives), is an error of the request,
    given before any point runs. A judged batch that simulated nothing does not pass.
 6. A `set` is checked against the param's `where` (§8.1.1). A `set` that fails is

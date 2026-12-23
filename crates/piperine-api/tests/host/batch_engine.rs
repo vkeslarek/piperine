@@ -266,15 +266,17 @@ fn smo03_edge_structural_points_give_the_same_table_with_one_job_and_four() {
 }
 
 #[test]
-fn smo03_a_structure_that_does_not_build_fails_its_points_only() {
+fn smo03_a_structure_its_where_refuses_skips_its_points_only() {
+    // `sections: usize where sections >= 1`. The value 0 is refused by the `where`, so its point is skipped with `E0802` as a
+    // point of any other param is, and its design is not a build that failed (the test held `Failure::Structure` here, over -1:
+    // a `usize` holds no -1, which is now an error of the request, `a_value_no_point_can_take_is_refused_before_any_point_runs`)
     let run = EngineRun::shared("batch_ladder.msl", &EngineRun::rest());
     let mut watch = Watch::default();
-    let table = run.sweep(vec![EngineRun::integers("Ladder.sections", &[2, -1, 3])], 2, &mut watch);
+    let table = run.sweep(vec![EngineRun::integers("Ladder.sections", &[2, 0, 3])], 2, &mut watch);
     assert_eq!(watch.indices(), [0, 1, 2]);
     assert!(!watch.ran(0).table.rows.is_empty() && !watch.ran(2).table.rows.is_empty());
     match &watch.seen[1].result {
-        // the text of `Failure::Structure`, which names its values
-        Err((_, text)) => assert!(text.starts_with("the design for Ladder.sections = -1 did not build"), "{text}"),
+        Err((stage, text)) => assert!(*stage == "host" && text.starts_with("E0802: the design refuses Ladder.sections = 0"), "{stage}: {text}"),
         Ok(_) => panic!("a ladder has at least one section"),
     }
     assert_eq!(table.rows.len(), 2);
