@@ -8,6 +8,10 @@ use piperine_parity::sinks::Ignore;
 /// A 1 V, 1 kHz sine over two 1 kohm resistors in series, beside a `bit` net nothing writes.
 const DIVIDER: &str = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\nmodule Sine(p: Electrical) { }\nanalog for Sine { v(p) +> (6283.185307179586 * now()).sin(); }\nmodule Divider() {\n    signal vin: Electrical;\n    signal r#out: Electrical;\n    signal flag: Bit = false;\n    let s = Sine(vin);\n    let r1 = Resistor { r: 1k }(vin, r#out);\n    let r2 = Resistor { r: 1k }(r#out, gnd);\n}\n";
 
+/// The `pss_rc` circuit: a 0 to 1 V square wave of period 4 us, high for its first half, with 1 ps edges, through 1 kohm
+/// into 1 nF.
+const PSS_RC: &str = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\npub module Capacitor(p: Electrical, n: Electrical) { c: f64 where c >= 0.0; }\nanalog for Capacitor { i(p, n) +> ddt(c * v(p, n)); }\nmodule Pulse(p: Electrical) { amp: f64 = 1.0; width: f64 = 2u; period: f64 = 4u; edge: f64 = 1p; }\nanalog for Pulse {\n    let ph = now() - period * (now() / period).floor();\n    let level = if ph < edge { ph / edge } else if ph < width { 1.0 } else if ph < width + edge { 1.0 - (ph - width) / edge } else { 0.0 };\n    v(p) +> amp * level;\n}\nmodule PssRc() {\n    signal vin: Electrical;\n    signal vout: Electrical;\n    let src = Pulse(vin);\n    let r1 = Resistor { r: 1k }(vin, vout);\n    let c1 = Capacitor { c: 1n }(vout, gnd);\n}\n";
+
 /// The runs of the Fourier tests.
 struct FourierRun;
 
@@ -20,6 +24,19 @@ impl FourierRun {
             max_step: Some(1e-6),
             fourier: Some(1e3),
             print: print.iter().map(|entry| entry.to_string()).collect(),
+            ..RequestOverrides::default()
+        }
+    }
+
+    /// The periodic run of `PSS_RC` after 8 us, in steps of 1 ns, with the Fourier key at 250 kHz, printing `vout`.
+    fn square_wave() -> RequestOverrides {
+        RequestOverrides {
+            analysis: Some("pss".into()),
+            period: Some(4e-6),
+            tstab: Some(8e-6),
+            max_step: Some(1e-9),
+            fourier: Some(250e3),
+            print: vec!["vout".into()],
             ..RequestOverrides::default()
         }
     }
@@ -108,4 +125,23 @@ fn a_finish_inside_the_first_period_is_p0010() {
 #[test]
 fn a_run_that_prints_no_analog_signal_gives_no_table() {
     assert!(FourierRun::tables(DIVIDER, FourierRun::divider(&["flag"])).is_empty());
+}
+
+#[test]
+fn a_pss_run_transforms_its_orbit() {
+    // HAN-05 AC 4: the mean of the output is that of the square wave
+    let tables = FourierRun::tables(PSS_RC, FourierRun::square_wave());
+    assert_eq!(tables.len(), 1);
+    assert_eq!(tables[0].harmonics.len(), 10);
+    FourierRun::magnitude("mean", 0.5, tables[0].harmonics[0].magnitude);
+}
+
+#[test]
+fn the_pss_rc_orbit_has_the_harmonics_of_its_analytic_orbit() {
+    // HAN-08 AC 6: the sums of the 200-point grid over the analytic orbit
+    let tables = FourierRun::tables(PSS_RC, FourierRun::square_wave());
+    for (row, magnitude) in [(1, 0.3419115728818938), (3, 0.044083342010661386), (5, 0.016114668102945873)] {
+        FourierRun::magnitude("harmonic", magnitude, tables[0].harmonics[row].magnitude);
+    }
+    FourierRun::magnitude("hd3", 12.893199735561177, tables[0].hd3);
 }

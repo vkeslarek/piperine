@@ -4,6 +4,7 @@ use piperine_solver::prelude::PssAnalysisOptions;
 
 use super::run::AnalysisRun;
 use crate::failure::Failure;
+use crate::fourier::Fourier;
 use crate::probe::Probe;
 use crate::table::Table;
 
@@ -35,6 +36,11 @@ impl<'s> PeriodicRunner<'s> {
             .map_err(|error| Failure::from_fault("pss", error, None, &design))?;
         // the orbit starts at `tstab` and holds one period
         let table = Table::transient_with(&session.probes, &orbit.trace, &held)?;
+        // the Fourier tables are of the orbit's own steps, whatever grid the run prints on
+        if let Some(request) = &session.spec.fourier {
+            let analog = session.probes.iter().filter(|probe| probe.is_analog_signal());
+            session.outcome.fourier = analog.map(|probe| Fourier::of(&table, &probe.label(), request)).collect::<Result<Vec<_>, Failure>>()?;
+        }
         match print_step {
             Some(step) => table.on_grid(step, tstab, tstab + period),
             None => Ok(table),
