@@ -284,7 +284,7 @@ a host procedure over them (§16.3). One `analog` block serves every analysis. W
   | | True during | Constant during an analysis |
   | --- | --- | --- |
   | `analysis(Analysis::Dc)`, `analysis(Analysis::Transient)`, `analysis(Analysis::Ac)`, `analysis(Analysis::Noise)` | the whole of that analysis, its operating point included | yes |
-  | `is_static()` | an equilibrium solve: a `Dc` point and every operating point, all its rounds. False in a transient step, a jump and a small-signal sweep | no: it names a solve, not an analysis |
+  | `is_static()` | an equilibrium solve: a `Dc` point and every operating point, all its rounds, but in an analysis run at a transient's last instant (§16.4 rule 2). False in a transient step, a jump and a small-signal sweep | no: it names a solve, not an analysis |
 
 - **§11.1.2** Every other analysis a host offers is built by the host from these solves. The model
   sees the kind it is built from (§16.3).
@@ -292,7 +292,8 @@ a host procedure over them (§16.3). One `analog` block serves every analysis. W
 **Dynamic semantics**
 
 - **§11.1.3** In a reaction, the solve is the one whose solution the reaction reads. So
-  `is_static()` holds there exactly at the instants of an operating point or a `Dc` point.
+  `is_static()` holds there exactly at the instants of an operating point or a `Dc` point that
+  §16.4 rule 2 does not except.
 - **§11.1.4** **The small-signal rule.** A small-signal sweep linearizes the equations the
   `analog` blocks execute *under the sweep's own flags* (`is_static()` false, `ddt(x)` read as
   `jω·x`), at the solution and discrete state it is taken around. That is the operating point's
@@ -321,9 +322,8 @@ a host procedure over them (§16.3). One `analog` block serves every analysis. W
   to any signal: `ddt(n)` is `jω·n`, `delay(n, td)` is `exp(−jω·td)·n`, a `laplace_*` filter is
   `H(jω)·n`. Partly correlated noise is one instance read along two paths.
 
-Two points are open: whether "constant during an analysis" in §11.1.1 needs a row for a periodic
-analysis (G.36), and that an analysis without time run at a transient's last instant (§16.4) has
-equilibrium solves, so `is_static()` is true there (G.33).
+One point is open: whether "constant during an analysis" in §11.1.1 needs a row for a periodic
+analysis (G.36).
 
 **Examples**
 
