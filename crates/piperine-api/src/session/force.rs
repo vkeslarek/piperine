@@ -5,7 +5,7 @@
 //! what was forced and released, by tick and in the order given, so a release that has nothing to let go of is refused.
 
 use piperine_ir::Ir;
-use piperine_solver::prelude::{CircuitInstance, GroundName, ParamValue};
+use piperine_solver::prelude::{CircuitInstance, GroundName, HostParamWrite, HostParamsSet, ParamValue};
 
 use super::Session;
 use super::host_carrier::HostCarrier;
@@ -13,7 +13,7 @@ use super::host_write::CarrierWrite;
 use crate::failure::Failure;
 use crate::host::{ActionTime, SessionAction};
 use crate::host_value::HostValue;
-use crate::params::{Changed, Params};
+use crate::params::Params;
 use crate::pins::PinPins;
 use crate::request::RequestAnalysis;
 use crate::run_control::{At, SessionCall};
@@ -145,35 +145,26 @@ impl Session {
         Ok(())
     }
 
-    /// Writes to `to` every param of the session's table a pin of it holds and whose value is not the one the design
-    /// elaborated to. A `where` may read another param, so one that is refused is written again after the others; one refused
-    /// when no other is left fails.
+    /// Writes to `to`, all together, every param of the session's table a pin of it holds and whose value is not the one the
+    /// design elaborated to: each `where` is judged on the values the session holds, as when it opened.
     fn params_again(&self, to: &mut CircuitInstance) -> Result<(), Failure> {
         let fresh = Params::with_plan(self.ir(), self.params.plan().clone());
-        let mut left: Vec<Changed> = Vec::new();
+        let mut writes = Vec::new();
         for instance in self.ir().instances() {
             for param in instance.body().params() {
                 let (path, name) = (instance.path(), param.name.as_str());
                 let Some(standing) = self.params.standing(path, name).filter(|_| to.holds(path, name)) else { continue };
                 if fresh.standing(path, name).is_none_or(|elaborated| elaborated.param_value() != standing.param_value()) {
-                    left.push(standing);
+                    writes.push(HostParamWrite { path: path.to_string(), param: name.to_string(), value: standing.param_value() });
                 }
             }
         }
-        while !left.is_empty() {
-            let (before, mut refusal) = (left.len(), None);
-            left.retain(|change| match to.set(&change.instance, &change.param, change.param_value()) {
-                Ok(_) => false,
-                Err(error) => {
-                    refusal = Some(Failure::Backend(format!("`{}` cannot be set again on the circuit of an interactive run: {error}", change.label())));
-                    true
-                }
-            });
-            if let Some(refusal) = refusal.filter(|_| left.len() == before) {
-                return Err(refusal);
-            }
+        let refused = |why: String| Failure::Backend(format!("the params cannot be set again on the circuit of an interactive run: {why}"));
+        match to.set_together(writes) {
+            Ok(HostParamsSet::Written) => Ok(()),
+            Ok(HostParamsSet::Refused { check }) => Err(refused(format!("where condition {check} is false"))),
+            Err(error) => Err(refused(error.to_string())),
         }
-        Ok(())
     }
 
     /// `P0014` for `action`, which waits on or forces a carrier or a stream, in a run that holds a fused unit: the unit runs

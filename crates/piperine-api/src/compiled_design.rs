@@ -87,13 +87,24 @@ impl CompiledDesign {
     /// has another structure than this design (`bench`, `top`, `print` or a structural param of `params`):
     /// [`CompiledDesign::variant`] gives the design of such a request.
     pub fn session(&self, spec: &RunSpec) -> Result<Session, Failure> {
+        self.session_at(spec, &[])
+    }
+
+    /// [`CompiledDesign::session`] at a point of a batch: `values` are given after the request's own params and written together
+    /// with them.
+    pub(crate) fn session_at(&self, spec: &RunSpec, values: &[(String, HostValue)]) -> Result<Session, Failure> {
+        let binding = Instant::now();
+        let request = self.resolved(spec)?;
+        Session::bound(self, spec, request, values, binding)
+    }
+
+    /// The names of `spec` in this design, which must be the design of `spec` (`P0010`).
+    pub(crate) fn resolved<'r>(&self, spec: &'r RunSpec) -> Result<ResolvedRequest<'r>, Failure> {
         if let Some(key) = self.differs_from(spec)? {
             let message = format!("run `{}`: `{key}` is not what the design was built with, and the build fixes it: open the session on the design of this request (`CompiledDesign::variant`)", spec.name);
             return Err(Failure::Host { code: "P0010", message });
         }
-        let binding = Instant::now();
-        let request = ResolvedRequest::of(self.ir(), spec, Session::probes_of(self.ir(), spec)?)?;
-        Session::bound(self, spec, request, binding)
+        ResolvedRequest::of(self.ir(), spec, Session::probes_of(self.ir(), spec)?)
     }
 
     /// The design of the same project and settings for `spec`: this one when `spec` has this design's structure, a new build
@@ -154,7 +165,7 @@ impl CompiledDesign {
     pub(crate) fn open(project: &Project, spec: &RunSpec, settings: &Settings, compiling: &mut dyn FnMut(&str)) -> Result<Session, Failure> {
         let origin = Arc::new(DesignOrigin { project: project.clone(), settings: settings.clone() });
         let (design, request) = CompiledDesign::build_resolved(origin, spec, compiling)?;
-        Session::bound(&design, spec, request, Instant::now())
+        Session::bound(&design, spec, request, &[], Instant::now())
     }
 
     /// The design of `spec`, with the names of `spec` as the build resolved them: every one of them is resolved before anything

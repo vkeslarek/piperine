@@ -14,7 +14,8 @@
 //! **Per-frequency algorithm.** For every driven port `j` (all others left
 //! matched by their own `z0` termination):
 //! 1. Assemble `Y(jω)` from every device's `load_ac` stamp, plus a `1/z0`
-//!    conductance stamp at each port's node (the termination).
+//!    conductance stamp at each port's node (the termination). The devices'
+//!    `ac_stim` is left out: the port is the only stimulus (§14.3.3).
 //! 2. Drive port `j` with a 1V Thévenin source behind `z0_j`. Its Norton
 //!    equivalent — a `1/z0_j` current injection at the port's node — needs
 //!    no new branch unknown, so this reuses the plain AC complex solve
@@ -28,8 +29,10 @@
 //!    solved for.
 //! 4. Repeat for every `j`, filling column `j` of `S`.
 
+use piperine_abi::shape::specification::LinkageKind;
 use piperine_analog_solver::netlist::{AnalogReference, AnalogVariable, NodeIdentifier};
 use crate::analyses::AnalysisContext;
+use crate::analyses::adapters::HostHooks;
 use crate::analyses::ac::AcSweepAnalysisOptions;
 use crate::analyses::dc::{DcSolver, PortTermination};
 use crate::circuit::instance::CircuitInstance;
@@ -112,9 +115,9 @@ impl<'a> NonLinearSystem<AnalogReference, Complex<f64>> for SpSystem<'a> {
             source_scale: 1.0,
         };
         let bound = &mut self.circuit.abi;
-        let (matrix, rhs) = bound.analog.assemble_ac(&op, amb)?;
+        // the right-hand side holds the design's own `ac_stim`: the ports are the only stimulus here (§14.3.3, §16.3)
+        let (matrix, _) = bound.analog.assemble_ac(&op, amb)?;
         stamps.extend(matrix);
-        stamps.extend(rhs);
         for (i, reference) in self.ports.iter().enumerate() {
             let g0 = Complex::new(1.0 / self.reference_impedance[i], 0.0);
             stamps.push(Stamp::Matrix(reference.clone(), reference.clone(), g0));
@@ -137,7 +140,7 @@ pub struct SpSolver<'a> {
     solver: NewtonRaphsonSolver<AnalogReference, Complex<f64>>,
     ports: Vec<ResolvedPort>,
     sweep: AcSweepAnalysisOptions,
-    policy: piperine_analog_solver::tolerances::Policy,
+    pub(crate) policy: piperine_analog_solver::tolerances::Policy,
 }
 
 impl<'a> SpSolver<'a> {
@@ -149,6 +152,16 @@ impl<'a> SpSolver<'a> {
         circuit: &'a mut CircuitInstance,
         options: SpOptions,
         context: AnalysisContext,
+    ) -> crate::circuit::result::Result<Self> {
+        Self::observed_by(circuit, options, context, Default::default())
+    }
+
+    /// As [`new`](Self::new), the operating point delivered to the host's sink of `host`, as an `ac` run delivers its own.
+    pub(crate) fn observed_by(
+        circuit: &'a mut CircuitInstance,
+        options: SpOptions,
+        context: AnalysisContext,
+        host: HostHooks<'_>,
     ) -> crate::circuit::result::Result<Self> {
         AnalysisContext::initialize_global();
         circuit.setup_all(&context)?;
@@ -162,7 +175,10 @@ impl<'a> SpSolver<'a> {
         let resolved = Self::resolve_ports(circuit, &options.ports)?;
 
         let terminations = resolved.iter().map(ResolvedPort::termination).collect();
-        let dc_point = DcSolver::terminated(circuit, context.clone(), terminations)?.solve()?;
+        // the models see `Ac` in the whole run, at this operating point as in the sweep (§16.3)
+        let mut operating_point = DcSolver::terminated(circuit, context.clone(), terminations)?.linked_as(LinkageKind::AnalysisAc);
+        operating_point.host = host;
+        let dc_point = operating_point.solve()?;
 
         let size = circuit.netlist().max_index().map(|i| i + 1).unwrap_or(0);
         let mut system = SpSystem {

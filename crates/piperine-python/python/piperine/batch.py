@@ -85,18 +85,22 @@ uniform = Distribution.uniform
 
 @dataclass(frozen=True)
 class PointResult:
-    """What one point of a batch gives: its run's table, what it gave beside it, its verdict and its records in order."""
+    """What one point of a batch gives: its run's table, what it gave beside it, its verdict and its records in order.
+
+    ``yield_share`` is the yield of a candidate of a yield optimization, whose table is that of its draws, and ``None`` for
+    any other point."""
 
     table: Table
     outcome: Outcome
     verdict: Verdict
     records: tuple[Record, ...]
+    yield_share: float | None
 
     @classmethod
     def _from_native(cls, native: _piperine._PointResult) -> PointResult:
         """Wrap the native mirror of one point."""
         records = tuple(Record._from_native(record) for record in native.records)
-        return cls(Table(native.table), Outcome._from_native(native.outcome), Verdict._from_native(native.verdict), records)
+        return cls(Table(native.table), Outcome._from_native(native.outcome), Verdict._from_native(native.verdict), records, native.yield_share)
 
 
 class _PointCallback:
@@ -113,7 +117,9 @@ class _PointCallback:
 
 @dataclass(frozen=True)
 class Draw:
-    """One draw of a Monte Carlo run: the values drawn, what its run judged, or why it did not run."""
+    """One draw of a Monte Carlo run: the values drawn, what its run judged, or why it did not run.
+
+    ``targets`` maps the full path of each target, its instance's and its name, to its last margin."""
 
     index: int
     values: dict[str, float]
@@ -151,7 +157,7 @@ class MonteCarloReport:
         return self._native.passed
 
     def table(self) -> Table:
-        """The draw, each varied param, each target and each ``require``; absent cells where a draw failed."""
+        """The draw, each varied param, each target by its full path and each ``require``; absent cells where a draw failed."""
         return Table(self._native.table())
 
     def __repr__(self) -> str:

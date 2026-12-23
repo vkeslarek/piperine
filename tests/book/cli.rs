@@ -455,6 +455,23 @@ fn the_fourier_run_of_the_chapter_prints_its_harmonics() {
 }
 
 #[test]
+fn a_current_through_a_capacitor_is_nothing_in_the_row_at_time_zero() {
+    // solver~def1ed2e "A current through a capacitor is 0 A in the row at time 0, which is the operating point's, as in ngspice; a
+    // window that begins at time 0 takes in that row, so ask for two periods or more.": 1 nF across a ramp of 1 V/us carries
+    // 1 mA in every row but the first
+    let text = "pub module Ramp(p: Electrical, n: Electrical) { }\nanalog for Ramp { v(p, n) +> 1.0e6 * now(); }\n\
+                pub module Capacitor(p: Electrical, n: Electrical) { c: f64 where c >= 0.0; }\nanalog for Capacitor { i(p, n) +> ddt(c * v(p, n)); }\n\
+                module Top() {\n    signal a: Electrical;\n    let v1 = Ramp(a, gnd);\n    let c1 = Capacitor { c: 1n }(a, gnd);\n}\n";
+    let overrides = RequestOverrides { print: vec!["i(c1)".to_string()], ..Faulty::transient_of_top(4e-6, None) };
+    let ran = Model::written("ramp.msl", text).run(overrides).unwrap_or_else(|failure| panic!("{failure}"));
+    assert_eq!((ran.real(0, "time"), ran.real(0, "i(Top.c1)")), (0.0, 0.0), "the row of the operating point");
+    assert!(ran.table.rows.len() > 2);
+    for row in 1..ran.table.rows.len() {
+        ToleranceContract::DC_CURRENT.assert(&Point::new("ramp.msl", "i(c1)", Coordinate::Time(ran.real(row, "time"))), 1e-3, ran.real(row, "i(Top.c1)"));
+    }
+}
+
+#[test]
 fn the_sp_run_of_the_chapter_prints_its_s_matrix() {
     // cli#46 (run): `twoport.msl`, 100 Ω in series and 1 nF to ground between two 50 Ω ports; cli~90f29435 "At 100 kHz the
     // capacitor hardly counts, and half of the wave gets through the 100 Ω; at 10 MHz only 0.195 of it does."; cli~9b8119c8 "It

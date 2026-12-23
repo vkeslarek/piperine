@@ -99,7 +99,7 @@ def test_targets_keep_the_last_margin_and_never_fail_a_run(repository: Path) -> 
     assert verdict.checks == 4
     assert verdict.failed == ()
     assert verdict.fatal is None
-    assert verdict.targets == (("gain", -0.25), ("power", 1.5))
+    assert verdict.targets == (("Margins.m.gain", -0.25), ("Margins.m.power", 1.5))
 
 
 def test_a_negative_target_does_not_fail_a_passing_require(tmp_path: Path) -> None:
@@ -110,7 +110,7 @@ def test_a_negative_target_does_not_fail_a_passing_require(tmp_path: Path) -> No
     assert verdict.passed is True
     assert verdict.checks == 2
     assert verdict.failed == ()
-    assert verdict.targets == (("gain", -0.25),)
+    assert verdict.targets == (("Top.m.gain", -0.25),)
 
 
 def test_covers_count_their_hits_by_name_and_never_fail_a_run(tmp_path: Path) -> None:

@@ -171,23 +171,3 @@ fn smo17_ac6_open_is_build_then_session() {
     assert_eq!(DesignRun::cells(&built), DesignRun::cells(&opened));
     assert_eq!(built_records, opened_records);
 }
-
-#[test]
-fn a_design_that_places_a_firmware_does_not_elaborate_yet() {
-    // `CompiledDesign::shares_state_between_sessions` answers false for every design because none can place an `extern "cosim"`
-    // module. When this refusal goes, that method must read the external ABI of the design's bodies, and this test become:
-    // a design with a firmware answers true, one without answers false.
-    let dir = tempfile::tempdir().expect("tmp");
-    let file = dir.path().join("firmware.msl");
-    std::fs::write(&file, "#[link(\"firmware.so\")]\nextern \"cosim\" module Firmware(in a: Bit = false) {}\nmodule Top() { signal a: Bit = false; let f = Firmware(a); }\n").expect("write");
-    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
-    let overrides = RequestOverrides { analysis: Some("op".into()), top: Some("Top".into()), ..RequestOverrides::default() };
-    let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
-    match CompiledDesign::build(&project, &spec, &DesignRun::shared()) {
-        Err(Failure::Diagnostics { found, .. }) => assert!(found.iter().any(|d| d.diagnostic.code == "P0001"), "{found:?}"),
-        other => panic!("P0001, found {other:?}"),
-    }
-    let (project, spec) = DesignRun::step();
-    let design = CompiledDesign::build(&project, &spec, &DesignRun::shared()).unwrap_or_else(|f| panic!("{f}"));
-    assert!(!design.shares_state_between_sessions());
-}

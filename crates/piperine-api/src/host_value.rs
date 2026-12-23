@@ -1,5 +1,5 @@
 //! `HostValue`: a value a host gives a param or a port, of any kind the language has. A batch carries the values of its points
-//! as these, and `Session::set` and `Session::drive` take one.
+//! as these: `JointParams::value` reads the ones a session opens with, and `Session::set` and `Session::drive` take one later.
 
 use crate::table::TableCell;
 
@@ -51,24 +51,27 @@ mod tests {
     use piperine_parity::compile_cache::CompileCache;
 
     use super::HostValue;
+    use crate::compiled_design::CompiledDesign;
     use crate::failure::Failure;
     use crate::project::Project;
     use crate::request::RequestOverrides;
-    use crate::run_control::At;
     use crate::session::Session;
     use crate::table::TableCell;
 
-    /// A session of `tests/fixtures/bounded_params.msl`, whose `t.x` has the `where` `x >= 0.0`.
+    /// Sessions of `tests/fixtures/bounded_params.msl`, whose `t.x` has the `where` `x >= 0.0` and `t.v_release` the `where`
+    /// `v_release < v_pick`.
     struct BoundedParams;
 
     impl BoundedParams {
-        /// The session, before its run.
-        fn session() -> Session {
+        /// The session of a point that sets `values`, before its run.
+        fn at(values: &[(&str, HostValue)]) -> Result<Session, Failure> {
             let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/bounded_params.msl");
             let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
             let overrides = RequestOverrides { analysis: Some("op".into()), top: Some("Top".into()), ..RequestOverrides::default() };
             let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
-            Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"))
+            let design = CompiledDesign::build(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
+            let values: Vec<(String, HostValue)> = values.iter().map(|(path, value)| (path.to_string(), value.clone())).collect();
+            design.session_at(&spec, &values)
         }
 
         /// The value the session holds for the param at `path`.
@@ -104,16 +107,30 @@ mod tests {
 
     #[test]
     fn smo17_a_value_is_written_as_its_kind() {
-        let mut session = BoundedParams::session();
-        session.set("t.x", HostValue::Real(3.0), At::Start).unwrap_or_else(|f| panic!("{f}"));
-        assert_eq!(BoundedParams::held(&session, "Top.t.x"), TableCell::Real(3.0));
         // an integer goes through the text, which the type of the param reads
-        session.set("t.v_pick", HostValue::Integer(4), At::Start).unwrap_or_else(|f| panic!("{f}"));
+        let session = BoundedParams::at(&[("t.x", HostValue::Real(3.0)), ("t.v_pick", HostValue::Integer(4))]).unwrap_or_else(|f| panic!("{f}"));
+        assert_eq!(BoundedParams::held(&session, "Top.t.x"), TableCell::Real(3.0));
         assert_eq!(BoundedParams::held(&session, "Top.t.v_pick"), TableCell::Real(4.0));
-        match session.set("t.x", HostValue::Real(-1.0), At::Start) {
-            Err(Failure::Host { code: "E0802", message }) => assert!(message.contains("Top.t.x"), "{message}"),
-            other => panic!("E0802, found {other:?}"),
+        match BoundedParams::at(&[("t.x", HostValue::Real(-1.0))]) {
+            Err(Failure::Host { code: "E0802", message }) => assert!(message.contains("`Top.t.x` refuses the value -1"), "{message}"),
+            other => panic!("E0802, found {:?}", other.map(|_| "a session")),
         }
-        assert_eq!(BoundedParams::held(&session, "Top.t.x"), TableCell::Real(3.0), "a refusal changes nothing");
+    }
+
+    #[test]
+    fn values_given_together_are_judged_together() {
+        // `v_release` is 1.2 under a pick of 2: the pick alone at 1 is refused, and beside a release of 0.5 it is not, in
+        // either order
+        let (pick, release) = (("t.v_pick", HostValue::Real(1.0)), ("t.v_release", HostValue::Real(0.5)));
+        for values in [[pick.clone(), release.clone()], [release, pick.clone()]] {
+            let session = BoundedParams::at(&values).unwrap_or_else(|f| panic!("{f}"));
+            assert_eq!(BoundedParams::held(&session, "Top.t.v_pick"), TableCell::Real(1.0));
+            assert_eq!(BoundedParams::held(&session, "Top.t.v_release"), TableCell::Real(0.5));
+        }
+        // the `where` that fails is the release's: with no release given, the refusal names the value that made it false
+        match BoundedParams::at(&[pick, ("t.x", HostValue::Real(-0.0))]) {
+            Err(Failure::Host { code: "E0802", message }) => assert!(message.contains("check:v_release") && message.contains("`Top.t.v_pick` = 1"), "{message}"),
+            other => panic!("E0802, found {:?}", other.map(|_| "a session")),
+        }
     }
 }

@@ -7,9 +7,9 @@ use piperine_api::{HostValue, OptimizeStop, RenderNumber, TableCell};
 /// What an optimization's line says of a candidate.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CandidateState {
-    /// It ran and misses no constraint.
+    /// It ran and misses no constraint; of a yield, a draw passed.
     Feasible,
-    /// It ran and misses a constraint, fails a `require` or calls `fatal`.
+    /// It ran and misses a constraint, fails a `require` or calls `fatal`; of a yield, no draw passed.
     Infeasible,
     /// A `where` refused a value of it: the code of the refusal.
     NotSimulated(String),

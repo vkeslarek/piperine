@@ -6,7 +6,7 @@ use super::point::BatchPoint;
 use super::{Sweep, SweepAxis};
 use crate::failure::Failure;
 use crate::host_value::HostValue;
-use crate::session::ParamPath;
+use crate::session::{ParamPath, ParamTrial};
 
 impl SweepAxis {
     /// The path of the param the axis varies, as written.
@@ -118,6 +118,17 @@ impl SweepGrid {
     /// The full path of each axis's param, outermost first.
     pub(crate) fn labels(&self) -> &[String] {
         &self.labels
+    }
+
+    /// The refusal of the first value of an axis its param cannot take, whatever the `where`s say: an error of the request, given
+    /// before any point runs.
+    pub(crate) fn refuse_unreadable(&self, trial: &ParamTrial<'_>) -> Result<(), Failure> {
+        for (label, axis) in self.labels.iter().zip(&self.values) {
+            for value in axis {
+                trial.takes(label, value)?;
+            }
+        }
+        Ok(())
     }
 
     /// How many points the grid has.

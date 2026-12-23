@@ -426,3 +426,71 @@ fn core02_ac1_cover_never_hit_test_not_fail_verdict() {
     assert_eq!((verdict.checks(), verdict.failed().len()), (3, 0), "{all:?}");
     assert_eq!(verdict.covers(), [("rare".to_string(), 0), ("seen".to_string(), 1)]);
 }
+
+/// A 1 V source behind a 1 kohm divider into `b`, with 1 nF there, and a guard whose `require` never holds.
+const GUARDED: &str = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\npub module Capacitor(p: Electrical, n: Electrical) { c: f64 where c >= 0.0; }\nanalog for Capacitor { i(p, n) +> ddt(c * v(p, n)); }\npub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\nmodule Guard() {}\ndigital for Guard { on settle() { require(\"biased\", false); } }\nmodule Top() {\n    signal a: Electrical;\n    signal b: Electrical;\n    let v1 = Vsource(a, gnd) { dc: 1.0 };\n    let r1 = Resistor(a, b) { r: 1k };\n    let r2 = Resistor(b, gnd) { r: 1k };\n    let c1 = Capacitor(b, gnd) { c: 1n };\n    let g = Guard();\n}\n";
+
+/// The runs of `GUARDED` by the analyses that solve an operating point.
+struct GuardedRun;
+
+impl GuardedRun {
+    /// The records of the run of `GUARDED` under `overrides`.
+    fn records(overrides: RequestOverrides) -> Vec<Record> {
+        let dir = tempfile::tempdir().expect("tmp");
+        let file = dir.path().join("bench.msl");
+        std::fs::write(&file, GUARDED).expect("write");
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let overrides = RequestOverrides { top: Some("Top".into()), ..overrides };
+        let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
+        let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
+        let mut kept = Kept::default();
+        session.run(&mut kept).unwrap_or_else(|f| panic!("{f}"));
+        kept.0
+    }
+
+    /// The overrides of a run of `analysis`.
+    fn of(analysis: &str) -> RequestOverrides {
+        RequestOverrides { analysis: Some(analysis.into()), ..RequestOverrides::default() }
+    }
+
+    /// Holds the run under `overrides` to the one record of its one operating point, which fails its verdict (§16.2, §19).
+    fn fails_at_its_operating_point(overrides: RequestOverrides) {
+        let records = GuardedRun::records(overrides);
+        let verdict = Verdict::judge(&records);
+        assert!(!verdict.passed(), "{records:?}");
+        assert_eq!((verdict.checks(), verdict.failed().len()), (1, 1), "{records:?}");
+    }
+}
+
+#[test]
+fn an_sp_run_delivers_the_records_of_its_operating_point() {
+    let overrides = RequestOverrides { ports: Some(vec!["b".into()]), from: Some(1e3), to: Some(1e6), per_decade: Some(1), ..GuardedRun::of("sp") };
+    GuardedRun::fails_at_its_operating_point(overrides);
+}
+
+#[test]
+fn a_tf_run_delivers_the_records_of_its_operating_point() {
+    GuardedRun::fails_at_its_operating_point(RequestOverrides { input: Some("v1".into()), output: Some("b".into()), ..GuardedRun::of("tf") });
+}
+
+#[test]
+fn a_pz_run_delivers_the_records_of_its_operating_point() {
+    GuardedRun::fails_at_its_operating_point(RequestOverrides { input: Some("v1".into()), output: Some("b".into()), ..GuardedRun::of("pz") });
+}
+
+#[test]
+fn a_sens_run_delivers_the_records_of_its_operating_point_and_not_of_its_differences() {
+    let overrides = RequestOverrides { print: vec!["b".into()], with_respect_to: vec!["r1.r".into(), "r2.r".into()], ..GuardedRun::of("sens") };
+    GuardedRun::fails_at_its_operating_point(overrides);
+}
+
+#[test]
+fn a_pss_run_delivers_the_records_of_its_operating_point_and_of_its_period() {
+    let overrides = RequestOverrides { period: Some(4e-6), tstab: Some(8e-6), max_step: Some(1e-7), print: vec!["b".into()], ..GuardedRun::of("pss") };
+    let records = GuardedRun::records(overrides);
+    assert!(!Verdict::judge(&records).passed());
+    // the operating point the shooting starts from, then the period from `tstab`: the warm-up and the shots deliver nothing
+    assert_eq!(records.iter().filter(|r| r.time == 0.0).count(), 1, "{records:?}");
+    assert!(records.iter().all(|r| r.time == 0.0 || (r.time > 8e-6 && r.time <= 12.5e-6)), "{records:?}");
+    assert!(records.iter().any(|r| r.time > 8e-6), "{records:?}");
+}

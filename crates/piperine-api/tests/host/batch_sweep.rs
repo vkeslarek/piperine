@@ -3,7 +3,8 @@
 use std::path::Path;
 
 use piperine_api::{
-    BatchOptions, BatchSink, CompiledDesign, Failure, HostValue, PointResult, Project, RequestOverrides, RunSpec, Sweep, SweepAxis, Table, TableCell, Unwatched,
+    BatchOptions, BatchSink, Combine, CompiledDesign, Distribution, DrawScope, Failure, HostValue, Method, MonteCarlo, Objective, Optimize, PointResult, Project, RequestOverrides, RunSpec, Sweep, SweepAxis,
+    Table, TableCell, TargetMargin, Unwatched, Vary,
 };
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
@@ -202,4 +203,124 @@ fn smo02_ac8_a_point_failing_where_is_skipped_with_e0802() {
     assert!(SweptFixture::same_rows(&handed.rows, &alone.rows));
     assert!(SweptFixture::same_rows(&SweptFixture::family(&table, &[2e3]), &alone.rows));
     assert_eq!(table.rows.len(), alone.rows.len(), "the rows of `r = 2e3` alone");
+}
+
+#[test]
+fn the_values_of_a_point_are_judged_together_in_either_order_of_the_axes() {
+    // `v_release < v_pick`, from 1.2 and 2: a pick of 1 is taken beside a release of 0.5 and refused beside one of 1.5
+    let rest = RequestOverrides { analysis: Some("op".into()), top: Some("Top".into()), print: vec!["a".into()], ..RequestOverrides::default() };
+    let fixture = SweptFixture::of("bounded_params.msl", &rest);
+    let (pick, release) = (SweptFixture::values("t.v_pick", &[1.0]), SweptFixture::values("t.v_release", &[0.5, 1.5]));
+    for axes in [vec![pick.clone(), release.clone()], vec![release, pick]] {
+        let mut seen = SeenPoints::default();
+        fixture.sweep(axes, &mut seen).unwrap_or_else(|f| panic!("{f}"));
+        let ends: Vec<Option<&str>> = seen.0.iter().map(|point| point.result.as_ref().err().map(String::as_str)).collect();
+        assert_eq!(ends, [None, Some("E0802")]);
+    }
+}
+
+#[test]
+fn a_value_no_point_can_take_is_refused_before_any_point_runs() {
+    let rest = RequestOverrides { analysis: Some("op".into()), print: vec!["out".into()], ..RequestOverrides::default() };
+    let fixture = SweptFixture::of("batch_ladder.msl", &rest);
+    let listed = |param: &str, values: Vec<HostValue>| SweepAxis::Values { param: param.into(), values };
+    // each bad value is the second of its axis: the first runs neither. `Ladder.last.r` is what `Ladder.r` gives it
+    let faults = [
+        (listed("r", vec![HostValue::Real(1e3), HostValue::Text("lots".into())]), "Ladder.r"),
+        (listed("sections", vec![HostValue::Integer(2), HostValue::Integer(-1)]), "Ladder.sections"),
+        (listed("sections", vec![HostValue::Real(2.0), HostValue::Real(2.5)]), "Ladder.sections"),
+        (listed("last.r", vec![HostValue::Real(1e3)]), "Ladder.last.r"),
+    ];
+    for (axis, named) in faults {
+        let mut seen = SeenPoints::default();
+        match fixture.sweep(vec![axis], &mut seen) {
+            Err(Failure::Host { code: "E0802", message }) => assert!(message.contains(named), "{message}"),
+            other => panic!("{named}: E0802, found {other:?}"),
+        }
+        assert!(seen.0.is_empty(), "{named}: no point ran");
+    }
+}
+
+/// A `dc` run of the divider that sweeps its source, printing `out`.
+struct SteppedSource;
+
+impl SteppedSource {
+    /// The fixture under that run.
+    fn fixture() -> SweptFixture {
+        let stepped = RequestOverrides { analysis: Some("dc".into()), sweep: Some("v1.dc".into()), from: Some(0.0), to: Some(1.0), step: Some(0.5), print: vec!["out".into()], ..RequestOverrides::default() };
+        SweptFixture::of("batch_divider.msl", &stepped)
+    }
+
+    /// Asserts that `refused`, a batch over the source, is a `P0010` that names it.
+    fn assert_refused<R: std::fmt::Debug>(refused: Result<R, Failure>) {
+        match refused {
+            Err(Failure::Host { code: "P0010", message }) => assert!(message.contains("`Divider.v1.dc`") && message.contains("`dc`"), "{message}"),
+            other => panic!("P0010, found {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn the_param_a_dc_run_sweeps_is_no_axis_no_draw_and_no_searched_param() {
+    let fixture = SteppedSource::fixture();
+    let mut seen = SeenPoints::default();
+    SteppedSource::assert_refused(fixture.sweep(vec![SweptFixture::values("r1.r", &[1e3]), SweptFixture::values("v1.dc", &[2.0])], &mut seen));
+    let vary = vec![Vary { param: "v1.dc".into(), distribution: Distribution::Uniform { lo: 0.0, hi: 1.0 }, per: DrawScope::Instance }];
+    let drawn = MonteCarlo { draws: 2, seed: 7, vary, constraints: Vec::new() };
+    SteppedSource::assert_refused(drawn.run(&fixture.design, &fixture.spec, &BatchOptions::default(), &mut seen));
+    let searched = Optimize {
+        vary: vec!["v1.dc".into()],
+        objectives: vec!["vout_margin".into()],
+        constraints: Vec::new(),
+        combine: Combine::default(),
+        method: Method::default(),
+        objective: Objective::default(),
+        max_iterations: 1,
+    };
+    SteppedSource::assert_refused(searched.run(&fixture.design, &fixture.spec, &BatchOptions::default(), &mut seen));
+    assert!(seen.0.is_empty(), "no point ran");
+    // any other param goes with it: three rows for each of the two points
+    let table = fixture.sweep(vec![SweptFixture::values("r1.r", &[1e3, 3e3])], &mut Unwatched).unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!(table.rows.len(), 6);
+}
+
+#[test]
+fn smo01_ac7_two_axes_that_name_one_param_are_p0010() {
+    let rest = RequestOverrides { analysis: Some("op".into()), print: vec!["out".into()], ..RequestOverrides::default() };
+    let fixture = SweptFixture::of("batch_divider.msl", &rest);
+    let mut seen = SeenPoints::default();
+    // by the path from the top and in full, it is one param
+    match fixture.sweep(vec![SweptFixture::values("r1.r", &[1e3]), SweptFixture::values("Divider.r1.r", &[2e3])], &mut seen) {
+        Err(Failure::Host { code: "P0010", message }) => assert!(message.contains("`Divider.r1.r`") && message.contains("another axis"), "{message}"),
+        other => panic!("P0010, found {other:?}"),
+    }
+    assert!(seen.0.is_empty(), "no point ran");
+}
+
+/// A sink that keeps the margin `picked` of each point.
+#[derive(Default)]
+struct PickedMargins(Vec<f64>);
+
+impl BatchSink for PickedMargins {
+    fn point(&mut self, index: u32, _values: &[(String, HostValue)], result: &Result<PointResult, Failure>) {
+        let point = result.as_ref().unwrap_or_else(|f| panic!("point {index}: {f}"));
+        self.0.push(TargetMargin::worst(point.verdict.targets(), "picked").unwrap_or_else(|| panic!("point {index} wrote no `picked`")));
+    }
+}
+
+#[test]
+fn smo01_ac3_a_flag_and_a_text_are_values_of_an_axis() {
+    let rest = RequestOverrides { analysis: Some("transient".into()), stop: Some(2e-6), ..RequestOverrides::default() };
+    let fixture = SweptFixture::of("batch_choice.msl", &rest);
+    let flags = SweepAxis::Values { param: "raised".into(), values: vec![HostValue::Bool(true), HostValue::Bool(false)] };
+    let texts = SweepAxis::Values { param: "corner".into(), values: vec![HostValue::Text("Fast".into()), HostValue::Text("Slow".into())] };
+    let mut picked = PickedMargins::default();
+    let table = fixture.sweep(vec![flags, texts], &mut picked).unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!(table.columns[..2], ["Choice.raised".to_string(), "Choice.corner".to_string()]);
+    let mut cells: Vec<Vec<TableCell>> = table.rows.iter().map(|row| row[..2].to_vec()).collect();
+    cells.dedup();
+    let cell = |raised: bool, corner: &str| vec![TableCell::Bool(raised), TableCell::Text(corner.into())];
+    assert_eq!(cells, [cell(true, "Fast"), cell(true, "Slow"), cell(false, "Fast"), cell(false, "Slow")]);
+    // 100 for the flag, 10 or 1 for the corner: exact sums
+    assert_eq!(picked.0, [110.0, 101.0, 10.0, 1.0]);
 }

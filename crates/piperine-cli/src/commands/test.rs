@@ -74,8 +74,8 @@ impl TestCommand {
                         }
                     }
                     // HII-16 AC 2: a target only informs, whatever its sign (decision X3)
-                    for (name, margin) in verdict.targets() {
-                        let _ = writeln!(text, "  target {name} margin={}", RenderNumber::text(&TableCell::Real(*margin)));
+                    for target in verdict.targets() {
+                        let _ = writeln!(text, "  target {} margin={}", target.label(), RenderNumber::text(&TableCell::Real(target.margin)));
                     }
                     text
                 }

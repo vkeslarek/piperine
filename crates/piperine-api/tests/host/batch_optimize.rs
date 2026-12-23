@@ -226,6 +226,17 @@ fn smo12_the_search_follows_a_constraint_from_a_corner_of_the_box() {
 }
 
 #[test]
+fn a_target_two_instances_write_is_met_when_both_are() {
+    // from `low = -1`, the constraint asks `Pair.first.slack >= 0`, which the margin of `Pair.second`, 1, does not show
+    let pair = Sizing::of("batch_pair.msl", &[]);
+    let (report, _) = pair.report(&Sizing::asked(&["low"], &["second.slack"], &["slack"]));
+    assert!(report.best[0].1 >= 0.0, "{report:?}");
+    let [(objective, met), (constraint, worst)] = report.margins.as_slice() else { panic!("two margins: {report:?}") };
+    assert_eq!((objective.as_str(), *met, constraint.as_str()), ("second.slack", 1.0, "slack"));
+    assert_eq!(*worst, report.best[0].1.min(1.0));
+}
+
+#[test]
 fn smo11_ac6_an_unknown_target_is_e0801() {
     let sizing = Sizing::rc();
     for (key, optimize) in [("objectives", Sizing::asked(&["r"], &["speed"], &[])), ("constraints", Sizing::asked(&["r"], &["bw_margin"], &["speed"]))] {

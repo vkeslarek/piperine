@@ -32,11 +32,13 @@ mod fourier_window;
 mod frequency;
 mod host_carrier;
 mod host_write;
+mod joint_params;
 mod last_instant;
 mod link_failure;
 pub(crate) mod live;
 pub(crate) mod observables;
 mod operating_point;
+mod param_trial;
 mod periodic;
 mod read;
 mod resolved_request;
@@ -50,9 +52,11 @@ mod waits;
 
 use force::ForceMark;
 use frequency::FrequencyRunner;
+pub(crate) use joint_params::JointParams;
 pub(crate) use link_failure::LinkFailure;
 use live::RunStage;
 use operating_point::OperatingPointRunner;
+pub(crate) use param_trial::ParamTrial;
 use periodic::PeriodicRunner;
 pub(crate) use resolved_request::ResolvedRequest;
 use run::AnalysisRun;
@@ -504,17 +508,24 @@ impl Session {
         CompiledDesign::open(project, spec, settings, compiling)
     }
 
-    /// The session of `spec` on `design`, whose names are `request`: a circuit of its own bound and the request's values
-    /// written. `binding` is when this session's part of the open began.
-    pub(crate) fn bound(design: &CompiledDesign, spec: &RunSpec, request: ResolvedRequest<'_>, binding: std::time::Instant) -> Result<Session, Failure> {
-        let ResolvedRequest { probes, mut streams, swept, params, texts, nodeset, transfer, with_respect_to, noise } = request;
+    /// The session of `spec` on `design`, whose names are `request`: a circuit of its own bound, and the request's values
+    /// written together with those of `point`, the values a point of a batch gives after them (none outside a batch). `binding`
+    /// is when this session's part of the open began.
+    pub(crate) fn bound(design: &CompiledDesign, spec: &RunSpec, request: ResolvedRequest<'_>, point: &[(String, HostValue)], binding: std::time::Instant) -> Result<Session, Failure> {
         let (ir, compiled) = (design.ir(), design.compiled());
         let mut context = Session::context_of(&spec.options);
         let decision = FusionDecision::of(&spec.options, ir);
         let mut circuit = Session::circuit_of(design, &spec.options, decision.choice(&spec.options))?;
-        if let Some(swept) = &swept {
+        if let Some(swept) = &request.swept {
             swept.refuse_structural(ir, compiled.external_structure())?;
         }
+        let mut joint = JointParams::of(ir, compiled, &circuit);
+        joint.request(&request)?;
+        for (path, value) in point {
+            joint.value(path, value)?;
+        }
+        let gathered = joint.gathered();
+        let ResolvedRequest { probes, mut streams, swept, params: _, texts: _, nodeset, transfer, with_respect_to, noise } = request;
         if streams.awaits_external() {
             streams.add_external(ExternalRecords::of(ir, compiled)?);
             streams.keep(&spec.streams)?;
@@ -523,7 +534,7 @@ impl Session {
         // the nodeset is the first iterate of every operating point the run takes, whichever analysis
         // takes it: it rides in the context, which the solver hands each of them
         context.nodeset = Session::seeds(&circuit, &nodeset)?;
-        let table = Session::initial_params(ir, &params, &texts, compiled, &mut circuit)?;
+        let table = gathered.write_to(&mut circuit)?;
         let compile_timing = design.compile_timing().with_bind(binding.elapsed());
         // the columns of a transient are its probes; every other table names its own
         let columns = match &spec.analysis {
@@ -536,7 +547,7 @@ impl Session {
 
     /// A circuit of `design` with the run's `options`, its instances in units or each as its own device as `fusion` says. The
     /// design is compiled: nothing is built here.
-    fn circuit_of(design: &CompiledDesign, options: &RequestOptions, fusion: FusionChoice) -> Result<CircuitInstance, Failure> {
+    pub(crate) fn circuit_of(design: &CompiledDesign, options: &RequestOptions, fusion: FusionChoice) -> Result<CircuitInstance, Failure> {
         let (ir, compiled) = (design.ir(), design.compiled());
         let session_parameters = crate::parameters::SessionParameters::of(ir, options);
         let circuit = match Session::netlist_of(ir, options, &session_parameters, fusion) {
@@ -581,26 +592,6 @@ impl Session {
             Some(compiled) => compiled,
             None => &Underived,
         }
-    }
-
-    /// The table of every param with the run's values written: the params, then the flags', in the
-    /// order given. The design's own check may refuse a value, and then no analysis runs.
-    fn initial_params(ir: &Ir, params: &[(ParamTarget, f64)], texts: &[(ParamTarget, &str)], compiled: &Compiled, circuit: &mut CircuitInstance) -> Result<Params, Failure> {
-        let derive: &dyn Derive = compiled;
-        let mut table = Params::with_plan(ir, compiled.derive_plan().clone());
-        for (path, value) in params {
-            match &path.leaf {
-                Some(leaf) => Session::set_leaf(&mut table, derive, circuit, &path.param, leaf, &LeafInput::Number(*value))?,
-                None => {
-                    table.refuse_unfit(&path.param.instance, &path.param.param, *value)?;
-                    Session::set_param(&mut table, derive, circuit, &path.param, *value)?
-                }
-            }
-        }
-        for (target, text) in texts {
-            Session::set_target_text(&mut table, derive, circuit, ir, target, text)?;
-        }
-        Ok(table)
     }
 
     /// Sets `path` to `value` on `circuit` and, through `table`, every param derived from it, in

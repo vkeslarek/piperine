@@ -1,6 +1,6 @@
 //! The `sp` run: the S-matrix of `tests/e2e/twins/sp_lpf.msl` against its closed form, what a port and a `print` entry of
 //! the run may name, and the operating point the sweep is linearized at, where each port ties its node to `gnd` through its
-//! `z0`.
+//! `z0`; and what a model reads in the linearized analyses of Part V §16.3.
 
 use piperine_api::{Failure, Project, RequestOverrides, Session, Table, TableCell};
 use piperine_parity::bench::Bench;
@@ -57,6 +57,47 @@ module Top() {
     let r1 = Resistor { r: 100.0 }(a, b);
     let c1 = Capacitor { c: 1n }(b, gnd);
     let t = Tap(b);
+}
+";
+
+/// A source of `acmag` 1 behind 50 ohms, seen from `a`.
+const STIMULATED: &str = "use std::spice::source::VoltageSource;
+pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+module Top() {
+    signal s: Electrical;
+    signal a: Electrical;
+    let v1 = VoltageSource { acmag: Some(1.0) }(s, gnd);
+    let r1 = Resistor { r: 50.0 }(s, a);
+}
+";
+
+/// A 1 V source behind 75 ohms into `a`, and from `a` to `gnd` 1 nF and a load that is 25 ohms where `analysis(Analysis::Ac)`
+/// holds and 100 ohms elsewhere.
+const AC_LOAD: &str = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+pub module Capacitor(p: Electrical, n: Electrical) { c: f64 where c >= 0.0; }
+analog for Capacitor { i(p, n) +> ddt(c * v(p, n)); }
+pub module Source(p: Electrical, n: Electrical) { dc: f64 = 1.0; }
+analog for Source { v(p, n) +> dc; }
+pub module Load(p: Electrical, n: Electrical) { }
+analog for Load { i(p, n) +> if analysis(Analysis::Ac) { v(p, n) / 25.0 } else { v(p, n) / 100.0 }; }
+module Top() {
+    signal s: Electrical;
+    signal a: Electrical;
+    let v1 = Source(s, gnd);
+    let r1 = Resistor { r: 75.0 }(s, a);
+    let c1 = Capacitor { c: 1n }(a, gnd);
+    let d = Load(a, gnd);
+}
+";
+
+/// The load of `AC_LOAD` alone on `a`.
+const AC_PORT: &str = "pub module Load(p: Electrical, n: Electrical) { }
+analog for Load { i(p, n) +> if analysis(Analysis::Ac) { v(p, n) / 25.0 } else { v(p, n) / 100.0 }; }
+module Top() {
+    signal a: Electrical;
+    let d = Load(a, gnd);
 }
 ";
 
@@ -226,3 +267,59 @@ fn a_z0_per_port_sets_each_port_reference() {
         ScatteringRun::holds(ToleranceContract::AC_MAGNITUDE, entry, 1.0, magnitude, ScatteringRun::real(&table, 0, &format!("mag({entry})")));
     }
 }
+
+#[test]
+fn the_design_s_own_stimulus_is_no_part_of_the_matrix() {
+    // §14.3.3, §16.3: the ports are the only stimulus, so the source is a short and `a` sees 50 ohms to ground: S11 = 0
+    let table = ScatteringRun::text(STIMULATED, ScatteringRun::overrides(&["a"])).unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!(table.rows.len(), 7);
+    for row in 0..table.rows.len() {
+        let frequency = ScatteringRun::real(&table, row, "freq");
+        ScatteringRun::holds(ToleranceContract::AC_MAGNITUDE, "mag(S11)", frequency, 0.0, ScatteringRun::real(&table, row, "mag(S11)"));
+    }
+}
+
+#[test]
+fn a_driven_twin_gives_the_reflection_of_its_passive_network() {
+    // `ac_rc.msl` drives `vin` with `ac: 1.0`, a short here: `out` sees R || C, R = 1 kohm, so
+    // S11 = (Z - 50) / (Z + 50) with Z = R / (1 + j w R C)
+    let project = Project::file(&Bench::twin_path("ac_rc")).unwrap_or_else(|f| panic!("{f}"));
+    let table = ScatteringRun::run(&project, &ScatteringRun::overrides(&["out"])).unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!(table.rows.len(), 7);
+    for row in 0..table.rows.len() {
+        let frequency = ScatteringRun::real(&table, row, "freq");
+        let product = 2.0 * std::f64::consts::PI * frequency * 1000.0 * 1.5915494309189535e-9;
+        let (real, imaginary) = (1000.0 / (1.0 + product * product), -1000.0 * product / (1.0 + product * product));
+        let magnitude = (real - 50.0).hypot(imaginary) / (real + 50.0).hypot(imaginary);
+        ScatteringRun::holds(ToleranceContract::AC_MAGNITUDE, "mag(S11)", frequency, magnitude, ScatteringRun::real(&table, row, "mag(S11)"));
+    }
+}
+
+#[test]
+fn a_model_sees_ac_in_an_sp_run() {
+    // §16.3: the load is 25 ohms in an `sp` run, so behind a 50 ohm port S11 = (25 - 50) / (25 + 50) = -1/3
+    let table = ScatteringRun::text(AC_PORT, ScatteringRun::overrides(&["a"])).unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!(table.rows.len(), 7);
+    for row in 0..table.rows.len() {
+        let frequency = ScatteringRun::real(&table, row, "freq");
+        ScatteringRun::holds(ToleranceContract::AC_MAGNITUDE, "mag(S11)", frequency, 1.0 / 3.0, ScatteringRun::real(&table, row, "mag(S11)"));
+        let phase = ScatteringRun::real(&table, row, "phase(S11)");
+        ScatteringRun::holds(ToleranceContract::AC_PHASE, "|phase(S11)|", frequency, std::f64::consts::PI, phase.abs());
+    }
+}
+
+#[test]
+fn a_model_sees_ac_in_a_tf_and_in_a_pz_run() {
+    // §16.3: the load is 25 ohms: the gain to `a` is 25 / (75 + 25), and the pole -(1/75 + 1/25) / 1 nF
+    let transfer = |analysis: &str| {
+        let overrides = RequestOverrides { analysis: Some(analysis.into()), input: Some("v1".into()), output: Some("a".into()), ..RequestOverrides::default() };
+        ScatteringRun::text(AC_LOAD, overrides).unwrap_or_else(|f| panic!("{f}"))
+    };
+    let gain = transfer("tf");
+    ScatteringRun::holds(ToleranceContract::AC_MAGNITUDE, "gain", 0.0, 0.25, ScatteringRun::real(&gain, 0, "value"));
+    let roots = transfer("pz");
+    assert_eq!(roots.rows[0][0], TableCell::Text("pole".into()), "{roots:?}");
+    let pole = -(1.0 / 75.0 + 1.0 / 25.0) / 1e-9;
+    ScatteringRun::holds(ToleranceContract::AC_MAGNITUDE, "pole", 0.0, pole, ScatteringRun::real(&roots, 0, "real"));
+}
+

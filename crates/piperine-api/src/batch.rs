@@ -20,7 +20,7 @@ use crate::host_value::HostValue;
 use crate::outcome::RunOutcome;
 use crate::record::Record;
 use crate::table::Table;
-use crate::verdict::Verdict;
+use crate::verdict::{TargetMargin, Verdict};
 
 mod axis;
 mod bounds;
@@ -211,7 +211,8 @@ pub struct BatchOptions {
     /// How many points run at once, at least 1. `None` is one for each core, and **one alone for a design that places an
     /// `extern "cosim"` device** (`CompiledDesign::shares_state_between_sessions`): a firmware's mutable `static`s are shared
     /// by every session of the process, so two points at once would run into each other. A number given is used as it is, for
-    /// such a design too: the host that names it answers for the firmware having no such state.
+    /// such a design too, up to [`BatchOptions::MOST_AT_ONCE`]: the host that names it answers for the firmware having no such
+    /// state.
     pub jobs: Option<usize>,
     /// The token that stops the batch: no further point starts, and the call returns `Failure::Cancelled` once every point
     /// that finished has reached the sink.
@@ -230,6 +231,8 @@ pub struct PointResult {
     /// The records of the streams the request keeps, in the order the run gave them. They live as long as the table does: a
     /// batch drops them once its sink returns, and no report holds them.
     pub records: Vec<Record>,
+    /// The yield of a candidate of a yield optimization, whose table is that of its draws; `None` for a point that is one run.
+    pub yield_share: Option<f64>,
 }
 
 /// What a host lends a batch to observe it: each point as it is done, in the order of the points.
@@ -269,8 +272,8 @@ pub struct DrawOutcome {
 /// What the run of one draw judged.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DrawResult {
-    /// The last margin of each target, by name.
-    pub targets: Vec<(String, f64)>,
+    /// The last margin of each target of each instance.
+    pub targets: Vec<TargetMargin>,
     /// The verdict of each `require`, by name.
     pub requires: Vec<(String, CheckVerdict)>,
     /// Whether the model called `fatal`.

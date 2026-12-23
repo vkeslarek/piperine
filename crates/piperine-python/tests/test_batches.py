@@ -132,6 +132,7 @@ def test_a_point_carries_its_outcome_verdict_and_records(repository: Path) -> No
     alone = Bench.open(repository, "divider").session(params={"r1.r": 2e3}, print=["out"], **Bench.DIVIDER)
     alone.run()
     (point,) = points
+    assert point.yield_share is None, "one run has no yield"
     assert point.verdict == alone.verdict() and point.verdict.targets, "the point is its request run alone"
     assert list(point.records) == alone.records and point.records
     assert point.outcome.statistics == alone.outcome.statistics
@@ -213,7 +214,14 @@ def test_an_optimization_of_a_yield_draws_at_every_candidate(repository: Path, t
     )
     source = (repository / FIXTURES / "batch_centre.msl").read_text()
     package = write_project(tmp_path, "centre", run, {"src/lib.msl": source})
-    report = piperine.Project.open(package).optimize("centre", jobs=2)
+    shares: list[float | None] = []
+
+    def keep(index: int, values: dict[str, object], outcome: object) -> None:
+        assert isinstance(outcome, piperine.PointResult)
+        shares.append(outcome.yield_share)
+
+    report = piperine.Project.open(package).optimize("centre", jobs=2, on_point=keep)
+    assert len(shares) == report.candidates and report.margins["yield"] in shares
     assert set(report.best) == {"Centre.vth"}
     assert list(report.margins) == ["yield"] and 0.0 < report.margins["yield"] <= 1.0
     assert report.stopped == "max_iterations"

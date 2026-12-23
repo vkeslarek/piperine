@@ -248,6 +248,33 @@ fn smo04_a_swept_monte_carlo_goes_on_past_a_point_that_fails() {
     assert_eq!(seen.points.iter().map(|(index, _)| *index).collect::<Vec<_>>(), [3, 4, 5]);
 }
 
+#[test]
+fn smo04_a_swept_monte_carlo_runs_at_the_structure_the_design_has() {
+    // `sections` is 2 in the source, so the first point names the value the design was built with and the second another
+    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/batch_ladder.msl");
+    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let flags = RequestOverrides {
+        analysis: Some("op".into()),
+        print: vec!["out".into()],
+        sweeps: vec!["sections=2,3".into()],
+        mc: Some("draws=3,seed=7".into()),
+        vary: vec!["r=normal,rel=0.01".into()],
+        ..RequestOverrides::default()
+    };
+    let spec = project.request(None, &flags).unwrap_or_else(|f| panic!("{f}"));
+    let batch = Batch::of(&spec).unwrap_or_else(|f| panic!("{f}")).expect("a batch");
+    let design = CompiledDesign::build(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
+    let mut seen = Numbered::default();
+    let report = batch.run(&design, &spec, &BatchOptions::default(), &mut seen).unwrap_or_else(|f| panic!("{f}"));
+    let BatchReport::SweptMonteCarlo(reports) = report else { panic!("a swept report, found {report:?}") };
+    assert_eq!(reports.len(), 2);
+    for swept in &reports {
+        let report = swept.report.as_ref().unwrap_or_else(|f| panic!("{:?}: {f}", swept.values));
+        assert!(report.draws.len() == 3 && report.draws.iter().all(|draw| draw.result.is_ok()), "{report:?}");
+    }
+    assert_eq!(seen.points.iter().map(|(index, _)| *index).collect::<Vec<_>>(), [0, 1, 2, 3, 4, 5]);
+}
+
 /// A batch sink that keeps each point's number and values.
 #[derive(Default)]
 struct Numbered {

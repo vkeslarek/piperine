@@ -1,6 +1,6 @@
 //! The S-parameters of an `sp` run: the scattering matrix between the ports the run names, over its frequencies.
 
-use piperine_solver::prelude::{NodeIdentifier, SpOptions, SpPort};
+use piperine_solver::prelude::{NodeIdentifier, Solver, SpOptions, SpPort};
 
 use super::run::AnalysisRun;
 use crate::failure::Failure;
@@ -24,13 +24,15 @@ impl<'s> ScatteringRunner<'s> {
     pub(super) fn solve(self, ports: &[String], z0: &[f64], from: f64, to: f64, grid: RequestGrid) -> Result<Table, Failure> {
         let ports = self.ports(ports, z0)?;
         self.refuse_other_entries()?;
-        let AnalysisRun { session, mut circuit, design, .. } = self.run;
+        let AnalysisRun { session, circuit, delivery, design, .. } = self.run;
         let options = SpOptions { ports, sweep: grid.sweep(from, to) };
-        let result = circuit
-            .sp(options, session.context.clone())
+        let mut solver = Solver::new(circuit).with_context(session.context.clone()).with_sink(delivery).build();
+        let result = solver
+            .sp(options)
             .and_then(|mut sp| sp.solve_sweep())
             .map_err(|error| Failure::from_fault("sp", error, None, &design))?;
         // an operating-point variable holds its value at the operating point the sweep is linearized at (§21 rule 6)
+        let circuit = solver.circuit();
         let variable = |instance: &str, name: &str| circuit.bound().analog.var(instance, name).map(<[u8]>::to_vec);
         Table::scattering(&result).with_operating_point_variables(&session.probes, &variable)
     }

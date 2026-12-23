@@ -11,7 +11,7 @@ use std::path::Path;
 
 use piperine_api::{
     Batch, BatchOptions, BatchReport, BatchSink, CheckVerdict, CompiledDesign, CsvTable, DrawOutcome, DrawResult, Failure, HostValue, JsonRecord, MonteCarloReport,
-    OptimizeReport, Plot, PointResult, Project, RunSpec, Settings, SweptReport, Table,
+    OptimizeReport, Plot, PointResult, Project, RunSpec, Settings, SweptReport, Table, TargetMargin,
 };
 
 use crate::cli::Out;
@@ -41,7 +41,7 @@ pub struct BatchCommand<'a> {
 
 impl BatchCommand<'_> {
     /// Exit 0 when the batch is done; 1 when a point of a sweep failed in its analysis (a point a `where` refuses does not
-    /// count), when a judged run has a failing draw or point, or when the batch returned a failure; 2 never.
+    /// count), when a judged run has a failing draw or point or simulated nothing at all, or when the batch returned a failure; 2 never.
     pub fn run(&self, out: &Out, err: &mut dyn Write) -> CliExit {
         match self.attempt(out, err) {
             Ok(exit) => exit,
@@ -148,7 +148,9 @@ impl BatchCommand<'_> {
     /// The end of a sweep: its one table, with a line where the rows of a failed point would be, or its verdict.
     fn sweep(&self, table: &Table, printer: &BatchPrinter, out: &Out) -> Result<CliExit, CommandRunStop> {
         let text = if self.judge {
-            let verdict = if printer.failed == 0 {
+            let verdict = if printer.simulated == 0 && printer.failed == 0 {
+                self.nothing_simulated()
+            } else if printer.failed == 0 {
                 format!("PASS {} ({})\n", self.spec.name, Self::counted(printer.points, "point"))
             } else {
                 format!("FAIL {} ({} of {} points failed)\n", self.spec.name, printer.failed, printer.points)
@@ -166,7 +168,8 @@ impl BatchCommand<'_> {
         if let Some(points) = &printer.family {
             self.plot(points, out)?;
         }
-        Ok(if printer.failed == 0 { CliExit::Done } else { CliExit::Failed })
+        let passed = printer.failed == 0 && (!self.judge || printer.simulated > 0);
+        Ok(if passed { CliExit::Done } else { CliExit::Failed })
     }
 
     /// The end of a Monte Carlo run: its table and yield, or its verdict and yield.
@@ -195,7 +198,7 @@ impl BatchCommand<'_> {
                     text.push('\n');
                 }
                 Err(failure) => {
-                    analysis_failed |= !BatchPrinter::is_refused_by_where(failure);
+                    analysis_failed |= !failure.is_refused_by_where();
                     text.push_str(&failure.report());
                 }
             }
@@ -209,6 +212,9 @@ impl BatchCommand<'_> {
     fn swept_verdict(&self, reports: &[SweptReport]) -> String {
         let ran: Vec<&MonteCarloReport> = reports.iter().filter_map(|swept| swept.report.as_ref().ok()).collect();
         let missing = reports.len() - ran.len();
+        if ran.is_empty() && reports.iter().all(|swept| swept.report.as_ref().is_err_and(Failure::is_refused_by_where)) {
+            return self.nothing_simulated();
+        }
         if missing == 0 { self.draws_verdict(&ran) } else { format!("FAIL {} ({missing} of {} points did not run)\n", self.spec.name, reports.len()) }
     }
 
@@ -231,6 +237,10 @@ impl BatchCommand<'_> {
     /// The `PASS` or `FAIL` line of the draws of `reports`: a draw fails the run when it did not run, fails a `require` or
     /// calls `fatal`; a target only informs.
     fn draws_verdict(&self, reports: &[&MonteCarloReport]) -> String {
+        let mut results = reports.iter().flat_map(|report| &report.draws).map(|draw| &draw.result);
+        if results.all(|result| result.as_ref().is_err_and(Failure::is_refused_by_where)) {
+            return self.nothing_simulated();
+        }
         let draws: usize = reports.iter().map(|report| report.draws.len()).sum();
         let failed = reports.iter().flat_map(|report| &report.draws).filter(|draw| !draw.passed(&[])).count();
         if failed == 0 {
@@ -238,6 +248,11 @@ impl BatchCommand<'_> {
         } else {
             format!("FAIL {} ({failed} of {draws} draws failed)\n", self.spec.name)
         }
+    }
+
+    /// The `FAIL` line of a run no value of which the design took: it judged nothing, so it passes nothing.
+    fn nothing_simulated(&self) -> String {
+        format!("FAIL {} (nothing was simulated)\n", self.spec.name)
     }
 
     /// The yield line of `report`, the constraints of the run counted.
@@ -286,6 +301,8 @@ struct BatchPrinter {
     shown: Vec<String>,
     /// How many points arrived.
     points: usize,
+    /// How many of them ran.
+    simulated: usize,
     /// How many of them fail the run.
     failed: usize,
     /// The rows of the points that arrived.
@@ -328,6 +345,7 @@ impl BatchPrinter {
             constraints,
             shown,
             points: 0,
+            simulated: 0,
             failed: 0,
             rows: 0,
             held: Vec::new(),
@@ -421,7 +439,7 @@ impl BatchPrinter {
 
     /// A point of a sweep or a draw that did not give its rows.
     fn stopped(&mut self, index: u32, values: &[(String, HostValue)], failure: &Failure) {
-        if !Self::is_refused_by_where(failure) {
+        if !failure.is_refused_by_where() {
             self.failed += 1;
         }
         if let Failure::Structure { values, cause } = failure
@@ -432,30 +450,29 @@ impl BatchPrinter {
         self.say(BatchLines::failed_point(index, values, &failure.to_string()));
     }
 
-    /// The line of a candidate. A candidate is feasible by the rule a draw passes by.
+    /// The line of a candidate. A candidate is feasible by the rule a draw passes by, and one of a yield optimization when a draw
+    /// of its own passes: its line shows its yield in place of margins.
     fn candidate(&mut self, index: u32, values: &[(String, HostValue)], result: &Result<PointResult, Failure>) {
         if self.judge {
             return;
         }
         let (margins, state) = match result {
+            Ok(PointResult { yield_share: Some(share), .. }) => {
+                (vec![("yield".to_string(), *share)], if *share > 0.0 { CandidateState::Feasible } else { CandidateState::Infeasible })
+            }
             Ok(point) => {
                 let targets = point.verdict.targets();
                 let requires =
                     point.verdict.requires().iter().map(|(name, passed)| (name.clone(), if *passed { CheckVerdict::Pass } else { CheckVerdict::Fail })).collect();
                 let judged = DrawResult { targets: targets.to_vec(), requires, fatal: point.verdict.fatal().is_some() };
                 let feasible = DrawOutcome { index, values: Vec::new(), result: Ok(judged) }.passed(&self.constraints);
-                let margins = self.shown.iter().filter_map(|name| targets.iter().find(|(target, _)| target == name).cloned()).collect();
+                let margins = self.shown.iter().filter_map(|name| Some((name.clone(), TargetMargin::worst(targets, name)?))).collect();
                 (margins, if feasible { CandidateState::Feasible } else { CandidateState::Infeasible })
             }
-            Err(failure) if Self::is_refused_by_where(failure) => (Vec::new(), CandidateState::NotSimulated(Self::code(failure))),
+            Err(failure) if failure.is_refused_by_where() => (Vec::new(), CandidateState::NotSimulated(Self::code(failure))),
             Err(failure) => (Vec::new(), CandidateState::Failed(Self::code(failure))),
         };
         self.say(BatchLines::candidate(index, values, &margins, &state));
-    }
-
-    /// Whether a `where` refused a value of the point, which was then not simulated.
-    fn is_refused_by_where(failure: &Failure) -> bool {
-        matches!(failure, Failure::Host { code: "E0802", .. })
     }
 
     /// The code of `failure`, or the stage that failed when it has none.
@@ -472,6 +489,7 @@ impl BatchSink for BatchPrinter {
     /// One point, in the order of the points.
     fn point(&mut self, index: u32, values: &[(String, HostValue)], result: &Result<PointResult, Failure>) {
         self.points += 1;
+        self.simulated += usize::from(result.is_ok());
         match (self.kind, result) {
             (PointKind::Candidates, _) => {
                 // the candidate's line is the header of its records

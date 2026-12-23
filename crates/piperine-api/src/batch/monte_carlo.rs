@@ -1,10 +1,11 @@
 //! `MonteCarlo::run`: the draws run and judged, the yield, and the report as a table.
 //!
-//! The means are read from a session of the request that never runs; each draw is one point of the batch engine, its values
+//! The means are read from the params of the request, which no `where` judges yet; each draw is one point of the batch engine, its values
 //! those of [`VaryTargets::draw`]. A draw's table goes to the sink and is dropped: the report keeps margins and verdicts.
 
 use std::cell::Cell;
 
+use super::design_cache::DesignCache;
 use super::generator::DrawGenerator;
 use super::point::{BatchPoint, PointOutcome};
 use super::runner::BatchRunner;
@@ -13,8 +14,11 @@ use super::{BatchOptions, BatchSink, CheckVerdict, DrawOutcome, DrawResult, Mont
 use crate::compiled_design::CompiledDesign;
 use crate::failure::Failure;
 use crate::host_value::HostValue;
+use crate::outcome::RunOutcome;
 use crate::request::RunSpec;
+use crate::session::ParamTrial;
 use crate::table::{Table, TableCell};
+use crate::verdict::TargetMargin;
 
 impl MonteCarlo {
     /// The `draws` points of `spec` on `design`, each with every param of `vary` drawn anew, handed to `sink` in order.
@@ -28,10 +32,7 @@ impl MonteCarlo {
         let stopped = Cell::new(false);
         let mut draws = DrawList::of(&self.constraints);
         let mut fault = None;
-        let mut points = (0..self.draws).take_while(|_| !stopped.get()).map(|index| {
-            let values = targets.draw(&generator, index).into_iter().map(|(path, value)| (path, HostValue::Real(value))).collect();
-            BatchPoint { index, values }
-        });
+        let mut points = (0..self.draws).take_while(|_| !stopped.get()).map(|index| MonteCarlo::point(&targets, &generator, index));
         BatchRunner::new(design, spec, options).run(&mut points, &mut |outcome| {
             if stopped.get() {
                 return;
@@ -48,6 +49,33 @@ impl MonteCarlo {
         }
     }
 
+    /// What the first draw that opens gives beside its table before it runs, or the refusal of the first draw when none does:
+    /// a point of a sweep and a candidate whose own values a `where` refuses are not simulated, and only the draws tell, for
+    /// each gives its params values of its own.
+    pub(crate) fn opened(&self, design: &CompiledDesign, spec: &RunSpec, options: &BatchOptions) -> Result<RunOutcome, Failure> {
+        self.refuse_empty()?;
+        let targets = self.targets(design, spec)?;
+        let generator = DrawGenerator::new(self.seed);
+        let mut designs = DesignCache::new(design);
+        let mut first = None;
+        for index in 0..self.draws {
+            let point = MonteCarlo::point(&targets, &generator, index);
+            let opened = designs.design(spec, &point).and_then(|design| point.session(&design, spec, options.cancel.as_ref()));
+            match opened {
+                Ok(session) => return Ok(session.outcome().clone()),
+                Err(Failure::Cancelled) => return Err(Failure::Cancelled),
+                Err(failure) => first = first.or(Some(failure)),
+            }
+        }
+        Err(first.unwrap_or_else(|| Failure::Backend("a Monte Carlo run of no draw opens nothing".to_string())))
+    }
+
+    /// Draw `index` of `targets` as a point of the batch.
+    fn point(targets: &VaryTargets, generator: &DrawGenerator, index: u32) -> BatchPoint {
+        let values = targets.draw(generator, index).into_iter().map(|(path, value)| (path, HostValue::Real(value))).collect();
+        BatchPoint { index, values }
+    }
+
     /// `P0010` for a run that draws nothing.
     fn refuse_empty(&self) -> Result<(), Failure> {
         let fault = match (self.draws, self.vary.is_empty()) {
@@ -58,11 +86,13 @@ impl MonteCarlo {
         Err(Failure::Host { code: "P0010", message: fault.to_string() })
     }
 
-    /// What `vary` names in `design`, around the values `spec` gives: those of the param table of a session that never runs.
+    /// What `vary` names in `design`, around the values `spec` gives, each param one a draw may set.
     fn targets(&self, design: &CompiledDesign, spec: &RunSpec) -> Result<VaryTargets, Failure> {
-        let session = design.session(&spec.point())?;
-        let ir = session.ir();
-        VaryTargets::of(&self.vary, ir, ir.top().path(), &session.params)
+        let trial = ParamTrial::of(design, &spec.point())?;
+        let ir = design.ir();
+        let targets = VaryTargets::of(&self.vary, ir, ir.top().path(), trial.params())?;
+        targets.refuse_unwritten(&trial)?;
+        Ok(targets)
     }
 }
 
@@ -102,8 +132,8 @@ impl<'a> DrawList<'a> {
             && !self.judged
         {
             self.judged = true;
-            if let Some(unwritten) = self.constraints.iter().find(|name| !judged.targets.iter().any(|(target, _)| target == *name)) {
-                let message = format!("the constraint `{unwritten}` is no target of the run: it writes no `target` of that name");
+            if let Some(unwritten) = self.constraints.iter().find(|name| TargetMargin::worst(&judged.targets, name).is_none()) {
+                let message = format!("the constraint `{unwritten}` is no target of the run: no instance writes a `target` of that name or path");
                 return Err(Failure::Host { code: "E0801", message });
             }
         }
@@ -120,26 +150,26 @@ impl<'a> DrawList<'a> {
 
 impl DrawOutcome {
     /// Whether the draw ran, every `require` passed, no `fatal` was called and every name of `constraints` has a margin at or
-    /// above 0.
+    /// above 0. A bare name that several instances write is the worst of theirs, and a path names one ([`TargetMargin::worst`]).
     pub fn passed(&self, constraints: &[String]) -> bool {
         let Ok(result) = &self.result else { return false };
         !result.fatal
             && result.requires.iter().all(|(_, verdict)| *verdict == CheckVerdict::Pass)
-            && constraints.iter().all(|name| result.targets.iter().any(|(target, margin)| target == name && *margin >= 0.0))
+            && constraints.iter().all(|name| TargetMargin::worst(&result.targets, name).is_some_and(|margin| margin >= 0.0))
     }
 }
 
 impl MonteCarloReport {
-    /// One row per draw: `draw`, each varied param, each target and each `require` (a flag). A cell of what a draw did not
+    /// One row per draw: `draw`, each varied param, each target by its full path and each `require` (a flag). A cell of what a draw did not
     /// judge, the whole of them for one that failed, is absent.
     pub fn table(&self) -> Table {
         let params: Vec<&str> = self.draws.first().map_or_else(Vec::new, |draw| draw.values.iter().map(|(path, _)| path.as_str()).collect());
-        let mut targets: Vec<&str> = Vec::new();
+        let mut targets: Vec<String> = Vec::new();
         let mut requires: Vec<&str> = Vec::new();
         for result in self.draws.iter().filter_map(|draw| draw.result.as_ref().ok()) {
-            for (name, _) in &result.targets {
-                if !targets.contains(&name.as_str()) {
-                    targets.push(name);
+            for label in result.targets.iter().map(TargetMargin::label) {
+                if !targets.contains(&label) {
+                    targets.push(label);
                 }
             }
             for (name, _) in &result.requires {
@@ -148,7 +178,7 @@ impl MonteCarloReport {
                 }
             }
         }
-        let columns = std::iter::once("draw").chain(params.iter().copied()).chain(targets.iter().copied()).chain(requires.iter().copied()).map(str::to_string).collect();
+        let columns = std::iter::once("draw").chain(params.iter().copied()).chain(targets.iter().map(String::as_str)).chain(requires.iter().copied()).map(str::to_string).collect();
         let rows = self
             .draws
             .iter()
@@ -156,9 +186,9 @@ impl MonteCarloReport {
                 let result = draw.result.as_ref().ok();
                 let mut row = vec![TableCell::Integer(i128::from(draw.index))];
                 row.extend(draw.values.iter().map(|(_, value)| TableCell::Real(*value)));
-                row.extend(targets.iter().map(|name| {
-                    let margin = result.and_then(|result| result.targets.iter().find(|(target, _)| target == name));
-                    margin.map_or(TableCell::Absent, |(_, margin)| TableCell::Real(*margin))
+                row.extend(targets.iter().map(|label| {
+                    let target = result.and_then(|result| result.targets.iter().find(|target| target.label() == *label));
+                    target.map_or(TableCell::Absent, |target| TableCell::Real(target.margin))
                 }));
                 row.extend(requires.iter().map(|name| {
                     let verdict = result.and_then(|result| result.requires.iter().find(|(require, _)| require == name));

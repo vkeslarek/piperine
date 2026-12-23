@@ -1330,6 +1330,7 @@ gaps
 gate
 gated
 gates
+gathered
 gave
 generalized
 generate
@@ -1644,6 +1645,7 @@ jobs
 join
 joined
 joins
+joint
 journal
 journaled
 journals
@@ -2266,6 +2268,7 @@ phrases
 physical
 pi
 pick
+picked
 picks
 piece
 pieces
@@ -3309,6 +3312,7 @@ tree
 trees
 trend
 trends
+trial
 trigger
 triggers
 trimmed

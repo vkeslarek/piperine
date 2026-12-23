@@ -7,6 +7,7 @@
 use piperine_ir::{Ir, ValueType};
 
 use super::bounds::WhereBox;
+use super::design_cache::DesignCache;
 use super::point::{BatchPoint, PointOutcome};
 use super::runner::BatchRunner;
 use super::search::{CandidateRank, SearchEnd, SimplexSearch};
@@ -15,8 +16,8 @@ use crate::compiled_design::CompiledDesign;
 use crate::failure::Failure;
 use crate::host_value::HostValue;
 use crate::request::RunSpec;
-use crate::session::ParamPath;
-use crate::verdict::Verdict;
+use crate::session::{ParamPath, ParamTrial};
+use crate::verdict::{TargetMargin, Verdict};
 
 impl Optimize {
     /// The candidate that makes the margins of `objectives` largest while every margin of `constraints` is at least 0 and every
@@ -110,12 +111,15 @@ struct SearchSpace {
 }
 
 impl SearchSpace {
-    /// The space of `vary` around the values `spec` gives, read from the param table of a session that never runs.
+    /// The space of `vary` around the values `spec` gives, each param one a candidate may set.
     fn of(vary: &[String], design: &CompiledDesign, spec: &RunSpec) -> Result<SearchSpace, Failure> {
         let paths = SearchSpace::paths(vary, design.ir())?;
-        let session = design.session(&spec.point())?;
-        let coordinate = |path: &ParamPath| match session.params.get(&path.instance, &path.param) {
-            Some(start) => Ok(Coordinate::new(path.label(), start, WhereBox::of(session.ir(), path))),
+        let trial = ParamTrial::of(design, &spec.point())?;
+        let coordinate = |path: &ParamPath| match trial.params().get(&path.instance, &path.param) {
+            Some(start) => {
+                trial.takes(&path.label(), &HostValue::Real(start))?;
+                Ok(Coordinate::new(path.label(), start, WhereBox::of(design.ir(), path)))
+            }
             None => Err(Optimize::refused(&format!("`vary` names `{}`, which has no value to start from", path.label()))),
         };
         Ok(SearchSpace { coordinates: paths.iter().map(coordinate).collect::<Result<_, _>>()? })
@@ -261,15 +265,18 @@ impl JudgedCandidate {
         JudgedCandidate { values, rank: CandidateRank::failed(), margins: Vec::new(), missed: Vec::new() }
     }
 
-    /// A candidate whose Monte Carlo run has the yield `share`.
+    /// A candidate whose Monte Carlo run has the yield `share`. One no draw of which passes misses its yield, so a search that
+    /// ends there found no design; its rank stays the lowest yield, below every other candidate that ran.
     fn of_yield(values: Vec<(String, f64)>, share: f64) -> JudgedCandidate {
-        JudgedCandidate { values, rank: CandidateRank::feasible(share), margins: vec![("yield".to_string(), share)], missed: Vec::new() }
+        let margins = vec![("yield".to_string(), share)];
+        let missed = if share > 0.0 { Vec::new() } else { margins.clone() };
+        JudgedCandidate { values, rank: CandidateRank::feasible(share), margins, missed }
     }
 
     /// A candidate whose run `verdict` judged, under the targets of `optimize`.
     fn of_targets(optimize: &Optimize, values: Vec<(String, f64)>, verdict: &Verdict) -> JudgedCandidate {
         // a margin the run did not write is no number, and is never met
-        let margin = |name: &String| verdict.targets().iter().find(|(target, _)| target == name).map_or(f64::NAN, |(_, margin)| *margin);
+        let margin = |name: &String| TargetMargin::worst(verdict.targets(), name).unwrap_or(f64::NAN);
         let objectives: Vec<f64> = optimize.objectives.iter().map(margin).collect();
         let constraints: Vec<(String, f64)> = optimize.constraints.iter().map(|name| (name.clone(), margin(name))).collect();
         let unmet: Vec<(String, f64)> = constraints.iter().filter(|(_, margin)| margin.is_nan() || *margin < 0.0).cloned().collect();
@@ -361,7 +368,7 @@ impl<'a> Candidates<'a> {
             let (share, result) = match self.drawn(monte_carlo, &given) {
                 Ok((share, point)) => (Some(share), Ok(point)),
                 // a value the param's `where` refuses: the candidate is not simulated, and the search goes on
-                Err(refusal @ Failure::Host { code: "E0802", .. }) => (None, Err(refusal)),
+                Err(refusal) if refusal.is_refused_by_where() => (None, Err(refusal)),
                 Err(failure) => return Err(failure),
             };
             self.hand_over(&given, result);
@@ -376,11 +383,13 @@ impl<'a> Candidates<'a> {
     /// The yield of the Monte Carlo run around the values `given`, and the point that shows it: the table of its draws. The draws
     /// are many runs, so the point has no verdict and no record of its own, and its outcome is that of a session not yet run.
     fn drawn(&self, monte_carlo: &MonteCarlo, given: &[(String, HostValue)]) -> Result<(f64, PointResult), Failure> {
-        let spec = self.call.spec.point().with_values(self.call.design, given)?;
-        let design = self.call.design.variant(&spec)?;
-        let outcome = design.session(&spec)?.outcome().clone();
+        let point = BatchPoint { index: 0, values: given.to_vec() };
+        let design = DesignCache::new(self.call.design).design(self.call.spec, &point)?;
+        let spec = point.request_on(&design, self.call.spec)?;
+        let outcome = monte_carlo.opened(&design, &spec, self.call.options)?;
         let report = monte_carlo.run(&design, &spec, self.call.options, &mut Unwatched)?;
-        Ok((report.yield_share, PointResult { table: report.table(), outcome, verdict: Verdict::new(), records: Vec::new() }))
+        let share = report.yield_share;
+        Ok((share, PointResult { table: report.table(), outcome, verdict: Verdict::new(), records: Vec::new(), yield_share: Some(share) }))
     }
 
     /// Hands the next candidate to the sink, counts it when it ran and gives its point back.
@@ -400,12 +409,12 @@ impl<'a> Candidates<'a> {
         }
     }
 
-    /// `E0801` for a name of `objectives` or `constraints` that is no target `verdict` saw.
+    /// `E0801` for a name or path of `objectives` or `constraints` that is no target `verdict` saw.
     fn refuse_unknown(optimize: &Optimize, verdict: &Verdict) -> Result<(), Failure> {
-        let written: Vec<&str> = verdict.targets().iter().map(|(name, _)| name.as_str()).collect();
+        let written: Vec<String> = verdict.targets().iter().map(TargetMargin::label).collect();
         let keys = [("objectives", &optimize.objectives), ("constraints", &optimize.constraints)];
         for (key, names) in keys {
-            if let Some(name) = names.iter().find(|name| !written.contains(&name.as_str())) {
+            if let Some(name) = names.iter().find(|name| TargetMargin::worst(verdict.targets(), name).is_none()) {
                 let targets = if written.is_empty() { "none".to_string() } else { written.join(", ") };
                 return Err(Failure::Host { code: "E0801", message: format!("`{key}` names `{name}`, which is no target of the run; its targets: {targets}") });
             }

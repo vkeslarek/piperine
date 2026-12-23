@@ -3,7 +3,7 @@
 //! code (`Session::set_param`, `set_leaf`, `set_text_param`: the checks, the recompute of what a
 //! placement derives from it, the table), so what it shows is what a run reads.
 
-use piperine_solver::prelude::{ActAt, CircuitInstance, LiveAction, LiveTransient, ParamValue, SetOutcome};
+use piperine_solver::prelude::{ActAt, CircuitInstance, HostParamWrite, LiveAction, LiveTransient, ParamValue, SetOutcome};
 
 /// The device pins a param write reaches.
 pub(crate) trait PinPins {
@@ -83,6 +83,44 @@ impl PinPins for Unbound {
     }
 
     fn write(&mut self, _instance: &str, _param: &str, _value: ParamValue) -> Result<(), String> {
+        Ok(())
+    }
+}
+
+/// The pins of a circuit, their writes gathered and none made: what several params of one request, or of one point of a batch,
+/// go through, so that no `where` is judged on some of them. A value that does not fit its pin is refused at once.
+pub(crate) struct GatheredPins<'c> {
+    /// The circuit whose pins these are.
+    circuit: &'c CircuitInstance,
+    /// The last value of each param written, in the order of those last writes.
+    writes: Vec<HostParamWrite>,
+}
+
+impl<'c> GatheredPins<'c> {
+    /// The pins of `circuit`, nothing written.
+    pub(crate) fn of(circuit: &'c CircuitInstance) -> GatheredPins<'c> {
+        GatheredPins { circuit, writes: Vec::new() }
+    }
+
+    /// The writes, for [`CircuitInstance::set_together`].
+    pub(crate) fn into_writes(self) -> Vec<HostParamWrite> {
+        self.writes
+    }
+}
+
+impl PinPins for GatheredPins<'_> {
+    fn holds(&self, instance: &str, param: &str) -> bool {
+        PinPins::holds(self.circuit, instance, param)
+    }
+
+    fn check(&self, instance: &str, param: &str, value: &ParamValue) -> Result<(), String> {
+        self.circuit.check_fits(instance, param, value).map_err(|error| error.to_string())
+    }
+
+    fn write(&mut self, instance: &str, param: &str, value: ParamValue) -> Result<(), String> {
+        self.check(instance, param, &value)?;
+        self.writes.retain(|write| write.path != instance || write.param != param);
+        self.writes.push(HostParamWrite { path: instance.to_string(), param: param.to_string(), value });
         Ok(())
     }
 }

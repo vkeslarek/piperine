@@ -28,6 +28,22 @@ impl SinkCell for RefCell<Box<dyn Sink + '_>> {
     }
 }
 
+/// The host's sink seen by a transient that an analysis runs only to reach its operating point: what is observed at
+/// the start time, the operating point's, reaches the sink, and what comes after it does not.
+pub(crate) struct AtStartSink<'s>(pub(crate) &'s dyn SinkCell);
+
+impl SinkCell for AtStartSink<'_> {
+    fn observe(&self, o: &SideObservation) {
+        if o.time == 0.0 {
+            self.0.observe(o);
+        }
+    }
+
+    fn interest(&self) -> SinkInterest {
+        self.0.interest()
+    }
+}
+
 /// The host's sink and waiters (`Solver::with_sink`, `Solver::on_event`),
 /// lent to every analysis a solver runs and forwarded to each run's protocol.
 #[derive(Clone, Default)]

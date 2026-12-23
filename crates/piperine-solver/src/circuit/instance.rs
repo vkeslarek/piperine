@@ -49,6 +49,29 @@ pub struct CircuitInstance {
     is_set_up: bool,
 }
 
+/// One param a host writes before a run, for [`CircuitInstance::set_together`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct HostParamWrite {
+    /// The path of the device instance.
+    pub path: String,
+    /// The param's name.
+    pub param: String,
+    /// The value it takes.
+    pub value: crate::circuit::bind::ParamValue,
+}
+
+/// What became of the params written by [`CircuitInstance::set_together`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum HostParamsSet {
+    /// Every one holds its value.
+    Written,
+    /// A `where` of the design is false on the values together: nothing was written.
+    Refused {
+        /// The path of the check: the instance, then `check:` and the param it judges.
+        check: String,
+    },
+}
+
 impl CircuitInstance {
     // ── Circuit state ────────────────────────────────────────────────────────
     //
@@ -260,34 +283,54 @@ impl CircuitInstance {
         param: &str,
         value: crate::circuit::bind::ParamValue,
     ) -> crate::circuit::result::Result<()> {
+        let write = HostParamWrite { path: path.to_string(), param: param.to_string(), value };
+        match self.set_together(vec![write])? {
+            HostParamsSet::Written => Ok(()),
+            HostParamsSet::Refused { check } => Err(AnalogError::simple(
+                SolverDomain::Device,
+                format!("`{path}.{param}`: the write is refused, where condition {check} is false"),
+            )),
+        }
+    }
+
+    /// [`CircuitInstance::set`] of several params at once, each named once: every `where` of the design is judged on the values
+    /// the writes leave together, in whatever order they are listed. A false one is the answer
+    /// [`HostParamsSet::Refused`], and nothing changes. The instances are re-created once, however many writes need it.
+    pub fn set_together(&mut self, writes: Vec<HostParamWrite>) -> crate::circuit::result::Result<HostParamsSet> {
         use piperine_digital_solver::engine::EngineShadow;
         let bound = &mut self.abi;
-        let (net, bytes) = bound.param_bytes(path, param, &value)?;
+        let encoded = writes.iter().map(|write| bound.param_bytes(&write.path, &write.param, &write.value)).collect::<crate::circuit::result::Result<Vec<_>>>()?;
+        let together: Vec<_> = encoded.iter().map(|(net, bytes)| (*net, 0, bytes.as_slice())).collect();
         let shadow = bound
             .digital
-            .shadow(net, 0, &bytes)
+            .shadow_together(&together)
             .map_err(|e| AnalogError::simple(SolverDomain::Digital, e.to_string()))?;
-        let structural = bound.digital.plan().nets[net.0 as usize].structural;
-        match shadow {
-            EngineShadow::Refused { check } => {
-                return Err(AnalogError::simple(
-                    SolverDomain::Device,
-                    format!("`{path}.{param}`: the write is refused, where condition {check} is false"),
-                ));
+        let reshaped = match shadow {
+            EngineShadow::Refused { check } => return Ok(HostParamsSet::Refused { check }),
+            EngineShadow::Reshape { .. } => true,
+            EngineShadow::Accept => encoded.iter().any(|(net, _)| bound.digital.plan().nets[net.0 as usize].structural),
+        };
+        if !reshaped {
+            for (net, bytes) in &encoded {
+                bound.take_write(*net, bytes.clone());
             }
-            EngineShadow::Accept if !structural => {
-                bound.take_write(net, bytes.clone());
-                return self.keep_value(path, param, value, bytes);
-            }
-            EngineShadow::Accept | EngineShadow::Reshape { .. } => {}
         }
-        let recipe = self.recipe.clone();
-        self.keep_value(path, param, value, bytes)?;
-        if let Err(refused) = self.rebind() {
+        let recipe = reshaped.then(|| self.recipe.clone());
+        for (write, (_, seed)) in writes.into_iter().zip(encoded) {
+            self.keep_value(&write.path, &write.param, write.value, seed)?;
+        }
+        if let Some(recipe) = recipe
+            && let Err(refused) = self.rebind()
+        {
             self.recipe = recipe;
             return Err(refused);
         }
-        Ok(())
+        Ok(HostParamsSet::Written)
+    }
+
+    /// Whether `param` of the instance at `path` is a param a host writes and `value` fits its layout; its `where` is not judged.
+    pub fn check_fits(&self, path: &str, param: &str, value: &crate::circuit::bind::ParamValue) -> crate::circuit::result::Result<()> {
+        self.abi.param_bytes(path, param, value).map(|_| ())
     }
 
     /// Keeps `value` of `param` of the instance at `path` in the recipe, so a re-bind places it with it: in the

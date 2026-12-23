@@ -32,19 +32,25 @@ pub(crate) struct BatchRunner<'a> {
 }
 
 impl BatchOptions {
+    /// The most points of a batch that run at once, whatever number is asked: each is a thread with a circuit of its own, and
+    /// a number typed wrong must not ask the system for millions of them.
+    pub const MOST_AT_ONCE: usize = 256;
+
     /// How many points of a batch of `spec` run at once on `design`: the number these options name, else the one the request
-    /// names, else 1 for a design whose sessions share state, else one for each core.
+    /// names, else 1 for a design whose sessions share state, else one for each core; never more than
+    /// [`BatchOptions::MOST_AT_ONCE`]. A batch of fewer points runs all of them at once.
     pub fn points_at_once(&self, design: &CompiledDesign, spec: &RunSpec) -> usize {
         BatchOptions::count(self.jobs.or(spec.jobs), design.shares_state_between_sessions())
     }
 
     /// How many points run at once when `given` were asked, for a design whose sessions share state or not.
     fn count(given: Option<usize>, shares_state: bool) -> usize {
-        match given {
+        let asked = match given {
             Some(jobs) => jobs,
             None if shares_state => 1,
             None => std::thread::available_parallelism().map_or(1, NonZeroUsize::get),
-        }
+        };
+        asked.min(BatchOptions::MOST_AT_ONCE)
     }
 }
 
@@ -126,7 +132,8 @@ impl<'a> BatchRunner<'a> {
         Err(Failure::Cancelled)
     }
 
-    /// Every point run on one of at most `jobs` threads, which end before this returns.
+    /// Every point run on one of at most `jobs` threads, which end before this returns. A thread is started only for a point
+    /// no other thread is free for, so there are never more of them than points.
     fn run_on_threads(&self, jobs: usize, points: &mut dyn Iterator<Item = BatchPoint>, deliver: &mut dyn FnMut(PointOutcome)) -> Result<(), Failure> {
         let (sender, queue) = channel();
         let (done, ends) = channel();
@@ -135,7 +142,7 @@ impl<'a> BatchRunner<'a> {
         std::thread::scope(|scope| {
             let mut hire = || {
                 let worker = worker.clone();
-                scope.spawn(move || worker.work());
+                std::thread::Builder::new().spawn_scoped(scope, move || worker.work()).map(drop)
             };
             let mut coordinator = Coordinator {
                 runner: self,
@@ -251,8 +258,8 @@ struct Coordinator<'c> {
     jobs: usize,
     /// The design of each structure.
     designs: DesignCache,
-    /// Starts one more worker.
-    hire: &'c mut dyn FnMut(),
+    /// Starts one more worker, or says why the system gives no thread.
+    hire: &'c mut dyn FnMut() -> std::io::Result<()>,
     /// The workers started.
     hired: usize,
     /// Where the points go.
@@ -365,13 +372,18 @@ impl Coordinator<'_> {
     /// Sends `point` to the workers, one more of them when each has a point already and `jobs` allows it.
     fn send(&mut self, point: BatchPoint, design: CompiledDesign) -> Result<(), Failure> {
         if self.hired <= self.running && self.hired < self.jobs {
-            (self.hire)();
+            (self.hire)().map_err(|error| Coordinator::no_thread(self.hired, &error))?;
             self.hired += 1;
         }
         self.sender.send(PointJob { turn: self.sent, point, design }).map_err(|_| Coordinator::no_worker())?;
         self.sent += 1;
         self.running += 1;
         Ok(())
+    }
+
+    /// The failure of a thread the system did not give, with `hired` of them at work.
+    fn no_thread(hired: usize, error: &std::io::Error) -> Failure {
+        Failure::Backend(format!("the batch could not start thread {}: {error}; `jobs` asks for fewer", hired + 1))
     }
 
     /// The failure of a channel whose other side is gone, which no worker leaves while the batch runs.
@@ -430,8 +442,55 @@ mod tests {
         let cores = std::thread::available_parallelism().map_or(1, NonZeroUsize::get);
         assert_eq!(BatchOptions::count(None, true), 1);
         assert_eq!(BatchOptions::count(Some(4), true), 4);
-        assert_eq!(BatchOptions::count(None, false), cores);
+        assert_eq!(BatchOptions::count(None, false), cores.min(BatchOptions::MOST_AT_ONCE));
         assert_eq!(BatchOptions::count(Some(4), false), 4);
+    }
+
+    #[test]
+    fn a_number_beyond_the_cap_is_the_cap_and_few_points_start_few_threads() {
+        assert_eq!(BatchOptions::count(Some(BatchOptions::MOST_AT_ONCE), false), BatchOptions::MOST_AT_ONCE);
+        assert_eq!(BatchOptions::count(Some(usize::MAX), false), BatchOptions::MOST_AT_ONCE);
+        assert_eq!(BatchOptions::count(Some(usize::MAX), true), BatchOptions::MOST_AT_ONCE);
+        let batch = DividerBatch::built(|_| {});
+        let options = BatchOptions { jobs: Some(usize::MAX), ..BatchOptions::default() };
+        let mut delivered = 0;
+        let ran = BatchRunner::new(&batch.design, &batch.spec, &options).run(&mut DividerBatch::points(3), &mut |outcome| {
+            assert!(outcome.result.is_ok(), "{:?}", outcome.result);
+            delivered += 1;
+        });
+        assert!(ran.is_ok(), "{ran:?}");
+        assert_eq!(delivered, 3);
+    }
+
+    #[test]
+    fn a_thread_the_system_does_not_give_is_a_failure() {
+        let batch = DividerBatch::built(|_| {});
+        let options = BatchOptions { jobs: Some(2), ..BatchOptions::default() };
+        let runner = BatchRunner::new(&batch.design, &batch.spec, &options);
+        let (sender, _queue) = channel();
+        let (_done, ends) = channel();
+        let halted = AtomicBool::new(false);
+        let mut coordinator = Coordinator {
+            runner: &runner,
+            jobs: 2,
+            designs: DesignCache::new(&batch.design),
+            hire: &mut || Err(std::io::Error::other("no more threads")),
+            hired: 0,
+            sender,
+            ends,
+            halted: &halted,
+            waiting: None,
+            sent: 0,
+            running: 0,
+            delivered: 0,
+            arrived: BTreeMap::new(),
+            alone: false,
+            stopped: false,
+        };
+        match coordinator.run(&mut DividerBatch::points(3), &mut |outcome| panic!("point {} ran", outcome.index)) {
+            Err(Failure::Backend(message)) => assert!(message.contains("thread 1") && message.contains("no more threads"), "{message}"),
+            other => panic!("a failure of the batch, found {other:?}"),
+        }
     }
 
     #[test]

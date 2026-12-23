@@ -13,5 +13,5 @@ mod transient;
 
 pub(crate) use digital::{DigitalSolverAdapter, Settled};
 pub(crate) use equilibrium::EquilibriumSide;
-pub(crate) use hooks::{HostHooks, SinkCell};
+pub(crate) use hooks::{AtStartSink, HostHooks, SinkCell};
 pub(crate) use transient::TransientSide;

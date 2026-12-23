@@ -1,10 +1,12 @@
 //! Scope: S-parameter parity: the four entries of the scattering matrix of the twin `sp_lpf` agree with ngspice's `.sp`
 //! under `AC_MAGNITUDE` and `AC_PHASE`, on the grid of the export.
 
+use std::process::Command;
+
 use piperine_parity::bench::Bench;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::golden::{Complex, Golden};
-use piperine_parity::ngspice::{Ngspice, NgspiceLookup, NgspiceReference};
+use piperine_parity::ngspice::{Ngspice, NgspiceReference};
 use piperine_solver::prelude::{AcSweepAnalysisOptions, AnalysisContext, SpOptions, SpPort, SpResult};
 
 /// The twin `sp_lpf` compared with the reference.
@@ -72,8 +74,14 @@ fn sp_lpf() {
 
 #[test]
 fn sp_lpf_runs_and_prints_the_skip_line_without_ngspice() {
-    let reference = Ngspice::new(NgspiceLookup::Skip).run("sp_lpf");
-    assert!(matches!(reference, NgspiceReference::Skipped));
-    assert_eq!(Ngspice::skip_line("sp_lpf"), "SKIP sp_lpf: ngspice comparison disabled by PIPERINE_NGSPICE=skip");
-    SpComparison::compare_against(&reference);
+    // the test binary again, `sp_lpf` alone, told to skip ngspice: what it prints is what is held
+    let run = Command::new(std::env::current_exe().expect("the test binary"))
+        .args(["--exact", "sp::sp_lpf", "--nocapture", "--test-threads=1"])
+        .env("PIPERINE_NGSPICE", "skip")
+        .output()
+        .expect("start the run of sp_lpf");
+    let printed = String::from_utf8_lossy(&run.stdout);
+    assert!(run.status.success(), "{printed}\n{}", String::from_utf8_lossy(&run.stderr));
+    assert!(printed.contains("SKIP sp_lpf: ngspice comparison disabled by PIPERINE_NGSPICE=skip"), "{printed}");
+    assert!(printed.contains("1 passed"), "the twin ran: {printed}");
 }

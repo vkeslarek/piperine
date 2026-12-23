@@ -1,8 +1,8 @@
 //! One point of a batch, run: a session of its design opened, its values written, its analysis run and judged.
 //!
 //! This is the one place a value of a batch is written: a structural value is a param of the point's request, which its design
-//! was built with; a value the library of an extern module reads when the instance is created is a param of the request too, and
-//! builds nothing; every other is a `set` before the run, which the param's `where` may refuse.
+//! was built with; every other is written with the request's own params as the session opens, all of them together, so each
+//! `where` is judged on the values the point runs with.
 
 use piperine_ir::Ir;
 
@@ -15,9 +15,8 @@ use crate::param_text::{ParamText, ParamTextScalar};
 use crate::params::Params;
 use crate::record::Record;
 use crate::request::RunSpec;
-use crate::run_control::At;
 use crate::run_sink::RunSink;
-use crate::session::ParamTarget;
+use crate::session::{ParamTarget, Session};
 use crate::verdict::Verdict;
 
 /// One point of a batch, to be run.
@@ -71,36 +70,45 @@ impl BatchPoint {
 
     /// [`BatchPoint::run`] up to its first failure.
     fn simulate(&self, design: &CompiledDesign, spec: &RunSpec, cancel: Option<&CancelToken>) -> Result<PointResult, Failure> {
+        let mut session = self.session(design, spec, cancel)?;
+        let mut kept = PointRecords::default();
+        let table = session.run(&mut kept).map_err(BatchPoint::of_the_run)?;
+        Ok(PointResult { table, outcome: session.outcome().clone(), verdict: kept.verdict, records: kept.records, yield_share: None })
+    }
+
+    /// The session of this point, its values written and its run not begun.
+    pub(crate) fn session(&self, design: &CompiledDesign, spec: &RunSpec, cancel: Option<&CancelToken>) -> Result<Session, Failure> {
         let structural = StructuralValues::of(design.ir(), &self.values)?;
-        let created = self.values_at_creation(design)?;
-        let mut request = structural.request_on(design, spec)?.with_values_in(design.ir(), &created)?;
+        let mut request = structural.request_on(design, spec)?;
         if let Some(token) = cancel {
             request.options.cancel = Some(token.clone());
         }
         if request.options.cancel.as_ref().is_some_and(CancelToken::is_cancelled) {
             return Err(Failure::Cancelled);
         }
-        let mut session = design.session(&request)?;
-        for (path, value) in self.values.iter().filter(|(path, _)| !structural.gives(path) && !created.iter().any(|(given, _)| given == path)) {
-            session.set(path, value.clone(), At::Start)?;
-        }
-        let mut kept = PointRecords::default();
-        let table = session.run(&mut kept)?;
-        Ok(PointResult { table, outcome: session.outcome().clone(), verdict: kept.verdict, records: kept.records })
+        design.session_at(&request, &self.written(&structural))
     }
 
-    /// The values whose param does not select a body of `design` and is structural all the same: the descriptor of its extern
-    /// module marks it, so only a request gives it (Part III §8.5.10).
-    fn values_at_creation(&self, design: &CompiledDesign) -> Result<Vec<(String, HostValue)>, Failure> {
-        let (ir, external) = (design.ir(), design.compiled().external_structure());
-        let mut created = Vec::new();
-        for (path, value) in &self.values {
-            let param = StructuralValue::target_of(ir, path, value)?.param;
-            if !param.selects_body(ir) && param.is_structural(ir, external) {
-                created.push((path.clone(), value.clone()));
-            }
+    /// The request of the batch made at this point on `design`, the design of its structure: `spec` with no batch key and with
+    /// the values of the point among its params. A structural value the design holds already is not named, as in
+    /// [`StructuralValues::request_on`], so the design is that of the request.
+    pub(crate) fn request_on(&self, design: &CompiledDesign, spec: &RunSpec) -> Result<RunSpec, Failure> {
+        let structural = StructuralValues::of(design.ir(), &self.values)?;
+        structural.request_on(design, spec)?.with_values_in(design.ir(), &self.written(&structural))
+    }
+
+    /// The values of this point that are not in `structural`: what a session writes.
+    fn written(&self, structural: &StructuralValues) -> Vec<(String, HostValue)> {
+        self.values.iter().filter(|(path, _)| !structural.gives(path)).cloned().collect()
+    }
+
+    /// `failure`, of a run that began: a value the run itself gives (a `dc` sweep's) and a `where` refuses is a failure of the
+    /// point, which was simulated, and not a refusal of the point's own values.
+    fn of_the_run(failure: Failure) -> Failure {
+        if failure.is_refused_by_where() {
+            return Failure::Backend(format!("the run was refused a value: {failure}"));
         }
-        Ok(created)
+        failure
     }
 }
 
