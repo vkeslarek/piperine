@@ -1,4 +1,4 @@
-* pmos, rbodymod 1 (rbdb = 1e7, rbsb = 2e7, gbmin = 2e-8) in reverse mode, the body tied to the contact at the source: the admittances from the body contact at vgs = 1.0 V, vds = -0.3 V
+* pmos, rbodymod 1 (rbdb = 1e7, rbsb = 2e7, gbmin = 2e-8) in reverse mode, the body tied to the contact at the source: the admittances from the body contact at vgs = 1.0 V, vds = -0.3 V: the resistances and the junction charges on the two side nodes (which junction current is on which node is held by reading b4soild.c 9736-9742, 10333-10337, not by this cell: they move it by 0.16 of the bound)
 VD d 0 DC 0.3
 VG g 0 DC -1.0
 VS s 0 DC 0.0

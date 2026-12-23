@@ -2097,14 +2097,14 @@ quantities = ["i(vp)", "i(vd)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "nmos, rbodymod 1 (rbdb = 1e7, rbsb = 2e7, gbmin = 2e-8) in reverse mode, the body tied to the contact at the source: the admittances from the body contact at vgs = 1.0 V, vds = -0.3 V"
+condition = "nmos, rbodymod 1 (rbdb = 1e7, rbsb = 2e7, gbmin = 2e-8) in reverse mode, the body tied to the contact at the source: the admittances from the body contact at vgs = 1.0 V, vds = -0.3 V: the resistances and the junction charges on the two side nodes (which junction current is on which node is held by reading b4soild.c 9736-9742, 10333-10337, not by this cell: they move it by 0.16 of the bound)"
 analysis = "ac"
 case = "nmos_ac_rbodymod1_reverse"
 quantities = ["i(vp)", "i(vd)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "pmos, rbodymod 1 (rbdb = 1e7, rbsb = 2e7, gbmin = 2e-8) in reverse mode, the body tied to the contact at the source: the admittances from the body contact at vgs = 1.0 V, vds = -0.3 V"
+condition = "pmos, rbodymod 1 (rbdb = 1e7, rbsb = 2e7, gbmin = 2e-8) in reverse mode, the body tied to the contact at the source: the admittances from the body contact at vgs = 1.0 V, vds = -0.3 V: the resistances and the junction charges on the two side nodes (which junction current is on which node is held by reading b4soild.c 9736-9742, 10333-10337, not by this cell: they move it by 0.16 of the bound)"
 analysis = "ac"
 case = "pmos_ac_rbodymod1_reverse"
 quantities = ["i(vp)", "i(vd)", "i(vs)"]
@@ -4023,9 +4023,9 @@ reason = "ngspice-47 finds no DC solution: gmin and source stepping fail and onl
 [[cell]]
 condition = "rbodymod 1 with the body tied, DC: the body current i(vp)"
 analysis = "dc"
-reason = "ngspice-47 stamps a current that leaves the device through no terminal (b4soild.c 6289, 9582, 9867, 10550-10558; ledger B4SOI-2): at vgs = 1.0 V the five terminal currents of the nmos card add up to -2.0765e-12 A at vds = 0.6 V and -5.8258e-11 A at 1.2 V in .op, to half of each in a transient at the same bias, and to under 1e-19 A with rbodymod 0; i(vp) is off by the same amount. The library stamps the junction currents alone; the AC twins ac_rbodymod1 and ac_rbodymod1_reverse hold the network"
+reason = "ngspice-47 stamps a current that leaves the device through no terminal (b4soild.c 6289, 9582, 9867, 10550-10558; ledger B4SOI-2): at vgs = 1.0 V the five terminal currents of the nmos card add up to -2.0765e-12 A at vds = 0.6 V and -5.8258e-11 A at 1.2 V in .op, to half of each in a transient at the same bias, and to under 1e-19 A with rbodymod 0; i(vp) is off by the same amount. The library stamps the junction currents alone; the AC twins ac_rbodymod1 and ac_rbodymod1_reverse hold the network and the junction charges; the node of each junction current is held by reading, in both modes"
 
 [[cell]]
 condition = "the initial conditions `ic` in a transient with uic"
 analysis = "tran"
-reason = "the two runs start from different states: a uic run of ngspice-47 starts the drain, gate, body and back gate at 0 V to the source whatever ic says, for of a five-element ic it keeps the body contact-source element alone (each case of b4soipar.c 218-239 ends in break) and the contact holds no charge, so that element only seeds the first iteration (b4soild.c 583-587; measured on a tied nmos with rbody 1000: ic = 0,0,0,0,0.5 and 0.7,0.6,0.3,0.2,0.5 and 0,0,0,0,0 give the same waveforms to the last digit), while the twin starts from its operating point; the param ic is set in the operating-point twin `instance_flags_op`, where both sides ignore it"
+reason = "the two runs start from different states: a uic run of ngspice-47 starts the drain, gate, body and back gate at 0 V to the source whatever the five elements of ic say: of an ic of five elements it keeps the fifth alone, the body contact to the source (each case of b4soipar.c 218-239 ends in break; ledger B4SOI-5), and the contact holds no charge, so that element only seeds the first iteration (b4soild.c 583-587; measured on a tied nmos with rbody 1000: ic = 0,0,0,0,0.5 and 0.7,0.6,0.3,0.2,0.5 and 0,0,0,0,0 give the same waveforms to the last digit), while the twin starts from its operating point; the param ic is set in the operating-point twin `instance_flags_op`, where both sides ignore it"
