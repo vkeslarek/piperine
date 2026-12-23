@@ -23,7 +23,7 @@ pub struct ProtocolWaits {
 
 /// The state of a run a host pauses, beside the protocol's own.
 #[derive(Debug, Default)]
-pub(super) struct HostRun {
+pub(super) struct RunHost {
     /// The tick of each time waited for, with the index of its wait.
     times: Vec<(u32, Tick)>,
     /// The tick to pause at after its whole instant.
@@ -42,7 +42,7 @@ pub(super) struct HostRun {
     reopened: bool,
 }
 
-impl HostRun {
+impl RunHost {
     /// The operating point at `tick` has settled: what its rounds fired is judged on what the nets have now, which
     /// `holds` reads, and the waits for its time have come, too. A change and a record of a round stand. A value stands
     /// when the place still has it: the last round it changed in gave it. An edge does not: what a net had in a round is
