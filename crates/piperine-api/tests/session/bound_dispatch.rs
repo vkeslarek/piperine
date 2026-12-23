@@ -1373,7 +1373,7 @@ fn a_panic_in_a_value_position_takes_its_type_and_fails_the_run() {
 #[test]
 fn a_panic_whose_condition_holds_at_zero_alone_does_not_fail_the_run() {
     // the contribution is affine, so its value may be taken from a run at 0 V; the guard is judged at the solution alone
-    let design = "module Body(p: Electrical, n: Electrical) {}\nanalog for Body { if v(p, n) < 0.5 && !is_static() { panic(\"low\"); } i(p, n) +> v(p, n); }\n\
+    let design = "module Body(p: Electrical, n: Electrical) {}\nanalog for Body { if v(p, n) < 0.5 && now() > 1e-8 { panic(\"low\"); } i(p, n) +> v(p, n); }\n\
                   module Top() {\n    signal b: Electrical;\n    signal a: Electrical;\n    let b1 = Body(b, gnd);\n}\nanalog for Top { v(b, gnd) +> 1.0; v(a, gnd) +> 1.0; }\n";
     BoundDispatchDesign::run(design, "transient");
 }
