@@ -122,8 +122,14 @@ fn an_enum_tag_holds_its_discriminants() {
     assert_eq!(Entries::with(&too_wide.check(), "does not fit a 2-level tag").len(), 1);
     let repeated = Types::ir(|b| vec![ValueType::Enum(Types::tagged_type(b, 2, [0, 1, 1]))]);
     assert_eq!(Entries::with(&repeated.check(), "two variants have the discriminant 1").len(), 1);
-    let negative = Types::ir(|b| vec![ValueType::Enum(Types::tagged_type(b, 2, [-1, 1, 2]))]);
-    assert_eq!(Entries::with(&negative.check(), "does not fit a 2-level tag").len(), 1);
+    // §1.3.7: a negative discriminant is the pattern of its low levels, down to -2^(N-1)
+    let below = Types::ir(|b| vec![ValueType::Enum(Types::tagged_type(b, 2, [-3, 1, 2]))]);
+    assert_eq!(Entries::with(&below.check(), "does not fit a 2-level tag").len(), 1);
+    let negative = Types::ir(|b| vec![ValueType::Enum(Types::tagged_type(b, 2, [-2, 1, 3]))]);
+    assert_eq!(Entries::with(&negative.check(), "does not fit a 2-level tag").len(), 0);
+    assert_eq!(Entries::with(&negative.check(), "two variants have the discriminant").len(), 0);
+    let same_pattern = Types::ir(|b| vec![ValueType::Enum(Types::tagged_type(b, 2, [-1, 1, 3]))]);
+    assert_eq!(Entries::with(&same_pattern.check(), "two variants have the discriminant 3").len(), 1);
     let empty_tag = Types::ir(|b| vec![ValueType::Enum(Types::tagged_type(b, 0, [0, 1, 2]))]);
     assert_eq!(Entries::with(&empty_tag.check(), "outside 1..=64").len(), 1);
     // §2 rule 5: an enum of one variant has a tag of zero levels

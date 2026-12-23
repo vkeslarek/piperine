@@ -59,11 +59,11 @@ impl SessionOpening {
         CompileCache::shared().settings()
     }
 
-    /// A session of the lone file `text` with `overrides`.
+    /// A session of the lone file `text` with `overrides`; a refusal of the request is the failure.
     fn open(text: &str, overrides: &RequestOverrides, settings: &Settings) -> Result<Session, Failure> {
         let (_dir, file) = LoneSource::lone(text);
         let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
-        let spec = project.request(None, overrides).unwrap_or_else(|f| panic!("{f}"));
+        let spec = project.request(None, overrides)?;
         Session::open(&project, &spec, settings)
     }
 
