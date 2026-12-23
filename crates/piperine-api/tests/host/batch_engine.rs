@@ -4,6 +4,7 @@ use std::path::Path;
 
 use piperine_api::{BatchOptions, BatchSink, CompiledDesign, Failure, HostValue, PointResult, Project, RequestOverrides, RunSpec, Settings, Sweep, SweepAxis, Table, TableCell, Verdict};
 use piperine_parity::compile_cache::{CompileCache, FreshCache};
+use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::sinks::Kept;
 
 /// A request on one of the fixtures, and its design.
@@ -43,6 +44,16 @@ impl EngineRun {
     /// A small-signal sweep from 1 kHz to 100 kHz that prints `out`.
     fn response() -> RequestOverrides {
         RequestOverrides { analysis: Some("ac".into()), from: Some(1e3), to: Some(1e5), per_decade: Some(2), print: vec!["out".into()], ..RequestOverrides::default() }
+    }
+
+    /// The operating point of `out`.
+    fn rest() -> RequestOverrides {
+        RequestOverrides { analysis: Some("op".into()), print: vec!["out".into()], ..RequestOverrides::default() }
+    }
+
+    /// The axis of `values`, whole numbers.
+    fn integers(param: &str, values: &[i128]) -> SweepAxis {
+        SweepAxis::Values { param: param.into(), values: values.iter().copied().map(HostValue::Integer).collect() }
     }
 
     /// The axis of `values`, reals.
@@ -158,4 +169,52 @@ fn smo01_a_point_keeps_its_run_outcome() {
     }
     // 1 V over 1 kOhm and 1 kOhm is inside the window, over 3 kOhm and 1 kOhm it is not
     assert_eq!([0, 1].map(|place| watch.ran(place).verdict.passed()), [true, false]);
+}
+
+#[test]
+fn smo03_ac11_each_distinct_structure_builds_once() {
+    let cache = FreshCache::seeded();
+    let run = EngineRun::built("batch_ladder.msl", &EngineRun::rest(), &cache.settings());
+    assert_eq!(EngineRun::entries(cache.path()).len(), 1, "the base, of 2 sections");
+    let mut watch = Watch::default();
+    let axes = vec![EngineRun::integers("Ladder.sections", &[2, 3, 3, 4]), EngineRun::reals("Ladder.r", &[1e3, 2e3])];
+    run.sweep(axes, 2, &mut watch);
+    assert_eq!(watch.indices(), [0, 1, 2, 3, 4, 5, 6, 7]);
+    for (place, sections) in [2.0, 2.0, 3.0, 3.0, 3.0, 3.0, 4.0, 4.0].into_iter().enumerate() {
+        let table = &watch.ran(place).table;
+        let volts = match table.rows[0].last() {
+            Some(TableCell::Real(value)) => *value,
+            other => panic!("a real, found {other:?}"),
+        };
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("batch_ladder", "v(out)", Coordinate::OperatingPoint), 1.0 / (sections + 1.0), volts);
+    }
+    assert_eq!(EngineRun::entries(cache.path()).len(), 3, "one design for each of 2, 3 and 4 sections");
+}
+
+#[test]
+fn smo03_edge_structural_points_give_the_same_table_with_one_job_and_four() {
+    let tables = [1, 4].map(|jobs| {
+        let cache = FreshCache::seeded();
+        let run = EngineRun::built("batch_ladder.msl", &EngineRun::rest(), &cache.settings());
+        let table = run.sweep(vec![EngineRun::integers("Ladder.sections", &[2, 3, 4])], jobs, &mut Watch::default());
+        assert_eq!(EngineRun::entries(cache.path()).len(), 3, "jobs = {jobs}");
+        (table.columns.clone(), EngineRun::cells(&table))
+    });
+    assert_eq!(tables[0].1.len(), 3);
+    assert_eq!(tables[0], tables[1]);
+}
+
+#[test]
+fn smo03_a_structure_that_does_not_build_fails_its_points_only() {
+    let run = EngineRun::shared("batch_ladder.msl", &EngineRun::rest());
+    let mut watch = Watch::default();
+    let table = run.sweep(vec![EngineRun::integers("Ladder.sections", &[2, -1, 3])], 2, &mut watch);
+    assert_eq!(watch.indices(), [0, 1, 2]);
+    assert!(!watch.ran(0).table.rows.is_empty() && !watch.ran(2).table.rows.is_empty());
+    match &watch.seen[1].result {
+        // the text of `Failure::Structure`, which names its values
+        Err((_, text)) => assert!(text.starts_with("the design for Ladder.sections = -1 did not build"), "{text}"),
+        Ok(_) => panic!("a ladder has at least one section"),
+    }
+    assert_eq!(table.rows.len(), 2);
 }
