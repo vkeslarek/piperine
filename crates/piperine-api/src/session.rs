@@ -54,7 +54,7 @@ use force::ForceMark;
 use frequency::FrequencyRunner;
 pub(crate) use joint_params::JointParams;
 pub(crate) use link_failure::LinkFailure;
-use live::RunStage;
+use live::{LiveRun, RunStage};
 use operating_point::OperatingPointRunner;
 pub(crate) use param_trial::ParamTrial;
 use periodic::PeriodicRunner;
@@ -133,7 +133,8 @@ pub struct Session {
     noise: Option<NoiseProbe>,
     /// The params a `sens` run differentiates by, resolved against the design, in the order given.
     with_respect_to: Vec<ParamPath>,
-    /// The host's drives due after the start of the transient, and its forces and releases, in the order given.
+    /// The host's drives due after the start of the transient, and its forces and releases, in the order given before the run.
+    /// They stay here once the transient has them: one a cancel ended before it began is given them again.
     pub(crate) actions: Vec<ScheduledAction>,
     /// The `set`s the host scheduled after the start, as given: their changes are derived in time
     /// order, against the table as of each one's time, when a call adds one and when the run starts.
@@ -514,7 +515,7 @@ impl Session {
     pub(crate) fn bound(design: &CompiledDesign, spec: &RunSpec, request: ResolvedRequest<'_>, point: &[(String, HostValue)], binding: std::time::Instant) -> Result<Session, Failure> {
         let (ir, compiled) = (design.ir(), design.compiled());
         let mut context = Session::context_of(&spec.options);
-        let decision = FusionDecision::of(&spec.options, ir);
+        let (decision, fusion) = Session::fusion_of(design, spec);
         let mut circuit = Session::circuit_of(design, &spec.options, decision.choice(&spec.options))?;
         if let Some(swept) = &request.swept {
             swept.refuse_structural(ir, compiled.external_structure())?;
@@ -530,7 +531,6 @@ impl Session {
             streams.add_external(ExternalRecords::of(ir, compiled)?);
             streams.keep(&spec.streams)?;
         }
-        let fusion = FusionRunReport::of(decision, &spec.options, compiled.fusion(), compiled.fusion().report(ir));
         // the nodeset is the first iterate of every operating point the run takes, whichever analysis
         // takes it: it rides in the context, which the solver hands each of them
         context.nodeset = Session::seeds(&circuit, &nodeset)?;
@@ -562,12 +562,38 @@ impl Session {
     /// host said on it; a refusal leaves the session as it was.
     pub(crate) fn bind_interactive(&mut self) -> Result<(), Failure> {
         if self.outcome.fusion.decision.is_fused() {
-            let mut circuit = Session::circuit_of(&self.design, &self.spec.options, FusionChoice::Members)?;
-            self.given_again(self.circuit.as_ref().ok_or_else(Session::ran)?, &mut circuit)?;
-            self.context.nodeset = Session::seeds(&circuit, &Session::nodeset_of(self.ir(), &self.spec)?)?;
-            self.circuit = Some(circuit);
+            let written = Session::written_nets(self.circuit.as_ref().ok_or_else(Session::ran)?);
+            self.circuit = Some(self.bound_again(written, FusionChoice::Members)?);
         }
         self.outcome.fusion = self.outcome.fusion.clone().interactive();
+        Ok(())
+    }
+
+    /// The nodeset of the request as `circuit`, bound just now, knows its nodes.
+    pub(crate) fn seed_again(&mut self, circuit: &CircuitInstance) -> Result<(), Failure> {
+        self.context.nodeset = Session::seeds(circuit, &Session::nodeset_of(self.ir(), &self.spec)?)?;
+        Ok(())
+    }
+
+    /// The fusion of a run of `spec` on `design`, as the session opens: what is decided, and its report.
+    fn fusion_of(design: &CompiledDesign, spec: &RunSpec) -> (FusionDecision, FusionRunReport) {
+        let (ir, plan) = (design.ir(), design.compiled().fusion());
+        let decision = FusionDecision::of(&spec.options, ir);
+        let report = FusionRunReport::of(decision.clone(), &spec.options, plan, plan.report(ir));
+        (decision, report)
+    }
+
+    /// The session as it was before the run whose circuit is `run`'s, which a cancel ended inside its operating point: nothing
+    /// of it happened. The design is bound again, for the solve was left half done, and everything the host said is kept: the
+    /// next call begins again. The run is gone before the new circuit is bound, for an extern library may hold what a circuit
+    /// runs with.
+    pub(crate) fn never_ran(&mut self, run: LiveRun) -> Result<(), Failure> {
+        let written = Session::written_nets(run.transient.circuit());
+        drop(run);
+        let (decision, report) = Session::fusion_of(&self.design, &self.spec);
+        self.circuit = Some(self.bound_again(written, decision.choice(&self.spec.options))?);
+        self.outcome.fusion = report;
+        self.stage = RunStage::Ready;
         Ok(())
     }
 

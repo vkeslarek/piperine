@@ -245,7 +245,7 @@ impl Session {
     /// change: a param no net holds is read from there.
     pub(crate) fn hand_actions(&mut self, transient: &mut LiveTransient) -> Result<Vec<TimedChange>, Failure> {
         let changes = Session::timed_changes(&self.params, self.design.compiled(), self.ir(), &*transient, &self.timed_sets)?;
-        for scheduled in std::mem::take(&mut self.actions) {
+        for scheduled in &self.actions {
             let action = scheduled.action.live(transient.digital_plan())?;
             Session::given(transient, &action, scheduled.at, &scheduled.named)?;
         }

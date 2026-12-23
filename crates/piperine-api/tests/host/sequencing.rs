@@ -535,6 +535,50 @@ fn a_cancelled_run_goes_on_after_a_reset() {
 }
 
 #[test]
+fn a_cancel_inside_the_operating_point_leaves_a_session_that_never_ran() {
+    // HIII-17 AC 64: no solve of the operating point begins once the token is cancelled. Nothing ran then: the session is
+    // ready, with everything the host said, and what it gives in the end is what the run nobody cancelled gives, to the bit
+    let print = || Pieces::transient(1e-6, 5e-8, &["clk", "count", "out"]);
+    let say = |session: &mut Session| {
+        let said = [
+            session.set("r1.r", HostValue::Real(2e3), At::Start),
+            session.drive("level", HostValue::Integer(4), At::Start),
+            session.set("v1.dc", HostValue::Real(2.0), At::Time(5e-7)),
+            session.drive("level", HostValue::Integer(6), At::Time(3e-7)),
+            session.forceable("out"),
+            session.force("out", HostValue::Real(0.5), At::Time(4e-7)),
+            session.release("out", At::Time(6e-7)),
+        ];
+        assert!(said.iter().all(Result::is_ok), "{said:?}");
+    };
+    let (mut whole, mut wanted) = (Pieces::open(MIXED, print(), |_| {}), Kept::default());
+    say(&mut whole);
+    whole.drive("level", HostValue::Integer(8), At::Time(8e-7)).unwrap_or_else(|f| panic!("{f}"));
+    Pieces::until(&mut whole, &[], Some(7e-7), &mut wanted);
+    let whole = Pieces::run(&mut whole, &mut wanted);
+
+    let (token, mut records) = (CancelToken::new(), Kept::default());
+    let mut session = Pieces::open(MIXED, print(), |spec| spec.options.cancel = Some(token.clone()));
+    say(&mut session);
+    let fusion = session.outcome().fusion.clone();
+    token.cancel();
+    assert!(matches!(session.run(&mut records), Err(Failure::Cancelled)));
+    assert_eq!(session.state(), SessionState::Ready);
+    let stop = Pieces::until(&mut session, &[], Some(7e-7), &mut records);
+    assert_eq!((stop.reason, stop.at.time, stop.at.microstep), (StopReason::Cancelled, 0.0, 0));
+    assert_eq!(session.state(), SessionState::Ready);
+    assert!(session.table().rows.is_empty() && records.0.is_empty(), "nothing was observed");
+    assert_eq!(session.outcome().fusion, fusion, "a call that did not begin decides nothing of the fusion");
+    assert!(session.outcome().statistics.is_none());
+    session.drive("level", HostValue::Integer(8), At::Time(8e-7)).unwrap_or_else(|f| panic!("{f}"));
+
+    token.reset();
+    assert_eq!(Pieces::until(&mut session, &[], Some(7e-7), &mut records).reason, StopReason::StopTime);
+    assert_eq!(Pieces::run(&mut session, &mut records), whole);
+    assert_eq!(records.0, wanted.0);
+}
+
+#[test]
 fn each_state_refuses_what_it_does_not_take() {
     // HIII-16 AC 58: a refused call changes nothing, which the run that goes on shows
     let whole = Pieces::run(&mut Pieces::mixed(1e-6), &mut Ignore);

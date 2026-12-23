@@ -232,7 +232,8 @@ def test_a_cancel_is_a_stop_the_run_goes_on_from_after_a_reset(tmp_path: Path) -
     session = rc_session(tmp_path, cancel=token)
     token.cancel()
     assert session.run_until().reason == "cancelled"
-    assert session.state.kind == "suspended"
+    assert session.state.kind == "ready", "no solve began: the session is as if never run"
+    assert len(session.table()) == 0
     token.reset()
     assert not token.cancelled
     assert session.run_until().reason == "stop"

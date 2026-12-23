@@ -35,7 +35,6 @@ pub(crate) struct SolverParts {
     sets: Vec<ScheduledSet>,
     net_writes: Vec<ScheduledWrite>,
     reentry_state: Option<TransientStep>,
-    pauses: bool,
     time: f64,
     phase: TrBdf2Phase,
     time_step: f64,
@@ -63,7 +62,6 @@ impl<'a> TransientSolver<'a> {
             sets,
             net_writes,
             reentry_state,
-            pauses,
             time,
             phase,
             time_step,
@@ -100,7 +98,6 @@ impl<'a> TransientSolver<'a> {
             net_writes,
             reentry_state,
             terms_evaluated,
-            pauses,
             host: Default::default(),
         }
     }
@@ -118,7 +115,6 @@ impl<'a> TransientSolver<'a> {
             net_writes,
             reentry_state,
             terms_evaluated,
-            pauses,
             host: _,
         } = self;
         let TransientSystem {
@@ -146,7 +142,6 @@ impl<'a> TransientSolver<'a> {
             sets,
             net_writes,
             reentry_state,
-            pauses,
             time,
             phase,
             time_step,

@@ -117,7 +117,7 @@ impl Live {
     }
 
     /// A net `set` that goes high at time 0, in the first round of the operating point, drives a DAC of 1 V, and a comparator
-    /// with 0.5 V writes `above`: low in the first round, high from the second on.
+    /// with 0.5 V writes `above`: low in the first round, high from the second on. A trip wire lies across the DAC's output.
     fn settling_in_two_rounds() -> CircuitInstance {
         let net = |name: &str| BindPort::Net(name.to_string());
         let mut b = CircuitBuilder::new("two rounds");
@@ -127,6 +127,7 @@ impl Live {
         b.device(mixed_design::BitDigitalToAnalog::module(), "dac", &[], &[net("set"), BindPort::Node(level.clone())]);
         CircuitBuilding::add_resistor(&mut b, "r1", 1.0e3, &level, &gnd);
         CircuitBuilding::add_voltage_source(&mut b, "vr", 0.5, &reference, &gnd);
+        b.device(circuit::TripWire::module(), "wire", &[], &[BindPort::Node(level.clone()), BindPort::Node(gnd)]);
         b.device(mixed_design::Comparator::module(), "cmp", &[], &[BindPort::Node(level), BindPort::Node(reference), net("above")]);
         b.build().expect("build")
     }
@@ -221,10 +222,14 @@ fn a_run_paused_at_every_step_keeps_its_discrete_state() {
     let mut solver = Solver::new(Live::clocked(HALF)).with_tran_opts(Live::options()).with_sink(Box::new(Tape(Rc::clone(&whole))));
     let reference = solver.tran().expect("tran").solve().expect("solve");
 
-    // a cancel flag that stays set pauses after every accepted step and changes none
+    // a cancel flag set at the first step, and left so, pauses after every accepted step and changes none
     let pieces = Rc::new(RefCell::new(Vec::new()));
-    let mut live = Live::of(Live::clocked(HALF), Live::options().with_cancel(Arc::new(AtomicBool::new(true))));
-    let mut pauses = 0;
+    let flag = Arc::new(AtomicBool::new(false));
+    let mut live = Live::of(Live::clocked(HALF), Live::options().with_cancel(Arc::clone(&flag)));
+    let observer = CancelAt { flag, calls: Rc::default(), at: 1 };
+    let first = live.advance(&Until::default(), HostHands { sink: Box::new(Tape(Rc::clone(&pieces))), observer: Box::new(observer) });
+    assert_eq!(first.expect("the operating point settled").reason, LiveReason::Cancelled);
+    let mut pauses = 1;
     while Live::run_to(&mut live, None, &pieces).reason == LiveReason::Cancelled {
         pauses += 1;
     }
@@ -367,6 +372,23 @@ fn a_cancelled_run_goes_on() {
     let result = live.finish().expect("the run ends");
     assert_eq!(Live::last_solution(&result), Live::last_solution(&reference));
     assert_eq!(*tape.borrow(), *plain.borrow());
+}
+
+#[test]
+fn a_cancel_inside_the_operating_point_leaves_a_run_that_never_began() {
+    // the first solve of the operating point raises the flag; the DAC it settles then asks for a second round, whose first
+    // Newton attempt sees it
+    let (flag, tape) = (Arc::new(AtomicBool::new(false)), Rc::new(RefCell::new(Vec::new())));
+    circuit::TripWire::arm(Arc::clone(&flag), 0.0);
+    let mut live = Live::of(Live::settling_in_two_rounds(), Live::options().with_cancel(Arc::clone(&flag)));
+    let hands = HostHands { sink: Box::new(Tape(Rc::clone(&tape))), observer: Box::new(NoHands) };
+    let cancelled = live.advance(&Until { waits: Vec::new(), stop: Some(2.0e-4) }, hands);
+    assert!(matches!(cancelled, Err(AnalogError::Cancelled { time }) if time == 0.0), "{cancelled:?}");
+    assert!(!live.has_begun());
+    assert!(tape.borrow().is_empty(), "nothing of the run was observed");
+    assert!(!live.circuit().bound().digital.plan().nets.is_empty(), "the circuit holds its engine again");
+    let after = live.advance(&Until::default(), NoHands::lend()).expect_err("the run is over").to_string();
+    assert!(after.contains("cancelled"), "{after}");
 }
 
 #[test]

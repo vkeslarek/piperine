@@ -270,6 +270,10 @@ impl LiveTransient {
     /// Runs until one of the waits of `until` fires, its stop, the stop of the run or its finish. The first call begins
     /// with the operating point. A failure is the end of the run; a wait or a stop that has passed is refused and
     /// changes nothing.
+    ///
+    /// A cancel seen inside the operating point is `AnalogError::Cancelled`, and this run is over: it never began
+    /// (`has_begun`), nothing of it was observed, and its solve is left half done. `circuit` still has every write of the
+    /// host's, for a new run to be given.
     pub fn advance(&mut self, until: &Until, hands: HostHands<'_>) -> Result<LiveStop> {
         self.refuse_failed()?;
         let waits = self.protocol_waits(until)?;
@@ -303,6 +307,10 @@ impl LiveTransient {
                     self.parts = Some(parts);
                 }
                 Err(refused)
+            }
+            AdvanceEnd::Ended(Err(error)) if begins && matches!(error, AnalogError::Cancelled { .. }) => {
+                self.circuit.abi.digital = parts.digital.into_digital();
+                Err(self.fail(error))
             }
             AdvanceEnd::Ended(ended) => {
                 self.parts = Some(parts);
@@ -349,6 +357,12 @@ impl LiveTransient {
         let (outcome, parts) = self.with_protocol(parts, None, |protocol| protocol.act(&work, time));
         self.parts = Some(parts);
         outcome
+    }
+
+    /// Whether the operating point of the run was solved, or failed: not before the first call, nor after one a cancel ended
+    /// inside it.
+    pub fn has_begun(&self) -> bool {
+        self.parts.is_some()
     }
 
     /// The instant the run is at: its start before the first call.
@@ -482,7 +496,6 @@ impl LiveTransient {
         }
         let mut tran = TransientSolver::new(&mut self.circuit, self.options.clone(), self.context.clone())?;
         tran.policy = self.policy.clone();
-        tran.pauses = true;
         let PreparedRun { side, analog: TransientRun { run, settled }, start, commits } = tran.prepare()?;
         let begin = tran.options.start_time;
         let protocol = ProtocolParts::new(tran.protocol_options(&run));

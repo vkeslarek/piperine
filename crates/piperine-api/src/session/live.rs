@@ -116,7 +116,8 @@ impl Session {
     /// microstep the first given is reported. A call with neither a wait nor a stop is `run`.
     ///
     /// A run that starts with a wait, a stop or the force of a carrier is not fused, and its fusion report says so. A run its
-    /// `CancelToken` stopped is suspended, and goes on once the token is reset.
+    /// `CancelToken` stopped is suspended, and goes on once the token is reset. One stopped inside its operating point has not
+    /// begun: the session is `Ready`, with everything the host said kept, and the next call begins again.
     ///
     /// `P0010` for a wait or a stop on an analysis that is no transient, `P0012` in a state that does not run, `P0014` for a wait
     /// on the discrete side of a run that started fused, `E0801`, `E0802` and `E0806` for a wait that fits nothing of the design
@@ -193,7 +194,9 @@ impl Session {
         };
         let stamps = report.stamps;
         let ended = self.keep(report.run, report.end, report.file_rows);
-        if let Some(spent) = stamps.timing(entered, std::time::Instant::now()) {
+        if !matches!(self.stage, RunStage::Ready)
+            && let Some(spent) = stamps.timing(entered, std::time::Instant::now())
+        {
             let before = self.outcome.timing;
             self.outcome.timing = Some(before.map_or(spent, |before| before.with_call(spent)));
         }
@@ -263,6 +266,11 @@ impl Session {
             CallEnd::Refused(refusal) => {
                 self.stage = RunStage::Live(Box::new(run));
                 return Err(refusal);
+            }
+            CallEnd::NeverBegan => {
+                let at = Instant { time: run.transient.at().time, microstep: 0 };
+                self.never_ran(run).map_err(|failure| self.failed(failure))?;
+                return Ok(Stop { at, reason: StopReason::Cancelled });
             }
             CallEnd::Failed(failure) => Err(failure),
             CallEnd::Stopped(stop) if matches!(run.state, SessionState::Finished(_)) => self.finish_run(&mut run, file_rows).map(|()| stop),

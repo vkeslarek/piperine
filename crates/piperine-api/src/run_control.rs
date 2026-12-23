@@ -83,7 +83,8 @@ pub enum StopReason {
         /// The `sim` record whose `finish` is true.
         record: Record,
     },
-    /// The run's `CancelToken` was cancelled: the run can go on once it is reset.
+    /// The run's `CancelToken` was cancelled: the run can go on once it is reset. One cancelled inside its operating point has
+    /// not begun, and the session is `Ready` again.
     Cancelled,
 }
 

@@ -43,6 +43,8 @@ pub(super) enum CallEnd {
     Refused(Failure),
     /// The run failed, for good.
     Failed(Failure),
+    /// It was cancelled inside the operating point: the run never began.
+    NeverBegan,
 }
 
 /// One call, over.
@@ -217,6 +219,9 @@ impl LiveRun {
             return Err(CallEnd::Failed(broken));
         }
         let stop = ended.map_err(|error| {
+            if matches!(error, AnalogError::Cancelled { .. }) && !self.transient.has_begun() {
+                return CallEnd::NeverBegan;
+            }
             let is_refusal = self.transient.failure().is_none();
             let failure = Failure::from_fault("transient", error, self.recorder.reached(), design);
             if is_refusal { CallEnd::Refused(failure) } else { CallEnd::Failed(failure) }
