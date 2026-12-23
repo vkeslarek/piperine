@@ -55,7 +55,7 @@ crates/piperine-language/std/
         bipolar/{mod,bjt,vbic,hicum2}.msl
         jfet/{mod,jfet,jfet2}.msl
         mesfet/{mod,mesfet,mesa,hfet1,hfet2}.msl
-        mosfet/{mod,mos1,mos2,mos3,mos6,mos9,vdmos,meyer}.msl
+        mosfet/{mod,mos1,mos2,mos3,mos6,mos9,vdmos,meyer,operating_area}.msl
         bsim/{mod,bsim1,bsim2,bsim3,bsim3_v32,bsim3_v1,bsim3_v0,bsim4,bsim4_v7,bsim4_v6,bsim4_v5}.msl
         soi/{mod,bsim3_soi_fd,bsim3_soi_dd,bsim3_soi_pd,bsim4_soi,soi3}.msl
         hisim/{mod,hisim2,hisim_hv1,hisim_hv2}.msl

@@ -8,6 +8,7 @@ mod diode;
 mod function_grid;
 mod gates;
 mod hisim;
+mod host_operating_point;
 mod jfet;
 mod line;
 mod mesfet;

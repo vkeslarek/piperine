@@ -3,19 +3,16 @@
 //! own equations (the channel noise of deviation BSIM-1, the relaxation constants, the records of the safe-operating-area
 //! checks), held to closed forms.
 
-use std::cell::RefCell;
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
 
-use piperine_api::{ApiProject, ApiRecordField, Record, RequestOverrides, Session, Table, TableCell};
 use piperine_parity::bench::Bench;
-use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::ngspice::Ngspice;
-use piperine_parity::sinks::Kept;
 use piperine_parity::spice::twin_trace::{NoiseProbe, TwinTrace};
 use piperine_parity::spice::walker::MatrixWalker;
 use piperine_solver::prelude::{AcSweepAnalysisOptions, AnalysisContext};
+
+use super::host_operating_point::{ExceededLimit, HostOperatingPoint};
 
 /// The matrices of the BSIM transistors: `tests/spice/bsim/<matrix>`.
 pub(super) struct BsimMatrix;
@@ -190,83 +187,69 @@ fn the_acnqs_bsim3_carries_no_current_when_every_terminal_moves_together() {
 /// The safe-operating-area records of `Bsim3` (`b3soachk.c` 36-341) on the twins `safe_operating_area` (n-channel) and
 /// `safe_operating_area_pmos` (the same bounds on p-channel cards at the mirrored bias) of the `bsim3` matrix: five cards,
 /// one per way of giving the bounds, at drain 3 V, gate 2 V, bulk 0.5 V (m4 with its source on the gate node, m5 with its
-/// drain on ground, gate on the drain node and source on the gate node). Each of the twenty-eight `emit` sites of the
-/// module's reaction is reached on some card. The voltages are those of the internal nodes, behind the 10 Ohm source and
-/// drain resistances of the cards.
+/// drain on ground, gate on the drain node and source on the gate node). Each of the eleven limits is exceeded on some
+/// card. The voltages are those of the internal nodes, behind the 10 Ohm source and drain resistances of the cards.
 struct Bsim3SafeOperatingArea;
 
 impl Bsim3SafeOperatingArea {
-    /// The warnings ngspice-47 prints for `safe_operating_area.cir` under `.options warn=1`, as records: the instance, the
-    /// stream of the module, the voltage and the bound of the message `<V>=<voltage> has exceeded <bound>=<limit>`. A
-    /// message ngspice prints twice (m2's `Vgb`, from the block of `vgs_max` and from that of `vgb_max`) is one record.
-    const NMOS: [(&'static str, &'static str, f64, f64); 18] = [
+    /// The warnings ngspice-47 prints for `safe_operating_area.cir` under `.options warn=1`, as records. A message
+    /// ngspice prints twice (m2's `Vgb`, from the block of `vgs_max` and from that of `vgb_max`) is one record.
+    const NMOS: [ExceededLimit<'static>; 18] = [
         // card a, no reverse bound: Vgs > Vgs_max, Vgb > Vgs_max (vgb_max left out), Vgd > Vgd_max, Vds > Vds_max, Vbd > Vbd_max
-        ("m1", "bsim3_bulk_drain_over_voltage", -2.49929, 2.0),
-        ("m1", "bsim3_drain_source_over_voltage", 2.99855, 2.0),
-        ("m1", "bsim3_gate_bulk_over_voltage", 1.5, 1.0),
-        ("m1", "bsim3_gate_drain_over_voltage", -0.999289, 0.5),
-        ("m1", "bsim3_gate_source_over_voltage", 1.99926, 1.0),
+        ExceededLimit { instance: "m1", quantity: "vbd", voltage: -2.49929, limit_name: "vbd_max", limit: 2.0 },
+        ExceededLimit { instance: "m1", quantity: "vds", voltage: 2.99855, limit_name: "vds_max", limit: 2.0 },
+        ExceededLimit { instance: "m1", quantity: "vgb", voltage: 1.5, limit_name: "vgs_max", limit: 1.0 },
+        ExceededLimit { instance: "m1", quantity: "vgd", voltage: -0.999289, limit_name: "vgd_max", limit: 0.5 },
+        ExceededLimit { instance: "m1", quantity: "vgs", voltage: 1.99926, limit_name: "vgs_max", limit: 1.0 },
         // card b, vgb_max and vbs_max given (and m2 off): Vgb > Vgb_max, Vbs > Vbs_max
-        ("m2", "bsim3_bulk_source_over_voltage", 0.499265, 0.25),
-        ("m2", "bsim3_gate_bulk_over_voltage", 1.5, 1.0),
+        ExceededLimit { instance: "m2", quantity: "vbs", voltage: 0.499265, limit_name: "vbs_max", limit: 0.25 },
+        ExceededLimit { instance: "m2", quantity: "vgb", voltage: 1.5, limit_name: "vgb_max", limit: 1.0 },
         // card c, every reverse bound, no vbs_max: Vgs > Vgs_max, Vgd < -Vgdr_max, Vgb > Vgb_max, Vbs > Vbd_max, Vbd < -Vbdr_max
-        ("m3", "bsim3_bulk_drain_over_voltage", -2.49929, 2.0),
-        ("m3", "bsim3_bulk_source_over_voltage", 0.499265, 0.25),
-        ("m3", "bsim3_gate_bulk_over_voltage", 1.5, 1.0),
-        ("m3", "bsim3_gate_drain_over_voltage", -0.999289, 0.5),
-        ("m3", "bsim3_gate_source_over_voltage", 1.99926, 1.0),
+        ExceededLimit { instance: "m3", quantity: "vbd", voltage: -2.49929, limit_name: "vbdr_max", limit: 2.0 },
+        ExceededLimit { instance: "m3", quantity: "vbs", voltage: 0.499265, limit_name: "vbd_max", limit: 0.25 },
+        ExceededLimit { instance: "m3", quantity: "vgb", voltage: 1.5, limit_name: "vgb_max", limit: 1.0 },
+        ExceededLimit { instance: "m3", quantity: "vgd", voltage: -0.999289, limit_name: "vgdr_max", limit: 0.5 },
+        ExceededLimit { instance: "m3", quantity: "vgs", voltage: 1.99926, limit_name: "vgs_max", limit: 1.0 },
         // card d, every bound both ways: Vgs < -Vgsr_max, Vds > Vds_max, Vgb < -Vgbr_max, Vbs < -Vbsr_max
-        ("m4", "bsim3_bulk_source_over_voltage", -1.5, 1.0),
-        ("m4", "bsim3_drain_source_over_voltage", 1.0, 0.5),
-        ("m4", "bsim3_gate_bulk_over_voltage", -0.5, 0.25),
-        ("m4", "bsim3_gate_source_over_voltage", -2.0, 1.0),
+        ExceededLimit { instance: "m4", quantity: "vbs", voltage: -1.5, limit_name: "vbsr_max", limit: 1.0 },
+        ExceededLimit { instance: "m4", quantity: "vds", voltage: 1.0, limit_name: "vds_max", limit: 0.5 },
+        ExceededLimit { instance: "m4", quantity: "vgb", voltage: -0.5, limit_name: "vgbr_max", limit: 0.25 },
+        ExceededLimit { instance: "m4", quantity: "vgs", voltage: -2.0, limit_name: "vgsr_max", limit: 1.0 },
         // card e, vgd_max and vbd_max under their reverse bounds, on m5: Vbd > Vbd_max, Vgd > Vgd_max
-        ("m5", "bsim3_bulk_drain_over_voltage", 0.498107, 0.25),
-        ("m5", "bsim3_gate_drain_over_voltage", 2.99811, 1.0),
+        ExceededLimit { instance: "m5", quantity: "vbd", voltage: 0.498107, limit_name: "vbd_max", limit: 0.25 },
+        ExceededLimit { instance: "m5", quantity: "vgd", voltage: 2.99811, limit_name: "vgd_max", limit: 1.0 },
     ];
 
     /// The warnings ngspice-47 prints for `safe_operating_area_pmos.cir` under `.options warn=1`: the same messages with
     /// the voltages of the p-channel cards (`u0` 250, so the internal nodes sit elsewhere), the reverse bounds read with the
     /// polarity as `b3soachk.c` reads them.
-    const PMOS: [(&'static str, &'static str, f64, f64); 18] = [
-        ("m1", "bsim3_bulk_drain_over_voltage", 2.49973, 2.0),
-        ("m1", "bsim3_drain_source_over_voltage", -2.99944, 2.0),
-        ("m1", "bsim3_gate_bulk_over_voltage", -1.5, 1.0),
-        ("m1", "bsim3_gate_drain_over_voltage", 0.999732, 0.5),
-        ("m1", "bsim3_gate_source_over_voltage", -1.99971, 1.0),
-        ("m2", "bsim3_bulk_source_over_voltage", -0.499707, 0.25),
-        ("m2", "bsim3_gate_bulk_over_voltage", -1.5, 1.0),
-        ("m3", "bsim3_bulk_drain_over_voltage", 2.49973, 2.0),
-        ("m3", "bsim3_bulk_source_over_voltage", -0.499707, 0.25),
-        ("m3", "bsim3_gate_bulk_over_voltage", -1.5, 1.0),
-        ("m3", "bsim3_gate_drain_over_voltage", 0.999732, 0.5),
-        ("m3", "bsim3_gate_source_over_voltage", -1.99971, 1.0),
-        ("m4", "bsim3_bulk_source_over_voltage", 1.5, 1.0),
-        ("m4", "bsim3_drain_source_over_voltage", -1.0, 0.5),
-        ("m4", "bsim3_gate_bulk_over_voltage", 0.5, 0.25),
-        ("m4", "bsim3_gate_source_over_voltage", 2.0, 1.0),
-        ("m5", "bsim3_bulk_drain_over_voltage", -0.499259, 0.25),
-        ("m5", "bsim3_gate_drain_over_voltage", -2.99926, 1.0),
+    const PMOS: [ExceededLimit<'static>; 18] = [
+        ExceededLimit { instance: "m1", quantity: "vbd", voltage: 2.49973, limit_name: "vbd_max", limit: 2.0 },
+        ExceededLimit { instance: "m1", quantity: "vds", voltage: -2.99944, limit_name: "vds_max", limit: 2.0 },
+        ExceededLimit { instance: "m1", quantity: "vgb", voltage: -1.5, limit_name: "vgs_max", limit: 1.0 },
+        ExceededLimit { instance: "m1", quantity: "vgd", voltage: 0.999732, limit_name: "vgd_max", limit: 0.5 },
+        ExceededLimit { instance: "m1", quantity: "vgs", voltage: -1.99971, limit_name: "vgs_max", limit: 1.0 },
+        ExceededLimit { instance: "m2", quantity: "vbs", voltage: -0.499707, limit_name: "vbs_max", limit: 0.25 },
+        ExceededLimit { instance: "m2", quantity: "vgb", voltage: -1.5, limit_name: "vgb_max", limit: 1.0 },
+        ExceededLimit { instance: "m3", quantity: "vbd", voltage: 2.49973, limit_name: "vbdr_max", limit: 2.0 },
+        ExceededLimit { instance: "m3", quantity: "vbs", voltage: -0.499707, limit_name: "vbd_max", limit: 0.25 },
+        ExceededLimit { instance: "m3", quantity: "vgb", voltage: -1.5, limit_name: "vgb_max", limit: 1.0 },
+        ExceededLimit { instance: "m3", quantity: "vgd", voltage: 0.999732, limit_name: "vgdr_max", limit: 0.5 },
+        ExceededLimit { instance: "m3", quantity: "vgs", voltage: -1.99971, limit_name: "vgs_max", limit: 1.0 },
+        ExceededLimit { instance: "m4", quantity: "vbs", voltage: 1.5, limit_name: "vbsr_max", limit: 1.0 },
+        ExceededLimit { instance: "m4", quantity: "vds", voltage: -1.0, limit_name: "vds_max", limit: 0.5 },
+        ExceededLimit { instance: "m4", quantity: "vgb", voltage: 0.5, limit_name: "vgbr_max", limit: 0.25 },
+        ExceededLimit { instance: "m4", quantity: "vgs", voltage: 2.0, limit_name: "vgsr_max", limit: 1.0 },
+        ExceededLimit { instance: "m5", quantity: "vbd", voltage: -0.499259, limit_name: "vbd_max", limit: 0.25 },
+        ExceededLimit { instance: "m5", quantity: "vgd", voltage: -2.99926, limit_name: "vgd_max", limit: 1.0 },
     ];
-
-    /// Holds the records of the twin `case` (top `top`) to `wanted`, ngspice's warnings for the same deck.
-    fn hold(case: &str, top: &str, wanted: &[(&str, &str, f64, f64)]) {
-        let written = HostOperatingPoint::run("bsim3", case, top, &[]).distinct_records(top);
-        let streams: Vec<(&str, &str)> = wanted.iter().map(|(instance, stream, _, _)| (*instance, *stream)).collect();
-        let found: Vec<(&str, &str)> = written.iter().map(|(instance, stream, _, _)| (instance.as_str(), stream.as_str())).collect();
-        assert_eq!(found, streams, "{case}: the records are those of ngspice's warnings: {written:?}");
-        for ((instance, stream, voltage, limit), written) in wanted.iter().zip(&written) {
-            let quantity = format!("{instance} {stream}");
-            ToleranceContract::DC_VOLTAGE.assert(&Point::new(case, &quantity, Coordinate::OperatingPoint), *voltage, written.2);
-            assert_eq!(written.3, *limit, "{case}: {quantity}: the limit is the card's bound");
-        }
-    }
 }
 
 #[test]
 fn the_bsim3_writes_a_record_for_each_bound_ngspice_warns_of() {
-    Bsim3SafeOperatingArea::hold("safe_operating_area", "SafeOperatingArea", &Bsim3SafeOperatingArea::NMOS);
-    Bsim3SafeOperatingArea::hold("safe_operating_area_pmos", "SafeOperatingAreaPmos", &Bsim3SafeOperatingArea::PMOS);
+    let matrix = BsimMatrix::directory("bsim3");
+    ExceededLimit::hold_all(&matrix, "safe_operating_area", "SafeOperatingArea", &Bsim3SafeOperatingArea::NMOS);
+    ExceededLimit::hold_all(&matrix, "safe_operating_area_pmos", "SafeOperatingAreaPmos", &Bsim3SafeOperatingArea::PMOS);
 }
 
 /// The Elmore constant `tconst` of the non-quasi-static charge node of `Bsim3`, the reported `elmore_constant` of the
@@ -302,7 +285,7 @@ impl ElmoreConstant {
     /// The `elmore_constant` of `m1` of the twin `case` (top `top`) of the `bsim3` matrix, read by the host at the
     /// operating point (an operating-point variable, spec §11 rule 6).
     fn read(case: &str, top: &str) -> f64 {
-        HostOperatingPoint::run("bsim3", case, top, &["m1.elmore_constant"]).value(&format!("{top}.m1.elmore_constant"))
+        HostOperatingPoint::run(&BsimMatrix::directory("bsim3"), case, top, &["m1.elmore_constant"]).value(&format!("{top}.m1.elmore_constant"))
     }
 
     /// Holds the `elmore_constant` of the twin `case` to the intended `tconst` of the sized `elm`.
@@ -325,126 +308,55 @@ fn the_bsim3_v32_matches_ngspice_in_every_cell_of_its_matrix() {
     assert!(cells >= 113 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
 }
 
-/// The operating point of a twin of a matrix run as the host runs it: its table and the records its reactions wrote.
-struct HostOperatingPoint {
-    /// The table of the run: a row per printed value.
-    table: Table,
-    /// Every record the run delivered, in order.
-    records: Vec<Record>,
-}
-
-impl HostOperatingPoint {
-    /// The operating point of the top `top` of the twin `case` of the matrix `matrix`, printing `values` (paths below
-    /// the top, an instance's operating-point variable as `m1.<let>`).
-    fn run(matrix: &str, case: &str, top: &str, values: &[&str]) -> HostOperatingPoint {
-        let path = BsimMatrix::directory(matrix).join(format!("{case}.msl"));
-        let project = ApiProject::file(&path).unwrap_or_else(|failure| panic!("{case}: {failure}"));
-        let overrides = RequestOverrides {
-            analysis: Some("op".to_string()),
-            top: Some(top.to_string()),
-            print: values.iter().map(|value| value.to_string()).collect(),
-            ..RequestOverrides::default()
-        };
-        let spec = project.request(None, &overrides).unwrap_or_else(|failure| panic!("{case}: {failure}"));
-        let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|failure| panic!("{case}: {failure}"));
-        let kept = Rc::new(RefCell::new(Kept::default()));
-        let table = session.run(kept.clone()).unwrap_or_else(|failure| panic!("{case}: {failure}"));
-        let records = kept.borrow().0.clone();
-        HostOperatingPoint { table, records }
-    }
-
-    /// The value of the row `name` (a path from the top, `Top.m1.vth`) of the table.
-    fn value(&self, name: &str) -> f64 {
-        let row = self.table.rows.iter().find(|row| row[0] == TableCell::Text(name.to_string())).unwrap_or_else(|| panic!("no row `{name}` in {:?}", self.table.rows));
-        let column = self.table.columns.iter().position(|column| column == "value").expect("a column `value`");
-        match &row[column] {
-            TableCell::Real(value) => *value,
-            other => panic!("`{name}` is no real: {other:?}"),
-        }
-    }
-
-    /// The real field `field` of `record`.
-    fn field(record: &Record, field: &str) -> f64 {
-        match record.fields.iter().find(|(name, _)| name == field) {
-            Some((_, ApiRecordField::Real(value))) => *value,
-            other => panic!("no real `{field}` in {record:?}: {other:?}"),
-        }
-    }
-
-    /// The distinct records of the run: the instance below `top`, the stream, the voltage and the limit; a record the
-    /// reaction writes again at the same bias is counted once.
-    fn distinct_records(&self, top: &str) -> Vec<(String, String, f64, f64)> {
-        let mut found: Vec<(String, String, f64, f64)> = Vec::new();
-        for record in &self.records {
-            let instance = record.instance.strip_prefix(&format!("{top}.")).unwrap_or(&record.instance).to_string();
-            let entry = (instance, record.stream.clone(), Self::field(record, "voltage"), Self::field(record, "limit"));
-            if !found.iter().any(|seen| seen.0 == entry.0 && seen.1 == entry.1 && seen.3 == entry.3) {
-                found.push(entry);
-            }
-        }
-        found.sort_by(|a, b| (a.0.as_str(), a.1.as_str()).cmp(&(b.0.as_str(), b.1.as_str())));
-        found
-    }
-}
-
 /// The safe-operating-area records of `Bsim3V32` (`b3v32soachk.c` 36-341) on the twins `safe_operating_area` (n-channel)
 /// and `safe_operating_area_pmos` (the same cards at the mirrored bias): five cards, one per way of giving the bounds,
 /// at drain 3 V, gate 2 V, bulk 0.5 V (m4 with its source on the gate node, m5 with its drain on ground, gate on the
-/// drain node and source on the gate node), every voltage negated for the p-channel. Each of the seventeen `emit` sites of
-/// the module's reaction is reached on some card.
+/// drain node and source on the gate node), every voltage negated for the p-channel. Each of the eleven limits is
+/// exceeded on some card.
 struct Bsim3V32SafeOperatingArea;
 
 impl Bsim3V32SafeOperatingArea {
-    /// The warnings ngspice-47 prints for `safe_operating_area.cir` under `.options warn=1`, as records: the instance,
-    /// the stream of the module, the voltage and the bound of the message `<V>=<voltage> has exceeded <bound>=<limit>`,
-    /// for the n-channel twin. A message ngspice prints twice (m2's `Vgb`, from the blocks of `vgsr_max` and of
-    /// `vgbr_max`) is one record here.
-    const NMOS: [(&'static str, &'static str, f64, f64); 18] = [
+    /// The warnings ngspice-47 prints for `safe_operating_area.cir` under `.options warn=1`, as records, for the
+    /// n-channel twin. A message ngspice prints twice (m2's `Vgb`, from the blocks of `vgsr_max` and of `vgbr_max`) is one
+    /// record here.
+    const NMOS: [ExceededLimit<'static>; 18] = [
         // card a, no reverse bound: Vgs=2 > Vgs_max=1, Vgb=1.5 > Vgs_max=1, Vgd=-1 > Vgd_max=0.5, Vds=3 > Vds_max=2, Vbd=-2.5 > Vbd_max=2
-        ("m1", "bsim3v32_bulk_drain_over_voltage", -2.5, 2.0),
-        ("m1", "bsim3v32_drain_source_over_voltage", 3.0, 2.0),
-        ("m1", "bsim3v32_gate_bulk_over_voltage", 1.5, 1.0),
-        ("m1", "bsim3v32_gate_drain_over_voltage", -1.0, 0.5),
-        ("m1", "bsim3v32_gate_source_over_voltage", 2.0, 1.0),
+        ExceededLimit { instance: "m1", quantity: "vbd", voltage: -2.5, limit_name: "vbd_max", limit: 2.0 },
+        ExceededLimit { instance: "m1", quantity: "vds", voltage: 3.0, limit_name: "vds_max", limit: 2.0 },
+        ExceededLimit { instance: "m1", quantity: "vgb", voltage: 1.5, limit_name: "vgs_max", limit: 1.0 },
+        ExceededLimit { instance: "m1", quantity: "vgd", voltage: -1.0, limit_name: "vgd_max", limit: 0.5 },
+        ExceededLimit { instance: "m1", quantity: "vgs", voltage: 2.0, limit_name: "vgs_max", limit: 1.0 },
         // card b, vgb_max and vbs_max given: Vgb=1.5 > Vgb_max=1, Vbs=0.5 > Vbs_max=0.25
-        ("m2", "bsim3v32_bulk_source_over_voltage", 0.5, 0.25),
-        ("m2", "bsim3v32_gate_bulk_over_voltage", 1.5, 1.0),
+        ExceededLimit { instance: "m2", quantity: "vbs", voltage: 0.5, limit_name: "vbs_max", limit: 0.25 },
+        ExceededLimit { instance: "m2", quantity: "vgb", voltage: 1.5, limit_name: "vgb_max", limit: 1.0 },
         // card c, every reverse bound, no vbs_max: Vgs=2 > Vgs_max=1, Vgd=-1 > Vgdr_max=0.5, Vgb=1.5 > Vgb_max=1,
         // Vbs=0.5 > Vbd_max=0.25, Vbd=-2.5 > Vbdr_max=2
-        ("m3", "bsim3v32_bulk_drain_reverse_over_voltage", -2.5, 2.0),
-        ("m3", "bsim3v32_bulk_source_over_voltage", 0.5, 0.25),
-        ("m3", "bsim3v32_gate_bulk_over_voltage", 1.5, 1.0),
-        ("m3", "bsim3v32_gate_drain_reverse_over_voltage", -1.0, 0.5),
-        ("m3", "bsim3v32_gate_source_over_voltage", 2.0, 1.0),
+        ExceededLimit { instance: "m3", quantity: "vbd", voltage: -2.5, limit_name: "vbdr_max", limit: 2.0 },
+        ExceededLimit { instance: "m3", quantity: "vbs", voltage: 0.5, limit_name: "vbd_max", limit: 0.25 },
+        ExceededLimit { instance: "m3", quantity: "vgb", voltage: 1.5, limit_name: "vgb_max", limit: 1.0 },
+        ExceededLimit { instance: "m3", quantity: "vgd", voltage: -1.0, limit_name: "vgdr_max", limit: 0.5 },
+        ExceededLimit { instance: "m3", quantity: "vgs", voltage: 2.0, limit_name: "vgs_max", limit: 1.0 },
         // card d, every bound both ways: Vgs=-2 > Vgsr_max=1, Vds=1 > Vds_max=0.5, Vgb=-0.5 > Vgbr_max=0.25, Vbs=-1.5 > Vbsr_max=1
-        ("m4", "bsim3v32_bulk_source_reverse_over_voltage", -1.5, 1.0),
-        ("m4", "bsim3v32_drain_source_over_voltage", 1.0, 0.5),
-        ("m4", "bsim3v32_gate_bulk_reverse_over_voltage", -0.5, 0.25),
-        ("m4", "bsim3v32_gate_source_reverse_over_voltage", -2.0, 1.0),
+        ExceededLimit { instance: "m4", quantity: "vbs", voltage: -1.5, limit_name: "vbsr_max", limit: 1.0 },
+        ExceededLimit { instance: "m4", quantity: "vds", voltage: 1.0, limit_name: "vds_max", limit: 0.5 },
+        ExceededLimit { instance: "m4", quantity: "vgb", voltage: -0.5, limit_name: "vgbr_max", limit: 0.25 },
+        ExceededLimit { instance: "m4", quantity: "vgs", voltage: -2.0, limit_name: "vgsr_max", limit: 1.0 },
         // card e, vgd_max and vbd_max under their reverse bounds, on m5: Vbd=0.5 > Vbd_max=0.25, Vgd=3 > Vgd_max=1
-        ("m5", "bsim3v32_bulk_drain_over_voltage", 0.5, 0.25),
-        ("m5", "bsim3v32_gate_drain_over_voltage", 3.0, 1.0),
+        ExceededLimit { instance: "m5", quantity: "vbd", voltage: 0.5, limit_name: "vbd_max", limit: 0.25 },
+        ExceededLimit { instance: "m5", quantity: "vgd", voltage: 3.0, limit_name: "vgd_max", limit: 1.0 },
     ];
 
-    /// Holds the records of the twin `case` (top `top`) to ngspice's warnings, each voltage times `sign` (1 for the
-    /// n-channel twin, -1 for the p-channel one: ngspice prints the same messages with the voltages negated).
-    fn hold(case: &str, top: &str, sign: f64) {
-        let written = HostOperatingPoint::run("bsim3_v32", case, top, &[]).distinct_records(top);
-        let wanted: Vec<(&str, &str)> = Self::NMOS.iter().map(|(instance, stream, _, _)| (*instance, *stream)).collect();
-        let found: Vec<(&str, &str)> = written.iter().map(|(instance, stream, _, _)| (instance.as_str(), stream.as_str())).collect();
-        assert_eq!(found, wanted, "{case}: the records are those of ngspice's warnings: {written:?}");
-        for ((instance, stream, voltage, limit), written) in Self::NMOS.iter().zip(&written) {
-            let quantity = format!("{instance} {stream}");
-            ToleranceContract::DC_VOLTAGE.assert(&Point::new(case, &quantity, Coordinate::OperatingPoint), sign * voltage, written.2);
-            assert_eq!(written.3, *limit, "{case}: {quantity}: the limit is the card's bound");
-        }
+    /// The warnings for the p-channel twin: ngspice prints the same messages with the voltages negated.
+    fn pmos() -> Vec<ExceededLimit<'static>> {
+        Self::NMOS.iter().map(ExceededLimit::negated).collect()
     }
 }
 
 #[test]
 fn the_bsim3_v32_writes_a_record_for_each_bound_ngspice_warns_of() {
-    Bsim3V32SafeOperatingArea::hold("safe_operating_area", "SafeOperatingArea", 1.0);
-    Bsim3V32SafeOperatingArea::hold("safe_operating_area_pmos", "SafeOperatingAreaPmos", -1.0);
+    let matrix = BsimMatrix::directory("bsim3_v32");
+    ExceededLimit::hold_all(&matrix, "safe_operating_area", "SafeOperatingArea", &Bsim3V32SafeOperatingArea::NMOS);
+    ExceededLimit::hold_all(&matrix, "safe_operating_area_pmos", "SafeOperatingAreaPmos", &Bsim3V32SafeOperatingArea::pmos());
 }
 
 /// The relaxation constant of the non-quasi-static charge node of `Bsim3V32`, `tconst` (the operating-point variable
@@ -485,7 +397,7 @@ impl RelaxationConstant {
 
     /// Holds `m1.relaxation_constant` of the twin `case` (top `top`) to the formula at `elm`.
     fn hold(case: &str, top: &str, elm: f64) {
-        let ran = HostOperatingPoint::run("bsim3_v32", case, top, &["m1.relaxation_constant"]);
+        let ran = HostOperatingPoint::run(&BsimMatrix::directory("bsim3_v32"), case, top, &["m1.relaxation_constant"]);
         let read = ran.value(&format!("{top}.m1.relaxation_constant"));
         let point = Point::new(case, "m1.relaxation_constant", Coordinate::OperatingPoint);
         ToleranceContract::FUNCTION_GRID.assert(&point, Self::formula(elm, 1.0), read);

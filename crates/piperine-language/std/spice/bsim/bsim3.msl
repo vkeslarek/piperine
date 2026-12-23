@@ -12,7 +12,7 @@
 //! (`b3acld.c`) is written under `analysis(Analysis::Ac)` and `analysis(Analysis::Noise)`.
 
 use std::spice::constants::{BOLTZMANN, CHARGE, VT0};
-use std::spice::mosfet::MosfetPolarity;
+use std::spice::mosfet::{check_operating_area, MosfetPolarity, OperatingLimits, OperatingVoltages};
 
 use std::spice::temperature::device_kelvin;
 
@@ -2801,119 +2801,10 @@ digital for Bsim3 {
         if checked_velocity <= 0.0 {
             fatal("Bsim3: the saturation velocity at the device temperature (vsattemp) is not positive");
         }
-        let gate_source = v(g, source);
-        let gate_drain = v(g, drain);
-        let gate_bulk = v(g, b);
-        let drain_source = v(drain, source);
-        let bulk_source = v(b, source);
-        let bulk_drain = v(b, drain);
-        if vgsr_max.is_none() {
-            if gate_source.abs() > vgs_max {
-                emit("bsim3_gate_source_over_voltage", voltage: gate_source, limit: vgs_max);
-            }
-            if vgb_max.is_none() {
-                if gate_bulk.abs() > vgs_max {
-                    emit("bsim3_gate_bulk_over_voltage", voltage: gate_bulk, limit: vgs_max);
-                }
-            } else if gate_bulk.abs() > vgb_max.unwrap() {
-                emit("bsim3_gate_bulk_over_voltage", voltage: gate_bulk, limit: vgb_max.unwrap());
-            }
-        } else if polarity_sign > 0.0 {
-            if gate_source > vgs_max {
-                emit("bsim3_gate_source_over_voltage", voltage: gate_source, limit: vgs_max);
-            }
-            if -1.0 * gate_source > vgsr_max.unwrap() {
-                emit("bsim3_gate_source_over_voltage", voltage: gate_source, limit: vgsr_max.unwrap());
-            }
-        } else {
-            if gate_source > vgsr_max.unwrap() {
-                emit("bsim3_gate_source_over_voltage", voltage: gate_source, limit: vgsr_max.unwrap());
-            }
-            if -1.0 * gate_source > vgs_max {
-                emit("bsim3_gate_source_over_voltage", voltage: gate_source, limit: vgs_max);
-            }
-        }
-        if vgdr_max.is_none() {
-            if gate_drain.abs() > vgd_max {
-                emit("bsim3_gate_drain_over_voltage", voltage: gate_drain, limit: vgd_max);
-            }
-        } else if polarity_sign > 0.0 {
-            if gate_drain > vgd_max {
-                emit("bsim3_gate_drain_over_voltage", voltage: gate_drain, limit: vgd_max);
-            }
-            if -1.0 * gate_drain > vgdr_max.unwrap() {
-                emit("bsim3_gate_drain_over_voltage", voltage: gate_drain, limit: vgdr_max.unwrap());
-            }
-        } else {
-            if gate_drain > vgdr_max.unwrap() {
-                emit("bsim3_gate_drain_over_voltage", voltage: gate_drain, limit: vgdr_max.unwrap());
-            }
-            if -1.0 * gate_drain > vgd_max {
-                emit("bsim3_gate_drain_over_voltage", voltage: gate_drain, limit: vgd_max);
-            }
-        }
-        if drain_source.abs() > vds_max {
-            emit("bsim3_drain_source_over_voltage", voltage: drain_source, limit: vds_max);
-        }
-        let gate_bulk_limit = vgb_max.unwrap_or(1e99);
-        if vgbr_max.is_none() {
-            if gate_bulk.abs() > gate_bulk_limit {
-                emit("bsim3_gate_bulk_over_voltage", voltage: gate_bulk, limit: gate_bulk_limit);
-            }
-        } else if polarity_sign > 0.0 {
-            if gate_bulk > gate_bulk_limit {
-                emit("bsim3_gate_bulk_over_voltage", voltage: gate_bulk, limit: gate_bulk_limit);
-            }
-            if -1.0 * gate_bulk > vgbr_max.unwrap() {
-                emit("bsim3_gate_bulk_over_voltage", voltage: gate_bulk, limit: vgbr_max.unwrap());
-            }
-        } else {
-            if gate_bulk > vgbr_max.unwrap() {
-                emit("bsim3_gate_bulk_over_voltage", voltage: gate_bulk, limit: vgbr_max.unwrap());
-            }
-            if -1.0 * gate_bulk > gate_bulk_limit {
-                emit("bsim3_gate_bulk_over_voltage", voltage: gate_bulk, limit: gate_bulk_limit);
-            }
-        }
-        // b3soachk.c 230-290: without `vbs_max` the bulk-source bound is `vbd_max`
-        let bulk_source_limit = vbs_max.unwrap_or(vbd_max);
-        if vbsr_max.is_none() {
-            if bulk_source.abs() > bulk_source_limit {
-                emit("bsim3_bulk_source_over_voltage", voltage: bulk_source, limit: bulk_source_limit);
-            }
-        } else if polarity_sign > 0.0 {
-            if bulk_source > bulk_source_limit {
-                emit("bsim3_bulk_source_over_voltage", voltage: bulk_source, limit: bulk_source_limit);
-            }
-            if -1.0 * bulk_source > vbsr_max.unwrap() {
-                emit("bsim3_bulk_source_over_voltage", voltage: bulk_source, limit: vbsr_max.unwrap());
-            }
-        } else {
-            if bulk_source > vbsr_max.unwrap() {
-                emit("bsim3_bulk_source_over_voltage", voltage: bulk_source, limit: vbsr_max.unwrap());
-            }
-            if -1.0 * bulk_source > bulk_source_limit {
-                emit("bsim3_bulk_source_over_voltage", voltage: bulk_source, limit: bulk_source_limit);
-            }
-        }
-        if vbdr_max.is_none() {
-            if bulk_drain.abs() > vbd_max {
-                emit("bsim3_bulk_drain_over_voltage", voltage: bulk_drain, limit: vbd_max);
-            }
-        } else if polarity_sign > 0.0 {
-            if bulk_drain > vbd_max {
-                emit("bsim3_bulk_drain_over_voltage", voltage: bulk_drain, limit: vbd_max);
-            }
-            if -1.0 * bulk_drain > vbdr_max.unwrap() {
-                emit("bsim3_bulk_drain_over_voltage", voltage: bulk_drain, limit: vbdr_max.unwrap());
-            }
-        } else {
-            if bulk_drain > vbdr_max.unwrap() {
-                emit("bsim3_bulk_drain_over_voltage", voltage: bulk_drain, limit: vbdr_max.unwrap());
-            }
-            if -1.0 * bulk_drain > vbd_max {
-                emit("bsim3_bulk_drain_over_voltage", voltage: bulk_drain, limit: vbd_max);
-            }
-        }
+        check_operating_area(
+            OperatingVoltages { vgs: v(g, source), vgd: v(g, drain), vgb: v(g, b), vds: v(drain, source), vbs: v(b, source), vbd: v(b, drain) },
+            OperatingLimits { vgs_max, vgd_max, vgb_max, vds_max, vbs_max, vbd_max, vgsr_max, vgdr_max, vgbr_max, vbsr_max, vbdr_max },
+            polarity_sign,
+        );
     }
 }

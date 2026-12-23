@@ -1173,6 +1173,34 @@ quantities = ["i(vd)", "i(vp)"]
 contract = "DC_CURRENT"
 
 [[cell]]
+condition = "nmos, the eleven limits of b4soisoachk.c, every reverse limit given, at vds = 1.5 V, vgs = 1.0 V, vbs = 0.5 V"
+analysis = "op"
+case = "nmos_safe_operating_area"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the eleven limits of b4soisoachk.c, every reverse limit given, at vds = 1.5 V, vgs = 1.0 V, vbs = 0.5 V"
+analysis = "op"
+case = "pmos_safe_operating_area"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, soimod 2, whose body is no node of the device and stands at 0 V (b4soiset.c 2267-2270), the body terminal driven at 0.5 V: vgb_max = 0.7 V is exceeded by vgs = 1.0 V and vbs_max = 0.3 V is not"
+analysis = "op"
+case = "nmos_safe_operating_area_soimod2"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, soimod 2, whose body is no node of the device and stands at 0 V (b4soiset.c 2267-2270), the body terminal driven at 0.5 V: vgb_max = 0.7 V is exceeded by vgs = 1.0 V and vbs_max = 0.3 V is not"
+analysis = "op"
+case = "pmos_safe_operating_area_soimod2"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
 condition = "nmos, self-heating (shmod 1, rth0, cth0, wth0): id-vds at vgs = 1.2 V"
 analysis = "dc"
 case = "nmos_self_heating_idvd"

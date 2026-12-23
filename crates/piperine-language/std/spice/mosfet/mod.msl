@@ -4,6 +4,10 @@ pub mod meyer;
 
 pub use meyer::{bulk_junction_capacitance, bulk_junction_charge, bulk_junction_current, limit_drain_source_voltage, limit_gate_source_voltage, meyer_gate_bulk_capacitance, meyer_gate_drain_capacitance, meyer_gate_source_capacitance, overlap_capacitance, resistance_conductance, sheet_conductance};
 
+pub mod operating_area;
+
+pub use operating_area::{check_operating_area, OperatingLimits, OperatingVoltages};
+
 pub mod mos1;
 
 pub use mos1::{Mos1, MosfetPolarity};

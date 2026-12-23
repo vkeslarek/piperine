@@ -11,7 +11,7 @@
 
 use std::spice::constants::{BOLTZMANN, CHARGE, VT0};
 
-use std::spice::mosfet::MosfetPolarity;
+use std::spice::mosfet::{check_operating_area, MosfetPolarity, OperatingLimits, OperatingVoltages};
 
 use std::spice::temperature::device_kelvin;
 
@@ -3009,78 +3009,10 @@ digital for Bsim3V32 {
         }
 
         // b3v32soachk.c: the safe operating area, on the inner drain and source
-        let vgs = v(g, source);
-        let vgd = v(g, drain);
-        let vgb = v(g, b);
-        let vds = v(drain, source);
-        let vbs = v(b, source);
-        let vbd = v(b, drain);
-        if vgsr_max.is_none() {
-            if vgs.abs() > vgs_max {
-                emit("bsim3v32_gate_source_over_voltage", voltage: vgs, limit: vgs_max);
-            }
-            if vgb.abs() > vgb_max.unwrap_or(vgs_max) {
-                emit("bsim3v32_gate_bulk_over_voltage", voltage: vgb, limit: vgb_max.unwrap_or(vgs_max));
-            }
-        } else {
-            if polarity_sign * vgs > vgs_max {
-                emit("bsim3v32_gate_source_over_voltage", voltage: vgs, limit: vgs_max);
-            }
-            if -polarity_sign * vgs > vgsr_max.unwrap() {
-                emit("bsim3v32_gate_source_reverse_over_voltage", voltage: vgs, limit: vgsr_max.unwrap());
-            }
-        }
-        if vgdr_max.is_none() {
-            if vgd.abs() > vgd_max {
-                emit("bsim3v32_gate_drain_over_voltage", voltage: vgd, limit: vgd_max);
-            }
-        } else {
-            if polarity_sign * vgd > vgd_max {
-                emit("bsim3v32_gate_drain_over_voltage", voltage: vgd, limit: vgd_max);
-            }
-            if -polarity_sign * vgd > vgdr_max.unwrap() {
-                emit("bsim3v32_gate_drain_reverse_over_voltage", voltage: vgd, limit: vgdr_max.unwrap());
-            }
-        }
-        if vds.abs() > vds_max {
-            emit("bsim3v32_drain_source_over_voltage", voltage: vds, limit: vds_max);
-        }
-        if vgbr_max.is_none() {
-            if vgb.abs() > vgb_max.unwrap_or(1e99) {
-                emit("bsim3v32_gate_bulk_over_voltage", voltage: vgb, limit: vgb_max.unwrap_or(1e99));
-            }
-        } else {
-            if polarity_sign * vgb > vgb_max.unwrap_or(1e99) {
-                emit("bsim3v32_gate_bulk_over_voltage", voltage: vgb, limit: vgb_max.unwrap_or(1e99));
-            }
-            if -polarity_sign * vgb > vgbr_max.unwrap() {
-                emit("bsim3v32_gate_bulk_reverse_over_voltage", voltage: vgb, limit: vgbr_max.unwrap());
-            }
-        }
-        let bulk_source_limit = vbs_max.unwrap_or(vbd_max);
-        if vbsr_max.is_none() {
-            if vbs.abs() > bulk_source_limit {
-                emit("bsim3v32_bulk_source_over_voltage", voltage: vbs, limit: bulk_source_limit);
-            }
-        } else {
-            if polarity_sign * vbs > bulk_source_limit {
-                emit("bsim3v32_bulk_source_over_voltage", voltage: vbs, limit: bulk_source_limit);
-            }
-            if -polarity_sign * vbs > vbsr_max.unwrap() {
-                emit("bsim3v32_bulk_source_reverse_over_voltage", voltage: vbs, limit: vbsr_max.unwrap());
-            }
-        }
-        if vbdr_max.is_none() {
-            if vbd.abs() > vbd_max {
-                emit("bsim3v32_bulk_drain_over_voltage", voltage: vbd, limit: vbd_max);
-            }
-        } else {
-            if polarity_sign * vbd > vbd_max {
-                emit("bsim3v32_bulk_drain_over_voltage", voltage: vbd, limit: vbd_max);
-            }
-            if -polarity_sign * vbd > vbdr_max.unwrap() {
-                emit("bsim3v32_bulk_drain_reverse_over_voltage", voltage: vbd, limit: vbdr_max.unwrap());
-            }
-        }
+        check_operating_area(
+            OperatingVoltages { vgs: v(g, source), vgd: v(g, drain), vgb: v(g, b), vds: v(drain, source), vbs: v(b, source), vbd: v(b, drain) },
+            OperatingLimits { vgs_max, vgd_max, vgb_max, vds_max, vbs_max, vbd_max, vgsr_max, vgdr_max, vgbr_max, vbsr_max, vbdr_max },
+            polarity_sign,
+        );
     }
 }

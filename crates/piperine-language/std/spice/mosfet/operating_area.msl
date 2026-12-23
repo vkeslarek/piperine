@@ -1,0 +1,122 @@
+// Derived from ngspice-47: src/spicelib/devices/bsim3/b3soachk.c, src/spicelib/devices/bsim3v32/b3v32soachk.c, src/spicelib/devices/bsim4/b4soachk.c, src/spicelib/devices/bsim4v5/b4v5soachk.c, src/spicelib/devices/bsim4v6/b4v6soachk.c, src/spicelib/devices/bsim4v7/b4v7soachk.c, src/spicelib/devices/bsimsoi/b4soisoachk.c, src/spicelib/devices/hisim2/hsm2soachk.c, src/spicelib/devices/hisimhv1/hsmhvsoachk.c, src/spicelib/devices/hisimhv2/hsmhv2soachk.c.
+// Copyright 1985 - 2018, Regents of the University of California and others. Modified BSD licence; see `std/spice/NOTICE`.
+
+//! The safe operating area of the BSIM and HiSIM transistors: six voltages against the eleven limits of the card. The ten
+//! `*soachk.c` files named above hold one and the same check, on nodes each device chooses; it is written once here, and a
+//! device passes its voltages. Each limit exceeded is one record of the instance's stream `over_voltage`, with the fields
+//! `quantity` (`"vgs"`), `voltage` (its value [V]), `limit_name` (`"vgs_max"`) and `limit` (its value [V]): what ngspice
+//! prints as `Vgs=2 has exceeded Vgs_max=1`. ngspice prints at most `maxwarns` warnings of each kind, a policy of its printing
+//! that is not restated.
+
+/// The voltages of a transistor the check reads, as differences of node voltages, with no polarity sign.
+pub struct OperatingVoltages {
+    /// Gate to source [V].
+    pub vgs: f64,
+    /// Gate to drain [V].
+    pub vgd: f64,
+    /// Gate to body [V].
+    pub vgb: f64,
+    /// Drain to source [V].
+    pub vds: f64,
+    /// Body to source [V].
+    pub vbs: f64,
+    /// Body to drain [V].
+    pub vbd: f64,
+}
+
+/// The limits of a card, by the names of its parameters; a reverse limit `v..r_max` given makes the check of its voltage one
+/// per sign.
+pub struct OperatingLimits {
+    /// The limit of `vgs` [V].
+    pub vgs_max: f64,
+    /// The limit of `vgd` [V].
+    pub vgd_max: f64,
+    /// The limit of `vgb` [V].
+    pub vgb_max: Option<f64>,
+    /// The limit of `vds` [V].
+    pub vds_max: f64,
+    /// The limit of `vbs` [V].
+    pub vbs_max: Option<f64>,
+    /// The limit of `vbd` [V].
+    pub vbd_max: f64,
+    /// The limit of `vgs` in the reverse direction [V].
+    pub vgsr_max: Option<f64>,
+    /// The limit of `vgd` in the reverse direction [V].
+    pub vgdr_max: Option<f64>,
+    /// The limit of `vgb` in the reverse direction [V].
+    pub vgbr_max: Option<f64>,
+    /// The limit of `vbs` in the reverse direction [V].
+    pub vbsr_max: Option<f64>,
+    /// The limit of `vbd` in the reverse direction [V].
+    pub vbdr_max: Option<f64>,
+}
+
+/// One voltage against its limit in both directions.
+/// From ngspice-47 `src/spicelib/devices/bsim3/b3soachk.c` 61-66; see `std/spice/NOTICE`.
+fn check_magnitude(quantity: str, voltage: f64, limit_name: str, limit: f64) {
+    if voltage.abs() > limit {
+        emit("over_voltage", quantity: quantity, voltage: voltage, limit_name: limit_name, limit: limit);
+    }
+}
+
+/// One voltage against its two limits: `limit` in the conducting direction of the polarity, `reverse_limit` in the other.
+/// The two tests are independent, so a pair of limits of which one is negative can be exceeded together, as in ngspice.
+/// From ngspice-47 `src/spicelib/devices/bsim3/b3soachk.c` 84-115; see `std/spice/NOTICE`.
+fn check_directions(quantity: str, voltage: f64, polarity_sign: f64, limit_name: str, limit: f64, reverse_name: str, reverse_limit: f64) {
+    if polarity_sign * voltage > limit {
+        emit("over_voltage", quantity: quantity, voltage: voltage, limit_name: limit_name, limit: limit);
+    }
+    if -polarity_sign * voltage > reverse_limit {
+        emit("over_voltage", quantity: quantity, voltage: voltage, limit_name: reverse_name, limit: reverse_limit);
+    }
+}
+
+/// The check of the safe operating area, for a reaction to `settle`: `polarity_sign` is 1 for an n-channel transistor and -1 for
+/// a p-channel one. As in ngspice, `vgb` is compared with `vgb_max` (with `vgs_max` when it is left out) beside `vgs` when
+/// `vgsr_max` is left out, and again by its own rule, so one excess of `vgb` can write two equal records; and `vbs` is
+/// compared with `vbd_max` when `vbs_max` is left out.
+/// From ngspice-47 `src/spicelib/devices/bsim3/b3soachk.c`, `src/spicelib/devices/bsim3v32/b3v32soachk.c`,
+/// `src/spicelib/devices/bsim4/b4soachk.c`, `src/spicelib/devices/bsim4v5/b4v5soachk.c`,
+/// `src/spicelib/devices/bsim4v6/b4v6soachk.c`, `src/spicelib/devices/bsim4v7/b4v7soachk.c`,
+/// `src/spicelib/devices/bsimsoi/b4soisoachk.c`, `src/spicelib/devices/hisim2/hsm2soachk.c`,
+/// `src/spicelib/devices/hisimhv1/hsmhvsoachk.c`, `src/spicelib/devices/hisimhv2/hsmhv2soachk.c`; see `std/spice/NOTICE`.
+pub fn check_operating_area(voltages: OperatingVoltages, limits: OperatingLimits, polarity_sign: f64) {
+    if limits.vgsr_max.is_none() {
+        check_magnitude("vgs", voltages.vgs, "vgs_max", limits.vgs_max);
+        if limits.vgb_max.is_none() {
+            check_magnitude("vgb", voltages.vgb, "vgs_max", limits.vgs_max);
+        } else {
+            check_magnitude("vgb", voltages.vgb, "vgb_max", limits.vgb_max.unwrap_or(1e99));
+        }
+    } else {
+        check_directions("vgs", voltages.vgs, polarity_sign, "vgs_max", limits.vgs_max, "vgsr_max", limits.vgsr_max.unwrap_or(1e99));
+    }
+    if limits.vgdr_max.is_none() {
+        check_magnitude("vgd", voltages.vgd, "vgd_max", limits.vgd_max);
+    } else {
+        check_directions("vgd", voltages.vgd, polarity_sign, "vgd_max", limits.vgd_max, "vgdr_max", limits.vgdr_max.unwrap_or(1e99));
+    }
+    check_magnitude("vds", voltages.vds, "vds_max", limits.vds_max);
+    if limits.vgbr_max.is_none() {
+        check_magnitude("vgb", voltages.vgb, "vgb_max", limits.vgb_max.unwrap_or(1e99));
+    } else {
+        check_directions("vgb", voltages.vgb, polarity_sign, "vgb_max", limits.vgb_max.unwrap_or(1e99), "vgbr_max", limits.vgbr_max.unwrap_or(1e99));
+    }
+    let bulk_source_limit = limits.vbs_max.unwrap_or(limits.vbd_max);
+    if limits.vbsr_max.is_none() {
+        if limits.vbs_max.is_none() {
+            check_magnitude("vbs", voltages.vbs, "vbd_max", bulk_source_limit);
+        } else {
+            check_magnitude("vbs", voltages.vbs, "vbs_max", bulk_source_limit);
+        }
+    } else if limits.vbs_max.is_none() {
+        check_directions("vbs", voltages.vbs, polarity_sign, "vbd_max", bulk_source_limit, "vbsr_max", limits.vbsr_max.unwrap_or(1e99));
+    } else {
+        check_directions("vbs", voltages.vbs, polarity_sign, "vbs_max", bulk_source_limit, "vbsr_max", limits.vbsr_max.unwrap_or(1e99));
+    }
+    if limits.vbdr_max.is_none() {
+        check_magnitude("vbd", voltages.vbd, "vbd_max", limits.vbd_max);
+    } else {
+        check_directions("vbd", voltages.vbd, polarity_sign, "vbd_max", limits.vbd_max, "vbdr_max", limits.vbdr_max.unwrap_or(1e99));
+    }
+}

@@ -250,6 +250,14 @@ add('contact_resistive_idvd', 'the body behind the body resistance (rbody = 50, 
 add('contact_resistive_segments', 'the body contact with nseg = 2, nbc = 1: id-vgs at vds = 1.2 V', variant='contact', bias=dict(vd=1.2), analysis=VG_SWEEP, instance={'nseg': 2.0, 'nbc': 1.0}, cells=DC_I('i(vd)', 'i(vp)'))
 add('body_node_idvd', 'six terminals, the body a node joined to the contact (rbody taken as 1 ohm), the contact at vbs = 0.3 V: id-vds at vgs = 1.0 V', variant='node', bias=dict(vg=1.0, vp=0.3), analysis=VD_SWEEP, cells=DC_I('i(vd)', 'i(vp)'))
 add('body_node_resistive_idvg', 'six terminals, rbody = 200 with rhalo = 1e9: the junctions forward, vbs from 0 to 0.8 V at vgs = 0.6 V, vds = 0.1 V', variant='node', bias=dict(vg=0.6, vd=0.1), analysis=dc('vp', 0.0, 0.8, 0.02), overrides={'rbody': 200.0, 'rhalo': 1e9}, cells=[(['i(vd)', 'i(vp)'], 'DC_CURRENT')])
+# the limits move no voltage or current: ngspice warns of each one exceeded, the library writes a record, and the test
+# `the_bsim4_soi_writes_a_record_for_each_limit_ngspice_warns_of` holds the records to the warnings
+add('safe_operating_area', 'the eleven limits of b4soisoachk.c, every reverse limit given, at vds = 1.5 V, vgs = 1.0 V, vbs = 0.5 V', variant='node', kind='op', bias=dict(vd=1.5, vg=1.0, vp=0.5, vb=0.5),
+    overrides=dict(vgs_max=0.8, vgsr_max=0.9, vgd_max=0.3, vgdr_max=0.4, vgb_max=0.4, vgbr_max=0.3, vds_max=1.0, vbs_max=0.4, vbsr_max=0.3, vbd_max=0.5, vbdr_max=0.8), cells=DC_I('i(vd)'))
+add('safe_operating_area_soimod2', 'soimod 2, whose body is no node of the device and stands at 0 V (b4soiset.c 2267-2270), the body terminal driven at 0.5 V: vgb_max = 0.7 V is exceeded by vgs = 1.0 V and vbs_max = 0.3 V is not', variant='node', kind='op',
+    bias=dict(vd=1.0, vg=1.0, vb=0.5), overrides=dict(soimod=2, vgb_max=0.7, vbs_max=0.3), cells=DC_I('i(vd)'))
+for case in CASES[-2:]:
+    case.point_options = POINT_OPTIONS + '\n.options warn=1'
 add('self_heating_idvd', 'self-heating (shmod 1, rth0, cth0, wth0): id-vds at vgs = 1.2 V', variant='heating', bias=dict(vg=1.2), analysis=VD_SWEEP, overrides={'shmod': 1, 'wth0': 1e-7}, cells=DC_I('i(vd)'))
 add('self_heating_contact_idvd', 'self-heating with the body contact: id-vds at vgs = 1.2 V', variant='contact_heating', bias=dict(vg=1.2), analysis=VD_SWEEP, overrides={'shmod': 1}, cells=DC_I('i(vd)', 'i(vp)'))
 add('self_heating_node_idvd', 'self-heating with the body node, the contact at vbs = -0.2 V: id-vds at vgs = 1.2 V', variant='node_heating', bias=dict(vg=1.2, vp=-0.2), analysis=VD_SWEEP, overrides={'shmod': 1}, cells=DC_I('i(vd)', 'i(vp)'))
@@ -738,6 +746,9 @@ def write_case(case, pol):
             msl_body.append(f'let vp = Source {{ dc: {number(b["vp"])}' + (', ac: 1.0' if ac else '') + ' }(p, gnd);')
     if 'b' in signals:
         sig.append('b')
+        if 'vb' in b:
+            cir.append(f'VB b 0 DC {number(b["vb"])}')
+            msl_body.append(f'let vb = Source {{ dc: {number(b["vb"])} }}(b, gnd);')
     dev_cir, placement, _ = device(case, pol)
     cir.append(dev_cir)
     msl_body.append(placement)

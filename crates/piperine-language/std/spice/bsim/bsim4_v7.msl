@@ -6,7 +6,7 @@
 //! make against those of `bsim4/`, each marked where it is made. The helpers are those of `bsim4.msl`.
 
 use std::spice::constants::{BOLTZMANN, CHARGE, VT0};
-use std::spice::mosfet::MosfetPolarity;
+use std::spice::mosfet::{check_operating_area, MosfetPolarity, OperatingLimits, OperatingVoltages};
 use std::spice::temperature::device_kelvin;
 use std::spice::bsim::bsim4::{EXP_THRESHOLD, MAX_EXP, MIN_EXP, EXPL_THRESHOLD, MAX_EXPL, MIN_EXPL, EPS0, EPSSI, CHARGE_Q, KBOQ, BSIM4_PI, STRESS_DELTA, DELTA_SMOOTHING, VELOCITY_LIMIT_EXPONENT, guarded_exp, short_channel_factor, bounded_one_plus, bounded_inverse_one_plus, doping_per_cubic_centimetre, poly_depletion, Bsim4Geometry, Bsim4Dimensions, bsim4_dimensions, binned, intrinsic_density, band_gap, Bsim4Oxide, oxide_thicknesses, Bin, Bsim4SizeCheck, bin_value, bsim4_size_checks_pass, FingerDiffusions, finger_diffusions, DiffusionSpacing, DiffusionGeometry, diffusion_side, diffusion_geometry, end_resistance, diffusion_resistance, junction_knee_voltage, inverse_stress_distance, physical_oxide_thickness, body_conductance, tunnel_exponential, gate_tunnel_auxiliary, clamped_exp, tunnel_factor, IntrinsicCharge, LongChannelChargeBias, long_channel_charge, charge_vdseff, depletion_sheet_charge, effective_flat_band, depletion_charge, overlap_charge};
 
@@ -3664,7 +3664,7 @@ analog for Bsim4V7 {
 
 digital for Bsim4V7 {
     // the two fatal checks of b4check.c (223, 236) that read the run's temperature, and the safe-operating-area check of
-    // b4soachk.c, once per accepted time point: a warning record of the instance's `log` stream for each limit exceeded.
+    // b4soachk.c, once per accepted time point: a record of the instance's stream `over_voltage` for each limit exceeded.
     // The voltages are those of the internal nodes, in the device's own polarity; a reverse limit (`vgsr_max` ..) turns the
     // check into one per sign, the limit of each sign swapped for a p-channel device. ngspice refuses a u0 or vsat not
     // positive at the run's temperature in BSIM4temp, before any solve (b4temp.c 1321, 2279); here the refusal comes at the
@@ -3678,118 +3678,10 @@ digital for Bsim4V7 {
             emit("log", severity: Severity::Error, msg: "Vsat at current temperature is not positive", value: vsattemp);
             fatal("Bsim4V7: Vsat at current temperature is not positive");
         }
-        let gate_source = v(gate, source);
-        let gate_drain = v(gate, drain);
-        let gate_body = v(gate, body);
-        let drain_source = v(drain, source);
-        let body_source = v(body, source);
-        let body_drain = v(body, drain);
-        let n_channel = match polarity {
-            MosfetPolarity::Nmos => true,
-            MosfetPolarity::Pmos => false,
-        };
-        // Vgs (b4soachk.c 58-115)
-        if vgsr_max.is_none() {
-            if gate_source.abs() > vgs_max {
-                emit("log", severity: Severity::Warning, msg: "Vgs has exceeded Vgs_max", value: gate_source, maximum: vgs_max);
-            }
-            if vgb_max.is_none() && gate_body.abs() > vgs_max {
-                emit("log", severity: Severity::Warning, msg: "Vgb has exceeded Vgs_max", value: gate_body, maximum: vgs_max);
-            }
-            if vgb_max.is_some() && gate_body.abs() > vgb_max.unwrap_or(1e99) {
-                emit("log", severity: Severity::Warning, msg: "Vgb has exceeded Vgb_max", value: gate_body, maximum: vgb_max.unwrap_or(1e99));
-            }
-        } else {
-            let reverse = vgsr_max.unwrap_or(1e99);
-            let forward_value = gate_source;
-            let reverse_value = -gate_source;
-            let forward_limit = if n_channel { vgs_max } else { reverse };
-            let reverse_limit = if n_channel { reverse } else { vgs_max };
-            if forward_value > forward_limit {
-                emit("log", severity: Severity::Warning, msg: if n_channel { "Vgs has exceeded Vgs_max" } else { "Vgs has exceeded Vgsr_max" }, value: gate_source, maximum: forward_limit);
-            }
-            if reverse_value > reverse_limit {
-                emit("log", severity: Severity::Warning, msg: if n_channel { "Vgs has exceeded Vgsr_max" } else { "Vgs has exceeded Vgs_max" }, value: gate_source, maximum: reverse_limit);
-            }
-        }
-        // Vgd (b4soachk.c 117-157)
-        if vgdr_max.is_none() {
-            if gate_drain.abs() > vgd_max {
-                emit("log", severity: Severity::Warning, msg: "Vgd has exceeded Vgd_max", value: gate_drain, maximum: vgd_max);
-            }
-        } else {
-            let reverse = vgdr_max.unwrap_or(1e99);
-            let forward_value = gate_drain;
-            let reverse_value = -gate_drain;
-            let forward_limit = if n_channel { vgd_max } else { reverse };
-            let reverse_limit = if n_channel { reverse } else { vgd_max };
-            if forward_value > forward_limit {
-                emit("log", severity: Severity::Warning, msg: if n_channel { "Vgd has exceeded Vgd_max" } else { "Vgd has exceeded Vgdr_max" }, value: gate_drain, maximum: forward_limit);
-            }
-            if reverse_value > reverse_limit {
-                emit("log", severity: Severity::Warning, msg: if n_channel { "Vgd has exceeded Vgdr_max" } else { "Vgd has exceeded Vgd_max" }, value: gate_drain, maximum: reverse_limit);
-            }
-        }
-        // Vds (b4soachk.c 159-165)
-        if drain_source.abs() > vds_max {
-            emit("log", severity: Severity::Warning, msg: "Vds has exceeded Vds_max", value: drain_source, maximum: vds_max);
-        }
-        // Vgb (b4soachk.c 167-205)
-        let gate_body_limit = vgb_max.unwrap_or(1e99);
-        if vgbr_max.is_none() {
-            if gate_body.abs() > gate_body_limit {
-                emit("log", severity: Severity::Warning, msg: "Vgb has exceeded Vgb_max", value: gate_body, maximum: gate_body_limit);
-            }
-        } else {
-            let reverse = vgbr_max.unwrap_or(1e99);
-            let forward_value = gate_body;
-            let reverse_value = -gate_body;
-            let forward_limit = if n_channel { gate_body_limit } else { reverse };
-            let reverse_limit = if n_channel { reverse } else { gate_body_limit };
-            if forward_value > forward_limit {
-                emit("log", severity: Severity::Warning, msg: if n_channel { "Vgb has exceeded Vgb_max" } else { "Vgb has exceeded Vgbr_max" }, value: gate_body, maximum: forward_limit);
-            }
-            if reverse_value > reverse_limit {
-                emit("log", severity: Severity::Warning, msg: if n_channel { "Vgb has exceeded Vgbr_max" } else { "Vgb has exceeded Vgb_max" }, value: gate_body, maximum: reverse_limit);
-            }
-        }
-        // Vbs (b4soachk.c 207-262): without vbs_max the body-drain limit stands in
-        let body_source_limit = vbs_max.unwrap_or(vbd_max);
-        let body_source_name = if vbs_max.is_some() { "Vbs has exceeded Vbs_max" } else { "Vbs has exceeded Vbd_max" };
-        if vbsr_max.is_none() {
-            if body_source.abs() > body_source_limit {
-                emit("log", severity: Severity::Warning, msg: body_source_name, value: body_source, maximum: body_source_limit);
-            }
-        } else {
-            let reverse = vbsr_max.unwrap_or(1e99);
-            let forward_value = body_source;
-            let reverse_value = -body_source;
-            let forward_limit = if n_channel { body_source_limit } else { reverse };
-            let reverse_limit = if n_channel { reverse } else { body_source_limit };
-            if forward_value > forward_limit {
-                emit("log", severity: Severity::Warning, msg: if n_channel { body_source_name } else { "Vbs has exceeded Vbsr_max" }, value: body_source, maximum: forward_limit);
-            }
-            if reverse_value > reverse_limit {
-                emit("log", severity: Severity::Warning, msg: if n_channel { "Vbs has exceeded Vbsr_max" } else { body_source_name }, value: body_source, maximum: reverse_limit);
-            }
-        }
-        // Vbd (b4soachk.c 264-300)
-        if vbdr_max.is_none() {
-            if body_drain.abs() > vbd_max {
-                emit("log", severity: Severity::Warning, msg: "Vbd has exceeded Vbd_max", value: body_drain, maximum: vbd_max);
-            }
-        } else {
-            let reverse = vbdr_max.unwrap_or(1e99);
-            let forward_value = body_drain;
-            let reverse_value = -body_drain;
-            let forward_limit = if n_channel { vbd_max } else { reverse };
-            let reverse_limit = if n_channel { reverse } else { vbd_max };
-            if forward_value > forward_limit {
-                emit("log", severity: Severity::Warning, msg: if n_channel { "Vbd has exceeded Vbd_max" } else { "Vbd has exceeded Vbdr_max" }, value: body_drain, maximum: forward_limit);
-            }
-            if reverse_value > reverse_limit {
-                emit("log", severity: Severity::Warning, msg: if n_channel { "Vbd has exceeded Vbdr_max" } else { "Vbd has exceeded Vbd_max" }, value: body_drain, maximum: reverse_limit);
-            }
-        }
+        check_operating_area(
+            OperatingVoltages { vgs: v(gate, source), vgd: v(gate, drain), vgb: v(gate, body), vds: v(drain, source), vbs: v(body, source), vbd: v(body, drain) },
+            OperatingLimits { vgs_max, vgd_max, vgb_max, vds_max, vbs_max, vbd_max, vgsr_max, vgdr_max, vgbr_max, vbsr_max, vbdr_max },
+            polarity_sign,
+        );
     }
 }

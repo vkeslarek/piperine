@@ -23,7 +23,7 @@ use std::spice::constants::VT0;
 
 use std::spice::junction::limitlog;
 
-use std::spice::mosfet::MosfetPolarity;
+use std::spice::mosfet::{check_operating_area, MosfetPolarity, OperatingLimits, OperatingVoltages};
 
 use std::spice::temperature::device_kelvin;
 
@@ -6109,63 +6109,11 @@ digital for HisimHv2Device {
             MosfetPolarity::Nmos => 1.0,
             MosfetPolarity::Pmos => -1.0,
         };
-        let vgs = v(g, source);
-        let vgd = v(g, drain);
-        let vgb = v(g, body);
-        let vds = v(d, source);
-        let vbs = v(b, source);
-        let vbd = v(b, drain);
-        let vgs_limit = if vgsr_max.is_none() {
-            magnitude_excess(vgs, vgs_max)
-        } else {
-            signed_excess(vgs, polarity_sign, vgs_max, vgsr_max.unwrap_or(1e99))
-        };
-        if vgs_limit.is_some() {
-            emit("hisim_hv2_over_voltage", branch: "vgs", voltage: vgs, limit: vgs_limit.unwrap_or(0.0));
-        }
-        if vgsr_max.is_none() {
-            let vgb_first = magnitude_excess(vgb, vgb_max.unwrap_or(vgs_max));
-            if vgb_first.is_some() {
-                emit("hisim_hv2_over_voltage", branch: "vgb", voltage: vgb, limit: vgb_first.unwrap_or(0.0));
-            }
-        }
-        let vgd_limit = if vgdr_max.is_none() {
-            magnitude_excess(vgd, vgd_max)
-        } else {
-            signed_excess(vgd, polarity_sign, vgd_max, vgdr_max.unwrap_or(1e99))
-        };
-        if vgd_limit.is_some() {
-            emit("hisim_hv2_over_voltage", branch: "vgd", voltage: vgd, limit: vgd_limit.unwrap_or(0.0));
-        }
-        let vds_limit = magnitude_excess(vds, vds_max);
-        if vds_limit.is_some() {
-            emit("hisim_hv2_over_voltage", branch: "vds", voltage: vds, limit: vds_limit.unwrap_or(0.0));
-        }
-        let vgb_limit = if vgbr_max.is_none() {
-            magnitude_excess(vgb, vgb_max.unwrap_or(1e99))
-        } else {
-            signed_excess(vgb, polarity_sign, vgb_max.unwrap_or(1e99), vgbr_max.unwrap_or(1e99))
-        };
-        if vgb_limit.is_some() {
-            emit("hisim_hv2_over_voltage", branch: "vgb", voltage: vgb, limit: vgb_limit.unwrap_or(0.0));
-        }
-        let vbs_forward = vbs_max.unwrap_or(vbd_max);
-        let vbs_limit = if vbsr_max.is_none() {
-            magnitude_excess(vbs, vbs_forward)
-        } else {
-            signed_excess(vbs, polarity_sign, vbs_forward, vbsr_max.unwrap_or(1e99))
-        };
-        if vbs_limit.is_some() {
-            emit("hisim_hv2_over_voltage", branch: "vbs", voltage: vbs, limit: vbs_limit.unwrap_or(0.0));
-        }
-        let vbd_limit = if vbdr_max.is_none() {
-            magnitude_excess(vbd, vbd_max)
-        } else {
-            signed_excess(vbd, polarity_sign, vbd_max, vbdr_max.unwrap_or(1e99))
-        };
-        if vbd_limit.is_some() {
-            emit("hisim_hv2_over_voltage", branch: "vbd", voltage: vbd, limit: vbd_limit.unwrap_or(0.0));
-        }
+        check_operating_area(
+            OperatingVoltages { vgs: v(g, source), vgd: v(g, drain), vgb: v(g, body), vds: v(d, source), vbs: v(b, source), vbd: v(b, drain) },
+            OperatingLimits { vgs_max, vgd_max, vgb_max, vds_max, vbs_max, vbd_max, vgsr_max, vgdr_max, vgbr_max, vbsr_max, vbdr_max },
+            polarity_sign,
+        );
     }
 }
 
@@ -6259,30 +6207,6 @@ fn temperature_damping(new: f64, old: f64) -> f64 {
         old - LIM_TOL - ((old - new) / LIM_TOL).log10()
     } else {
         new
-    }
-}
-
-/// The limit a voltage exceeds in magnitude (`fabs(v) > max`), if it does.
-/// From ngspice-47 `hsmhv2soachk.c` 57-75; see `std/spice/NOTICE`.
-fn magnitude_excess(voltage: f64, maximum: f64) -> Option<f64> {
-    if voltage.abs() > maximum {
-        Some(maximum)
-    } else {
-        None
-    }
-}
-
-/// The limit a voltage exceeds by the polarity: forward `maximum` and reverse `reverse_maximum` for NMOS, swapped for
-/// PMOS. From ngspice-47 `hsmhv2soachk.c` 76-100; see `std/spice/NOTICE`.
-fn signed_excess(voltage: f64, polarity_sign: f64, maximum: f64, reverse_maximum: f64) -> Option<f64> {
-    let positive_limit = if polarity_sign > 0.0 { maximum } else { reverse_maximum };
-    let negative_limit = if polarity_sign > 0.0 { reverse_maximum } else { maximum };
-    if voltage > positive_limit {
-        Some(positive_limit)
-    } else if -voltage > negative_limit {
-        Some(negative_limit)
-    } else {
-        None
     }
 }
 
