@@ -76,6 +76,23 @@ impl ValueLowering<'_, '_, '_> {
         Some(self.emit(Expression::Block { statements: stmts, value: None }, ValueType::Unit, origin))
     }
 
+    /// The value `place op= value`, the expression `assignment`, gives its place, over the value the place reads (§1.5.12). `None` after
+    /// a diagnostic.
+    pub(in crate::elaboration) fn compound_value(&mut self, scope: &mut ElaboratorScope, assignment: BodyExpressionId) -> Option<LoweredExpr> {
+        let BodyExpressionKind::Assign { op: Some(op), left: place, right } = self.state.design.expression_node(assignment).kind else {
+            self.internal_error("an assignment with no operator read as one with an operator");
+            return None;
+        };
+        let origin = self.expression_origin(assignment);
+        if let Some(Callee::Method(function)) = self.state.types.callee(assignment) {
+            return self.lower_method_call(scope, assignment, function, place, &[right], origin);
+        }
+        let left = self.lower_expression(scope, place)?;
+        let right = self.lower_expression(scope, right)?;
+        let value_type = self.type_of(left);
+        Some(self.emit(Expression::Binary { operator: Self::binary_op(op), left, right }, value_type, origin))
+    }
+
     /// What each name `statement` assigns holds once it ran, in code whose names are values (`analog/symbolic.rs`): a block that binds
     /// each name to a local holding its value, runs the statement over them and gives the local. `None` after a diagnostic.
     pub(in crate::elaboration) fn values_after(&mut self, scope: &mut ElaboratorScope, statement: BodyExpressionId) -> Option<Vec<(DeclarationId, LoweredExpr)>> {

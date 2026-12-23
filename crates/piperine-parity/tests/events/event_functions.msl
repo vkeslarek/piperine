@@ -1,0 +1,41 @@
+//! Functions that return an `Event` chosen by values the body computes (§13 rules 7 and 8), each beside the event it stands for.
+
+/// An event with a number beside it.
+struct Pair { e: Event, level: f64 }
+
+/// The level is 1, then 2, so the event is the rise.
+pub fn raised(c: Bit) -> Event {
+    let p = Pair { e: c.rise(), level: 1.0 };
+    p.level += 1.0;
+    if p.level > 1.5 { c.rise() } else { c.fall() }
+}
+
+/// The level is 1 + 1 = 2, then 2 * 3 = 6, and the event held beside it is the one it was built with.
+pub fn scaled(c: Bit) -> Event {
+    let p = Pair { e: c.rise(), level: 1.0 };
+    p.level += 1.0;
+    p.level *= 3.0;
+    if p.level == 6.0 { p.e } else { c.fall() }
+}
+
+/// `clk` rises at 10 ns and 30 ns and falls at 20 ns.
+module Clock(out clk: Bit = false) {}
+digital for Clock {
+    on at(10n) { clk <- true; }
+    on at(20n) { clk <- false; }
+    on at(30n) { clk <- true; }
+}
+
+/// One reaction per function over a part that is assigned.
+module Parts(in clk: Bit) {}
+digital for Parts {
+    on raised(clk) { emit("raised", t: now()); }
+    on scaled(clk) { emit("scaled", t: now()); }
+}
+
+/// The clock and the reactions over the parts.
+module PartsBench() {
+    signal clk: Bit;
+    let clock = Clock(clk);
+    let parts = Parts(clk);
+}
