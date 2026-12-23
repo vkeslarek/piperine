@@ -11,7 +11,7 @@ digital for Committed {
     on at(1n) { code <- code + 200; }
 }
 
-module Defined() { signal big: Bit<u8> = 0; signal code: Bit<u8> = 0 where code <= 168; code = big; }
+module Defined() { signal big: Bit<u8> = 0; signal code: Bit<u8> where code <= 168; code = big; }
 digital for Defined {
     on at(1n) { big <- 201; }
 }

@@ -35,6 +35,7 @@ use piperine_ir::{ValueAnalysisKind,
     PresencePart, Terminal, UnaryOp, ValueType,
 };
 
+use crate::print::digital::commit_checks::FaultText;
 use crate::TranspileError;
 use crate::print::analog::carriers::CarrierLift;
 use crate::print::expression::carrier_array::{CarrierFacts, ElementRead};
@@ -1125,7 +1126,7 @@ impl<'a> ExpressionPrinter<'a> {
             None => format!("{}.to_string()", self.held_text(message)?),
         };
         let text = match shown {
-            Some(shown) => self.followed_by(text, shown)?,
+            Some(shown) => FaultText { printer: self }.followed_by(text, shown)?,
             None => text,
         };
         let ty = self.ir.expression_type(e);
@@ -1133,7 +1134,7 @@ impl<'a> ExpressionPrinter<'a> {
             return Ok(ExpressionPiece::new(format!("runtime::Panic::raise({text})"), Precedence::Atom));
         }
         let ty = self.rust_type(ty, &self.path)?;
-        Ok(ExpressionPiece::new(format!("({{ let never: {ty} = runtime::Panic::raise({text}); never }})"), Precedence::Atom))
+        Ok(ExpressionPiece::new(format!("runtime::Panic::raise_as::<{ty}>({text})"), Precedence::Atom))
     }
 
     /// The text the `str` value `expr` holds, read from the design's table.
