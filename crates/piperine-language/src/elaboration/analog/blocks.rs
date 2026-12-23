@@ -107,6 +107,9 @@ impl AnalogLowering<'_, '_, '_> {
     /// contribution (amendment A5), negated when the read names the branch the other way round.
     /// A branch with no potential contribution is the sum of the module's flow contributions to it (`flow_sum`).
     fn lower_flow_read(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, plus: Terminal, minus: Terminal, origin: IrOrigin) -> Option<LoweredExpr> {
+        if self.state.digital.structure.solved_branches.is_some() {
+            return Some(self.solved_flow(plus, minus, origin));
+        }
         let span = self.state.design.expression_node(expr).span;
         let (branch, reversed) = match self.potential_branch(scope, plus, minus) {
             Some(found) => found,

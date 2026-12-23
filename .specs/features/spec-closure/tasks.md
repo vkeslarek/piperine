@@ -151,7 +151,7 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 6d | Structure: unrolling, required and residual | T266–T268, T506, T507 | 5 |
 | 6e | Reactions and definitions | T269–T278 | 10 |
 | 6f | Elaboration values stand everywhere; A4: closure params | T279–T289, T476–T478, T585–T587, T591, T599, T657 | 20 |
-| 6g | `analog` and the body | T290–T296, T580, T593, T606, T659, T660, T757, T772–T778, T782 | 21 |
+| 6g | `analog` and the body | T290–T296, T580, T593, T606, T659, T660, T757, T772–T778, T782, T886–T888 | 24 |
 | 6h | The `Value` and `Analog` families; one evaluator | T297–T306, T559, T715 | 12 |
 | 6i | spice-models needs (SC22, SC24, SC25, SC26, SC27, SC28, SC29) | T730–T738 | 9 |
 | 7a | Phase 7 opens; instances without hoisting; A4: multiplicity | T307–T313, T479–T480 | 9 |
@@ -1849,6 +1849,9 @@ T776 -> T291
 T776 -> T777
 T292 -> T778
 T777 -> T778
+T777 -> T886
+T776 -> T887
+T887 -> T888
 T292 -> T580
 T230 -> T659
 T230 -> T660
@@ -1856,7 +1859,7 @@ T230 -> T660
 
 | Lane | Tasks, in order | Waits for (other lanes of this sub-phase) |
 | --- | --- | --- |
-| front end: elaboration | T290, T775, T776, T291, T777, T292, T293, T294, T295, T593, T606, T296, T580, T659, T660, T757, T778 | T773 (IR: tangents) |
+| front end: elaboration | T290, T775, T776, T291, T777, T292, T293, T294, T295, T593, T606, T296, T580, T659, T660, T757, T778, T886, T887, T888 | T773 (IR: tangents) |
 | IR: tangents | T772, T773, T774, T782 | — |
 
 **Merge point 6g**: after T296, T659 and T660, every lane of 6g is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
@@ -11512,6 +11515,63 @@ A function with no `self` and a constant of a trait reached through a type param
 
 ---
 
+#### T886: A `let` that reads itself is lowered once per arm
+
+**What**: F1 of the sm-merge report: a body `let` that reads itself through `last_accepted`, first read in both arms of an `if`, was lowered without end: the second arm forgot the site of the first at every read of the `let` inside its own value. It forgets it once, before it lowers the value.
+**Where**: `crates/piperine-language/src/elaboration/value/bound_lets.rs`
+**Depends on**: T777
+**Requirement**: EVAL-03
+**Touches**: front end
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] `site_inputs::a_let_that_reads_itself_through_last_accepted_is_read_in_both_arms` passes (`api-session`)
+
+**Tests**: integration: `crates/piperine-api/tests/session/site_inputs.rs`
+**Gate**: Build; Run api-session
+**Commit**: `fix(lang): a let that reads itself is lowered once per arm`
+
+---
+
+#### T887: A reaction reads the flow of a potential branch
+
+**What**: F11: a guard, `on settle()` or a reaction that reads the flow of a potential branch had no code (`the flow of a potential branch`), and the read named the first branch of the body whatever branch it was. The discrete code now reads the unknown of the branch, by the branch table of the body.
+**Where**: `crates/piperine-transpile/src/print/digital.rs`
+**Depends on**: T776
+**Requirement**: EVAL-03
+**Touches**: front end
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] `reaction_flows::a_reaction_reads_the_flow_of_a_potential_branch` and `reaction_flows::a_guard_reads_the_flow_of_a_branch` pass (`api-session`)
+
+**Tests**: integration: `crates/piperine-api/tests/session/reaction_flows.rs`
+**Gate**: Build; Run api-session
+**Commit**: `fix(lang): a reaction reads the flow of a potential branch`
+
+---
+
+#### T888: A reaction reads the flow of a flow or a switch branch
+
+**What**: F3: §11 rule 1 and §14.1.5 make legal the read of a flow that no unknown held (`E0353`, `P0004`). A branch whose flow a reaction or a guard reads keeps its flow unknown, with the flow equation of §11 rule 16; one no contribution reaches reads 0 (§11 rule 4). A flow the `analog` block alone reads stays a sum.
+**Where**: `crates/piperine-language/src/elaboration/analog/branch_flows.rs`
+**Depends on**: T887
+**Requirement**: EVAL-03
+**Touches**: front end
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] `reaction_flows::a_reaction_reads_the_flow_of_a_branch_that_flows_alone_contribute_to` and `reaction_flows::a_reaction_reads_the_flow_of_a_switch_branch` pass (`api-session`)
+
+**Tests**: integration: `crates/piperine-api/tests/session/reaction_flows.rs`
+**Gate**: Build; Run api-session
+**Commit**: `fix(lang): a reaction reads the flow of any branch`
+
+---
+
 #### T292: `ddx` of the residual
 
 **What**: T292b, the elaborator half (T773 is the `piperine-ir` half): a `ddx` is lowered to `Expression::Ddx` and resolved by the pass of T773; `analog/symbolic.rs`, `analog/expansion.rs` and `analog/partial.rs` are deleted, and the tangent tests of phase 2 pass.
@@ -17485,7 +17545,7 @@ Proof: run lang-elab-analog | test operators::an_option_argument_of_a_core_modul
 | ELAB-13 | 4 | C421–C424 | T519, T478 | 3b, 6f |
 | EVAL-01 | 6 | C143–C148 | T246, T250, T258, T259, T265, T293, T296, T305, T716, T752, T753 | 6a, 6b, 6c, 6g, 6h |
 | EVAL-02 | 3 | C149–C151 | T241, T244 | 6a |
-| EVAL-03 | 6 | C152–C157 | T242, T243, T251, T267, T268, T754, T775, T776, T777, T778, T779, T850 | 6a, 6b, 6c, 6d, 6g |
+| EVAL-03 | 6 | C152–C157 | T242, T243, T251, T267, T268, T754, T775, T776, T777, T778, T779, T850, T886, T887, T888 | 6a, 6b, 6c, 6d, 6g |
 | EVAL-04 | 4 | C158–C161 | T253, T254, T255, T256, T257, T715, T750, T751, T755, T894, T895, T896 | 6c, 6h |
 | EVAL-05 | 6 | C162–C167 | T269, T270, T271, T272, T273, T274, T290, T294 | 6e, 6g |
 | EVAL-06 | 3 | C168–C170 | T314 | 7b |

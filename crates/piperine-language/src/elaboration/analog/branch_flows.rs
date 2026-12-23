@@ -1,12 +1,13 @@
 //! The flow of a branch the module gives no potential contribution (§11 rule 1, §14.2.3): a local of the `analog` block
 //! that every flow contribution to the branch adds to where it stands, in a loop, in a `match` arm or holding a site. A
 //! read of the flow reads the local, and the statements that add to it run ahead of the statements that read it
-//! (`flow_order.rs`), so the read sees the sum of every contribution wherever it stands.
+//! (`flow_order.rs`), so the read sees the sum of every contribution wherever it stands. A reaction or a guard, which runs on a
+//! solution, reads the flow of any branch from the unknown of the branch (`solved_flow`).
 
 use super::AnalogLowering;
 use super::loop_passes::LoopPass;
 use super::state::FlowSum;
-use piperine_ir::{Addend, BinaryOp, Expression, ExpressionId as LoweredExpr, IrOrigin, Local, Place, Statement, StatementId as LoweredStmt, Terminal, UnaryOp, ValueType};
+use piperine_ir::{Addend, BinaryOp, BranchKind, Expression, ExpressionId as LoweredExpr, IrOrigin, Local, Place, Statement, StatementId as LoweredStmt, Terminal, UnaryOp, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::msl::{Diagnostic, Span};
@@ -28,6 +29,23 @@ impl AnalogLowering<'_, '_, '_> {
             return Some(value);
         }
         Some(self.emit(Expression::Unary { operator: UnaryOp::Neg, expression: value }, ValueType::F64, origin.clone()))
+    }
+
+    /// The flow between `plus` and `minus` in a reaction or a guard (§14.1.5): the unknown of the branch in the solution of the
+    /// instant. A branch of flow contributions alone has none, so a read here makes it a branch that keeps one, with the equation of a
+    /// switch branch in a solve where it is a flow branch: the unknown is the sum (§11 rule 16). A branch no contribution reaches has
+    /// no flow (§11 rule 4).
+    pub(super) fn solved_flow(&mut self, plus: Terminal, minus: Terminal, origin: IrOrigin) -> LoweredExpr {
+        let branches = self.state.digital.structure.solved_branches.as_deref_mut().unwrap_or_default();
+        let Some((index, branch)) = branches.iter_mut().enumerate().find(|(_, branch)| Self::same_branch((branch.plus, branch.minus), (plus, minus))) else {
+            return self.emit(Expression::Real(piperine_ir::IrReal::new(0.0)), ValueType::F64, origin);
+        };
+        if branch.kind == BranchKind::Flow {
+            branch.kind = BranchKind::Switch;
+        }
+        let reversed = branch.plus != plus;
+        let flow = self.emit(Expression::Flow { branch: index as u32 }, ValueType::F64, origin.clone());
+        if reversed { self.emit(Expression::Unary { operator: UnaryOp::Neg, expression: flow }, ValueType::F64, origin) } else { flow }
     }
 
     /// Whether the two pairs of terminals are one branch, named either way round.

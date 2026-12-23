@@ -88,16 +88,18 @@ fn a_site_in_a_loop_with_exits_reads_what_its_pass_computed() {
 
 #[test]
 fn a_site_in_a_called_function_reads_its_locals() {
-    // a function called twice makes two sites; one that returns early reads what it computed before; one that calls another
+    // a `fn` admits a `ddx` and no instance (§14.2.1): `d (g v^2) / dv = 2 g` at 1 V, in a function called twice, in one that returns
+    // early, in one that calls another and under a condition
     RampedBlock::assert_gives(
-        "fn rate(x: f64, g: f64) -> f64 { let q = g * x; ddt(q * 1.0e-3) }\n\
-         fn early(x: f64, g: f64) -> f64 { let q = g * x; if q > 1.5 { return ddt(q * 1.0e-3); } 0.0 }\n\
-         fn both(x: f64) -> f64 { let r = x + x; rate(r, 1.0) + rate(r, 2.0) }\n",
+        "fn slope(a: Electrical, g: f64) -> f64 { let q = g * v(a); ddx(q * v(a), v(a)) }\n\
+         fn early(a: Electrical, g: f64) -> f64 { let q = g * v(a); if q > 1.5 { return ddx(q * v(a), v(a)); } 0.0 }\n\
+         fn both(a: Electrical) -> f64 { let r = 1.0; slope(a, r) + slope(a, 2.0 * r) }\n",
         &[
-            ("let y = rate(v(a), 2.0) + rate(v(a), 3.0);", 5.0),
-            ("let y = early(v(a), 2.0);", 2.0),
-            ("let y = both(v(a));", 6.0),
-            ("let y = 0.0; if v(a) > 0.5 { let h = 2.0 * v(a); y = both(h); }", 12.0),
+            ("let y = slope(a, 2.0) + slope(a, 3.0);", 10.0),
+            ("let y = early(a, 2.0);", 4.0),
+            ("let y = both(a);", 6.0),
+            ("let y = 0.0; if v(a) > 0.5 { let h = 2.0 * v(a); y = h * both(a); }", 12.0),
+            ("let y = 0.0; if v(a) > 0.5 { let h = slope(a, 1.0); y = ddt(h * 1.0e-3); }", 2.0),
         ],
         1e-6,
     );
@@ -121,12 +123,12 @@ fn code_an_arm_that_is_off_computes_for_a_site_raises_no_fault() {
 
 #[test]
 fn a_value_an_arm_that_is_off_cannot_compute_reaches_no_state() {
-    // the square root of a negative number while the arm is off, then a true charge: `d sqrt(v - 0.4) / dv = 0.5 / sqrt(0.6)` at 1 V;
+    // a power of a negative number while the arm is off, then a true charge: `d (v - 0.4)^1.5 / dv = 1.5 sqrt(0.6)` at 1 V;
     // an overflow in an arm that stays off leaves the run alone
     RampedBlock::assert_gives(
         "",
         &[
-            ("let y = 0.0; if v(a) > 0.5 { let r = (v(a) - 0.4).sqrt(); y = ddt(r * 1.0e-3); }", 0.5 / 0.6_f64.sqrt()),
+            ("let y = 0.0; if v(a) > 0.5 { let r = (v(a) - 0.4).powf(1.5); y = ddt(r * 1.0e-3); }", 1.5 * 0.6_f64.sqrt()),
             ("let y = 4.0; if v(a) > 5.0 { let r = (v(a) * 1.0e4).exp(); y = ddt(r); }", 4.0),
             ("let y = 4.0; if v(a) > 5.0 { let r = (v(a) - 5.0).ln(); y = delay(r, 0.25m); }", 4.0),
         ],
@@ -166,10 +168,18 @@ fn a_ddx_through_a_chosen_closure_and_a_recursion_is_the_derivative() {
     RampedBlock::assert_gives(
         "fn power(x: f64, n: u32) -> f64 { if n == 0 { 1.0 } else { x * power(x, n - 1) } }\n",
         &[
-            ("let k = 3.0; let f = if v(a) > 0.5 { |z| z * k } else { |z| z * z }; let y = ddx(f(v(a) * v(a)), v(a));", 6.0),
-            ("let k = 3.0; let f = if v(a) > 5.0 { |z| z * k } else { |z| z * z }; let y = ddx(f(v(a) * v(a)), v(a));", 4.0),
+            ("let k = 3.0; let f = if v(a) > 0.5 { |z: f64| z * k } else { |z: f64| z * z }; let y = ddx(f(v(a) * v(a)), v(a));", 6.0),
+            ("let k = 3.0; let f = if v(a) > 5.0 { |z: f64| z * k } else { |z: f64| z * z }; let y = ddx(f(v(a) * v(a)), v(a));", 4.0),
             ("let y = ddx(power(v(a), 4), v(a));", 4.0),
         ],
         1e-6,
     );
+}
+
+#[test]
+fn a_let_that_reads_itself_through_last_accepted_is_read_in_both_arms() {
+    // the running maximum of `v(a)`, first read in each arm of a choice (§14.15.3)
+    // at 1 ms it is 1, and the last accepted one is no more
+    let peak = "module Peak(a: Electrical) -> f64 {\n    let top = last_accepted(top).unwrap_or(0.0).max(v(a));\n    let read = if v(a) > 0.25 { top } else { top * 2.0 };\n    read\n}\n";
+    RampedBlock::assert_gives(peak, &[("let y = Peak(a);", 1.0)], 1e-6);
 }

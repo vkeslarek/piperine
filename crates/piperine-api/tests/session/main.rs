@@ -18,6 +18,7 @@ mod operating_point_lets;
 mod operating_point_solves;
 mod probes;
 mod project;
+mod reaction_flows;
 mod session;
 mod site_functions;
 mod site_inputs;

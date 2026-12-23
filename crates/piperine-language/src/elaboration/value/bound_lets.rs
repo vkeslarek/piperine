@@ -198,8 +198,9 @@ impl ValueLowering<'_, '_, '_> {
         if scope.values.named.blocks.is_empty() || self.names_an_instance(binding, value) {
             return self.lowered_body_let(scope, value);
         }
-        // the inputs of a site made in an arm are read where that arm is reached: a read in another arm makes a site of its own
-        if scope.analog.in_analog_block && scope.values.named.closed.contains(&key) {
+        // the inputs of a site made in an arm are read where that arm is reached: a read in another arm makes a site of its own, once: a
+        // `let` that reads itself through `last_accepted` reads that site (§14.15.3)
+        if scope.analog.in_analog_block && scope.values.named.closed.remove(&key) {
             let mut inside = vec![value];
             crate::pom::BodyWalk::new(self.state.design).descendants_depth_first(value, &mut inside);
             self.state.structure.frames[scope.values.frame].forget_sites_of(&inside);
