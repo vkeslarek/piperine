@@ -3,6 +3,7 @@
 mod aliases;
 mod bindings;
 mod bound_dispatch;
+mod closure_params;
 mod deferred_where;
 mod event_arguments;
 mod fusion;
