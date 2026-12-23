@@ -335,7 +335,7 @@ fn smo08_ac15_a_draw_that_calls_fatal_does_not_pass() {
 #[test]
 fn a_constraint_two_instances_write_is_the_worst_of_them() {
     // `Pair.first` writes -1 and `Pair.second`, after it, a margin above 0: the one written last does not hide the other
-    let pair = Drawing::fixture("batch_pair.msl", &[]);
+    let pair = Drawing::of(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/batch_pair.msl"), Some("Pair"), &[]);
     let run = |constraint: &str| pair.report(&MonteCarlo { constraints: vec![constraint.into()], ..Ask::run(4, vec![Ask::percent("high")]) });
     for (constraint, share) in [("slack", 0.0), ("first.slack", 0.0), ("second.slack", 1.0), ("Pair.second.slack", 1.0)] {
         assert_eq!(run(constraint).yield_share, share, "{constraint}");
