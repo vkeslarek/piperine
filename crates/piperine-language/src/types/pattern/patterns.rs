@@ -5,7 +5,7 @@
 //! An identifier pattern that resolves to a unit variant or a constant is a path and binds
 //! nothing (§1 rule 14); one that resolves to nothing binds, at any depth (§1.6.2).
 
-use crate::refusal::forms::PatternForm;
+use crate::refusal::forms::{PatternForm, ValueForm};
 use crate::refusal::RefusedForm;
 use crate::msl::Span;
 use crate::pom::{BlockNode, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, LiteralKind, Name, PatternId, BodyPatternKind, PomResolution, SyntaxUnaryOperator};
@@ -195,7 +195,12 @@ impl PatternTyping<'_, '_> {
             open if open.is_open_integer() => self.expressions().check(expr, scrut),
             other => {
                 let found = self.expressions().infer(expr)?;
-                self.mismatch(file, span, other, &found);
+                // a `str` literal over a `str` is no type error: matching a `str` is a form not written yet, refused by name
+                if *other == CheckedType::Str && found == CheckedType::Str {
+                    self.refuse_with(file, span, ValueForm::MatchExpressionOver, [other.name(self.checker.state.design)]);
+                } else {
+                    self.mismatch(file, span, other, &found);
+                }
                 return None;
             }
         }

@@ -249,3 +249,13 @@ fn an_expect_of_a_none_says_its_message_at_elaboration() {
     let Err(found) = WrittenPosition::value_of(source) else { panic!("{source} is refused") };
     assert!(found.iter().any(|(code, message)| code == "E0104" && message.contains("`expect` of a `None`: no tap")), "{found:?}");
 }
+
+#[test]
+fn a_str_literal_pattern_is_refused_by_name() {
+    // REF-01 (T264): a `str` literal pattern over a `str` inside a tuple is `P0001` naming the form, never a type mismatch
+    // of `str` with `str`
+    let source = "const K: i32 = match (\"on\", 2) { (\"on\", 1) => 1, _ => 3 };\nmodule Top() { p: i32 = K; }";
+    let Err(found) = WrittenPosition::value_of(source) else { panic!("{source} is refused") };
+    assert!(found.iter().any(|(code, message)| code == "P0001" && message.contains("`match` expression over `str`")), "{found:?}");
+    assert!(found.iter().all(|(code, _)| code != "E0180"), "{found:?}");
+}
