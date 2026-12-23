@@ -9,6 +9,7 @@ use super::transient::{CallEnd, TransientCall};
 use crate::external_records::{ExternalDelivery, ExternalRecords};
 use crate::failure::Failure;
 use crate::held::Held;
+use crate::params::Params;
 use crate::record::Record;
 use crate::record_file::RecordLines;
 use crate::recorder::Recorder;
@@ -53,6 +54,9 @@ pub(crate) struct LiveRun {
     pub(super) lines: Option<RecordLines>,
     /// The printed params no net holds, whose changes the columns of `recorder` read.
     pub(super) held: Vec<Held>,
+    /// The params as they are at the instant, once a `set` given there made the session's table that of the next microstep;
+    /// `None` while the two are the same.
+    pub(crate) before_set: Option<Params>,
 }
 
 impl Session {
@@ -276,6 +280,8 @@ impl Session {
             CallEnd::Stopped(stop) if matches!(run.state, SessionState::Finished(_)) => self.finish_run(&mut run, file_rows).map(|()| stop),
             CallEnd::Stopped(stop) => Ok(stop),
         };
+        // what was set where the run was before the call is done
+        run.before_set = None;
         match ended {
             Ok(stop) => {
                 self.stage = RunStage::Live(Box::new(run));

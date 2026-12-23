@@ -296,7 +296,7 @@ impl Session {
     }
 
     /// A `set` at the next microstep of a suspended transient: checked whole first, with the later sets derived from the values
-    /// it leaves, then written.
+    /// it leaves, then written. The instant the run is at keeps the values it has (`Session::params_there`).
     fn set_next(&mut self, target: &ParamTarget, value: &HostValue) -> Result<(), Failure> {
         self.take_due_sets()?;
         let design = self.design.clone();
@@ -304,7 +304,9 @@ impl Session {
         let mut table = self.params.clone();
         Session::write_value(&mut table, design.compiled(), &mut CheckedPins(&run.transient), design.ir(), target, value)?;
         Session::timed_changes(&table, design.compiled(), design.ir(), &run.transient, &self.timed_sets)?;
+        let there = self.params.clone();
         Session::write_value(&mut self.params, design.compiled(), &mut run.transient, design.ir(), target, value)?;
+        run.before_set.get_or_insert(there);
         self.schedule(table, self.timed_sets.clone())
     }
 
