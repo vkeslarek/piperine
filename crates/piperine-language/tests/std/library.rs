@@ -1754,3 +1754,16 @@ fn sm27_complex_is_read_only_by_a_design_that_names_it() {
     let misplaced = CheckedSource::standard_findings("#[on_demand]\nmod own { }\nmodule Top(a: Electrical) { }\n");
     assert_eq!(misplaced.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0904"], "{misplaced:?}");
 }
+
+#[test]
+fn no_msl_source_calls_expect() {
+    // CHK-01 AC 6: `Option::expect` left the library, so no `.msl` source of the workspace, of its tests or of its examples
+    // calls it
+    let repository = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let calls: Vec<PathBuf> = ["crates", "tests", "examples"]
+        .into_iter()
+        .flat_map(|directory| StdDesign::msl_files(&repository.join(directory)))
+        .filter(|path| std::fs::read_to_string(path).expect("an msl source is UTF-8").contains(".expect("))
+        .collect();
+    assert_eq!(calls, Vec::<PathBuf>::new(), "`.msl` sources that call `Option::expect`");
+}
