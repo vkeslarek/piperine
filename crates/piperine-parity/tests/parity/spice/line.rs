@@ -570,6 +570,11 @@ impl LineRefusal {
         format!("let p1 = CoupledTransmissionLines::<2> {{ r: {r}, l: [[3e-7, 6e-8], [6e-8, 2.5e-7]], g: {g}, c: [[1e-10, -1e-11], [-1e-11, 1.2e-10]], length: {length} }}([a1, a2], [b1, b2]);")
     }
 
+    /// Three coupled lines of `r`, `l`, `c` and `length`, without a shunt conductance.
+    fn three(r: &str, l: &str, c: &str, length: &str) -> String {
+        format!("let p1 = CoupledTransmissionLines::<3> {{ r: {r}, l: {l}, g: [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]], c: {c}, length: {length} }}([a1, a2, a3], [b1, b2, b3]);")
+    }
+
     /// Holds that the line of `placement` elaborates.
     fn runs(placement: &str) {
         let outcome = Self::outcome(placement);
@@ -615,6 +620,25 @@ fn a_leak_one_mode_does_not_see_runs() {
     // entry, which is a zero, not a negative loss (CPL-6, `rounding_cleared`)
     let g = "[[0.000909090909091, 0.000995859195464], [0.000995859195464, 0.0010909090909091168]]";
     LineRefusal::runs(&LineRefusal::pair("[[5.0, 1.0], [1.0, 8.0]]", g, "0.3"));
+}
+
+#[test]
+fn a_lossless_mode_among_coupled_lossy_ones_runs() {
+    // finding 72: the odd mode of the first two lines carries no series loss, so it has no Padé form of its own
+    let l = "[[3e-7, 6e-8, 3e-8], [6e-8, 3e-7, 3e-8], [3e-8, 3e-8, 2.8e-7]]";
+    let c = "[[1e-10, -1e-11, -5e-12], [-1e-11, 1e-10, -5e-12], [-5e-12, -5e-12, 1.1e-10]]";
+    for r in ["[[5.0, 5.0, 5.0], [5.0, 5.0, 5.0], [5.0, 5.0, 13.0]]", "[[5.0, 5.0, 0.0], [5.0, 5.0, 0.0], [0.0, 0.0, 8.0]]"] {
+        LineRefusal::runs(&LineRefusal::three(r, l, c, "0.3"));
+    }
+}
+
+#[test]
+fn the_square_root_of_a_shared_return_settles_at_the_lowest_samples() {
+    // finding 72: over this singular `R` the change of the iteration for `sqrt(Z Y)` stops falling above 1e-14 of the root
+    let r = "[[1.139, 1.139, 1.139], [1.139, 1.139, 1.139], [1.139, 1.139, 1.139]]";
+    let l = "[[2.363e-7, 5.936e-8, 8.191e-9], [5.936e-8, 1.663e-7, 2.749e-8], [8.191e-9, 2.749e-8, 2.684e-7]]";
+    let c = "[[1.107e-10, -3.806e-11, -3.713e-12], [-3.806e-11, 1.563e-10, -3.156e-11], [-3.713e-12, -3.156e-11, 1.013e-10]]";
+    LineRefusal::runs(&LineRefusal::three(r, l, c, "0.4206"));
 }
 
 /// A bundle of eight coupled lines: finding 74, the most the module admits.

@@ -117,6 +117,11 @@ const BAND_TURN: f64 = 100.0;
 /// structure alone.
 const LOSS_ABOVE_POLES: f64 = 0.5;
 
+/// A mode whose loss rate is at most this fraction of the mean rate of the lossy modes lends the fit no poles of its own
+/// (`fit_poles`): measured from 0 to 0.3, those of the mean rate serve it better or as well up to this (fix round 5, finding
+/// 72).
+const LIGHT_MODE: f64 = 0.1;
+
 /// Two modes whose `L C` differ by less than this fraction travel together: their attenuation at infinite frequency is
 /// one block.
 const SPEED_TOLERANCE: f64 = 1.0e-9;
@@ -142,8 +147,10 @@ const SINGULAR_PIVOT: f64 = 1.0e-300;
 /// The most Denman-Beavers steps of the square root.
 const ROOT_STEPS: u32 = 100;
 
-/// The change of a Denman-Beavers step, relative to the iterate, under which the square root has converged.
-const ROOT_TOLERANCE: f64 = 1.0e-14;
+/// The change of a Denman-Beavers step, relative to the iterate, under which the square root has converged. The steps converge
+/// quadratically, so the iterate of such a step is off by about the square of it; a tolerance near the rounding of a double
+/// is not reached by every line, the last changes hovering above it (fix round 5, finding 72).
+const ROOT_TOLERANCE: f64 = 1.0e-9;
 
 /// The norm under which the scaled matrix of the exponential is summed as a Taylor series.
 const SCALED_NORM: f64 = 1.0;
@@ -1576,12 +1583,29 @@ fn refused_fit<const N: usize>(error: f64) -> CoupledLineApproximation<N> {
 }
 
 /// The poles of the fit of `line`: each mode's Padé admittance and propagation, and their extra poles as `extra` chooses
-/// them.
+/// them. A mode of loss rate at most `LIGHT_MODE` of the mean rate of the modes lossy by `txlsetup.c`'s rule, or
+/// of no series loss, takes the poles of a distortionless mode at that mean rate (`distortionless_poles`, finding 72): the
+/// loss that couples the modes acts on it at their rate, not at its own, and with none its Padé form meets no pivot.
 fn fit_poles<const N: usize>(line: ModalLine<N>, extra: ExtraPoles) -> FitPoles<N> {
-    let unset = distortionless_poles(1.0);
-    let poles = FitPoles { admittance: [unset; N], admittance_extra: [unset; N], propagation: [unset; N], propagation_extra: [unset; N] };
+    let rates = [0.0; N];
+    let lossy_rate = 0.0;
+    let lossy_modes = 0.0;
     for m in 0..N {
-        let (admittance_term, propagation_term) = lossy_line_poles(line.resistance[m][m], line.inductance[m], line.conductance[m][m], line.capacitance[m], line.length);
+        rates[m] = 0.5 * (line.resistance[m][m] / line.inductance[m] + line.conductance[m][m] / line.capacitance[m]);
+        if !lossless_line(line.resistance[m][m], line.inductance[m], line.conductance[m][m]) {
+            lossy_rate = lossy_rate + rates[m];
+            lossy_modes = lossy_modes + 1.0;
+        }
+    }
+    let mean_rate = lossy_rate / lossy_modes;
+    let substitute = distortionless_poles(mean_rate);
+    let poles = FitPoles { admittance: [substitute; N], admittance_extra: [substitute; N], propagation: [substitute; N], propagation_extra: [substitute; N] };
+    for m in 0..N {
+        let (admittance_term, propagation_term) = if rates[m] > LIGHT_MODE * mean_rate && line.resistance[m][m] > 0.0 {
+            lossy_line_poles(line.resistance[m][m], line.inductance[m], line.conductance[m][m], line.capacitance[m], line.length)
+        } else {
+            (substitute, substitute)
+        };
         poles.admittance[m] = admittance_term;
         poles.admittance_extra[m] = extra.term(admittance_term);
         poles.propagation[m] = propagation_term;
