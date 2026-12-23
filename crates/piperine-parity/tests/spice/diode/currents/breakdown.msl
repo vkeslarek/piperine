@@ -8,5 +8,5 @@ module Breakdown() {
     signal r#out: Electrical;
     let v1 = Source { dc: -20.0 }(vin, gnd);
     let r1 = Resistor { r: 1000.0 }(vin, r#out);
-    let d1 = Diode { is: 1e-14, bv: Some(7.0), ibv: 1e-3, isr: 1e-13, ikr: Some(1e-3) }(r#out, gnd);
+    let d1 = Diode { is: 1e-14, bv: Some(7.0), ibv: 1e-4, isr: 1e-13, ikr: Some(1e-3) }(r#out, gnd);
 }

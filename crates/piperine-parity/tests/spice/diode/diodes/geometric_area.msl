@@ -8,5 +8,5 @@ module GeometricArea() {
     signal r#out: Electrical;
     let v1 = VoltageSource(vin, gnd) { dc: Some(-12.0) };
     let r1 = Resistor(vin, r#out) { r: 10.0 };
-    let d1 = GeometricDiode(r#out, gnd) { area: Some(2.0), pj: Some(3.0), is: 3e-14, jsw: 1e-15, bv: Some(10.0), ibv: 1m };
+    let d1 = GeometricDiode(r#out, gnd) { area: Some(2.0), pj: Some(3.0), is: 3e-14, jsw: 1e-13, bv: Some(10.0), ibv: 1m };
 }

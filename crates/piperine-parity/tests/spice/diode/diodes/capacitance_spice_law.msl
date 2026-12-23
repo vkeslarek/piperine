@@ -8,5 +8,5 @@ module CapacitanceSpiceLaw() {
     signal r#out: Electrical;
     let v1 = VoltageSource(vin, gnd) { dc: Some(-1.0) };
     let r1 = Resistor(vin, r#out) { r: 1k };
-    let d1 = Diode(r#out, gnd) { pj: 2.0, cjo: 2p, vj: 0.8, mj: 0.4, tm1: 1m, tm2: 2u, cjp: 1p, php: 0.9, mjsw: 0.3, tt: 1n };
+    let d1 = Diode(r#out, gnd) { pj: 2.0, cjo: 2n, vj: 0.8, mj: 0.4, tm1: 1m, tm2: 2u, cjp: 1n, php: 0.9, mjsw: 0.3, tt: 1n };
 }

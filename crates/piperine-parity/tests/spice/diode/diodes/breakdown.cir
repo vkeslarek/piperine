@@ -1,5 +1,5 @@
 * breakdown matched to ibv, with nbv and a breakdown coefficient
-V1 vin 0 DC -12
+V1 vin 0 DC -20
 R1 vin out 1k
 D1 out 0 dm 
 .model dm D is=1e-14 bv=10 ibv=2m nbv=1.5 tcv=1m

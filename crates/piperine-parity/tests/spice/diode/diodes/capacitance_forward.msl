@@ -8,5 +8,5 @@ module CapacitanceForward() {
     signal r#out: Electrical;
     let v1 = VoltageSource(vin, gnd) { dc: Some(0.7) };
     let r1 = Resistor(vin, r#out) { r: 1k };
-    let d1 = Diode(r#out, gnd) { pj: 2.0, cjo: 2p, cjp: 1p, fc: 0.3, fcs: 0.4 };
+    let d1 = Diode(r#out, gnd) { pj: 2.0, cjo: 2n, cjp: 1n, fc: 0.3, fcs: 0.4 };
 }

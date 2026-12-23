@@ -2,6 +2,6 @@
 V1 vin 0 DC 0.8
 R1 vin out 1k
 D1 out 0 dm pj=2
-.model dm D is=1e-14 cjo=3p cjp=1p php=0.8 mjsw=0.4 fc=0.4 fcs=0.3
+.model dm D is=1e-14 cjo=3n cjp=1n php=0.8 mjsw=0.4 fc=0.4 fcs=0.3
 .op
 .end

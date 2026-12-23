@@ -6,7 +6,7 @@ use std::spice::source::VoltageSource;
 module Breakdown() {
     signal vin: Electrical;
     signal r#out: Electrical;
-    let v1 = VoltageSource(vin, gnd) { dc: Some(-12.0) };
+    let v1 = VoltageSource(vin, gnd) { dc: Some(-20.0) };
     let r1 = Resistor(vin, r#out) { r: 1k };
     let d1 = Diode(r#out, gnd) { bv: Some(10.0), ibv: 2m, nbv: Some(1.5), tcv: 1m };
 }

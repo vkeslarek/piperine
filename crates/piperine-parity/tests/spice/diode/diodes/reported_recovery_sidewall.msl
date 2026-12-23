@@ -8,5 +8,5 @@ module ReportedRecoverySidewall() {
     signal r#out: Electrical;
     let v1 = VoltageSource(vin, gnd) { dc: Some(-1.0) };
     let r1 = Resistor(vin, r#out) { r: 1k };
-    let d1 = Diode(r#out, gnd) { pj: 4.0, rs: 5.0, cjo: 2p, tt: 5n, vp: 0.7, jsw: 1e-14, rsw: Some(3.0), cjp: 1p };
+    let d1 = Diode(r#out, gnd) { pj: 4.0, rs: 5.0, cjo: 2n, tt: 5n, vp: 0.7, jsw: 1e-14, rsw: Some(3.0), cjp: 1n };
 }

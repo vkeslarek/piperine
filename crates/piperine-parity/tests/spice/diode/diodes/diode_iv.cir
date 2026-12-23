@@ -3,5 +3,6 @@ V1 vin 0 DC 0
 R1 vin a 1
 D1 a 0 dm
 .model dm D is=1e-14 n=1 rs=0
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
 .dc v1 -1 0.8 0.05
 .end
