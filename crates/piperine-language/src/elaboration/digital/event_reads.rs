@@ -31,7 +31,11 @@ impl DigitalLowering<'_, '_, '_> {
             let origin = self.expression_origin(expr);
             return Some(self.element_changed(scope, element, origin));
         }
-        let disjuncts = self.disjuncts(scope, expr)?;
+        // an event is no code of the root that reads it: a body `let` in its guard or its argument is bound by none
+        let root = std::mem::take(&mut scope.values.named);
+        let disjuncts = self.disjuncts(scope, expr);
+        scope.values.named = root;
+        let disjuncts = disjuncts?;
         let mut arms = Vec::with_capacity(disjuncts.len());
         for disjunct in disjuncts {
             let event = self.read_event(&disjunct);

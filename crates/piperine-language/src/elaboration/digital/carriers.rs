@@ -10,7 +10,7 @@
 use super::DigitalLowering;
 use std::collections::{BTreeMap, BTreeSet};
 
-use piperine_ir::{AggregateData, BodyId, BodyNode, Carrier, CarrierRole, ChildValue, TypeConstant, Derivative, Drive, Event, FrozenParam, Hoisted, Reach, DigitalReaction, Stream, Terminal, ValueType};
+use piperine_ir::{AggregateData, BodyId, BodyNode, Carrier, CarrierRole, ChildValue, TypeConstant, Derivative, Drive, Event, EventSource, FrozenParam, Hoisted, Projection, Reach, DigitalReaction, Stream, Terminal, ValueType};
 
 use crate::elaboration::structure::body::NodePlan;
 use crate::elaboration::constants::Bindings;
@@ -44,10 +44,8 @@ pub(in crate::elaboration) struct Structure {
     /// The carriers whose `others()` the body reads.
     pub(in crate::elaboration) others_read: BTreeSet<u32>,
     pub(in crate::elaboration) drives: Vec<Drive>,
-    /// The locals reserved for the module-body `let`s of a chain (`bound_lets.rs`).
-    pub(in crate::elaboration) let_slots: BTreeMap<DeclarationId, crate::elaboration::value::bound_lets::LetSlot>,
-    /// The statements that bind those locals in a root value, by local.
-    pub(in crate::elaboration) slot_bindings: BTreeMap<u32, crate::elaboration::value::bound_lets::SlotBinding>,
+    /// The locals of the body while a reaction, which has a table of its own, is lowered (`site_inputs.rs`).
+    pub(in crate::elaboration) parked_locals: Option<Vec<piperine_ir::Local>>,
     /// The carriers of the body (with the window of an array of them) that children hold at an `out` port: the part
     /// of each the instance drives (`element_coverage.rs`).
     pub(in crate::elaboration) handed: Vec<(u32, Option<piperine_ir::CarrierWindow>)>,
@@ -64,6 +62,8 @@ pub(in crate::elaboration) struct Structure {
     pub(in crate::elaboration) delays: Vec<piperine_ir::DelaySite>,
     /// The convolution sites of the body, in the order their `Expr::Convolution` reads number them.
     pub(in crate::elaboration) convolutions: Vec<piperine_ir::ConvolutionSite>,
+    /// The branches of the body, while its reactions and guards are lowered: one that reads a flow reads the unknown of its branch.
+    pub(in crate::elaboration) solved_branches: Option<Vec<piperine_ir::Branch>>,
     /// The last-accepted sites of the body, in the order their `Expr::LastAccepted` reads number them.
     pub(in crate::elaboration) last_accepted: Vec<piperine_ir::LastAcceptedSite>,
     /// The noise sources of the body, in the order their `Expr::Noise` reads number them.
@@ -126,6 +126,8 @@ pub(in crate::elaboration) struct CarrierFrame {
     /// A hoisted module's value inputs: the caller's expression, read in the parent frame, or
     /// `None` for a trailing `Option` input left out.
     pub(in crate::elaboration) inputs: BTreeMap<DeclarationId, Option<BodyExpressionId>>,
+    /// The local of the placer's `analog` block that holds each input that reads a local of it (`analog/placement_inputs.rs`).
+    pub(in crate::elaboration) placed_inputs: BTreeMap<DeclarationId, u32>,
     /// The frames of the placements of modules with a result that `module` writes, by call and generation iteration.
     pub(in crate::elaboration) placements: BTreeMap<crate::elaboration::structure::hoist::PlacementKey, usize>,
     /// The placements whose hoisting failed, already reported.
@@ -197,7 +199,7 @@ impl CarrierFrame {
 
     /// The frame of the body's own module.
     pub(in crate::elaboration) fn root(module: DeclarationId) -> CarrierFrame {
-        CarrierFrame { module, parent: None, call: None, prefix: String::new(), carriers: BTreeMap::new(), nodes: BTreeMap::new(), node_shapes: BTreeMap::new(), node_elements: BTreeMap::new(), empty_arrays: BTreeSet::new(), params: BTreeMap::new(), deferred_params: BTreeMap::new(), inputs: BTreeMap::new(), placements: BTreeMap::new(), failed: BTreeSet::new(), derivatives: BTreeMap::new(), delays: BTreeMap::new(), convolutions: BTreeMap::new(), last_accepted: BTreeMap::new(), noise_sources: BTreeMap::new(), child: None, placement: None, unrolled: Bindings::new(), generated: crate::elaboration::structure::generation::GeneratedItems::default(), ordinals: Vec::new(), substitution: crate::types::Substitution::new() }
+        CarrierFrame { module, parent: None, call: None, prefix: String::new(), carriers: BTreeMap::new(), nodes: BTreeMap::new(), node_shapes: BTreeMap::new(), node_elements: BTreeMap::new(), empty_arrays: BTreeSet::new(), params: BTreeMap::new(), deferred_params: BTreeMap::new(), inputs: BTreeMap::new(), placed_inputs: BTreeMap::new(), placements: BTreeMap::new(), failed: BTreeSet::new(), derivatives: BTreeMap::new(), delays: BTreeMap::new(), convolutions: BTreeMap::new(), last_accepted: BTreeMap::new(), noise_sources: BTreeMap::new(), child: None, placement: None, unrolled: Bindings::new(), generated: crate::elaboration::structure::generation::GeneratedItems::default(), ordinals: Vec::new(), substitution: crate::types::Substitution::new() }
     }
 }
 
@@ -491,7 +493,8 @@ impl DigitalLowering<'_, '_, '_> {
             let built = self.state.builder.empty_array(body, array);
             self.built(built);
         }
-        for drive in std::mem::take(&mut structure.drives) {
+        for mut drive in std::mem::take(&mut structure.drives) {
+            self.own_each([&mut drive.value].into_iter().chain(&mut drive.after).chain(Projection::indexes_mut(&mut drive.path)));
             let built = self.state.builder.drive(body, drive);
             self.built(built);
         }
@@ -499,7 +502,13 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// The events, reactions and record streams of the body `body`.
     fn finish_events(&mut self, body: BodyId, structure: &mut Structure) {
-        for event in std::mem::take(&mut structure.events) {
+        for mut event in std::mem::take(&mut structure.events) {
+            let source = match &mut event.source {
+                EventSource::Cross { expression, ttol, etol } => [Some(expression), ttol.as_mut(), etol.as_mut()],
+                EventSource::At(instant) => [Some(instant), None, None],
+                EventSource::Changed(_) | EventSource::ParamChanged(_) | EventSource::Settle | EventSource::ElementChanged { .. } => [None, None, None],
+            };
+            self.own_each(source.into_iter().flatten().chain(&mut event.guard));
             let built = self.state.builder.event(body, event);
             self.built(built);
         }
@@ -515,19 +524,24 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// The sites of the body `body`: derivatives, delays, convolutions, traces, session parameters, noise sources, partial derivatives and whole `ddt`s.
     fn finish_sites(&mut self, body: BodyId, structure: &mut Structure) {
-        for derivative in std::mem::take(&mut structure.derivatives) {
+        for mut derivative in std::mem::take(&mut structure.derivatives) {
+            self.own_each([&mut derivative.state].into_iter().chain(&mut derivative.abstol));
             let built = self.state.builder.derivative(body, derivative);
             self.built(built);
         }
-        for delay in std::mem::take(&mut structure.delays) {
+        for mut delay in std::mem::take(&mut structure.delays) {
+            self.own_each([&mut delay.input, &mut delay.time].into_iter().chain(&mut delay.maximum));
             let built = self.state.builder.delay(body, delay);
             self.built(built);
         }
-        for convolution in std::mem::take(&mut structure.convolutions) {
+        for mut convolution in std::mem::take(&mut structure.convolutions) {
+            let inputs = [&mut convolution.input, &mut convolution.second_integral, &mut convolution.steady, &mut convolution.response];
+            self.own_each(inputs.into_iter().chain(&mut convolution.relative_tolerance).chain(&mut convolution.absolute_tolerance));
             let built = self.state.builder.convolution(body, convolution);
             self.built(built);
         }
-        for site in std::mem::take(&mut structure.last_accepted) {
+        for mut site in std::mem::take(&mut structure.last_accepted) {
+            self.own_each([&mut site.input]);
             let built = self.state.builder.last_accepted(body, site);
             self.built(built);
         }
@@ -539,7 +553,8 @@ impl DigitalLowering<'_, '_, '_> {
             let built = self.state.builder.session_parameter(body, parameter);
             self.built(built);
         }
-        for source in std::mem::take(&mut structure.noise_sources) {
+        for mut source in std::mem::take(&mut structure.noise_sources) {
+            self.own_each([&mut source.density]);
             let built = self.state.builder.noise_source(body, source);
             self.built(built);
         }
@@ -563,7 +578,10 @@ impl DigitalLowering<'_, '_, '_> {
             let built = self.state.builder.bind_child_windows(body, child, windows);
             self.built(built);
         }
-        for (child, param, value) in std::mem::take(&mut structure.child_params) {
+        for (child, param, mut value) in std::mem::take(&mut structure.child_params) {
+            if let ChildValue::Expression(expression) = &mut value {
+                self.own_each([expression]);
+            }
             let built = self.state.builder.child_param(body, child, param, value);
             self.built(built);
         }
