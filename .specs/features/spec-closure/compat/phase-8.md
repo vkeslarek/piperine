@@ -71,9 +71,10 @@ the wrong type, or one that fails the param's `where`"). It does not hold the se
 | `lang-elab-values` (`option` rows, `an_expect_of_a_none_says_its_message_at_elaboration`), `lang-types-patterns`, `parity` `source_stdlib::catalogue` | removed: `Option::expect` | T350, T352 | the tests of `expect` are gone or call `unwrap` |
 | `types_analog/stages.rs::the_position_table_is_the_spec_table` | none (no program changes) | T346 | row 11 of T1 names `E0231` |
 
-One program stops being accepted with no row of its own, for review: a module `where` that reads a param and is false for the
-params a run starts with (the top's defaults, or a `--param`) was not judged at all, and is `E0317` when the run starts
-(T348). The row of 8b speaks of a `set`; no test, listing or example of the tree writes such a module.
+A module `where` that reads a param and is false for a `--param` or a host `set` was judged by nothing after elaboration,
+and is `E0802` now: its row is in "Changes to programs accepted today" and in the ledger (8b). Entries are judged one at a
+time, in the order given, so two that hold only together are refused at the first (**PARA REVISAO**). A module with a param
+`where` and nothing else to run had no device and was judged by no `set`; it runs now (same row of 8b as the host `set`).
 
 Open for the close of the phase (T358): the pinning tests of the two `8a` rows (T341) and the refusal rows and
 `unswept_count.txt` of T343 are lane sc-8a's.
