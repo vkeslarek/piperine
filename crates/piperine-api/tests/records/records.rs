@@ -421,8 +421,9 @@ fn the_table_and_the_records_of_a_run_are_those_of_a_sink_that_reads_everything(
 fn diag03_ac3_warning_raised_run_write_record_sim() {
     // DIAG-03 AC 3, §19 rule 15: the simulator's warning is a record on `sim` with `kind`, `code` and `msg`, under the
     // instance that raised it, whatever streams the run keeps. The source holds `a` at 1 V, so `ln(v(a) - 2.0)` is not
-    // finite at any solution (`W0501`, §17.3); `--deny-warnings` fails the run with that code
-    let text = RecordSource::design("module M(a: Electrical) { }\ndigital for M { on cross(ln(v(a) - 2.0)) { } }\n", "    let m = M(a);\n");
+    // finite at any solution (`W0501`, §17.3); `--deny-warnings` fails the run with that code. The run keeps `edge`, a stream of
+    // the design (a name no `emit` writes is `E0801`), and not `sim`
+    let text = RecordSource::design("module M(a: Electrical) { }\ndigital for M { on cross((v(a) - 2.0).ln()) { } on at(1u) { emit(\"edge\", x: 1.0); } }\n", "    let m = M(a);\n");
     let records = RecordRun::kept_records(&text, &["edge"]);
     let records = records.unwrap_or_else(|failure| panic!("{failure}"));
     let warnings: Vec<&Record> = records.iter().filter(|record| record.stream == "sim").collect();
@@ -502,11 +503,12 @@ fn elab08_ac3_record_field_enum_without_repr_enum_r() {
 #[test]
 fn strm02_ac1_write_record_time_t_time_point_microstep() {
     // STRM-02 AC 1 (§19 rule 1): every record carries `t`, `n` and the path of its instance. The reaction at 1 us runs in
-    // microstep 0 of that instant; its commit to `k` wakes the second reaction in microstep 1 of the same instant
+    // microstep 0 of that instant; its commit to `k` wakes the second reaction in microstep 1 of the same instant. `k.changed()`
+    // also runs once at the start of the run, at time 0 (as in `elab08_ac2` below)
     let modules = "module M() { signal k: Bit<u8> = 0; }\ndigital for M { on at(1u) { k <- 1; emit(\"s\", seen: k); } on k.changed() { emit(\"s\", seen: k); } }\n";
     let records = RecordRun::records(&RecordSource::design(modules, "    let m = M();\n"));
     let places: Vec<(i64, u32, &str)> = records.iter().map(|r| ((r.time / 1e-15).round() as i64, r.microstep, r.instance.as_str())).collect();
-    assert_eq!(places, [(1_000_000_000, 0, "Top.m"), (1_000_000_000, 1, "Top.m")], "{records:?}");
+    assert_eq!(places, [(0, 0, "Top.m"), (1_000_000_000, 0, "Top.m"), (1_000_000_000, 1, "Top.m")], "{records:?}");
     let seen: Vec<&ApiRecordField> = records.iter().map(|r| &r.fields[0].1).collect();
-    assert_eq!(seen, [&ApiRecordField::Integer(0), &ApiRecordField::Integer(1)]);
+    assert_eq!(seen, [&ApiRecordField::Integer(0), &ApiRecordField::Integer(0), &ApiRecordField::Integer(1)]);
 }
