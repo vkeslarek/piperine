@@ -169,7 +169,7 @@ quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "three devices in parallel (m = 3) with the four resistances and the shunt, phi set"
+condition = "three devices in parallel (m = 3) with rd, rs and the shunt rds"
 analysis = "op"
 case = "multiplier"
 quantities = ["v(d)"]

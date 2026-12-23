@@ -4,6 +4,6 @@ R1 vin d 10
 V2 g 0 DC 0
 M1 d g 0 mn
 .model mn vdmos (vto=4 kp=25 is=2.5p n=1.1 rb=0.01 cjo=0.5n vj=0.6 fc=0.3 tt=100n vp=0.5)
-.options interp
-.tran 1n 1.5u 0 1n
+.options interp reltol=1e-7 abstol=1e-10 vntol=1e-9 trtol=1
+.tran 1n 1.5u 0 2p
 .end

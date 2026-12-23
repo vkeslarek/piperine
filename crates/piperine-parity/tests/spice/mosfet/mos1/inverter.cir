@@ -6,6 +6,6 @@ MN out g 0 0 nmn w=1e-05 l=2e-06 ad=2e-11 as=2e-11 pd=1.4e-05 ps=1.4e-05
 .model nmn nmos (level=1 vto=0.7 kp=4e-05 gamma=0.45 phi=0.6 lambda=0.03 tox=2e-08 cgso=4e-10 cgdo=3e-10 cgbo=2e-10 cj=0.0002 cjsw=3e-10)
 MP out g vdd vdd pmp w=2e-05 l=2e-06 ad=4e-11 as=4e-11 pd=2.4e-05 ps=2.4e-05
 .model pmp pmos (level=1 vto=-0.7 kp=2e-05 gamma=0.45 phi=0.6 lambda=0.03 tox=2e-08 cgso=4e-10 cgdo=3e-10 cgbo=2e-10 cj=0.0002 cjsw=3e-10)
-.options interp
-.tran 0.5n 200n
+.options interp reltol=1e-6 abstol=1e-12 vntol=1e-9 trtol=1
+.tran 0.5n 200n 0 5p
 .end

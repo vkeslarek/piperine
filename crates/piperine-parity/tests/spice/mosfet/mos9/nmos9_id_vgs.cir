@@ -3,5 +3,6 @@ VD d 0 DC 3.0
 VG g 0 DC 0.0
 M1 d g 0 0 nm1 w=1e-05 l=1e-06
 .model nm1 nmos (level=9 vto=1.0 kp=2e-05 nsub=1e15 nfs=1e11 theta=0.05 eta=0.1 kappa=0.5 xj=3e-07 rd=100.0 rs=100.0)
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
 .dc vg 0.0 5.0 0.2
 .end

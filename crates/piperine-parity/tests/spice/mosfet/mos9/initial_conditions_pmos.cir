@@ -7,6 +7,6 @@ R3 b 0 1e5
 M1 d g 0 b pm1 w=1e-05 l=2e-06 ic=-3.0,-1.0,1.0
 .model pm1 pmos (level=9 vto=-0.7 kp=3e-05 gamma=0.45 phi=0.7 nsub=1e16 tox=2.5e-08 u0=250.0 theta=0.1 eta=0.05 kappa=0.4 delta=0.3 vmax=1.5e5 xj=2e-07 nfs=1e11 ld=1e-07 cbd=1e-12 cbs=1e-12 cgso=4e-10 cgdo=3e-10 cgbo=2e-10)
 .ic v(g)=-1.0 v(d)=-3.0 v(b)=1.0
-.options interp
-.tran 2n 2u uic
+.options interp reltol=1e-6 abstol=1e-12 vntol=1e-9 trtol=1
+.tran 2n 2u 0 2n uic
 .end

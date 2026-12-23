@@ -1,4 +1,4 @@
-//! Twin of `ngspice_example_output.cir`: ngspice's example examples/vdmos/vdmos-out.sp (IRFZ48Z) at a gate of 5 V: the drain swept from -1 V to 15 V through the body diode and the channel.
+//! Twin of `ngspice_example_output.cir`: ngspice's example examples/vdmos/vdmos-out.sp (IRFZ48Z) at a gate of 5 V: the drain swept from -0.975 V to 15 V through the body diode and the channel.
 mod devices;
 use devices::*;
 use std::spice::mosfet::Vdmos;

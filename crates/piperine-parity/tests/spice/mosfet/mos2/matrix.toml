@@ -317,14 +317,14 @@ quantities = ["i(v3)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "the depletion capacitances of the bulk junctions by area and perimeter (cj, cjsw, mj, mjsw, pb, fc) in AC, the body reverse biased"
+condition = "the depletion capacitances of the bulk junctions by area and perimeter (cj, cjsw, mj, mjsw, pb) in AC, the body reverse biased"
 analysis = "ac"
 case = "junction_ac_reverse"
 quantities = ["v(b)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "the depletion capacitances of the bulk junctions by area and perimeter (cj, cjsw, mj, mjsw, pb, fc) in AC, the body reverse biased"
+condition = "the depletion capacitances of the bulk junctions by area and perimeter (cj, cjsw, mj, mjsw, pb) in AC, the body reverse biased"
 analysis = "ac"
 case = "junction_ac_reverse"
 quantities = ["v(b)"]

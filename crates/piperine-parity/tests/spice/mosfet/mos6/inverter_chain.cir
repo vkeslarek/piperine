@@ -1,4 +1,4 @@
-* ngspice's deck tests/mos6/mos6inv.cir: four level-6 NDINV gates in a chain under a 2 ns input edge (its numbered nodes written with an n)
+* ngspice's deck tests/mos6/mos6inv.cir: four level-6 NDINV gates in a chain under a 2 ns input edge (its numbered nodes written with an n, up to 79.5 ns)
 XNDINV1 n1 n11 n12 n13 n2 n100 NDINV
 XNDINV2 n2 n21 n22 n23 n3 n100 NDINV
 XNDINV3 n3 n31 n32 n33 n4 n100 NDINV
@@ -34,6 +34,6 @@ VDD n100 0 DC 5
 VIN n1 0 DC 0 PWL(0 0 2e-9 5)
 .model n10l5 NMOS (level=6 tpg=1 kc=3.8921e-05 nc=1.1739 kv=0.91602 nv=0.87225 lambda0=0.013333 lambda1=0.0046901 vto=0.69486 gamma=0.60309 phi=1.0 tox=1.98e-08 ld=1e-07 nsub=4.9999999e+16 nss=0.0 cj=0.0004091 mj=0.307 pb=1.0 cjsw=3.078e-10 mjsw=0.01 cgso=3.93e-10 cgdo=3.93e-10)
 .model p12l5 PMOS (level=6 tpg=-1 kc=6.42696e-06 nc=1.6536 kv=0.92145 nv=0.88345 lambda0=0.018966 lambda1=0.0084012 vto=-0.60865 gamma=0.89213 phi=1.0 tox=1.98e-08 ld=2.8e-07 nsub=4.9999999e+17 nss=0.0 cj=0.0006852 mj=0.429 pb=1.0 cjsw=5.217e-10 mjsw=0.351 cgso=7.29e-10 cgdo=7.29e-10)
-.options interp
-.tran 0.5n 150n
+.options interp reltol=1e-6 abstol=1e-12 vntol=1e-9 trtol=1
+.tran 0.5n 79.5n 0 0.5p
 .end

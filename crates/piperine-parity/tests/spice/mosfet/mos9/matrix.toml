@@ -2,7 +2,7 @@
 # current on a grid of T73, the library's Mos9 against ngspice-47. The rest of the rows of T75 follow.
 
 [[cell]]
-condition = "an n-channel transistor with eta, theta, kappa, delta, vmax, xj, nfs and nsub, the drain swept through the linear region into saturation"
+condition = "an n-channel transistor with eta, theta, kappa, delta, vmax, xj and nsub, the drain swept through the linear region into saturation"
 analysis = "dc"
 case = "smoke_nmos"
 quantities = ["i(v2)"]

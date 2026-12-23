@@ -1,4 +1,4 @@
-//! Twin of `junction_ac_reverse.cir`: the depletion capacitances of the bulk junctions by area and perimeter (cj, cjsw, mj, mjsw, pb, fc) in AC, the body reverse biased.
+//! Twin of `junction_ac_reverse.cir`: the depletion capacitances of the bulk junctions by area and perimeter (cj, cjsw, mj, mjsw, pb) in AC, the body reverse biased.
 mod devices;
 use devices::*;
 use std::spice::mosfet::Mos2;

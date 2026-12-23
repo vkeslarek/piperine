@@ -8,7 +8,7 @@ module SheetNmos() {
     signal g: Electrical;
     signal vdd: Electrical;
     let v1 = Source { dc: 5.0 }(vdd, gnd);
-    let v2 = Source { dc: 2.0 }(g, gnd);
+    let v2 = Source { dc: 5.0 }(g, gnd);
     let r1 = Resistor { r: 2000.0 }(vdd, d);
     let m1 = Mos6 { polarity: MosfetPolarity::Nmos, tpg: 1, kc: Some(3.8921e-05), nc: 1.1739, kv: 0.91602, nv: 0.87225, lambda0: Some(0.013333), lambda1: 0.0046901, vto: Some(0.69486), gamma: Some(0.60309), phi: Some(1.0), tox: Some(1.98e-08), ld: 1e-07, nsub: Some(4.9999999e+16), nss: 0.0, cj: Some(0.0004091), mj: 0.307, pb: 1.0, cjsw: Some(3.078e-10), mjsw: 0.01, cgso: 3.93e-10, cgdo: 3.93e-10, rsh: Some(200.0), l: Some(1e-06), w: Some(5e-06), nrd: Some(3.0), nrs: Some(2.0) }(d, g, gnd, gnd);
 }

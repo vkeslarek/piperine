@@ -8,6 +8,6 @@ R3 vb b 1000.0
 M1 d g 0 b nmod1 l=1e-06 w=5e-06 ad=2e-11 as=2e-11 pd=1.8e-05 ps=1.8e-05 icvds=1.5 icvgs=1.0 icvbs=-0.5
 .model nmod1 NMOS (level=6 cgdo=3.93e-10 cgso=3.93e-10 cj=0.0004091 cjsw=3.078e-10 gamma=0.60309 kc=3.8921e-05 kv=0.91602 lambda0=0.013333 lambda1=0.0046901 ld=1e-07 mj=0.307 mjsw=0.01 nc=1.1739 nss=0.0 nsub=4.9999999e+16 nv=0.87225 pb=1.0 phi=1.0 tox=1.98e-08 tpg=1 vto=0.69486)
 .ic v(g)=1 v(d)=1.5 v(b)=-0.5
-.options interp
-.tran 0.05n 20n uic
+.options interp reltol=1e-6 abstol=1e-12 vntol=1e-9 trtol=1
+.tran 0.05n 20n 0 50p uic
 .end

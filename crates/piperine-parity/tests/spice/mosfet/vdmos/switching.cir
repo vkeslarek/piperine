@@ -5,6 +5,6 @@ V2 vin 0 PULSE(0 10 100n 20n 20n 500n 1u)
 R2 vin g 10
 M1 d g 0 mn
 .model mn vdmos (vto=4 kp=25 rg=1.77 rd=10m rs=5m rb=3.75m cgdmax=2.1n cgdmin=0.05n a=0.3 cgs=1.8n cjo=0.55n is=2.5p tt=20n)
-.options interp
-.tran 1n 1u 0 1n
+.options interp reltol=1e-6 abstol=1e-9 vntol=1e-9 trtol=1
+.tran 1n 1u 0 50p
 .end
