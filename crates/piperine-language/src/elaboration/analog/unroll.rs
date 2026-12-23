@@ -356,21 +356,22 @@ impl AnalogLowering<'_, '_, '_> {
             frame.placements.retain(|key, _| !placements.contains(&key.call));
             frame.failed.retain(|key| !placements.contains(&key.call));
             frame.forget_sites_of(&inside);
-            let Some((stmts, tail)) = self.values().lower_statements(scope, &body.statements) else {
+            let Some((mut stmts, tail)) = self.values().lower_statements(scope, &body.statements) else {
                 ok = false;
                 break;
             };
             if let Some(unrolled) = scope.values.unrolled_loops.last_mut() {
                 out.append(&mut unrolled.flags);
             }
+            // the tail of the body is its last statement, guarded as the others are
+            if let Some(tail) = tail {
+                stmts.push(self.statement(Statement::Expression(tail)));
+            }
             // after a `break` decided in the run the iteration does not run: its statements are one `if` over the test that none happened
             if earlier_breaks.is_empty() || stmts.is_empty() {
                 out.extend(stmts);
             } else {
                 out.push(self.values().guard_after_exits(stmts, &earlier_breaks));
-            }
-            if let Some(tail) = tail {
-                out.push(self.statement(Statement::Expression(tail)));
             }
             // a `break` decided at elaboration ends the unrolling here: the loop is its iterations up to it
             if scope.values.unrolled_exit.take() == Some(UnrolledExit::Break) {
