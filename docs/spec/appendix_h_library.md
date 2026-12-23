@@ -128,7 +128,7 @@ The eight methods below `hypot` and above `is_nan` (`copysign` to `ln_1p`) are t
 
 1. `abs`, `floor`, `ceil`, `trunc`, `round`, `fract`, `min`, `max`, `clamp`, `signum`, `sqrt` and the three predicates are exact: each yields the value of the format that IEEE 754 defines. `floor` is the greatest integer not above the value, `ceil` the least not below, `trunc` the integer part toward zero. `round` is the nearest integer, a tie going away from zero. `fract` is the value minus its `trunc`.
 2. `sqrt` is the correctly rounded square root. It is NaN for a value below zero, and `-0.0` for `-0.0`.
-3. `min` and `max` are the lesser and the greater. When exactly one operand is NaN the result is the other operand.
+3. `min` and `max` are the lesser and the greater, `-0.0` being below `+0.0` (IEEE 754-2019 `minimumNumber` and `maximumNumber`). When exactly one operand is NaN the result is the other operand.
 4. `clamp` follows H.1 rule 3. It panics if `lo > hi` or if `lo` or `hi` is NaN. A NaN value stays NaN.
 5. `signum` is `1.0` for a positive value, `+0.0` and `+inf` included, `-1.0` for a negative value, `-0.0` and `-inf` included, and NaN for NaN.
 6. `exp`, `ln`, `log10`, `log2`, `powf`, `powi`, the trigonometric and hyperbolic functions, `atan2`, `hypot`, `cbrt`, `exp_m1` and `ln_1p` are the mathematical functions of those names, in radians. The result is the mathematical value rounded to the format, with an error of at most one unit in the last place; within that bound it is implementation-defined. An implementation **MUST** give one result for one argument throughout a session (G.69).

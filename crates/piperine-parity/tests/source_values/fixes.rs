@@ -1170,3 +1170,10 @@ fn a_closure_reads_the_generics_of_where_it_was_written() {
     // it, in a param value as in an analog body and a reaction: 4 * 10 + 3, 5 * 10 + 2 and 100 * 3 + 4
     FixesReadings::assert_rows(&["closure_generics.msl"], &[43.0, 52.0, 304.0]);
 }
+
+#[test]
+fn min_and_max_order_the_signed_zeros_in_every_float() {
+    // H.2 rule 3 (T264): `-0.0` is below `+0.0` in either order of `min` and `max`, in `f64`, `f32`, `f16` and `f128`, in a
+    // param value as in an analog body and a reaction: -2 * 10 + 2
+    FixesReadings::assert_rows(&["signed_zeros.msl"], &[-18.0, -18.0, -18.0, -18.0]);
+}

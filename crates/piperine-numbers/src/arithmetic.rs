@@ -31,6 +31,26 @@ impl Finite {
 pub struct NativeFloats;
 
 impl NativeFloats {
+    /// `x.min(y)` on `f32` (H.2 rule 3): the lesser value, `-0.0` below `+0.0`; one NaN operand yields the other.
+    pub fn minimum_f32(x: f32, y: f32) -> f32 {
+        if x < y || y.is_nan() || (x == y && x.is_sign_negative() == true) { x } else { y }
+    }
+
+    /// `x.max(y)` on `f32` (H.2 rule 3): the greater value, `-0.0` below `+0.0`; one NaN operand yields the other.
+    pub fn maximum_f32(x: f32, y: f32) -> f32 {
+        if x > y || y.is_nan() || (x == y && x.is_sign_negative() == false) { x } else { y }
+    }
+
+    /// `x.min(y)` on `f64` (H.2 rule 3): the lesser value, `-0.0` below `+0.0`; one NaN operand yields the other.
+    pub fn minimum_f64(x: f64, y: f64) -> f64 {
+        if x < y || y.is_nan() || (x == y && x.is_sign_negative() == true) { x } else { y }
+    }
+
+    /// `x.max(y)` on `f64` (H.2 rule 3): the greater value, `-0.0` below `+0.0`; one NaN operand yields the other.
+    pub fn maximum_f64(x: f64, y: f64) -> f64 {
+        if x > y || y.is_nan() || (x == y && x.is_sign_negative() == false) { x } else { y }
+    }
+
     /// `x.div_euclid(d)` on `f32` (H.2 rule 14): the exact integer quotient rounded once, NaN for a zero `d`.
     pub fn div_euclid_f32(x: f32, d: f32) -> f32 {
         f32::from_bits(IeeeArithmetic::new(BinaryFormat::SINGLE).quotient_euclid(u128::from(x.to_bits()), u128::from(d.to_bits())) as u32)
