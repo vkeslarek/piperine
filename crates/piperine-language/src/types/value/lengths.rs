@@ -66,9 +66,14 @@ impl ExpressionTyping<'_, '_> {
     /// Types a const expression the check keeps for the elaborator, which evaluates it per set of generic arguments
     /// (`{two() * N + 1}`): the evaluator reads every node at the type the check gave it. An expression already typed is
     /// left as it is, so that its faults are said once.
-    pub(in crate::types) fn type_deferred(&mut self, expr: BodyExpressionId) {
-        if self.state.result.value_type(expr).is_none() {
-            self.infer(expr);
+    pub(in crate::types) fn type_deferred(&mut self, file: crate::pom::FileId, expr: BodyExpressionId) {
+        if self.state.result.value_type(expr).is_some() {
+            return;
+        }
+        let (_, reached) = self.checker.reaching(|checker| ExpressionTyping::new(checker).infer(expr));
+        // the functions it calls are checked too: an instantiation the check folds evaluates them
+        if let Some(chain) = reached.into_iter().find_map(|decl| self.checker.demand(decl).err()) {
+            self.depends_on_itself(file, expr, &chain);
         }
     }
 

@@ -163,18 +163,16 @@ fn an_ordinary_fn_is_called_in_a_const() {
 #[test]
 fn a_discriminant_under_repr_is_the_value_a_cast_reads() {
     // EVAL-04 AC 4 (§1.3.7): a sparse or a negative discriminant under `#[repr(uN)]` is the value `as` reads. A tag of more than 64
-    // levels checks (`N` up to 128), but no device lays it out, so a design that holds one is refused by name.
+    // levels (`N` up to 128) is read the same way and is laid out (T715)
     for (repr, variants, read, wanted) in [
         ("u8", "A = -1, B = 0, C = 200", "Op::A as i32", "-1"),
         ("u8", "A = -1, B = 0, C = 200", "Op::C as i32", "200"),
         ("u64", "A = -5, B = 5", "Op::A as i32", "-5"),
+        ("u100", "A = 1 << 90, B = 3", "Op::B as i32", "3"),
     ] {
         let source = format!("#[derive(Repr)]\n#[repr({repr})]\nenum Op {{ {variants} }}\nconst V: i32 = {read};\nmodule Top() {{ p: i32 = V; }}");
         assert_eq!(WrittenPosition::value_of(&source), Ok(wanted.to_string()), "{source}");
     }
-    let wide = "#[derive(Repr)]\n#[repr(u100)]\nenum Op { A = 1 << 90, B = 3 }\nconst V: i32 = Op::B as i32;\nmodule Top() { p: i32 = V; }";
-    let Err(found) = WrittenPosition::value_of(wide) else { panic!("a tag of 100 levels is laid out by no device") };
-    assert_eq!(found, [("P0001".to_string(), "an enum whose tag has more than 64 levels, which no device lays out is not supported yet".to_string())]);
 }
 
 #[test]
@@ -301,5 +299,38 @@ fn an_encode_of_a_str_or_a_function_is_a_type_error() {
         let Err(found) = WrittenPosition::value_of(source) else { panic!("{source} is refused") };
         assert!(found.iter().any(|(code, _)| code == "E0180"), "{source}: {found:?}");
         assert!(found.iter().all(|(code, _)| code != "P0004"), "{source}: {found:?}");
+    }
+}
+
+#[test]
+fn a_const_argument_is_one_value_in_every_position() {
+    // §1.2.3, §3.8.5 (T753): a const argument written as an expression over a generic parameter is read by one rule: as the
+    // length of a field and of the array given to it (7, each was a length of its own), at a call from a const where it calls a
+    // function (1 + 2 * 3 + 1), and in a function value held by a `let`, given to a call and returned (1 + 3 + 1)
+    let items = "struct S<const N: usize> { a: [u8; N] }\nfn two() -> usize { 2 }\nfn f<const N: usize>(x: u8) -> u8 { x + N as u8 }\n\
+                 fn field<const N: usize>() -> u8 { let s: S<{N + 1}> = S { a: [7u8; {N + 1}] }; s.a[N] }\n\
+                 fn called<const N: usize>() -> u8 { f::<{two() * N + 1}>(1u8) }\n\
+                 fn held<const N: usize>() -> u8 { let h = f::<{N + 1}>; h(1u8) }\n\
+                 fn apply(h: fn(u8) -> u8) -> u8 { h(1u8) }\n\
+                 fn given<const N: usize>() -> u8 { apply(f::<{N + 1}>) }\n\
+                 fn chosen<const N: usize>() -> fn(u8) -> u8 { f::<{N + 1}> }\n\
+                 fn returned() -> u8 { let h = chosen::<3>(); h(1u8) }\n";
+    for (form, value) in [("field::<3>()", "7"), ("called::<3>()", "8"), ("held::<3>()", "5"), ("given::<3>()", "5"), ("returned()", "5")] {
+        let source = format!("{items}const K: usize = {form} as usize;\nmodule Top() {{ p: usize = K; }}");
+        assert_eq!(WrittenPosition::value_of(&source), Ok(value.to_string()), "{form}: {source}");
+    }
+}
+
+#[test]
+fn a_length_and_a_local_type_over_a_call_are_the_value_of_the_call() {
+    // §1.2.3, §3.8.5 (T753): a call in the length of an array or in the width of a declared local type is evaluated per
+    // instantiation, as in every other const position: 2 * 3 elements, the last one read, and a 6-bit number holding 63
+    let items = "fn two() -> usize { 2 }\nfn twice(n: usize) -> usize { 2 * n }\n\
+                 fn filled<const N: usize>() -> u8 { let a: [u8; {two() * N}] = [7u8; {two() * N}]; a[5] }\n\
+                 fn doubled<const N: usize>() -> u8 { let a: [u8; {twice(N)}] = [9u8; {twice(N)}]; a[5] }\n\
+                 fn narrow<const N: usize>() -> u8 { let y: UInt<{two() * N}> = 63u8 as UInt<{two() * N}>; y as u8 }\n";
+    for (form, value) in [("filled::<3>()", "7"), ("doubled::<3>()", "9"), ("narrow::<3>()", "63")] {
+        let source = format!("{items}const K: usize = {form} as usize;\nmodule Top() {{ p: usize = K; }}");
+        assert_eq!(WrittenPosition::value_of(&source), Ok(value.to_string()), "{form}: {source}");
     }
 }

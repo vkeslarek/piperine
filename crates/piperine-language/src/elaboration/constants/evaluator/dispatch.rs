@@ -39,6 +39,13 @@ impl ConstEval<'_, '_> {
         self.written_item(LanguageItem::OmittableOmitted, own)
     }
 
+    /// What a `sum` of elements of type `own` runs where `own` is no number (H.7 rule 9): the written `add` and the written
+    /// `ZERO` it starts from. `None` when either is not written.
+    pub(in crate::elaboration) fn written_sum(&self, own: &CheckedType) -> Option<(AssociatedItem, AssociatedItem)> {
+        let add = self.written_item(LanguageItem::AddFunction, own).filter(|add| !self.is_intrinsic_function(add.item))?;
+        Some((add, self.written_item(LanguageItem::ZeroConstant, own)?))
+    }
+
     /// The function of the library trait function `function` (`default`, `eq`) that a written `impl` of the trait gives `own`,
     /// dispatched as every trait item through a type is (`chosen_impl`), with what its body reads its parameters as. `None` when no
     /// `impl` is written for `own`, or the one that is leaves the function to the trait's own default.

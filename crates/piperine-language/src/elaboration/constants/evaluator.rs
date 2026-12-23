@@ -188,7 +188,26 @@ impl<'d, 't> ConstEval<'d, 't> {
             })
             .chain(self.frame_params.counts())
             .collect();
-        self.types.fold_with(expr, values)
+        self.types.fold_with(expr, values).or_else(|| self.evaluated_here(expr))
+    }
+
+    /// The integer const expression `expr` no fold of its tokens reads (`{two() * N}`), evaluated by an evaluator of its
+    /// own under what this instance binds: one reader of a const argument, the fold its fast path. `None` for an expression
+    /// the check did not type, which the fold alone reads, and for one that has no value here.
+    fn evaluated_here(&self, expr: BodyExpressionId) -> Option<u128> {
+        if self.depth >= CALL_DEPTH {
+            return None;
+        }
+        self.types.value_type(expr)?;
+        let mut apart = ConstEval::new(self.design, self.types);
+        apart.set_limits(self.limits);
+        apart.depth = self.depth + 1;
+        apart.substitution = self.substitution.clone();
+        apart.frame_params = self.frame_params.clone();
+        match apart.value(expr, &self.frame_params) {
+            Ok(TypeConstant::Integer(value)) => u128::try_from(value).ok(),
+            _ => None,
+        }
     }
 
     /// `ty` with the const terms it holds, an array length, an integer width or an argument of a generic type, folded over the const
@@ -416,7 +435,7 @@ impl<'d, 't> ConstEval<'d, 't> {
             Some(lift) => {
                 let value = self.fold_written(expr, bindings)?;
                 // the `lift` of a generic impl reads the impl's parameters as the check recorded them for this argument
-                let outer = self.lift_substitution(&lift).map(|own| self.set_substitution(own));
+                let outer = self.lift_substitution(&lift)?.map(|own| self.set_substitution(own));
                 let lifted = self.apply_function(expr, lift.item, vec![control::ControlArgument { value }]);
                 if let Some(outer) = outer {
                     self.set_substitution(outer);
@@ -429,9 +448,9 @@ impl<'d, 't> ConstEval<'d, 't> {
 
     /// What the body of the `lift` of the instantiation `lift` reads the parameters of its generic `impl` as: the arguments the
     /// check recorded (`M = 32` of `impl<const M: usize> Lift<Int<M>> for L` given `7`). `None` for an `impl` with none.
-    fn lift_substitution(&self, lift: &crate::types::Instantiation) -> Option<crate::types::Substitution> {
-        let owner = self.design.declaration_data(lift.item).parent.filter(|owner| self.design.declaration_data(*owner).generics_span.is_some())?;
-        Some(self.substitution_here(owner, &lift.arguments))
+    fn lift_substitution(&mut self, lift: &crate::types::Instantiation) -> Result<Option<crate::types::Substitution>, ConstFault> {
+        let Some(owner) = self.design.declaration_data(lift.item).parent.filter(|owner| self.design.declaration_data(*owner).generics_span.is_some()) else { return Ok(None) };
+        self.substitution_here(owner, &lift.arguments).map(Some)
     }
 
     /// What `expr` folds to as it is written, before any lift.

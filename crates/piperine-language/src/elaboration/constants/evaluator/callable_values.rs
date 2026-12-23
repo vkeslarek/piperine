@@ -33,7 +33,7 @@ impl ConstEval<'_, '_> {
     pub(super) fn callable_constant(&mut self, expr: BodyExpressionId, value: TypeConstant) -> Result<TypeConstant, ConstFault> {
         let callable = match self.held_function(value) {
             Some(FnValue::Named(function)) => CallableValue::new(CallableBody::Function { function, site: None }, Substitution::new()),
-            Some(FnValue::Instance { function, site }) => CallableValue::new(CallableBody::Function { function, site: Some(site) }, self.substitution.clone()),
+            Some(FnValue::Instance { function, site, written }) => CallableValue::new(CallableBody::Function { function, site: Some(site) }, (*written).clone()),
             Some(FnValue::Closure { site, params, body, captured, made }) => {
                 let callable = CallableValue::new(CallableBody::Closure { site, parameters: params, body }, made.substitution.clone());
                 self.with_captures(callable, (site, body), &captured, &made)?
@@ -136,7 +136,7 @@ impl ConstEval<'_, '_> {
         let callable = self.callable(number)?.clone();
         let (site, params, body) = match callable.body {
             CallableBody::Function { function, site: None } => return Some(FnValue::Named(function)),
-            CallableBody::Function { function, site: Some(site) } => return Some(FnValue::Instance { function, site }),
+            CallableBody::Function { function, site: Some(site) } => return Some(FnValue::Instance { function, site, written: Arc::new(callable.substitution) }),
             CallableBody::Closure { site, parameters, body } => (site, parameters, body),
         };
         let mut captured = BTreeMap::new();

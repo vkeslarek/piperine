@@ -241,6 +241,10 @@ impl ExpressionTyping<'_, '_> {
             // `[bool; T::WIDTH]`: the level count of the type argument, known at the instantiation (§2)
             None if let Some(parameter) = self.generics().width_parameter_of(len) => Some(Length::Generic(ConstTerm::Width(parameter))),
             None if self.generics().mentions_generic_parameter(len) => {
+                if self.generics().holds_call(len) {
+                    let file = self.file_of_expression(len);
+                    self.type_deferred(file, len);
+                }
                 self.generics().defer_constant(len);
                 Some(Length::Generic(ConstTerm::Expression(self.generics().canonical_length(len))))
             }
