@@ -2149,6 +2149,7 @@ observe
 observed
 observer
 observes
+obstacle
 occupies
 odd
 of

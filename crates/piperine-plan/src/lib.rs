@@ -6,7 +6,8 @@
 //! - `plan`, `pin`, `resolved`, `array`: the plan of one body and the layouts of its pins, of a resolved net and of an array
 //!   of carriers; `digital`, `composite`, `widths`: the digital half of a plan and the layouts of aggregates and number widths;
 //! - `derive`, `child_index`: the params a design derives from other params, and a child of a body by name; `netlist`, `bind_index`: the circuit of a design and the tables its bind reads; `fusion`: which
-//!   instances run as one fused unit, a side table beside the `Ir`; `placement`: a fused domain as the netlist places it.
+//!   instances run as one fused unit, a side table beside the `Ir`; `placement`: a fused domain as the netlist places it;
+//! - `gradient`: which params have a gradient, and the reads a build is differentiated against.
 //!
 //! Data path: `Ir` → `BodyPlan` (the shape and what each function computes) → `PlanNetlist` → `CircuitInstance`.
 
@@ -20,6 +21,7 @@ mod derive;
 mod digital;
 mod error;
 mod fusion;
+mod gradient;
 mod netlist;
 mod pin;
 mod placement;
@@ -37,6 +39,7 @@ pub use fusion::{
     BoundaryInput, BoundaryOutput, BoundarySource, DomainGrouping, DomainMode, DomainReport, FunctionNets, FusedBoundary, FusedDomain, FusedDomainPlan, FusedNet, FusedOrder, FusedSchedule, FusedSite, FusedSites, FusedSlot, FusedState, FusedUnitPins, FusedUnitPlan, FusionCandidates, FusionExclusion, GlobalPin,
     FusionInputs, FusionMode, FusionModeRequest, FusionPlan, FusionReport, InputStability, LiteralDelay, ModeRule, InstanceNets, InstanceStanding, MemberReaction, NetUsage, ReadAspects, ScheduleRun, SlotWriter, StateByte, UnitPinBinding, ValuePin,
 };
+pub use gradient::{BodyGradientReads, GradientObstacle, GradientReach, GradientReads};
 pub use digital::{CarrierLayout, ReactionMode, ReactionPlan, RecordLayout, StatementPlan};
 pub use netlist::{FusionChoice, Modules, PlanNetlist};
 pub use pin::PinLayout;

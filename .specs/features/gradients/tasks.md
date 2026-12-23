@@ -192,8 +192,8 @@ T40 -> T41
 **Executor**: Opus implements, another Opus verifies
 
 **Done when**:
-- [ ] the signatures are design's, letter for letter
-- [ ] no caller of `Transpiler::new` changes
+- [x] the signatures are design's, letter for letter
+- [x] no caller of `Transpiler::new` changes
 
 **Tests**: the existing suites, unmoved
 **Gate**: none: no cargo in phase 1; compiled in T35

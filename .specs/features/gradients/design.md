@@ -189,11 +189,11 @@ A lane codes against these lines and nothing else. Doc comments are left out her
 
 ```rust
 // piperine-plan, src/gradient.rs
-pub enum NoGradientReason { Selects, DiscreteOnly, Structural, NotFloat, Foreign }
+pub enum GradientObstacle { Selects, DiscreteOnly, Structural, NotFloat, Foreign }
 pub struct GradientReach { /* per instance and param */ }
 impl GradientReach {
     pub fn of(ir: &Ir) -> GradientReach;
-    pub fn param(&self, instance: InstanceId, param: u32) -> Result<(), NoGradientReason>;
+    pub fn param(&self, instance: InstanceId, param: u32) -> Result<(), GradientObstacle>;
 }
 #[derive(Default)] pub struct GradientReads { /* per body */ }
 impl GradientReads {
@@ -201,10 +201,11 @@ impl GradientReads {
     pub fn body(&self, body: BodyId) -> BodyGradientReads;               // empty for a body no tangent reaches
     pub fn is_empty(&self) -> bool;
 }
-#[derive(Clone, Default)] pub struct BodyGradientReads { pub params: BTreeSet<u32>, pub carriers: BTreeSet<u32>, pub time: bool }
+#[derive(Clone, Default)] pub struct BodyGradientReads { pub params: BTreeSet<u32>, pub carriers: BTreeSet<u32>, pub time: bool }   // is_empty()
 
 // piperine-transpile, src/transpiler.rs
 impl Transpiler { pub fn differentiated(ir: Arc<Ir>, reads: GradientReads) -> Result<Transpiler, TranspileError>; }   // `new` passes the empty set
+impl Transpiler { pub fn gradient_reads(&self) -> &GradientReads; }
 
 // piperine-analog-solver, src/device/tangent.rs
 #[derive(Clone, Copy)] pub struct StepMotion { pub start: f64, pub end: f64, pub previous_start: f64 }  // dt/dp of the ends
