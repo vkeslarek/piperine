@@ -583,8 +583,8 @@ impl Session {
                 Ok((Some(Transfer { input: transfer_input, output: NodeIdentifier::Anonymous(node.id().index()) }), Vec::new()))
             }
             RequestAnalysis::Sensitivity { with_respect_to: wrt } => {
-                if let Some(path) = probes.iter().find_map(|probe| match probe { Probe::Net { path, .. } | Probe::Shaped { path, .. } | Probe::Param { path, .. } | Probe::Empty { path } => Some(path.clone()), Probe::Term { instance, .. } => Some(format!("i({instance})")), Probe::OperatingPointVariable { path, .. } => Some(path.clone()), _ => None }) {
-                    let message = format!("`{path}` is a discrete net, a param, a flow term or an operating-point variable: a `sens` run differentiates nodes and flows, not a discrete value");
+                if let Some(path) = probes.iter().find_map(|probe| match probe { Probe::Net { path, .. } | Probe::Shaped { path, .. } | Probe::Param { path, .. } | Probe::Empty { path } => Some(path.clone()), Probe::OperatingPointVariable { path, .. } => Some(path.clone()), _ => None }) {
+                    let message = format!("`{path}` is a discrete net, a param or an operating-point variable: a `sens` run differentiates nodes and flows, not a discrete value");
                     return Err(Failure::Host { code: "P0010", message });
                 }
                 let params = wrt.iter().map(|entry| ParamPath::resolve(ir, top, entry)).collect::<Result<Vec<_>, Failure>>()?;
@@ -601,6 +601,15 @@ impl Session {
                 }
                 Ok((None, params))
             }
+            // a `noise` run prints its densities and operating-point variables: the current of a branch that is no potential
+            // branch has no column there, and is refused rather than dropped
+            RequestAnalysis::Noise { .. } => match probes.iter().find(|probe| matches!(probe, Probe::Term { .. })) {
+                Some(probe) => {
+                    let message = format!("`{}` is named by `print`, a flow term a `noise` run does not print: name it as `output` for its density", probe.label());
+                    Err(Failure::Host { code: "P0010", message })
+                }
+                None => Ok((None, Vec::new())),
+            },
             _ => Ok((None, Vec::new())),
         }
     }

@@ -93,3 +93,77 @@ fn a_pss_prints_i_of_an_instance_over_the_orbit() {
     assert_eq!(table.columns, ["time", "PssRc.vin", "PssRc.vout", "i(PssRc.r1)"]);
     FlowRun::follows_ohm(&table);
 }
+
+/// The sensitivities and the sweeps of the flow term tests.
+struct FlowRequests;
+
+impl FlowRequests {
+    /// The sensitivity of `i(r2)` of the divider (10 V over 1 kohm then 3 kohm) to `r1.r`, `r2.r` and `v1.dc`.
+    fn divider_sensitivities() -> Table {
+        let wrt = ["r1.r", "r2.r", "v1.dc"].map(str::to_string).to_vec();
+        FlowRun::table("divider.msl", RequestOverrides { with_respect_to: wrt, ..FlowRun::overrides("sens", &["i(r2)"]) })
+    }
+
+    /// The sweep of `ac_rc` from `from` to `to` hertz at one point per decade, printing `print`.
+    fn sweep(from: f64, to: f64, print: &[&str]) -> Table {
+        FlowRun::table("ac_rc.msl", RequestOverrides { from: Some(from), to: Some(to), per_decade: Some(1), ..FlowRun::overrides("ac", print) })
+    }
+
+    /// The real and the imaginary part of the phasor whose magnitude and phase in degrees start at `column` of `row`.
+    fn phasor(row: &[TableCell], column: usize) -> (f64, f64) {
+        let (magnitude, phase) = (FlowRun::real(&row[column]), FlowRun::real(&row[column + 1]).to_radians());
+        (magnitude * phase.cos(), magnitude * phase.sin())
+    }
+}
+
+#[test]
+fn an_ac_run_prints_the_magnitude_and_phase_of_i() {
+    // HAN-14 AC 3: at the corner, 100 kHz, the current of the 1 kohm is 1 V / (sqrt 2 kohm), 45 degrees ahead
+    let table = FlowRequests::sweep(1e3, 1e7, &["i(r1)"]);
+    assert_eq!(table.columns, ["freq", "mag(i(AcRc.r1))", "phase(i(AcRc.r1))"]);
+    let row = table.rows.iter().find(|row| (FlowRun::real(&row[0]) - 1e5).abs() < 1.0).expect("a row at 100 kHz");
+    FlowRun::holds(ToleranceContract::AC_MAGNITUDE, "|i(r1)|", 7.0710678118654752e-4, FlowRun::real(&row[1]));
+    FlowRun::holds(ToleranceContract::AC_PHASE, "arg i(r1)", std::f64::consts::FRAC_PI_4, FlowRun::real(&row[2]).to_radians());
+}
+
+#[test]
+fn i_of_a_resistor_is_its_voltage_over_its_resistance_in_ac() {
+    // HAN-14 AC 6, from 10 kHz, where the drop across the resistor is not lost to the rounding of a phasor's parts
+    let table = FlowRequests::sweep(1e4, 1e6, &["vin", "out", "i(r1)"]);
+    assert!(!table.rows.is_empty());
+    for row in &table.rows {
+        let (vin, out, current) = (FlowRequests::phasor(row, 1), FlowRequests::phasor(row, 3), FlowRequests::phasor(row, 5));
+        FlowRun::holds(ToleranceContract::FUNCTION_GRID, "re i(r1)", (vin.0 - out.0) / 1000.0, current.0);
+        FlowRun::holds(ToleranceContract::FUNCTION_GRID, "im i(r1)", (vin.1 - out.1) / 1000.0, current.1);
+    }
+}
+
+#[test]
+fn a_sens_run_prints_the_sensitivity_of_i() {
+    // HAN-14 AC 4: one row per param of `wrt`, in its order
+    let table = FlowRequests::divider_sensitivities();
+    assert_eq!(table.columns, ["param", "d(i(Divider.r2))"]);
+    let params: Vec<&TableCell> = table.rows.iter().map(|row| &row[0]).collect();
+    assert_eq!(params, [&TableCell::Text("Divider.r1.r".into()), &TableCell::Text("Divider.r2.r".into()), &TableCell::Text("Divider.v1.dc".into())]);
+}
+
+#[test]
+fn the_divider_current_has_its_closed_form_sensitivities() {
+    // HAN-14 AC 5: I = V / (R1 + R2), so dI/dR = -V / (R1 + R2)^2 and dI/dV = 1 / (R1 + R2)
+    let table = FlowRequests::divider_sensitivities();
+    for (row, derivative) in table.rows.iter().zip([-6.25e-7, -6.25e-7, 2.5e-4]) {
+        FlowRun::holds(ToleranceContract::SENSITIVITY, "d i(r2)", derivative, FlowRun::real(&row[1]));
+    }
+}
+
+#[test]
+fn noise_tf_and_pz_keep_their_refusal_of_a_flow_term() {
+    let noise = RequestOverrides { output: Some("out".into()), input: Some("v1".into()), from: Some(1e3), to: Some(1e5), per_decade: Some(1), ..FlowRun::overrides("noise", &["i(r1)"]) };
+    let transfer = |analysis: &str| RequestOverrides { input: Some("v1".into()), output: Some("out".into()), ..FlowRun::overrides(analysis, &["i(r1)"]) };
+    for overrides in [noise, transfer("tf"), transfer("pz")] {
+        match FlowRun::run(&FlowRun::twin("ac_rc.msl"), overrides) {
+            Err(Failure::Host { code: "P0010", message }) => assert!(message.contains("i("), "{message}"),
+            other => panic!("P0010, found {other:?}"),
+        }
+    }
+}

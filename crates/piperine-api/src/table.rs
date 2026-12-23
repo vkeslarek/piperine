@@ -7,7 +7,7 @@ mod scattering;
 use piperine_abi::raw::leaf;
 use piperine_ir::ValueType;
 use piperine_plan::CarrierLayout;
-use piperine_solver::prelude::{AcAnalysisResult, DcAnalysisResult, CircuitNet, FlowTerm, PoleZeroResult, SensitivityResult, TransferFunctionAnalysisResult, TransientAnalysisResult};
+use piperine_solver::prelude::{AcAnalysisResult, DcAnalysisResult, FlowTerm, PoleZeroResult, SensitivityResult, TransferFunctionAnalysisResult, TransientAnalysisResult};
 
 use crate::composite::CompositeCell;
 use crate::number_cell::{FloatCell, NumberCell, WideCell};
@@ -242,18 +242,18 @@ impl Table {
     }
 
     /// The sensitivities: the column `param` (the full path), then `d(<label>)` per probe; one row
-    /// per `wrt` entry in order. `outputs[i]` is the net the solver differentiated for
-    /// `probes[i]`, the key its result holds the derivative under. A derivative the result lacks is
+    /// per `wrt` entry in order. `outputs[i]` is the key the result holds the derivative of
+    /// `probes[i]` under: the label of the net the solver differentiated, or of a flow term's instance. A derivative the result lacks is
     /// a `Failure`, never a zero.
-    pub fn sensitivities(probes: &[Probe], outputs: &[CircuitNet], wrt: &[ParamPath], result: &SensitivityResult) -> Result<Table, Failure> {
+    pub fn sensitivities(probes: &[Probe], outputs: &[String], wrt: &[ParamPath], result: &SensitivityResult) -> Result<Table, Failure> {
         let mut columns = vec!["param".to_string()];
         columns.extend(probes.iter().map(|probe| format!("d({})", probe.label())));
         let rows = wrt
             .iter()
             .map(|param| {
                 let mut row = vec![TableCell::Text(param.label())];
-                for (probe, net) in probes.iter().zip(outputs) {
-                    let derivative = result.get(net.label(), &param.instance, &param.param);
+                for (probe, output) in probes.iter().zip(outputs) {
+                    let derivative = result.get(output, &param.instance, &param.param);
                     let missing = || Failure::Backend(format!("the sensitivity holds no derivative of `{}` by `{}`", probe.label(), param.label()));
                     row.push(TableCell::Real(derivative.ok_or_else(missing)?));
                 }
@@ -281,9 +281,10 @@ impl Table {
 
     /// An AC sweep: the column `freq`, then `mag(<path>)` and `phase(<path>)` per probe, the
     /// phase in degrees; one row per frequency. An operating-point variable is the column `<path>`, its value at the
-    /// operating point the sweep is linearized at (§21 rule 6), the same in every row, which `variable` gives. A
-    /// discrete net has no phasor: `E0801`.
-    pub fn frequency(probes: &[Probe], result: &AcAnalysisResult, variable: &dyn Fn(&str, &str) -> Option<Vec<u8>>) -> Result<Table, Failure> {
+    /// operating point the sweep is linearized at (§21 rule 6), the same in every row, which `variable` gives. The current
+    /// of a branch that is no potential branch is the sum of the terms `flows` gives at its probe's place, which the sweep
+    /// was asked for (`AcSolver::with_terms`). A discrete net has no phasor: `E0801`.
+    pub fn frequency(probes: &[Probe], result: &AcAnalysisResult, flows: &[Vec<FlowTerm>], variable: &dyn Fn(&str, &str) -> Option<Vec<u8>>) -> Result<Table, Failure> {
         let mut columns = vec!["freq".to_string()];
         let mut held = Vec::new();
         for probe in probes {
@@ -296,10 +297,6 @@ impl Table {
                 let message = format!("`{path}` is a discrete net or a param: an `ac` run prints nodes and flows, which have a phasor");
                 return Err(Failure::Host { code: "E0801", message });
             }
-            if let Probe::Term { instance, .. } = probe {
-                let message = format!("`i({instance})` is a flow term: an `ac` run prints the flow of a potential branch");
-                return Err(Failure::Host { code: "E0801", message });
-            }
             columns.push(format!("mag({})", probe.label()));
             columns.push(format!("phase({})", probe.label()));
         }
@@ -308,7 +305,7 @@ impl Table {
             .map(|step| {
                 let mut row = vec![TableCell::Real(step.frequency)];
                 let mut held = held.iter();
-                for probe in probes {
+                for (at, probe) in probes.iter().enumerate() {
                     if let Probe::OperatingPointVariable { .. } = probe {
                         row.push(held.next().cloned().ok_or_else(|| Failure::Backend(format!("no value was read for `{}`", probe.label())))?);
                         continue;
@@ -316,7 +313,8 @@ impl Table {
                     let phasor = match probe {
                         Probe::Node { id, .. } => step.get_node(id),
                         Probe::Flow { branch, .. } => step.get_branch(branch.clone()),
-                        Probe::Net { .. } | Probe::Param { .. } | Probe::Shaped { .. } | Probe::Term { .. } | Probe::Empty { .. } | Probe::OperatingPointVariable { .. } => None,
+                        Probe::Term { .. } => Table::terms_of(probe, flows, at)?.iter().map(|term| step.term_phasor(term)).sum(),
+                        Probe::Net { .. } | Probe::Param { .. } | Probe::Shaped { .. } | Probe::Empty { .. } | Probe::OperatingPointVariable { .. } => None,
                     };
                     let phasor = phasor.ok_or_else(|| Failure::Backend(format!("the step at {} Hz holds no value for `{}`", step.frequency, probe.label())))?;
                     row.push(TableCell::Real(phasor.norm()));
@@ -638,7 +636,7 @@ mod tests {
             Probe::Node { path: "Top.out".into(), id: NodeIdentifier::Anonymous(2) },
             Probe::Node { path: "Top.mid".into(), id: NodeIdentifier::Anonymous(3) },
         ];
-        let outputs = [CircuitNet::node(1, "v(n2)"), CircuitNet::node(2, "v(n3)")];
+        let outputs = ["v(n2)".to_string(), "v(n3)".to_string()];
         let wrt = [ParamPath { instance: "Top.r2".into(), param: "r".into() }, ParamPath { instance: "Top.r1".into(), param: "r".into() }];
         let mut d = std::collections::HashMap::new();
         for (net, param, value) in [("v(n2)", "Top.r2.r", 6.25e-4), ("v(n2)", "Top.r1.r", -1.875e-3), ("v(n3)", "Top.r2.r", 1.0), ("v(n3)", "Top.r1.r", 2.0)] {
