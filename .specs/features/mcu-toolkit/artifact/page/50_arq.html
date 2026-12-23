@@ -1,0 +1,93 @@
+
+<h2 id="arq"><span class="n">5</span>Arquitetura</h2>
+<figure class="fig" id="fig-arq">
+<svg viewBox="0 0 1000 470" role="img" aria-label="Arquitetura: na thread do firmware, a aplicação e os drivers usam os handles, que falam com os periféricos, que usam o relógio do firmware; o relógio troca Yield e Resume com o device core na thread do solver; o core fala por bytes com as células de pad em MSL, que são nós do circuito junto com os alvos de barramento.">
+<defs><marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+<g font-family="Source Sans 3, sans-serif" font-size="13" fill="currentColor">
+<text x="20" y="24" font-weight="700" font-size="15">Thread do firmware (Rust)</text>
+<text x="560" y="24" font-weight="700" font-size="15">Thread do solver</text>
+<g stroke="currentColor" fill="none" stroke-width="1.4">
+<rect x="20" y="40" width="440" height="52"/>
+<rect x="20" y="112" width="440" height="52"/>
+<rect x="20" y="184" width="440" height="70"/>
+<rect x="20" y="274" width="440" height="80" stroke-width="3"/>
+<rect x="20" y="374" width="440" height="60"/>
+<rect x="560" y="374" width="420" height="60"/>
+<rect x="560" y="274" width="420" height="80"/>
+<rect x="560" y="150" width="200" height="100"/>
+<rect x="780" y="150" width="200" height="100"/>
+<rect x="560" y="40" width="420" height="80"/>
+<line x1="240" y1="92" x2="240" y2="110" marker-end="url(#a1)"/>
+<line x1="240" y1="164" x2="240" y2="182" marker-end="url(#a1)"/>
+<line x1="240" y1="254" x2="240" y2="272" marker-end="url(#a1)"/>
+<line x1="240" y1="354" x2="240" y2="372" marker-end="url(#a1)"/>
+<line x1="460" y1="392" x2="558" y2="392" marker-end="url(#a1)"/>
+<line x1="560" y1="418" x2="462" y2="418" marker-end="url(#a1)"/>
+<line x1="770" y1="374" x2="770" y2="356" marker-end="url(#a1)" marker-start="url(#a1)"/>
+<line x1="660" y1="274" x2="660" y2="252" marker-end="url(#a1)" marker-start="url(#a1)"/>
+<line x1="880" y1="274" x2="880" y2="252" marker-end="url(#a1)" marker-start="url(#a1)"/>
+<line x1="660" y1="150" x2="660" y2="122" marker-end="url(#a1)" marker-start="url(#a1)"/>
+<line x1="880" y1="150" x2="880" y2="122" marker-end="url(#a1)" marker-start="url(#a1)"/>
+</g>
+<text x="240" y="62" text-anchor="middle" font-weight="700">Aplicação (no_std, genérica) e drivers do crates.io</text>
+<text x="240" y="80" text-anchor="middle">iguais no chip; nenhuma linha conhece o simulador</text>
+<text x="240" y="134" text-anchor="middle" font-weight="700">Handles: Pin, PwmChannel, AdcChannel, I2c, Spi, Uart, Can</text>
+<text x="240" y="152" text-anchor="middle">implementam os traits; finos</text>
+<text x="240" y="206" text-anchor="middle" font-weight="700">Periféricos (trait Peripheral)</text>
+<text x="240" y="224" text-anchor="middle">PwmTimer · AdcSequencer · I2cController · SpiController</text>
+<text x="240" y="242" text-anchor="middle">UartPort · CanController · EdgeDetector · Countdown · Watchdog</text>
+<text x="240" y="298" text-anchor="middle" font-weight="700">FirmwareClock: a única espera</text>
+<text x="240" y="316" text-anchor="middle">tempo em ticks, custos, tabela de interrupções</text>
+<text x="240" y="334" text-anchor="middle">block_until(condição): avança periféricos, entrega handlers, cede</text>
+<text x="240" y="398" text-anchor="middle" font-weight="700">FirmwareLink</text>
+<text x="240" y="416" text-anchor="middle">a thread só roda entre um Resume e o Yield seguinte</text>
+<text x="510" y="386" text-anchor="middle" font-size="12">Yield</text>
+<text x="510" y="434" text-anchor="middle" font-size="12">Resume</text>
+<text x="770" y="398" text-anchor="middle" font-weight="700">McuDevice (extern "cosim")</text>
+<text x="770" y="416" text-anchor="middle">commits com tick; um wake; não conhece periférico</text>
+<text x="770" y="298" text-anchor="middle" font-weight="700">McuIo: bytes em carriers discretos</text>
+<text x="770" y="316" text-anchor="middle">drive, pull, mode, watch → · ← level, edge</text>
+<text x="770" y="334" text-anchor="middle">adc_start, adc_acquire, dac_code → · ← adc_done, adc_code</text>
+<text x="660" y="176" text-anchor="middle" font-weight="700">McuPadCell (MSL)</text>
+<text x="660" y="194" text-anchor="middle">ron, tr, pulls, limiares,</text>
+<text x="660" y="212" text-anchor="middle">fuga, checagem de imax</text>
+<text x="660" y="236" text-anchor="middle">um por pino</text>
+<text x="880" y="176" text-anchor="middle" font-weight="700">McuAdcInput (MSL)</text>
+<text x="880" y="194" text-anchor="middle">chave rsample, csample,</text>
+<text x="880" y="212" text-anchor="middle">referência, quantização</text>
+<text x="880" y="236" text-anchor="middle">amostra o nó do pad</text>
+<text x="770" y="64" text-anchor="middle" font-weight="700">Os nós do circuito</text>
+<text x="770" y="82" text-anchor="middle">estágio de potência, divisores, pull-ups, trilhas</text>
+<text x="770" y="100" text-anchor="middle">std::bus: I2cTarget, SpiTarget, UartEnd, monitores · outros Mcu</text>
+</g>
+</svg>
+<figcaption>O que cruza entre as duas threads é uma forma só: <code>Yield { commits com tick, wake: tick ou pads }</code> e <code>Resume { now, causa, níveis, códigos }</code>. O device não conhece nenhum periférico, então um periférico novo não muda a ABI, o bundle <code>McuIo</code> nem o MSL. A caixa de traço grosso é o único lugar em que o firmware espera.</figcaption>
+</figure>
+
+<h3><span class="n">5.1</span>O que é modelo de hardware e o que é firmware</h3>
+<div class="scroll"><table>
+<thead><tr><th>Camada</th><th>Escrita em</th><th>O que contém</th></tr></thead>
+<tbody>
+<tr><td>Elétrica</td><td>MSL, <code>std::mcu</code></td><td>Tudo que tem volts e ampères: driver do pad, limiares, pulls, fuga, capacitor de amostragem, referência, DAC, brown-out.</td></tr>
+<tr><td>Alvos e analisadores</td><td>MSL, <code>std::bus</code></td><td>Alvo I2C, alvo SPI, ponta de UART, transceiver CAN; um monitor por barramento, que emite records.</td></tr>
+<tr><td>Periféricos do MCU</td><td>Rust, <code>piperine-mcu</code></td><td>A sequência de cada periférico em ticks: qual pad é dirigido ou amostrado, e quando.</td></tr>
+<tr><td>Firmware e drivers</td><td>Rust, seus crates</td><td>Iguais entre simulador e chip.</td></tr>
+</tbody></table></div>
+<p>Os periféricos do MCU ficam em Rust porque dependem do relógio do firmware (uma chamada bloqueante tem de durar o tempo do barramento na linha do tempo do próprio firmware) e porque podem ir a qualquer pad. Os alvos ficam em MSL porque moram no circuito e um mapa de registradores é meia dúzia de blocos <code>on</code>.</p>
+
+<h3><span class="n">5.2</span>Um periférico novo não é caso especial</h3>
+<p>Todo hardware do MCU implementa um trait com um método: <code>advance</code> leva o periférico até o instante atual (amostra pads, escreve pads, também com hora futura, levanta eventos) e diz quando quer ser chamado de novo: num tick, numa borda de pad, ou nunca. PWM, ADC, UART, SPI, I2C, CAN, timers e watchdog são implementações desse trait. Bloqueante, <code>nb</code>, <code>async</code> e interrupção esperam o mesmo evento.</p>
+<!--listing peripheral.rs | proposta | O contrato inteiro de um periférico-->
+
+<h3><span class="n">5.3</span>Tempo: quanto custa uma instrução</h3>
+<p>O kit continua testando lógica, não ciclos (sua regra de 2026-12-21). Código Rust entre chamadas da HAL é instantâneo em tempo simulado. O que anda o relógio:</p>
+<ul>
+<li>Uma chamada da HAL custa o valor da tabela da descrição do chip, por tipo (escrever pino, ler pino, registrador, tentativa <code>nb</code>, volta do executor). Todo custo é de pelo menos um tick, então nenhum laço que chama, tenta ou espera gira parado no tempo.</li>
+<li>Uma transação de barramento, uma conversão e um delay duram o que duram no hardware: 9 bits a 400 kHz são 22,5 µs.</li>
+<li><code>Cost::spend_us(n)</code> é a linha que o autor põe em volta de uma conta cujo tempo ele mediu no chip. No build do chip é um método vazio.</li>
+</ul>
+<p>Tempo de ciclo exato é a camada dos emuladores (<code>arduino-simulator</code>, <code>esp32-simulator</code>), que sobem em cima deste kit (decisões D4 e D7).</p>
+
+<h3><span class="n">5.4</span>O que é uma interrupção neste modelo</h3>
+<p>Um periférico levanta um evento. Se há handler habilitado, ele roda <b>na thread e na pilha do firmware</b>, como no chip: ao fim da chamada da HAL em curso, ou dentro da espera em que o firmware está bloqueado, no instante exato da causa. As chamadas do handler custam tempo, e o código principal atrasa o mesmo tanto. Dentro de uma seção crítica nada é entregue; na saída, entrega-se o pendente em ordem.</p>
+<p>O ponto delicado é o adiantamento. Hoje o firmware corre à frente do solver enquanto só escreve (até 1 ms). Uma thread nativa não pode ser desfeita, então a regra que você aprovou em 2026-12-07 ("rollback só com interrupção armada") vira, para firmware nativo: <b>enquanto houver borda de entrada armada, o firmware não se adianta</b>, e cada chamada é um ponto de encontro. É exato e determinístico; a latência de uma interrupção fica abaixo do custo de uma chamada. Causas com hora conhecida (timer, fim de conversão, fim de quadro) não precisam disso (decisão D3).</p>

@@ -1,0 +1,8 @@
+# Saída ilustrativa: o formato é o de hoje, os valores são o que o projeto prevê, não uma execução.
+@1.000000e-2 Board.analyzer transaction address=0x44 write=[0xFD] ack=true
+@1.840000e-2 Board.analyzer transaction address=0x44 read=[0x7F,0x8C,..] ack=true
+@1.862000e-2 Board.terminal rx text="vout=2482 t=41500"
+1.862e-2 vout=2482 t=41500
+@2.000000e-2 Board.analyzer transaction address=0x44 write=[] ack=false
+@2.004000e-2 Board.terminal rx text="vout=2481 t=?"
+2.004e-2 vout=2481 t=?

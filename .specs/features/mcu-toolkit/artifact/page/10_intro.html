@@ -1,0 +1,64 @@
+<header class="band">
+<div class="wrap">
+<h1>Piperine MCU Toolkit: embedded-hal de ponta a ponta</h1>
+<p class="lead">Hoje o <code>piperine-mcu</code> roda um firmware em Rust junto com o transiente e cobre quatro traits do <code>embedded-hal</code> 1.0. Este documento propõe levar isso ao fim: <b>o mesmo crate de firmware e os mesmos drivers do crates.io, sem mudar uma linha, na placa simulada e no chip</b>, com cada pino sendo um nó de verdade do circuito.</p>
+<p class="verdict"><b>A ideia em uma regra.</b> Um periférico é uma máquina de estados na linha do tempo do hardware, e o firmware espera num lugar só. Chamada bloqueante, <code>nb</code>, <code>async</code> e interrupção são quatro jeitos de chegar ao mesmo periférico. O que tem volts e ampères fica em MSL; a sequência de bits de cada periférico e o firmware ficam em Rust. Nada disso pede mudança na ABI.</p>
+<div class="key">
+<span><span class="tag ok">roda hoje</span> listagem copiada do repositório (main, 187510356)</span>
+<span><span class="tag prop">proposta</span> sintaxe e API propostas; nada disso existe ainda</span>
+<span><span class="tag chip">chip real</span> código fora do Piperine</span>
+</div>
+<p class="note">Fatos sobre os crates (versões, assinaturas, frases de contrato) foram lidos do crates.io e das fontes publicadas em 2026-12-23, não de memória; a lista está no <a href="#fontes">fim</a>. Prosa em português; código, tipos e nomes em inglês.</p>
+</div>
+</header>
+<nav class="toc" aria-label="Seções">
+<a href="#hoje">1 Hoje</a><a href="#adc">2 Onde mora o ADC</a><a href="#cem">3 O que é 100 %</a><a href="#como">4 Como vai ficar</a><a href="#arq">5 Arquitetura</a><a href="#eletrico">6 Lado elétrico</a><a href="#chip">7 No chip real</a><a href="#mostra">8 O que só o simulador mostra</a><a href="#custo">9 Velocidade</a><a href="#abi">10 Linguagem e ABI</a><a href="#fases">11 Fases</a><a href="#decisoes">12 Decisões</a>
+</nav>
+<main class="band">
+<div class="wrap">
+
+<h2 id="hoje"><span class="n">1</span>O que existe hoje</h2>
+<p>A prova de conceito <code>mcu-cosim</code> está na main. Um firmware é um <code>cdylib</code> que implementa <code>Firmware</code> (<code>setup</code> e <code>loop_once</code>), carregado como device <code>extern "cosim"</code>. Ele roda numa thread própria, em passo travado com o solver: saídas viram commits com hora marcada, e cada leitura é um ponto de encontro em que o solver avança até aquele instante e entrega o valor real. O <code>GenericMcu</code> de <code>std::mcu</code> transforma os bytes do core em 16 pads, 4 entradas de ADC e 2 DACs.</p>
+
+<div class="scroll"><table>
+<thead><tr><th>Trait ou função</th><th>Hoje</th><th>Como se comporta hoje</th></tr></thead>
+<tbody>
+<tr><td><code>digital::OutputPin</code></td><td><span class="tag ok">funciona</span></td><td><code>OutputPin</code> e <code>FlexPin</code>. Push-pull atrás de <code>ron</code> = 25 Ω, borda em <code>tr</code> = 10 ns.</td></tr>
+<tr><td><code>digital::StatefulOutputPin</code></td><td><span class="tag ok">funciona</span></td><td>Lê o estado do próprio handle, sem custo de tempo.</td></tr>
+<tr><td><code>digital::InputPin</code></td><td><span class="tag ok">funciona</span></td><td>Limiar fixo de 1,65 V com 0,33 V de histerese; X ou Z vira <code>PinError::Unknown</code>.</td></tr>
+<tr><td><code>delay::DelayNs</code></td><td><span class="tag ok">funciona</span></td><td>Tempo simulado exato, em ticks inteiros.</td></tr>
+<tr><td><code>pwm::SetDutyCycle</code></td><td><span class="tag warn">com defeito</span></td><td>Funciona, mas cada escrita de duty <b>recomeça a onda</b> naquele instante: uma malha que escreve todo período desloca a fase do chaveamento.</td></tr>
+<tr><td>Dreno aberto</td><td><span class="tag warn">parcial</span></td><td>Só pelo <code>FlexPin</code> (<code>set_as_open_drain</code>), que é API própria.</td></tr>
+<tr><td><code>i2c::I2c</code>, <code>spi::SpiBus</code>, <code>spi::SpiDevice</code></td><td><span class="tag no">não existe</span></td><td>Nenhum driver de barramento do crates.io roda.</td></tr>
+<tr><td>ADC e DAC</td><td><span class="tag warn">fora do embedded-hal</span></td><td>Traits próprios <code>AnalogInput</code> e <code>AnalogOutput</code>. O ADC é um amostrador ideal: lê o nó no instante do pedido, sem carga nem tempo de aquisição.</td></tr>
+<tr><td>Serial</td><td><span class="tag warn">só saída</span></td><td><code>core::fmt::Write</code>; cada linha vira um record com hora. Não há pinos, baud nem recepção.</td></tr>
+<tr><td><code>embedded-hal-async</code>, <code>-nb</code>, <code>embedded-io</code>, <code>embedded-can</code></td><td><span class="tag no">não existe</span></td><td>Sem interrupções, sem timers, sem borda de entrada, sem executor.</td></tr>
+</tbody></table></div>
+
+<p>O firmware de teste abaixo lê um GPIO e o ADC e imprime os dois. Roda de ponta a ponta pela <code>Session</code> e pela CLI, e duas execuções são idênticas bit a bit.</p>
+<div class="two">
+<!--listing hoje_firmware.rs | hoje | O firmware-->
+<!--listing hoje_board.msl | hoje | A placa em MSL-->
+</div>
+<!--listing hoje_saida.txt | hoje | As linhas de record que o teste da CLI exige (crates/piperine-cli/tests/commands/cosim.rs): o divisor dá 2,2 V, código 2730-->
+<p>O repositório já tem um firmware escrito só contra os traits, como um driver é escrito: o <code>Heartbeat</code>, que roda no MCU genérico e contra um mock nos testes unitários. É o embrião do que a seção 7 propõe para o firmware inteiro.</p>
+<!--listing hoje_heartbeat.rs | hoje | Lógica genérica sobre os traits, mais a ligação com o Mcu-->
+
+<h2 id="adc"><span class="n">2</span>Onde mora o ADC</h2>
+<p>Você tem razão em dois sentidos: a 0.2 tinha o trait, e o HAL de todo chip tem um ADC. Também é verdade que o <code>embedded-hal</code> 1.0 não tem. Os fatos:</p>
+<div class="scroll"><table>
+<thead><tr><th>Onde</th><th>Tem ADC?</th><th>O que diz a fonte</th></tr></thead>
+<tbody>
+<tr><td><code>embedded-hal</code> 0.2.7 (2022-02-09)</td><td><span class="tag ok">sim</span></td><td><code>adc::Channel&lt;ADC&gt;</code> e <code>adc::OneShot&lt;ADC, Word, Pin&gt;</code>, com <code>fn read(&amp;mut self, pin: &amp;mut Pin) -&gt; nb::Result&lt;Word, Self::Error&gt;</code>, atrás da feature <code>unproven</code>.</td></tr>
+<tr><td><code>embedded-hal</code> 1.0.0 (2024-01-09)</td><td><span class="tag no">não</span></td><td>Módulos <code>delay</code>, <code>digital</code>, <code>i2c</code>, <code>pwm</code>, <code>spi</code> e mais nada. O guia de migração: os traits de ADC "have been deemed impractical for use and have thus been removed"; "HAL implementation crates are encouraged to provide their own APIs". Saíram junto: timers, watchdog, capture, QEI, <code>IoPin</code>.</td></tr>
+<tr><td><code>embedded-hal-async</code>, <code>-nb</code></td><td><span class="tag no">não</span></td><td>Nunca tiveram. O PR #376 "Remove ADC traits" entrou em 2022-04-12; a issue #377 segue aberta; o PR #743 (2026) foi fechado sem merge.</td></tr>
+<tr><td>O HAL de cada chip</td><td><span class="tag ok">sim, cada um do seu jeito</span></td><td>É aqui que "o HAL tem ADC": <code>esp-hal</code>, <code>embassy-stm32</code>, <code>embassy-rp</code>, <code>rp2040-hal</code>, <code>stm32f4xx-hal</code> têm todos um tipo <code>Adc</code>, com cinco assinaturas diferentes. Só <code>rp2040-hal</code> e os <code>stm32fXxx-hal</code> ainda implementam o trait da 0.2; o <code>esp-hal</code> 1.3.0 não.</td></tr>
+</tbody></table></div>
+<!--listing adc_lines.rs | chip | Não existe hoje uma linha de leitura de ADC portátil entre chips; a última é a que o kit propõe-->
+<p>Por isso o ADC não pode ser "um trait do embedded-hal 1.0" no kit, e também não pode ser nota de rodapé. A proposta o trata como periférico de primeira linha:</p>
+<ul>
+<li><b>Um trait portátil pequeno</b>, <code>piperine_mcu::analog::AnalogInput</code> (já existe; ganha tipo de erro associado e forma <code>async</code>). Vive no build <code>no_std</code> do crate, então o firmware do chip depende dele sem levar o simulador junto. No chip, um adaptador de menos de vinte linhas sobre o ADC do HAL (seção 7).</li>
+<li><b>Os traits da 0.2 também</b> (<code>adc::OneShot</code>, <code>Channel</code>), para firmware e drivers que ainda os usam. E, pela mesma lógica, o resto que a 1.0 tirou: <code>timer::CountDown</code>, <code>watchdog</code>, <code>Capture</code>, <code>Qei</code>, <code>Pwm</code>. Cada um é uma casca fina sobre um periférico simulado de verdade (decisão D1).</li>
+<li><b>O lado elétrico</b>: capacitor de amostragem atrás de uma chave, tempo de aquisição, referência, resolução, tempo de conversão e disparo pelo timer do PWM (seção 6).</li>
+</ul>
+<p class="note">O <code>embedded-hal-compat</code> 0.13.0 faz a ponte 0.2 ↔ 1.0 para pinos, delays, SPI e I2C, mas não para ADC, PWM nem timers. Não resolve este caso.</p>

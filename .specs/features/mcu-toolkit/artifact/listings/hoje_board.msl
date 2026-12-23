@@ -1,0 +1,25 @@
+// crates/piperine-mcu-fixtures/src/bench_designs.rs, BenchDesigns::reader
+// (o caminho da biblioteca é o que o teste constrói)
+use std::mcu::{GenericMcu, McuIo};
+module Resistor(p: Electrical, n: Electrical) { r: f64; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+module Supply(p: Electrical) { volts: f64; }
+analog for Supply { v(p) +> volts; }
+module Square(p: Electrical) { half: f64; high: f64; signal up: Bit = false; }
+digital for Square { on every(half, half) { up <- !up; } }
+analog for Square { v(p) +> if up { high } else { 0.0 }; }
+#[link("<target>/debug/examples/libmcu_reader.so")]
+extern "cosim" module Reader(io: McuIo) {}
+module Top() {
+    signal gpio: [Electrical; 16];
+    signal adc: [Electrical; 4];
+    signal dac: [Electrical; 2];
+    signal vdd: Electrical;
+    signal wave: Electrical;
+    let supply = Supply(vdd) { volts: 3.3 };
+    let mcu = GenericMcu(gpio, adc, dac, vdd, gnd) { firmware: Reader };
+    let square = Square(wave) { half: 2.5m, high: 3.3 };
+    let feed = Resistor(wave, gpio[1]) { r: 1k };
+    let upper = Resistor(vdd, adc[0]) { r: 10k };
+    let lower = Resistor(adc[0], gnd) { r: 20k };
+}

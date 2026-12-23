@@ -1,0 +1,54 @@
+
+<h2 id="eletrico"><span class="n">6</span>O lado elétrico</h2>
+<h3><span class="n">6.1</span>Um pino é um nó</h3>
+<div class="scroll"><table>
+<thead><tr><th>Modo do pad</th><th>O que o nó vê</th><th>Parâmetros da descrição do chip</th></tr></thead>
+<tbody>
+<tr><td>Push-pull</td><td>Fonte em <code>vdd</code> ou <code>vss</code> atrás de <code>ron</code>, com rampa <code>tr</code>.</td><td><code>ron</code>, <code>tr</code></td></tr>
+<tr><td>Dreno aberto</td><td>Em nível baixo, <code>ron</code> para <code>vss</code>. Em nível alto, solto: quem sobe a linha é o pull-up do circuito.</td><td><code>ron</code></td></tr>
+<tr><td>Entrada</td><td>Só a fuga <code>rleak</code>. O nível lido muda quando o nó cruza <code>vih</code> subindo ou <code>vil</code> descendo, frações da alimentação.</td><td><code>vil</code> = 0,3, <code>vih</code> = 0,7, <code>rleak</code></td></tr>
+<tr><td>Pull-up, pull-down</td><td><code>rpull</code> para <code>vdd</code> ou <code>vss</code>.</td><td><code>rpull</code></td></tr>
+<tr><td>Analógico</td><td>Entrada digital desligada (ripple em torno do limiar não gera evento). O ADC fecha a chave de amostragem sobre este nó.</td><td><code>csample</code>, <code>rsample</code></td></tr>
+<tr><td>Qualquer um</td><td>Um <code>require</code> acusa o pad cuja corrente passa de <code>imax</code>.</td><td><code>imax</code></td></tr>
+</tbody></table></div>
+<p>Tudo é escrito entre os terminais <code>vdd</code> e <code>vss</code> do chip. Hoje o <code>Bidir</code> usa o terra global, o que dá nível errado se <code>vss</code> não estiver no terra.</p>
+
+<h3><span class="n">6.2</span>I2C com pull-up grande demais falha como na bancada</h3>
+<figure class="fig" id="fig-rc">
+<svg viewBox="0 0 720 300" role="img" aria-label="Subida do SDA depois de solto, para três pull-ups com 100 pF: com 2,2 e 4,7 quilo-ohms a linha cruza o limiar de 70 por cento antes do ponto de amostragem; com 100 quilo-ohms não cruza.">
+<g font-family="Source Sans 3, sans-serif" font-size="12.5" fill="currentColor">
+<g stroke="currentColor" fill="none">
+<line x1="70" y1="250" x2="670" y2="250" stroke-width="1.5"/><line x1="70" y1="250" x2="70" y2="34" stroke-width="1.5"/>
+<line x1="70" y1="40.0" x2="670" y2="40.0" stroke-width=".6" stroke-dasharray="2 5"/>
+<line x1="70" y1="103.0" x2="670" y2="103.0" stroke-width="1" stroke-dasharray="7 4"/>
+<line x1="370.0" y1="250" x2="370.0" y2="40" stroke-width="1" stroke-dasharray="3 3"/>
+<polyline points="70.0,250.0 76.0,227.4 82.0,207.3 88.0,189.3 94.0,173.3 100.0,159.0 106.0,146.2 112.0,134.8 118.0,124.6 124.0,115.5 130.0,107.4 136.0,100.2 142.0,93.7 148.0,87.9 154.0,82.8 160.0,78.2 166.0,74.1 172.0,70.4 178.0,67.2 184.0,64.2 190.0,61.6 196.0,59.3 202.0,57.2 208.0,55.4 214.0,53.7 220.0,52.3 226.0,50.9 232.0,49.8 238.0,48.7 244.0,47.8 250.0,46.9 256.0,46.2 262.0,45.5 268.0,44.9 274.0,44.4 280.0,43.9 286.0,43.5 292.0,43.1 298.0,42.8 304.0,42.5 310.0,42.2 316.0,42.0 322.0,41.8 328.0,41.6 334.0,41.4 340.0,41.3 346.0,41.1 352.0,41.0 358.0,40.9 364.0,40.8 370.0,40.7 376.0,40.6 382.0,40.6 388.0,40.5 394.0,40.5 400.0,40.4 406.0,40.4 412.0,40.3 418.0,40.3 424.0,40.3 430.0,40.2 436.0,40.2 442.0,40.2 448.0,40.2 454.0,40.1 460.0,40.1 466.0,40.1 472.0,40.1 478.0,40.1 484.0,40.1 490.0,40.1 496.0,40.1 502.0,40.1 508.0,40.1 514.0,40.0 520.0,40.0 526.0,40.0 532.0,40.0 538.0,40.0 544.0,40.0 550.0,40.0 556.0,40.0 562.0,40.0 568.0,40.0 574.0,40.0 580.0,40.0 586.0,40.0 592.0,40.0 598.0,40.0 604.0,40.0 610.0,40.0 616.0,40.0 622.0,40.0 628.0,40.0 634.0,40.0 640.0,40.0 646.0,40.0 652.0,40.0 658.0,40.0 664.0,40.0 670.0,40.0" stroke-width="1.6" stroke-dasharray="1 0" opacity=".55"/>
+<polyline points="70.0,250.0 76.0,239.1 82.0,228.8 88.0,219.0 94.0,209.8 100.0,201.0 106.0,192.6 112.0,184.7 118.0,177.2 124.0,170.1 130.0,163.4 136.0,157.0 142.0,150.9 148.0,145.2 154.0,139.7 160.0,134.6 166.0,129.7 172.0,125.0 178.0,120.6 184.0,116.4 190.0,112.5 196.0,108.7 202.0,105.2 208.0,101.8 214.0,98.6 220.0,95.6 226.0,92.7 232.0,89.9 238.0,87.4 244.0,84.9 250.0,82.6 256.0,80.4 262.0,78.3 268.0,76.3 274.0,74.4 280.0,72.6 286.0,70.9 292.0,69.3 298.0,67.8 304.0,66.4 310.0,65.0 316.0,63.7 322.0,62.5 328.0,61.3 334.0,60.2 340.0,59.2 346.0,58.2 352.0,57.2 358.0,56.3 364.0,55.5 370.0,54.7 376.0,53.9 382.0,53.2 388.0,52.5 394.0,51.9 400.0,51.3 406.0,50.7 412.0,50.1 418.0,49.6 424.0,49.1 430.0,48.6 436.0,48.2 442.0,47.8 448.0,47.4 454.0,47.0 460.0,46.6 466.0,46.3 472.0,45.9 478.0,45.6 484.0,45.3 490.0,45.1 496.0,44.8 502.0,44.6 508.0,44.3 514.0,44.1 520.0,43.9 526.0,43.7 532.0,43.5 538.0,43.3 544.0,43.1 550.0,43.0 556.0,42.8 562.0,42.7 568.0,42.5 574.0,42.4 580.0,42.3 586.0,42.2 592.0,42.1 598.0,41.9 604.0,41.8 610.0,41.8 616.0,41.7 622.0,41.6 628.0,41.5 634.0,41.4 640.0,41.3 646.0,41.3 652.0,41.2 658.0,41.1 664.0,41.1 670.0,41.0" stroke-width="2.4"/>
+</g>
+<polyline points="70.0,250.0 76.0,249.5 82.0,249.0 88.0,248.4 94.0,247.9 100.0,247.4 106.0,246.9 112.0,246.4 118.0,245.8 124.0,245.3 130.0,244.8 136.0,244.3 142.0,243.8 148.0,243.3 154.0,242.8 160.0,242.3 166.0,241.8 172.0,241.3 178.0,240.8 184.0,240.3 190.0,239.8 196.0,239.3 202.0,238.8 208.0,238.3 214.0,237.8 220.0,237.3 226.0,236.8 232.0,236.3 238.0,235.8 244.0,235.3 250.0,234.8 256.0,234.3 262.0,233.9 268.0,233.4 274.0,232.9 280.0,232.4 286.0,231.9 292.0,231.4 298.0,231.0 304.0,230.5 310.0,230.0 316.0,229.5 322.0,229.1 328.0,228.6 334.0,228.1 340.0,227.7 346.0,227.2 352.0,226.7 358.0,226.3 364.0,225.8 370.0,225.3 376.0,224.9 382.0,224.4 388.0,223.9 394.0,223.5 400.0,223.0 406.0,222.6 412.0,222.1 418.0,221.7 424.0,221.2 430.0,220.7 436.0,220.3 442.0,219.8 448.0,219.4 454.0,219.0 460.0,218.5 466.0,218.1 472.0,217.6 478.0,217.2 484.0,216.7 490.0,216.3 496.0,215.8 502.0,215.4 508.0,215.0 514.0,214.5 520.0,214.1 526.0,213.7 532.0,213.2 538.0,212.8 544.0,212.4 550.0,211.9 556.0,211.5 562.0,211.1 568.0,210.6 574.0,210.2 580.0,209.8 586.0,209.4 592.0,209.0 598.0,208.5 604.0,208.1 610.0,207.7 616.0,207.3 622.0,206.9 628.0,206.4 634.0,206.0 640.0,205.6 646.0,205.2 652.0,204.8 658.0,204.4 664.0,204.0 670.0,203.5" stroke="#c2410c" stroke-width="2.4" fill="none"/>
+<circle cx="205.8" cy="103.0" r="4"/>
+<text x="62" y="44.0" text-anchor="end">3,3 V</text><text x="62" y="107.0" text-anchor="end">vih 2,31 V</text><text x="62" y="254" text-anchor="end">0</text>
+<text x="70" y="268" text-anchor="middle">0</text><text x="190.0" y="268" text-anchor="middle">0,5 µs</text><text x="310.0" y="268" text-anchor="middle">1,0</text><text x="430.0" y="268" text-anchor="middle">1,5</text><text x="550.0" y="268" text-anchor="middle">2,0</text><text x="670" y="268" text-anchor="middle">2,5 µs</text>
+<text x="376.0" y="52">meio período a 400 kHz (1,25 µs)</text>
+<text x="108.4" y="92">2,2 kΩ</text>
+<text x="215.8" y="121.0">4,7 kΩ: cruza em 566 ns</text>
+<text x="526.0" y="203.7" fill="#c2410c" font-weight="700">100 kΩ: 0,39 V em 1,25 µs, nunca lê alto</text>
+<text x="370" y="292" text-anchor="middle">tempo depois de o pad soltar o SDA</text>
+</g>
+</svg>
+<figcaption>Curvas RC calculadas (não é saída do simulador): <code>v(t) = 3,3·(1 − e<sup>−t/RC</sup>)</code> com 100 pF de trilha. O limiar de 70 % é cruzado em 1,204·RC. Com 4,7 kΩ o tempo de subida de 30 % a 70 % é 0,8473·RC = 398 ns, que funciona mas já passa dos 300 ns que a especificação do I2C dá ao fast-mode (UM10204); 2,2 kΩ dá 186 ns. Com 100 kΩ o controlador solta o SCL e ele não sobe: o periférico espera, o barramento anda muito abaixo de 400 kHz, e o bit de dados é lido errado. O driver recebe <code>NoAcknowledge</code> ou <code>Bus</code>, como na bancada.</figcaption>
+</figure>
+<p>Contenção: dois pads push-pull em níveis opostos no mesmo nó dão a tensão do divisor dos dois <code>ron</code> (meio trilho) e um record de <code>require</code> para cada pad acima de <code>imax</code>. Na forma só digital do chip (decisão D2), a mesma situação lê X.</p>
+
+<h3><span class="n">6.3</span>O ADC</h3>
+<div class="scroll"><table>
+<thead><tr><th>Grandeza</th><th>Modelo</th><th>O que aparece na simulação</th></tr></thead>
+<tbody>
+<tr><td>Aquisição</td><td>A chave <code>rsample</code> liga <code>csample</code> ao nó do pad durante <code>t_acq</code> (o sample time que o firmware escolhe).</td><td>Erro de acomodação <code>e<sup>−t_acq / ((R_fonte + rsample)·csample)</sup></code> e o tranco de carga no pino a cada amostra.</td></tr>
+<tr><td>Impedância da fonte</td><td>É o circuito que você desenhou.</td><td>Divisor de 100 kΩ ∥ 100 kΩ (50 kΩ) com 10 pF e 1 µs de aquisição: τ = 0,5 µs, sobra 13,5 % de erro. Para 12 bits são precisos 9 τ = 4,5 µs, ou um capacitor de 100 nF no pino.</td></tr>
+<tr><td>Referência</td><td>Valor interno em volts, a alimentação (ratiométrico) ou um pino.</td><td>Leitura que se mexe ou não com o ripple do 3,3 V.</td></tr>
+<tr><td>Resolução e erros</td><td><code>bits</code>; offset, ganho, INL e ruído com semente, todos zero por padrão.</td><td>O degrau de quantização na malha; com ruído, a mesma sequência a cada execução com a mesma semente.</td></tr>
+<tr><td>Conversão</td><td>O código sai um tempo de conversão depois do fim da aquisição.</td><td>O atraso de fase que a malha realmente tem.</td></tr>
+<tr><td>Disparo</td><td>Software, evento do timer do PWM (início, centro, comparação) ou borda de pad.</td><td>Amostra no centro do t_on, longe das bordas de chaveamento, sem jitter de firmware.</td></tr>
+</tbody></table></div>
+<p class="note">Conta do exemplo: e<sup>−1 µs / 0,5 µs</sup> = e<sup>−2</sup> = 13,5 %; ln(2<sup>13</sup>) = 9,01. São fórmulas, não saída do simulador.</p>

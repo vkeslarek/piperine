@@ -1,0 +1,80 @@
+
+<h2 id="cem"><span class="n">3</span>O que "100 %" significa</h2>
+<p>Seis crates definem a superfície: <code>embedded-hal</code> 1.0.0, <code>embedded-hal-async</code> 1.0.0, <code>embedded-hal-nb</code> 1.0.0, <code>embedded-io</code> (0.6 e 0.7, que são incompatíveis entre si e dividem os drivers atuais), <code>embedded-io-async</code> e <code>embedded-can</code> 0.4.1. Mais dois entram como consumidores: o <code>embedded-hal-bus</code> 0.3.0 tem de rodar sobre os nossos barramentos sem adaptação, e a 0.2.7 entra pela decisão D1. Um teste-guarda segura a tabela contra o <code>Cargo.lock</code>: se uma versão anda ou um trait fica sem implementação e sem teste de contrato, o teste falha.</p>
+<div class="scroll"><table>
+<thead><tr><th>Trait</th><th>Hoje</th><th>Alvo</th><th>Como o periférico simulado se comporta</th></tr></thead>
+<tbody>
+<tr class="group"><td colspan="4">embedded-hal 1.0.0</td></tr>
+<tr><td><code>digital::OutputPin</code></td><td><span class="tag ok">sim</span></td><td><span class="tag prop">fase 2</span></td><td>Push-pull ou dreno aberto conforme o modo do handle (o trait não distingue). Dirige o nó por <code>ron</code>, com borda <code>tr</code>, entre <code>vdd</code> e <code>vss</code> do chip.</td></tr>
+<tr><td><code>digital::StatefulOutputPin</code></td><td><span class="tag ok">sim</span></td><td><span class="tag prop">fase 2</span></td><td>Estado do handle, como o contrato manda: "this does *not* read the electrical state of the pin".</td></tr>
+<tr><td><code>digital::InputPin</code></td><td><span class="tag ok">sim</span></td><td><span class="tag prop">fase 2</span></td><td>Limiares em fração da alimentação (0,3 e 0,7), com histerese. Um nó que nunca cruzou limiar lê <code>Unknown</code>.</td></tr>
+<tr><td><code>delay::DelayNs</code></td><td><span class="tag ok">sim</span></td><td><span class="tag prop">fase 1</span></td><td>"At minimum ns nanoseconds": exato em ticks, arredondado para cima. Uma interrupção roda dentro do delay.</td></tr>
+<tr><td><code>pwm::SetDutyCycle</code></td><td><span class="tag warn">defeito</span></td><td><span class="tag prop">fase 1</span></td><td>Canal de um timer. O duty novo vale na próxima fronteira de período; a fase não muda. Saída complementar com tempo morto.</td></tr>
+<tr><td><code>i2c::I2c&lt;SevenBitAddress&gt;</code></td><td><span class="tag no">não</span></td><td><span class="tag prop">fase 3</span></td><td>Start, endereço, ACK, repeated start entre operações de tipo diferente, NACK no último byte lido, stop. Dreno aberto de verdade: lê o SCL de volta (clock stretching) e o SDA (arbitragem). Erros <code>NoAcknowledge(Address|Data)</code>, <code>ArbitrationLoss</code>, <code>Bus</code>.</td></tr>
+<tr><td><code>i2c::I2c&lt;TenBitAddress&gt;</code></td><td><span class="tag no">não</span></td><td><span class="tag prop">fase 3</span></td><td>Os dois bytes de endereço da forma de 10 bits.</td></tr>
+<tr><td><code>spi::SpiBus&lt;u8&gt;</code>, <code>&lt;u16&gt;</code></td><td><span class="tag no">não</span></td><td><span class="tag prop">fase 3</span></td><td>Modos 0 a 3, frequência, ordem dos bits. Amostra o MISO na borda do modo. Um <code>write</code> puro não amostra nada e não acorda ninguém.</td></tr>
+<tr><td><code>spi::SpiDevice</code></td><td><span class="tag no">não</span></td><td><span class="tag prop">fase 3</span></td><td>Struct separado do barramento, como o crate pede. Baixa o CS, roda as operações, <code>flush</code>, sobe o CS, também em erro.</td></tr>
+<tr class="group"><td colspan="4">embedded-hal-async 1.0.0</td></tr>
+<tr><td><code>digital::Wait</code></td><td><span class="tag no">não</span></td><td><span class="tag prop">fase 4</span></td><td>A tarefa dorme numa borda armada do pad e acorda no instante do cruzamento do limiar. Zero polling.</td></tr>
+<tr><td><code>delay::DelayNs</code>, <code>i2c::I2c</code>, <code>spi::SpiBus</code>, <code>spi::SpiDevice</code></td><td><span class="tag no">não</span></td><td><span class="tag prop">fase 4</span></td><td>Os mesmos periféricos das formas bloqueantes; muda só o jeito de esperar.</td></tr>
+<tr class="group"><td colspan="4">embedded-hal-nb 1.0.0</td></tr>
+<tr><td><code>serial::Read</code>, <code>serial::Write</code></td><td><span class="tag no">não</span></td><td><span class="tag prop">fases 3 e 4</span></td><td><code>WouldBlock</code> enquanto o hardware trabalha; cada tentativa custa tempo. Erros <code>Overrun</code>, <code>FrameFormat</code>, <code>Parity</code>.</td></tr>
+<tr><td><code>spi::FullDuplex</code></td><td><span class="tag no">não</span></td><td><span class="tag prop">fase 4</span></td><td>Uma palavra por vez sobre o mesmo controlador SPI.</td></tr>
+<tr class="group"><td colspan="4">embedded-io 0.6 e 0.7, embedded-io-async</td></tr>
+<tr><td><code>Read</code>, <code>BufRead</code>, <code>Write</code>, <code>ReadReady</code>, <code>WriteReady</code></td><td><span class="tag warn">só <code>fmt::Write</code></span></td><td><span class="tag prop">fases 3 e 4</span></td><td>UART em pads TX e RX: baud, bits, paridade, stop. RX amostra no centro de cada bit e guarda num buffer de profundidade configurada.</td></tr>
+<tr><td><code>Seek</code></td><td><span class="tag no">não</span></td><td><span class="tag no">não se aplica</span></td><td>É de armazenamento com posição; linha serial não tem. É o único trait dos seis crates que fica de fora, e a guarda registra o motivo.</td></tr>
+<tr class="group"><td colspan="4">embedded-can 0.4.1</td></tr>
+<tr><td><code>Frame</code>, <code>nb::Can</code>, <code>blocking::Can</code></td><td><span class="tag no">não</span></td><td><span class="tag prop">fase 6</span></td><td>Controlador nos pads TXD e RXD, transceiver em MSL. Arbitragem bit a bit no barramento, ACK, erros <code>Acknowledge</code>, <code>Bit</code>, <code>Stuff</code>.</td></tr>
+<tr class="group"><td colspan="4">Fora do embedded-hal 1.0, cobertos pelo kit</td></tr>
+<tr><td>ADC: <code>analog::AnalogInput</code>, 0.2 <code>adc::OneShot</code></td><td><span class="tag warn">ideal</span></td><td><span class="tag prop">fase 2</span></td><td>Amostra e retém, referência, resolução, tempo de conversão, disparo pelo timer.</td></tr>
+<tr><td>DAC: <code>analog::AnalogOutput</code></td><td><span class="tag ok">sim</span></td><td><span class="tag prop">fase 2</span></td><td>Como hoje: fonte atrás de <code>rdac</code>.</td></tr>
+<tr><td>0.2: <code>timer::CountDown</code>, <code>watchdog::*</code>, <code>Capture</code>, <code>Qei</code>, <code>Pwm</code>, <code>rng::Read</code></td><td><span class="tag no">não</span></td><td><span class="tag prop">fase 5 (D1)</span></td><td>Timer, watchdog que reinicia o firmware, captura de entrada, decodificador de quadratura.</td></tr>
+<tr><td>Interrupções, seção crítica</td><td><span class="tag no">não</span></td><td><span class="tag prop">fase 4 (D3)</span></td><td>Handler roda na pilha do firmware, no instante da causa.</td></tr>
+</tbody></table></div>
+
+<h3>O teste que vale: drivers do crates.io sem mudar uma linha</h3>
+<p>Cinco drivers de tipos diferentes entram como <code>dev-dependency</code> dos testes, cada um contra um alvo colocado no circuito. As exigências foram lidas da fonte de cada crate.</p>
+<div class="scroll"><table>
+<thead><tr><th>Crate</th><th>Peça</th><th>Traits que exige</th><th>O que exercita no kit</th></tr></thead>
+<tbody>
+<tr><td><code>sht4x</code> 0.2.0</td><td>Sensor de temperatura e umidade, I2C</td><td><code>I2c</code>, <code>DelayNs</code></td><td>Escrita, espera, leitura com NACK enquanto mede.</td></tr>
+<tr><td><code>ina219</code> 0.2.1</td><td>Monitor de corrente e potência, I2C</td><td><code>I2c::transaction</code>; forma síncrona e forma async</td><td>Repeated start; o mesmo driver nas duas formas.</td></tr>
+<tr><td><code>w25q32jv</code> 0.5.1</td><td>Flash NOR, SPI</td><td><code>SpiDevice</code>, dois <code>OutputPin</code></td><td>CS, modo 0, transferências longas; CS pelo <code>embedded-hal-bus</code>.</td></tr>
+<tr><td><code>one-wire-bus</code> 1.0.0 + <code>ds18b20</code> 1.0.0</td><td>Termômetro 1-Wire, bit a bit</td><td>Um pino <code>InputPin + OutputPin</code> em dreno aberto, <code>DelayNs</code></td><td>Tempos de microssegundo num pino com pull-up externo: o caso em que o tempo de subida decide.</td></tr>
+<tr><td><code>pmsx003</code> 1.0.0</td><td>Sensor de partículas, UART</td><td><code>embedded_io::{Read, Write}</code> 0.6</td><td>Recepção de quadros a 9600 baud.</td></tr>
+</tbody></table></div>
+<p class="note">Depois, com os periféricos prontos: <code>ws2812-spi</code> 0.5.1 (<code>SpiBus</code> só de escrita), <code>ads1x1x</code> 0.3.0 (ADC externo por I2C), <code>mcp2515</code> 0.3.0 (<code>SpiDevice</code> e <code>embedded-can</code>), <code>ssd1306</code> 0.10.0.</p>
+
+<h2 id="como"><span class="n">4</span>Como vai ficar</h2>
+<p>O exemplo é a fonte de bancada: um buck com malha digital, um sensor de temperatura no dissipador por I2C e telemetria pela serial. Tudo nesta seção é proposta.</p>
+<h3><span class="n">4.1</span>O projeto: a lógica num crate, o bring-up em dois</h3>
+<!--listing layout.txt | proposta | A árvore do projeto-->
+<h3><span class="n">4.2</span>A aplicação: a mesma no chip e no simulador</h3>
+<p>Genérica sobre os traits. O driver <code>sht4x</code> vem do crates.io como está. <code>Cost::spend_us</code> conta o tempo de uma conta no relógio simulado e não gera código no chip.</p>
+<!--listing app.rs | proposta | app/src/lib.rs (os métodos do sht4x 0.2.0 são os do crate)-->
+<h3><span class="n">4.3</span>O bring-up no simulador: PWM, ADC disparado pelo timer, I2C, UART</h3>
+<p>O ADC amostra no centro do t_on, por hardware, sem chamada do firmware entre o evento do timer e o início da conversão. <code>control.step()</code> bloqueia até o código chegar, e o duty que ele escreve vale no período seguinte. É a malha clássica de conversor, sem jitter de software.</p>
+<!--listing sim.rs | proposta | sim/src/lib.rs-->
+<h3><span class="n">4.4</span>A placa em MSL</h3>
+<p>Cada pino é um nó. O barramento I2C é o que está escrito: dois resistores, a capacitância da trilha, o sensor. O analisador e o terminal são módulos de <code>std::bus</code> que emitem records.</p>
+<!--listing board.msl | proposta | board/src/board.msl-->
+<h3><span class="n">4.5</span>O sensor do outro lado do fio, em MSL</h3>
+<p><code>I2cTarget</code> cuida do protocolo no fio (start, endereço, ACK puxando o SDA por <code>ron</code>, stretching). O módulo do sensor só escreve o mapa de registradores. Uma peça complexa (display, flash) é mais fácil em Rust: nesse caso ela é um firmware num <code>Mcu</code> pequeno, com periféricos em modo alvo, ligada aos mesmos nós (decisão D6).</p>
+<!--listing sensor.msl | proposta | board/src/sensors.msl-->
+<h3><span class="n">4.6</span>A execução pelo host e o resultado</h3>
+<p>O host segue a forma aprovada em 2026-12-10: <code>run_until</code> avança, e toda mudança acontece com a sessão parada. Aqui ele espera a primeira linha de telemetria, troca o pull-up por um errado e observa o driver falhar.</p>
+<div class="two">
+<!--listing host.py | proposta | Python-->
+<!--listing host_out.txt | proposta | Records e o que o script imprime-->
+</div>
+<h3><span class="n">4.7</span>SPI com driver de prateleira e CS compartilhável</h3>
+<p>O HAL entrega só o <code>SpiBus</code>; quem divide o barramento é o <code>embedded-hal-bus</code>, como o próprio <code>embedded-hal</code> determina ("HALs must not add infrastructure for sharing at the SpiBus level").</p>
+<!--listing spi.rs | proposta | Trecho de bring-up-->
+<h3><span class="n">4.8</span>UART: bloqueante, nb e interrupção</h3>
+<!--listing uart.rs | proposta | Três formas, um periférico-->
+<h3><span class="n">4.9</span>Async</h3>
+<p>Um executor pequeno do próprio kit roda qualquer driver de <code>embedded-hal-async</code>. Quando todas as tarefas estão pendentes, a thread do firmware entrega o controle ao solver com "me acorde no tick T ou quando o pad P mudar": é o WFI de um chip. Uma aplicação Embassy roda igual por um crate opcional que serve o tempo do Embassy a partir do relógio simulado (decisão D5).</p>
+<div class="two">
+<!--listing async.rs | proposta | Executor do kit (API do ina219 0.2.1 conferida na fonte)-->
+<!--listing embassy.rs | proposta | Embassy, pelo crate opcional piperine-mcu-embassy-->
+</div>
