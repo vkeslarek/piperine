@@ -1,5 +1,5 @@
 //! `piperine info`: the real binary elaborates the top of a run and prints its name,
-//! then the tables `params`, `ports`, `streams` and `aliases`, building nothing and simulating
+//! then the tables `params`, `ports`, `streams`, `aliases` and `opvars`, building nothing and simulating
 //! nothing; a design that does not elaborate gets the diagnostics `piperine check` prints, exit 1.
 
 use std::path::Path;
@@ -49,4 +49,46 @@ fn info_of_a_broken_design_prints_diagnostics_and_exits_1() {
     let (shown, checked) = (PiperineProcess::text(&out.stderr), PiperineProcess::text(&check.stderr));
     let code = checked.lines().find(|l| l.trim().starts_with('E') || l.trim().starts_with('P')).unwrap_or_else(|| panic!("no code in\n{checked}")).trim().to_string();
     assert!(shown.contains(&code), "info reports the diagnostic `{code}` that check does:\n{shown}");
+}
+
+/// Two devices of a module whose `analog` block binds `id` and whose body binds `on`.
+const VARIABLES: &str = "pub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\npub module G(d: Electrical, s: Electrical) { k: f64 = 2e-3; let on: bool = k > 0.0; }\nanalog for G { let id = k * v(d, s) * v(d, s); i(d, s) +> id; }\nmodule Top() {\n    signal a: Electrical;\n    let v1 = Vsource(a, gnd) { dc: 1.5 };\n    let g1 = G(a, gnd);\n    let g2 = G(a, gnd);\n}\n";
+
+/// The lines of the `opvars` table of an `info` output: the header, then one per row.
+struct VariableTable;
+
+impl VariableTable {
+    /// The lines under the heading `opvars`, which must follow the `aliases` table.
+    fn of(stdout: &str) -> Vec<Vec<&str>> {
+        let lines: Vec<&str> = stdout.lines().collect();
+        let at = |title: &str| lines.iter().position(|l| *l == title).unwrap_or_else(|| panic!("no `{title}` table in\n{stdout}"));
+        let opvars = at("opvars");
+        assert!(at("aliases") < opvars, "{stdout}");
+        lines[opvars + 1..].iter().map(|line| PiperineProcess::cells(line)).collect()
+    }
+}
+
+#[test]
+fn info_prints_the_opvars_table_after_aliases() {
+    // HAN-10 AC 3: the heading, the columns `path` and `type`, and a row per variable a `print` reads
+    let cache = tempfile::tempdir().expect("tmp");
+    let dir = tempfile::tempdir().expect("tmp");
+    std::fs::write(dir.path().join("g.msl"), VARIABLES).expect("bench");
+    let out = PiperineProcess::piperine_cached(dir.path(), cache.path(), &["info", "g.msl"]);
+    let stdout = PiperineProcess::stdout_of(&out);
+    let table = VariableTable::of(&stdout);
+    assert_eq!(table[0], ["path", "type"], "{stdout}");
+    assert!(table.contains(&vec!["Top.g1.id", "f64"]), "{stdout}");
+    assert_eq!(table.len(), 5, "the header and the four variables: {stdout}");
+    assert!(std::fs::read_dir(cache.path()).expect("cache").next().is_none(), "nothing was compiled");
+}
+
+#[test]
+fn info_prints_an_empty_opvars_table() {
+    // HAN-10 AC 5: `tran_rc` has no operating-point variable: the heading and the header, no row
+    let cache = tempfile::tempdir().expect("tmp");
+    let twins = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/e2e/twins");
+    let out = PiperineProcess::piperine_cached(&twins, cache.path(), &["info", "tran_rc.msl"]);
+    let stdout = PiperineProcess::stdout_of(&out);
+    assert_eq!(VariableTable::of(&stdout), [["path", "type"]], "{stdout}");
 }

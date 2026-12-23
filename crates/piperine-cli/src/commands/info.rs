@@ -1,5 +1,5 @@
 //! `InfoCommand`: `piperine info [<run>]`. Elaborates the run's top, prints its name,
-//! then the tables `params`, `ports`, `streams` and `aliases`; nothing is built or simulated.
+//! then the tables `params`, `ports`, `streams`, `aliases` and `opvars`; nothing is built or simulated.
 //! A design that does not elaborate gets the diagnostics `piperine check` prints, exit 1.
 
 use std::io::Write;
@@ -24,7 +24,7 @@ pub struct InfoCommand {
 }
 
 impl InfoCommand {
-    /// Exit 0 with the header and the three tables, 1 for a design that does not elaborate, 2
+    /// Exit 0 with the header and the five tables, 1 for a design that does not elaborate, 2
     /// for a run that cannot be chosen.
     pub fn execute(&self, out: &Out, err: &mut dyn Write) -> CliExit {
         match self.attempt(out) {
@@ -60,7 +60,7 @@ impl InfoCommand {
         let (top, metadata) = Session::describe(&project, &spec, &|| Settings::from_environment().map_err(|error| Failure::Backend(error.to_string())))?;
         let mut out = out.borrow_mut();
         writeln!(out, "info {}: top {top}", spec.name)?;
-        for (title, table) in [("params", Self::params(&metadata)), ("ports", Self::ports(&metadata)), ("streams", Self::streams(&metadata)), ("aliases", Self::aliases(&metadata))] {
+        for (title, table) in [("params", Self::params(&metadata)), ("ports", Self::ports(&metadata)), ("streams", Self::streams(&metadata)), ("aliases", Self::aliases(&metadata)), ("opvars", Self::operating_point_variables(&metadata))] {
             writeln!(out)?;
             writeln!(out, "{title}")?;
             TextTable::write(&table, &mut *out)?;
@@ -103,6 +103,13 @@ impl InfoCommand {
                 vec![TableCell::Text(s.path.clone()), Self::text(&fields.join(", "))]
             })
             .collect();
+        Table { columns, rows }
+    }
+
+    /// Builds the table of operating-point variables: the path a `print` names each by, and its type.
+    fn operating_point_variables(metadata: &Metadata) -> Table {
+        let columns = ["path", "type"].map(String::from).to_vec();
+        let rows = metadata.operating_point_variables.iter().map(|v| vec![TableCell::Text(v.path.clone()), TableCell::Text(v.value_type.clone())]).collect();
         Table { columns, rows }
     }
 
