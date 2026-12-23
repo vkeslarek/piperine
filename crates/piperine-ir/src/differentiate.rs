@@ -27,7 +27,7 @@
 //! * a function value has the tangent of its environment, a function of its own type (`shape`): a closure's is the closure
 //!   of the tangent of its body, a named function's is 0; a call through a value whose leaves the frame can name runs the
 //!   leaf where it stands (`dispatch`), and any other call through a value is its callee's tangent called with the same
-//!   arguments, which may not move (the one refusal);
+//!   arguments, which may not move (the refusal of a call);
 //! * a form with no rule (a statement outside a function) is [`NotDifferentiable`], naming the form.
 //!
 //! A zero is folded as it is built (`0 + x`, `0 · x`), so the derivative of an expression that
@@ -52,7 +52,7 @@ mod widening;
 mod written_calls;
 
 pub use block::TangentCode;
-pub use signals::SignalValues;
+pub use signals::{DelayedValue, SignalValues};
 use shape::{Tangent, TangentShape};
 use statements::TangentFrame;
 
@@ -115,7 +115,7 @@ pub struct Differentiation<'b> {
     frame: Option<TangentFrame>,
     /// Where a tangent had to be written that cannot be: that of a value that may hold a value of its own type.
     unwritable: Option<IrOrigin>,
-    /// The explicit signals the code reads the unknown of; none in a function, which probes no node.
+    /// The explicit signals the code reads the unknown of, and the sites whose results it reads; none in a function, which reads neither.
     signals: Rc<SignalValues>,
 }
 
@@ -149,7 +149,9 @@ impl<'b> Differentiation<'b> {
             return tangent;
         }
         match kind {
-            Expression::Real(_) | Expression::Param(_) | Expression::Environment(_) | Expression::Carrier(_) | Expression::Previous(_) | Expression::ParamPrevious(_) | Expression::Derivative(_) | Expression::Delay(_) | Expression::Convolution(_) | Expression::LastAccepted(_) | Expression::Noise(_) | Expression::Stimulus { .. } | Expression::SessionParameter { .. } | Expression::Default(_) | Expression::CarrierElement { .. } | Expression::ElementPrevious { .. } | Expression::Others(_) | Expression::Resolve { .. } => Ok(Tangent::Zero),
+            Expression::Real(_) | Expression::Param(_) | Expression::Environment(_) | Expression::Carrier(_) | Expression::Previous(_) | Expression::ParamPrevious(_) | Expression::Convolution(_) | Expression::LastAccepted(_) | Expression::Noise(_) | Expression::Stimulus { .. } | Expression::SessionParameter { .. } | Expression::Default(_) | Expression::CarrierElement { .. } | Expression::ElementPrevious { .. } | Expression::Others(_) | Expression::Resolve { .. } => Ok(Tangent::Zero),
+            Expression::Derivative(site) => self.rate_tangent(site, &origin),
+            Expression::Delay(site) => self.delay_tangent(site, &origin),
             Expression::Probe { plus, minus } => self.probe(plus, minus, &origin),
             Expression::Flow { branch } => Ok(match self.variable {
                 Variable::Flow { branch: wanted } if wanted == branch => Tangent::Of(self.one(&origin)),
@@ -246,7 +248,7 @@ impl<'b> Differentiation<'b> {
 
     /// The tangent of a call through a function value whose leaves the frame cannot name (`dispatch`): a `fn` pointer has no
     /// tangent function to call, so an argument that moves with the leaf is [`Differentiation::FN_POINTER_CALL`] (§14.2.3,
-    /// the one refusal); with the arguments held, the call's tangent is the tangent of the callee, a function of its own
+    /// the refusal of a call); with the arguments held, the call's tangent is the tangent of the callee, a function of its own
     /// type, called with the same arguments: 0 for a named function, the tangent through what it captured for a closure.
     fn value_call(&mut self, callee: ExpressionId, arguments: &[ExpressionId], value_type: &ValueType, origin: &IrOrigin) -> Result<Tangent, NotDifferentiable> {
         for argument in arguments {

@@ -946,7 +946,7 @@ struct HeldSignal;
 impl HeldSignal {
     /// The signal of `b` is held by the first local.
     fn values() -> SignalValues {
-        SignalValues { held: [(1, 0)].into(), out_of_reach: BTreeSet::new() }
+        SignalValues { held: [(1, 0)].into(), ..SignalValues::default() }
     }
 
     /// `let q = v(a) * v(a); let g = ddx(.. ddx(v(b) * v(b), v1) .., vn);`, the first statement last when `late`.
@@ -990,7 +990,7 @@ fn a_probe_of_a_signal_moves_as_the_local_that_holds_its_value() {
 
 #[test]
 fn a_signal_whose_value_has_no_name_is_refused() {
-    let unnamed = SignalValues { held: Default::default(), out_of_reach: [1].into() };
+    let unnamed = SignalValues { out_of_reach: [1].into(), ..SignalValues::default() };
     // read before the local is bound; and a signal the block does not contribute
     for (signals, late) in [(HeldSignal::values(), true), (unnamed.clone(), false)] {
         let refused = HeldSignal::pass(signals, &[TangentPass::OWN], late).err().expect("refused");

@@ -62,20 +62,20 @@ the crate `piperine-interp` was removed by the feature `interpreter-removal` (T3
 | `piperine-interp` | 0 | 0 | 0 | 0 | 0 | 0 |
 | `piperine-ir` | 2 | 245 | 1 | 0 | 12676 | 0 |
 | `piperine-ir-fixtures` | 1 | 2 | 0 | 1 | 60 | 0 |
-| `piperine-language` | 17 | 2273 | 12 | 0 | 55096 | 249 |
+| `piperine-language` | 17 | 2274 | 12 | 0 | 55125 | 249 |
 | `piperine-language-fixtures` | 1 | 7 | 0 | 0 | 64 | 0 |
 | `piperine-mcu` | 1 | 21 | 57 | 0 | 1021 | 0 |
 | `piperine-mcu-fixtures` | 0 | 0 | 6 | 0 | 0 | 0 |
 | `piperine-numbers` | 2 | 35 | 0 | 0 | 2466 | 174 |
 | `piperine-numbers-fixtures` | 0 | 0 | 0 | 0 | 0 | 0 |
-| `piperine-parity` | 12 | 1059 | 87 | 0 | 27061 | 472 |
+| `piperine-parity` | 12 | 1060 | 87 | 0 | 27075 | 472 |
 | `piperine-plan` | 2 | 142 | 7 | 0 | 5849 | 0 |
 | `piperine-project` | 1 | 54 | 0 | 0 | 1372 | 0 |
 | `piperine-repository-guards` | 9 | 137 | 93 | 1 | 4175 | 27 |
 | `piperine-solver` | 7 | 329 | 41 | 1 | 10821 | 1 |
 | `piperine-transpile` | 6 | 238 | 91 | 1 | 13959 | 60 |
 | `piperine-python` | 0 | 0 | 5 | 0 | 0 | 0 |
-| **total** | **84** | **6148** | **747** | **5** | **191807** | **1377** |
+| **total** | **84** | **6150** | **747** | **5** | **191850** | **1377** |
 
 ## Difference
 
@@ -95,21 +95,21 @@ After minus before, for the three columns the feature set out to move: targets, 
 | `piperine-interp` | -7 | -57 | +0 |
 | `piperine-ir` | -13 | +83 | +0 |
 | `piperine-ir-fixtures` | +1 | +2 | +0 |
-| `piperine-language` | -64 | +753 | -39 |
+| `piperine-language` | -64 | +754 | -39 |
 | `piperine-language-fixtures` | +1 | +7 | +0 |
 | `piperine-mcu` | +1 | +21 | +0 |
 | `piperine-numbers` | -6 | +13 | -155 |
 | `piperine-numbers-fixtures` | +0 | +0 | +0 |
-| `piperine-parity` | -50 | +463 | -152 |
+| `piperine-parity` | -50 | +464 | -152 |
 | `piperine-plan` | -7 | +81 | +0 |
 | `piperine-project` | -4 | +1 | +0 |
 | `piperine-repository-guards` | +9 | +137 | +27 |
 | `piperine-solver` | -49 | -15 | -2 |
 | `piperine-transpile` | -23 | +121 | -85 |
 | `piperine-python` | +0 | +0 | +0 |
-| **total** | **-290** | **+2089** | **-825** |
+| **total** | **-290** | **+2091** | **-825** |
 
-The suite is 84 targets, not 374, with 6 148 integration tests, not 4 059, the unit tests rising from 306 to 747 (tests that
+The suite is 84 targets, not 374, with 6 150 integration tests, not 4 059, the unit tests rising from 306 to 747 (tests that
 moved into `src/`), and 5 targets of three tests or fewer, not 89 (every total is the sum of its rows, which the `suite` guard checks). The run time fell: 1 377 s against 2 202 s, 825 s (37 %) less.
 The seconds were re-measured after the verifier (V24-1) found the first after value (2 467 s, taken on a machine shared with
 a second worker) not comparable. The re-measure was made on 2026-12-05 from 08:56 to 09:19 (-03:00) on an idle machine (load
