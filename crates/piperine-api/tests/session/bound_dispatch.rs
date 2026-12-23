@@ -1216,6 +1216,13 @@ fn a_str_returned_by_a_function_is_read() {
     }
 }
 
+/// A `str` local bound to a literal and assigned afterwards holds the last text written to it.
+#[test]
+fn a_str_local_that_is_assigned_holds_the_last_text() {
+    let expression = "{ let s = \"z\"; if 2.0 > 1.0 { s = \"y\"; } if s == \"y\" { 3.0 } else { 1.0 } }";
+    BoundDispatchDesign::assert_in_every_position("", expression, 3.0);
+}
+
 /// `parse_table` and `parse_hex` take a text of stage `const`, so a call stands wherever an expression does and is the array it
 /// reads (§22.6.4 rule 1): the row `1 2` gives 1 + 10 * 2 = 21 and the words `0a 0b` give 10 + 100 * 11 = 1110, in a param value,
 /// an analog body and a digital body, in both orders of the items.

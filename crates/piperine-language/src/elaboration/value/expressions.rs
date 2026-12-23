@@ -976,8 +976,8 @@ impl ValueLowering<'_, '_, '_> {
     /// `let pat = init;`: a name or a tuple (one local per component). `false` after a diagnostic.
     fn lower_let(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, pat: crate::pom::PatternId, init: BodyExpressionId, file: FileId, span: Span) -> bool {
         match self.state.design.pattern_node(pat).kind.clone() {
-            // a `str` chosen at run time is no text of the name's own: it falls through to a local holding its index
-            BodyPatternKind::Identifier { binding, sub: None, .. } if matches!(self.typed_local(binding), Some(CheckedType::Str)) && self.digital().is_text_known(scope, init) => self.digital().lower_text_let(scope, binding, init),
+            // a `str` chosen at run time, or one a statement assigns, is no text of the name's own: it falls through to a local holding its index
+            BodyPatternKind::Identifier { binding, sub: None, .. } if matches!(self.typed_local(binding), Some(CheckedType::Str)) && !self.state.types.is_assigned(binding) && self.digital().is_text_known(scope, init) => self.digital().lower_text_let(scope, binding, init),
             BodyPatternKind::Identifier { binding, sub: None, .. } if self.holds_function_in_a_module_body(binding) => {
                 self.bind_source(scope, binding, init);
                 true
