@@ -11336,8 +11336,10 @@ A function with no `self` and a constant of a trait reached through a type param
 - [ ] `tangent_programs::programs_that_read_a_ddx_have_the_derivatives_of_their_values` passes (`ir-model`)
 - [ ] `tangent_programs::an_integer_power_lowered_to_nothing_has_no_tangent` passes (`ir-model`)
 - [ ] `tangent_programs::a_capture_only_an_unread_let_of_a_closure_reads_is_differentiated` passes (`ir-model`)
+- [ ] `tangent_powers::*` pass: a power whose exponent is 0 in the run has the derivative 0, at 0 and beside it, to the third order; one whose exponent is written carries no choice (`ir-model`)
+- [ ] `tangent_pass::a_third_derivative_costs_a_factor_that_does_not_grow_with_the_block` passes (`ir-model`)
 
-**Tests**: unit: `crates/piperine-ir/tests/model/tangent_programs.rs`
+**Tests**: unit: `crates/piperine-ir/tests/model/tangent_programs.rs`, `crates/piperine-ir/tests/model/tangent_powers.rs`
 **Gate**: Build; Run ir-model
 **Commit**: `test(ir): programs written at random hold the tangent pass`
 
