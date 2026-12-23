@@ -453,6 +453,162 @@ analysis = "op"
 reason = "hicum2soachk.c prints its warnings as text and moves no vector, so no contract of contract.rs applies; the limits are set by the twin parameter_coverage, whose operating point stays inside them, and the records the module writes past each bound are read by the test a_hicum2_past_each_safe_operating_area_bound_writes_its_record_and_one_inside_writes_none on the bench soa_records.msl of this directory (no .cir)"
 
 [[cell]]
-condition = "the operating-point variables of hicum2ask.c (gmi, ft, betadc, cpii, cmui, the reported currents and conductances)"
+condition = "the quantities ngspice reports for the full card in the forward region, a million in parallel: the voltages between the internal nodes, the current gains and the temperatures"
 analysis = "op"
-reason = "a reported quantity is a named let of the analog block (spec section 11 rule 6), read from a run only through the form of SC3 (tasks.md, Needs from spec-closure), which this branch has not got; the walker reads node potentials and source flows. Each reported value is restated from hicum2ask.c and its ngspice-side reading is the print of @q1[name]: the cell is written when SC3 lands"
+case = "reported_forward"
+quantities = ["@q1[vbiei]", "@q1[vbpbi]", "@q1[vbici]", "@q1[vciei]", "@q1[betaac]", "@q1[tk]", "@q1[dtsh]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for the full card in the forward region, a million in parallel: the currents"
+analysis = "op"
+case = "reported_forward"
+quantities = ["@q1[ic=ic_]", "@q1[iavl]", "@q1[ibei]", "@q1[ibci]", "@q1[is]", "@q1[it]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for the full card in the forward region, a million in parallel: the resistances, the conductances and the critical current"
+analysis = "op"
+case = "reported_forward"
+quantities = ["@q1[rcx_t]", "@q1[re_t]", "@q1[rbi]", "@q1[rb]", "@q1[rpii]", "@q1[rpix]", "@q1[rmui]", "@q1[rmux]", "@q1[roi]", "@q1[gmi]", "@q1[gms]", "@q1[ick]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for the full card in the forward region, a million in parallel: the capacitances and the transit time"
+analysis = "op"
+case = "reported_forward"
+quantities = ["@q1[cpii]", "@q1[cpix]", "@q1[cmui]", "@q1[cmux]", "@q1[ccs]", "@q1[crbi]", "@q1[tf]"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the quantities ngspice reports for the card without the peripheral diode, the recombination and the tunnelling, in the forward region, a million in parallel: the voltages between the internal nodes, the current gains and the temperatures"
+analysis = "op"
+case = "reported_internal"
+quantities = ["@q1[vbiei]", "@q1[vbpbi]", "@q1[vbici]", "@q1[vciei]", "@q1[betadc]", "@q1[tk]", "@q1[dtsh]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for the card without the peripheral diode, the recombination and the tunnelling, in the forward region, a million in parallel: the currents"
+analysis = "op"
+case = "reported_internal"
+quantities = ["@q1[ic=ic_]", "@q1[iavl]", "@q1[ib]", "@q1[ibei]", "@q1[ibci]", "@q1[ie]", "@q1[is]", "@q1[it]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for the card without the peripheral diode, the recombination and the tunnelling, in the forward region, a million in parallel: the resistances, the conductances and the critical current"
+analysis = "op"
+case = "reported_internal"
+quantities = ["@q1[rcx_t]", "@q1[re_t]", "@q1[rbi]", "@q1[rb]", "@q1[rpii]", "@q1[rpix]", "@q1[rmui]", "@q1[rmux]", "@q1[roi]", "@q1[gmi]", "@q1[gms]", "@q1[ick]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for the card without the peripheral diode, the recombination and the tunnelling, in the forward region, a million in parallel: the capacitances and the transit time"
+analysis = "op"
+case = "reported_internal"
+quantities = ["@q1[cpii]", "@q1[cpix]", "@q1[cmui]", "@q1[cmux]", "@q1[ccs]", "@q1[crbi]", "@q1[tf]"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the quantities ngspice reports for the card without the peripheral diode, the recombination and the tunnelling, in saturation, a million in parallel: the voltages between the internal nodes, the current gains and the temperatures"
+analysis = "op"
+case = "reported_saturated"
+quantities = ["@q1[vbiei]", "@q1[vbpbi]", "@q1[vbici]", "@q1[vciei]", "@q1[betadc]", "@q1[tk]", "@q1[dtsh]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for the card without the peripheral diode, the recombination and the tunnelling, in saturation, a million in parallel: the currents"
+analysis = "op"
+case = "reported_saturated"
+quantities = ["@q1[ic=ic_]", "@q1[iavl]", "@q1[ib]", "@q1[ibei]", "@q1[ibci]", "@q1[ie]", "@q1[is]", "@q1[it]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for the card without the peripheral diode, the recombination and the tunnelling, in saturation, a million in parallel: the resistances, the conductances and the critical current"
+analysis = "op"
+case = "reported_saturated"
+quantities = ["@q1[rcx_t]", "@q1[re_t]", "@q1[rbi]", "@q1[rb]", "@q1[rpii]", "@q1[rpix]", "@q1[rmui]", "@q1[rmux]", "@q1[roi]", "@q1[gmi]", "@q1[gms]", "@q1[ick]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for the card without the peripheral diode, the recombination and the tunnelling, in saturation, a million in parallel: the capacitances and the transit time"
+analysis = "op"
+case = "reported_saturated"
+quantities = ["@q1[cpii]", "@q1[cpix]", "@q1[cmui]", "@q1[cmux]", "@q1[ccs]", "@q1[crbi]", "@q1[tf]"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the quantities ngspice reports for the card without the peripheral diode, the recombination and the tunnelling, in the reverse region, a million in parallel: the voltages between the internal nodes, the current gains and the temperatures"
+analysis = "op"
+case = "reported_reverse"
+quantities = ["@q1[vbiei]", "@q1[vbpbi]", "@q1[vbici]", "@q1[vciei]", "@q1[betadc]", "@q1[tk]", "@q1[dtsh]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for the card without the peripheral diode, the recombination and the tunnelling, in the reverse region, a million in parallel: the currents"
+analysis = "op"
+case = "reported_reverse"
+quantities = ["@q1[ic=ic_]", "@q1[iavl]", "@q1[ib]", "@q1[ibei]", "@q1[ibci]", "@q1[ie]", "@q1[is]", "@q1[it]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for the card without the peripheral diode, the recombination and the tunnelling, in the reverse region, a million in parallel: the resistances, the conductances and the critical current"
+analysis = "op"
+case = "reported_reverse"
+quantities = ["@q1[rcx_t]", "@q1[re_t]", "@q1[rbi]", "@q1[rb]", "@q1[rpii]", "@q1[rpix]", "@q1[rmui]", "@q1[rmux]", "@q1[gms]", "@q1[ick]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for the card without the peripheral diode, the recombination and the tunnelling, in the reverse region, a million in parallel: the capacitances and the transit time"
+analysis = "op"
+case = "reported_reverse"
+quantities = ["@q1[cpii]", "@q1[cpix]", "@q1[cmui]", "@q1[cmux]", "@q1[ccs]", "@q1[crbi]", "@q1[tf]"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the quantities ngspice reports for the full card with self-heating, a million in parallel: the voltages between the internal nodes, the current gains and the temperatures"
+analysis = "op"
+case = "reported_self_heating"
+quantities = ["@q1[vbiei]", "@q1[vbpbi]", "@q1[vbici]", "@q1[vciei]", "@q1[betaac]", "@q1[tk]", "@q1[dtsh]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for the full card with self-heating, a million in parallel: the currents"
+analysis = "op"
+case = "reported_self_heating"
+quantities = ["@q1[ic=ic_]", "@q1[iavl]", "@q1[ibei]", "@q1[ibci]", "@q1[is]", "@q1[it]", "@q1[p]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for the full card with self-heating, a million in parallel: the resistances, the conductances and the critical current"
+analysis = "op"
+case = "reported_self_heating"
+quantities = ["@q1[rcx_t]", "@q1[re_t]", "@q1[rbi]", "@q1[rb]", "@q1[rpii]", "@q1[rpix]", "@q1[rmui]", "@q1[rmux]", "@q1[roi]", "@q1[gmi]", "@q1[gms]", "@q1[ick]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for the full card with self-heating, a million in parallel: the capacitances and the transit time"
+analysis = "op"
+case = "reported_self_heating"
+quantities = ["@q1[cpii]", "@q1[cpix]", "@q1[cmui]", "@q1[cmux]", "@q1[ccs]", "@q1[crbi]", "@q1[tf]"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the reported voltages between the terminals vbe, vbbp, vbc, vce, vsc"
+analysis = "op"
+reason = "hicum2ask.c reads them as CKTstate0 at the node numbers, a state vector indexed by a node, so they are differences of unrelated states: with 0.95 V over the base and the emitter ngspice prints @q1[vbe] 8.9e-6 (deviations.md HICUM-3); the library reports the voltages"
+
+[[cell]]
+condition = "the reported base and emitter currents ib, ie and the gain betadc with the peripheral diode, the recombination or the tunnelling"
+analysis = "op"
+reason = "hicum2ask.c leaves the peripheral branch out of the sum, and hicumL2.cpp 2283 stores the internal branch before its recombination and tunnelling currents are added: on the card of reported_forward ngspice prints @q1[ib] 97.0 A while its own source gives 179.7 A (deviations.md HICUM-4); ie lacks the same currents of the internal branch; the library reports the currents of the terminals, and the cells reported_internal, reported_saturated and reported_reverse hold it where those currents are zero"
+
+[[cell]]
+condition = "the reported transit frequency ft"
+analysis = "op"
+reason = "hicum2ask.c closes a parenthesis early: it adds ohms to farads and multiplies the whole sum by gmi (cmui + cmux), against the formula in the comment above it (deviations.md HICUM-5); the library reports the formula, whose terms the cells reported_* hold one by one"
+
+[[cell]]
+condition = "the reported gmi, roi and betaac at low injection (the reverse region of reported_reverse)"
+analysis = "op"
+reason = "hicumL2.cpp passes Q_0+e1*Q_0*Vbiei where the derivative of the hole charge Q_0_Vbiei is meant, in the branch that skips the Newton of the charge: @q1[gmi] 543303 S against 1795165 S by central differences of @q1[it] (deviations.md HICUM-6); the library reports the derivative of its transfer current"
+
