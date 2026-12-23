@@ -22,7 +22,7 @@ from .errors import (
     StructureError,
 )
 from .fourier import Fourier, FourierTable, Harmonic
-from .metadata import AliasInfo, Metadata, ParamInfo, PortInfo, StreamInfo
+from .metadata import AliasInfo, Metadata, OperatingPointVariableInfo, ParamInfo, PortInfo, StreamInfo
 from .project import Checked, CompiledDesign, Project
 from .record import Record
 from .session import AnalogCounts, NoiseReport, Outcome, Session, StepCounts, TransientStatistics
@@ -53,6 +53,7 @@ __all__ = [
     "IoError",
     "Metadata",
     "NoRunError",
+    "OperatingPointVariableInfo",
     "NodeSource",
     "NoiseReport",
     "Outcome",

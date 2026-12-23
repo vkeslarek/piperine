@@ -138,6 +138,7 @@ LeafInput::shown	-	exception	leaf input text and numbers are internal to a host 
 LogicPattern	-	exception	four-state patterns are text on drive_pattern
 Metadata	Metadata	bound	the declared metadata
 Metadata	Metadata.aliases	bound	a field of the declared metadata
+Metadata	Metadata.operating_point_variables	bound	a field of the declared metadata
 Metadata	Metadata.params	bound	a field of the declared metadata
 Metadata	Metadata.ports	bound	a field of the declared metadata
 Metadata	Metadata.streams	bound	a field of the declared metadata
@@ -161,20 +162,33 @@ NoiseReport	NoiseReport.output	bound	a field of the noise report
 NoiseReport	NoiseReport.output_total	bound	a field of the noise report
 NoiseReport	NoiseReport.unit	bound	a field of the noise report
 NoiseReport::of	-	exception	the report is constructed by the Rust run
-Fourier	-	exception	the Python `Fourier` and the tables of `Outcome.fourier` are not written yet: they bind it
-Fourier::GRID	-	exception	the Python `Fourier` and the tables of `Outcome.fourier` are not written yet: they bind it
-Fourier::ROUNDING_FLOOR	-	exception	the Python `Fourier` and the tables of `Outcome.fourier` are not written yet: they bind it
-Fourier::of	-	exception	the Python `Fourier` and the tables of `Outcome.fourier` are not written yet: they bind it
-FourierRequest	-	exception	the keywords `fourier` and `harmonics` of a run
-FourierRequest::DEFAULT_HARMONICS	-	exception	the keywords `fourier` and `harmonics` of a run
-FourierRequest::MOST_HARMONICS	-	exception	the keywords `fourier` and `harmonics` of a run
-FourierRequest::new	-	exception	the keywords `fourier` and `harmonics` of a run
-FourierTable	-	exception	the Python `Fourier` and the tables of `Outcome.fourier` are not written yet: they bind it
-Harmonic	-	exception	the Python `Fourier` and the tables of `Outcome.fourier` are not written yet: they bind it
+Fourier	Fourier	bound	the Fourier computation
+Fourier::GRID	-	exception	a constant of the algorithm: a Python host does not choose the grid
+Fourier::ROUNDING_FLOOR	-	exception	a constant of the algorithm: a Python host reads `nan` under it
+Fourier::of	Fourier.of	bound	the table of one column over its last period
+FourierRequest	-	exception	the keywords `fourier` and `harmonics` of a run, and the arguments of `Fourier.of`
+FourierRequest::DEFAULT_HARMONICS	-	exception	the keywords `fourier` and `harmonics` of a run, and the arguments of `Fourier.of`
+FourierRequest::MOST_HARMONICS	-	exception	the keywords `fourier` and `harmonics` of a run, and the arguments of `Fourier.of`
+FourierRequest::new	-	exception	the keywords `fourier` and `harmonics` of a run, and the arguments of `Fourier.of`
+FourierTable	FourierTable	bound	the harmonics of one signal
+FourierTable	FourierTable.harmonics	bound	a field of the table
+FourierTable	FourierTable.hd2	bound	a field of the table
+FourierTable	FourierTable.hd3	bound	a field of the table
+FourierTable	FourierTable.signal	bound	a field of the table
+FourierTable	FourierTable.thd	bound	a field of the table
+Harmonic	Harmonic	bound	one row of a Fourier table
+Harmonic	Harmonic.frequency	bound	a field of the row
+Harmonic	Harmonic.index	bound	a field of the row
+Harmonic	Harmonic.magnitude	bound	a field of the row
+Harmonic	Harmonic.normalized_magnitude	bound	a field of the row
+Harmonic	Harmonic.normalized_phase	bound	a field of the row
+Harmonic	Harmonic.phase	bound	a field of the row
 NumberCell	-	exception	number-width decoding is internal to the value adapter
 NumberCell::decode	-	exception	number-width decoding is internal to the value adapter
 NumberCell::is_number_width	-	exception	number-width decoding is internal to the value adapter
-OperatingPointVariableInfo	-	exception	the Python list of the operating-point variables is not written yet: it binds it
+OperatingPointVariableInfo	OperatingPointVariableInfo	bound	an operating-point variable of the design
+OperatingPointVariableInfo	OperatingPointVariableInfo.path	bound	a field of the variable
+OperatingPointVariableInfo	OperatingPointVariableInfo.value_type	bound	a field of the variable
 ParamInfo	ParamInfo	bound	the declared parameter
 ParamInfo	ParamInfo.check	bound	a field of the declared parameter
 ParamInfo	ParamInfo.name	bound	a field of the declared parameter
@@ -332,6 +346,7 @@ Table::operating_point	-	exception	the Rust analysis constructs the table; Pytho
 Table::plotted	-	exception	the CLI plot rows are presentation; Python plots the typed table (MD-89)
 Table::point	-	exception	the Rust analysis constructs the table; Python receives the finished table
 Table::roots	-	exception	the Rust analysis constructs the table; Python receives the finished table
+Table::scattering	-	exception	the Rust analysis constructs the table; Python receives the finished table
 Table::sensitivities	-	exception	the Rust analysis constructs the table; Python receives the finished table
 Table::summary	-	exception	the noise summary is read from the report, not a second table
 Table::sweep	-	exception	the Rust analysis constructs the table; Python receives the finished table

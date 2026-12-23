@@ -73,3 +73,51 @@ def test_fourier_of_a_table_is_the_run_keys_table(repository: Path) -> None:
     with pytest.raises(piperine.HostError) as none:
         piperine.Fourier.of(table, "PssRc.vout", 250e3, harmonics=0)
     assert none.value.code == "P0010"
+
+
+VARIABLES = """module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }
+analog for Vsource { v(p, n) +> dc; }
+module G(d: Electrical, s: Electrical) { k: f64 = 2e-3; let conducting: bool = k > 0.0; }
+analog for G { let id = k * v(d, s) * v(d, s); i(d, s) +> id; }
+module Top() {
+    signal a: Electrical;
+    let v1 = Vsource(a, gnd) { dc: 1.5 };
+    let g1 = G(a, gnd);
+    let g2 = G(a, gnd);
+}
+"""
+
+
+def test_metadata_lists_the_operating_point_variables(tmp_path: Path) -> None:
+    bench = tmp_path / "variables.msl"
+    bench.write_text(VARIABLES)
+    listed = piperine.Session(bench, top="Top", analysis="op").metadata().operating_point_variables
+    assert all(isinstance(entry, piperine.OperatingPointVariableInfo) for entry in listed)
+    assert [(entry.path, entry.value_type) for entry in listed] == [
+        ("Top.g1.conducting", "bool"),
+        ("Top.g1.id", "f64"),
+        ("Top.g2.conducting", "bool"),
+        ("Top.g2.id", "f64"),
+    ]
+
+
+def test_the_outcome_holds_noise_fourier_and_statistics(repository: Path) -> None:
+    keywords = {"analysis": "noise", "output": "out", "input": "v1", "from": 1e3, "to": 1e6, "per_decade": 10}
+    noise = Bench.twin(repository, "noise_rc", **keywords)
+    noise.run()
+    assert noise.outcome.noise is not None and len(noise.outcome.fourier) == 0 and noise.outcome.statistics is None
+
+    keywords = {"analysis": "transient", "stop": 12e-6, "max_step": 1e-8, "fourier": 250e3, "print": ["vout"]}
+    transient = Bench.twin(repository, "pss_rc", **keywords)
+    transient.run()
+    outcome = transient.outcome
+    assert outcome.noise is None and outcome.statistics is not None
+    found = outcome.fourier["PssRc.vout"]
+    fundamental = found.harmonics[1]
+    assert (fundamental.normalized_magnitude, fundamental.normalized_phase) == (1.0, 0.0)
+    for row in found.harmonics[1:]:
+        assert row.frequency == row.index * 250e3
+        assert row.normalized_magnitude == row.magnitude / fundamental.magnitude
+        assert math.isfinite(row.phase)
+    assert found.hd2 == 100.0 * found.harmonics[2].normalized_magnitude
+    assert found.thd >= found.hd3

@@ -40,6 +40,10 @@ FACADE_CLASSES = (
     "NodeSource",
     "NoiseReport",
     "Outcome",
+    "Fourier",
+    "FourierTable",
+    "Harmonic",
+    "OperatingPointVariableInfo",
     "Built",
     "Failure",
     "PackageError",
@@ -72,6 +76,7 @@ NATIVE_CLASSES = {
     "_AliasInfo": "AliasInfo",
     "_NodeSource": "NodeSource",
     "_NoiseReport": "NoiseReport",
+    "_Fourier": "Fourier",
     "_CompiledDesign": "CompiledDesign",
     "_CancelToken": "CancelToken",
 }
@@ -131,6 +136,7 @@ SIGNATURE_ADAPTATIONS = {
     "Session::open": ({"project", "spec", "settings"}, ("path", "run", "overrides"), "the constructor opens through the project, the selected run and the environment's settings"),
     "CompiledDesign::build": ({"project", "spec", "settings"}, ("run", "overrides"), "the project builds the design of the selected run with the environment's settings"),
     "CompiledDesign::session": ({"spec"}, {"overrides"}, "the request is the one of the build with the keywords over it"),
+    "Fourier::of": ({"request"}, ("table", "signal", "fundamental", "harmonics"), "Python gives the two numbers of the `FourierRequest` as arguments, `harmonics` with the Rust default"),
     "Table::expanded": ({"with_text"}, {"path"}, "`Table.to_csv(path)` writes the expanded cells with Python's CSV layout (MD-89)"),
     "Plot::of": ({"table", "analysis"}, set(), "`Table.plot()` plots its own table with Matplotlib (MD-89)"),
     "Session::run": ({"sink"}, set(), "the session keeps its records; `Session.records` reads them (no callback sink)"),
@@ -150,7 +156,6 @@ SHAPE_ADAPTATIONS: dict[str, tuple[str, str]] = {
     },
     "RunOutcome.timing": ("Session.run", "the timing of a run's phases is the Rust bench's measurement; a Python host times its own `run`"),
     "RunOutcome.fusion": ("Session.outcome", "the fusion report is the Rust host's diagnostic; a Python member waits for question D2's run key"),
-    "Metadata.operating_point_variables": ("Session.metadata", "the Python list of the operating-point variables is not written yet: it binds it"),
     "Table.rows": ("Table.row_count", "the rows are read through `row_count` and the typed columns"),
 }
 
