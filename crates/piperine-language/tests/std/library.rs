@@ -1679,6 +1679,24 @@ fn the_behavioral_sources_take_a_law_over_their_controls() {
 }
 
 #[test]
+fn sm19_ac1_declare_behavioral_sources_controls_param_value_f() {
+    // SM-19 AC 1: the two behavioural sources take `controls: [Electrical; V]` and `value: F` over them; the two sensing
+    // sources take `controls`, `sense_p` and `sense_n` too, and their law takes the three lists and the environment
+    let design = StdDesign::embedded();
+    let plain = ("const V: usize, F: Fn([Electrical; V], BehavioralEnvironment) -> f64", &["p", "n", "controls"][..]);
+    let sensing = ("const V: usize, const I: usize, F: Fn([Electrical; V], [Electrical; I], [Electrical; I], BehavioralEnvironment) -> f64", &["p", "n", "controls", "sense_p", "sense_n"][..]);
+    for (name, (generics, ports)) in [("BehavioralVoltageSource", plain), ("BehavioralCurrentSource", plain), ("SensingBehavioralVoltageSource", sensing), ("SensingBehavioralCurrentSource", sensing)] {
+        let module = design.std_crate().find(&format!("spice::source::behavioral::{name}")).and_then(|d| d.as_module()).unwrap_or_else(|| panic!("std declares {name}"));
+        let found: Vec<&str> = module.ports().iter().filter_map(|port| port.name()).collect();
+        assert_eq!(found, ports, "{name}");
+        let declared: Vec<&str> = module.generics().iter().map(|generic| generic.text()).collect();
+        assert_eq!(declared.join(", "), generics, "{name}");
+        let value = module.param("value").unwrap_or_else(|| panic!("{name} has the param `value`"));
+        assert_eq!((value.value_type().text(), value.is_required()), ("F", true), "{name}'s law is required");
+    }
+}
+
+#[test]
 fn sm25_ac1_delay_declares_its_order() {
     // SM-25 AC 1: `std::core` declares `DelayInterpolation { Linear, Quadratic, Mixed }`, the prelude makes it visible by its
     // single name, and `delay` takes it as its fourth parameter, `#[stage(const)] order: Option<DelayInterpolation>`
