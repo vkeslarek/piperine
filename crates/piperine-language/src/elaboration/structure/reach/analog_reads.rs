@@ -153,6 +153,8 @@ impl StructureLowering<'_, '_, '_> {
         child.analog.at_solution = scope.analog.at_solution;
         child.analog.value_input = scope.analog.value_input;
         child.analog.differentiated = scope.analog.differentiated;
+        child.analog.symbolic_calls = scope.analog.symbolic_calls;
+        child.analog.observed = scope.analog.observed;
         child
     }
 
@@ -176,11 +178,16 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// Why a reader cannot compute what `slice` computes: a branch flow is the reader's own branch there, and a module, a noise
-    /// source or an `ac_stim` would be placed a second time. The body `let`s the slice reads are walked too.
+    /// source or an `ac_stim` would be placed a second time. The body `let`s the slice reads and the functions it calls are
+    /// walked too; a `bound_step` a function reaches is not repeated, the child's own block places it.
     fn unreadable_form(&mut self, slice: &AnalogSlice) -> Option<AnalogForm> {
         let mut pending: Vec<BodyExpressionId> = slice.kept_expressions().to_vec();
         let mut walked = BTreeSet::new();
         while let Some(root) = pending.pop() {
+            // a stimulus behind a call a trait dispatches, which the walk below has no body of
+            if self.expression_reach(root).holds_stimulus {
+                return Some(AnalogForm::AnalogLetPlacingModuleOrSource);
+            }
             let mut inside = Vec::new();
             BodyWalk::new(self.state.design).descendants_depth_first(root, &mut inside);
             for expression in inside {
@@ -189,6 +196,7 @@ impl StructureLowering<'_, '_, '_> {
                 }
                 match self.state.types.callee(expression) {
                     Some(Callee::Module(_) | Callee::Core(LanguageItem::Noise | LanguageItem::AcStim)) => return Some(AnalogForm::AnalogLetPlacingModuleOrSource),
+                    Some(Callee::Function(function) | Callee::Method(function) | Callee::Bound { item: function }) => self.walk_function(function, &mut walked, &mut pending),
                     _ => {}
                 }
                 match &self.state.design.expression_node(expression).kind {
@@ -199,6 +207,7 @@ impl StructureLowering<'_, '_, '_> {
                     }
                     BodyExpressionKind::Path(path) => {
                         let Some(PomResolution::Declaration(binding)) = self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution) else { continue };
+                        self.walk_function(binding, &mut walked, &mut pending);
                         if let Some(value) = self.body_let_value(binding).filter(|_| !self.is_placement_binding(binding))
                             && walked.insert(binding)
                         {
@@ -210,6 +219,16 @@ impl StructureLowering<'_, '_, '_> {
             }
         }
         None
+    }
+
+    /// Adds to `pending`, once, the expressions of the body of `declaration` when it is a function.
+    fn walk_function(&self, declaration: DeclarationId, walked: &mut BTreeSet<DeclarationId>, pending: &mut Vec<BodyExpressionId>) {
+        if let DeclarationKind::Fn(function) = &self.state.design.declaration_data(declaration).kind
+            && let Some(body) = &function.body
+            && walked.insert(declaration)
+        {
+            pending.extend(self.body_expressions(body));
+        }
     }
 
     /// Whether `callee` is the path of a probe of a flow (`i`, `flow`, or a probe written over them).

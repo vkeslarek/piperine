@@ -312,3 +312,52 @@ fn sm29_ac8_a_run_param_reaches_the_read() {
     let refusal = nested.with_a_run_param("mid.load.k", 4.0e-3).expect_err("refused");
     assert!(refusal.contains("read by `Top.mid`") && refusal.contains("in the source"), "{refusal}");
 }
+
+/// `Load` draws nothing; its `let` is `value`, after the functions `functions`.
+struct Called;
+
+impl Called {
+    /// The bench drawing `load.analog.g` from `s`.
+    fn bench(functions: &str, value: &str) -> Bench {
+        let items = format!("{functions}pub module Load(a: Electrical) {{}}\nanalog for Load {{ let g = {value}; }}\n");
+        Bench::new(&items, "    let load = Load(s);\n", "    i(s, gnd) +> load.analog.g;\n")
+    }
+}
+
+#[test]
+fn sm29_a_child_let_that_calls_a_function_with_ddx_is_read() {
+    // `slope` is `2v`, so `g = 1m·v²`: `(10 - s)/1k = 1m·s²`, so `s = (√41 - 1)/2`
+    let bench = Called::bench("fn slope(a: Electrical) -> f64 { ddx(v(a) * v(a), v(a)) }\n", "0.5e-3 * slope(a) * v(a)");
+    let s = (41.0_f64.sqrt() - 1.0) / 2.0;
+    let read = bench.operating_point(&["s", "load.analog.g"]);
+    Bench::assert_close("ddx in a function", s, read[0]);
+    Bench::assert_close("ddx in a function, the current", 1.0e-3 * s * s, read[1]);
+}
+
+#[test]
+fn sm29_a_child_let_that_reads_is_operating_point_is_read() {
+    // 1 kOhm at the operating point, 500 Ohm after it: `s = 5`, then `10/3`
+    let bench = Called::bench("", "if is_operating_point() { 1.0e-3 * v(a) } else { 2.0e-3 * v(a) }");
+    Bench::assert_close("operating point", 5.0, bench.operating_point(&["s"])[0]);
+    let found = bench.table(RequestOverrides { analysis: Some("transient".into()), stop: Some(1.0e-6), max_step: Some(1.0e-7), ..RequestOverrides::default() }, &["s"]);
+    let last = *Bench::column(&found, "Top.s").last().expect("a row");
+    Bench::assert_close("transient", 10.0 / 3.0, last);
+}
+
+#[test]
+fn sm29_a_read_stands_in_the_arguments_of_the_reader_s_function_call() {
+    // both are `2q`, the second through a function expanded for its `ddx`: `s = 2`, as `twice`
+    let functions = "fn doubled(x: f64) -> f64 { 2.0 * x }\nfn scaled(x: f64, a: Electrical) -> f64 { x * ddx(2.0 * v(a), v(a)) }\n";
+    for drawn in ["doubled(load.analog.q)", "scaled(load.analog.q, s)"] {
+        let bench = Bench::new(&format!("{functions}{LOAD}"), "    let load = Load(s);\n", &format!("    i(s, gnd) +> {drawn};\n"));
+        let read = bench.operating_point(&["s", "load.analog.q"]);
+        Bench::assert_close(drawn, 2.0, read[0]);
+        Bench::assert_close(drawn, 4.0e-3, read[1]);
+    }
+}
+
+#[test]
+fn sm29_a_function_the_read_let_calls_is_walked_for_a_source() {
+    let refusal = Called::bench("fn excited(x: f64) -> f64 { x + ac_stim(1.0) }\n", "excited(1.0e-3 * v(a))").refusal();
+    assert!(refusal.contains("places a module, a noise source or an `ac_stim`"), "{refusal}");
+}
