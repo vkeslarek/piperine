@@ -1,540 +1,262 @@
-//! [`NamedValues`]: a module-body `let` read more than once by the function being lowered is bound once in that
-//! function (spec A14 of `front-end-scaling`, design §12.2). §8.2: wherever the name is read, the expression is
-//! evaluated there; within one evaluation of a function every read sees the same params, probes and carriers, so one
-//! evaluation gives every read its value. The expression is lowered once, at its first read, into a local of the
-//! function, bound by a `let` at the top of the function immediately before the statement that holds the first read;
-//! every later read reads the local. A `let` the function reads once is lowered in place, as before. An expression
-//! that can fault, holds a site (`ddt`, `delay`, `limit`, a noise source, a stimulus), reads a continuous value (but for
-//! a `let` of a chain, below, which is bound unless it reads a flow) or needs a statement of its own is lowered at each read, as before, so it is evaluated exactly where a read is
-//! (FS-P7 AC 10). The POM is read, never written: the table is the elaborator's, for the function being lowered.
+//! [`NamedValues`]: a module-body `let` is bound once per root (spec A14 of `front-end-scaling`, design §12.2). §8.2: wherever the
+//! name is read, the expression is evaluated there; within one evaluation of a root every read sees the same params, probes and
+//! carriers, so one evaluation gives every read its value.
 //!
-//! A value lowered where the body holds no local of its own (a drive, a `ddt` state, a closure's body) is a **root**:
-//! a chain of module-body `let`s, one whose value reads another and that the `let`s of the body read twice or more,
-//! would be lowered once per path. Each such `let` has one local reserved in the body's table ([`LetSlot`]); the root
-//! binds it in a block around its value, so it is lowered and evaluated once there (§8.2: one evaluation of the value
-//! gives every read of the `let` the same value). A `let` that can fault stays in place, as above.
+//! A **root** is code evaluated as one: an `analog` block, a reaction, the value of a drive, an input of a site outside the
+//! block, the body of a closure, the operating-point variables of a body. The code of a root nests blocks (a statement list, an arm, the
+//! right operand of `&&`), and each keeps the `let`s its reads bound ([`LetBlock`]). The first read of a `let` lowers its value
+//! into a local and every later read in that block, or in one inside it, reads the local. So a chain of `let`s, each read twice by
+//! the next, costs one expression a link however its reads are laid out.
 //!
-//! A `let` of an `analog` block is read in a value that stands alone (a `ddx` value, a `ddt` state, a noise density) as
-//! its source, so a chain of them would be lowered once per path too. Such a value binds each `let` of a chain it reads
-//! twice or more in the same block, by a local it adds to the body's table. A block `let` is evaluated where it is written,
-//! so one that can fault is bound as well.
+//! * In an `analog` block a value that cannot fault is bound as far out as what it reads allows, at the top of the block for one
+//!   that reads params, probes and other such `let`s: every arm reads the same local.
+//! * One that can fault, that makes a `limit` or an `ac_stim` or that writes a statement is bound in the innermost block, where the
+//!   read is: it is evaluated only where a read is (FS-P7 AC 10), and an arm that closes forgets it. Outside an `analog` block every
+//!   value is, so an event evaluates no more than its arms read.
+//! * A value that is one leaf (a param, a probe, a literal) is written where it is read, and so is a function, whose name stands
+//!   for its source.
+//!
+//! The POM is read, never written: the table is the elaborator's, for the root being lowered.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::rc::Rc;
 
 use piperine_ir::{Expression, ExpressionId as LoweredExpr, IrOrigin, Local, Statement, StatementId as LoweredStmt, ValueType};
 
+use crate::elaboration::constants::ConstEval;
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::elaboration::value::environment::BoundEnvironment;
 use crate::elaboration::value::ValueLowering;
-use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyStatementId, DeclarationId, DeclarationKind, PomResolution};
+use crate::elaboration::value::patterns::PatternSubject;
+use crate::pom::{BodyExpressionId, BodyExpressionKind, DeclarationId, DeclarationKind};
 
-/// The body `let`s of the function being lowered and the locals that hold the ones it binds.
+/// A body `let` as a root reads it: the frame its value is read in and its name.
+type LetKey = (usize, DeclarationId);
+
+/// The body `let`s the root being lowered holds, and the blocks that bind them.
 #[derive(Default)]
 pub(in crate::elaboration) struct NamedValues {
-    /// Whether the function being lowered binds: its block is the one [`NamedValues::of_function`] counted.
-    active: bool,
-    /// How many times the function reads each body `let`, counted on the source before lowering: a read under a loop
-    /// or in a closure counts twice, a `let` read by a `let` it lowers counts once for that `let`.
-    reads: BTreeMap<DeclarationId, u32>,
-    /// How deep the blocks being lowered nest; the function's own block is depth 1.
-    depth: u32,
-    /// The local that holds each bound `let`.
-    bound: BTreeMap<DeclarationId, u32>,
-    /// The `let`s lowered at each read for good: their expression could not be bound.
-    in_place: BTreeSet<DeclarationId>,
-    /// The `let` statements of the bindings made while the current top-level statement was lowered, placed before it.
-    pending: Vec<LoweredStmt>,
-    /// The root value being lowered, when the scope is lowering one.
-    root: Option<ValueRoot>,
-    /// How many locals the roots of the scope added to bind block `let`s.
-    block_bound: usize,
+    /// The blocks being lowered, outermost first; empty outside every root.
+    blocks: Vec<LetBlock>,
+    /// The local that holds each `let` bound in an open block.
+    held: BTreeMap<LetKey, HeldLet>,
+    /// The position in `blocks` of the block that binds each local of `held`.
+    holders: BTreeMap<u32, usize>,
+    /// The `let`s a block that has closed bound: another read of one lowers its value again.
+    closed: BTreeSet<LetKey>,
 }
 
-/// The bindings of one root value.
-#[derive(Default)]
-struct ValueRoot {
-    /// The reserved locals the root's block binds so far.
-    bound: BTreeSet<u32>,
-    /// Their `let` statements, each after the ones its value reads.
+/// One block of a root.
+struct LetBlock {
+    /// How many locals the table held where the block opened: a local from there on that no `let` holds was declared inside it.
+    first_local: u32,
+    /// The `let` statements of the block not placed yet, each after those its value reads.
     statements: Vec<LoweredStmt>,
-    /// The `let`s of a chain whose value the root cannot bind: lowered at each read.
-    in_place: BTreeSet<DeclarationId>,
-    /// For each `let` of a chain being lowered, innermost last, the reserved locals its value reads.
-    reading: Vec<Vec<u32>>,
-    /// How many reads of reserved locals the root has made.
-    slot_reads: u32,
-    /// The block `let`s of a chain the value reads twice or more: each is bound by the root's block.
-    shared: BTreeSet<DeclarationId>,
-    /// The block `let`s bound so far, each with what it was lowered from.
-    held: BTreeMap<DeclarationId, Vec<BlockLet>>,
+    /// The `let`s the block binds.
+    bound: Vec<LetKey>,
 }
 
-/// A `let` of an `analog` block that a root binds.
-#[derive(Clone)]
-struct BlockLet {
-    /// The environment the source was lowered in: another iteration of a loop gives the name another.
-    environment: Option<Rc<BoundEnvironment>>,
-    /// The source.
-    source: BodyExpressionId,
+/// A body `let` bound in an open block.
+#[derive(Clone, Copy)]
+struct HeldLet {
     /// The local that holds it.
     local: u32,
-    /// The value bound.
+    /// The expression bound, whose type and continuity every read has.
     value: LoweredExpr,
 }
 
-impl BlockLet {
-    /// Whether this binding holds `source` as lowered in `environment`.
-    fn holds(&self, source: BodyExpressionId, environment: Option<&Rc<BoundEnvironment>>) -> bool {
-        let same = match (&self.environment, environment) {
-            (Some(held), Some(read)) => Rc::ptr_eq(held, read),
-            (held, read) => held.is_none() && read.is_none(),
-        };
-        same && self.source == source
+impl NamedValues {
+    /// Opens a root where the table holds `locals` locals: its outermost block.
+    pub(in crate::elaboration) fn open_root(&mut self, locals: usize) {
+        self.blocks.push(LetBlock { first_local: locals as u32, statements: Vec::new(), bound: Vec::new() });
     }
-}
 
-/// What a value bound at the top of a root may do there.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum LetEvaluation {
-    /// It is evaluated where no read of it is: it raises no fault (a module-body `let`).
-    WithoutFault,
-    /// It is evaluated where it is written whether or not it is read (a block `let`): it may fault.
-    Written,
-}
-
-/// The `let` statement a root made for a reserved local, which every other root that needs the local places too.
-pub(in crate::elaboration) struct SlotBinding {
-    /// The statement.
-    statement: LoweredStmt,
-    /// The reserved locals its value reads, bound before it.
-    reads: Vec<u32>,
-}
-
-impl ValueRoot {
-    /// Places the statement that binds `local`, after those of the locals its value reads, unless the root holds it.
-    /// Every local `bindings` names reads only locals it names.
-    fn place(&mut self, local: u32, bindings: &BTreeMap<u32, SlotBinding>) {
-        let mut waiting = vec![local];
-        while let Some(&next) = waiting.last() {
-            let Some(binding) = bindings.get(&next).filter(|_| !self.bound.contains(&next)) else {
-                waiting.pop();
-                continue;
-            };
-            let missing: Vec<u32> = binding.reads.iter().copied().filter(|read| !self.bound.contains(read)).collect();
-            if missing.is_empty() {
-                self.statements.push(binding.statement);
-                self.bound.insert(next);
-                waiting.pop();
-            } else {
-                waiting.extend(missing);
-            }
+    /// Opens a root where the table holds `locals` locals and each `let` of `bound` is held by its local, whose value is the expression
+    /// given, by code that runs before the root.
+    pub(in crate::elaboration) fn open_root_over(&mut self, locals: usize, bound: impl Iterator<Item = (DeclarationId, u32, LoweredExpr)>) {
+        self.open_root(locals);
+        for (binding, local, value) in bound {
+            self.held.insert((0, binding), HeldLet { local, value });
+            self.holders.insert(local, 0);
         }
     }
-}
 
-/// The local reserved in the body's table for a module-body `let` of a chain.
-#[derive(Clone, Copy)]
-pub(in crate::elaboration) struct LetSlot {
-    /// The local.
-    local: u32,
-    /// The expression first bound to it, whose type and continuity every read has; `None` while nothing binds it.
-    value: Option<LoweredExpr>,
-}
-
-impl NamedValues {
-    /// The table of a function whose block reads each body `let` as often as `reads` says.
-    pub(in crate::elaboration) fn of_function(reads: BTreeMap<DeclarationId, u32>) -> NamedValues {
-        NamedValues { active: true, reads, ..NamedValues::default() }
+    /// Opens a block of the root being lowered. Code of no root (a param, the guard of an event) binds nothing: a body `let` it reads
+    /// is lowered at the read.
+    pub(in crate::elaboration) fn open(&mut self, locals: usize) {
+        if !self.blocks.is_empty() {
+            self.open_root(locals);
+        }
     }
 
-    /// Enters a block; gives whether it is the function's own block.
-    pub(in crate::elaboration) fn enter(&mut self) -> bool {
-        self.depth += 1;
-        self.active && self.depth == 1
-    }
-
-    /// Leaves a block.
-    pub(in crate::elaboration) fn leave(&mut self) {
-        self.depth = self.depth.saturating_sub(1);
-    }
-
-    /// The `let` statements to place before the top-level statement just lowered.
-    pub(in crate::elaboration) fn take_pending(&mut self) -> Vec<LoweredStmt> {
-        std::mem::take(&mut self.pending)
-    }
-
-    /// How many locals the roots of the scope added to bind block `let`s.
-    pub(in crate::elaboration) fn block_bound(&self) -> usize {
-        self.block_bound
-    }
-
-    /// Every body `let` bound so far, with the local that holds it.
-    pub(in crate::elaboration) fn bound_lets(&self) -> &BTreeMap<DeclarationId, u32> {
-        &self.bound
-    }
-
-    /// The local that holds `binding`, when it was bound.
-    fn bound(&self, binding: DeclarationId) -> Option<u32> {
-        self.bound.get(&binding).copied()
-    }
-
-    /// Whether a first read of `binding` should bind it: the function binds, reads it twice or more, and has not given
-    /// up on it.
-    fn binds(&self, binding: DeclarationId) -> bool {
-        self.active && self.depth >= 1 && self.reads.get(&binding).is_some_and(|count| *count >= 2) && !self.in_place.contains(&binding)
-    }
-}
-
-/// The count of the reads of the body `let`s in a function's block, on the source.
-struct ReadCount<'v, 'e, 'd, 't> {
-    /// The lowering that asks: its design and its body `let`s.
-    lowering: &'v ValueLowering<'e, 'd, 't>,
-    /// The reads counted so far.
-    reads: BTreeMap<DeclarationId, u32>,
-    /// Whether a `let` read is counted alone, without the reads of its value.
-    direct_reads_only: bool,
-}
-
-impl ReadCount<'_, '_, '_, '_> {
-    /// Counts the reads of `expr` and below it, each `weight` times.
-    fn expression(&mut self, expr: BodyExpressionId, weight: u32) {
-        crate::stack::Stack::deep(|| {
-            let kind = &self.lowering.state.design.expression_node(expr).kind;
-            if let BodyExpressionKind::Path(path) = kind
-                && let Some(PomResolution::Declaration(decl)) = self.lowering.state.design.path_node(*path).segments.last().map(|s| s.resolution)
-                && let Some(value) = self.lowering.plain_let_value(decl)
-            {
-                let count = self.reads.entry(decl).or_insert(0);
-                let first = *count == 0;
-                *count += weight;
-                // the value is lowered once however often it is read: at its binding or at its one read
-                if first && !self.direct_reads_only {
-                    self.expression(value, 1);
-                }
-                return;
+    /// Closes the innermost block, which forgets the `let`s it bound: its statements not placed yet.
+    pub(in crate::elaboration) fn close(&mut self) -> Vec<LoweredStmt> {
+        let Some(block) = self.blocks.pop() else { return Vec::new() };
+        for key in block.bound {
+            if let Some(held) = self.held.remove(&key) {
+                self.holders.remove(&held.local);
             }
-            // a loop or a closure lowers its body more than once, or elsewhere: a read there counts as two
-            let inner = match kind {
-                BodyExpressionKind::Loop { .. } | BodyExpressionKind::While { .. } | BodyExpressionKind::For { .. } | BodyExpressionKind::Closure { .. } => 2,
-                _ => weight,
-            };
-            for child in crate::pom::BodyWalk::new(self.lowering.state.design).expression_children(kind) {
-                self.expression(child, inner);
-            }
-        })
+            self.closed.insert(key);
+        }
+        block.statements
+    }
+
+    /// The `let` statements of the innermost block made since the last call, to place before the statement just lowered.
+    pub(in crate::elaboration) fn take_statements(&mut self) -> Vec<LoweredStmt> {
+        self.blocks.last_mut().map(|block| std::mem::take(&mut block.statements)).unwrap_or_default()
+    }
+
+    /// The `let`s of the body's own module the outermost block binds, each with its local.
+    pub(in crate::elaboration) fn outermost_lets(&self) -> BTreeMap<DeclarationId, u32> {
+        let own = self.blocks.first().map(|block| block.bound.as_slice()).unwrap_or_default().iter().filter(|(frame, _)| *frame == 0);
+        own.filter_map(|key| self.held.get(key).map(|held| (key.1, held.local))).collect()
+    }
+
+    /// The position of the block a value that reads the locals `read` may be bound in: the innermost one that binds or declares one
+    /// of them.
+    fn outermost_for(&self, read: &[u32]) -> usize {
+        let declared_in = |local: &u32| match self.holders.get(local) {
+            Some(holder) => *holder,
+            None => self.blocks.iter().rposition(|block| block.first_local <= *local).unwrap_or(0),
+        };
+        read.iter().map(declared_in).max().unwrap_or(0)
+    }
+
+    /// Binds `key` in the block at `position`.
+    fn bind(&mut self, position: usize, key: LetKey, held: HeldLet, statement: LoweredStmt) {
+        let Some(block) = self.blocks.get_mut(position) else { return };
+        block.statements.push(statement);
+        block.bound.push(key);
+        self.held.insert(key, held);
+        self.holders.insert(held.local, position);
     }
 }
 
 impl ValueLowering<'_, '_, '_> {
-    /// The reads of each body `let` in the block `stmts` of a function, counted on the source.
-    pub(in crate::elaboration) fn count_named_reads(&self, stmts: &[BodyStatementId]) -> BTreeMap<DeclarationId, u32> {
-        let mut count = ReadCount { lowering: self, reads: BTreeMap::new(), direct_reads_only: false };
-        let walk = crate::pom::BodyWalk::new(self.state.design);
-        for stmt in stmts {
-            for expr in walk.statement_children(*stmt) {
-                count.expression(expr, 1);
-            }
-        }
-        count.reads
+    /// The value `lower` lowers as a root of its own: in a block that binds the body `let`s it reads and the temporaries its
+    /// inlined calls declare.
+    pub(in crate::elaboration) fn lower_from_root(&mut self, scope: &mut ElaboratorScope, lower: impl FnOnce(&mut Self, &mut ElaboratorScope) -> Option<LoweredExpr>) -> Option<LoweredExpr> {
+        let outer = std::mem::take(&mut scope.values.named);
+        scope.values.named.open_root(scope.values.locals.len());
+        let lowered = self.lower_opened_block(scope, lower);
+        scope.values.named = outer;
+        lowered
     }
 
-    /// Reserves, first in the body's table of locals, one local for each module-body `let` of `module` that a root may
-    /// have to bind: its value reads a `let`, and the values of the body's `let`s read it twice or more. A chain without
-    /// such a `let` is lowered in a number of expressions linear in its source.
-    pub(in crate::elaboration) fn reserve_let_slots(&mut self, scope: &mut ElaboratorScope, module: DeclarationId) {
-        let mut reads: BTreeMap<DeclarationId, u32> = BTreeMap::new();
-        for child in self.state.design.declaration_data(module).children.clone() {
-            let DeclarationKind::Let(declared) = &self.state.design.declaration_data(child).kind else { continue };
-            for (binding, times) in self.direct_reads(declared.value) {
-                *reads.entry(binding).or_insert(0) += times;
-            }
-        }
-        for (binding, times) in reads {
-            if times < 2 || !self.plain_let_value(binding).is_some_and(|value| !self.direct_reads(value).is_empty()) {
-                continue;
-            }
-            let name = self.state.design.declaration_data(binding).name.as_ref().map_or_else(String::new, |n| n.text.clone());
-            let local = scope.values.locals.len() as u32;
-            scope.values.locals.push(Local { name, value_type: ValueType::F64, mutable: false });
-            self.state.digital.structure.let_slots.insert(binding, LetSlot { local, value: None });
-        }
+    /// The value `lower` lowers where it may not be evaluated each time the code around it is (an arm that is no block, the right
+    /// operand of `&&`): in a block of its own, so what it binds is evaluated only with it.
+    pub(in crate::elaboration) fn lower_in_block(&mut self, scope: &mut ElaboratorScope, lower: impl FnOnce(&mut Self, &mut ElaboratorScope) -> Option<LoweredExpr>) -> Option<LoweredExpr> {
+        scope.values.named.open(scope.values.locals.len());
+        self.lower_opened_block(scope, lower)
     }
 
-    /// The reads of body `let`s written in `value` itself, without those of the values they stand for.
-    fn direct_reads(&self, value: BodyExpressionId) -> BTreeMap<DeclarationId, u32> {
-        let mut count = ReadCount { lowering: self, reads: BTreeMap::new(), direct_reads_only: true };
-        count.expression(value, 1);
-        count.reads
-    }
-
-    /// Gives each reserved local that was bound the type of its value.
-    pub(in crate::elaboration) fn type_let_slots(&mut self, scope: &mut ElaboratorScope) {
-        for slot in self.state.digital.structure.let_slots.values() {
-            if let Some(value) = slot.value {
-                scope.values.locals[slot.local as usize].value_type = self.state.values.expression_types[value.index()].clone();
-            }
-        }
-    }
-
-    /// The root value `lower` lowers: itself, in a block that binds the `let`s of a chain it reads. Inside another root,
-    /// that one's block binds them.
-    pub(in crate::elaboration) fn lower_from_root(&mut self, scope: &mut ElaboratorScope, origin: IrOrigin, lower: impl FnOnce(&mut Self, &mut ElaboratorScope) -> Option<LoweredExpr>) -> Option<LoweredExpr> {
-        self.lower_sharing(scope, origin, BTreeSet::new(), lower)
-    }
-
-    /// The value `value` lowered in `scope`, which stands alone, as a root that binds the chains of block `let`s it reads.
-    pub(in crate::elaboration) fn lower_standalone_value(&mut self, scope: &mut ElaboratorScope, origin: IrOrigin, value: BodyExpressionId) -> Option<LoweredExpr> {
-        let shared = self.shared_block_lets(scope, value);
-        self.lower_sharing(scope, origin, shared, |values, scope| values.lower_expression(scope, value))
-    }
-
-    /// The block `let`s `value` reads twice or more, the reads of each `let` it reads counted once, whose source reads a
-    /// `let`: a chain, which would be lowered once per path.
-    fn shared_block_lets(&self, scope: &ElaboratorScope, value: BodyExpressionId) -> BTreeSet<DeclarationId> {
-        let walk = crate::pom::BodyWalk::new(self.state.design);
-        let mut reads: BTreeMap<DeclarationId, u32> = BTreeMap::new();
-        let mut chains = BTreeSet::new();
-        let mut waiting = vec![(None, value)];
-        while let Some((reader, expression)) = waiting.pop() {
-            let mut inside = vec![expression];
-            walk.descendants_depth_first(expression, &mut inside);
-            for node in inside {
-                let BodyExpressionKind::Path(path) = &self.state.design.expression_node(node).kind else { continue };
-                let Some(PomResolution::Declaration(decl)) = self.state.design.path_node(*path).segments.last().map(|s| s.resolution) else { continue };
-                let Some(source) = scope.values.let_sources.get(&decl) else { continue };
-                chains.extend(reader);
-                let count = reads.entry(decl).or_insert(0);
-                *count += 1;
-                if *count == 1 {
-                    waiting.push((Some(decl), *source));
-                }
-            }
-        }
-        chains.retain(|binding| reads.get(binding).is_some_and(|count| *count >= 2));
-        chains
-    }
-
-    /// A read of the block `let` `binding` in a value that stands alone: its source lowered in its environment, or the local
-    /// the root bound it to when it is one of a chain.
-    pub(in crate::elaboration) fn read_let_source(&mut self, scope: &mut ElaboratorScope, binding: DeclarationId, origin: IrOrigin) -> Option<LoweredExpr> {
-        let source = scope.values.let_sources[&binding];
-        let environment = scope.values.let_environment.get(&binding).cloned();
-        let shares = scope.values.named.root.as_ref().is_some_and(|root| root.shared.contains(&binding) && !root.in_place.contains(&binding));
-        if shares
-            && let Some(held) = scope.values.named.root.as_ref().and_then(|root| root.held.get(&binding)?.iter().find(|held| held.holds(source, environment.as_ref())).cloned())
-        {
-            return Some(self.slot_read(scope, held.local, held.value, origin));
-        }
-        let outer = shares.then(|| std::mem::take(&mut scope.values.pending));
-        let entered = scope.enter_environment_of(binding);
-        let lowered = crate::stack::Stack::deep(|| self.lower_expression(scope, source));
-        scope.restore_environment(entered);
-        let Some(outer) = outer else { return lowered };
-        let temporaries = std::mem::replace(&mut scope.values.pending, outer);
-        let lowered = lowered?;
-        let mut readable: BTreeSet<u32> = scope.values.named.bound.values().copied().collect();
-        readable.extend(scope.values.named.root.iter().flat_map(|root| root.bound.iter().copied()));
-        if !temporaries.is_empty() || !self.evaluates_at_the_top(lowered, &readable, LetEvaluation::Written) {
-            scope.values.pending.extend(temporaries);
-            if let Some(root) = scope.values.named.root.as_mut() {
-                root.in_place.insert(binding);
-            }
-            return Some(lowered);
-        }
-        let name = self.state.design.declaration_data(binding).name.as_ref().map_or_else(String::new, |n| n.text.clone());
-        let local = scope.values.locals.len() as u32;
-        scope.values.locals.push(Local { name, value_type: self.type_of(lowered), mutable: false });
-        let statement = self.statement(Statement::Let { local, initial_value: lowered });
-        if let Some(root) = scope.values.named.root.as_mut() {
-            root.statements.push(statement);
-            root.bound.insert(local);
-            root.held.entry(binding).or_default().push(BlockLet { environment, source, local, value: lowered });
-        }
-        Some(self.slot_read(scope, local, lowered, origin))
-    }
-
-    /// [`Self::lower_from_root`] for a root that binds the block `let`s `shared`.
-    fn lower_sharing(&mut self, scope: &mut ElaboratorScope, origin: IrOrigin, shared: BTreeSet<DeclarationId>, lower: impl FnOnce(&mut Self, &mut ElaboratorScope) -> Option<LoweredExpr>) -> Option<LoweredExpr> {
-        if scope.values.named.root.is_some() {
-            return lower(self, scope);
-        }
-        scope.values.named.root = Some(ValueRoot { shared, ..ValueRoot::default() });
+    /// The value `lower` lowers in the block just opened, which it closes.
+    fn lower_opened_block(&mut self, scope: &mut ElaboratorScope, lower: impl FnOnce(&mut Self, &mut ElaboratorScope) -> Option<LoweredExpr>) -> Option<LoweredExpr> {
+        let outer = std::mem::take(&mut scope.values.pending);
         let lowered = lower(self, scope);
-        let root = scope.values.named.root.take().unwrap_or_default();
-        scope.values.named.block_bound += root.held.values().map(Vec::len).sum::<usize>();
-        let lowered = lowered?;
-        if root.statements.is_empty() {
-            return Some(lowered);
-        }
-        let ty = self.type_of(lowered);
-        Some(self.emit(Expression::Block { statements: root.statements, value: Some(lowered) }, ty, origin))
+        let mut statements = scope.values.named.close();
+        statements.append(&mut scope.values.pending);
+        scope.values.pending = outer;
+        Some(self.after_statements(statements, lowered?))
     }
 
-    /// A read of the chain `let` `binding`, which holds `slot`, inside a root value: the local, bound by the root's block
-    /// at its first read when its value raises no fault and needs no statement; else the value lowered here.
-    fn let_of_root(&mut self, scope: &mut ElaboratorScope, binding: DeclarationId, slot: LetSlot, value: BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
-        if let Some(bound) = slot.value {
-            let named = &mut scope.values.named;
-            let block_holds = named.bound(binding) == Some(slot.local);
-            if let Some(root) = named.root.as_mut() {
-                if !block_holds {
-                    root.place(slot.local, &self.state.digital.structure.slot_bindings);
-                }
-                if block_holds || root.bound.contains(&slot.local) {
-                    return Some(self.slot_read(scope, slot.local, bound, origin));
-                }
-            }
+    /// `value` once `statements` have run: itself when there are none.
+    pub(in crate::elaboration) fn after_statements(&mut self, statements: Vec<LoweredStmt>, value: LoweredExpr) -> LoweredExpr {
+        if statements.is_empty() {
+            return value;
         }
-        if scope.values.named.root.as_ref().is_some_and(|root| root.in_place.contains(&binding)) {
+        let origin = self.state.values.expression_origins[value.index()].clone();
+        let value_type = self.type_of(value);
+        let block = self.emit(Expression::Block { statements: statements.clone(), value: Some(value) }, value_type, origin);
+        self.note_block(block, &statements, Some(value));
+        block
+    }
+
+    /// A read of the module-body `let` name `binding`: of the value it names, or of the part its pattern takes out of a whole, which is
+    /// bound once for every name of the pattern (§8.2.13). `None` after a diagnostic, and for a name of no body `let`.
+    pub(in crate::elaboration) fn lower_body_binding(&mut self, scope: &mut ElaboratorScope, binding: DeclarationId, origin: IrOrigin) -> Option<LoweredExpr> {
+        if let Some(value) = self.body_let_value(binding) {
+            return self.lower_named_value(scope, binding, value, origin);
+        }
+        let taken = ConstEval::taken_from(self.state.design, binding)?;
+        let whole = self.lower_named_value(scope, taken.item, taken.whole, origin)?;
+        self.part_taken(scope, binding, whole)
+    }
+
+    /// What the module-body `let` name `binding` is of `value`, the lowered [`ConstEval::body_let_source`] of it.
+    pub(in crate::elaboration) fn part_taken(&mut self, scope: &mut ElaboratorScope, binding: DeclarationId, value: LoweredExpr) -> Option<LoweredExpr> {
+        let Some(taken) = ConstEval::taken_from(self.state.design, binding) else { return Some(value) };
+        let parts = self.test_pattern(scope, &PatternSubject::Value(value), taken.pattern)?;
+        parts.bindings.into_iter().find_map(|(bound, part)| (bound == binding).then_some(part))
+    }
+
+    /// A read of the module-body `let` `binding`, whose expression is `value`: the local that holds it, bound here when no open
+    /// block holds it yet.
+    pub(in crate::elaboration) fn lower_named_value(&mut self, scope: &mut ElaboratorScope, binding: DeclarationId, value: BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
+        let key = (scope.values.frame, binding);
+        if let Some(held) = scope.values.named.held.get(&key).copied() {
+            return Some(self.held_read(held, origin));
+        }
+        if scope.values.named.blocks.is_empty() || self.names_an_instance(binding, value) {
             return self.lowered_body_let(scope, value);
         }
-        self.bind_in_root(scope, binding, slot, value, origin)
-    }
-
-    /// The first read of the chain `let` `binding` any root makes: its value lowered, bound to `slot` by a statement the
-    /// root holds, or left in place.
-    fn bind_in_root(&mut self, scope: &mut ElaboratorScope, binding: DeclarationId, slot: LetSlot, value: BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
-        let outer = std::mem::take(&mut scope.values.pending);
-        if let Some(root) = scope.values.named.root.as_mut() {
-            root.reading.push(Vec::new());
+        // the inputs of a site made in an arm are read where that arm is reached: a read in another arm makes a site of its own
+        if scope.analog.in_analog_block && scope.values.named.closed.contains(&key) {
+            let mut inside = vec![value];
+            crate::pom::BodyWalk::new(self.state.design).descendants_depth_first(value, &mut inside);
+            self.state.structure.frames[scope.values.frame].forget_sites_of(&inside);
         }
+        let outer = std::mem::take(&mut scope.values.pending);
         let lowered = self.lowered_body_let(scope, value);
-        let reads = scope.values.named.root.as_mut().and_then(|root| root.reading.pop()).unwrap_or_default();
         let temporaries = std::mem::replace(&mut scope.values.pending, outer);
         let lowered = lowered?;
-        let bound = scope.values.named.root.as_ref().map(|root| root.bound.clone()).unwrap_or_default();
-        let readable: BTreeSet<u32> = bound.iter().copied().chain(scope.values.named.bound.values().copied()).collect();
-        if !temporaries.is_empty() || !self.evaluates_at_the_top(lowered, &readable, LetEvaluation::WithoutFault) {
+        if temporaries.is_empty() && self.is_leaf(lowered) || Self::holds_function(&self.type_of(lowered)) {
             scope.values.pending.extend(temporaries);
-            if let Some(root) = scope.values.named.root.as_mut() {
-                root.in_place.insert(binding);
-            }
             return Some(lowered);
         }
-        let statement = self.statement(Statement::Let { local: slot.local, initial_value: lowered });
-        if let Some(root) = scope.values.named.root.as_mut() {
-            root.statements.push(statement);
-            root.bound.insert(slot.local);
-        }
-        // another root places the same statement, when every local it reads is one a root can place
-        if reads.iter().all(|read| self.state.digital.structure.slot_bindings.contains_key(read)) {
-            self.state.digital.structure.slot_bindings.insert(slot.local, SlotBinding { statement, reads });
-        }
-        self.state.digital.structure.let_slots.insert(binding, LetSlot { value: Some(lowered), ..slot });
-        Some(self.slot_read(scope, slot.local, lowered, origin))
+        let lowered = self.after_statements(temporaries, lowered);
+        let position = self.binding_block(scope, lowered);
+        let held = self.hold_body_let(scope, key, position, lowered);
+        Some(self.held_read(held, origin))
     }
 
-    /// A read of the reserved local `local`, bound to `value`: of its type, and continuous when it is.
-    fn slot_read(&mut self, scope: &mut ElaboratorScope, local: u32, value: LoweredExpr, origin: IrOrigin) -> LoweredExpr {
-        if let Some(root) = scope.values.named.root.as_mut() {
-            root.slot_reads += 1;
-            if let Some(reads) = root.reading.last_mut() {
-                reads.push(local);
-            }
+    /// The position of the block that binds the lowered value `lowered`.
+    fn binding_block(&mut self, scope: &ElaboratorScope, lowered: LoweredExpr) -> usize {
+        let innermost = scope.values.named.blocks.len() - 1;
+        if !scope.analog.in_analog_block || !self.evaluates_anywhere(lowered) {
+            return innermost;
         }
-        let (ty, continuous) = (self.type_of(value), self.continuous(value));
-        let read = self.emit(Expression::Local(local), ty, origin);
+        scope.values.named.outermost_for(&self.free_locals(lowered)).min(innermost)
+    }
+
+    /// The `let` `key` bound to `lowered` by a new local in the block at `position`.
+    fn hold_body_let(&mut self, scope: &mut ElaboratorScope, key: LetKey, position: usize, lowered: LoweredExpr) -> HeldLet {
+        let name = self.state.design.declaration_data(key.1).name.as_ref().map_or_else(|| "parts$".to_string(), |name| name.text.clone());
+        let local = scope.values.locals.len() as u32;
+        scope.values.locals.push(Local { name, value_type: self.type_of(lowered), mutable: false });
+        scope.values.local_initializers.insert(local, lowered);
+        let statement = self.statement(Statement::Let { local, initial_value: lowered });
+        let held = HeldLet { local, value: lowered };
+        scope.values.named.bind(position, key, held, statement);
+        held
+    }
+
+    /// A read of the local of `held`: of the type of its value, and continuous when it is.
+    fn held_read(&mut self, held: HeldLet, origin: IrOrigin) -> LoweredExpr {
+        let (value_type, continuous) = (self.type_of(held.value), self.continuous(held.value));
+        let read = self.emit(Expression::Local(held.local), value_type, origin);
         self.state.values.expression_continuous[read.index()] = continuous;
         read
     }
 
-    /// The value of `binding` when it is a module-body `let` that holds a value: not one written in generation, not the
-    /// result of a placement.
-    fn plain_let_value(&self, binding: DeclarationId) -> Option<BodyExpressionId> {
-        let value = self.body_let_value(binding)?;
+    /// Whether the module-body `let` `binding` names what the elaboration builds, not a value: one written in generation, or the
+    /// result of a placement, whose reads each stand for the placement.
+    fn names_an_instance(&self, binding: DeclarationId, value: BodyExpressionId) -> bool {
         let parent = self.state.design.declaration_data(binding).parent;
         if parent.is_some_and(|item| self.state.structure.generated.of(item).is_some()) {
-            return None;
+            return true;
         }
         let peeled = self.peel_parentheses(value);
-        let placement = matches!(self.state.design.expression_node(peeled).kind, BodyExpressionKind::Call { .. })
-            && self.placed_module(peeled, self.state.constants.frame_params()).is_some_and(|module| matches!(&self.state.design.declaration_data(module).kind, DeclarationKind::Module(data) if data.return_type.is_some()));
-        (!placement).then_some(value)
-    }
-
-    /// A read of the module-body `let` `binding`, whose expression is `value`: the local that holds it when the function
-    /// bound it, else the expression lowered here, bound when this is the first of two reads or more.
-    pub(in crate::elaboration) fn lower_named_value(&mut self, scope: &mut ElaboratorScope, binding: DeclarationId, value: BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
-        if scope.values.frame == 0 && scope.values.named.root.is_some()
-            && let Some(slot) = self.state.digital.structure.let_slots.get(&binding).copied()
-        {
-            return self.let_of_root(scope, binding, slot, value, origin);
-        }
-        // a standalone scope (a `ddt` state, a drive) and a closure read no local of the function: in place, unless the
-        // `let` is one of a chain, which their root binds
-        let in_function = !scope.digital.no_locals && scope.analog.nesting == 0 && scope.values.frame == 0;
-        if in_function && let Some(local) = scope.values.named.bound(binding) {
-            let ty = scope.values.locals[local as usize].value_type.clone();
-            let continuous = scope.values.local_initializers.get(&local).is_some_and(|value| self.continuous(*value));
-            let read = self.emit(Expression::Local(local), ty, origin);
-            self.state.values.expression_continuous[read.index()] = continuous;
-            return Some(read);
-        }
-        if !in_function && scope.values.shared_lets.is_some() {
-            return self.shared_body_let(scope, binding, value);
-        }
-        if !in_function || !scope.values.named.binds(binding) {
-            return self.lowered_body_let(scope, value);
-        }
-        let outer = std::mem::take(&mut scope.values.pending);
-        let lowered = self.lowered_body_let(scope, value);
-        let temporaries = std::mem::replace(&mut scope.values.pending, outer);
-        let lowered = lowered?;
-        let bound: BTreeSet<u32> = scope.values.named.bound.values().copied().collect();
-        // a continuous value is bound only for a `let` of a chain, which would be lowered once per path; one that reads a flow
-        // is not, since a flow read between two contributions is the sum so far
-        let chain = self.state.digital.structure.let_slots.contains_key(&binding);
-        let continuous = self.continuous(lowered);
-        let unbindable = continuous && (!chain || self.reads_flow(lowered));
-        if !temporaries.is_empty() || unbindable || !self.evaluates_at_the_top(lowered, &bound, LetEvaluation::WithoutFault) {
-            scope.values.pending.extend(temporaries);
-            scope.values.named.in_place.insert(binding);
-            return Some(lowered);
-        }
-        let ty = self.type_of(lowered);
-        let name = self.state.design.declaration_data(binding).name.as_ref().map_or_else(String::new, |n| n.text.clone());
-        // a `let` of a chain has its local reserved: the block and the roots bind the same one
-        let local = match self.state.digital.structure.let_slots.get(&binding).copied() {
-            Some(slot) => {
-                self.state.digital.structure.let_slots.insert(binding, LetSlot { value: Some(lowered), ..slot });
-                scope.values.locals[slot.local as usize].value_type = ty.clone();
-                slot.local
-            }
-            None => {
-                let local = scope.values.locals.len() as u32;
-                scope.values.locals.push(Local { name, value_type: ty.clone(), mutable: false });
-                local
-            }
-        };
-        scope.values.local_initializers.insert(local, lowered);
-        let statement = self.statement(Statement::Let { local, initial_value: lowered });
-        let named = &mut scope.values.named;
-        named.pending.push(statement);
-        named.bound.insert(binding, local);
-        let read = self.emit(Expression::Local(local), ty, origin);
-        self.state.values.expression_continuous[read.index()] = continuous;
-        Some(read)
-    }
-
-    /// A read of the body `let` `binding` while the operating-point variables of a body are lowered: the expression an
-    /// earlier variable lowered for it, else the value lowered here and kept for the next, when it needed no statement and
-    /// no local of its own (one that did is lowered again at each read, as before).
-    fn shared_body_let(&mut self, scope: &mut ElaboratorScope, binding: DeclarationId, value: BodyExpressionId) -> Option<LoweredExpr> {
-        if let Some(lowered) = scope.values.shared_lets.as_ref().and_then(|shared| shared.get(&binding).copied()) {
-            return Some(lowered);
-        }
-        let (pending, locals) = (scope.values.pending.len(), scope.values.locals.len());
-        let slot_reads = scope.values.named.root.as_ref().map(|root| root.slot_reads);
-        let lowered = self.lowered_body_let(scope, value)?;
-        // a value that reads a reserved local stands only in the root that binds it
-        if scope.values.pending.len() == pending && scope.values.locals.len() == locals
-            && scope.values.named.root.as_ref().map(|root| root.slot_reads) == slot_reads
-            && let Some(shared) = scope.values.shared_lets.as_mut()
-        {
-            shared.insert(binding, lowered);
-        }
-        Some(lowered)
+        matches!(self.state.design.expression_node(peeled).kind, BodyExpressionKind::Call { .. })
+            && self.placed_module(peeled, self.state.constants.frame_params()).is_some_and(|module| matches!(&self.state.design.declaration_data(module).kind, DeclarationKind::Module(data) if data.return_type.is_some()))
     }
 
     /// The value of a body `let` lowered where it is read. A `let` read by a `let` lowers one inside the other, as deep as
@@ -543,39 +265,68 @@ impl ValueLowering<'_, '_, '_> {
         crate::stack::Stack::wide(|| self.structure().lower_body_let(scope, value))
     }
 
-    /// Whether the lowered `expr` reads the flow of a branch. A bound local reads none: a `let` that does is not bound.
-    fn reads_flow(&self, expr: LoweredExpr) -> bool {
-        crate::stack::Stack::deep(|| {
-            let Some(kind) = self.state.builder.expression_kind(expr) else { return true };
-            matches!(kind, Expression::Flow { .. }) || kind.operands().into_iter().any(|operand| self.reads_flow(operand))
-        })
+    /// Whether the lowered `expression` is one leaf, which costs no more to write again than a read of a local, and makes no site.
+    fn is_leaf(&self, expression: LoweredExpr) -> bool {
+        self.state.builder.expression_kind(expression).is_some_and(|kind| kind.operands().is_empty() && kind.statements().is_empty())
     }
 
-    /// Whether the lowered `expr` may be evaluated at the top of a root: it holds no statement, reads no local but the
-    /// bound ones (`bound`) and, unless `evaluation` says it is evaluated there anyway, raises no fault. A form not named
-    /// here is taken to fault or to hold a site.
-    fn evaluates_at_the_top(&self, expr: LoweredExpr, bound: &BTreeSet<u32>, evaluation: LetEvaluation) -> bool {
-        crate::stack::Stack::deep(|| {
-            let Some(kind) = self.state.builder.expression_kind(expr) else { return false };
-            let own = match kind {
-                Expression::Real(_) | Expression::Bool(_) | Expression::Unit | Expression::Param(_) | Expression::Integer(_) | Expression::FloatBits(_) | Expression::Wide(_) => true,
-                Expression::Probe { .. } | Expression::Environment(_) | Expression::Carrier(_) | Expression::Flow { .. } | Expression::Default(_) => true,
-                Expression::Local(local) => bound.contains(local),
-                Expression::Unary { .. } | Expression::If { .. } | Expression::Math { .. } | Expression::Same { .. } | Expression::Tuple(_) | Expression::Array(_) => true,
-                Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::IsVariant { .. } | Expression::Unwrap { .. } | Expression::Length(_) => true,
-                Expression::Binary { .. } | Expression::Method { .. } => true,
-                Expression::Block { statements, .. } => statements.is_empty(),
-                Expression::Cast { .. } => evaluation == LetEvaluation::Written || self.type_of(expr) == ValueType::F64,
-                Expression::Call { .. } | Expression::Index { .. } | Expression::VariantField { .. } => evaluation == LetEvaluation::Written,
-                Expression::Derivative(_) | Expression::Delay(_) | Expression::Noise(_) | Expression::Convolution(_) | Expression::LastAccepted(_) => evaluation == LetEvaluation::Written,
-                _ => false,
-            };
-            let left = match kind {
-                Expression::Binary { left, .. } => Some(self.type_of(*left)),
-                _ => None,
-            };
-            let own = own && (evaluation == LetEvaluation::Written || !kind.can_fault_itself(&self.type_of(expr), left.as_ref()));
-            own && kind.operands().into_iter().all(|operand| self.evaluates_at_the_top(operand, bound, evaluation))
-        })
+    /// Whether a value of `value_type` is a function or holds one: a call of it reads what it was written as.
+    fn holds_function(value_type: &ValueType) -> bool {
+        match value_type {
+            ValueType::Fn(..) => true,
+            ValueType::Array(element, _) => Self::holds_function(element),
+            ValueType::Tuple(parts) => parts.iter().any(Self::holds_function),
+            _ => false,
+        }
+    }
+
+    /// Whether the lowered `expression` may be evaluated where no read of it is: it raises no fault, makes no `limit` and no
+    /// `ac_stim`, whose sites are on where they are read, and writes no record.
+    fn evaluates_anywhere(&mut self, expression: LoweredExpr) -> bool {
+        let state = &mut self.elaboration.state;
+        if state.builder.expression_can_fault(&mut state.values.fault_free, expression) {
+            return false;
+        }
+        let mut pending = vec![expression];
+        while let Some(at) = pending.pop() {
+            let Some(kind) = self.state.builder.expression_kind(at) else { return false };
+            if matches!(kind, Expression::Limit { .. } | Expression::Stimulus { .. }) {
+                return false;
+            }
+            pending.extend(kind.operands());
+            for statement in kind.statements().iter().filter_map(|statement| self.state.builder.statement_kind(*statement)) {
+                if matches!(statement, Statement::Emit { .. } | Statement::Trace { .. } | Statement::Commit { .. }) {
+                    return false;
+                }
+                pending.extend(statement.operands());
+            }
+        }
+        true
+    }
+
+    /// The locals the lowered `expression` reads that no `let`, loop or closure inside it binds.
+    pub(in crate::elaboration) fn free_locals(&self, expression: LoweredExpr) -> Vec<u32> {
+        let (mut read, mut bound) = (Vec::new(), BTreeSet::new());
+        let mut pending = vec![expression];
+        while let Some(at) = pending.pop() {
+            let Some(kind) = self.state.builder.expression_kind(at) else { continue };
+            match kind {
+                Expression::Local(local) => read.push(*local),
+                Expression::ForRange { local, .. } => {
+                    bound.insert(*local);
+                }
+                Expression::Closure { params, .. } => bound.extend(params.iter().copied()),
+                _ => {}
+            }
+            pending.extend(kind.operands());
+            for statement in kind.statements().iter().filter_map(|statement| self.state.builder.statement_kind(*statement)) {
+                if let Statement::Let { local, .. } = statement {
+                    bound.insert(*local);
+                }
+                pending.extend(statement.operands());
+            }
+        }
+        read.retain(|local| !bound.contains(local));
+        read
     }
 }

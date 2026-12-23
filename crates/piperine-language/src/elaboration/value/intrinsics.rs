@@ -105,6 +105,8 @@ impl ValueLowering<'_, '_, '_> {
         };
         let masks = self.call_pattern(scope, pattern, levels)?.masks();
         let subject = self.lower_expression(scope, subject)?;
+        let mut statements = Vec::new();
+        let subject = self.read_once(scope, &mut statements, "subject", subject, &origin);
         let plane = ValueType::UnsignedInteger(levels);
         let mut checks = Vec::new();
         for (index, mask, wanted) in [(0u32, masks.binary_mask, masks.binary_wanted), (1, masks.value_mask, masks.value_wanted)] {
@@ -114,6 +116,7 @@ impl ValueLowering<'_, '_, '_> {
             let held = self.emit(Expression::Binary { operator: BinaryOp::BitAnd, left: field, right: mask }, plane.clone(), origin.clone());
             checks.push(self.emit(Expression::Binary { operator: BinaryOp::Eq, left: held, right: wanted }, ValueType::Bool, origin.clone()));
         }
-        Some(self.emit(Expression::Binary { operator: BinaryOp::And, left: checks[0], right: checks[1] }, ValueType::Bool, origin))
+        let matches = self.emit(Expression::Binary { operator: BinaryOp::And, left: checks[0], right: checks[1] }, ValueType::Bool, origin.clone());
+        Some(self.after(statements, matches, &origin))
     }
 }

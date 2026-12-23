@@ -30,7 +30,7 @@ impl ConstEval<'_, '_> {
     /// The value of `value` under the generations `levels`, outermost first; `inside_for` when a `for` around them is being
     /// iterated here (an arm it skips is then a gap, not an item that does not exist).
     fn fold_level(&mut self, expr: BodyExpressionId, binding: DeclarationId, value: BodyExpressionId, levels: &[GenerationLevel], bindings: &Bindings, inside_for: bool) -> Result<TypeConstant, ConstFault> {
-        let Some((level, inner)) = levels.split_first() else { return self.fold(value, bindings) };
+        let Some((level, inner)) = levels.split_first() else { return self.body_let_part(binding, value, bindings) };
         match *level {
             // the reader is inside this `for`: its variable is the iteration's constant already
             GenerationLevel::For { variable: Some(variable), .. } if bindings.get(variable).is_some() => self.fold_level(expr, binding, value, inner, bindings, inside_for),

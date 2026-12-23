@@ -47,14 +47,10 @@ impl ValueLowering<'_, '_, '_> {
             Some(slots) => slots.to_vec(),
             None => std::iter::once(receiver).chain(arguments.iter().copied()).map(Some).collect(),
         };
-        // a method called in a value that is differentiated, or one that reaches an analog intrinsic, is expanded where it
-        // stands (`expansion.rs`)
-        if self.analog().expands_call(scope, expr, function) {
-            return self.analog().expand_method_call(scope, expr, function, slots, impl_arguments);
-        }
-        // a method with a handle for `self` (an `impl` on a nature) is inlined at the call (`references.rs`)
-        if self.digital().is_inlined(function) {
-            return self.digital().inline_emitting_value(scope, (expr, &slots), function, origin);
+        // a method with a handle for `self` (an `impl` on a nature) and one that reaches an analog intrinsic are inlined at the call
+        // (`references.rs`, `intrinsic_reach.rs`)
+        if self.analog().inlines_call(scope, expr, function) {
+            return self.inline_instance(scope, (expr, &slots), function, &impl_arguments, origin);
         }
         // an `Event` has no value in the IR yet: one passed as `self` to a method of an `impl` for `Event` is refused by its own
         // row, owned by T279 (an `Event` bound, passed and returned like any value)

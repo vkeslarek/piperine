@@ -40,8 +40,11 @@ impl ValueLowering<'_, '_, '_> {
             CheckedType::Bool => Some(self.emit(Expression::Array(vec![value]), ValueType::Array(Box::new(ValueType::Bool), 1), origin)),
             CheckedType::UnsignedInteger(bits) if *bits <= 64 => {
                 let integer = self.type_of(value);
+                let mut statements = Vec::new();
+                let value = self.read_once(scope, &mut statements, "encoded", value, &origin);
                 let levels: Vec<LoweredExpr> = (0..u128::from(*bits)).map(|k| self.level_of_bit(value, &integer, k, &origin)).collect();
-                Some(self.emit(Expression::Array(levels), ValueType::Array(Box::new(ValueType::Bool), u64::from(*bits)), origin))
+                let encoded = self.emit(Expression::Array(levels), ValueType::Array(Box::new(ValueType::Bool), u64::from(*bits)), origin.clone());
+                Some(self.after(statements, encoded, &origin))
             }
             _ => {
                 // §2 rule 3: a derived layout (`f64`, struct, enum, tuple, array) is its levels, read as `[bool; WIDTH]`;
@@ -134,11 +137,13 @@ impl ValueLowering<'_, '_, '_> {
             return Some(self.emit(Expression::Call { function, arguments: vec![argument] }, result, origin.clone()));
         }
         let whole = self.lower_expression(scope, levels)?;
+        let mut statements = Vec::new();
+        let whole = if matches!(target, CheckedType::Bool) { whole } else { self.read_once(scope, &mut statements, "levels", whole, origin) };
         let index = |this: &mut Self, k: u128| {
             let at = this.emit(Expression::Integer(k as i128), ValueType::UnsignedInteger(32), origin.clone());
             this.emit(Expression::Index { expression: whole, index: at }, ValueType::Bool, origin.clone())
         };
-        match target {
+        let decoded = match target {
             CheckedType::Bool => {
                 let value = index(self, 0);
                 self.option_value(ty, Some(value), origin.clone())
@@ -162,6 +167,7 @@ impl ValueLowering<'_, '_, '_> {
                 let value = self.level_cast(whole, target, PresencePart::Value, place, origin.clone())?;
                 self.option_when(ty, present, value, origin.clone())
             }
-        }
+        }?;
+        Some(self.after(statements, decoded, origin))
     }
 }

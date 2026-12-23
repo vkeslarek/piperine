@@ -3,9 +3,20 @@
 use super::{Bindings, CompositeKind, ConstEval, ConstFault, ConstTree};
 use piperine_ir::TypeConstant;
 use crate::refusal::forms::{ValueForm};
-use crate::pom::{Design, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyPatternKind, PomResolution};
+use crate::pom::{Design, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyPatternKind, PatternId, PomResolution};
 use crate::types::{ConstTerm, GenericValue};
 use crate::elaboration::value::compound::EnumLayout;
+
+/// A module-body `let` whose pattern takes its names out of one whole value.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct TakenLet {
+    /// The `let` item, which every name of the pattern shares.
+    pub(crate) item: DeclarationId,
+    /// The pattern.
+    pub(crate) pattern: PatternId,
+    /// The whole value.
+    pub(crate) whole: BodyExpressionId,
+}
 
 impl ConstEval<'_, '_> {
     /// A name as the constant it is bound to (a `const`, a param, a binding of the call), or the
@@ -104,7 +115,7 @@ impl ConstEval<'_, '_> {
             },
             (None, Some(value)) => Ok(value),
             // a probe reads a `let` of an `analog` block or a reaction through the values it takes (`presence.rs`)
-            (None, None) if self.probing() && Self::body_let_value(self.design, decl).is_none() => self.probed_local(expr, decl, bindings),
+            (None, None) if self.probing() && Self::body_let_source(self.design, decl).is_none() => self.probed_local(expr, decl, bindings),
             (None, None) => self.body_let(expr, decl, bindings),
         }
     }
@@ -127,7 +138,7 @@ impl ConstEval<'_, '_> {
     /// that reads a carrier, a probe, the environment or the result of an instance has no constant
     /// value: the fault names the `let`. A `let` that reads itself is one too.
     pub(super) fn body_let(&mut self, expr: BodyExpressionId, decl: DeclarationId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
-        let Some(value) = Self::body_let_value(self.design, decl) else {
+        let Some(value) = Self::body_let_source(self.design, decl) else {
             return Err(ConstFault::Dynamic { expression: expr, what: "a name with no value yet".to_string() });
         };
         let name = self.design.declaration_data(decl).name.as_ref().map_or_else(String::new, |n| n.text.clone());
@@ -182,6 +193,33 @@ impl ConstEval<'_, '_> {
                 }
             }
             _ => None,
+        }
+    }
+
+    /// The module-body `let` whose pattern takes `binding` out of a whole value: no component written in the `let` is its value
+    /// ([`Self::body_let_value`]), as in `let (r, f) = pair(x);`. `None` for any other name.
+    pub(crate) fn taken_from(design: &Design, binding: DeclarationId) -> Option<TakenLet> {
+        let data = design.declaration_data(binding);
+        let DeclarationKind::Binding(bound) = &data.kind else { return None };
+        if bound.origin != crate::pom::BindingOrigin::BodyLet || Self::body_let_value(design, binding).is_some() {
+            return None;
+        }
+        let item = data.parent?;
+        let DeclarationKind::Let(l) = &design.declaration_data(item).kind else { return None };
+        Some(TakenLet { item, pattern: l.pattern, whole: l.value })
+    }
+
+    /// The expression a module-body `let` name is computed from: its value, or the whole its pattern takes it out of.
+    pub(crate) fn body_let_source(design: &Design, binding: DeclarationId) -> Option<BodyExpressionId> {
+        Self::body_let_value(design, binding).or_else(|| Self::taken_from(design, binding).map(|taken| taken.whole))
+    }
+
+    /// The value the module-body `let` name `binding` has where `source`, its [`Self::body_let_source`], is evaluated over `bindings`.
+    pub(super) fn body_let_part(&mut self, binding: DeclarationId, source: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+        let folded = self.fold(source, bindings)?;
+        match Self::taken_from(self.design, binding) {
+            None => Ok(folded),
+            Some(taken) => self.taken_part(binding, taken.pattern, folded, source, bindings),
         }
     }
 

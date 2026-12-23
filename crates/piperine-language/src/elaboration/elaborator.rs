@@ -93,6 +93,11 @@ pub struct RunStatistics {
     /// How many times the design was elaborated: one, plus one for each run that met a read through a child of a child its tables
     /// lacked (a hop through a type-parameter template, `reach/demands.rs`); zero when the type check refused the design.
     pub passes: usize,
+    /// How many statements the inputs of the sites of the `analog` blocks added, written again ahead of the arm or the inlined call
+    /// their site stands in (§14 rule 9): at most one for each statement of the source.
+    pub shadow_statements: usize,
+    /// How many statements the passes that differentiate added: at most one for each statement and variable of a `ddx` (§14.2.3).
+    pub tangent_statements: usize,
     /// How many def-use tables of `analog` blocks the runs built for reads of `inst.analog.name`: one for each block read, in
     /// each run (`reach/block_dependencies.rs`).
     pub dependency_tables: usize,
@@ -149,11 +154,13 @@ impl<'d, 't> Elaboration<'d, 't> {
     }
 
     /// The run, and the demands it found that its tables did not hold (`reach/demands.rs`): when there are any, the
-    /// result is not the run's and the caller runs again with them.
+    /// result is not the run's and the caller runs again with them. What the run cost is added to `statistics`.
     fn run(mut self, top: DeclarationId, statistics: &mut RunStatistics) -> (Result<Ir, Vec<DesignDiagnostic>>, Vec<super::structure::reach::demands::NestedDemand>) {
         let result = self.elaborate(top);
         statistics.dependency_tables += self.state.structure.blocks.tables_built();
         statistics.slice_steps += self.state.structure.blocks.slice_steps();
+        statistics.shadow_statements += self.state.statistics.shadow_statements;
+        statistics.tangent_statements += self.state.statistics.tangent_statements;
         (result, self.state.structure.nested_demands.into_wanted())
     }
 
