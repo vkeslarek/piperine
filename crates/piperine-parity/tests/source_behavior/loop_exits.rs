@@ -152,3 +152,11 @@ fn an_exit_whose_test_cannot_be_read_again_leaves_the_loop_where_it_stands() {
     ExitTests::assert_value_and_slope("BreakAtTheHeadUBench", 3.25, 2.5);
     ExitTests::assert_value("ContinuedCurrentsBench", 3.0);
 }
+
+#[test]
+fn an_exit_under_an_if_let_or_in_a_let_else_is_decided_in_the_run() {
+    // by hand at `v(x)` = 1.3: 1 A and out, three times 1.1 A; 1 A and out, three times 1 + 1.3 A; 1.3 + 3, slope 1
+    ExitTests::assert_value_and_slope("ExitUnderIfLetBench", 1.0, 3.3);
+    ExitTests::assert_value_and_slope("ExitInLetElseBench", 1.0, 6.9);
+    ExitTests::assert_value_and_slope("ValueAfterIfLetUBench", 4.3, 1.0);
+}
