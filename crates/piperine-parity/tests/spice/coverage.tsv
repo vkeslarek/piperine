@@ -10,10 +10,15 @@ controlled/linear	VoltageControlledVoltageSource,VoltageControlledCurrentSource,
 switch/switches	VoltageControlledSwitch,CurrentControlledSwitch	0
 line/uniform_rc	UniformRcLine	0
 line/lossless	LosslessTransmissionLine	0
+line/single_lossy	SingleLossyTransmissionLine	0
+line/coupled	CoupledTransmissionLines	0
+line/lossy	LossyTransmissionLine	0
 diode/currents	Diode	0
 diode/diodes	Diode,GeometricDiode,DiodeSelfHeating,GeometricDiodeSelfHeating	0
 bipolar/currents	Bjt	39
 mosfet/gate_charging		0
+bsim/bsim1	Bsim1	0
+bsim/bsim2	Bsim2	0
 jfet/jfet	Jfet	0
 mesfet/mesfet	Mesfet	0
 mesfet/mesa	Mesa	0

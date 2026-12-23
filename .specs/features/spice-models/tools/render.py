@@ -7,6 +7,14 @@ import json, os, re, sys
 
 inv = json.load(open(sys.argv[1]))
 out = sys.argv[2]
+
+# Model parameters ngspice's table marks output-only (`OP`) that its model setter sets all the same (`ltrampar.c` 25-32, the
+# tolerances of the slope test of `nosteplimit`): settable, so read as `in`.
+SETTABLE_OUTPUTS = {"ltra": {"rel", "abs"}}
+for device, names in SETTABLE_OUTPUTS.items():
+    for row in inv[device]["model"]:
+        if row["name"] in names:
+            row["dir"] = "in"
 os.makedirs(out, exist_ok=True)
 
 KEYWORDS = set("as break const continue crate else enum extern false fn for if impl in let loop match mod pub return self Self struct super trait true use where while module nature signal on out flip after abstract async await become box do dyn final gen macro move mut override priv ref static try type typeof unsafe unsized virtual yield".split())
@@ -279,7 +287,9 @@ for slug, title, devs in FAMILIES:
 # either a param of its MSL module (the MSL name) or one of the closed list of design section 3.9 (the exclusion id, which
 # is the `Id` of a row of that table); `sens_*`, the type keywords and the aliases ngspice accepts are no settable parameter
 # of the count and have no row.
-LTRA_FLAGS = {"nocontrol", "steplimit", "nosteplimit", "lininterp", "quadinterp", "mixedinterp", "truncnr", "truncdontcut"}
+# The two exclusive groups of option flags of `ltra` (design 3.3: one enum param each, named by the rename table of 3.2);
+# `nocontrol`, `truncnr` and `truncdontcut` are independent flags and keep their names as `bool` params.
+LTRA_FLAGS = {"steplimit", "nosteplimit", "lininterp", "quadinterp", "mixedinterp"}
 WAVEFORM = {"pulse", "sin", "exp", "pwl", "sffm", "am", "trnoise", "trrandom", "r", "td"}
 PORT_ANALYSIS = {"portnum", "z0", "pwr", "freq", "phase"}
 SOURCES = {"vsrc", "isrc"}

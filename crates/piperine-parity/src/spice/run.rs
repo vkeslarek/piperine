@@ -3,7 +3,7 @@
 //! and compares every quantity under the cell's contract; no number is written here, a bound is the contract's.
 
 use piperine_solver::prelude::{
-    AcSweepAnalysisOptions, AnalogVariable, AnalysisContext, NodeIdentifier, NoiseAnalysisOptions, PoleZeroOptions, Reentry, SensitivityAnalysisOptions, TransferFunctionAnalysisOptions, TransferInput, TransientAnalysisOptions,
+    AcSweepAnalysisOptions, AnalogVariable, AnalysisContext, NodeIdentifier, NoiseAnalysisOptions, NoiseAnalysisResult, PoleZeroOptions, Reentry, SensitivityAnalysisOptions, TransferFunctionAnalysisOptions, TransferInput, TransientAnalysisOptions,
 };
 
 use crate::bench::Bench;
@@ -223,11 +223,14 @@ impl ControlBlock<'_> {
         let mut lines = Vec::new();
         for (index, text) in self.quantities.iter().enumerate() {
             let (plot, vector) = match text.as_str() {
-                "onoise" => ("noise1", "onoise_spectrum"),
-                "inoise" => ("noise1", "inoise_spectrum"),
-                "onoise_total" => ("noise2", "onoise_total"),
-                "inoise_total" => ("noise2", "inoise_total"),
-                other => return Err(format!("`{other}` is no quantity of a noise run: `onoise`, `inoise`, `onoise_total`, `inoise_total`")),
+                "onoise" => ("noise1", "onoise_spectrum".to_string()),
+                "inoise" => ("noise1", "inoise_spectrum".to_string()),
+                "onoise_total" => ("noise2", "onoise_total".to_string()),
+                "inoise_total" => ("noise2", "inoise_total".to_string()),
+                other => match NoiseSource::parse(other) {
+                    Some(source) => ("noise1", source.vector()),
+                    None => return Err(format!("`{other}` is no quantity of a noise run: `onoise`, `inoise`, `onoise_total`, `inoise_total` or `onoise(<instance>.<source>)`")),
+                },
             };
             lines.push(format!("setplot {plot}"));
             lines.push(format!("wrdata {} {vector}", ControlBlock::export_name(self.label, index)));
@@ -470,7 +473,7 @@ impl TransientComparison<'_> {
         Ok(comparisons)
     }
 
-    /// The waveform at each print point against ngspice's value there.
+    /// The waveform at each print point against ngspice's value there; the number compared.
     fn compare_points(&self, golden: &Golden, quantity: &Quantity, waveform: &Waveform, rows: &[(f64, f64)]) -> Result<usize, String> {
         for (time, wanted) in rows {
             let actual = waveform.at(*time).ok_or_else(|| format!("{}: the time {time:e} s lies outside the solver's result", self.run.label))?;
@@ -551,10 +554,24 @@ impl NoiseComparison<'_> {
                 "onoise" => self.compare_density(golden, name, &export, &result.frequencies, result.out_noise_squared.iter().copied()),
                 "inoise" => self.compare_density(golden, name, &export, &result.frequencies, result.input_noise_squared.clone().ok_or_else(|| format!("{}: the run has no input-referred density", self.run.label))?.into_iter()),
                 "onoise_total" => self.compare_total(golden, name, &export, band, result.output_total),
-                _ => self.compare_total(golden, name, &export, band, result.input_total.ok_or_else(|| format!("{}: the run has no input-referred total", self.run.label))?),
+                "inoise_total" => self.compare_total(golden, name, &export, band, result.input_total.ok_or_else(|| format!("{}: the run has no input-referred total", self.run.label))?),
+                other => self.compare_density(golden, name, &export, &result.frequencies, self.source_density(&result, other)?.into_iter()),
             };
         }
         Ok(comparisons)
+    }
+
+    /// The power density of the one noise source the quantity `quantity`, `onoise(<instance>.<source>)`, names. A
+    /// quantity of no other form, or a source the run does not have, fails by name, listing the sources the run has.
+    fn source_density(&self, result: &NoiseAnalysisResult, quantity: &str) -> Result<Vec<f64>, String> {
+        let source = NoiseSource::parse(quantity).ok_or_else(|| format!("{}: `{quantity}` is no quantity of a noise run", self.run.label))?;
+        let element = self.run.bench.path(&source.instance);
+        let contribution = result
+            .contributions()
+            .iter()
+            .find(|contribution| contribution.element == element && contribution.source == source.source)
+            .ok_or_else(|| format!("{}: no noise source `{}` of `{element}`; the run has {:?}", self.run.label, source.source, result.contributions().iter().map(|contribution| format!("{}.{}", contribution.element, contribution.source)).collect::<Vec<String>>()))?;
+        Ok(contribution.psd.clone())
     }
 
     /// A density at every frequency: ngspice prints a root of a power, the twin holds the power.
@@ -571,6 +588,29 @@ impl NoiseComparison<'_> {
     fn compare_total(&self, golden: &Golden, name: &str, export: &str, band: Coordinate, actual: f64) -> usize {
         self.run.contract.assert(&self.run.point(golden, name, band), golden.real(export)[0].1, actual);
         1
+    }
+}
+
+/// One noise source of one instance, `onoise(<instance>.<source>)`: its output density, which ngspice writes as
+/// `onoise_<instance>_<source>` in the plot `noise1` when the card asks a summary at every point (its last argument 1).
+struct NoiseSource {
+    /// The instance of the twin's top module.
+    instance: String,
+    /// The source, as both sides name it: `rd`, `rs`, `id`, `1overf`.
+    source: String,
+}
+
+impl NoiseSource {
+    /// The source a quantity `onoise(<instance>.<source>)` names; `None` for any other text.
+    fn parse(text: &str) -> Option<NoiseSource> {
+        let inner = text.strip_prefix("onoise(")?.strip_suffix(')')?;
+        let (instance, source) = inner.split_once('.')?;
+        (!instance.is_empty() && !source.is_empty()).then(|| NoiseSource { instance: instance.to_string(), source: source.to_string() })
+    }
+
+    /// The vector ngspice writes the density under.
+    fn vector(&self) -> String {
+        format!("onoise_{}_{}", self.instance.to_ascii_lowercase(), self.source.to_ascii_lowercase())
     }
 }
 

@@ -155,3 +155,22 @@ current `C_n D[v]_n`, where `D` is the solver's discrete derivative. Write `Δv_
 So `c * ddt(v)` equals the one-point step only where `C` does not move over a step or the rule looks back one point; the
 HFET gate capacitance moves with `v(gate, source)` through every transient twin, so it is not ngspice's number, and
 SC24 stays (tasks.md, the row's round-2 note).
+
+## A defect of ngspice-47: the BSIM1 and BSIM2 channel and flicker noise (`b1noi.c`, `b2noi.c`)
+
+For the user, recorded 2026-12-22 (spice-models fix round 1 of lane c; review ruling R1, deviation BSIM-1). `bsim1def.h`
+204 and 210 define `B1cd` as `B1states+ 4` and `B1gm` as `B1states+ 7`, and `b1noi.c` 91 and 98 read `inst->B1gm` and
+`inst->B1cd`: the instance's offset in the state vector plus 7 or 4, not the transconductance or the drain current. The
+same in `bsim2def.h` 139, 145 and `b2noi.c` 91, 98. The resistances' noise (`b1noi.c` 81-87) reads real conductances.
+
+Measured by the review (ngspice-47, one transistor, its drain load 1 kOhm):
+
+- BSIM1, the gate at 0 V (drain current 1e-11 A): `onoise_m1_id` = 2.781276e-07 V/sqrt(Hz); `sqrt(4 k T 2/3 7) 1k` =
+  2.7812762e-07, the channel noise of a `gm` of 7, the state index.
+- BSIM1 with `kf = 1e-26`, `af = 1`: the flicker output is that of `|cd| = 4`, the other index.
+- BSIM2: the channel density is the same at 0.145 mA and at 1.14 mA, and its square over `4 k T 2/3` is 7.00.
+
+The library follows the closed forms, `8/3 k T |gm| m` and `kf m |cd|^af / (f weff leff cox^2)`, with the device's own
+`gm` and `cd`. The twins `tests/spice/bsim/analytic/bsim{1,2}_noise.msl` are held to them by
+`the_bsim1_channel_and_flicker_noise_equal_their_closed_forms` and its BSIM2 twin; the matrices compare the resistances'
+sources alone (`noise_resistances`, `onoise(m1.rd)` and `onoise(m1.rs)`), and keep a reason for the other two.

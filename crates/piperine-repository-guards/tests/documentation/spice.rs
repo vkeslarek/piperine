@@ -285,7 +285,7 @@ mod map {
     #[test]
     fn parameters_has_one_row_per_settable_parameter_of_the_in_scope_devices() {
         let rows = ParameterRow::all();
-        assert_eq!(rows.len(), 11027, "757 instance and 10,270 model parameters");
+        assert_eq!(rows.len(), 11029, "757 instance and 10,272 model parameters: the 10,270 of ngspice's input tables and `rel`, `abs` of `ltra`, which its table marks output-only and its setter sets");
         assert_eq!(rows.iter().filter(|row| row.table == "instance").count(), 757);
         let devices: BTreeSet<&str> = rows.iter().map(|row| row.device.as_str()).collect();
         assert_eq!(devices.len(), 51, "51 directories, one of which also holds the mutual inductor");

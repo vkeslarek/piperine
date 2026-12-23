@@ -1,0 +1,610 @@
+// Derived from ngspice-47: src/spicelib/devices/ltra/ltraacct.c, src/spicelib/devices/ltra/ltraacld.c, src/spicelib/devices/ltra/ltraload.c, src/spicelib/devices/ltra/ltramisc.c, src/spicelib/devices/ltra/ltraset.c, src/spicelib/devices/ltra/ltratemp.c, src/spicelib/devices/ltra/ltratrun.c.
+// Copyright 1985 - 2018, Regents of the University of California and others. Modified BSD licence; see `std/spice/NOTICE`.
+
+//! The lossy transmission line of ngspice (`O`, `.model ... ltra`), after Roychowdhury and Pederson: each end's current is
+//! a present term, the far end's wave one delay earlier, and convolutions of the four port quantities with the impulse
+//! responses `h1'`, `h2` and `h3'`. `ltraset.c` picks the case from which of `r`, `l`, `g`, `c` are nonzero: the lossless
+//! LC line, the RLC line, the RC line, and the resistive RG two-port. Each convolution is a `convolve` whose second
+//! integral is `ltramisc.c`'s closed form where it has one; the AC responses are `ltraacld.c`'s.
+
+use std::spice::junction::RELATIVE_TOLERANCE;
+
+/// The run's absolute tolerance of currents ngspice reads for the straight-line checks when `compactabs` is left out
+/// (`ltraset.c`: `CKTabstol`, 1 pA by default).
+const ABSOLUTE_TOLERANCE: f64 = 1e-12;
+
+/// The most halvings of ngspice's search for the largest safe step of an RLC line (`ltratemp.c`, `maxiter`).
+const SAFE_STEP_HALVINGS: u32 = 50;
+
+/// The panels of the quadrature of the kernels of the RLC line that have no closed form.
+const QUADRATURE_PANELS: u32 = 16;
+
+/// The nodes of the five-point Gauss-Legendre rule on `[-1, 1]`.
+const GAUSS_NODES: [f64; 5] = [-0.9061798459386640, -0.5384693101056831, 0.0, 0.5384693101056831, 0.9061798459386640];
+
+/// The weights of the five-point Gauss-Legendre rule.
+const GAUSS_WEIGHTS: [f64; 5] = [0.2369268850561891, 0.4786286704993665, 0.5688888888888889, 0.4786286704993665, 0.2369268850561891];
+
+/// The complementary error function of the C library.
+#[derivative(complementary_error_derivative)]
+extern "C" fn erfc(x: f64) -> f64;
+
+/// The derivative of `erfc`: `-2 / sqrt(pi) exp(-x^2)`.
+fn complementary_error_derivative(x: f64) -> f64 {
+    -2.0 / PI.sqrt() * (-x * x).exp()
+}
+
+/// How the history of the far end is interpolated between accepted points when it is read one delay ago.
+pub enum LineInterpolation {
+    /// `lininterp`: linear between the two neighbouring points.
+    Linear,
+    /// `quadinterp`: quadratic through three points (ngspice's default).
+    Quadratic,
+    /// `mixedinterp`: quadratic, linear where the quadratic value leaves the range of the three points.
+    Mixed,
+}
+
+impl LineInterpolation {
+    /// The order `delay` reads the history by for this flag (`ltraload.c` 395-586; `LTRAquadInterp`, `LTRAlinInterp`):
+    /// the fourth argument of `delay`, `#[stage(const)] order: Option<DelayInterpolation>` of `std::core` (§14.6 as
+    /// spec-closure T732 amends it for SC25; left out, `Linear`). Each flag names its order, so the value is never `None`.
+    pub fn order(self) -> Option<DelayInterpolation> {
+        match self {
+            LineInterpolation::Linear => Some(DelayInterpolation::Linear),
+            LineInterpolation::Quadratic => Some(DelayInterpolation::Quadratic),
+            LineInterpolation::Mixed => Some(DelayInterpolation::Mixed),
+        }
+    }
+}
+
+/// Whether the step is held below the delay of the line.
+pub enum LineStepControl {
+    /// `steplimit`: every step of an LC or RLC line is at most the delay (ngspice's default).
+    StepLimit,
+    /// `nosteplimit`: the step is held below the delay only when the slope of a wave arriving at an end changes.
+    NoStepLimit,
+}
+
+/// The case of a line, from which of `r`, `l`, `g`, `c` are nonzero (`ltraset.c`).
+enum LineCase {
+    /// `l` and `c`: the lossless line.
+    Lc,
+    /// `r`, `l` and `c`.
+    Rlc,
+    /// `r` and `c`.
+    Rc,
+    /// `r` and `g`: a resistive two-port.
+    Rg,
+}
+
+/// The case of the line `ltraset.c` picks, or its fatal refusal: the RL line, and a line with fewer than two of `r`,
+/// `l`, `g`, `c` nonzero. A nonzero `g` with `l` or `c` is refused by the `where` of `g`.
+fn line_case(r: f64, l: f64, g: f64, c: f64) -> LineCase {
+    let given = 0;
+    for value in [r, l, g, c] {
+        if value != 0.0 {
+            given += 1;
+        }
+    }
+    if given <= 1 {
+        return panic("ltra: At least two of R,L,G,C must be specified and nonzero");
+    }
+    if g != 0.0 {
+        LineCase::Rg
+    } else if r != 0.0 && l != 0.0 && c != 0.0 {
+        LineCase::Rlc
+    } else if r != 0.0 && c != 0.0 {
+        LineCase::Rc
+    } else if l != 0.0 && c != 0.0 {
+        LineCase::Lc
+    } else {
+        panic("ltra: RL line not supported yet")
+    }
+}
+
+/// The modified Bessel function `I0` as ngspice approximates it (`bessI0` of `ltramisc.c`, after Numerical Recipes).
+pub fn bessel_i0(x: f64) -> f64 {
+    let ax = x.abs();
+    if ax < 3.75 {
+        let y = (x / 3.75) * (x / 3.75);
+        1.0 + y * (3.5156229 + y * (3.0899424 + y * (1.2067492 + y * (0.2659732 + y * (0.360768e-1 + y * 0.45813e-2)))))
+    } else {
+        let y = 3.75 / ax;
+        (ax.exp() / ax.sqrt())
+            * (0.39894228 + y * (0.1328592e-1 + y * (0.225319e-2 + y * (-0.157565e-2 + y * (0.916281e-2 + y * (-0.2057706e-1 + y * (0.2635537e-1 + y * (-0.1647633e-1 + y * 0.392377e-2))))))))
+    }
+}
+
+/// The large-argument series both `I1` forms of ngspice share, before the factor `exp(ax)` (`bessI1` of `ltramisc.c`).
+fn bessel_i1_series(ax: f64) -> f64 {
+    let y = 3.75 / ax;
+    let tail = 0.2282967e-1 + y * (-0.2895312e-1 + y * (0.1787654e-1 - y * 0.420059e-2));
+    0.39894228 + y * (-0.3988024e-1 + y * (-0.362018e-2 + y * (0.163801e-2 + y * (-0.1031555e-1 + y * tail))))
+}
+
+/// The small-argument polynomial both `I1` forms of ngspice share, `I1(x) / x` below 3.75 (`bessI1xOverX`).
+fn bessel_i1_polynomial(x: f64) -> f64 {
+    let y = (x / 3.75) * (x / 3.75);
+    0.5 + y * (0.87890594 + y * (0.51498869 + y * (0.15084934 + y * (0.2658733e-1 + y * (0.301532e-2 + y * 0.32411e-3)))))
+}
+
+/// The modified Bessel function `I1` as ngspice approximates it (`bessI1` of `ltramisc.c`).
+pub fn bessel_i1(x: f64) -> f64 {
+    let ax = x.abs();
+    let magnitude = if ax < 3.75 {
+        ax * bessel_i1_polynomial(x)
+    } else {
+        bessel_i1_series(ax) * (ax.exp() / ax.sqrt())
+    };
+    if x < 0.0 {
+        -magnitude
+    } else {
+        magnitude
+    }
+}
+
+/// `I1(x) / x` as ngspice approximates it (`bessI1xOverX` of `ltramisc.c`).
+pub fn bessel_i1_over_x(x: f64) -> f64 {
+    let ax = x.abs();
+    if ax < 3.75 {
+        bessel_i1_polynomial(x)
+    } else {
+        bessel_i1_series(ax) * (ax.exp() / (ax * ax.sqrt()))
+    }
+}
+
+/// The impulse response `h2` of an RLC line at `time` (`LTRArlcH2Func`): zero before the delay `delay`, else
+/// `alpha^2 delay e^(-beta time) I1(x) / x` with `x = alpha sqrt(time^2 - delay^2)`.
+pub fn rlc_h2(time: f64, delay: f64, alpha: f64, beta: f64) -> f64 {
+    if alpha == 0.0 || time < delay {
+        return 0.0;
+    }
+    let argument = if time != delay {
+        alpha * (time * time - delay * delay).sqrt()
+    } else {
+        0.0
+    };
+    alpha * alpha * delay * (-beta * time).exp() * bessel_i1_over_x(argument)
+}
+
+/// The impulse response `h3'` of an RLC line at `time` (`LTRArlcH3dashFunc`), zero before the delay.
+pub fn rlc_h3_dash(time: f64, delay: f64, alpha: f64, beta: f64) -> f64 {
+    if alpha == 0.0 || time < delay {
+        return 0.0;
+    }
+    let argument = if time != delay {
+        alpha * (time * time - delay * delay).sqrt()
+    } else {
+        0.0
+    };
+    (alpha * time * bessel_i1_over_x(argument) - bessel_i0(argument)) * alpha * (-beta * time).exp()
+}
+
+/// The second integral of `h1'` of an RLC line (`LTRArlcH1dashTwiceIntFunc`):
+/// `time e^(-beta time) (I0(beta time) + I1(beta time)) - time`.
+pub fn rlc_h1_dash_twice_integral(time: f64, beta: f64) -> f64 {
+    if beta == 0.0 {
+        return time;
+    }
+    let argument = beta * time;
+    if argument == 0.0 {
+        return 0.0;
+    }
+    (bessel_i1(argument) + bessel_i0(argument)) * time * (-argument).exp() - time
+}
+
+/// The first integral of `h3'` of an RLC line (`LTRArlcH3dashIntFunc`): zero up to the delay, else
+/// `e^(-beta time) I0(beta sqrt(time^2 - delay^2)) - e^(-beta delay)`.
+pub fn rlc_h3_dash_integral(time: f64, delay: f64, beta: f64) -> f64 {
+    if time <= delay || beta == 0.0 {
+        return 0.0;
+    }
+    (-beta * time).exp() * bessel_i0(beta * (time * time - delay * delay).sqrt()) - (-beta * delay).exp()
+}
+
+/// The lower end of panel `panel` of the graded partition of `[delay, time]`: the panels are narrow at the delay, where
+/// the kernels turn, and wide at long lags.
+fn panel_edge(time: f64, delay: f64, panel: u32) -> f64 {
+    let fraction = panel as f64 / QUADRATURE_PANELS as f64;
+    delay + (time - delay) * fraction * fraction
+}
+
+/// The second integral of `h2` of an RLC line at the lag `time`, `∫ (time - u) h2(u) du` over `[delay, time]`, by
+/// Gauss-Legendre quadrature on graded panels. ngspice has no closed form for it: `ltramisc.c` integrates the linear
+/// interpolation of `h2` between its own accepted points (`twiceintlinfunc` in `LTRArlcCoeffsSetup`), a difference recorded as
+/// deviation LTRA-1 of the `spice-models` ledger.
+pub fn rlc_h2_twice_integral(time: f64, delay: f64, alpha: f64, beta: f64) -> f64 {
+    if time <= delay {
+        return 0.0;
+    }
+    let sum = 0.0;
+    for panel in 0..QUADRATURE_PANELS {
+        let lower = panel_edge(time, delay, panel);
+        let upper = panel_edge(time, delay, panel + 1);
+        let middle = 0.5 * (lower + upper);
+        let half = 0.5 * (upper - lower);
+        for node in 0..5 {
+            let u = middle + half * GAUSS_NODES[node];
+            sum = sum + GAUSS_WEIGHTS[node] * half * (time - u) * rlc_h2(u, delay, alpha, beta);
+        }
+    }
+    sum
+}
+
+/// The second integral of `h3'` of an RLC line at the lag `time`, the integral of `rlc_h3_dash_integral` over
+/// `[delay, time]`, by the same quadrature. ngspice integrates the linear interpolation of the first integral between its
+/// accepted points (`intlinfunc` in `LTRArlcCoeffsSetup`).
+pub fn rlc_h3_dash_twice_integral(time: f64, delay: f64, beta: f64) -> f64 {
+    if time <= delay {
+        return 0.0;
+    }
+    let sum = 0.0;
+    for panel in 0..QUADRATURE_PANELS {
+        let lower = panel_edge(time, delay, panel);
+        let upper = panel_edge(time, delay, panel + 1);
+        let middle = 0.5 * (lower + upper);
+        let half = 0.5 * (upper - lower);
+        for node in 0..5 {
+            sum = sum + GAUSS_WEIGHTS[node] * half * rlc_h3_dash_integral(middle + half * GAUSS_NODES[node], delay, beta);
+        }
+    }
+    sum
+}
+
+/// `erfc(sqrt(argument))` as `LTRArcCoeffsSetup` takes it: zero from an argument of 100 on.
+fn cut_erfc(argument: f64) -> f64 {
+    if argument >= 100.0 {
+        0.0
+    } else {
+        erfc(argument.sqrt())
+    }
+}
+
+/// The second integral of `h1'` of an RC line (`LTRArcH1dashTwiceIntFunc`): `sqrt(4 cbyr time / pi)`. Its derivative
+/// is unbounded at 0, which §14.14's precondition `K'(0) = 0` does not admit: the RC case needs SC26.
+pub fn rc_h1_dash_twice_integral(time: f64, cbyr: f64) -> f64 {
+    (4.0 * cbyr * time / PI).sqrt()
+}
+
+/// The second integral of `h2` of an RC line as `LTRArcCoeffsSetup` evaluates it:
+/// `(time + rclsqr / 2) erfc(sqrt(rclsqr / 4 time)) - sqrt(time rclsqr / pi) e^(-rclsqr / 4 time)`.
+pub fn rc_h2_twice_integral(time: f64, rclsqr: f64) -> f64 {
+    if time == 0.0 {
+        return 0.0;
+    }
+    let argument = rclsqr / (4.0 * time);
+    (time + rclsqr * 0.5) * cut_erfc(argument) - (time * rclsqr / PI).sqrt() * (-argument).exp()
+}
+
+/// The second integral of `h3'` of an RC line as `LTRArcCoeffsSetup` evaluates it:
+/// `sqrt(cbyr) (2 sqrt(time / pi) e^(-rclsqr / 4 time) - sqrt(rclsqr) erfc(sqrt(rclsqr / 4 time)))`.
+pub fn rc_h3_dash_twice_integral(time: f64, cbyr: f64, rclsqr: f64) -> f64 {
+    if time == 0.0 {
+        return 0.0;
+    }
+    let argument = rclsqr / (4.0 * time);
+    cbyr.sqrt() * (2.0 * (time / PI).sqrt() * (-argument).exp() - rclsqr.sqrt() * cut_erfc(argument))
+}
+
+/// Whether three points lie close enough to a straight line (`LTRAstraightLineCheck` of `ltramisc.c`): the triangle
+/// they enclose against the area under the two segments.
+fn straight_line_check(x1: f64, y1: f64, x2: f64, y2: f64, x3: f64, y3: f64, reltol: f64, abstol: f64) -> bool {
+    let first = (y2.abs() + y1.abs()) * 0.5 * (x2 - x1).abs();
+    let second = (y3.abs() + y2.abs()) * 0.5 * (x3 - x2).abs();
+    let whole = (y3.abs() + y1.abs()) * 0.5 * (x3 - x1).abs();
+    let triangle = (whole - first - second).abs();
+    (first + second) * reltol + abstol > triangle
+}
+
+/// The largest step that keeps the RLC line's impulse responses near straight over one step (`ltratemp.c`,
+/// `LTRAmaxSafeStep`): halve `[delay, 10 delay]` toward the delay until `h2` lies on a line through its ends and middle,
+/// at most 50 times. ngspice computes the same test of `h3'` but checks `h2` twice; this does as it does.
+pub fn rlc_max_safe_step(delay: f64, alpha: f64, beta: f64, reltol: f64, abstol: f64) -> f64 {
+    let big = delay + 9.0 * delay;
+    let small = delay;
+    let middle = 0.5 * (big + small);
+    let small_value = rlc_h2(small, delay, alpha, beta);
+    let iterations = 1;
+    while !straight_line_check(big, rlc_h2(big, delay, alpha, beta), middle, rlc_h2(middle, delay, alpha, beta), small, small_value, reltol, abstol)
+        && iterations <= SAFE_STEP_HALVINGS
+    {
+        iterations += 1;
+        big = middle;
+        middle = 0.5 * (big + small);
+    }
+    big - delay
+}
+
+/// The product of two complex numbers as `(real, imaginary)`.
+fn complex_product(a: (f64, f64), b: (f64, f64)) -> (f64, f64) {
+    let (ar, ai) = a;
+    let (br, bi) = b;
+    (ar * br - ai * bi, ar * bi + ai * br)
+}
+
+/// `exp(-j omega delay)`, the delay's response at the angular frequency `omega`.
+fn delay_response(omega: f64, delay: f64) -> (f64, f64) {
+    ((omega * delay).cos(), -(omega * delay).sin())
+}
+
+/// The characteristic admittance `Y0` and the propagation `exp(-lambda length)` of an RLC line at the angular frequency
+/// `omega > 0` (`ltraacld.c`).
+fn rlc_wave(omega: f64, r: f64, l: f64, c: f64, length: f64) -> ((f64, f64), (f64, f64)) {
+    let impedance = (r * r + omega * omega * l * l).sqrt();
+    let theta = 0.5 * (r / (omega * l)).atan();
+    let magnitude = (omega * c / impedance).sqrt();
+    let admittance = (magnitude * theta.cos(), magnitude * theta.sin());
+    let lambda_theta = PI / 2.0 - theta;
+    let lambda_magnitude = magnitude * impedance;
+    let real = -lambda_magnitude * lambda_theta.cos() * length;
+    let imaginary = -lambda_magnitude * lambda_theta.sin() * length;
+    (admittance, (real.exp() * imaginary.cos(), real.exp() * imaginary.sin()))
+}
+
+/// The response of `h1'` of an RLC line at `frequency` [Hz]: `Y0 / Y - 1`, so that `Y (1 + H1')` is `ltraacld.c`'s `Y0`.
+fn rlc_h1_dash_response(frequency: f64, r: f64, l: f64, c: f64, length: f64) -> (f64, f64) {
+    if frequency == 0.0 {
+        return (-1.0, 0.0);
+    }
+    let ((yr, yi), _) = rlc_wave(2.0 * PI * frequency, r, l, c, length);
+    let admittance = (c / l).sqrt();
+    (yr / admittance - 1.0, yi / admittance)
+}
+
+/// The response of `h2` of an RLC line: `exp(-lambda length) - attenuation exp(-j omega delay)`, so that with the
+/// line's delayed term the far current reaches the near end as `ltraacld.c`'s `exp(-lambda length)`.
+fn rlc_h2_response(frequency: f64, r: f64, l: f64, c: f64, length: f64) -> (f64, f64) {
+    let delay = (l * c).sqrt() * length;
+    let attenuation = (-0.5 * r / l * delay).exp();
+    if frequency == 0.0 {
+        return (1.0 - attenuation, 0.0);
+    }
+    let omega = 2.0 * PI * frequency;
+    let (_, (er, ei)) = rlc_wave(omega, r, l, c, length);
+    let (dr, di) = delay_response(omega, delay);
+    (er - attenuation * dr, ei - attenuation * di)
+}
+
+/// The response of `h3'` of an RLC line: `Y0 exp(-lambda length) / Y - attenuation exp(-j omega delay)`.
+fn rlc_h3_dash_response(frequency: f64, r: f64, l: f64, c: f64, length: f64) -> (f64, f64) {
+    let delay = (l * c).sqrt() * length;
+    let attenuation = (-0.5 * r / l * delay).exp();
+    if frequency == 0.0 {
+        return (-attenuation, 0.0);
+    }
+    let omega = 2.0 * PI * frequency;
+    let (wave_admittance, propagation) = rlc_wave(omega, r, l, c, length);
+    let (product_real, product_imaginary) = complex_product(wave_admittance, propagation);
+    let admittance = (c / l).sqrt();
+    let (dr, di) = delay_response(omega, delay);
+    (product_real / admittance - attenuation * dr, product_imaginary / admittance - attenuation * di)
+}
+
+/// `Y0 = sqrt(j omega C / R)` and `exp(-lambda length)` of an RC line at `frequency` (`ltraacld.c`).
+fn rc_wave(frequency: f64, r: f64, c: f64, length: f64) -> ((f64, f64), (f64, f64)) {
+    let omega = 2.0 * PI * frequency;
+    let root = (0.5 * omega * c / r).sqrt();
+    let lambda = (0.5 * omega * r * c).sqrt() * length;
+    ((root, root), ((-lambda).exp() * (-lambda).cos(), (-lambda).exp() * (-lambda).sin()))
+}
+
+/// The response of `h1'` of an RC line: `Y0`.
+fn rc_h1_dash_response(frequency: f64, r: f64, c: f64, length: f64) -> (f64, f64) {
+    let (admittance, _) = rc_wave(frequency, r, c, length);
+    admittance
+}
+
+/// The response of `h2` of an RC line: `exp(-lambda length)`.
+fn rc_h2_response(frequency: f64, r: f64, c: f64, length: f64) -> (f64, f64) {
+    let (_, propagation) = rc_wave(frequency, r, c, length);
+    propagation
+}
+
+/// The response of `h3'` of an RC line: `Y0 exp(-lambda length)`.
+fn rc_h3_dash_response(frequency: f64, r: f64, c: f64, length: f64) -> (f64, f64) {
+    let (admittance, propagation) = rc_wave(frequency, r, c, length);
+    complex_product(admittance, propagation)
+}
+
+/// Whether the slope of a wave changed between two steps by ngspice's test of `nosteplimit` (`ltratrun.c` 75-78), with the
+/// model's `rel` and `abs`.
+fn slope_changes(now: f64, before: f64, relative: f64, absolute: f64) -> bool {
+    (now - before).abs() >= relative * now.abs().max(before.abs()) + absolute
+}
+
+/// A lossy transmission line between the port `p1`-`n1` and the port `p2`-`n2` (ngspice `O`, `ltra`). With `i1`, `i2` the
+/// currents into `p1`, `p2`, `Y = sqrt(c / l)`, `T = len sqrt(l c)` and `a = exp(-r T / 2 l)`:
+/// - LC: `i1 = Y v1 - (Y v2 + i2)(t - T)`, the lossless line;
+/// - RLC: `i1 = Y v1 + Y (h1' * v1) - h2 * i2 - Y (h3' * v2) - a (Y v2 + i2)(t - T)`;
+/// - RC: `i1 = h1' * v1 - h2 * i2 - h3' * v2`;
+/// - RG: `v1 = cosh(len sqrt(r g)) v2 - (1 + gmin) Z i2`, `i1 = -cosh(len sqrt(r g)) i2 + (1 + gmin) Y' v2`, in every
+///   analysis;
+/// and end 2 the same with the ends exchanged. `*` is the convolution over the run (`convolve`). In an equilibrium solve
+/// the LC, RLC and RC lines are `v(p1) - v(p2) = r len i1`, `i1 + i2 = 0` (`ltraload.c`, `MODEDC`: the positive nodes
+/// only). Before one delay the far wave is the operating point's, or the initial conditions' when one is given.
+/// From ngspice-47 `src/spicelib/devices/ltra/ltraacld.c, src/spicelib/devices/ltra/ltraload.c, src/spicelib/devices/ltra/ltramisc.c, src/spicelib/devices/ltra/ltraset.c, src/spicelib/devices/ltra/ltratemp.c, src/spicelib/devices/ltra/ltratrun.c`; see `std/spice/NOTICE`.
+pub module LossyTransmissionLine(p1: Electrical, n1: Electrical, p2: Electrical, n2: Electrical) {
+    /// Resistance per metre [Ω/m] (ngspice warns and assumes zero when it is left out).
+    r: f64 = 0.0;
+    /// Inductance per metre [H/m] (ngspice warns and assumes zero when it is left out).
+    l: f64 = 0.0;
+    /// Conductance per metre [S/m]; nonzero only in the RG line (ngspice: "Nonzero G (except RG) line not supported yet",
+    /// the `where` of `c`).
+    g: f64 = 0.0;
+    /// Capacitance per metre [F/m].
+    c: f64 = 0.0 where g == 0.0 || (r != 0.0 && c == 0.0 && l == 0.0);
+    /// Length of the line [m].
+    len: f64 where len > 0.0;
+    /// How the far end's history is interpolated one delay ago (ngspice: the flags `lininterp`, `quadinterp`,
+    /// `mixedinterp`; `ltraload.c` 395-586): the order the `delay`s of the LC and RLC cases read the history by, as
+    /// `delay`'s `order` (spec-closure T732, SC25).
+    interpolation: LineInterpolation = LineInterpolation::Quadratic;
+    /// Whether the step of an LC or RLC line is held below its delay (ngspice: the flags `steplimit`, `nosteplimit`).
+    step_control: LineStepControl = LineStepControl::StepLimit;
+    /// No truncation-error step control (ngspice: `nocontrol`). ngspice-47 has no form that turns that control on
+    /// (`ltraset.c` keeps it off unless full or half control is set, which no parameter sets), so the flag changes nothing.
+    nocontrol: bool = false;
+    /// Newton iterations for the step of the truncation-error control (ngspice: `truncnr`); read by that control only.
+    truncnr: bool = false;
+    /// Do not hold the step of an RLC line below the step that keeps its impulse responses near straight (ngspice:
+    /// `truncdontcut`).
+    truncdontcut: bool = false;
+    /// Relative tolerance of the straight-line checks: the safe step of an RLC line and the compaction of the history;
+    /// left out, the run's relative tolerance (ngspice: `compactrel`, zero standing for left out).
+    compactrel: Option<f64>;
+    /// Absolute tolerance of the same checks [V or A]; left out, the run's absolute tolerance (ngspice: `compactabs`, zero
+    /// standing for left out, `ltraset.c` 49-52).
+    compactabs: Option<f64>;
+    /// Relative tolerance of the test of a changing wave slope that places a step one delay later with `nosteplimit`
+    /// (ngspice: `rel`; `ltratrun.c` 75-78, `ltraacct.c` 228-235).
+    rel: f64 = 1.0;
+    /// Absolute tolerance of the same test [V/s or A/s] (ngspice: `abs`).
+    abs: f64 = 1.0;
+    /// Initial voltage at end 1 [V] (ngspice: `v1`, or the first of `ic`): given, any of the four, the far wave before one
+    /// delay is the one the initial conditions say, as ngspice's `uic` holds it (`ltraload.c` 711-721; a missing one is 0).
+    /// ngspice also uses them as the baseline of the RLC and RC convolutions; `convolve`'s baseline is the solved start
+    /// (deviation LTRA-2).
+    v1: Option<f64>;
+    /// Initial voltage at end 2 [V] (ngspice: `v2`, the third of `ic`).
+    v2: Option<f64>;
+    /// Initial current at end 1 [A] (ngspice: `i1`, the second of `ic`).
+    i1: Option<f64>;
+    /// Initial current at end 2 [A] (ngspice: `i2`, the fourth of `ic`).
+    i2: Option<f64>;
+    /// End 1 behind its sensing branch: the current from `p1` into `end_one` is `i1`.
+    signal end_one: Electrical;
+    /// End 2 behind its sensing branch.
+    signal end_two: Electrical;
+}
+
+analog for LossyTransmissionLine {
+    let case = line_case(r, l, g, c);
+    let current_one = i(p1, end_one);
+    let current_two = i(p2, end_two);
+    let voltage_one = v(p1, n1);
+    let voltage_two = v(p2, n2);
+    v(p1, end_one) +> 0.0;
+    v(p2, end_two) +> 0.0;
+    let seeded = v1.is_some() || i1.is_some() || v2.is_some() || i2.is_some();
+    // ltraset.c 49-52: a zero tolerance of the straight-line checks is the run's
+    let compact_relative = if compactrel.unwrap_or(0.0) == 0.0 { None } else { compactrel };
+    let compact_absolute = if compactabs.unwrap_or(0.0) == 0.0 { None } else { compactabs };
+    let limited = match step_control {
+        LineStepControl::StepLimit => true,
+        LineStepControl::NoStepLimit => false,
+    };
+    match case {
+        LineCase::Rg => {
+            let exponent = len * (r * g).sqrt();
+            let cosh = 0.5 * (exponent.exp() + (-exponent).exp());
+            let sinh = 0.5 * (exponent.exp() - (-exponent).exp());
+            let series = if g <= 1.0e-10 { len * r } else { sinh * (r / g).sqrt() };
+            let shunt = if r <= 1.0e-10 { len * g } else { sinh * (g / r).sqrt() };
+            i(end_one, n1) +> -cosh * current_two + (1.0 + gmin()) * shunt * voltage_two;
+            v(end_two, n2) +> (voltage_one + (1.0 + gmin()) * series * current_two) / cosh;
+        }
+        LineCase::Lc => {
+            let admittance = (c / l).sqrt();
+            let delay_time = (l * c).sqrt() * len;
+            let wave_two = admittance * voltage_two + current_two;
+            let wave_one = admittance * voltage_one + current_one;
+            let from_two = if seeded && analysis(Analysis::Transient) && now() < delay_time {
+                admittance * v2.unwrap_or(0.0) + i2.unwrap_or(0.0)
+            } else {
+                delay(wave_two, delay_time, None, interpolation.order())
+            };
+            let from_one = if seeded && analysis(Analysis::Transient) && now() < delay_time {
+                admittance * v1.unwrap_or(0.0) + i1.unwrap_or(0.0)
+            } else {
+                delay(wave_one, delay_time, None, interpolation.order())
+            };
+            let earlier_time = last_accepted(now());
+            let slope_two = match (last_accepted(wave_two), earlier_time) {
+                (Some(earlier), Some(time)) => (wave_two - earlier) / (now() - time),
+                _ => 0.0,
+            };
+            let slope_one = match (last_accepted(wave_one), earlier_time) {
+                (Some(earlier), Some(time)) => (wave_one - earlier) / (now() - time),
+                _ => 0.0,
+            };
+            let changing = slope_changes(slope_two, last_accepted(slope_two).unwrap_or(slope_two), rel, abs)
+                || slope_changes(slope_one, last_accepted(slope_one).unwrap_or(slope_one), rel, abs);
+            if is_static() {
+                i(end_one, n1) +> -current_two;
+                v(end_two, n2) +> v(p1) - r * len * current_one - v(n2);
+            } else {
+                if limited || changing {
+                    bound_step(delay_time);
+                }
+                i(end_one, n1) +> admittance * voltage_one - from_two;
+                i(end_two, n2) +> admittance * voltage_two - from_one;
+            }
+        }
+        LineCase::Rlc => {
+            let admittance = (c / l).sqrt();
+            let delay_time = (l * c).sqrt() * len;
+            let alpha = 0.5 * r / l;
+            let attenuation = (-alpha * delay_time).exp();
+            let wave_two = admittance * voltage_two + current_two;
+            let wave_one = admittance * voltage_one + current_one;
+            let from_two = if seeded && analysis(Analysis::Transient) && now() < delay_time {
+                admittance * v2.unwrap_or(0.0) + i2.unwrap_or(0.0)
+            } else {
+                delay(wave_two, delay_time, None, interpolation.order())
+            };
+            let from_one = if seeded && analysis(Analysis::Transient) && now() < delay_time {
+                admittance * v1.unwrap_or(0.0) + i1.unwrap_or(0.0)
+            } else {
+                delay(wave_one, delay_time, None, interpolation.order())
+            };
+            let own_one = convolve(voltage_one, |lag| rlc_h1_dash_twice_integral(lag, alpha), -1.0, |f| rlc_h1_dash_response(f, r, l, c, len), compact_relative, compact_absolute);
+            let own_two = convolve(voltage_two, |lag| rlc_h1_dash_twice_integral(lag, alpha), -1.0, |f| rlc_h1_dash_response(f, r, l, c, len), compact_relative, compact_absolute);
+            let carried_two = convolve(current_two, |lag| rlc_h2_twice_integral(lag, delay_time, alpha, alpha), 1.0 - attenuation, |f| rlc_h2_response(f, r, l, c, len), compact_relative, compact_absolute);
+            let carried_one = convolve(current_one, |lag| rlc_h2_twice_integral(lag, delay_time, alpha, alpha), 1.0 - attenuation, |f| rlc_h2_response(f, r, l, c, len), compact_relative, compact_absolute);
+            let across_two = convolve(voltage_two, |lag| rlc_h3_dash_twice_integral(lag, delay_time, alpha), -attenuation, |f| rlc_h3_dash_response(f, r, l, c, len), compact_relative, compact_absolute);
+            let across_one = convolve(voltage_one, |lag| rlc_h3_dash_twice_integral(lag, delay_time, alpha), -attenuation, |f| rlc_h3_dash_response(f, r, l, c, len), compact_relative, compact_absolute);
+            let earlier_time = last_accepted(now());
+            let slope_two = match (last_accepted(attenuation * wave_two), earlier_time) {
+                (Some(earlier), Some(time)) => (attenuation * wave_two - earlier) / (now() - time),
+                _ => 0.0,
+            };
+            let slope_one = match (last_accepted(attenuation * wave_one), earlier_time) {
+                (Some(earlier), Some(time)) => (attenuation * wave_one - earlier) / (now() - time),
+                _ => 0.0,
+            };
+            let changing = slope_changes(slope_two, last_accepted(slope_two).unwrap_or(slope_two), rel, abs)
+                || slope_changes(slope_one, last_accepted(slope_one).unwrap_or(slope_one), rel, abs);
+            let safe_step = rlc_max_safe_step(delay_time, alpha, alpha, compact_relative.unwrap_or(RELATIVE_TOLERANCE), compact_absolute.unwrap_or(ABSOLUTE_TOLERANCE));
+            if is_static() {
+                i(end_one, n1) +> -current_two;
+                v(end_two, n2) +> v(p1) - r * len * current_one - v(n2);
+            } else {
+                if limited || changing {
+                    bound_step(delay_time);
+                }
+                if !truncdontcut {
+                    bound_step(safe_step);
+                }
+                i(end_one, n1) +> admittance * (voltage_one + own_one) - carried_two - admittance * across_two - attenuation * from_two;
+                i(end_two, n2) +> admittance * (voltage_two + own_two) - carried_one - admittance * across_one - attenuation * from_one;
+            }
+        }
+        LineCase::Rc => {
+            let cbyr = c / r;
+            let rclsqr = r * c * len * len;
+            let own_one = convolve(voltage_one, |lag| rc_h1_dash_twice_integral(lag, cbyr), 0.0, |f| rc_h1_dash_response(f, r, c, len), compact_relative, compact_absolute);
+            let own_two = convolve(voltage_two, |lag| rc_h1_dash_twice_integral(lag, cbyr), 0.0, |f| rc_h1_dash_response(f, r, c, len), compact_relative, compact_absolute);
+            let carried_two = convolve(current_two, |lag| rc_h2_twice_integral(lag, rclsqr), 1.0, |f| rc_h2_response(f, r, c, len), compact_relative, compact_absolute);
+            let carried_one = convolve(current_one, |lag| rc_h2_twice_integral(lag, rclsqr), 1.0, |f| rc_h2_response(f, r, c, len), compact_relative, compact_absolute);
+            let across_two = convolve(voltage_two, |lag| rc_h3_dash_twice_integral(lag, cbyr, rclsqr), 0.0, |f| rc_h3_dash_response(f, r, c, len), compact_relative, compact_absolute);
+            let across_one = convolve(voltage_one, |lag| rc_h3_dash_twice_integral(lag, cbyr, rclsqr), 0.0, |f| rc_h3_dash_response(f, r, c, len), compact_relative, compact_absolute);
+            if is_static() {
+                i(end_one, n1) +> -current_two;
+                v(end_two, n2) +> v(p1) - r * len * current_one - v(n2);
+            } else {
+                i(end_one, n1) +> own_one - carried_two - across_two;
+                i(end_two, n2) +> own_two - carried_one - across_one;
+            }
+        }
+    }
+}

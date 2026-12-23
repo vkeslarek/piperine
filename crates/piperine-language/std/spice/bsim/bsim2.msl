@@ -1,0 +1,912 @@
+// Derived from ngspice-47: src/spicelib/devices/bsim2/b2eval.c, src/spicelib/devices/bsim2/b2ld.c, src/spicelib/devices/bsim2/b2moscap.c, src/spicelib/devices/bsim2/b2noi.c, src/spicelib/devices/bsim2/b2set.c, src/spicelib/devices/bsim2/b2temp.c.
+// Copyright 1985 - 2018, Regents of the University of California and others. Modified BSD licence; see `std/spice/NOTICE`.
+
+//! The BSIM2 transistor of ngspice (`M`, `level=5`): the size-dependent parameters of `b2temp.c`, the drain current of
+//! `b2eval.c` with its spline between the subthreshold and the strong-inversion regions and its hot-electron factor, the
+//! charges of `b2eval.c`, and the load, the junctions, the overlaps and the noise, which `b2ld.c`, `b2moscap.c` and
+//! `b2noi.c` write as BSIM1's (`std::spice::bsim::bulk`). Each function restates lines of those files in their order.
+
+use std::spice::bsim::bulk::{bulk_charge, bulk_critical_voltage, bulk_current, bulk_saturation_current, oriented_charges, LEAST_JUNCTION_POTENTIAL};
+
+use std::spice::constants::{BOLTZMANN, VT0};
+
+use std::spice::mosfet::MosfetPolarity;
+
+use std::spice::mosfet::meyer::{limit_drain_source_voltage, limit_gate_source_voltage};
+
+use std::spice::temperature::device_kelvin;
+
+/// The permittivity of the gate oxide BSIM2 takes, F/cm (`b2temp.c`: `Cox = 3.453e-13 / (tox * 1e-4)` F/cm^2).
+const OXIDE_PERMITTIVITY: f64 = 3.453e-13;
+
+/// The thermal voltage per kelvin of `b2temp.c`, V/K (`Vtm = 8.625e-5 (temp + 273)`).
+const THERMAL_VOLTAGE_PER_KELVIN: f64 = 8.625e-5;
+
+/// The offset of `b2temp.c` from °C to kelvin (273, not 273.15).
+const CELSIUS_OFFSET: f64 = 273.0;
+
+/// The bound of the exponents of `b2eval.c` (`MAX(ExpArg, -30.0)`, `MIN(T0, 30.0)`).
+const EXPONENT_BOUND: f64 = 30.0;
+
+/// The least drain factor `1 - e^(-vds / vtm)` of the subthreshold current (`b2eval.c`).
+const LEAST_DRAIN_FACTOR: f64 = 1.0e-18;
+
+/// The least saturation voltage of the current (`b2eval.c`).
+const LEAST_SATURATION_VOLTAGE: f64 = 1.0e-18;
+
+/// The least vertical-field factor (`b2eval.c`: `MAX(Uvert, 0.2)`).
+const LEAST_VERTICAL_FACTOR: f64 = 0.2;
+
+/// The least total mobility factor of the triode region (`b2eval.c`: `MAX(Utot, 0.5)`).
+const LEAST_TOTAL_FACTOR: f64 = 0.5;
+
+/// The least drain current `b2eval.c` returns (`MAX(*Ids, 1e-50)`).
+const LEAST_DRAIN_CURRENT: f64 = 1.0e-50;
+
+/// The first iterate of the bulk-source voltage when no initial condition is given, V (`b2ld.c`, `MODEINITJCT`).
+const INITIAL_BULK_SOURCE_VOLTAGE: f64 = -1.0;
+
+/// The least value of a flicker-noise current ngspice takes the logarithm of (`N_MINLOG`).
+const NOISE_MINIMUM: f64 = 1e-38;
+
+/// The parameters of one transistor after the size dependence of `b2temp.c` (each `p0 + pl / leff + pw / weff`, the
+/// effective length and width in µm; the mobilities `mu0`, `mus`, `mu3`, `mu4` times `cox weff / leff`), with the bias
+/// limits and the thermal voltage of the model.
+pub struct Bsim2Size {
+    /// Flat-band voltage [V].
+    pub vfb: f64,
+    /// Surface potential [V].
+    pub phi: f64,
+    /// Body-effect coefficient [V^0.5].
+    pub k1: f64,
+    /// Second body-effect coefficient.
+    pub k2: f64,
+    /// Drain-induced barrier lowering.
+    pub eta0: f64,
+    /// Its bulk sensitivity [1/V].
+    pub eta_bulk: f64,
+    /// Transconductance at `vds = 0` [A/V^2] (`mu0` has no size dependence).
+    pub beta0: f64,
+    /// Its bulk sensitivity [A/V^3].
+    pub beta0_bulk: f64,
+    /// Transconductance at `vds = vdd` [A/V^2], at least `1.01 beta0`.
+    pub betas0: f64,
+    /// Its bulk sensitivity [A/V^3].
+    pub betas_bulk: f64,
+    /// The `vds` coefficient of the tanh of the mobility.
+    pub beta20: f64,
+    /// Its bulk sensitivity [1/V].
+    pub beta2_bulk: f64,
+    /// Its gate sensitivity [1/V].
+    pub beta2_gate: f64,
+    /// The linear `vds` term of the mobility [A/V^3].
+    pub beta30: f64,
+    /// Its bulk sensitivity [A/V^4].
+    pub beta3_bulk: f64,
+    /// Its gate sensitivity [A/V^4].
+    pub beta3_gate: f64,
+    /// The quadratic `vds` term of the mobility [A/V^4].
+    pub beta40: f64,
+    /// Its bulk sensitivity [A/V^5].
+    pub beta4_bulk: f64,
+    /// Its gate sensitivity [A/V^5].
+    pub beta4_gate: f64,
+    /// The linear vertical-field degradation [1/V].
+    pub ua0: f64,
+    /// Its bulk sensitivity [1/V^2].
+    pub ua_bulk: f64,
+    /// The quadratic vertical-field degradation [1/V^2].
+    pub ub0: f64,
+    /// Its bulk sensitivity [1/V^3].
+    pub ub_bulk: f64,
+    /// The velocity saturation [1/V].
+    pub u10: f64,
+    /// Its bulk sensitivity [1/V^2].
+    pub u1_bulk: f64,
+    /// Its drain sensitivity [1/V^2].
+    pub u1_drain: f64,
+    /// The subthreshold slope, at least 0.
+    pub n0: f64,
+    /// Its bulk sensitivity.
+    pub n_bulk: f64,
+    /// Its drain sensitivity [1/V].
+    pub n_drain: f64,
+    /// The subthreshold offset.
+    pub vof0: f64,
+    /// Its bulk sensitivity [1/V].
+    pub vof_bulk: f64,
+    /// Its drain sensitivity [1/V].
+    pub vof_drain: f64,
+    /// The hot-electron factor.
+    pub ai0: f64,
+    /// Its bulk sensitivity [1/V].
+    pub ai_bulk: f64,
+    /// The hot-electron exponent [V].
+    pub bi0: f64,
+    /// Its bulk sensitivity.
+    pub bi_bulk: f64,
+    /// The upper end of the spline [V].
+    pub vghigh: f64,
+    /// The lower end of the spline [V].
+    pub vglow: f64,
+    /// The supply voltage of the mobility [V].
+    pub vdd: f64,
+    /// Twice `vdd`: the largest drain-source voltage of the evaluation [V].
+    pub largest_drain: f64,
+    /// Twice `vgg`: the largest gate-source voltage of the evaluation [V].
+    pub largest_gate: f64,
+    /// Twice `vbb`: the least bulk-source voltage of the evaluation [V].
+    pub least_bulk: f64,
+    /// The thermal voltage of the subthreshold current [V].
+    pub thermal: f64,
+}
+
+/// The terms of `b2eval.c` up to the effective gate voltage at the clamped bias: the bias itself, the threshold `vth`,
+/// `vgst = vgs - vth`, the body factor `Aa`, the effective gate voltage `Vgeff`, and the `Exp0`, `Exp1` of the
+/// subthreshold current.
+pub struct Bsim2Bias {
+    /// The drain-source voltage, at most `2 vdd`.
+    pub vds: f64,
+    /// The bulk-source voltage, at least `2 vbb`.
+    pub vbs: f64,
+    /// The gate-source voltage, at most `2 vgg`.
+    pub vgs: f64,
+    /// `phi - vbs`, or its continuation above 0.
+    pub phisb: f64,
+    /// Its square root, or its continuation above 0.
+    pub root: f64,
+    /// The threshold voltage.
+    pub vth: f64,
+    /// `vgs - vth`.
+    pub vgst: f64,
+    /// The body factor.
+    pub aa: f64,
+    /// The effective gate voltage.
+    pub vgeff: f64,
+    /// `e^(vof / 2 + vgst / (2 n vtm))` of the subthreshold current, 0 where `b2eval.c` leaves it.
+    pub exp0: f64,
+    /// `e^(-vds / vtm)`, 0 where `b2eval.c` leaves it.
+    pub exp1: f64,
+}
+
+/// One size-dependent parameter (`b2temp.c`): `base + length_part / leff + width_part / weff`, in µm.
+fn sized(base: f64, length_part: f64, width_part: f64, length_microns: f64, width_microns: f64) -> f64 {
+    base + length_part / length_microns + width_part / width_microns
+}
+
+/// The cubic spline of `b2eval.c` between `vglow` and `vghigh` that meets `vgeff_low` with the slope `slope_low` at
+/// `vglow` and the line `vgst` at `vghigh`, at `vgst`.
+fn spline(vgst: f64, vghigh: f64, vglow: f64, vgeff_low: f64, slope_low: f64) -> f64 {
+    let square_high = vghigh * vghigh;
+    let square_low = vglow * vglow;
+    let cube_high = vghigh * square_high;
+    let cube_low = vglow * square_low;
+    let t0 = 2.0 * vghigh;
+    let t1 = 2.0 * vglow;
+    let t2 = 3.0 * square_high;
+    let t3 = 3.0 * square_low;
+    let t4 = vghigh - vglow;
+    let t5 = square_high - square_low;
+    let t6 = cube_high - cube_low;
+    let t7 = vghigh - vgeff_low;
+    let delta = 1.0 / ((t1 - t0) * t6 + (t2 - t3) * t5 + (t0 * t3 - t1 * t2) * t4);
+    let coefficient_b = (t1 - slope_low * t0) * t6 + (slope_low * t2 - t3) * t5 + (t0 * t3 - t1 * t2) * t7;
+    let coefficient_c = (slope_low - 1.0) * t6 + (t2 - t3) * t7 + (t3 - slope_low * t2) * t4;
+    let coefficient_d = (t1 - t0) * t7 + (1.0 - slope_low) * t5 + (slope_low * t0 - t1) * t4;
+    let coefficient_a = square_high * (coefficient_c + coefficient_d * t0);
+    (coefficient_a + vgst * (coefficient_b + vgst * (coefficient_c + vgst * coefficient_d))) * delta
+}
+
+/// The bias terms of `b2eval.c` from the threshold to the effective gate voltage.
+pub fn bsim2_bias(drain_source: f64, bulk_source: f64, gate_source: f64, p: Bsim2Size) -> Bsim2Bias {
+    let vbs = if bulk_source < p.least_bulk {
+        p.least_bulk
+    } else {
+        bulk_source
+    };
+    let vgs = if gate_source > p.largest_gate {
+        p.largest_gate
+    } else {
+        gate_source
+    };
+    let vds = if drain_source > p.largest_drain {
+        p.largest_drain
+    } else {
+        drain_source
+    };
+    let (phisb, root) = if vbs <= 0.0 {
+        (p.phi - vbs, (p.phi - vbs).sqrt())
+    } else {
+        (p.phi * p.phi / (p.phi + vbs), p.phi.sqrt() * p.phi / (p.phi + 0.5 * vbs))
+    };
+    let eta = p.eta0 + p.eta_bulk * vbs;
+    let vth = p.vfb + p.phi + p.k1 * root - p.k2 * phisb - eta * vds;
+    let vgst = vgs - vth;
+    let gg = 1.0 - 1.0 / (1.744 + 0.8364 * phisb);
+    let aa = 1.0 + 0.5 * gg / root * p.k1;
+    if vgst >= p.vghigh || p.n0 == 0.0 {
+        return Bsim2Bias { vds: vds, vbs: vbs, vgs: vgs, phisb: phisb, root: root, vth: vth, vgst: vgst, aa: aa, vgeff: vgst, exp0: 0.0, exp1: 0.0 };
+    }
+    let vof = p.vof0 + p.vof_bulk * vbs + p.vof_drain * vds;
+    let n = p.n0 + p.n_bulk / root + p.n_drain * vds;
+    let half_slope = 0.5 / (n * p.thermal);
+    let exp1 = (-vds / p.thermal).max(-EXPONENT_BOUND).exp();
+    let drain_factor = (1.0 - exp1).max(LEAST_DRAIN_FACTOR);
+    if vgst <= p.vglow {
+        let exp0 = (0.5 * vof + (vgst * half_slope).max(-EXPONENT_BOUND)).exp();
+        let vgeff = (2.0 * aa * drain_factor).sqrt() * p.thermal * exp0;
+        return Bsim2Bias { vds: vds, vbs: vbs, vgs: vgs, phisb: phisb, root: root, vth: vth, vgst: vgst, aa: aa, vgeff: vgeff, exp0: exp0, exp1: exp1 };
+    }
+    let exp0 = (0.5 * vof + (p.vglow * half_slope).max(-EXPONENT_BOUND)).exp();
+    // b2eval.c 138 takes the root of `1 - Exp1` unbounded, 0 at `vds = 0`, where its derivative 167-171 is finite (`Con3 = 0`);
+    // the root's own derivative is not, so the end point is its value alone
+    let vgeff_low = if exp1 >= 1.0 { 0.0 } else { (2.0 * aa * (1.0 - exp1)).sqrt() * p.thermal * exp0 };
+    let vgeff = spline(vgst, p.vghigh, p.vglow, vgeff_low, vgeff_low * half_slope);
+    Bsim2Bias { vds: vds, vbs: vbs, vgs: vgs, phisb: phisb, root: root, vth: vth, vgst: vgst, aa: aa, vgeff: vgeff, exp0: exp0, exp1: exp1 }
+}
+
+/// The vertical-field factor `Uvert`, at least 0.2, at the gate voltage `gate` (`b2eval.c`).
+fn vertical_factor(gate: f64, vbs: f64, p: Bsim2Size) -> f64 {
+    let ua = p.ua0 + p.ua_bulk * vbs;
+    let ub = p.ub0 + p.ub_bulk * vbs;
+    (1.0 + gate * (ua + gate * ub)).max(LEAST_VERTICAL_FACTOR)
+}
+
+/// The saturation voltage `gate / (Aa sqrt(Kk))` and `Kk` at the gate voltage `gate` (`b2eval.c`), not bounded below.
+fn saturation_terms(gate: f64, vbs: f64, aa: f64, p: Bsim2Size) -> (f64, f64) {
+    let uvert = vertical_factor(gate, vbs, p);
+    let u1s = p.u10 + p.u1_bulk * vbs;
+    let vc = u1s / aa / uvert * gate;
+    let kk = 0.5 * (1.0 + vc + (1.0 + 2.0 * vc).sqrt());
+    (gate / aa / kk.sqrt(), kk)
+}
+
+/// The hot-electron factor `FR = 1 + Ai e^(-Bi / (vds - vdsat))` of `b2eval.c`, the exponent at most 30; 1 when `ai0` is 0.
+fn hot_electron_factor(vds: f64, vbs: f64, vdsat: f64, p: Bsim2Size) -> f64 {
+    if p.ai0 == 0.0 {
+        return 1.0;
+    }
+    let ai = p.ai0 + p.ai_bulk * vbs;
+    let bi = p.bi0 + p.bi_bulk * vbs;
+    let exponent = (bi / (vds - vdsat)).min(EXPONENT_BOUND);
+    1.0 + ai * (-exponent).exp()
+}
+
+/// The drain current of an oriented transistor at `vds >= 0` (`b2eval.c`) and its saturation voltage, before the floor
+/// of 1e-50 A.
+fn strong_current(b: Bsim2Bias, p: Bsim2Size) -> (f64, f64) {
+    if b.vgeff <= 0.0 {
+        return (0.0, 0.0);
+    }
+    let uvert = vertical_factor(b.vgeff, b.vbs, p);
+    let (unbounded, kk) = saturation_terms(b.vgeff, b.vbs, b.aa, p);
+    let vdsat = unbounded.max(LEAST_SATURATION_VOLTAGE);
+    let beta0 = p.beta0 + p.beta0_bulk * b.vbs;
+    let betas = p.betas0 + p.betas_bulk * b.vbs;
+    let beta2 = p.beta20 + p.beta2_bulk * b.vbs + p.beta2_gate * b.vgs;
+    let beta3 = p.beta30 + p.beta3_bulk * b.vbs + p.beta3_gate * b.vgs;
+    let beta4 = p.beta40 + p.beta4_bulk * b.vbs + p.beta4_gate * b.vgs;
+    let beta1 = betas - (beta0 + p.vdd * (beta3 - p.vdd * beta4));
+    let growth = (b.vds * beta2 / vdsat).min(EXPONENT_BOUND).exp();
+    let square = growth * growth;
+    let tanh = (square - 1.0) / (square + 1.0);
+    let beta = beta0 + beta1 * tanh + b.vds * (beta3 - beta4 * b.vds);
+    if b.vgst > p.vglow {
+        if b.vds <= vdsat {
+            let ratio = b.vds / vdsat - 1.0;
+            let u1 = (p.u10 + p.u1_bulk * b.vbs) * (1.0 - p.u1_drain * ratio * ratio);
+            let utot = (uvert + u1 * b.vds).max(LEAST_TOTAL_FACTOR);
+            (beta / utot * (b.vgeff - 0.5 * b.aa * b.vds) * b.vds, vdsat)
+        } else {
+            let current = beta / uvert * 0.5 * b.vgeff * (b.vgeff / b.aa / kk);
+            (current * hot_electron_factor(b.vds, b.vbs, vdsat, p), vdsat)
+        }
+    } else {
+        let current = beta * p.thermal * p.thermal * b.exp0 * b.exp0 * (1.0 - b.exp1);
+        let factor = if b.vds > vdsat {
+            hot_electron_factor(b.vds, b.vbs, vdsat, p)
+        } else {
+            1.0
+        };
+        (current * factor, vdsat)
+    }
+}
+
+/// The drain current of an oriented transistor at `vds >= 0` (`b2eval.c`), at least 1e-50 A, with the threshold and the
+/// saturation voltage.
+pub fn bsim2_drain_current(vds: f64, vbs: f64, vgs: f64, p: Bsim2Size) -> (f64, f64, f64) {
+    let bias = bsim2_bias(vds, vbs, vgs, p);
+    let (current, vdsat) = strong_current(bias, p);
+    (current.max(LEAST_DRAIN_CURRENT), bias.vth, vdsat)
+}
+
+/// The intrinsic charges of an oriented transistor (`b2eval.c`): accumulation, depletion, and the strong-inversion
+/// charges of the saturation and the linear region with the 40/60 partition of the drain charge. `gate_capacitance` is
+/// `cox weff leff` [F]. `b2eval.c` 389 skips the charges for a partition flag above 1, which no card reaches: `b2mpar.c` 509
+/// stores `xpart` as `value != 0`, 0 or 1.
+pub fn bsim2_charges(vds: f64, vbs: f64, vgs: f64, p: Bsim2Size, gate_capacitance: f64) -> (f64, f64, f64) {
+    let b = bsim2_bias(vds, vbs, vgs, p);
+    let third = gate_capacitance / 3.0;
+    let two_thirds = 2.0 * third;
+    let vbseff = if b.vbs < 0.0 {
+        b.vbs
+    } else {
+        p.phi - b.phisb
+    };
+    let arg1 = b.vgs - vbseff - p.vfb;
+    let arg2 = arg1 - b.vgst;
+    let qbulk = third * arg2;
+    if arg1 <= 0.0 {
+        let gate = gate_capacitance * arg1;
+        return (gate, -gate, 0.0);
+    }
+    if b.vgst <= 0.0 {
+        let ratio = arg1 / arg2;
+        let gate = gate_capacitance * arg1 * (1.0 - ratio * (1.0 - ratio / 3.0));
+        return (gate, -gate, 0.0);
+    }
+    let vdsat = if b.vgst < p.vghigh {
+        saturation_terms(b.vgst, b.vbs, b.aa, p).0
+    } else {
+        saturation_terms(b.vgeff, b.vbs, b.aa, p).0.max(LEAST_SATURATION_VOLTAGE)
+    };
+    if b.vds >= vdsat {
+        return (two_thirds * b.vgst + qbulk, -qbulk, -0.4 * two_thirds * b.vgst);
+    }
+    let vgdt = b.vgst * (1.0 - b.vds / vdsat);
+    let t0 = b.vgst / (b.vgst + vgdt);
+    let t1 = vgdt / (b.vgst + vgdt);
+    let t5 = t0 * t1;
+    let gate = two_thirds * (b.vgst + vgdt - vgdt * t0) + qbulk;
+    let drain = -third * (0.2 * vgdt + 0.8 * b.vgst + vgdt * t1 + 0.2 * t5 * (vgdt - b.vgst));
+    (gate, -qbulk, drain)
+}
+
+/// The BSIM2 transistor between drain `d`, gate `g`, source `s` and bulk `b` (ngspice `M`, `level=5`). The current and the
+/// charges are those of the side that acts as the source: with `vds < 0` the drain and the source exchange roles
+/// (`b2ld.c`). The bulk junctions are at the thermal voltage of 27 °C whatever the temperature, as in ngspice; the
+/// subthreshold current is at the model's `temp`; the noise is the thermal noise of the series resistances and of the
+/// channel and the flicker noise of the drain current.
+/// From ngspice-47 `src/spicelib/devices/bsim2/b2eval.c, src/spicelib/devices/bsim2/b2ld.c, src/spicelib/devices/bsim2/b2moscap.c, src/spicelib/devices/bsim2/b2noi.c, src/spicelib/devices/bsim2/b2set.c, src/spicelib/devices/bsim2/b2temp.c`; see `std/spice/NOTICE`.
+pub module Bsim2(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
+    /// The type of the transistor: `Nmos` or `Pmos` (ngspice: the `nmos` or `pmos` of the model card).
+    polarity: MosfetPolarity = MosfetPolarity::Nmos;
+    /// Drawn channel length [m].
+    l: f64 = 5e-6;
+    /// Drawn channel width [m].
+    w: f64 = 5e-6;
+    /// Multiplier: the number of transistors in parallel; left out, the run's multiplicity, else 1.
+    m: Option<f64>;
+    /// Drain diffusion area [m^2].
+    ad: f64 = 0.0;
+    /// Source diffusion area [m^2] (ngspice: `as`).
+    as_: f64 = 0.0;
+    /// Drain junction perimeter [m].
+    pd: f64 = 0.0;
+    /// Source junction perimeter [m].
+    ps: f64 = 0.0;
+    /// Squares of the drain diffusion: times `rsh`, the drain resistance.
+    nrd: f64 = 1.0;
+    /// Squares of the source diffusion: times `rsh`, the source resistance.
+    nrs: f64 = 1.0;
+    /// Device initially off: the first iterate of every terminal voltage is 0 V.
+    off: bool = false;
+    /// Initial drain-source voltage [V] (ngspice: `vds`, the first of `ic`).
+    vds: Option<f64>;
+    /// Initial gate-source voltage [V] (ngspice: `vgs`, the second of `ic`).
+    vgs: Option<f64>;
+    /// Initial bulk-source voltage [V] (ngspice: `vbs`, the third of `ic`).
+    vbs: Option<f64>;
+    /// Flat band voltage [V].
+    vfb: f64 = -1.0;
+    /// Length dependence of vfb [V µm].
+    lvfb: f64 = 0.0;
+    /// Width dependence of vfb [V µm].
+    wvfb: f64 = 0.0;
+    /// Strong inversion surface potential [V].
+    phi: f64 = 0.75;
+    /// Length dependence of phi [V µm].
+    lphi: f64 = 0.0;
+    /// Width dependence of phi [V µm].
+    wphi: f64 = 0.0;
+    /// Bulk effect coefficient 1 [V^0.5].
+    k1: f64 = 0.8;
+    /// Length dependence of k1 [V^0.5 µm].
+    lk1: f64 = 0.0;
+    /// Width dependence of k1 [V^0.5 µm].
+    wk1: f64 = 0.0;
+    /// Bulk effect coefficient 2.
+    k2: f64 = 0.0;
+    /// Length dependence of k2 [µm].
+    lk2: f64 = 0.0;
+    /// Width dependence of k2 [µm].
+    wk2: f64 = 0.0;
+    /// VDS dependence of threshold voltage at VDD=0.
+    eta0: f64 = 0.0;
+    /// Length dependence of eta0 [µm].
+    leta0: f64 = 0.0;
+    /// Width dependence of eta0 [µm].
+    weta0: f64 = 0.0;
+    /// VBS dependence of eta [1/V].
+    etab: f64 = 0.0;
+    /// Length dependence of etab [1/V µm].
+    letab: f64 = 0.0;
+    /// Width dependence of etab [1/V µm].
+    wetab: f64 = 0.0;
+    /// Channel length reduction in um [µm].
+    dl: f64 = 0.0 where l - dl * 1e-6 > 0.0;
+    /// Channel width reduction in um [µm].
+    dw: f64 = 0.0 where w - dw * 1e-6 > 0.0;
+    /// Low-field mobility, at VDS=0 VGS=VTH [cm^2/(V s)].
+    mu0: f64 = 400.0;
+    /// VBS dependence of low-field mobility [cm^2/(V^2 s)].
+    mu0b: f64 = 0.0;
+    /// Length dependence of mu0b [cm^2/(V^2 s) µm].
+    lmu0b: f64 = 0.0;
+    /// Width dependence of mu0b [cm^2/(V^2 s) µm].
+    wmu0b: f64 = 0.0;
+    /// Mobility at VDS=VDD VGS=VTH [cm^2/(V s)].
+    mus0: f64 = 500.0;
+    /// Length dependence of mus0 [cm^2/(V s) µm].
+    lmus0: f64 = 0.0;
+    /// Width dependence of mus [cm^2/(V s) µm].
+    wmus0: f64 = 0.0;
+    /// VBS dependence of mus [cm^2/(V^2 s)].
+    musb: f64 = 0.0;
+    /// Length dependence of musb [cm^2/(V^2 s) µm].
+    lmusb: f64 = 0.0;
+    /// Width dependence of musb [cm^2/(V^2 s) µm].
+    wmusb: f64 = 0.0;
+    /// VDS dependence of mu in tanh term.
+    mu20: f64 = 1.5;
+    /// Length dependence of mu20 [µm].
+    lmu20: f64 = 0.0;
+    /// Width dependence of mu20 [µm].
+    wmu20: f64 = 0.0;
+    /// VBS dependence of mu2 [1/V].
+    mu2b: f64 = 0.0;
+    /// Length dependence of mu2b [1/V µm].
+    lmu2b: f64 = 0.0;
+    /// Width dependence of mu2b [1/V µm].
+    wmu2b: f64 = 0.0;
+    /// VGS dependence of mu2 [1/V].
+    mu2g: f64 = 0.0;
+    /// Length dependence of mu2g [1/V µm].
+    lmu2g: f64 = 0.0;
+    /// Width dependence of mu2g [1/V µm].
+    wmu2g: f64 = 0.0;
+    /// VDS dependence of mu in linear term [cm^2/(V^2 s)].
+    mu30: f64 = 10.0;
+    /// Length dependence of mu30 [cm^2/(V^2 s) µm].
+    lmu30: f64 = 0.0;
+    /// Width dependence of mu30 [cm^2/(V^2 s) µm].
+    wmu30: f64 = 0.0;
+    /// VBS dependence of mu3 [cm^2/(V^3 s)].
+    mu3b: f64 = 0.0;
+    /// Length dependence of mu3b [cm^2/(V^3 s) µm].
+    lmu3b: f64 = 0.0;
+    /// Width dependence of mu3b [cm^2/(V^3 s) µm].
+    wmu3b: f64 = 0.0;
+    /// VGS dependence of mu3 [cm^2/(V^3 s)].
+    mu3g: f64 = 0.0;
+    /// Length dependence of mu3g [cm^2/(V^3 s) µm].
+    lmu3g: f64 = 0.0;
+    /// Width dependence of mu3g [cm^2/(V^3 s) µm].
+    wmu3g: f64 = 0.0;
+    /// VDS dependence of mu in linear term [cm^2/(V^3 s)].
+    mu40: f64 = 0.0;
+    /// Length dependence of mu40 [cm^2/(V^3 s) µm].
+    lmu40: f64 = 0.0;
+    /// Width dependence of mu40 [cm^2/(V^3 s) µm].
+    wmu40: f64 = 0.0;
+    /// VBS dependence of mu4 [cm^2/(V^4 s)].
+    mu4b: f64 = 0.0;
+    /// Length dependence of mu4b [cm^2/(V^4 s) µm].
+    lmu4b: f64 = 0.0;
+    /// Width dependence of mu4b [cm^2/(V^4 s) µm].
+    wmu4b: f64 = 0.0;
+    /// VGS dependence of mu4 [cm^2/(V^4 s)].
+    mu4g: f64 = 0.0;
+    /// Length dependence of mu4g [cm^2/(V^4 s) µm].
+    lmu4g: f64 = 0.0;
+    /// Width dependence of mu4g [cm^2/(V^4 s) µm].
+    wmu4g: f64 = 0.0;
+    /// Linear VGS dependence of mobility [1/V].
+    ua0: f64 = 0.2;
+    /// Length dependence of ua0 [1/V µm].
+    lua0: f64 = 0.0;
+    /// Width dependence of ua0 [1/V µm].
+    wua0: f64 = 0.0;
+    /// VBS dependence of ua [1/V^2].
+    uab: f64 = 0.0;
+    /// Length dependence of uab [1/V^2 µm].
+    luab: f64 = 0.0;
+    /// Width dependence of uab [1/V^2 µm].
+    wuab: f64 = 0.0;
+    /// Quadratic VGS dependence of mobility [1/V^2].
+    ub0: f64 = 0.0;
+    /// Length dependence of ub0 [1/V^2 µm].
+    lub0: f64 = 0.0;
+    /// Width dependence of ub0 [1/V^2 µm].
+    wub0: f64 = 0.0;
+    /// VBS dependence of ub [1/V^3].
+    ubb: f64 = 0.0;
+    /// Length dependence of ubb [1/V^3 µm].
+    lubb: f64 = 0.0;
+    /// Width dependence of ubb [1/V^3 µm].
+    wubb: f64 = 0.0;
+    /// VDS depence of mobility [1/V].
+    u10: f64 = 0.1;
+    /// Length dependence of u10 [1/V µm].
+    lu10: f64 = 0.0;
+    /// Width dependence of u10 [1/V µm].
+    wu10: f64 = 0.0;
+    /// VBS depence of u1 [1/V^2].
+    u1b: f64 = 0.0;
+    /// Length depence of u1b [1/V^2 µm].
+    lu1b: f64 = 0.0;
+    /// Width depence of u1b [1/V^2 µm].
+    wu1b: f64 = 0.0;
+    /// VDS depence of u1 [1/V^2].
+    u1d: f64 = 0.0;
+    /// Length depence of u1d [1/V^2 µm].
+    lu1d: f64 = 0.0;
+    /// Width depence of u1d [1/V^2 µm].
+    wu1d: f64 = 0.0;
+    /// Subthreshold slope at VDS=0 VBS=0.
+    n0: f64 = 1.4;
+    /// Length dependence of n0 [µm].
+    ln0: f64 = 0.0;
+    /// Width dependence of n0 [µm].
+    wn0: f64 = 0.0;
+    /// VBS dependence of n [1/V].
+    nb: f64 = 0.5;
+    /// Length dependence of nb [1/V µm].
+    lnb: f64 = 0.0;
+    /// Width dependence of nb [1/V µm].
+    wnb: f64 = 0.0;
+    /// VDS dependence of n [1/V].
+    nd: f64 = 0.0;
+    /// Length dependence of nd [1/V µm].
+    lnd: f64 = 0.0;
+    /// Width dependence of nd [1/V µm].
+    wnd: f64 = 0.0;
+    /// Threshold voltage offset AT VDS=0 VBS=0.
+    vof0: f64 = 1.8;
+    /// Length dependence of vof0 [µm].
+    lvof0: f64 = 0.0;
+    /// Width dependence of vof0 [µm].
+    wvof0: f64 = 0.0;
+    /// VBS dependence of vof [1/V].
+    vofb: f64 = 0.0;
+    /// Length dependence of vofb [1/V µm].
+    lvofb: f64 = 0.0;
+    /// Width dependence of vofb [1/V µm].
+    wvofb: f64 = 0.0;
+    /// VDS dependence of vof [1/V].
+    vofd: f64 = 0.0;
+    /// Length dependence of vofd [1/V µm].
+    lvofd: f64 = 0.0;
+    /// Width dependence of vofd [1/V µm].
+    wvofd: f64 = 0.0;
+    /// Pre-factor of hot-electron effect.
+    ai0: f64 = 0.0;
+    /// Length dependence of ai0 [µm].
+    lai0: f64 = 0.0;
+    /// Width dependence of ai0 [µm].
+    wai0: f64 = 0.0;
+    /// VBS dependence of ai [1/V].
+    aib: f64 = 0.0;
+    /// Length dependence of aib [1/V µm].
+    laib: f64 = 0.0;
+    /// Width dependence of aib [1/V µm].
+    waib: f64 = 0.0;
+    /// Exponential factor of hot-electron effect [V].
+    bi0: f64 = 0.0;
+    /// Length dependence of bi0 [V µm].
+    lbi0: f64 = 0.0;
+    /// Width dependence of bi0 [V µm].
+    wbi0: f64 = 0.0;
+    /// VBS dependence of bi.
+    bib: f64 = 0.0;
+    /// Length dependence of bib [µm].
+    lbib: f64 = 0.0;
+    /// Width dependence of bib [µm].
+    wbib: f64 = 0.0;
+    /// Upper bound of the cubic spline function [V].
+    vghigh: f64 = 0.2;
+    /// Length dependence of vghigh [V µm].
+    lvghigh: f64 = 0.0;
+    /// Width dependence of vghigh [V µm].
+    wvghigh: f64 = 0.0;
+    /// Lower bound of the cubic spline function [V].
+    vglow: f64 = -0.15;
+    /// Length dependence of vglow [V µm].
+    lvglow: f64 = 0.0;
+    /// Width dependence of vglow [V µm].
+    wvglow: f64 = 0.0;
+    /// Gate oxide thickness in um [µm].
+    tox: f64 = 0.03 where tox > 0.0;
+    /// Temperature of the subthreshold thermal voltage `8.625e-5 (temp + 273)` [°C] (`b2temp.c` 48; the run's temperature is
+    /// not read).
+    temp: f64 = 27.0;
+    /// Maximum Vds [V]: `b2eval.c` takes at most `2 vdd`.
+    vdd: f64 = 5.0;
+    /// Maximum Vgs [V]: `b2eval.c` takes at most `2 vgg`.
+    vgg: f64 = 5.0;
+    /// Maximum Vbs [V]: `b2eval.c` takes at least `2 vbb` (with the default 5, every bulk-source voltage becomes 10).
+    vbb: f64 = 5.0;
+    /// Gate source overlap capacitance per unit channel width(m) [F/m].
+    cgso: f64 = 0.0;
+    /// Gate drain overlap capacitance per unit channel width(m) [F/m].
+    cgdo: f64 = 0.0;
+    /// Gate bulk overlap capacitance per unit channel length(m) [F/m].
+    cgbo: f64 = 0.0;
+    /// Flag for channel charge partitioning: read by no reachable equation of ngspice-47 (`b2mpar.c` 509 stores it as
+    /// `value != 0`, so the charge cut of `b2eval.c` 389 above 1 and the debug outputs of 562-620 below -1 are never reached);
+    /// kept for the cards that carry it, it changes nothing.
+    xpart: f64 = 0.0;
+    /// Source drain diffusion sheet resistance in ohm per square [Ω/sq].
+    rsh: f64 = 0.0;
+    /// Source drain junction saturation current per unit area [A/m^2].
+    js: f64 = 0.0;
+    /// Source drain junction built in potential [V].
+    pb: f64 = 0.0;
+    /// Source drain bottom junction capacitance grading coefficient.
+    mj: f64 = 0.0;
+    /// Source drain side junction capacitance built in potential [V].
+    pbsw: f64 = 0.0;
+    /// Source drain side junction capacitance grading coefficient.
+    mjsw: f64 = 0.0;
+    /// Source drain bottom junction capacitance per unit area [F/m^2].
+    cj: f64 = 0.0;
+    /// Source drain side junction capacitance per unit area [F/m].
+    cjsw: f64 = 0.0;
+    /// Default width of source drain diffusion [µm]: read by no equation of ngspice-47; kept for the cards that carry it.
+    wdf: f64 = 10.0;
+    /// Length reduction of source drain diffusion [m]: read by no equation of ngspice-47; kept for the cards that carry it.
+    dell: f64 = 0.0;
+    /// Flicker noise coefficient.
+    kf: f64 = 0.0;
+    /// Flicker noise exponent.
+    af: f64 = 0.0;
+    /// The drain behind its resistance (ngspice's internal node `drain`).
+    signal drain: Electrical;
+    /// The source behind its resistance (ngspice's internal node `source`).
+    signal source: Electrical;
+
+    // b2set.c and b2temp.c: the instance's size-dependent parameters
+    let polarity_sign = match polarity {
+        MosfetPolarity::Nmos => 1.0,
+        MosfetPolarity::Pmos => -1.0,
+    };
+    let multiplier = m.or(multiplicity()).unwrap_or(DEFAULT_MULTIPLICITY);
+    let oxide_capacitance = OXIDE_PERMITTIVITY / (tox * 1.0e-4);
+    let effective_length = l - dl * 1e-6;
+    let effective_width = w - dw * 1e-6;
+    let length_microns = effective_length * 1.0e6;
+    let width_microns = effective_width * 1.0e6;
+    let width_over_length = oxide_capacitance * effective_width / effective_length;
+    let size_beta0 = mu0;
+    let size_beta0_bulk = sized(mu0b, lmu0b, wmu0b, length_microns, width_microns);
+    let unclamped_betas0 = sized(mus0, lmus0, wmus0, length_microns, width_microns);
+    let size_betas0 = if unclamped_betas0 < 1.01 * size_beta0 {
+        1.01 * size_beta0
+    } else {
+        unclamped_betas0
+    };
+    let unclamped_betas_bulk = sized(musb, lmusb, wmusb, length_microns, width_microns);
+    let betas_margin = size_betas0 - size_beta0 - size_beta0_bulk * vbb;
+    let size_betas_bulk = if -unclamped_betas_bulk * vbb > betas_margin {
+        -betas_margin / vbb
+    } else {
+        unclamped_betas_bulk
+    };
+    let size = Bsim2Size {
+        vfb: sized(vfb, lvfb, wvfb, length_microns, width_microns),
+        phi: sized(phi, lphi, wphi, length_microns, width_microns),
+        k1: sized(k1, lk1, wk1, length_microns, width_microns),
+        k2: sized(k2, lk2, wk2, length_microns, width_microns),
+        eta0: sized(eta0, leta0, weta0, length_microns, width_microns),
+        eta_bulk: sized(etab, letab, wetab, length_microns, width_microns),
+        beta0: size_beta0 * width_over_length,
+        beta0_bulk: size_beta0_bulk * width_over_length,
+        betas0: size_betas0 * width_over_length,
+        betas_bulk: size_betas_bulk * width_over_length,
+        beta20: sized(mu20, lmu20, wmu20, length_microns, width_microns),
+        beta2_bulk: sized(mu2b, lmu2b, wmu2b, length_microns, width_microns),
+        beta2_gate: sized(mu2g, lmu2g, wmu2g, length_microns, width_microns),
+        beta30: sized(mu30, lmu30, wmu30, length_microns, width_microns) * width_over_length,
+        beta3_bulk: sized(mu3b, lmu3b, wmu3b, length_microns, width_microns) * width_over_length,
+        beta3_gate: sized(mu3g, lmu3g, wmu3g, length_microns, width_microns) * width_over_length,
+        beta40: sized(mu40, lmu40, wmu40, length_microns, width_microns) * width_over_length,
+        beta4_bulk: sized(mu4b, lmu4b, wmu4b, length_microns, width_microns) * width_over_length,
+        beta4_gate: sized(mu4g, lmu4g, wmu4g, length_microns, width_microns) * width_over_length,
+        ua0: sized(ua0, lua0, wua0, length_microns, width_microns),
+        ua_bulk: sized(uab, luab, wuab, length_microns, width_microns),
+        ub0: sized(ub0, lub0, wub0, length_microns, width_microns),
+        ub_bulk: sized(ubb, lubb, wubb, length_microns, width_microns),
+        u10: sized(u10, lu10, wu10, length_microns, width_microns),
+        u1_bulk: sized(u1b, lu1b, wu1b, length_microns, width_microns),
+        u1_drain: sized(u1d, lu1d, wu1d, length_microns, width_microns),
+        n0: sized(n0, ln0, wn0, length_microns, width_microns).max(0.0),
+        n_bulk: sized(nb, lnb, wnb, length_microns, width_microns),
+        n_drain: sized(nd, lnd, wnd, length_microns, width_microns),
+        vof0: sized(vof0, lvof0, wvof0, length_microns, width_microns),
+        vof_bulk: sized(vofb, lvofb, wvofb, length_microns, width_microns),
+        vof_drain: sized(vofd, lvofd, wvofd, length_microns, width_microns),
+        ai0: sized(ai0, lai0, wai0, length_microns, width_microns),
+        ai_bulk: sized(aib, laib, waib, length_microns, width_microns),
+        bi0: sized(bi0, lbi0, wbi0, length_microns, width_microns),
+        bi_bulk: sized(bib, lbib, wbib, length_microns, width_microns),
+        vghigh: sized(vghigh, lvghigh, wvghigh, length_microns, width_microns),
+        vglow: sized(vglow, lvglow, wvglow, length_microns, width_microns),
+        vdd: vdd,
+        largest_drain: 2.0 * vdd,
+        largest_gate: 2.0 * vgg,
+        least_bulk: 2.0 * vbb,
+        thermal: THERMAL_VOLTAGE_PER_KELVIN * (temp + CELSIUS_OFFSET),
+    };
+    let zero_bias_threshold = size.vfb + size.phi + size.k1 * size.phi.sqrt() - size.k2 * size.phi;
+
+    // b2temp.c: the series resistances, each with its node when `rsh` and the squares are not zero
+    let has_drain_node = rsh != 0.0 && nrd != 0.0;
+    let has_source_node = rsh != 0.0 && nrs != 0.0;
+    let drain_conductance = if has_drain_node {
+        1.0 / (rsh * nrd)
+    } else {
+        0.0
+    };
+    let source_conductance = if has_source_node {
+        1.0 / (rsh * nrs)
+    } else {
+        0.0
+    };
+
+    // b2ld.c: the values of the instance that do not depend on the bias
+    let drain_saturation = bulk_saturation_current(js, ad);
+    let source_saturation = bulk_saturation_current(js, as_);
+    let drain_critical = bulk_critical_voltage(drain_saturation);
+    let source_critical = bulk_critical_voltage(source_saturation);
+    let gate_source_overlap = cgso * w;
+    let gate_drain_overlap = cgdo * w;
+    let gate_bulk_overlap = cgbo * effective_length;
+    let gate_capacitance = oxide_capacitance * effective_length * effective_width * 1.0e4;
+    let bottom_potential = pb.max(LEAST_JUNCTION_POTENTIAL);
+    let side_potential = pbsw.max(LEAST_JUNCTION_POTENTIAL);
+    let kelvin = device_kelvin(None, 0.0);
+}
+
+analog for Bsim2 {
+    // b2ld.c, MODEINITJCT: the first iterates; without initial conditions vbs = -1, vgs = vt0, vds = 0, and `off` makes
+    // them zero
+    let initial_given = vds.unwrap_or(0.0) != 0.0 || vgs.unwrap_or(0.0) != 0.0 || vbs.unwrap_or(0.0) != 0.0;
+    let seed_drain_source = if off || !initial_given {
+        0.0
+    } else {
+        polarity_sign * vds.unwrap_or(0.0)
+    };
+    let seed_gate_source = if off {
+        0.0
+    } else if initial_given {
+        polarity_sign * vgs.unwrap_or(0.0)
+    } else {
+        polarity_sign * zero_bias_threshold
+    };
+    let seed_bulk_source = if off {
+        0.0
+    } else if initial_given {
+        polarity_sign * vbs.unwrap_or(0.0)
+    } else {
+        INITIAL_BULK_SOURCE_VOLTAGE
+    };
+    // b1ld.c 347, 417 (b2ld.c 348, 419): ngspice limits against `type * B1von` with `B1von = type * von`, the device-frame
+    // threshold, positive for both polarities; here the zero-bias threshold in the device frame
+    let limiting_threshold = zero_bias_threshold;
+
+    // b2ld.c: the gate voltage of the source side limited against the threshold, then the drain-source voltage, then the
+    // bulk junction of the source side
+    let raw_gate_source = polarity_sign * v(g, source);
+    let raw_drain_source = polarity_sign * v(drain, source);
+    let raw_bulk_source = polarity_sign * v(b, source);
+    let raw_gate_drain = raw_gate_source - raw_drain_source;
+    let limited_gate_source = limit(raw_gate_source, |new, old| limit_gate_source_voltage(new, old, limiting_threshold), seed_gate_source);
+    let limited_gate_drain = limit(raw_gate_drain, |new, old| limit_gate_source_voltage(new, old, limiting_threshold), seed_gate_source - seed_drain_source);
+    let drain_source = if raw_drain_source >= 0.0 {
+        limit(limited_gate_source - raw_gate_drain, |new, old| limit_drain_source_voltage(new, old), seed_drain_source)
+    } else {
+        -limit(limited_gate_drain - raw_gate_source, |new, old| limit_drain_source_voltage(new, old), -seed_drain_source)
+    };
+    let gate_source = if raw_drain_source >= 0.0 {
+        limited_gate_source
+    } else {
+        limited_gate_drain + drain_source
+    };
+    let bulk_source = if drain_source >= 0.0 {
+        limit(raw_bulk_source, |new, old| pnjlim(new, old, VT0, source_critical), seed_bulk_source)
+    } else {
+        limit(raw_bulk_source - raw_drain_source, |new, old| pnjlim(new, old, VT0, drain_critical), seed_bulk_source - seed_drain_source) + drain_source
+    };
+    let bulk_drain = bulk_source - drain_source;
+    let gate_drain = gate_source - drain_source;
+    let gate_bulk = gate_source - bulk_source;
+
+    // b2ld.c: the bulk junctions, then the evaluation of the side that acts as the source
+    let bulk_source_current = bulk_current(bulk_source, source_saturation, gmin());
+    let bulk_drain_current = bulk_current(bulk_drain, drain_saturation, gmin());
+    let forward = drain_source >= 0.0;
+    let mode = if forward {
+        1.0
+    } else {
+        -1.0
+    };
+    let (cdrain, von, vdsat) = if forward {
+        bsim2_drain_current(drain_source, bulk_source, gate_source, size)
+    } else {
+        bsim2_drain_current(-drain_source, bulk_drain, gate_drain, size)
+    };
+    let (intrinsic_gate, intrinsic_bulk, intrinsic_channel) = if forward {
+        bsim2_charges(drain_source, bulk_source, gate_source, size, gate_capacitance)
+    } else {
+        bsim2_charges(-drain_source, bulk_drain, gate_drain, size, gate_capacitance)
+    };
+
+    // b2ld.c and b2moscap.c: the junction charges and the terminal charges with the overlaps; the states are
+    // qg, qd - qbd and qb + qbd + qbs
+    let qbs = bulk_charge(bulk_source, cj * as_, cjsw * ps, bottom_potential, side_potential, mj, mjsw);
+    let qbd = bulk_charge(bulk_drain, cj * ad, cjsw * pd, bottom_potential, side_potential, mj, mjsw);
+    let terminal = oriented_charges(forward, intrinsic_gate, intrinsic_bulk, intrinsic_channel, gate_source, gate_drain, gate_bulk, gate_source_overlap, gate_drain_overlap, gate_bulk_overlap);
+    let qg = terminal.gate;
+    let qd = terminal.drain - qbd;
+    let qb = terminal.bulk + qbd + qbs;
+
+    // b2noi.c: the thermal noise of the resistances and of the channel at the run's temperature, and the flicker noise
+    // of the drain terminal current
+    let gm = (ddx(cdrain, v(g, source))).abs();
+    let cd = mode * cdrain - bulk_drain_current;
+    let flicker_coefficient = kf * multiplier * cd.abs().max(NOISE_MINIMUM).powf(af) / (effective_width * effective_length * oxide_capacitance * oxide_capacitance);
+
+    // the series resistances: each a branch with its noise where b2set.c makes the node, else a short
+    if has_drain_node {
+        i(d, drain) +> multiplier * drain_conductance * v(d, drain);
+        i(d, drain) +> white_noise(4.0 * BOLTZMANN * kelvin * drain_conductance * multiplier, "rd");
+    } else {
+        v(d, drain) +> 0.0;
+    }
+    if has_source_node {
+        i(s, source) +> multiplier * source_conductance * v(s, source);
+        i(s, source) +> white_noise(4.0 * BOLTZMANN * kelvin * source_conductance * multiplier, "rs");
+    } else {
+        v(s, source) +> 0.0;
+    }
+
+    // the load of b2ld.c, every stamp times the multiplier; each `ic…` holds its branch in the operating point of a
+    // transient
+    let held = analysis(Analysis::Transient) && is_static();
+    if vds.is_some() && held {
+        v(drain, source) +> vds.unwrap_or(0.0);
+    } else {
+        i(drain, source) +> polarity_sign * multiplier * mode * cdrain;
+        i(drain, source) +> polarity_sign * multiplier * ddt(qd);
+        i(drain, source) +> white_noise(4.0 * BOLTZMANN * kelvin * 2.0 / 3.0 * gm * multiplier, "id");
+        i(drain, source) +> flicker_noise(flicker_coefficient, 1.0, "1overf");
+    }
+    if vgs.is_some() && held {
+        v(g, source) +> vgs.unwrap_or(0.0);
+    } else {
+        i(g, source) +> polarity_sign * multiplier * ddt(qg);
+    }
+    if vbs.is_some() && held {
+        v(b, source) +> vbs.unwrap_or(0.0);
+    } else {
+        i(b, source) +> polarity_sign * multiplier * (bulk_source_current + ddt(qb));
+    }
+    i(b, drain) +> polarity_sign * multiplier * bulk_drain_current;
+
+    // ngspice-47 reports no operating-point quantity of BSIM2 by name: `b2.c` has no `OP` row (`b2ask.c` answers only the
+    // numeric ids of `bsim2def.h`). Every named `let` of this block is an operating-point variable of Piperine's own (§11
+    // rule 6), the ones meant to be read: `cd`, the channel current less the bulk-drain junction current, as ngspice's `B2cd`,
+    // in the device frame (an n-channel's, whatever the polarity); `gm`, the transconductance, an absolute value as the noise
+    // reads it; `qg`, `qd`, `qb`, the terminal charges in the device frame; `drain_source`, `gate_source`, `bulk_source`,
+    // the limited voltages in the device frame. The rest are steps of the evaluation
+}

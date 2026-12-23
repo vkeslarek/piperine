@@ -101,7 +101,7 @@ No `extern` module, no intrinsic, no Rust, no host code, no netlist reader, no m
 ### 3.2 Names
 
 1. A param's name is the name of the first entry of the ngspice table for that quantity, in lower case. Aliases (the entries ngspice marks redundant) are not names.
-2. The rename table is closed: `as` to `as_`, `pub` to `pub_` (keywords); `ic-vds`, `ic-vgs` to `icvds`, `icvgs`; the model's `m` to `mj` (diode, VDMOS) and to `m_knee` (MESA, HFET1, HFET2); MESA's model `d` to `d_active` (it would take the name of the port `d` of rule 5, §8.2.11; a word, like `m_knee` and `ps_sat`, since a trailing `_` is only for a keyword; ruling 2026-12-22, PARA REVISÃO, pending user review); Mos6's model `ps` to `ps_sat`; `on` and `off` of the switches to `initial`; the type keywords and hicum's `type` to `polarity`. A guard compares every other param name with the ngspice table.
+2. The rename table is closed: `as` to `as_`, `pub` to `pub_` (keywords); `ic-vds`, `ic-vgs` to `icvds`, `icvgs`; the model's `m` to `mj` (diode, VDMOS) and to `m_knee` (MESA, HFET1, HFET2); MESA's model `d` to `d_active` (it would take the name of the port `d` of rule 5, §8.2.11; a word, like `m_knee` and `ps_sat`, since a trailing `_` is only for a keyword; ruling 2026-12-22, PARA REVISÃO, pending user review); Mos6's model `ps` to `ps_sat`; `on` and `off` of the switches to `initial`; the exclusive flag groups of `ltra` to `interpolation` (`lininterp`, `quadinterp`, `mixedinterp`) and `step_control` (`steplimit`, `nosteplimit`); the type keywords and hicum's `type` to `polarity`. A guard compares every other param name with the ngspice table.
 3. Where a name is in both the instance and the model table with one meaning (some 130 cases, most of them in BSIM4 and HiSIM_HV), the module has one param.
 4. Module names, port names, namespaces, enums, variants and functions are full words, or the device's established name written as a word.
 5. Ports: `p, n` for two-terminal elements; `a, k` for diodes; `c, b, e, s` for bipolar transistors; `d, g, s, b` for MOSFETs; `d, g, s` for JFETs and MESFETs; `cp, cn` for a controlling voltage; `sp, sn` for a current-sensing branch; `p1, n1, p2, n2` for a two-port line; `tj`, `dt`, `tcase` for thermal terminals, as their model names them.
@@ -114,7 +114,7 @@ No `extern` module, no intrinsic, no Rust, no host code, no netlist reader, no m
 | integer that counts (`n` of URC, `np` of a pulse) | `u32` or `Option<u32>` |
 | integer that selects (`capmod`, `mobmod`, `tlev`, `nlev`, `noimod`) | `i32`. A `where` lists the values only where ngspice's setup refuses the others (§3.5 rule 1); where ngspice accepts any integer, the model restates what ngspice computes for every value (ruling 2026-12-22). An enum per selector would give 200 enums whose variants are numbers; the numbers are the documented vocabulary of each model. |
 | flag | `bool` |
-| a group of exclusive flags | one enum param |
+| a group of exclusive flags | one enum param, its variants the flags; ngspice has no name for the group, so the param's name is a row of the rename table (§3.2 rule 2) |
 | real vector that is a list of scalars (`ic`) | the scalar params that already exist |
 | real vector that is data (`pwl`, the matrices of `cpl`) | an array param with a const-generic length |
 | expression (`asrc`) | a value input |
@@ -128,7 +128,7 @@ No `extern` module, no intrinsic, no Rust, no host code, no netlist reader, no m
 1. `default` becomes `name: f64 = <ngspice's constant>;`.
 2. `computed default` becomes `name: Option<f64>;` and a body `let` that computes the effective value, in the order ngspice computes it.
 3. `given-ness read` is read case by case: when the flag is read only to print a warning, the param takes rule 1; when it changes a result, rule 2.
-4. `unresolved` (354 of 11,027 at extraction: the default is assigned outside the `if (!given)` idiom) is resolved by reading the setup function.
+4. `unresolved` (354 of 11,027 at extraction; the map has 11,029 rows today: the default is assigned outside the `if (!given)` idiom) is resolved by reading the setup function.
 5. A parameter with no default in ngspice and no meaning when absent is required.
 6. A default that ngspice takes from a circuit option (`defw`, `defl`, `tnom`) is ngspice's built-in value of that option.
 7. A default that ngspice takes from the analysis card is refused as a default: the param is required or `Option` with "absent" given a meaning that does not depend on the analysis (interface-review §4.1).
@@ -186,7 +186,7 @@ The closed list. A guard fails when a settable ngspice parameter is neither a pa
 | `expression` | `i`, `v` of `asrc` | B | the module (`BehavioralCurrentSource`, `BehavioralVoltageSource`) and its value input |
 | `thermal-flag` | `thermal` flag | diode, VDMOS | the `…SelfHeating` module |
 | `switch-state` | `on`, `off` | switches | `initial` |
-| `ltra-flags` | the eight exclusive option flags of `ltra` | `ltra` | two enum params |
+| `ltra-flags` | the five exclusive option flags of `ltra` (`lininterp`, `quadinterp`, `mixedinterp`; `steplimit`, `nosteplimit`) | `ltra` | two enum params, `interpolation` and `step_control`; the independent flags `nocontrol`, `truncnr`, `truncdontcut` are `bool` params of their own names |
 
 ---
 
@@ -530,13 +530,14 @@ Phases 1 to 4 are one lane, in order: each uses the devices of the one before in
 
 | Decision | Reason |
 | --- | --- |
-| The map is generated and committed, with the tools | 11,027 rows cannot be kept true by hand, and a reviewer must be able to see where a row came from |
+| The map is generated and committed, with the tools | 11,029 rows cannot be kept true by hand, and a reviewer must be able to see where a row came from |
 | Selector parameters stay integers | the values are each model's documented vocabulary; two hundred enums of numbers would add names and remove nothing |
 | No card library in `std::spice` | a card is a claim about a part or a process; the library claims only ngspice's models. Cards of public parts live in the Book and the fixtures, each with its source |
 | `std::spice::constants`, not `std::constants` | parity to the last digit of a thermal voltage; a user's own model may use either |
 | One file per device even when large | §8 rule 5 requires a module and its blocks in one file; splitting BSIM4's block would mean splitting its equations into functions by an order ngspice does not have, which defeats the side-by-side reading |
 | Twins and runner both in `piperine-parity` | the library is in `std`, which holds source only; the fixtures, the harness and the contracts stay in one crate |
 | Refused forms are diagnostics with a name, never a silent default | project rule: every refused form named and owned |
+| A coupled loss runs a fit that is exact to first order at `s = 0`, checked at setup in four reference circuits (50 ohm near ends; 50 ohm, open, shorted and 5 pF far ends) for its accuracy and for its stability, and is not passive at low frequency when `G = 0`: coordinator's ruling on finding 59, 2026-12-22, **PARA REVISÃO** by the user | a passive fit was not reached, and refusing every fit that is not passive would refuse every coupled loss without a shunt conductance. The check is the argument principle on the determinant of each circuit, since the delays leave no polynomial to test; it covers those four circuits and no other, and requires every pole of the fit in the left half plane (fix round 5). The accuracy is not that of a line behind high-impedance near ends, where it is up to 0.27 V off (CPL-5, **PARA REVISÃO**). Figures and argument: `deviations.md` CPL-1, CPL-5, CPL-9; reproduced by `tools/cpl/measure.py` and `tools/cpl/stability.py` |
 
 ## 12. The `alias` amendment
 

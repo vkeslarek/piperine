@@ -13,7 +13,7 @@
 | Switch | `sw` | element S; `.model … sw` | `VoltageControlledSwitch` | 4 | 4 | 813 |
 | CSwitch | `csw` | element W; `.model … csw` | `CurrentControlledSwitch` | 3 | 4 | 810 |
 | Tranline | `tra` | element T | `LosslessTransmissionLine` | 9 | 0 | 986 |
-| LTRA | `ltra` | element O; `.model … ltra` | `LossyTransmissionLine` | 5 | 15 | 3575 |
+| LTRA | `ltra` | element O; `.model … ltra` | `LossyTransmissionLine` | 5 | 17 | 3575 |
 | TransLine | `txl` | element Y; `.model … txl` | `SingleLossyTransmissionLine` | 3 | 5 | 2098 |
 | CplLines | `cpl` | element P; `.model … cpl` | `CoupledTransmissionLines<const N: usize>` | 4 | 5 | 3320 |
 | URC | `urc` | element U; `.model … urc` | `UniformRcLine` | 2 | 6 | 607 |
@@ -58,4 +58,4 @@
 | NUMOS | `numos` | `.model … numos` | `—` | 7 | 0 | 2367 |
 | NDEV | `ndev` | `.model … ndev` | `—` | 0 | 2 | 637 |
 
-In scope: instance 757, model 10270, total 11027
+In scope: instance 757, model 10272, total 11029

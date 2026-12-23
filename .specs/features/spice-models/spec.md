@@ -181,7 +181,7 @@ ngspice-47 registers 57 devices (`src/spicelib/devices/dev.c`), one per director
 | NUMD, NUMD2, NBJT, NBJT2, NUMOS | `numd`, `numd2`, `nbjt`, `nbjt2`, `numos` | `.model … numd\|nbjt\|numos` | not provided (D6) | 29 | 1 | 9566 |
 | NDEV | `ndev` | `.model … ndev` | not provided (D6) | 0 | 2 | 637 |
 
-**Totals.** 58 device kinds in ngspice-47. In scope: 52, in 51 directories, with **757 instance parameters and 10,270 model parameters (11,027 settable parameters)** and 376,000 lines of C behind them. Excluded by name: 6. Beside the device library, ngspice-47 ships 81 XSPICE code models in seven libraries (`models/excluded.md`), which D7 excludes.
+**Totals.** 58 device kinds in ngspice-47. In scope: 52, in 51 directories, with **757 instance parameters and 10,272 model parameters (11,029 settable parameters; the model parameters are the 10,270 of the input tables and `rel`, `abs` of `ltra`, which its table marks output-only and its setter sets)** and 376,000 lines of C behind them. Excluded by name: 6. Beside the device library, ngspice-47 ships 81 XSPICE code models in seven libraries (`models/excluded.md`), which D7 excludes.
 
 **What each analysis needs of a model.** In ngspice a device has one C function per analysis. In MSL one `analog` block serves every analysis (§11.1), so a model that is right at DC and has its charges and its noise sources written is right in AC, in pole-zero, in transfer function, in sensitivity and in a periodic analysis without further code. The table of `design.md` §5 gives, per model, which ngspice entry points exist; a model for which ngspice has no noise function gets no noise source here.
 

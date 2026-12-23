@@ -1,0 +1,14 @@
+//! Twin of `rlc_ac.cir`: AC of the RLC line, matched source and load.
+mod devices;
+use devices::*;
+use std::spice::line::LossyTransmissionLine;
+
+module RlcAc() {
+    signal s: Electrical;
+    signal a: Electrical;
+    signal b: Electrical;
+    let v1 = Source { dc: 0.0, ac: 1.0 }(s, gnd);
+    let rs = Resistor { r: 138.5 }(s, a);
+    let o1 = LossyTransmissionLine { r: 12.45, l: 8.972e-9, c: 0.468e-12, len: 16.0 }(a, gnd, b, gnd);
+    let rl = Resistor { r: 138.5 }(b, gnd);
+}

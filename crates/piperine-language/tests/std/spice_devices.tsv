@@ -13,9 +13,9 @@ sw	switch	3	VoltageControlledSwitch
 csw	switch	3	CurrentControlledSwitch
 tra	line	3	LosslessTransmissionLine
 urc	line	4	UniformRcLine
-txl	line	10	
-cpl	line	10	
-ltra	line	10	
+txl	line	10	SingleLossyTransmissionLine
+cpl	line	10	CoupledTransmissionLines
+ltra	line	10	LossyTransmissionLine
 dio	diode	4	Diode,GeometricDiode,DiodeSelfHeating,GeometricDiodeSelfHeating
 jfet	jfet	5	Jfet
 jfet2	jfet	5	Jfet2
@@ -32,8 +32,8 @@ vdmos	mosfet	8	Vdmos,VdmosSelfHeating
 mesa	mesfet	8	Mesa
 hfet1	mesfet	8	Hfet1
 hfet2	mesfet	8	Hfet2
-bsim1	bsim	11	
-bsim2	bsim	11	
+bsim1	bsim	11	Bsim1
+bsim2	bsim	11	Bsim2
 bsim3	bsim	12	
 bsim3v32	bsim	12	
 bsim3v1	bsim	12	

@@ -210,6 +210,120 @@ impl ToleranceContract {
                     order of floating-point operations differs; decided by the orchestrator, approved 2026-12-11 - user: \"Caraca, tu pode aprovar sim, ta de boa\" (delegated to the orchestrator)",
     };
 
+    /// The stated accuracy of `CoupledTransmissionLines` whose loss couples its modes, for a drive of 1 V: the largest
+    /// end-voltage error of the four reference circuits its setup accepts (`FIT_BOUND` of coupled.msl, deviation CPL-5). The
+    /// setup measures its own error and refuses a line above it, so the bound is the model's, not a test's.
+    pub const COUPLED_LINE_FIT: Self = Self {
+        reltol: 0.0,
+        abstol: 1e-2,
+        class: ContractClass::Point,
+        rationale: "the stated accuracy of the fitted terms of a coupled loss (std::spice::line::coupled, deviation CPL-5): \
+                    the setup computes the largest end-voltage error of its fit against the exact line in four reference \
+                    circuits (50 ohm near ends, the far ends 50 ohm, open, shorted or 5 pF, each line driven in turn by 1 V, \
+                    at the 61 samples of the fit and the midpoints between them) and refuses a line above 1e-2 V; the bound \
+                    is of those frequencies: between them up to 2.6e-2 V was measured, 14 of 503 accepted random lines being above 1e-2 V; measured \
+                    on the prototype of .specs/features/spice-models/tools/cpl (measure.py), the accepted lines reach \
+                    9.65e-3 V (R = 50, 10, 80 ohm/m, 1 m) and the refused begin at 2.02e-2 V (the same line, 3 m); decided by the \
+                    orchestrator, PARA REVISÃO by the user",
+    };
+
+    /// Agreement bound of the end voltages of `analytic/cpl_mixed_ac` (the `asymmetric` line) with the exact line: its own
+    /// measured error, rounded up; the same setup with every fitted residue zero misses by 6.59e-3 V.
+    pub const COUPLED_LINE_ASYMMETRIC: Self = Self {
+        reltol: 0.0,
+        abstol: 2e-4,
+        class: ContractClass::Point,
+        rationale: "the measured end-voltage error of the fitted terms on the asymmetric line (R = 5, 1, 8 ohm/m, 0.3 m, \
+                    50 ohm ends, 1 V) over the 31 frequencies of the golden, 1.68e-4 V (fix round 5), rounded up; zeroed \
+                    residues give 6.59e-3 V, so the bound holds the fit, not only its constants, delays and equilibrium \
+                    (deviation CPL-1); decided by the orchestrator, PARA REVISÃO by the user",
+    };
+
+    /// Agreement bound of the end voltages of `analytic/cpl_lossy_ac` (the `asymmetric_lossy` line, ten times the
+    /// resistance of the asymmetric one) with the exact line: its own measured error, rounded up.
+    pub const COUPLED_LINE_LOSSY: Self = Self {
+        reltol: 0.0,
+        abstol: 2e-3,
+        class: ContractClass::Point,
+        rationale: "the measured end-voltage error of the fitted terms on the asymmetric_lossy line (R = 50, 10, 80 ohm/m, \
+                    0.3 m, 50 ohm ends, 1 V) over the 31 frequencies of the golden, 1.61e-3 V (fix round 5), rounded up; \
+                    zeroed residues give 5.83e-2 V (deviation CPL-1); decided by the orchestrator, PARA REVISÃO by the user",
+    };
+
+    /// Agreement bound of the end voltages of `analytic/cpl_leaky_ac` (the `asymmetric_leaky` line, `g > 0`) with the
+    /// exact line: its own measured error, rounded up.
+    pub const COUPLED_LINE_LEAKY: Self = Self {
+        reltol: 0.0,
+        abstol: 5e-8,
+        class: ContractClass::Point,
+        rationale: "the measured end-voltage error of the fitted terms on the asymmetric_leaky line (the asymmetric line with \
+                    G = 2, -0.5, 1 mS/m, 50 ohm ends, 1 V) over the 31 frequencies of the golden, 4.68e-8 V (measure.py), \
+                    rounded up; zeroed residues give 1.08e-3 V (deviation CPL-1); decided by the orchestrator, PARA \
+                    REVISÃO by the user",
+    };
+
+    /// Agreement bound of the end voltages of `coupled/pair_coupled_loss` (the `light_loss` line, a pulse) with the exact
+    /// line in a transient, off the arrivals of the edges: the fit's measured error with room for the solver's step error.
+    pub const COUPLED_LINE_TRANSIENT: Self = Self {
+        reltol: 0.0,
+        abstol: 3e-4,
+        class: ContractClass::Point,
+        rationale: "the end voltages of the fitted terms on the light_loss line (R = 0.5, 0.1, 0.8 ohm/m, 0.3 m, 50 ohm ends, \
+                    a 1 V pulse) against the exact line by Fourier synthesis, at the 35 instants of 0.1 to 20 ns that lie \
+                    more than 0.3 ns from every arrival of an edge: the fit misses by 1.50e-5 V there (tools/cpl, golden.py \
+                    transient), zeroed residues by 6.68e-4 V; the bound sits between them, the room above the fit's error \
+                    for the step error of the solver off the edges (deviation CPL-1); decided by the orchestrator, PARA \
+                    REVISÃO by the user",
+    };
+
+    /// Agreement bound of the end voltages of `analytic/cpl_shared_return` (a singular `R`, a shared return) with the exact
+    /// line: its own measured error, rounded up.
+    pub const COUPLED_LINE_SHARED_RETURN: Self = Self {
+        reltol: 0.0,
+        abstol: 6.5e-4,
+        class: ContractClass::Point,
+        rationale: "the measured end-voltage error of the fitted terms on the asymmetric pair over a shared return (R = 5, 5, \
+                    5 ohm/m, singular, 0.3 m, 50 ohm ends, 1 V) over the 31 frequencies of the golden, 5.59e-4 V \
+                    (measure.py shared_return), rounded up; zeroed residues give 6.35e-3 V (deviations CPL-1, CPL-6); \
+                    decided by the orchestrator, PARA REVISÃO by the user",
+    };
+
+    /// Agreement bound of the end voltages of `analytic/cpl_leaky_shared_return` (a singular `R` with a leak) with the exact
+    /// line: its own measured error, rounded up.
+    pub const COUPLED_LINE_LEAKY_SHARED_RETURN: Self = Self {
+        reltol: 0.0,
+        abstol: 3e-4,
+        class: ContractClass::Point,
+        rationale: "the measured end-voltage error of the fitted terms on the asymmetric pair over a shared return with a leak \
+                    (R = 5, 5, 5 ohm/m, singular, G = 1 mS/m on each line, 0.3 m, 50 ohm ends, 1 V) over the 31 frequencies \
+                    of the golden, 2.27e-4 V (measure.py leaky_shared_return), rounded up; zeroed residues give 5.78e-3 V \
+                    (deviations CPL-1, CPL-6); decided by the orchestrator, PARA REVISÃO by the user",
+    };
+
+    /// Agreement bound of the end voltages of `analytic/cpl_distortionless_mode` (one distortionless mode inside a coupled
+    /// loss) with the exact line: its own measured error, rounded up.
+    pub const COUPLED_LINE_DISTORTIONLESS_MODE: Self = Self {
+        reltol: 0.0,
+        abstol: 5e-7,
+        class: ContractClass::Point,
+        rationale: "the measured end-voltage error of the fitted terms on a pair with one distortionless mode (substitute \
+                    poles, 0.3 m, 50 ohm ends, 1 V) over the 31 frequencies of the golden, 4.31e-7 V (measure.py \
+                    distortionless_mode), rounded up; zeroed residues give 1.46e-3 V (deviations CPL-1, CPL-6); decided by \
+                    the orchestrator, PARA REVISÃO by the user",
+    };
+
+    /// Agreement bound of the end voltages of `analytic/cpl_open_ends` (the `asymmetric` line, its far ends open) with the
+    /// exact line: its own measured error, rounded up.
+    pub const COUPLED_LINE_OPEN_ENDS: Self = Self {
+        reltol: 0.0,
+        abstol: 2.5e-4,
+        class: ContractClass::Point,
+        rationale: "the measured end-voltage error of the fitted terms on the asymmetric line with open far ends (R = 5, 1, \
+                    8 ohm/m, 0.3 m, 50 ohm near ends, 1 V) over the 31 frequencies of the golden, 2.11e-4 V, rounded up; \
+                    zeroed residues give 1.85e-2 V (deviations CPL-1, CPL-5); decided by the orchestrator, PARA REVISÃO by \
+                    the user",
+    };
+
     /// The number of standard errors two runs of one distribution may differ by under `STATISTICAL`.
     pub const STATISTICAL_STANDARD_ERRORS: f64 = 6.0;
 
@@ -345,7 +459,7 @@ mod tests {
     fn the_class_is_a_field_and_statistical_alone_is_of_the_statistical_class() {
         assert_eq!(ToleranceContract::STATISTICAL.class(), ContractClass::Statistical);
         assert!(ToleranceContract::STATISTICAL.is_statistical());
-        let points = [ToleranceContract::DC_VOLTAGE, ToleranceContract::DC_CURRENT, ToleranceContract::AC_MAGNITUDE, ToleranceContract::AC_PHASE, ToleranceContract::TRAN_VOLTAGE, ToleranceContract::TF_RATIO, ToleranceContract::PZ_ROOT, ToleranceContract::SENSITIVITY, ToleranceContract::NOISE, ToleranceContract::FLICKER_BANK, ToleranceContract::FUNCTION_GRID];
+        let points = [ToleranceContract::DC_VOLTAGE, ToleranceContract::DC_CURRENT, ToleranceContract::AC_MAGNITUDE, ToleranceContract::AC_PHASE, ToleranceContract::TRAN_VOLTAGE, ToleranceContract::TF_RATIO, ToleranceContract::PZ_ROOT, ToleranceContract::SENSITIVITY, ToleranceContract::NOISE, ToleranceContract::FLICKER_BANK, ToleranceContract::FUNCTION_GRID, ToleranceContract::COUPLED_LINE_FIT, ToleranceContract::COUPLED_LINE_ASYMMETRIC, ToleranceContract::COUPLED_LINE_LOSSY, ToleranceContract::COUPLED_LINE_LEAKY, ToleranceContract::COUPLED_LINE_TRANSIENT, ToleranceContract::COUPLED_LINE_SHARED_RETURN, ToleranceContract::COUPLED_LINE_LEAKY_SHARED_RETURN, ToleranceContract::COUPLED_LINE_DISTORTIONLESS_MODE, ToleranceContract::COUPLED_LINE_OPEN_ENDS];
         assert!(points.iter().all(|contract| contract.class() == ContractClass::Point && !contract.is_statistical()));
         let same_prose = ToleranceContract { class: ContractClass::Point, ..ToleranceContract::STATISTICAL };
         assert!(!same_prose.is_statistical(), "the class, not the rationale, says what a contract compares");

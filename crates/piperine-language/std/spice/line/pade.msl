@@ -1,0 +1,241 @@
+// Derived from ngspice-47: src/spicelib/devices/cpl/cplsetup.c, src/spicelib/devices/txl/txlsetup.c.
+// Copyright 1985 - 2018, Regents of the University of California and others. Modified BSD licence; see `std/spice/NOTICE`.
+
+//! The rational approximation the lossy lines of ngspice share (`txl`, `cpl`): a power series `1 + b1 y + ... + b5 y^5` in
+//! `y = 1/s` matched by the Padé form `(s^3 + q1 s^2 + q2 s + q3) / (s^3 + p1 s^2 + p2 s + p3)`, written as
+//! `1 + c1/(s - x1) + c2/(s - x2) + c3/(s - x3)`; and the two filter sections a line places for one such term: a real pole,
+//! and the pair of the two other poles, real or complex. Each function restates lines of `txlsetup.c` and `cplsetup.c` in
+//! their order; what differs between the two files (the cubic's Newton step and the scaling of its discriminant) stays in
+//! the file of its device.
+
+/// The denominator `s^3 + p1 s^2 + p2 s + p3` and the numerator `s^3 + q1 s^2 + q2 s + q3` of a Padé [3/3] form.
+pub struct PadeCubic {
+    /// The coefficient of `s^2` of the denominator.
+    pub p1: f64,
+    /// The coefficient of `s` of the denominator.
+    pub p2: f64,
+    /// The constant of the denominator.
+    pub p3: f64,
+    /// The coefficient of `s^2` of the numerator.
+    pub q1: f64,
+    /// The coefficient of `s` of the numerator.
+    pub q2: f64,
+    /// The constant of the numerator.
+    pub q3: f64,
+}
+
+/// A term `aten + c1/(s - x1) + c2/(s - x2) + c3/(s - x3)` of a lossy line: the constant, one real pole with its residue,
+/// and the two other poles. When `complex` the two are the pair `x2 ± j x3` with the residues `c2 ± j c3` (ngspice's
+/// `ifImg`); else they are the real poles `x2`, `x3` with the residues `c2`, `c3`.
+pub struct PoleTerm {
+    /// The constant `aten`, the value of the term at infinite frequency.
+    pub constant: f64,
+    /// The residues `c1, c2, c3`.
+    pub residues: [f64; 3],
+    /// The poles `x1, x2, x3` [1/s].
+    pub poles: [f64; 3],
+    /// Whether the second and third entries are the real and imaginary parts of a complex pair.
+    pub complex: bool,
+}
+
+/// The largest `|c / x|` of a pole `x` in the right half plane whose term a zero cancels (deviation TXL-4). On the imaginary
+/// axis `|c / (s - x)|` is at most `|c / x|`, so dropping such a term moves the form, of order 1, by less than this at every
+/// frequency. A pole cancelled exactly keeps the residue the rounding of the elimination leaves, up to 1.3e-14 of it on the
+/// 17 616 lines measured with `G/C` within 3 % of `R/L`; the pole of a loss too heavy for the form has a median of 1.
+const CANCELLED_RESIDUE: f64 = 1.0e-12;
+
+/// `term` without the real poles in the right half plane that a zero cancels, to within `CANCELLED_RESIDUE`: such a pole is
+/// not part of the function, and its filter would grow from rounding alone. It gets no residue and the place of its mirror
+/// image, where its filter decays and gives 0. Any other pole stays, a complex pair always (none measured is cancelled).
+pub fn without_cancelled_poles(term: PoleTerm) -> PoleTerm {
+    let residues = term.residues;
+    let poles = term.poles;
+    for k in 0..3 {
+        let real = k == 0 || !term.complex;
+        if real && poles[k] > 0.0 && (residues[k] / poles[k]).abs() < CANCELLED_RESIDUE {
+            residues[k] = 0.0;
+            poles[k] = -poles[k];
+        }
+    }
+    PoleTerm { constant: term.constant, residues: residues, poles: poles, complex: term.complex }
+}
+
+/// Whether every pole of `term` is in the left half plane, so that its filters decay.
+pub fn decays(term: PoleTerm) -> bool {
+    term.poles[0] < 0.0 && term.poles[1] < 0.0 && (term.complex || term.poles[2] < 0.0)
+}
+
+/// The coefficients of a first-order filter `c / (s - x)` normalized to a unit constant of its denominator,
+/// `(-c/x) / (1 - s/x)`, as `laplace_nd::<1, 2>` takes them: `num: [gain]`, `den: [1.0, time]`.
+pub struct PoleSection {
+    /// The numerator `-c / x`.
+    pub gain: f64,
+    /// The coefficient of `s` of the denominator, `-1 / x` [s].
+    pub time: f64,
+}
+
+/// The coefficients of a second-order filter normalized to a unit constant of its denominator, as `laplace_nd::<2, 3>`
+/// takes them: `num: [zero, first]`, `den: [1.0, damping, curvature]`.
+pub struct PairSection {
+    /// The constant of the numerator.
+    pub zero: f64,
+    /// The coefficient of `s` of the numerator [s].
+    pub first: f64,
+    /// The coefficient of `s` of the denominator [s].
+    pub damping: f64,
+    /// The coefficient of `s^2` of the denominator [s²].
+    pub curvature: f64,
+}
+
+/// `a x^2 + b x + c` (`eval2` of `txlsetup.c` and `cplsetup.c`).
+pub fn quadratic_value(a: f64, b: f64, c: f64, x: f64) -> f64 {
+    a * x * x + b * x + c
+}
+
+/// Solves the 3-by-3 system of the augmented matrix `system` by ngspice's Gauss-Jordan elimination with partial pivoting
+/// (`Gaussian_Elimination1`, `Gaussian_Elimination2` of `txlsetup.c`, `Gaussian_Elimination` of `cplsetup.c`) and
+/// returns the last column, the solution. A pivot below `epsilon` is ngspice's fatal setup error, `message`.
+/// From ngspice-47 `src/spicelib/devices/txl/txlsetup.c`, `src/spicelib/devices/cpl/cplsetup.c`; see `std/spice/NOTICE`.
+pub fn gauss_jordan_three(system: [[f64; 4]; 3], epsilon: f64, message: str) -> [f64; 3] {
+    let a = system;
+    for i in 0..3 {
+        let pivot_row = i;
+        let largest = a[i][i].abs();
+        for j in i + 1..3 {
+            if a[j][i].abs() > largest {
+                pivot_row = j;
+                largest = a[j][i].abs();
+            }
+        }
+        if largest < epsilon {
+            return panic(message);
+        }
+        if pivot_row != i {
+            for k in i..4 {
+                let held = a[i][k];
+                a[i][k] = a[pivot_row][k];
+                a[pivot_row][k] = held;
+            }
+        }
+        let factor = 1.0 / a[i][i];
+        a[i][i] = 1.0;
+        for j in i + 1..4 {
+            a[i][j] = a[i][j] * factor;
+        }
+        for j in 0..3 {
+            if j != i {
+                let scale = a[j][i];
+                a[j][i] = 0.0;
+                for k in i + 1..4 {
+                    a[j][k] = a[j][k] - scale * a[i][k];
+                }
+            }
+        }
+    }
+    [a[0][3], a[1][3], a[2][3]]
+}
+
+/// The Padé [3/3] form of the series `1 + b[1] y + ... + b[5] y^5` whose value at `y` infinite is `limit` (ngspice's
+/// `a_b`): the system `[[1 - limit, b1, b2, -b3], [b1, b2, b3, -b4], [b2, b3, b4, -b5]]` gives `p3, p2, p1`, and
+/// `q1 = p1 + b1`, `q2 = b1 p1 + p2 + b2`, `q3 = p3 limit` (`y_pade` and `pade` of `txlsetup.c`, `Pade_apx` of
+/// `cplsetup.c`).
+/// From ngspice-47 `src/spicelib/devices/txl/txlsetup.c`, `src/spicelib/devices/cpl/cplsetup.c`; see `std/spice/NOTICE`.
+pub fn pade_cubic(limit: f64, b: [f64; 6], epsilon: f64, message: str) -> PadeCubic {
+    let solution = gauss_jordan_three(
+        [[1.0 - limit, b[1], b[2], -b[3]], [b[1], b[2], b[3], -b[4]], [b[2], b[3], b[4], -b[5]]],
+        epsilon,
+        message,
+    );
+    let p3 = solution[0];
+    let p2 = solution[1];
+    let p1 = solution[2];
+    PadeCubic { p1: p1, p2: p2, p3: p3, q1: p1 + b[1], q2: b[1] * p1 + p2 + b[2], q3: p3 * limit }
+}
+
+/// The first root of `x^3 + a1 x^2 + a2 x + a3` before ngspice's Newton polish: the trigonometric form when the cubic has
+/// three real roots, else Cardano's (`find_roots`, `exp_find_roots` of `txlsetup.c`, `find_roots` of `cplsetup.c`).
+/// From ngspice-47 `src/spicelib/devices/txl/txlsetup.c`, `src/spicelib/devices/cpl/cplsetup.c`; see `std/spice/NOTICE`.
+pub fn cubic_first_root_start(a1: f64, a2: f64, a3: f64) -> f64 {
+    let q = (a1 * a1 - 3.0 * a2) / 9.0;
+    let p = (2.0 * a1 * a1 * a1 - 9.0 * a1 * a2 + 27.0 * a3) / 54.0;
+    let t = q * q * q - p * p;
+    if t >= 0.0 {
+        let angle = (p / (q * q.sqrt())).acos();
+        -2.0 * q.sqrt() * (angle / 3.0).cos() - a1 / 3.0
+    } else if p > 0.0 {
+        let cube = ((-t).sqrt() + p).powf(1.0 / 3.0);
+        -(cube + q / cube) - a1 / 3.0
+    } else if p == 0.0 {
+        -a1 / 3.0
+    } else {
+        let cube = ((-t).sqrt() - p).powf(1.0 / 3.0);
+        (cube + q / cube) - a1 / 3.0
+    }
+}
+
+/// The residue of a Padé form at its real pole `x`: `eval2(q1 - p1, q2 - p2, q3 - p3, x) / eval2(3, 2 p1, p2, x)`.
+pub fn real_residue(form: PadeCubic, x: f64) -> f64 {
+    quadratic_value(form.q1 - form.p1, form.q2 - form.p2, form.q3 - form.p3, x) / quadratic_value(3.0, 2.0 * form.p1, form.p2, x)
+}
+
+/// The residue `(real, imaginary)` of a Padé form at its complex pole `a + j b` (`get_c` of `txlsetup.c` and
+/// `cplsetup.c`, with `q1 - p1, q2 - p2, q3 - p3` as its first three arguments).
+/// From ngspice-47 `src/spicelib/devices/txl/txlsetup.c`, `src/spicelib/devices/cpl/cplsetup.c`; see `std/spice/NOTICE`.
+pub fn complex_residue(form: PadeCubic, a: f64, b: f64) -> (f64, f64) {
+    let q1 = form.q1 - form.p1;
+    let q2 = form.q2 - form.p2;
+    let q3 = form.q3 - form.p3;
+    let p1 = form.p1;
+    let p2 = form.p2;
+    let real_derivative = 3.0 * (a * a - b * b) + 2.0 * p1 * a + p2;
+    let imaginary_derivative = 6.0 * a * b + 2.0 * p1 * b;
+    let denominator = real_derivative * real_derivative + imaginary_derivative * imaginary_derivative;
+    let real_value = q1 * (a * a - b * b) + q2 * a + q3;
+    let imaginary_value = 2.0 * q1 * a * b + q2 * b;
+    let imaginary = (-real_value * imaginary_derivative + imaginary_value * real_derivative) / denominator;
+    let real = (real_derivative * real_value + imaginary_derivative * imaginary_value) / denominator;
+    (real, imaginary)
+}
+
+/// The filter of the real pole `x` with residue `c`: `c / (s - x) = (-c/x) / (1 - s/x)`.
+pub fn pole_section(residue: f64, pole: f64) -> PoleSection {
+    PoleSection { gain: -residue / pole, time: -1.0 / pole }
+}
+
+/// The filter of the second and third poles of `term`, normalized by the constant of its denominator. A complex pair
+/// `x2 ± j x3` with residues `c2 ± j c3` is `2 (c2 (s - x2) - c3 x3) / ((s - x2)^2 + x3^2)` (the `exp_approx2` of
+/// `txlsetup.c`); two real poles are `((c2 + c3) s - (c2 x3 + c3 x2)) / ((s - x2)(s - x3))`.
+pub fn pair_section(term: PoleTerm) -> PairSection {
+    let c2 = term.residues[1];
+    let c3 = term.residues[2];
+    let x2 = term.poles[1];
+    let x3 = term.poles[2];
+    if term.complex {
+        let modulus = x2 * x2 + x3 * x3;
+        PairSection {
+            zero: -2.0 * (c2 * x2 + c3 * x3) / modulus,
+            first: 2.0 * c2 / modulus,
+            damping: -2.0 * x2 / modulus,
+            curvature: 1.0 / modulus,
+        }
+    } else {
+        let product = x2 * x3;
+        PairSection {
+            zero: -(c2 * x3 + c3 * x2) / product,
+            first: (c2 + c3) / product,
+            damping: -(x2 + x3) / product,
+            curvature: 1.0 / product,
+        }
+    }
+}
+
+/// The first-order filter of the first pole of `term`.
+pub fn first_section(term: PoleTerm) -> PoleSection {
+    pole_section(term.residues[0], term.poles[0])
+}
+
+/// The value of `term` at `s = 0`: `aten - Σ c / x`, the pair counted by its real form. A line's term at equilibrium.
+pub fn term_at_zero(term: PoleTerm) -> f64 {
+    let pair = pair_section(term);
+    term.constant + first_section(term).gain + pair.zero
+}

@@ -1,0 +1,10 @@
+* the sine of rlc_sine with mixedinterp and nosteplimit: the far history read quadratically, linearly where the quadratic value leaves the range of the three points; at a step of 4 ps every order of the interpolation gives the same answer, so the cell holds that the option runs and converges, not that it differs
+V1 s 0 SIN(2 1 50Meg 0 0 90)
+Rs s a 50
+O1 a 0 b 0 lline
+Rl b c 50
+Vc c 0 DC 2
+.model lline ltra r=12.45 l=8.972e-9 c=0.468e-12 len=16 mixedinterp nosteplimit
+.options interp
+.tran 0.05n 10n 0 4p
+.end

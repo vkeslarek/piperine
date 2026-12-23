@@ -55,18 +55,20 @@ ngspice: element `O`, `.model ... ltra` (`ltra/`). The lossy line of Lee and Roh
 
 | Param | ngspice | Type and default | Unit | Meaning | Given-ness | `where` |
 | --- | --- | --- | --- | --- | --- | --- |
-| `r` | `r` | `f64 = 0.0` | Ω/m | Resistance per metre. | default (ngspice warns and assumes zero) | `r >= 0.0` |
-| `l` | `l` | `f64 = 0.0` | H/m | Inductance per metre. | default (ngspice warns and assumes zero) | `l >= 0.0` |
-| `g` | `g` | `f64 = 0.0` | S/m | Conductance per metre. | default | `g == 0.0 \|\| (r != 0.0 && c == 0.0 && l == 0.0)` |
-| `c` | `c` | `f64 = 0.0` | F/m | Capacitance per metre. | default | `c >= 0.0` |
+| `r` | `r` | `f64 = 0.0` | Ω/m | Resistance per metre. | default (ngspice warns and assumes zero) | none |
+| `l` | `l` | `f64 = 0.0` | H/m | Inductance per metre. | default (ngspice warns and assumes zero) | none |
+| `g` | `g` | `f64 = 0.0` | S/m | Conductance per metre. | default | none (the `where` of `c`) |
+| `c` | `c` | `f64 = 0.0` | F/m | Capacitance per metre. | default | `g == 0.0 \|\| (r != 0.0 && c == 0.0 && l == 0.0)`: the last of the four (design §3.5 rule 3); ngspice: "Nonzero G (except RG) line not supported yet", fatal |
 | `len` | `len` | `f64`, required | m | Length of the line. | required | `len > 0.0` |
 | `interpolation` | `lininterp`, `quadinterp`, `mixedinterp` | `LineInterpolation = LineInterpolation::Quadratic` | — | How the history is interpolated between accepted points: `Linear`, `Quadratic`, `Mixed` (linear where the quadratic result looks unacceptable). | default (ngspice: quadratic) | none |
-| `step_control` | `steplimit`, `nosteplimit` | `LineStepControl = LineStepControl::StepLimit` | — | `StepLimit` limits the step to 0.8 of the delay of the line; `NoStepLimit` does not. | default (ngspice: step limit) | none |
+| `step_control` | `steplimit`, `nosteplimit` | `LineStepControl = LineStepControl::StepLimit` | — | `StepLimit` limits the step to the delay of the line (`ltratrun.c`); `NoStepLimit` does so only after a changing slope (the test of `rel`, `abs`). | default (ngspice: step limit) | none |
 | `nocontrol` | `nocontrol` | `bool = false` | — | No truncation-error step control. | flag | none |
 | `truncnr` | `truncnr` | `bool = false` | — | Use Newton-Raphson iterations for the step calculation of the truncation error. | flag | none |
 | `truncdontcut` | `truncdontcut` | `bool = false` | — | Do not limit the step to keep the errors of the impulse-response calculation low. | flag | none |
-| `compactrel` | `compactrel` | `Option<f64>` | — | Relative tolerance of the straight-line check that drops history; left out, the run's relative tolerance (ngspice: zero means `reltol`). | computed default | `compactrel > 0.0` |
-| `compactabs` | `compactabs` | `Option<f64>` | V or A | Absolute tolerance of the same check; left out, the run's absolute tolerance. | computed default | `compactabs > 0.0` |
+| `compactrel` | `compactrel` | `Option<f64>` | — | Relative tolerance of the straight-line check that drops history; left out, the run's relative tolerance (ngspice: zero means `reltol`). | computed default | none: zero is the run's tolerance (`ltraset.c` 49-52) |
+| `compactabs` | `compactabs` | `Option<f64>` | V or A | Absolute tolerance of the same check; left out, the run's absolute tolerance. | computed default | none: zero is the run's tolerance |
+| `rel` | `rel` | `f64 = 1.0` | — | Relative tolerance of the test of a changing wave slope that places a step one delay later with `nosteplimit` (`ltratrun.c` 75-78). | default (decision 7) | none |
+| `abs` | `abs` | `f64 = 1.0` | V/s or A/s | Absolute tolerance of the same test. | default (decision 7) | none |
 | `v1` | `v1` | `Option<f64>` | V | Initial voltage at end 1. | option | none |
 | `v2` | `v2` | `Option<f64>` | V | Initial voltage at end 2. | option | none |
 | `i1` | `i1` | `Option<f64>` | A | Initial current at end 1. | option | none |
@@ -91,15 +93,21 @@ ngspice: element `Y`, `.model ... txl` (`txl/`). A lossy line with each end refe
 
 | Param | ngspice | Type and default | Unit | Meaning | Given-ness | `where` |
 | --- | --- | --- | --- | --- | --- | --- |
-| `r` | `r` | `f64`, required | Ω/m | Resistance per length. | required (ngspice: fatal if not given) | `r > 0.0` |
-| `l` | `l` | `f64`, required | H/m | Inductance per length. | required | `l > 0.0` |
-| `c` | `c` | `f64`, required | F/m | Capacitance per length. | required | `c > 0.0` |
-| `g` | `g` | `f64`, required | S/m | Conductance per length. | required (ngspice: fatal if not given; zero is allowed) | `g >= 0.0` |
-| `length` | `length` | `f64`, required | m | Length of the line. | required: the model's `length`; ngspice lets the instance's override it, one param here | `length > 0.0` |
+| `r` | `r` | `f64`, required | Ω/m | Resistance per length. | required (ngspice: fatal if not given) | none: zero and negative values run in ngspice-47 (measured) |
+| `l` | `l` | `f64`, required | H/m | Inductance per length. | required | none: raised to 1e-12 (`txlsetup.c` 262) |
+| `c` | `c` | `f64`, required | F/m | Capacitance per length. | required | `c > 0.0`: ngspice-47 aborts the run at zero (measured) |
+| `g` | `g` | `f64`, required | S/m | Conductance per length. | required (ngspice: fatal if not given; zero is allowed) | none |
+| `length` | `length` | `f64`, required | m | Length of the line. | required: the model's `length`; ngspice lets the instance's override it, one param here | `length > 0.0`: zero is fatal (`txlsetup.c`) and a negative length crashes ngspice-47 (measured, fix round 4: a segmentation fault, lossy and lossless) |
+
+**Decision (fix round 3, TXL-2):** a distortionless lossy line (`g / c == r / l`, not lossless) is refused by name at elaboration; ngspice refuses it too, exiting at setup with "Gaussian elimination fails during setup of TXL" (fix round 4, finding 65). A line lossy by `g` alone (`r = 0`, `g >= 1e-2`) is refused too, where ngspice stops at the initial timepoint (fix round 5, finding 73).
+
+**Decision (fix round 5 and the follow-ups of round 6, TXL-4, PARA REVISÃO):** a line whose Padé form has a pole in the right half plane because its loss is too heavy for it (`(r length / Z0 + g length Z0) / 2` above about 3.3, not on every such line) is refused by name at elaboration, as is such a mode of `CoupledTransmissionLines` on the per-mode path; ngspice runs it and its voltages grow without bound. A growing pole that a zero cancels (`|residue / pole|` under 1e-12: every line with `g / c` within about 3 % of `r / l` that has one) is rounding, not part of the line: its term is dropped and the line runs.
+
+**Decision (fix round 4, TXL-3, CPL-8):** a transient of either line starts from its operating point: before a delay the delayed voltages and currents are the operating point's; `txlload.c` and `cplload.c` hold the delayed currents at zero, an ngspice bug, so the two sine twins are reason cells held to the line by Fourier synthesis.
 
 ## `CoupledTransmissionLines<const N: usize>(near, far)`
 
-ngspice: element `P`, `.model ... cpl` (`cpl/`). `N` coupled lines, each end referred to ground; `near: [Electrical; N]`, `far: [Electrical; N]`. The same rational approximation per mode, after the diagonalization of the `N` by `N` matrices.
+ngspice: element `P`, `.model ... cpl` (`cpl/`). `N` coupled lines, each end referred to ground; `near: [Electrical; N]`, `far: [Electrical; N]`. Each mode of `L` and `C` (the voltage modes `Tv`, by ngspice's Jacobi rotations) is a single lossy line with `txlsetup.c`'s approximation, so `N = 1` is `SingleLossyTransmissionLine`; where the loss couples the modes, the line runs the modes' delays, the poles of their Padé forms (mirrored into the left half plane where one is not: fix round 5, finding 69) and three extra real poles per mode, with every entry of its characteristic admittance and propagations fitted by least squares to the exact line, exact at infinite frequency and to first order at equilibrium (deviation CPL-1, ruling (d): ngspice's own `cplsetup.c` is neither the line nor its series at ordinary loss). **Decision (fix round 3, CPL-6): a coupled loss with no shunt conductance runs with a singular `R`** (a shared return): its equilibrium takes no root of `R`; a leaky line over a singular `R` runs too (fix round 4b, finding 64), and only a leaky line whose `R` and `G` are both singular is refused by name, as is an `R` or a `G` not positive semidefinite; a distortionless mode runs by its closed form (`sqrt(C/L)`, `e^(-sT) e^(-rho T)`: fix round 4, finding 64), and every refusal of a mode names `cpl:`. **Decision (fix round 3, CPL-5): the setup checks its own fit** in four reference circuits (50 ohms at the near ends, each line driven in turn by 1 V; the far ends 50 ohms, open, shorted or 5 pF: fix round 4b, finding 59) and refuses a line whose end voltages miss the exact line's by more than the stated accuracy, 1e-2 V (`ToleranceContract::COUPLED_LINE_FIT`, PARA REVISÃO), by name at elaboration, the message naming the band of the error. The bound is of the frequencies the check takes, 121 of them; between them up to 2.6e-2 V was measured (14 of 503 accepted random lines are above 1e-2 V there). **The accuracy is that of near ends of about 1 kohm or less (fix round 5, finding 71, PARA REVISÃO)**: behind higher impedances a coupled loss with no shunt conductance is up to 0.27 V off for a 1 V drive at 0.1 to 60 kHz (near ends of 10 kohm: up to 6.4e-2 V; the table is in deviation CPL-5). **Decision (fix round 4b, CPL-9, PARA REVISÃO): a coupled loss with no shunt conductance is not passive at low frequency** (up to about 20 MHz on the measured lines, 240 MHz over a shared return; the even admittance is short of passive by at most 8.4e-6 S). The setup shows the fitted line stable in the four reference circuits or refuses it by name; another circuit is not covered, and a conductance to ground at each end above that figure restores the passivity of the even part. Only the diagonal of `r` is raised to 1e-4 ohm/m (CPL-3); the equilibrium is `v_far = v_near - r length i_near` with the whole matrix (CPL-4).
 
 | Param | ngspice | Type and default | Unit | Meaning | Given-ness | `where` |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -109,13 +117,16 @@ ngspice: element `P`, `.model ... cpl` (`cpl/`). `N` coupled lines, each end ref
 | `g` | `g` | `[[f64; N]; N]`, required | S/m | Conductance per length matrix. | required | `g[i][j] == g[j][i]` |
 | `length` | `length` | `f64`, required | m | Length of the lines. | required: the model's `length`; the instance's overrides it in ngspice, one param here | `length > 0.0` |
 
+**Decision (fix round 3, CPL-7): `N = 1` is `SingleLossyTransmissionLine`** in its transient equations, its step control (the step capped only when a mode is lossy) and its operating point (the series resistance of `r` as written). Three differences remain, exactly (a negative `length` is refused by both since fix round 4, finding 68: ngspice-47 crashes on it as `txl` and as `cpl`): `c <= 0` is refused by both, by `txl`'s `where` and by ngspice's `cpl` message at setup; and where `r < 1e-4` the floor of `cpl` raises `r`, which changes the transient only where the line is lossy with the floored value (`l <= 2e-10`, or `g >= 1e-2`); and a distortionless lossy line is refused as `txl` (TXL-2) and runs as `cpl` by its closed form (CPL-6).
+
+**The modal tolerance (fix round 3, finding 55).** A modal off-diagonal entry of `R` or `G` below `1e-6` of the largest entry (`MODAL_COUPLING_TOLERANCE`, the residue of the Jacobi rotations times 100) is read as zero, and where the loss is not diagonal but no mode is lossy by `txlsetup.c`'s rule, the modes run as lossless lines and the off-diagonal loss is not read in a transient (CPL-1).
+
 ## Ngspice parameters with no param (lossy lines)
 
 | ngspice | Device | Row of design 3.9 |
 | --- | --- | --- |
 | `ic` (the vector `v1, i1, v2, i2`) | ltra | `ic-vector`: the four params `v1`, `i1`, `v2`, `i2` |
 | `lininterp`, `quadinterp`, `mixedinterp`, `steplimit`, `nosteplimit` | ltra | `ltra-flags`: the enum params `interpolation` and `step_control` |
-| `rel`, `abs` (read-only breakpoint tolerances) | ltra | `read-only` |
 | `pos_node1`, `neg_node1`, `pos_node2`, `neg_node2` | ltra | ports |
 | `ltra`, `txl`, `cpl` (model keywords) | all | `model-keyword`: the module |
 | `pos_node`, `neg_node` | txl | ports |
@@ -125,8 +136,9 @@ ngspice: element `P`, `.model ... cpl` (`cpl/`). `N` coupled lines, each end ref
 ## Decisions taken (lossy lines)
 
 1. **The type of `r`, `l`, `g`, `c` of `CoupledTransmissionLines` is the full `[[f64; N]; N]`**, not ngspice's triangular list: a param whose array length is an expression of a const generic (`N * (N + 1) / 2`) is refused today (SC6), and the full matrix runs now. Symmetry is held by `where`. The netlist translation of the Book expands ngspice's triangle into the matrix. SC6 is therefore not needed by this page.
-2. **The eight option flags of `ltra` become two enums and three flags**: interpolation (`lininterp`, `quadinterp`, `mixedinterp`) is `LineInterpolation`; `steplimit` and `nosteplimit` are exclusive, `LineStepControl`; `nocontrol`, `truncnr`, `truncdontcut` are independent and stay `bool`. ngspice's default (quadratic interpolation, step limit, `trytocompact` not modelled: the compaction is the `reltol` and `abstol` of `convolve`, §14.14.7, and has no param of the page) is the default.
+2. **The eight option flags of `ltra` become two enums and three flags**: interpolation (`lininterp`, `quadinterp`, `mixedinterp`) is `LineInterpolation`; `steplimit` and `nosteplimit` are exclusive, `LineStepControl`; `nocontrol`, `truncnr`, `truncdontcut` are independent and stay `bool`, each under its ngspice name. The two enum params' names are rows of the rename table of design §3.2 (fix round 2, finding 32). `rel` and `abs`, which ngspice's table marks output-only though `ltrampar.c` 25-32 sets them, are params of their own names and rows of `models/parameters.tsv`. ngspice's default (quadratic interpolation, step limit, `trytocompact` not modelled: the compaction is the `reltol` and `abstol` of `convolve`, §14.14.7, and has no param of the page) is the default.
 3. **`len` is `required` and `r`, `l`, `c` default to zero** rather than required, because ngspice only warns for them and picks the case from which are nonzero; the refused cases are listed above. The `Y` and `P` lines require all four, as ngspice's setup does.
 4. **`length` is one param** for `txl` and `cpl` (ngspice has it on the model and on the instance, the instance's winning); the instance value is the netlist's per-element override and the translation writes it to the one param.
 5. **`compactrel` and `compactabs` are `Option`**: ngspice treats zero as "use the run's `reltol` and `abstol`", and zero is a legal value of nothing else, so `Option` states it.
 6. **The LTRA kernels are chosen by case in the body** (table above); the closed forms of `ltramisc.c` are the `second_integral` of each kernel that has one (`h1'` twice integrated, `h3'` once; the RLC case's `h2` and `h3'` have none: SC20 in `tasks.md`), the steady values the `steady`, and the Laplace-domain forms of the same kernels the `response` read by AC.
+7. **`rel` and `abs` of `ltra` are params** (fix round 1, 2026-12-22). The extraction classes them read-only (`ltra.c` 37-38 mark them `OP`), but `inpgmod.c` 135-148 sets any model parameter it finds by name, `ltrampar.c` 25-32 stores them and `ltratrun.c` 75-78, `ltraacct.c` 228-235 read them; ngspice's own `tests/transmission/ltra1_1_line.cir` sets `rel=1`. Measured: `rlc_step` with `nosteplimit rel=3 abs=5` moves up to 16 mV from `nosteplimit` alone. This overrides the extractor's class; `models/line.md` stays the extractor's rendering.
