@@ -1049,3 +1049,4 @@ piperine-language	elab_values	a_selector_through_a_function_that_reads_the_envir
 piperine-language	types_values	a_comparison_of_an_option_of_a_function_is_refused_by_name	kept: `==` and `<` on `Option<fn>` are `E0180` naming the trait
 piperine-parity	source_values	a_value_that_holds_a_function_value_runs	kept: values holding a function value and a self-wrapping closure compile and run
 piperine-parity	source_values	an_option_assigned_in_a_loop_has_its_derivative	kept: the derivative of an `Option` assigned in a run-time loop
+piperine-parity	source_behavior	a_ddx_through_a_closure_that_wraps_itself_is_the_slope_of_every_pass	kept: asserts the derivative through a closure chosen at run time that captures a value of its own group with a tangent; no other test differentiates a closure that wraps itself

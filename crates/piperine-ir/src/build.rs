@@ -174,6 +174,8 @@ pub struct IrBuilder {
     union: NodeUnion,
     /// The tangent function of each function the differentiation made or is making.
     tangents: BTreeMap<FunctionId, FunctionId>,
+    /// The function that gives the zero tangent of each enum that holds a value of itself.
+    zero_tangents: BTreeMap<IrTypeId, FunctionId>,
 }
 
 impl IrBuilder {
@@ -640,6 +642,19 @@ impl IrBuilder {
     pub(crate) fn begin_tangent(&mut self, function: FunctionId, spec: BuildFunctionSpec) -> FunctionId {
         let reserved = self.function(spec);
         self.tangents.insert(function, reserved);
+        reserved
+    }
+
+    /// The function that gives the zero tangent of the enum `value` (`None` when none is made).
+    pub(crate) fn zero_tangent(&self, value: IrTypeId) -> Option<FunctionId> {
+        self.zero_tangents.get(&value).copied()
+    }
+
+    /// Begins the zero-tangent function of the enum `value` before its body is written, so that the body calls it on the
+    /// value of itself it holds: `spec` with a placeholder body, which [`IrBuilder::define_tangent`] replaces.
+    pub(crate) fn begin_zero_tangent(&mut self, value: IrTypeId, spec: BuildFunctionSpec) -> FunctionId {
+        let reserved = self.function(spec);
+        self.zero_tangents.insert(value, reserved);
         reserved
     }
 

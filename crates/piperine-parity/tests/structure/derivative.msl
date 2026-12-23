@@ -990,3 +990,13 @@ module GuardedArmsBench() {
     let c = GuardedArms(a, o1, o2, o3, o4);
 }
 analog for GuardedArmsBench { v(a, gnd) +> 0.7; }
+
+/// A closure that wraps itself in a run-time loop: each pass holds the one before it and `y`, which moves with the
+/// variable, so the value chosen among holds a value of its own group with a tangent.
+fn self_wrapped(y: f64, n: u8) -> f64 { let g = |x: f64| x * x; let i = 0u8; while i < n { g = |x: f64| g(x) * y; i += 1; } g(y) }
+
+module SelfWrapped(a: Electrical, o1: Electrical, o2: Electrical) {}
+analog for SelfWrapped { let y = v(a, gnd); v(o1, gnd) +> ddx(self_wrapped(y, 2), v(a, gnd)); v(o2, gnd) +> ddx(self_wrapped(y, 0), v(a, gnd)); }
+
+module SelfWrappedBench() { signal a: Electrical; signal o1: Electrical; signal o2: Electrical; let c = SelfWrapped(a, o1, o2); }
+analog for SelfWrappedBench { v(a, gnd) +> 0.7; }

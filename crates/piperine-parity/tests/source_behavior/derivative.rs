@@ -345,6 +345,16 @@ fn a_ddx_under_a_condition_that_reads_a_loop_carried_local_reads_the_replay() {
 }
 
 #[test]
+fn a_ddx_through_a_closure_that_wraps_itself_is_the_slope_of_every_pass() {
+    // §14.2.3: two passes of `g = |x| g(x) * y` over `x^2` leave `g(y) = y^4`, so at y = 0.7 the derivative is `4 y^3` =
+    // 1.372; with no pass `g(y) = y^2`, `2 y` = 1.4
+    let found = DerivativeOperatingPoint::outputs_of("SelfWrappedBench", &["o1", "o2"]);
+    for ((node, value), found) in ["o1", "o2"].iter().zip([1.372, 1.4]).zip(found) {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("self wrapped", &format!("v({node})"), Coordinate::Time(0.0)), value, found);
+    }
+}
+
+#[test]
 fn a_ddx_of_an_assignment_under_a_guarded_arm_follows_the_arm_taken() {
     // T507: an assignment under an arm of a `match` with a guard. At x = 0.7 and k = 1: `n if n == 1` takes x^2 (2 x = 1.4);
     // `n if n == 2` does not, so 3 x (3); `_ if x > 0.5` takes x^3 before the arm of `1` (3 x^2 = 1.47); `_ if x > 1.0` does
