@@ -512,9 +512,9 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
                 // the call that reads it is the same fault, said there
                 Some(StageCause::Calls(..)) if self.through_const(&table.chain(at)) => {}
                 Some(StageCause::Calls(..)) => return StageReach { call: Some(at), ..reach },
-                Some(StageCause::Through(declaration)) if matches!(design.declaration_data(declaration).kind, DeclarationKind::Fn(_) | DeclarationKind::Module(_)) => return StageReach { call: Some(at), ..reach },
-                Some(StageCause::Through(declaration)) if matches!(design.declaration_data(declaration).kind, DeclarationKind::Const(_)) => {}
-                Some(StageCause::Through(declaration)) => match table.value_root(declaration) {
+                Some(StageCause::Through(declaration, _)) if matches!(design.declaration_data(declaration).kind, DeclarationKind::Fn(_) | DeclarationKind::Module(_)) => return StageReach { call: Some(at), ..reach },
+                Some(StageCause::Through(declaration, _)) if matches!(design.declaration_data(declaration).kind, DeclarationKind::Const(_)) => {}
+                Some(StageCause::Through(declaration, _)) => match table.value_root(declaration) {
                     Some(value) if self.reported_values.contains(&value) => {}
                     Some(value) => pending.push(value),
                     None => reach.written = true,

@@ -440,3 +440,37 @@ fn elab05_ac1_give_elaboration_value_latest_stage_selector_values() {
         .collect();
     assert_eq!(content_chain, ["heat", "temperature"], "the leaf through the function its body calls");
 }
+
+#[test]
+fn a_method_called_through_a_bound_carries_the_effect_of_its_impl() {
+    // STAGE-02 (T601): a call through a bound has the effect of the `impl` the instance resolves it to. The same generic
+    // function is `E0601` in a module body for an `impl` that emits, clean for one that does not, and clean in a reaction.
+    let items = "trait Noter { fn note(self) -> f64; }\n\
+        struct N { k: f64 }\nimpl Noter for N { fn note(self) -> f64 { emit(\"trace\", v: 1.0); 1.0 } }\n\
+        struct M { k: f64 }\nimpl Noter for M { fn note(self) -> f64 { 1.0 } }\n\
+        fn t<T: Noter>(x: T) -> f64 { x.note() }\n";
+    let src = format!("{items}module Top() {{ let y = t(N {{ k: 1.0 }}); }}");
+    let found = CheckedSource::standard_expected_diagnostics(&src);
+    assert_eq!(CheckedSource::codes(&found), ["E0601"], "{src}");
+    assert_eq!(CheckedSource::snippet(&src, &found[0]), "t(N { k: 1.0 })");
+    assert!(found[0].diagnostic.message.contains("`t` calling `note`"), "{}", found[0].diagnostic.message);
+    CheckedSource::assert_standard_top_clean(&format!("{items}module Top() {{ let y = t(M {{ k: 1.0 }}); }}"), "Top");
+    CheckedSource::assert_standard_top_clean(&format!("{items}module Top(in clk: Bit) {{ }}\ndigital for Top {{ on clk.rise() {{ t(N {{ k: 1.0 }}); }} }}"), "Top");
+}
+
+#[test]
+fn the_result_of_a_call_through_a_bound_holds_its_function_value() {
+    // STAGE-02 (T601, the stage twin): the function value a method through a bound returns is the `impl`'s, so a call of it
+    // reads what that function reads.
+    let items = "fn early() -> f64 { 1.0 }\nfn later() -> f64 { now() }\n\
+        trait Mk { fn mk(self) -> fn() -> f64; }\n\
+        struct L { k: f64 }\nimpl Mk for L { fn mk(self) -> fn() -> f64 { later } }\n\
+        struct E { k: f64 }\nimpl Mk for E { fn mk(self) -> fn() -> f64 { early } }\n\
+        fn t<T: Mk>(x: T) -> f64 { x.mk()() }\n";
+    let src = format!("{items}const K: f64 = t(L {{ k: 1.0 }});\nmodule Top() {{ let q = K; }}");
+    let found = CheckedSource::standard_expected_diagnostics(&src);
+    assert_eq!(CheckedSource::codes(&found), ["E0188"], "{src}");
+    let message = &found[0].diagnostic.message;
+    assert!(message.contains("`t` then `mk` then `later`"), "{message}");
+    CheckedSource::assert_standard_top_clean(&format!("{items}const K: f64 = t(E {{ k: 1.0 }});\nmodule Top() {{ let q = K; }}"), "Top");
+}
