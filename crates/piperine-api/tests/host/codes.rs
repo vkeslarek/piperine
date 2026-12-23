@@ -27,17 +27,27 @@ const ENDLESS: &str = "module Source(p: Electrical) { }\nanalog for Source { v(p
 module Flip(out q: Bit = false) {}\ndigital for Flip {\n    on init() || q.changed() { q <- !q; }\n}\n\
 module Top() { signal a: Electrical; signal q: Bit; let v1 = Source(a); let f = Flip(q); }\n";
 
+/// The same net, quiet until 100 ns: the solver wraps the fault with the time of the step.
+const ENDLESS_LATER: &str = "module Source(p: Electrical) { }\nanalog for Source { v(p) +> 1.0; }\n\
+module Flip(out q: Bit = false) {}\ndigital for Flip {\n    on at(100n) || q.rise() || q.fall() { q <- !q; }\n}\n\
+module Top() { signal a: Electrical; signal q: Bit; let v1 = Source(a); let f = Flip(q); }\n";
+
 /// The failures of the tests.
 struct Failed;
 
 impl Failed {
     /// A session over `source` for an operating point.
     fn open(source: &str) -> Result<Session, Failure> {
+        Failed::analysis(source, RequestOverrides { analysis: Some("op".into()), ..RequestOverrides::default() })
+    }
+
+    /// A session over `source` for the analysis of `overrides`.
+    fn analysis(source: &str, overrides: RequestOverrides) -> Result<Session, Failure> {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("codes.msl");
         std::fs::write(&file, source).expect("write");
         let project = Project::file(&file)?;
-        let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), ..RequestOverrides::default() };
+        let overrides = RequestOverrides { top: Some("Top".into()), ..overrides };
         let spec = project.request(None, &overrides)?;
         Session::open(&project, &spec, &CompileCache::shared().settings())
     }
@@ -84,6 +94,10 @@ fn each_failure_gives_its_code() {
         assert!(failure.to_string().contains(code), "{failure}");
         assert_eq!(Failed::code(&failure), Some(code), "{failure}");
     }
+    // the fault of a step is under the error that says when: its code is the one under it
+    let transient = RequestOverrides { analysis: Some("transient".into()), stop: Some(1e-6), ..RequestOverrides::default() };
+    let later = Failed::analysis(ENDLESS_LATER, transient).and_then(|mut session| session.run(&mut Ignore)).expect_err("an instant that never goes quiet");
+    assert_eq!(Failed::code(&later), Some("E0501"), "{later}");
 
     let none = [
         Failure::NoRun { asked: None, runs: Vec::new() },
