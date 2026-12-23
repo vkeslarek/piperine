@@ -7,13 +7,20 @@ its reason, and is printed in the page under "Decisions taken".
     python3 tools/interface.py mesfet          # interface/mesfet.md
     python3 tools/interface.py bipolar         # interface/bipolar.md
     python3 tools/interface.py mosfet          # interface/mosfet.md
+    python3 tools/interface.py soi             # interface/soi.md, and `hisim` interface/hisim.md
     python3 tools/interface.py bsim3           # interface/bsim.md, the sections of Bsim3 and its variants (T100)
+    python3 tools/interface.py --check         # exits 1 when a page above is not what this tool writes
+    python3 tools/interface.py --refresh-defaults   # models/setup_defaults.tsv from the ngspice source
+
+A page is never edited by hand: what the rules cannot state of a row is a cell of `tools/interface_rows.tsv`. The repository
+test `crates/piperine-repository-guards/tests/documentation/spice.rs` (module `interface_tool`) runs `--check`.
 
 A param's declaration follows design 3.3 and 3.4: a real with a constant default is `f64 = default`; a real whose
 default ngspice computes, or whose "given" flag the setup reads, is `Option<f64>` (the model task narrows it to `f64`
 where the read changes no value, and says so in its notes); an integer that selects is `i32`; a flag is `bool`; the
 vectors `ic` are the scalar params that already exist (design 3.9, `ic-vector`).
 """
+import os
 import re
 import sys
 from pathlib import Path
@@ -63,7 +70,9 @@ DEVICE_UNITS = {
 }
 
 
-NGSPICE = Path("/var/tmp/ngspice-47-src/src/spicelib/devices")
+# where `--refresh-defaults` reads ngspice's C from; the pages themselves need no source: they read `models/setup_defaults.tsv`
+NGSPICE = Path(os.environ.get("NGSPICE_DEVICES", "/var/tmp/ngspice-47-src/src/spicelib/devices"))
+SETUP_DEFAULTS_FILE = ROOT / "models" / "setup_defaults.tsv"
 
 # the setup file, the model-parameter file, the parameter table, the field prefix of the devices whose setup sets defaults
 SETUP_FILES = {
@@ -207,7 +216,25 @@ POLARITY = {
 }
 
 
-SETUP_DEFAULTS = {key: setup_defaults(key) for key in SETUP_FILES}
+def refresh_defaults():
+    """Writes `models/setup_defaults.tsv` from the C files of the ngspice source."""
+    lines = ["device\tngspice\tdefault"]
+    for key in SETUP_FILES:
+        lines.extend(f"{key}\t{name}\t{' '.join(text.split())}" for name, text in setup_defaults(key).items())
+    SETUP_DEFAULTS_FILE.write_text("\n".join(lines) + "\n")
+
+
+def read_defaults():
+    """The defaults `models/setup_defaults.tsv` holds: `{device: {ngspice name: text}}`."""
+    found = {key: {} for key in SETUP_FILES}
+    if SETUP_DEFAULTS_FILE.exists():
+        for line in SETUP_DEFAULTS_FILE.read_text().splitlines()[1:]:
+            key, name, text = line.split("\t")
+            found[key][name] = text
+    return found
+
+
+SETUP_DEFAULTS = read_defaults()
 
 
 def setup_default(device, row, table):
@@ -246,7 +273,7 @@ def declare_from_setup(device, row, table, name):
 
 def declare(device, row, table):
     """The `(type and default, given-ness, where)` of a row, and the name the param takes."""
-    name = RENAMES.get((device.key, row.ngspice), row.msl) if table == "model" or row.ngspice in ("as", "ps") else row.msl
+    name = RENAMES.get((device.key, row.ngspice), row.msl) if table == "model" or row.ngspice == "as" else row.msl
     if row.ngspice == "as" and table == "instance":
         name = "as_"
     if (device.key, table, row.ngspice) in DECLARATIONS:
@@ -305,12 +332,35 @@ ROW_OVERRIDES = {
 }
 
 
+# the cells the model tasks and their reviews settled by reading the C that uses the param, where the generic rules cannot: a
+# unit, a meaning, a default, a `where`. `interface_rows.tsv` holds one cell a line, under the device, the table and the
+# ngspice name of its row
+CELLS_FILE = Path(__file__).resolve().parent / "interface_rows.tsv"
+CELL_COLUMNS = ("param", "ngspice", "declaration", "unit", "meaning", "given", "where")
+
+
+def read_cells():
+    """The cells of `interface_rows.tsv`: `{(device, table, ngspice name): {column: text}}`."""
+    found = {}
+    for number, line in enumerate(CELLS_FILE.read_text().splitlines()[1:], 2):
+        device, table, name, column, text = line.split("\t")
+        cells = found.setdefault((device, table, name), {})
+        if column not in CELL_COLUMNS or column in cells:
+            raise SystemExit(f"interface_rows.tsv:{number}: `{column}` is no column, or a second cell of one row")
+        cells[column] = text
+    return found
+
+
+ROW_CELLS = read_cells()
+CELLS_USED = set()
+
+
 def table_of(device, rows, table, extra=()):
     """The markdown lines of the table of a module's params."""
     lines = ["| Param | ngspice | Type and default | Unit | Meaning | Given-ness | `where` |", "| --- | --- | --- | --- | --- | --- | --- |"]
     skipped = []
     for row in rows:
-        if row.typ == "real vector" or row.ngspice in EXCLUDED_NAMES or (device.key, row.ngspice) in EXCLUDED_ROWS:
+        if row.typ == "real vector" or row.ngspice in EXCLUDED_NAMES or (device.key, row.ngspice) in EXCLUDED_ROWS or row.ngspice in REFUSED_NAMES.get(device.key, ()):
             skipped.append(row)
             continue
         name, declaration, given, where = DECLARATION_OVERRIDES.get((device.key, row.ngspice), declare(device, row, table))
@@ -324,8 +374,24 @@ def table_of(device, rows, table, extra=()):
         meaning = meaning_of(row)
         override = ROW_OVERRIDES.get((device.key, table, row.ngspice), ROW_OVERRIDES.get((device.key, row.ngspice), {}))
         unit, meaning, given = override.get("unit", unit), override.get("meaning", meaning), override.get("given", given)
-        lines.append(f"| `{name}` | `{row.ngspice}` | {declaration} | {unit} | {meaning} | {given} | {where} |")
+        row_cells = dict(zip(CELL_COLUMNS, (f"`{name}`", f"`{row.ngspice}`", declaration, unit, meaning, given, where)))
+        settled = ROW_CELLS.get((device.key, table, row.ngspice), {})
+        CELLS_USED.update((device.key, table, row.ngspice, column) for column in settled if row_cells[column] != settled[column])
+        row_cells.update(settled)
+        lines.append("| " + " | ".join(row_cells[column] for column in CELL_COLUMNS) + " |")
     return lines, skipped
+
+
+# the row of `polarity` of a device whose ngspice chooses a type when the card names none
+POLARITY_ROWS = {
+    "vdmos": "| `polarity` | `vdmosn`, `vdmosp`, `vdmos` (also `nchan`, `pchan`, rewritten by `inpcom.c` 8661-8682) | `VdmosPolarity = VdmosPolarity::Vdmosn` | — | The type keyword of the model card: `vdmosn` (or `vdmos`), `vdmosp`. | default: ngspice takes the n-type when the card names none (`vdmosset.c` 31-32) | none |",
+}
+
+# the type keywords as the list of names with no param shows them, where ngspice rewrites others to them
+KEYWORDS_SHOWN = {"vdmos": "`vdmosn`, `vdmosp`, `vdmos` (and `nchan`, `pchan`, rewritten by `inpcom.c` 8661-8682)"}
+
+# the names ngspice's table lists and its parameter function refuses, so the module has no param
+REFUSED_NAMES = {"mos3": ("xd", "alpha", "input_delta"), "mos9": ("xd", "alpha", "input_delta")}
 
 
 def section(device, module, ports, intro, extra_rows=()):
@@ -337,7 +403,9 @@ def section(device, module, ports, intro, extra_rows=()):
     model_text, skipped_model = table_of(device, device.model, "model")
     seen = {line.split("|")[1] for line in rows_text[2:]}
     body = rows_text + [line for line in model_text[2:] if line.split("|")[1] not in seen]
-    if keyword:
+    if device.key in POLARITY_ROWS:
+        body.insert(2, POLARITY_ROWS[device.key])
+    elif keyword:
         enum, variants = keyword
         body.insert(2, f"| `polarity` | {', '.join(f'`{k}`' for k in device.keywords)} | `{enum} = {enum}::{variants[0]}` | — | The type keyword of the model card: {', '.join(f'`{k}`' for k in device.keywords)}. | default (ngspice has no default: the card names one) | none |")
     if device.key == "mesa":
@@ -371,10 +439,14 @@ def exclusions(devices):
         if names & {"level", "version", "vers", "vref"}:
             out.append(f"| {', '.join('`%s`' % n for n in sorted(names & {'level', 'version', 'vers', 'vref'}))} | {device.key} | `level-version`: the module |")
         if device.keywords:
-            out.append(f"| {', '.join('`%s`' % k for k in device.keywords)} | {device.key} | `type-keyword`: the param `polarity` |")
+            shown = KEYWORDS_SHOWN.get(device.key, ", ".join(f"`{word}`" for word in device.keywords))
+            out.append(f"| {shown} | {device.key} | `type-keyword`: the param `polarity` |")
         if "thermal" in names:
             out.append(f"| `thermal` | {device.key} | `thermal-flag`: the `...SelfHeating` module |")
         out.append(f"| `sens_*` | {device.key} | `sens` |")
+        if device.key in REFUSED_NAMES:
+            names = ", ".join(f"`{name}`" for name in REFUSED_NAMES[device.key])
+            out.append(f"| {names} | {device.key} | `refused-by-ngspice`: `{device.key}.c` lists them, `{device.key}mpar.c` has no case, so a card that sets one fails |")
     out.extend(compact_exclusions(devices))
     out.append("")
     return out
@@ -384,7 +456,7 @@ INTROS = {
     "jfet": "ngspice: element `J`, `.model ... njf|pjf`, level 1 (`jfet/`). Shichman-Hodges channel with the gate junction as two diodes; `rd` and `rs` above zero give the internal drain and source nodes (design 5.1).",
     "jfet2": "ngspice: element `J`, `.model ... njf|pjf level=2` (`jfet2/`). The Parker-Skellern model: the charge-control equations of the short-channel device with the thermal and drain-feedback relaxations; its parameter table differs from `Jfet`'s (design 3.1 rule 1).",
     "mes": "ngspice: element `Z`, `.model ... nmf|pmf level=1` (`mes/`). The Statz GaAs MESFET: the saturation voltage parameter `alpha`, the doping tail `b`, the gate junction as a diode; `rd` and `rs` above zero give the internal nodes.",
-    "mesa": "ngspice: element `Z`, `.model ... nmf|pmf level=2|3|4` (`mesa/`). The Ytterdal MESA model: one table for the three levels, so `level` is the enum param `MesaLevel` (design 3.1 rule 2); its nodes: the primes of drain, source and gate and the two gate-junction nodes.",
+    "mesa": "ngspice: element `Z`, `.model ... nmf|pmf level=2|3|4` (`mesa/`). The Ytterdal MESA model: one table for the three levels, so `level` is the enum param `MesaLevel` (design 3.1 rule 2); its nodes: the primes of drain, source and gate and the two gate-junction nodes. Its ports are `d`, `g`, `s` (design 3.2 rule 5); the model's `d` (the depth) would clash with the port `d` (spec §8.2.11), so its param is `d_active` (design 3.2 rule 2; *PARA REVISÃO*).",
     "hfet1": "ngspice: element `Z`, `.model ... nhfet|phfet level=5` (`hfet1/`). The Cappy HFET with the dual-junction gate: `m1d`, `m2d`, `m1s`, `m2s` are the exponents of the gate-drain and gate-source junctions.",
     "hfet2": "ngspice: element `Z`, `.model ... nhfet|phfet level=6` (`hfet2/`). The HFET with a charge-control channel of its own; its parameter table is not `Hfet1`'s.",
     "bjt": "ngspice: element `Q`, `.model ... npn|pnp`, level 1 (`bjt/`). The Gummel-Poon model with the extensions of ngspice (`nkf`, the quasi-saturation set `rco`, `vo`, `gamma`, `qco`, the temperature coefficients). The substrate is a port (`s`, design 3.1 rule 5); `rc`, `re`, `rb` above zero give the internal collector, emitter and base nodes, and the substrate junction hangs from the collector or from the base by `subs`.",
@@ -392,7 +464,7 @@ INTROS = {
     "mos1": "ngspice: element `M`, `.model ... nmos|pmos level=1` (`mos1/`). Shichman-Hodges with the Meyer gate capacitances; `rd`, `rs` (or `rsh` with `nrd`, `nrs`) give the internal drain and source nodes.",
     "mos2": "ngspice: element `M`, `level=2` (`mos2/`). The Grove-Frohman model with the saturation voltage from the solution of a quartic, the narrow-channel and short-channel corrections, and the Meyer capacitances.",
     "mos3": "ngspice: element `M`, `level=3` (`mos3/`). The semi-empirical short-channel model: `eta`, `theta`, `kappa`, `delta` and the Meyer capacitances.",
-    "mos6": "ngspice: element `M`, `level=6` (`mos6/`). The N-th power law model; ngspice has no noise and no AC entry for it (design 5.2: the library has AC by construction and no noise).",
+    "mos6": "ngspice: element `M`, `level=6` (`mos6/`). The N-th power law model; ngspice has no noise and no AC entry for it (`DEVacLoad`, `DEVnoise` are `NULL` in `mos6init.c`). The library has no noise and the AC of the other Meyer levels (`mos1acld.c`): outside a transient the gate charge currents are the Meyer capacitances of the operating point times the rate of their voltage, so the small-signal sweep sees them as linear capacitors.",
     "mos9": "ngspice: element `M`, `level=9` (`mos9/`). The modified level-3 model with the Meyer capacitances.",
 }
 
@@ -418,6 +490,11 @@ def ports_of(key):
     return PORTS["bjt"] if key in ("bjt", "vbic") else PORTS["jfet"]
 
 
+def common_note(name, text):
+    """The common decision `text` as the page `name` states it."""
+    return next((own for head, own in FAMILY_COMMON.get(name, {}).items() if text.startswith(head)), text)
+
+
 def render(name, notes):
     """The text of the page `name`."""
     page = PAGES[name]
@@ -432,7 +509,8 @@ def render(name, notes):
         out.extend(variant_sections(device.key))
         if device.key == "vdmos":
             out.extend(["## `VdmosSelfHeating(d, g, s, tj, tcase)`", "",
-                        "The same params as `Vdmos` (the table above, row for row); the module exists because a carrier port is never optional (design 3.1 rule 4). It computes the temperature from `device_kelvin(...) + potential(tj)` and gives the dissipated power to `tj`; `rthjc`, `rthca`, `cthj`, `rth_ext`, `derating` are the thermal network of the model and are read by this module only.", ""])
+                        "The same params as `Vdmos` (the table above, row for row); the module exists because a carrier port is never optional (design 3.1 rule 4). It computes the temperature from `device_kelvin(...) + potential(tj)` and gives the dissipated power to `tj`; `rthjc`, `rthca`, `cthj`, `rth_ext`, `derating` are the thermal network of the model and are read by this module only.", "",
+                        "**The thermal nodes carry the rise over the ambient, ngspice's the absolute temperature.** The potentials of `tj` and `tcase` are the rises of the junction and the case over the ambient, in kelvin, with the thermal reference at the ambient (design 3.7 rule 3). ngspice's thermal nodes carry the absolute temperature in degrees Celsius: its source `VdevTemp` holds the far end of `rthca` at the ambient (`vdmosload.c` 638-643, the instance's `temp`, else the circuit's). A thermal element a netlist places on ngspice's `tj` or `tc` therefore reads and drives the rise here; an element from `tc` to node 0 (as in `examples/vdmos/self-heating.sp`) pins ngspice's case near 0 °C and has no twin in the library's frame (the reason cell of that example in the Vdmos matrix).", ""])
     if name == "bipolar":
         out.extend(hicum2_sections())
     listed = exclusions(chosen)
@@ -442,10 +520,10 @@ def render(name, notes):
     out.append("## Decisions taken")
     out.append("")
     icnames = ", ".join(f"`{row.msl}`" for row in chosen[0].instance if row.msl.startswith("icv")) or ", ".join(f"`{name}`" for name, _ in IC_SCALARS.get(chosen[-1].key, ()))
-    common = [note.replace("{example}", EXAMPLE[name]).replace("{icnames}", icnames) for note in COMMON]
+    common = [note.replace("{example}", EXAMPLE[name]).replace("{icnames}", icnames) for note in (common_note(name, text) for text in COMMON)]
     if any(device.key in IC_VECTORS for device in chosen):
         vectors = ", ".join(f"`{device.key}`" for device in chosen if device.key in IC_VECTORS)
-        note = f"**`ic`** of {vectors} is the param `ic: Option<[f64; N]>` under ngspice's own name, its elements in ngspice's order (ngspice's table has no scalar initial condition for them; design 3.9 `ic-vector`, ruling 2026-12-22): given, each branch is held at its element in the operating point of a transient (section 16 H7)."
+        note = f"**`ic`** of {vectors} is the param `ic: [Option<f64>; N]`, each element `None` left out, under ngspice's own name, its elements in ngspice's order (ngspice's table has no scalar initial condition for them; design 3.9 `ic-vector`, ruling 2026-12-22): each given element holds its branch in the operating point of a transient (section 16 H7), so a card that gives a part of the vector is written as it is."
         common = [note if c.startswith("**`ic` and its vectors**") and not icnames else c for c in common]
         if icnames:
             common.append(note)
@@ -458,7 +536,7 @@ def render(name, notes):
 # the example of rule 1 each family gives, from its own setup and temperature files
 EXAMPLE = {
     "jfet": "ngspice's `xti` of the JFET adds a `pow` term only when it is given, so its default of 3 is not a default",
-    "mesfet": "the `phib` of `Mesa` and `Hfet1` is `0.5 q` by the setup, and `tf` is the temperature of the run, so neither is a constant",
+    "mesfet": "the `tf` of `Hfet1` is the temperature of the run, so not a constant",
     "bipolar": "ngspice's `rco` enables the quasi-saturation set only when it is given (`bjtload.c` 507), and `subs` is replaced by the polarity's default, so neither is a constant",
     "mosfet": "ngspice's `kp` is computed from `u0` and `tox` when it is not given, so its default of 2e-5 is not a default",
 }
@@ -475,30 +553,42 @@ COMMON = [
 ]
 
 
+# the common decisions a family states in its own words: `{page: {the bold head of the decision: its text}}`
+FAMILY_COMMON = {
+    "mosfet": {
+        "**Selectors and counts are `i32`**": "**Selectors and counts are `i32`** (design 3.3); flags are `bool`. `tpg` and `nlev` have no `where`: ngspice computes with any integer and raises no error for either (ruling 2026-12-22; `mos1temp.c` 84-88; the `switch` on `nlev` of `mos1noi.c` 156 has no `default`).",
+        "**`polarity`**": "**`polarity`** is the enum of ngspice's type keywords, default the first (the n-type); for `Mos1` to `Mos9` the model card always names one (`nmos`, `pmos`; spec 22.13 rule 9); `Vdmos` takes the n-type when the card names none (`vdmosset.c` 31-32), as the default does.",
+    },
+}
+
+
 FAMILY_NOTES = {
     "jfet": [
-        "**`Jfet2` is a module of its own** (design 3.1 rule 1: `level=2` selects another table). The Parker-Skellern equations are `Jfet2`'s; its params `hfe1`, `hfe2`, `hfg1`, `hfg2`, `lfg1`, `lfg2`, `acgam` have no description in ngspice's table and are the coefficients of `jfet2load.c` that the model task names.",
+        "**`Jfet2` is a module of its own** (design 3.1 rule 1: `level=2` selects another table). The Parker-Skellern equations are `Jfet2`'s; its params `hfe1`, `hfe2`, `hfg1`, `hfg2`, `lfg1`, `lfg2`, `acgam` have no description in ngspice's table (`jfet2parm.h`); their meanings and units are those of `psmodel.h` 70-103 and the equations of `psmodel.c` that read them.",
         "**`vtotc`, `betatce` and `xti` are `Option<f64>`**: `jfettemp.c` reads their given-ness (`vtotc` given selects `vto + vtotc ΔT` over `vto - tcv ΔT`; `betatce` given selects `beta 1.01^(betatce ΔT)` over `beta (T / tnom)^bex`; `xti` given adds the `pow` term).",
     ],
     "bipolar": [
         "**`subs` is `Option<i32>`**: left out it is 1 (vertical) for an `npn` and -1 (lateral) for a `pnp`; any other value is replaced by that default, as `bjtsetup.c` does (design 3.5 rule 2).",
         "**`areab` and `areac`** are `Option<f64>`, left out the emitter `area`.",
         "**The quasi-saturation set `rco`, `vo`, `gamma`, `qco`, `vg`, `cn`, `d`** is part of this module; ngspice enables it when `rco` is given (`bjtload.c` 507 reads `BJTintCollResistGiven`; `bjtsetup.c` 163 raises a value under 0.01 to 0.01), so `rco` is an `Option<f64>` and a card that gives it, even as 0, has the set.",
-        "**`tlev` and `tlevc` carry the laws of the temperature equations as `i32`** with no unit: `tlev` 0, 1 and 3 select the laws of the currents and the gain, `tlevc` 0 and 1 those of the junction capacitances and potentials (the table of the rows `tlev`, `tlevc`); `quasimod` selects whether the quasi-saturation set follows the temperature.",
+        "**`tlev` and `tlevc` carry the laws of the temperature equations as `i32`** with no unit: `tlev` 0, 1 and 3 select the laws of the currents and the gain, `tlevc` 0 and 1 those of the junction capacitances and potentials (the table of the rows `tlev`, `tlevc`); `quasimod` selects whether the quasi-saturation set follows the temperature; each accepts any integer, as ngspice does, and the rows say what another value computes.",
     ],
     "mesfet": [
-        "**`area` is an instance param** as in the JFET; ngspice's alias `m` of `area` for the MESFET is not a param (design 3.2 rule 1).",
+        "**`area` is an instance param** as in the JFET; the `m` of the MESFET is not an alias of `area` but the parallel multiplier, a parameter of its own (`MES_M`, `mesparam.c` 28-30), and is the param `m`. `off` is a flag of `Mesfet`, `Mesa`, `Hfet1` and `Hfet2` (`mesparam.c` 40, `mesaparam.c` 44, `hfetparam.c` 43, `hfet2param.c` 33).",
         "**`Mesa` carries `level` as the enum `MesaLevel`** (levels 2, 3, 4 share one table, design 3.1 rule 2); the params of level-specific equations are `Option` or defaulted as the map says and the model task lists, per level, which it reads.",
         "**`m` of `Mesa`, `Hfet1`, `Hfet2` is the model's knee exponent and is `m_knee`**; the instance `m` is the multiplier (design 3.2 rule 2).",
         "**`Hfet1` and `Hfet2` are modules of their own**: ngspice's levels 5 and 6 have different tables. `Hfet1`'s `gatemod` is an `i32` selector, 0 when the card does not give it (ngspice zero-allocates the model and `hfetload.c` 275 tests `gatemod == 0`).",
-        "**The defaults the setup sets** (`messetup.c`, `mesasetup.c`, `hfetsetup.c`, `hfet2setup.c`) are read from the C files by the tool (`setup_defaults`): a constant is the param's default and the param is `f64 = value` (design 3.4 rule 1; the table lists each, e.g. `klambda`, `kmu`, `kvto`, `kappa` 0, `eta1` 2, `d2` 0.2 µm); a default that depends on the polarity (`vt0` 0.15 or -0.15, `eta` 1.28 or 1.4, `mu`, `vs` of `Hfet1` and `Hfet2`) or on the run (`tf` the temperature of the run, `tlambda` and `teta0` the sentinel `DBL_MAX` that `mesatemp.c` replaces, `phib` 0.5 q) keeps the `Option<f64>` and the table's given-ness column states the setup's text.",
+        "**The defaults the setup sets** (`messetup.c`, `mesasetup.c`, `hfetsetup.c`, `hfet2setup.c`) are read from the C files into `models/setup_defaults.tsv` (`tools/interface.py --refresh-defaults`): a constant is the param's default and the param is `f64 = value` (design 3.4 rule 1; the table lists each, e.g. `klambda`, `kmu`, `kvto`, `kappa` 0, `eta1` 2); a param whose given-ness the temperature or load function reads keeps the `Option<f64>` though the setup gives it a constant (`eta2` and `d2` of `Hfet1` and `Hfet2`, `hfetload.c` 601, `hfet2load.c` 402); a default that depends on the polarity (`vt0` 0.15 or -0.15, `eta` 1.28 or 1.4, `mu`, `vs` of `Hfet1` and `Hfet2`) or on the run (`tf` the temperature of the run, `tlambda` and `teta0` the sentinel `DBL_MAX` that `mesatemp.c` replaces, `phib` 0.5 q) keeps the `Option<f64>` and the table's given-ness column states the setup's text.",
+        "**A temperature a model card gives is in °C wherever ngspice adds 273.15 when it reads it**: `td`, `ts`, `tf`, `tlambda`, `teta0`, `teta1`, `tmu` of `Mesa` (`mesaparam.c` 64, 68; `mesamparam.c` 184-196, 224) and `tf` of `Hfet1` (`hfetmpar.c` 182). A default ngspice writes in kelvin is stated in °C (`tmu` 300.15 K is 27 °C; `teta1` 0 K is -273.15 °C).",
+        "**`Mesa`'s ports are `d`, `g`, `s`** (design 3.2 rule 5): the model's `d` (the depth of the device) would clash with the port `d` (spec §8.2.11), so the param is `d_active` (a word, like `m_knee` and `ps_sat`; a trailing `_` is only for a keyword), a row of the rename table of design 3.2 rule 2 and spec §22.13 rule 6 (`d` to `d_active`, MESA; *PARA REVISÃO*, pending user review).",
     ],
     "mosfet": [
         "**`Vdmos` has the model `m` renamed `mj`** (the body-diode grading) and keeps the instance `m` as the multiplier; its `vdmos`, `vdmosn`, `vdmosp` keywords are the enum `VdmosPolarity`.",
-        "**Which of `vto`, `kp`, `gamma`, `phi` is computed when left out**, per level (`mos*temp.c`, `mos*set.c`); each is `Option<f64>` and the body computes it in ngspice's order. `Mos1`: only when `tox` is given and non-zero (`mos1temp.c` 61): then `kp = u0 cox 1e-4` (`u0` 600 left out) and, when `nsub` is given and above 1.45e16 cm^-3, `phi` from `nsub`, `gamma` from `nsub` and `cox`, `vto` from `phi`, `gamma`, `nss`, `tpg`; with `tox` left out or 0 none is computed and `kp` is 2e-5. `Mos6`: the same, but its transconductance is `kc = 0.5 u0 cox 1e-4` (default 5e-5), and it has no `kp`. `Mos2`, `Mos3`, `Mos9`: `tox` is 1e-7 left out (`mos2temp.c` 62, `mos3set.c` 133, `mos9set.c` 133), so `kp` is always computed from `u0` (600 left out) and `phi`, `gamma`, `vto` from `nsub` when it is given (above 1.45e16 cm^-3, `ni` at the temperature in `Mos3`).",
-        "**The model's `ps` of level 6 is `ps_sat`** and the instance `ps` is the source perimeter (design 3.2 rule 2); `as` is `as_`.",
+        "**Which of `vto`, `kp`, `gamma`, `phi` is computed when left out**, per level (`mos*temp.c`, `mos*set.c`); each is `Option<f64>` and the body computes it in ngspice's order. `Mos1`: only when `tox` is given and non-zero (`mos1temp.c` 61): then `kp = u0 cox 1e-4` (`u0` 600 left out) and, when `nsub` is given and above 1.45e10 cm^-3 (ngspice writes `nsub*1e6 > 1.45e16`, the doping in m^-3; `mos1temp.c` 74), `phi` from `nsub`, `gamma` from `nsub` and `cox`, `vto` from `phi`, `gamma`, `nss`, `tpg`; with `tox` left out or 0 none is computed and `kp` is 2e-5. `Mos6`: the same, but its transconductance is `kc = 0.5 u0 cox 1e-4` (default 5e-5), and it has no `kp`. `Mos2`, `Mos3`, `Mos9`: `tox` is 1e-7 left out (`mos2temp.c` 62, `mos3set.c` 133, `mos9set.c` 133), so `kp` is always computed from `u0` (600 left out) and `phi`, `gamma`, `vto` from `nsub` when it is given (above 1.45e10 cm^-3 in `Mos2`, `mos2temp.c` 74; above the intrinsic density at `tnom`, `1.45e10 cm^-3` scaled by `nifact`, in `Mos3` and `Mos9`, `mos3temp.c` 51-54 and 70, `mos9temp.c` 52-55 and 71). A doping at or below that bound is refused (\"Nsub < Ni\"): the `where` of `nsub` (`Mos1`, `Mos2`, `Mos6`) or of `tnom` (`Mos3`, `Mos9`).",
+        "**The model's `ps` of level 6 is `ps_sat`** and the instance `ps` is the source perimeter (design 3.2 rule 2): both are params, two rows of the table; `as` is `as_`.",
         "**`l` and `w` are `Option<f64>`**: left out they are ngspice's built-in `defl` and `defw` (100 µm), written in the body (design 3.4 rule 6); `ad` and `as_` are `Option<f64>`, left out 0.",
         "**The Meyer capacitances and the bulk junctions** are shared functions of the family (T68); `mjsw` and `cjsw` follow the table.",
+        "**`xd`, `alpha` and `input_delta` of `Mos3` and `Mos9` have no param** (design 3.9, row `refused-by-ngspice`): `mos3.c` 150-154 and `mos9.c` 151-155 list them, but `mos3mpar.c` and `mos9mpar.c` have no case for them (`default: return(E_BADPARM)`, `mos3mpar.c` 202-203, `mos9mpar.c` 194-195), so a card that sets one fails (`inpgmod.c` 148-150). The depletion factor `alpha` and the width coefficient `xd` are computed from `nsub` in the body, as `mos3temp.c` computes them.",
     ],
 }
 
@@ -1356,16 +1446,25 @@ STRUCTURAL_ROWS["soi3"] = (
     "| `body_port` | — | `bool = false` | — | Whether the body `b` is a terminal, bound by the variant module (a param of the private `Soi3Device` only); the terminal lists are those the model task reads from `soi3set.c`. | structural | none |",
     "| `thermal_port` | — | `bool = false` | — | Whether the temperature node `t` is a terminal or the module's own node, bound by the variant module (a param of the private `Soi3Device` only). | structural | none |",
 )
-HV_STRUCTURAL = (
-    "| `cosubnode` | — | `i32 = 0` | — | ngspice's switch of the fifth node (1 the substrate, 0 the temperature node), bound by the variant module to the value its terminal list needs: 0 for `...` and `...SelfHeating`, 1 for `...Substrate` and `...SubstrateSelfHeating` (a param of the private `...Device` only; ngspice reads it nowhere but in the node assignment, `hsmhvset.c` 923-942, `hsmhv2set.c` 1150-1167, so with four nodes no value changes anything). | structural | none |",
-    "| `substrate_port` | — | `bool = false` | — | Whether `sub` is a terminal (the `...Substrate...` variants) or held by the module, bound by the variant module (a param of the private `...Device` only). | structural | none |",
-    "| `thermal_port` | — | `bool = false` | — | Whether `t` is a terminal (the `...SelfHeating` variants) or the module's own temperature node, bound by the variant module (a param of the private `...Device` only). | structural | none |",
-)
-STRUCTURAL_ROWS["hisimhv1"] = HV_STRUCTURAL
-STRUCTURAL_ROWS["hisimhv2"] = HV_STRUCTURAL
+def hv_structural(substrate_where, thermal_where):
+    """The structural rows of a HiSIM_HV device, with the `where` its module writes on each terminal flag."""
+    return (
+        "| `cosubnode` | — | `i32 = 0` | — | ngspice's switch of the fifth node (1 the substrate, 0 the temperature node), bound by the variant module to the value its terminal list needs: 0 for `...` and `...SelfHeating`, 1 for `...Substrate` and `...SubstrateSelfHeating` (a param of the private `...Device` only; ngspice reads it nowhere but in the node assignment, `hsmhvset.c` 923-942, `hsmhv2set.c` 1150-1167, so with four nodes no value changes anything). | structural | none |",
+        "| `substrate_port` | — | `bool = false` | — | Whether `sub` is a terminal (the `...Substrate...` variants) or held by the module, bound by the variant module (a param of the private `...Device` only). | structural | " + substrate_where + " |",
+        "| `thermal_port` | — | `bool = false` | — | Whether `t` is a terminal (the `...SelfHeating` variants) or the module's own temperature node, bound by the variant module (a param of the private `...Device` only). | structural | " + thermal_where + " |",
+    )
+
+
+STRUCTURAL_ROWS["hisimhv1"] = hv_structural("`!substrate_port \\|\\| cosubnode != 0`", "`!thermal_port \\|\\| (substrate_port && cosubnode != 0) \\|\\| (!substrate_port && cosubnode == 0)`")
+STRUCTURAL_ROWS["hisimhv2"] = hv_structural("none", "`(!thermal_port \\|\\| (substrate_port && cosubnode != 0) \\|\\| (!substrate_port && cosubnode == 0)) && (!substrate_port \\|\\| cosubnode != 0 \\|\\| coselfheat <= 0 \\|\\| thermal_port)`")
+
+# the MESA and HFET models have no `tnom` on their card: ngspice reads the circuit's
+STRUCTURAL_ROWS["mesa"] = ("| `tnom` | `.options tnom` | `f64 = 27.0` | °C | Nominal temperature: ngspice has no model param and reads the circuit's `tnom` (`mesatemp.c` 60-61, 97, 111-149). | default (the option's built-in value, design 3.4 rule 6) | none |",)
+STRUCTURAL_ROWS["hfet1"] = ("| `tnom` | `.options tnom` | `f64 = 27.0` | °C | Nominal temperature: ngspice has no model param and reads the circuit's `tnom` (`hfettemp.c` 71-73). | default (the option's built-in value, design 3.4 rule 6) | none |",)
+STRUCTURAL_ROWS["hfet2"] = ("| `tnom` | `.options tnom` | `f64 = 27.0` | °C | Nominal temperature: ngspice has no model param and reads the circuit's `tnom` (`hfet2temp.c` 48). | default (the option's built-in value, design 3.4 rule 6) | none |",)
 
 # the devices whose ngspice table has only the vector `ic` (design 3.9 `ic-vector`, ruling 2026-12-22): the vector is the param
-# `ic: Option<[f64; N]>` under its own name, its elements in ngspice's order (the node differences the device's param function
+# `ic: [Option<f64>; N]` under its own name, its elements in ngspice's order (the node differences the device's param function
 # stores, element by element)
 SOI_IC = ("D-S", "G-S", "B-S", "E-S", "P-S")
 HISIM_IC = ("D-S", "G-S", "B-S")
@@ -1378,7 +1477,10 @@ def ic_rows(key):
     """The row of the param `ic`, the vector of the device's initial voltages."""
     pairs = IC_VECTORS[key]
     order = ", ".join(pairs)
-    return (f"| `ic` | `ic` | `Option<[f64; {len(pairs)}]>` | V | Initial voltages, in ngspice's order: the {order} node differences; given, each branch is held at its element in the operating point of a transient (section 16 H7). ngspice also accepts fewer elements; the param takes all {len(pairs)}. | option | none |",)
+    left_out = ", ".join(["None"] * len(pairs))
+    card = ("a card of k values gives the k-th element alone, because each case of `b4soipar.c` ends in `break` (deviations.md B4SOI-5)" if key == "bsimsoi"
+            else "a card of k values gives the first k elements")
+    return (f"| `ic` | `ic` | `[Option<f64>; {len(pairs)}] = [{left_out}]` | V | Initial voltages, in ngspice's order: the {order} node differences. Each given element holds its branch in the operating point of a transient (section 16 H7); one left out holds nothing. In ngspice {card}. | option, element by element | none |",)
 
 
 for key in IC_VECTORS:
@@ -1510,9 +1612,99 @@ FAMILY_NOTES.update({
 })
 
 
-if __name__ == "__main__":
-    which = sys.argv[1]
+def write_page(which):
+    """Writes the page `which` from the maps, the tables of this file and `interface_rows.tsv`."""
     if which == "bsim3":
         write_bsim3()
+        return
+    (ROOT / "interface" / f"{which}.md").write_text(render(which, FAMILY_NOTES.get(which, [])))
+
+
+def page_text(which):
+    """The path of the page `which` in the directory checked, and what this tool writes there."""
+    if which == "bsim3":
+        path = CHECKED / "bsim.md"
+        page = path.read_text()
+        before, rest = page.split(BSIM3_BEGIN, 1)
+        return path, before + render_bsim3() + rest.split(BSIM3_END, 1)[1]
+    return CHECKED / f"{which}.md", render(which, FAMILY_NOTES.get(which, []))
+
+
+# the library the pages describe
+LIBRARY = ROOT.parents[2] / "crates" / "piperine-language" / "std" / "spice"
+PARAM = re.compile(r"    (\w+): ((?:[^;\[]|\[[^\]]*\])*?)(?: where (.*?))?;?(?:\s*//.*)?$")
+
+
+def declared_params(family):
+    """The params of each module of the family: `{module: {param: (type, default, whether it has a where)}}`."""
+    modules = {}
+    for path in sorted([*LIBRARY.glob(f"{family}.msl"), *LIBRARY.glob(f"{family}/*.msl")]):
+        params = None
+        for line in path.read_text().splitlines():
+            opened = re.match(r"(?:pub )?module (\w+)", line)
+            param = PARAM.match(line)
+            if opened:
+                params = modules.setdefault(opened[1], {})
+            elif line.startswith("}"):
+                params = None
+            elif params is not None and param:
+                params.setdefault(param[1], (*declaration_of(param[2]), param[3] is not None))
+    return modules
+
+
+def declaration_of(text):
+    """The type and the default of a declaration, blanks taken out and a number read as its value."""
+    typ, _, default = (part.strip() for part in text.partition("="))
+    default = re.sub(r"\s", "", default)
+    return re.sub(r"\s", "", typ), number(default) or default
+
+
+def module_faults(path):
+    """The rows of a page whose type, default or `where` is not the module's: the module is the truth."""
+    faults, params, private = [], None, {}
+    modules = declared_params(path.stem)
+    for number_of_line, line in enumerate(path.read_text().splitlines(), 1):
+        heading = re.match(r"## `(\w+)\(", line)
+        if line.startswith("## "):
+            params = modules.get(heading[1]) if heading else None
+            private = modules.get(f"{heading[1]}Device", {}) if heading else {}
+        cells = [cell.strip() for cell in re.split(r"(?<!\\)\|", line)[1:-1]]
+        if params is None or len(cells) != len(CELL_COLUMNS) or not cells[0].startswith("`"):
+            continue
+        name = cells[0].strip("`")
+        declared = params.get(name) or private.get(name)
+        stated = (*declaration_of(cells[2].removesuffix(", required").strip("`")), not cells[6].startswith("none"))
+        if declared != stated:
+            faults.append(f"{path.name}:{number_of_line}: `{name}` is {stated} on the page and {declared} in the module (type, default, a `where`)")
+    return faults
+
+
+def check():
+    """The faults of the committed pages: a page that is not what this tool writes, named with its first line that differs, a
+    row that is not its module's param, and a cell of `interface_rows.tsv` that changes nothing."""
+    faults = []
+    for which in [*PAGES, "bsim3"]:
+        path, wanted = page_text(which)
+        lines, expected = path.read_text().split("\n"), wanted.split("\n")
+        if lines != expected:
+            at = next((index for index, pair in enumerate(zip(lines, expected)) if pair[0] != pair[1]), min(len(lines), len(expected)))
+            faults.append(f"{path.name}:{at + 1}: the page is not what `tools/interface.py {which}` writes: state the change in the tool or in `interface_rows.tsv` and run it")
+        faults.extend(module_faults(path))
+    idle = {(*row, column) for row, cells in ROW_CELLS.items() for column in cells} - CELLS_USED
+    faults.extend(f"interface_rows.tsv: the cell {', '.join(cell)} changes nothing" for cell in sorted(idle))
+    return faults
+
+
+# the pages `--check` reads; `INTERFACE_PAGES` names another directory (the repository test checks a changed copy with it)
+CHECKED = Path(os.environ.get("INTERFACE_PAGES", ROOT / "interface"))
+
+if __name__ == "__main__":
+    which = sys.argv[1]
+    if which == "--refresh-defaults":
+        refresh_defaults()
+    elif which == "--check":
+        found = check()
+        print("\n".join(found) if found else "every generated interface page is as the tool writes it")
+        sys.exit(1 if found else 0)
     else:
-        (ROOT / "interface" / f"{which}.md").write_text(render(which, FAMILY_NOTES.get(which, [])))
+        write_page(which)

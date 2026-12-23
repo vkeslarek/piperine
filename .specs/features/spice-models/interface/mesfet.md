@@ -9,9 +9,9 @@ ngspice: element `Z`, `.model ... nmf|pmf level=1` (`mes/`). The Statz GaAs MESF
 | Param | ngspice | Type and default | Unit | Meaning | Given-ness | `where` |
 | --- | --- | --- | --- | --- | --- | --- |
 | `polarity` | `nmf`, `pmf` | `MesfetPolarity = MesfetPolarity::Nmf` | — | The type keyword of the model card: `nmf`, `pmf`. | default (ngspice has no default: the card names one) | none |
+| `off` | `off` | `bool = false` | — | Device initially off: the gate voltages start at 0 V in place of -1 V (`mesparam.c` 40-41, `mesload.c` 120-124). | flag | none |
 | `area` | `area` | `f64 = 1.0` | — | Area factor. | default | none |
 | `m` | `m` | `Option<f64>` | — | Parallel multiplier: an instance param of its own (`MES_M`, `mesparam.c` 28-30; `mesacl.c` 36 reads it), not an alias of `area`. | option | none |
-| `off` | `off` | `bool = false` | — | Device initially off: the gate voltages start at 0 V in place of -1 V (`mesparam.c` 40-41, `mesload.c` 120-124). | flag | none |
 | `icvds` | `icvds` | `Option<f64>` | V | Initial D-S voltage. | computed | none |
 | `icvgs` | `icvgs` | `Option<f64>` | V | Initial G-S voltage. | computed | none |
 | `vt0` | `vt0` | `f64 = -2.0` | V | Pinch-off voltage. | default | none |
@@ -46,7 +46,6 @@ ngspice: element `Z`, `.model ... nmf|pmf level=2|3|4` (`mesa/`). The Ytterdal M
 | `td` | `td` | `Option<f64>` | °C | Instance drain temperature. | computed (left out, the run's temperature plus `dtemp`, `mesasetup.c` 246; a given value is read in °C, `mesaparam.c` 64 adds 273.15) | none |
 | `ts` | `ts` | `Option<f64>` | °C | Instance source temperature. | computed (left out, the run's temperature plus `dtemp`, `mesasetup.c` 249; a given value is read in °C, `mesaparam.c` 68 adds 273.15) | none |
 | `dtemp` | `dtemp` | `f64 = 0.0` | K | Instance temperature difference. | default | none |
-| `tnom` | `.options tnom` | `f64 = 27.0` | °C | Nominal temperature: ngspice has no model param and reads the circuit's `tnom` (`mesatemp.c` 60-61, 97, 111-149). | default (the option's built-in value, design 3.4 rule 6) | none |
 | `vto` | `vto` | `f64 = -1.26` | V | Pinch-off voltage. | default | none |
 | `lambda` | `lambda` | `f64 = 0.045` | 1/V | Output conductance parameter. | default | none |
 | `lambdahf` | `lambdahf` | `Option<f64>` | 1/V | Output conductance parameter at high frequencies. | computed | none |
@@ -107,6 +106,7 @@ ngspice: element `Z`, `.model ... nmf|pmf level=2|3|4` (`mesa/`). The Ytterdal M
 | `epsi` | `epsi` | `f64 = 12.244 * 8.85418e-12` | F/m | No description in ngspice's parameter table; the quantity the load function reads under this name. | default (set by `mesasetup.c`) | none |
 | `cas` | `cas` | `f64 = 1.0` | — | No description in ngspice's parameter table: the pure-number scale of the channel-side series capacitance of level 4, `1 / cas · d / epsi` (`mesaload.c` 950). | default | none |
 | `cbs` | `cbs` | `f64 = 1.0` | — | No description in ngspice's parameter table: the pure-number scale of the barrier-side series capacitance of level 4 (`mesaload.c` 951). | default | none |
+| `tnom` | `.options tnom` | `f64 = 27.0` | °C | Nominal temperature: ngspice has no model param and reads the circuit's `tnom` (`mesatemp.c` 60-61, 97, 111-149). | default (the option's built-in value, design 3.4 rule 6) | none |
 
 ## `Hfet1(d, g, s)`
 
@@ -123,7 +123,6 @@ ngspice: element `Z`, `.model ... nhfet|phfet level=5` (`hfet1/`). The Cappy HFE
 | `icvgs` | `icvgs` | `Option<f64>` | V | Initial G-S voltage. | computed | none |
 | `temp` | `temp` | `Option<f64>` | °C | Instance temperature. | option | none |
 | `dtemp` | `dtemp` | `f64 = 0.0` | K | Instance temperature difference. | default | none |
-| `tnom` | `.options tnom` | `f64 = 27.0` | °C | Nominal temperature: ngspice has no model param and reads the circuit's `tnom` (`hfettemp.c` 71-73). | default (the option's built-in value, design 3.4 rule 6) | none |
 | `vt0` | `vt0` | `Option<f64>` | V | Pinch-off voltage. | computed (`hfetsetup.c`: `0.15 for Nhfet, -0.15 for Phfet`) | none |
 | `lambda` | `lambda` | `f64 = 0.15` | 1/V | Output conductance parameter. | default | none |
 | `rd` | `rd` | `f64 = 0.0` | Ω | Drain ohmic resistance. | default | none |
@@ -188,6 +187,7 @@ ngspice: element `Z`, `.model ... nhfet|phfet level=5` (`hfet1/`). The Cappy HFE
 | `klambda` | `klambda` | `f64 = 0.0` | 1/(V K) | No description in ngspice's parameter table; the quantity the load function reads under this name. | default (set by `hfetsetup.c`) | none |
 | `kmu` | `kmu` | `f64 = 0.0` | m^2/(V s K) | No description in ngspice's parameter table; the quantity the load function reads under this name. | default (set by `hfetsetup.c`) | none |
 | `kvto` | `kvto` | `f64 = 0.0` | V/K | No description in ngspice's parameter table; the quantity the load function reads under this name. | default (set by `hfetsetup.c`) | none |
+| `tnom` | `.options tnom` | `f64 = 27.0` | °C | Nominal temperature: ngspice has no model param and reads the circuit's `tnom` (`hfettemp.c` 71-73). | default (the option's built-in value, design 3.4 rule 6) | none |
 
 ## `Hfet2(d, g, s)`
 
@@ -204,7 +204,6 @@ ngspice: element `Z`, `.model ... nhfet|phfet level=6` (`hfet2/`). The HFET with
 | `icvgs` | `icvgs` | `Option<f64>` | V | Initial G-S voltage. | computed | none |
 | `temp` | `temp` | `Option<f64>` | °C | Instance temperature. | option | none |
 | `dtemp` | `dtemp` | `f64 = 0.0` | K | Instance temperature difference. | default | none |
-| `tnom` | `.options tnom` | `f64 = 27.0` | °C | Nominal temperature: ngspice has no model param and reads the circuit's `tnom` (`hfet2temp.c` 48). | default (the option's built-in value, design 3.4 rule 6) | none |
 | `cf` | `cf` | `f64 = 0.0` | F | No description in ngspice's parameter table; the quantity the load function reads under this name. | default (set by `hfet2setup.c`) | none |
 | `d1` | `d1` | `f64 = 3e-08` | m | No description in ngspice's parameter table; the quantity the load function reads under this name. | default (set by `hfet2setup.c`) | none |
 | `d2` | `d2` | `Option<f64>` | m | No description in ngspice's parameter table; the quantity the load function reads under this name. | option (`hfet2load.c` 402 reads its given-ness with `eta2`; left out, 0.2 µm, `hfet2setup.c` 30-31) | none |
@@ -241,6 +240,7 @@ ngspice: element `Z`, `.model ... nhfet|phfet level=6` (`hfet2/`). The HFET with
 | `vt0` | `vt0` | `Option<f64>` | V | Pinch-off voltage. | computed (`hfet2setup.c`: `0.15 for Nhfet, -0.15 for Phfet`) | none |
 | `vt1` | `vt1` | `Option<f64>` | V | No description in ngspice's parameter table; the quantity the load function reads under this name. | computed (left out, `vt0 + q nmax di / epsi`, `hfet2temp.c` 34-35) | none |
 | `vt2` | `vt2` | `Option<f64>` | V | No description in ngspice's parameter table; the quantity the load function reads under this name. | computed (left out, `vt0`, `hfet2temp.c` 36-37) | none |
+| `tnom` | `.options tnom` | `f64 = 27.0` | °C | Nominal temperature: ngspice has no model param and reads the circuit's `tnom` (`hfet2temp.c` 48). | default (the option's built-in value, design 3.4 rule 6) | none |
 
 ## Ngspice parameters with no param
 
@@ -269,6 +269,6 @@ ngspice: element `Z`, `.model ... nhfet|phfet level=6` (`hfet2/`). The HFET with
 9. **`Mesa` carries `level` as the enum `MesaLevel`** (levels 2, 3, 4 share one table, design 3.1 rule 2); the params of level-specific equations are `Option` or defaulted as the map says and the model task lists, per level, which it reads.
 10. **`m` of `Mesa`, `Hfet1`, `Hfet2` is the model's knee exponent and is `m_knee`**; the instance `m` is the multiplier (design 3.2 rule 2).
 11. **`Hfet1` and `Hfet2` are modules of their own**: ngspice's levels 5 and 6 have different tables. `Hfet1`'s `gatemod` is an `i32` selector, 0 when the card does not give it (ngspice zero-allocates the model and `hfetload.c` 275 tests `gatemod == 0`).
-12. **The defaults the setup sets** (`messetup.c`, `mesasetup.c`, `hfetsetup.c`, `hfet2setup.c`) are read from the C files by the tool (`setup_defaults`): a constant is the param's default and the param is `f64 = value` (design 3.4 rule 1; the table lists each, e.g. `klambda`, `kmu`, `kvto`, `kappa` 0, `eta1` 2); a param whose given-ness the temperature or load function reads keeps the `Option<f64>` though the setup gives it a constant (`eta2` and `d2` of `Hfet1` and `Hfet2`, `hfetload.c` 601, `hfet2load.c` 402); a default that depends on the polarity (`vt0` 0.15 or -0.15, `eta` 1.28 or 1.4, `mu`, `vs` of `Hfet1` and `Hfet2`) or on the run (`tf` the temperature of the run, `tlambda` and `teta0` the sentinel `DBL_MAX` that `mesatemp.c` replaces, `phib` 0.5 q) keeps the `Option<f64>` and the table's given-ness column states the setup's text.
+12. **The defaults the setup sets** (`messetup.c`, `mesasetup.c`, `hfetsetup.c`, `hfet2setup.c`) are read from the C files into `models/setup_defaults.tsv` (`tools/interface.py --refresh-defaults`): a constant is the param's default and the param is `f64 = value` (design 3.4 rule 1; the table lists each, e.g. `klambda`, `kmu`, `kvto`, `kappa` 0, `eta1` 2); a param whose given-ness the temperature or load function reads keeps the `Option<f64>` though the setup gives it a constant (`eta2` and `d2` of `Hfet1` and `Hfet2`, `hfetload.c` 601, `hfet2load.c` 402); a default that depends on the polarity (`vt0` 0.15 or -0.15, `eta` 1.28 or 1.4, `mu`, `vs` of `Hfet1` and `Hfet2`) or on the run (`tf` the temperature of the run, `tlambda` and `teta0` the sentinel `DBL_MAX` that `mesatemp.c` replaces, `phib` 0.5 q) keeps the `Option<f64>` and the table's given-ness column states the setup's text.
 13. **A temperature a model card gives is in °C wherever ngspice adds 273.15 when it reads it**: `td`, `ts`, `tf`, `tlambda`, `teta0`, `teta1`, `tmu` of `Mesa` (`mesaparam.c` 64, 68; `mesamparam.c` 184-196, 224) and `tf` of `Hfet1` (`hfetmpar.c` 182). A default ngspice writes in kelvin is stated in °C (`tmu` 300.15 K is 27 °C; `teta1` 0 K is -273.15 °C).
 14. **`Mesa`'s ports are `d`, `g`, `s`** (design 3.2 rule 5): the model's `d` (the depth of the device) would clash with the port `d` (spec §8.2.11), so the param is `d_active` (a word, like `m_knee` and `ps_sat`; a trailing `_` is only for a keyword), a row of the rename table of design 3.2 rule 2 and spec §22.13 rule 6 (`d` to `d_active`, MESA; *PARA REVISÃO*, pending user review).

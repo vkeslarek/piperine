@@ -574,7 +574,7 @@ ngspice: element `M`, `.model ... nmos|pmos level=68` (`hisim2/`). HiSIM 2.8.0: 
 | `vgbr_max` | `vgbr_max` | `Option<f64>` | V | Maximum voltage G-B branch. | option | none |
 | `vbsr_max` | `vbsr_max` | `Option<f64>` | V | Maximum voltage B-S branch. | option | none |
 | `vbdr_max` | `vbdr_max` | `Option<f64>` | V | Maximum voltage B-D branch. | option | none |
-| `ic` | `ic` | `Option<[f64; 3]>` | V | Initial voltages, in ngspice's order: the D-S, G-S, B-S node differences; given, each branch is held at its element in the operating point of a transient (section 16 H7). ngspice also accepts fewer elements; the param takes all 3. | option | none |
+| `ic` | `ic` | `[Option<f64>; 3] = [None, None, None]` | V | Initial voltages, in ngspice's order: the D-S, G-S, B-S node differences. Each given element holds its branch in the operating point of a transient (section 16 H7); one left out holds nothing. In ngspice a card of k values gives the first k elements. | option, element by element | none |
 
 ## `HisimHv1(d, g, s, b)`
 
@@ -584,7 +584,7 @@ ngspice: element `M`, `.model ... nmos|pmos level=73 version=1.x` (`hisimhv1/`).
 | --- | --- | --- | --- | --- | --- | --- |
 | `polarity` | `nmos`, `pmos` | `MosfetPolarity = MosfetPolarity::Nmos` | — | The type keyword of the model card: `nmos`, `pmos`. | default (ngspice has no default: the card names one) | none |
 | `coselfheat` | `coselfheat` | `i32 = 0` | — | Calculation of self heating model. | default (the instance value overrides the model's, one param: design 3.2 rule 3) | none |
-| `l` | `l` | `f64 = 2e-06` | m | Length. | default | none |
+| `l` | `l` | `f64 = 2.0e-6` | m | Length. | default | `l + xl - (xld + xldld + 2.0 * (ll / C_M2CM.powf(lln)) / (l + xl + lld).powf(lln)) > 0.0` |
 | `w` | `w` | `f64 = 5e-06` | m | Width. | default | none |
 | `ad` | `ad` | `f64 = 0.0` | m^2 | Drain area. | default | none |
 | `as_` | `as` | `f64 = 0.0` | m^2 | Source area. | default | none |
@@ -595,27 +595,27 @@ ngspice: element `M`, `.model ... nmos|pmos level=73 version=1.x` (`hisimhv1/`).
 | `dtemp` | `dtemp` | `f64 = 0.0` | K | No description in ngspice's parameter table; the quantity the load function reads under this name. | default | none |
 | `off` | `off` | `bool = false` | — | Device is initially off. | flag | none |
 | `corbnet` | `corbnet` | `i32 = 0` | — | Activate body resistance (1) or not (0). | default (the instance value overrides the model's, one param: design 3.2 rule 3) | none |
-| `rbpb` | `rbpb` | `Option<f64>` | Ω | No description in ngspice's parameter table; the quantity the load function reads under this name. | option | none |
-| `rbpd` | `rbpd` | `Option<f64>` | Ω | No description in ngspice's parameter table; the quantity the load function reads under this name. | option | none |
-| `rbps` | `rbps` | `Option<f64>` | Ω | No description in ngspice's parameter table; the quantity the load function reads under this name. | option | none |
-| `rbdb` | `rbdb` | `Option<f64>` | Ω | No description in ngspice's parameter table; the quantity the load function reads under this name. | option | none |
-| `rbsb` | `rbsb` | `Option<f64>` | Ω | No description in ngspice's parameter table; the quantity the load function reads under this name. | option | none |
+| `rbpb` | `rbpb` | `f64 = 50.0e0` | Ω | No description in ngspice's parameter table; the quantity the load function reads under this name. | default | none |
+| `rbpd` | `rbpd` | `f64 = 50.0e0` | Ω | No description in ngspice's parameter table; the quantity the load function reads under this name. | default | none |
+| `rbps` | `rbps` | `f64 = 50.0e0` | Ω | No description in ngspice's parameter table; the quantity the load function reads under this name. | default | none |
+| `rbdb` | `rbdb` | `f64 = 50.0e0` | Ω | No description in ngspice's parameter table; the quantity the load function reads under this name. | default | none |
+| `rbsb` | `rbsb` | `f64 = 50.0e0` | Ω | No description in ngspice's parameter table; the quantity the load function reads under this name. | default | none |
 | `corg` | `corg` | `i32 = 0` | — | Activate gate resistance (1) or not (0). | default (the instance value overrides the model's, one param: design 3.2 rule 3) | none |
 | `ngcon` | `ngcon` | `f64 = 1.0` | — | Number of gate contacts. | default | none |
 | `xgw` | `xgw` | `f64 = 0.0` | m | Distance from gate contact to channel edge. | default | none |
 | `xgl` | `xgl` | `f64 = 0.0` | m | Offset of gate length due to variation in patterning. | default | none |
-| `nf` | `nf` | `f64 = 1.0` | — | Number of fingers. | default | none |
+| `nf` | `nf` | `f64 = 1.0` | — | Number of fingers. | default | `w / nf + xw - 2.0 * (xwd + (wl / C_M2CM.powf(wln)) / (w / nf + xw + wld).powf(wln)) > 0.0` |
 | `sa` | `sa` | `f64 = 0.0` | m | Distance from STI edge to Gate edge [m]. | default | none |
 | `sb` | `sb` | `f64 = 0.0` | m | Distance from STI edge to Gate edge [m]. | default | none |
 | `sd` | `sd` | `f64 = 0.0` | m | Distance from Gate edge to Gate edge [m]. | default | none |
 | `nsubcdfm` | `nsubcdfm` | `Option<f64>` | 1/cm^3 | Constant part of Nsub for DFM [1/cm^3]. | option | none |
 | `m` | `m` | `Option<f64>` | - | Multiplication factor [-]. | option | none |
-| `subld1` | `subld1` | `Option<f64>` | - | Parameter for impact-ionization current in the drift region [-]. | option | none |
-| `subld2` | `subld2` | `Option<f64>` | m^{-1}*V^{3/2} | Parameter for impact-ionization current in the drift region [m^{-1}*V^{3/2}]. | option | none |
+| `subld1` | `subld1` | `f64 = 0.0` | - | Parameter for impact-ionization current in the drift region [-]. | default | none |
+| `subld2` | `subld2` | `f64 = 0.0` | m^{-1}*V^{3/2} | Parameter for impact-ionization current in the drift region [m^{-1}*V^{3/2}]. | default | none |
 | `lover` | `lover` | `Option<f64>` | m | Overlap length on source side [m]. | option | none |
 | `lovers` | `lovers` | `Option<f64>` | m | Overlap length on source side [m]. | option | none |
-| `loverld` | `loverld` | `Option<f64>` | m | Overlap length on drain side [m]. | option | none |
-| `ldrift1` | `ldrift1` | `Option<f64>` | m | Parameter for drift region length-1 [m]. | option | none |
+| `loverld` | `loverld` | `f64 = 1.0e-6` | m | Overlap length on drain side [m]. | default | none |
+| `ldrift1` | `ldrift1` | `f64 = 1.0e-6` | m | Parameter for drift region length-1 [m]. | default | none |
 | `ldrift2` | `ldrift2` | `Option<f64>` | m | Parameter for drift region length-2 [m]. | option | none |
 | `ldrift1s` | `ldrift1s` | `Option<f64>` | m | Parameter for drift region length-1 on source side[m]. | option | none |
 | `ldrift2s` | `ldrift2s` | `Option<f64>` | m | Parameter for drift region length-2 on source side[m]. | option | none |
@@ -630,7 +630,7 @@ ngspice: element `M`, `.model ... nmos|pmos level=73 version=1.x` (`hisimhv1/`).
 | `coiigs` | `coiigs` | `i32 = 0` | — | Calculate igate. | default | none |
 | `cogidl` | `cogidl` | `i32 = 0` | — | Calculate igidl. | default | none |
 | `coovlp` | `coovlp` | `i32 = 1` | — | Calculate overlap charge on the drain side. | default | none |
-| `coovlps` | `coovlps` | `i32 = 0` | — | Calculate overlap charge on the source side. | default | none |
+| `coovlps` | `coovlps` | `Option<i32>` | — | Calculate overlap charge on the source side. | option: left out, 0, or `coovlp` for `cosym` (`hsmhvset.c` 756) | none |
 | `coflick` | `coflick` | `i32 = 0` | — | Calculate 1/f noise. | default | none |
 | `coisti` | `coisti` | `i32 = 0` | — | Calculate STI. | default | none |
 | `conqs` | `conqs` | `i32 = 0` | — | Calculate in nqs mode or qs mode. | default | none |
@@ -853,7 +853,7 @@ ngspice: element `M`, `.model ... nmos|pmos level=73 version=1.x` (`hisimhv1/`).
 | `dly1` | `dly1` | `f64 = 1e-10` | - | Parameter for transit time [-]. | default | none |
 | `dly2` | `dly2` | `f64 = 0.7` | - | Parameter for transit time [-]. | default | none |
 | `dly3` | `dly3` | `f64 = 8e-07` | s/F | Parameter for transforming bulk charge [s/F]. | default | none |
-| `dlyov` | `dlyov` | `Option<f64>` | s/F | Parameter for transforming overlap charge [s/F]. | option | none |
+| `dlyov` | `dlyov` | `f64 = 0.0` | s/F | Parameter for transforming overlap charge [s/F]. | default | none |
 | `tnom` | `tnom` | `f64 = 27.0` | °C | Nominal temperature, in degrees Celsius (spec 22.13 rule 10): ngspice's table says [K], but `hsmhvset.c` 1445 adds 273.15 to it. | default (`hsmhvset.c` 360 sets 27 when not given, not the run's nominal temperature) | none |
 | `ovslp` | `ovslp` | `f64 = 2.1e-07` | — | No description in ngspice's parameter table; the quantity the load function reads under this name. | default | none |
 | `ovmag` | `ovmag` | `f64 = 0.6` | V | No description in ngspice's parameter table; the quantity the load function reads under this name. | default | none |
@@ -901,7 +901,7 @@ ngspice: element `M`, `.model ... nmos|pmos level=73 version=1.x` (`hisimhv1/`).
 | `ldrift` | `ldrift` | `Option<f64>` | m | Alias for ldrift2. | option | none |
 | `rdtemp1` | `rdtemp1` | `f64 = 0.0` | 1/K | Temperature-dependence of Rd. | default | none |
 | `rdtemp2` | `rdtemp2` | `f64 = 0.0` | 1/K^2 | Temperature-dependence of Rd. | default | none |
-| `rth0r` | `rth0r` | `Option<f64>` | — | Heat radiation for SHE. | option | none |
+| `rth0r` | `rth0r` | `f64 = 0.0` | — | Heat radiation for SHE. | default | none |
 | `rdvdtemp1` | `rdvdtemp1` | `f64 = 0.0` | 1/K | Temperature-dependence of RDVD. | default | none |
 | `rdvdtemp2` | `rdvdtemp2` | `f64 = 0.0` | 1/K^2 | Temperature-dependence of RDVD. | default | none |
 | `rth0w` | `rth0w` | `f64 = 0.0` | — | Width-dependence of RTH0. | default | none |
@@ -1207,10 +1207,10 @@ ngspice: element `M`, `.model ... nmos|pmos level=73 version=1.x` (`hisimhv1/`).
 | `vgbr_max` | `vgbr_max` | `Option<f64>` | V | Maximum voltage G-B branch. | option | none |
 | `vbsr_max` | `vbsr_max` | `Option<f64>` | V | Maximum voltage B-S branch. | option | none |
 | `vbdr_max` | `vbdr_max` | `Option<f64>` | V | Maximum voltage B-D branch. | option | none |
-| `ic` | `ic` | `Option<[f64; 3]>` | V | Initial voltages, in ngspice's order: the D-S, G-S, B-S node differences; given, each branch is held at its element in the operating point of a transient (section 16 H7). ngspice also accepts fewer elements; the param takes all 3. | option | none |
+| `ic` | `ic` | `[Option<f64>; 3] = [None, None, None]` | V | Initial voltages, in ngspice's order: the D-S, G-S, B-S node differences. Each given element holds its branch in the operating point of a transient (section 16 H7); one left out holds nothing. In ngspice a card of k values gives the first k elements. | option, element by element | none |
 | `cosubnode` | — | `i32 = 0` | — | ngspice's switch of the fifth node (1 the substrate, 0 the temperature node), bound by the variant module to the value its terminal list needs: 0 for `...` and `...SelfHeating`, 1 for `...Substrate` and `...SubstrateSelfHeating` (a param of the private `...Device` only; ngspice reads it nowhere but in the node assignment, `hsmhvset.c` 923-942, `hsmhv2set.c` 1150-1167, so with four nodes no value changes anything). | structural | none |
-| `substrate_port` | — | `bool = false` | — | Whether `sub` is a terminal (the `...Substrate...` variants) or held by the module, bound by the variant module (a param of the private `...Device` only). | structural | none |
-| `thermal_port` | — | `bool = false` | — | Whether `t` is a terminal (the `...SelfHeating` variants) or the module's own temperature node, bound by the variant module (a param of the private `...Device` only). | structural | none |
+| `substrate_port` | — | `bool = false` | — | Whether `sub` is a terminal (the `...Substrate...` variants) or held by the module, bound by the variant module (a param of the private `...Device` only). | structural | `!substrate_port \|\| cosubnode != 0` |
+| `thermal_port` | — | `bool = false` | — | Whether `t` is a terminal (the `...SelfHeating` variants) or the module's own temperature node, bound by the variant module (a param of the private `...Device` only). | structural | `!thermal_port \|\| (substrate_port && cosubnode != 0) \|\| (!substrate_port && cosubnode == 0)` |
 
 ### The terminal lists of `HisimHv1`
 
@@ -1233,7 +1233,7 @@ ngspice: element `M`, `.model ... nmos|pmos level=73 version=2.x` (`hisimhv2/`).
 | --- | --- | --- | --- | --- | --- | --- |
 | `polarity` | `nmos`, `pmos` | `MosfetPolarity = MosfetPolarity::Nmos` | — | The type keyword of the model card: `nmos`, `pmos`. | default (ngspice has no default: the card names one) | none |
 | `coselfheat` | `coselfheat` | `i32 = 0` | — | Calculation of self heating model. | default (the instance value overrides the model's, one param: design 3.2 rule 3) | none |
-| `l` | `l` | `f64 = 2e-06` | m | Length. | default | none |
+| `l` | `l` | `f64 = 2.0e-6` | m | Length. | default | `l + xl - (xld + (ll / C_M2CM.powf(lln)) / (l + xl + lld).powf(lln)) - (xldld.max(0.0) + (ll / C_M2CM.powf(lln)) / (l + xl + lld).powf(lln)) > 0.0` |
 | `w` | `w` | `f64 = 5e-06` | m | Width. | default | none |
 | `ad` | `ad` | `f64 = 0.0` | m^2 | Drain area. | default | none |
 | `as_` | `as` | `f64 = 0.0` | m^2 | Source area. | default | none |
@@ -1244,28 +1244,28 @@ ngspice: element `M`, `.model ... nmos|pmos level=73 version=2.x` (`hisimhv2/`).
 | `dtemp` | `dtemp` | `f64 = 0.0` | K | No description in ngspice's parameter table; the quantity the load function reads under this name. | default | none |
 | `off` | `off` | `bool = false` | — | Device is initially off. | flag | none |
 | `corbnet` | `corbnet` | `i32 = 0` | — | Activate body resistance (1) or not (0). | default (the instance value overrides the model's, one param: design 3.2 rule 3) | none |
-| `rbpb` | `rbpb` | `Option<f64>` | Ω | No description in ngspice's parameter table; the quantity the load function reads under this name. | option | none |
-| `rbpd` | `rbpd` | `Option<f64>` | Ω | No description in ngspice's parameter table; the quantity the load function reads under this name. | option | none |
-| `rbps` | `rbps` | `Option<f64>` | Ω | No description in ngspice's parameter table; the quantity the load function reads under this name. | option | none |
-| `rbdb` | `rbdb` | `Option<f64>` | Ω | No description in ngspice's parameter table; the quantity the load function reads under this name. | option | none |
-| `rbsb` | `rbsb` | `Option<f64>` | Ω | No description in ngspice's parameter table; the quantity the load function reads under this name. | option | none |
+| `rbpb` | `rbpb` | `f64 = 50.0e0` | Ω | No description in ngspice's parameter table; the quantity the load function reads under this name. | default | none |
+| `rbpd` | `rbpd` | `f64 = 50.0e0` | Ω | No description in ngspice's parameter table; the quantity the load function reads under this name. | default | none |
+| `rbps` | `rbps` | `f64 = 50.0e0` | Ω | No description in ngspice's parameter table; the quantity the load function reads under this name. | default | none |
+| `rbdb` | `rbdb` | `f64 = 50.0e0` | Ω | No description in ngspice's parameter table; the quantity the load function reads under this name. | default | none |
+| `rbsb` | `rbsb` | `f64 = 50.0e0` | Ω | No description in ngspice's parameter table; the quantity the load function reads under this name. | default | none |
 | `corg` | `corg` | `i32 = 0` | — | Activate gate resistance (1) or not (0). | default (the instance value overrides the model's, one param: design 3.2 rule 3) | none |
 | `ngcon` | `ngcon` | `f64 = 1.0` | — | Number of gate contacts. | default | none |
 | `xgw` | `xgw` | `f64 = 0.0` | m | Distance from gate contact to channel edge. | default | none |
 | `xgl` | `xgl` | `f64 = 0.0` | m | Offset of gate length due to variation in patterning. | default | none |
-| `nf` | `nf` | `f64 = 1.0` | — | Number of fingers. | default | none |
+| `nf` | `nf` | `f64 = 1.0` | — | Number of fingers. | default | `w / nf + xw - 2.0 * (xwd + (wl / C_M2CM.powf(wln)) / (w / nf + xw + wld).powf(wln)) > 0.0` |
 | `sa` | `sa` | `f64 = 0.0` | m | Distance from STI edge to Gate edge [m]. | default | none |
 | `sb` | `sb` | `f64 = 0.0` | m | Distance from STI edge to Gate edge [m]. | default | none |
 | `sd` | `sd` | `f64 = 0.0` | m | Distance from Gate edge to Gate edge [m]. | default | none |
 | `nsubcdfm` | `nsubcdfm` | `Option<f64>` | 1/cm^3 | Constant part of Nsub for DFM [1/cm^3]. | option | none |
 | `m` | `m` | `Option<f64>` | - | Multiplication factor [-]. | option | none |
-| `subld1` | `subld1` | `Option<f64>` | - | Parameter for impact-ionization current in the drift region [-]. | option | none |
-| `subld2` | `subld2` | `Option<f64>` | m^{-1}*V^{3/2} | Parameter for impact-ionization current in the drift region [m^{-1}*V^{3/2}]. | option | none |
+| `subld1` | `subld1` | `f64 = 0.0` | - | Parameter for impact-ionization current in the drift region [-]. | default | none |
+| `subld2` | `subld2` | `f64 = 0.0` | m^{-1}*V^{3/2} | Parameter for impact-ionization current in the drift region [m^{-1}*V^{3/2}]. | default | none |
 | `lover` | `lover` | `Option<f64>` | m | Overlap length on source side [m]. | option | none |
 | `lovers` | `lovers` | `Option<f64>` | m | Overlap length on source side [m]. | option | none |
-| `loverld` | `loverld` | `Option<f64>` | m | Overlap length on drain side [m]. | option | none |
-| `ldrift1` | `ldrift1` | `Option<f64>` | m | Parameter for drift region length-1 [m]. | option | none |
-| `ldrift2` | `ldrift2` | `Option<f64>` | m | Parameter for drift region length-2 [m]. | option | none |
+| `loverld` | `loverld` | `f64 = 1.0e-6` | m | Overlap length on drain side [m]. | default | none |
+| `ldrift1` | `ldrift1` | `f64 = 1.0e-6` | m | Parameter for drift region length-1 [m]. | default | none |
+| `ldrift2` | `ldrift2` | `f64 = 1.0e-6` | m | Parameter for drift region length-2 [m]. | default | none |
 | `ldrift1s` | `ldrift1s` | `Option<f64>` | m | Parameter for drift region length-1 on source side[m]. | option | none |
 | `ldrift2s` | `ldrift2s` | `Option<f64>` | m | Parameter for drift region length-2 on source side[m]. | option | none |
 | `info` | `info` | `i32 = 0` | — | Information level (for debug, etc.). | default | none |
@@ -1279,7 +1279,7 @@ ngspice: element `M`, `.model ... nmos|pmos level=73 version=2.x` (`hisimhv2/`).
 | `coiigs` | `coiigs` | `i32 = 0` | — | Calculate igate. | default | none |
 | `cogidl` | `cogidl` | `i32 = 0` | — | Calculate igidl. | default | none |
 | `coovlp` | `coovlp` | `i32 = 1` | — | Calculate overlap charge on the drain side. | default | none |
-| `coovlps` | `coovlps` | `i32 = 0` | — | Calculate overlap charge on the source side. | default | none |
+| `coovlps` | `coovlps` | `Option<i32>` | — | Calculate overlap charge on the source side. | option: left out, 0, or `coovlp` for `cosym` (`hsmhv2set.c` 974-975) | none |
 | `coflick` | `coflick` | `i32 = 0` | — | Calculate 1/f noise. | default | none |
 | `coisti` | `coisti` | `i32 = 0` | — | Calculate STI. | default | none |
 | `conqs` | `conqs` | `i32 = 0` | — | Calculate in nqs mode or qs mode. | default | none |
@@ -1976,10 +1976,10 @@ ngspice: element `M`, `.model ... nmos|pmos level=73 version=2.x` (`hisimhv2/`).
 | `vgbr_max` | `vgbr_max` | `Option<f64>` | V | Maximum voltage G-B branch. | option | none |
 | `vbsr_max` | `vbsr_max` | `Option<f64>` | V | Maximum voltage B-S branch. | option | none |
 | `vbdr_max` | `vbdr_max` | `Option<f64>` | V | Maximum voltage B-D branch. | option | none |
-| `ic` | `ic` | `Option<[f64; 3]>` | V | Initial voltages, in ngspice's order: the D-S, G-S, B-S node differences; given, each branch is held at its element in the operating point of a transient (section 16 H7). ngspice also accepts fewer elements; the param takes all 3. | option | none |
+| `ic` | `ic` | `[Option<f64>; 3] = [None, None, None]` | V | Initial voltages, in ngspice's order: the D-S, G-S, B-S node differences. Each given element holds its branch in the operating point of a transient (section 16 H7); one left out holds nothing. In ngspice a card of k values gives the first k elements. | option, element by element | none |
 | `cosubnode` | — | `i32 = 0` | — | ngspice's switch of the fifth node (1 the substrate, 0 the temperature node), bound by the variant module to the value its terminal list needs: 0 for `...` and `...SelfHeating`, 1 for `...Substrate` and `...SubstrateSelfHeating` (a param of the private `...Device` only; ngspice reads it nowhere but in the node assignment, `hsmhvset.c` 923-942, `hsmhv2set.c` 1150-1167, so with four nodes no value changes anything). | structural | none |
 | `substrate_port` | — | `bool = false` | — | Whether `sub` is a terminal (the `...Substrate...` variants) or held by the module, bound by the variant module (a param of the private `...Device` only). | structural | none |
-| `thermal_port` | — | `bool = false` | — | Whether `t` is a terminal (the `...SelfHeating` variants) or the module's own temperature node, bound by the variant module (a param of the private `...Device` only). | structural | none |
+| `thermal_port` | — | `bool = false` | — | Whether `t` is a terminal (the `...SelfHeating` variants) or the module's own temperature node, bound by the variant module (a param of the private `...Device` only). | structural | `(!thermal_port \|\| (substrate_port && cosubnode != 0) \|\| (!substrate_port && cosubnode == 0)) && (!substrate_port \|\| cosubnode != 0 \|\| coselfheat <= 0 \|\| thermal_port)` |
 
 ### The terminal lists of `HisimHv2`
 
@@ -2018,7 +2018,7 @@ An ngspice instance whose fifth node is ground (`0`) is not `HisimHv2SelfHeating
 2. **Selectors and counts are `i32`**, with the range the model accepts written by the model task as a `where` (design 3.3); flags are `bool`.
 3. **`polarity`** is the enum of ngspice's type keywords, default the first (the n-type); ngspice has no default, the model card always names one (spec 22.13 rule 9).
 4. **`tnom`** is `f64 = 27.0` degrees Celsius, ngspice's built-in nominal temperature (design 3.4 rule 6); `temp` and `dtemp` are as in the passive page (design 3.7 rule 1); `m` is `Option<f64>`, left out `multiplicity()`, else 1 (rule 4).
-5. **`ic`** of `hisim2`, `hisimhv1`, `hisimhv2` is the param `ic: Option<[f64; N]>` under ngspice's own name, its elements in ngspice's order (ngspice's table has no scalar initial condition for them; design 3.9 `ic-vector`, ruling 2026-12-22): given, each branch is held at its element in the operating point of a transient (section 16 H7).
+5. **`ic`** of `hisim2`, `hisimhv1`, `hisimhv2` is the param `ic: [Option<f64>; N]`, each element `None` left out, under ngspice's own name, its elements in ngspice's order (ngspice's table has no scalar initial condition for them; design 3.9 `ic-vector`, ruling 2026-12-22): each given element holds its branch in the operating point of a transient (section 16 H7), so a card that gives a part of the vector is written as it is.
 6. **The `where` column is `none` where ngspice's setup and temperature functions return no error for the parameter**; the model task adds the `where`s of the errors it finds when it reads the setup (design 3.5 rule 1) and lists them in its notes.
 7. **Units** come from ngspice's manual and the load function: where ngspice's parameter table gives no description, the row says so and the unit is the one the quantity has in the equation that reads it.
 8. **The terminal lists of HiSIM_HV are modules, and the equations are written once** (T137, 2026-12-22). ngspice accepts four to six nodes (`inp2m.c`): with five, the fifth is the substrate when `cosubnode` is 1 and the temperature node when it is 0; six need `cosubnode` 1 (`hsmhvset.c` 920-955, `hsmhv2set.c` 1145-1176). Each list is a public module (`HisimHv1`, `HisimHv1Substrate`, `HisimHv1SelfHeating`, `HisimHv1SubstrateSelfHeating`, and the same for `HisimHv2`); the equations are in a private module per device (`...Device(d, g, s, b, sub, t)`) with the structural params `substrate_port` and `thermal_port`, placed by each public module, whose params are generated from the private block by `tools/variants.py`. `cosubnode` is no param of a public module: ngspice reads it only to name the fifth node, which the terminal list already names, so each public module binds the one value its list allows (a structural param of the private module, like `substrate_port`); with four nodes ngspice changes nothing for either value (measured: identical outputs with 0 and 1).

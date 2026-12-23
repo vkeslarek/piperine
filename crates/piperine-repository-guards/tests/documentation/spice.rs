@@ -591,3 +591,56 @@ mod variants {
         assert!(output.status.success(), "variants.py --check: {}{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
     }
 }
+
+mod interface_tool {
+    use std::path::{Path, PathBuf};
+    use std::process::{Command, Output};
+
+    use piperine_repository_guards::SourceTree;
+
+    /// The writer of the interface pages: `tools/interface.py` of the feature `spice-models`. Its `--check` compares each page
+    /// it writes with what it writes, and each row of the page with the param of the module.
+    struct InterfaceTool;
+
+    impl InterfaceTool {
+        /// The directory of the feature.
+        fn feature() -> PathBuf {
+            SourceTree::workspace_root().join(".specs/features/spice-models")
+        }
+
+        /// The run of `interface.py --check` over the pages of the directory `pages`.
+        fn check(pages: &Path) -> Output {
+            let tool = InterfaceTool::feature().join("tools/interface.py");
+            Command::new("python3").arg("-I").arg(tool).arg("--check").env("INTERFACE_PAGES", pages).output().expect("python3 is installed: the interface check never skips")
+        }
+
+        /// A copy of the pages in `directory`, with the first `from` of `page` changed to `to`: a hand edit of a page.
+        fn edited_copy(directory: &Path, page: &str, from: &str, to: &str) {
+            for entry in std::fs::read_dir(InterfaceTool::feature().join("interface")).expect("the pages' directory") {
+                let path = entry.expect("a page").path();
+                std::fs::copy(&path, directory.join(path.file_name().expect("a page has a name"))).expect("the page's copy");
+            }
+            let target = directory.join(page);
+            let text = std::fs::read_to_string(&target).expect("the page");
+            assert!(text.contains(from), "the text to edit is in {page}");
+            std::fs::write(target, text.replacen(from, to, 1)).expect("the edited page");
+        }
+    }
+
+    #[test]
+    fn a_hand_edit_of_an_interface_page_is_refused() {
+        let copy = tempfile::tempdir().expect("a scratch directory");
+        InterfaceTool::edited_copy(copy.path(), "jfet.md", "`f64 = 27.0`", "`f64 = 25.0`");
+        let output = InterfaceTool::check(copy.path());
+        let said = String::from_utf8_lossy(&output.stdout);
+        assert!(!output.status.success(), "interface.py --check refuses the edited copy");
+        assert!(said.contains("the page is not what `tools/interface.py jfet` writes"), "it names the page: {said}");
+        assert!(said.contains("in the module"), "it names the row that is not the module's param: {said}");
+    }
+
+    #[test]
+    fn every_interface_page_is_as_the_tool_writes_it_and_states_the_params_of_its_modules() {
+        let output = InterfaceTool::check(&InterfaceTool::feature().join("interface"));
+        assert!(output.status.success(), "interface.py --check: {}{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
+    }
+}

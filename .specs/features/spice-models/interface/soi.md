@@ -15,8 +15,8 @@ ngspice: element `M`, `.model ... nsoi|psoi level=60` (`soi3/`). STAG, the thick
 | `as_` | `as` | `Option<f64>` | m^2 | Source area. | option | none |
 | `ad` | `ad` | `Option<f64>` | m^2 | Drain area. | option | none |
 | `ab` | `ab` | `Option<f64>` | m^2 | Body area. | option | none |
-| `nrd` | `nrd` | `Option<f64>` | — | Drain squares. | option | none |
-| `nrs` | `nrs` | `Option<f64>` | — | Source squares. | option | none |
+| `nrd` | `nrd` | `f64 = 1.0` | — | Drain squares. | default | none |
+| `nrs` | `nrs` | `f64 = 1.0` | — | Source squares. | default | none |
 | `off` | `off` | `bool = false` | — | Device initially off. | flag | none |
 | `icvds` | `icvds` | `Option<f64>` | V | Initial D-S voltage. | option | none |
 | `icvgfs` | `icvgfs` | `Option<f64>` | V | Initial GF-S voltage. | option | none |
@@ -58,18 +58,18 @@ ngspice: element `M`, `.model ... nsoi|psoi level=60` (`soi3/`). STAG, the thick
 | `mj` | `mj` | `f64 = 0.5` | — | Side grading coefficient. | default | none |
 | `js` | `js` | `f64 = 1e-10` | A/m^2 | Bulk jct. sat. current density. | default | none |
 | `js1` | `js1` | `f64 = 0.0` | A/m^2 | 2nd Bulk jct. sat. current density. | default | none |
-| `tof` | `tof` | `Option<f64>` | m | Front Oxide thickness. | option | none |
-| `tob` | `tob` | `Option<f64>` | m | Back Oxide thickness. | option | none |
-| `tb` | `tb` | `Option<f64>` | m | Bulk film thickness. | option | none |
+| `tof` | `tof` | `f64`, required | m | Front Oxide thickness. | required: ngspice refuses a card that leaves out `tof`, `tob` or `tb` or gives one as 0 ("device film thickness must be supplied", `soi3temp.c` 90-101) | `tof != 0.0` |
+| `tob` | `tob` | `f64`, required | m | Back Oxide thickness. | required: ngspice refuses a card that leaves out `tof`, `tob` or `tb` or gives one as 0 ("device film thickness must be supplied", `soi3temp.c` 90-101) | `tob != 0.0` |
+| `tb` | `tb` | `f64`, required | m | Bulk film thickness. | required: ngspice refuses a card that leaves out `tof`, `tob` or `tb` or gives one as 0 ("device film thickness must be supplied", `soi3temp.c` 90-101) | `tb != 0.0` |
 | `ld` | `ld` | `f64 = 0.0` | m | Lateral diffusion. | default | none |
-| `u0` | `u0` | `f64 = 600.0` | cm^2/(V s) | Surface mobility. | default | none |
+| `u0` | `u0` | `Option<f64>` | cm^2/(V s) | Surface mobility. | option: left out, 600 when `kp` is left out too, else 0 | none |
 | `fc` | `fc` | `f64 = 0.5` | — | Forward bias jct. fit parm. | default | none |
 | `kox` | `kox` | `f64 = 1.4` | W/(m K) | Oxide thermal conductivity. | default | none |
 | `shsi` | `shsi` | `f64 = 700.0` | J/(kg K) | Specific heat of silicon. | default | none |
 | `dsi` | `dsi` | `f64 = 2330.0` | kg/m^3 | Density of silicon. | default | none |
-| `nsub` | `nsub` | `Option<f64>` | 1/cm^3 | Substrate doping. | option | none |
-| `tpg` | `tpg` | `i32 = 1` | — | Gate type. | default | the values the model accepts (the model task writes the range) |
-| `nqff` | `nqff` | `Option<f64>` | 1/cm^2 | Front fixed oxide charge density. | option | none |
+| `nsub` | `nsub` | `Option<f64>` | 1/cm^3 | Substrate doping. | option | `nsub.is_none() \|\| nsub.unwrap_or(0.0) * 1e6 > INTRINSIC_DENSITY` |
+| `tpg` | `tpg` | `Option<i32>` | — | Gate type. | option: left out, 1 when the flat-band voltage is computed from `nsub`, else 0 | none |
+| `nqff` | `nqff` | `f64 = 0.0` | 1/cm^2 | Front fixed oxide charge density. | default | none |
 | `nqfb` | `nqfb` | `f64 = 0.0` | 1/cm^2 | Back fixed oxide charge density. | default | none |
 | `nssf` | `nssf` | `f64 = 0.0` | 1/cm^2 | Front surface state density. | default | none |
 | `nssb` | `nssb` | `f64 = 0.0` | 1/cm^2 | Back surface state density. | default | none |
@@ -81,7 +81,7 @@ ngspice: element `M`, `.model ... nsoi|psoi level=60` (`soi3/`). STAG, the thick
 | `chiphi` | `chiphi` | `f64 = 0.0` | V/K | Temperature coeff of PHI. | default | none |
 | `deltaw` | `deltaw` | `f64 = 0.0` | — | Narrow width factor. | default | none |
 | `deltal` | `deltal` | `f64 = 0.0` | — | Short channel factor. | default | none |
-| `vsat` | `vsat` | `Option<f64>` | m/s | Saturation velocity. | option | none |
+| `vsat` | `vsat` | `f64 = 0.0` | m/s | Saturation velocity. | default | none |
 | `k` | `k` | `f64 = 1.5` | — | Thermal exponent. | default | none |
 | `lx` | `lx` | `Option<f64>` | m | Channel length modulation (alternative). | option | none |
 | `vp` | `vp` | `f64 = 0.0` | V | Channel length modulation (alt. empirical). | default | none |
@@ -91,22 +91,22 @@ ngspice: element `M`, `.model ... nsoi|psoi level=60` (`soi3/`). STAG, the thick
 | `lm` | `lm` | `f64 = 0.0` | m | Impact ion. drain region length. | default | none |
 | `lm1` | `lm1` | `f64 = 0.0` | — | Impact ion. drain region length coeff. | default | none |
 | `lm2` | `lm2` | `f64 = 0.0` | — | Impact ion. drain region length coeff. | default | none |
-| `etad` | `etad` | `Option<f64>` | — | Diode ideality factor. | option | none |
-| `etad1` | `etad1` | `Option<f64>` | — | 2nd Diode ideality factor. | option | none |
+| `etad` | `etad` | `f64 = 1.0` | — | Diode ideality factor. | default | none |
+| `etad1` | `etad1` | `f64 = 1.0` | — | 2nd Diode ideality factor. | default | none |
 | `chibeta` | `chibeta` | `f64 = 0.0` | 1/K | Impact ionisation temperature coefficient. | default | none |
 | `vfbb` | `vfbb` | `Option<f64>` | V | Back Flat band voltage. | option | none |
 | `gammab` | `gammab` | `Option<f64>` | V^0.5 | Back Body Factor. | option | none |
 | `chid` | `chid` | `Option<f64>` | — | Junction temperature factor. | computed | none |
 | `chid1` | `chid1` | `Option<f64>` | — | 2nd Junction temperature factor. | computed | none |
 | `dvt` | `dvt` | `i32 = 1` | — | Switch for temperature dependence of vt in diodes. | default | none |
-| `nlev` | `nlev` | `i32 = 0` | — | Level switch for flicker noise model. | default | the values the model accepts (the model task writes the range) |
+| `nlev` | `nlev` | `i32 = 0` | — | Level switch for flicker noise model. | default | none |
 | `betabjt` | `betabjt` | `f64 = 0.0` | — | Beta for BJT. | default | none |
 | `tauf` | `tauf` | `f64 = 0.0` | s | Forward tau for BJT. | default | none |
 | `taur` | `taur` | `f64 = 0.0` | s | Reverse tau for BJT. | default | none |
 | `betaexp` | `betaexp` | `f64 = 2.0` | — | Exponent for Beta of BJT. | default | none |
 | `tauexp` | `tauexp` | `f64 = 0.0` | — | Exponent for Transit time of BJT. | default | none |
-| `rsw` | `rsw` | `Option<f64>` | Ω μm | Source resistance width scaling factor. | option | none |
-| `rdw` | `rdw` | `Option<f64>` | Ω μm | Drain resistance width scaling factor. | option | none |
+| `rsw` | `rsw` | `f64 = 0.0` | Ω μm | Source resistance width scaling factor. | default | none |
+| `rdw` | `rdw` | `f64 = 0.0` | Ω μm | Drain resistance width scaling factor. | default | none |
 | `fmin` | `fmin` | `f64 = 0.0` | m | Minimum feature size of technology. | default | none |
 | `vtex` | `vtex` | `Option<f64>` | V | Extracted threshold voltage. | option | none |
 | `vdex` | `vdex` | `f64 = 0.0` | V | Drain bias at which vtex extracted. | default | none |
@@ -148,8 +148,8 @@ ngspice: element `M`, `.model ... nmos|pmos level=57` (`bsim3soi_pd/`). BSIM3SOI
 | `off` | `off` | `bool = false` | — | Device is initially off. | flag | none |
 | `bjtoff` | `bjtoff` | `i32 = 0` | — | BJT on/off flag. | default | none |
 | `debug` | `debug` | `i32 = 0` | — | BJT on/off flag. | default | none |
-| `rth0` | `rth0` | `Option<f64>` | K m/W | Instance Thermal Resistance. | option | none |
-| `cth0` | `cth0` | `Option<f64>` | J/K | Instance Thermal Capacitance. | option | none |
+| `rth0` | `rth0` | `f64 = 0.0` | K m/W | Instance Thermal Resistance. | default | none |
+| `cth0` | `cth0` | `f64 = 0.0` | J/K | Instance Thermal Capacitance. | default | none |
 | `nrb` | `nrb` | `f64 = 1.0` | — | Number of squares in body. | default | none |
 | `frbody` | `frbody` | `f64 = 1.0` | — | Layout dependent body-resistance coefficient. | default | none |
 | `nbc` | `nbc` | `f64 = 0.0` | — | Number of body contact isolation edge. | default | none |
@@ -164,8 +164,8 @@ ngspice: element `M`, `.model ... nmos|pmos level=57` (`bsim3soi_pd/`). BSIM3SOI
 | `noimod` | `noimod` | `i32 = 1` | — | Noise model selector. | default | none |
 | `paramchk` | `paramchk` | `i32 = 0` | — | Model parameter checking selector. | default | none |
 | `binunit` | `binunit` | `i32 = 1` | — | Bin unit selector. | default | none |
-| `tox` | `tox` | `f64 = 1e-08` | m | Gate oxide thickness in meters. | default | none |
-| `dtoxcv` | `dtoxcv` | `f64 = 0.0` | m | Delta oxide thickness in meters in CapMod3. | default | none |
+| `tox` | `tox` | `f64 = 100.0e-10` | m | Gate oxide thickness in meters. | default | `tox > 0.0` |
+| `dtoxcv` | `dtoxcv` | `f64 = 0.0` | m | Delta oxide thickness in meters in CapMod3. | default | `tox - dtoxcv > 0.0` |
 | `cdsc` | `cdsc` | `f64 = 0.00024` | F/m^2 | Drain/Source and channel coupling capacitance. | default | none |
 | `cdscb` | `cdscb` | `f64 = 0.0` | F/(V m^2) | Body-bias dependence of cdsc. | default | none |
 | `cdscd` | `cdscd` | `f64 = 0.0` | F/(V m^2) | Drain-bias dependence of cdsc. | default | none |
@@ -184,8 +184,8 @@ ngspice: element `M`, `.model ... nmos|pmos level=57` (`bsim3soi_pd/`). BSIM3SOI
 | `gamma1` | `gamma1` | `Option<f64>` | V^0.5 | Vth body coefficient. | option | none |
 | `gamma2` | `gamma2` | `Option<f64>` | V^0.5 | Vth body coefficient. | option | none |
 | `vbx` | `vbx` | `Option<f64>` | V | Vth transition body Voltage. | option | none |
-| `vbm` | `vbm` | `Option<f64>` | V | Maximum body voltage. | option | none |
-| `xt` | `xt` | `Option<f64>` | m | Doping depth. | option | none |
+| `vbm` | `vbm` | `f64 = -3.0` | V | Maximum body voltage. | default | none |
+| `xt` | `xt` | `f64 = 1.55e-7` | m | Doping depth. | default | none |
 | `k1` | `k1` | `Option<f64>` | V^0.5 | Bulk effect coefficient 1. | option | none |
 | `kt1` | `kt1` | `f64 = -0.11` | V | Temperature coefficient of Vth. | default | none |
 | `kt1l` | `kt1l` | `f64 = 0.0` | V m | Temperature coefficient of Vth. | default | none |
@@ -231,7 +231,7 @@ ngspice: element `M`, `.model ... nmos|pmos level=57` (`bsim3soi_pd/`). BSIM3SOI
 | `pdiblcb` | `pdiblcb` | `f64 = 0.0` | 1/V | Body-effect on drain-induced barrier lowering. | default | none |
 | `pvag` | `pvag` | `f64 = 0.0` | — | Gate dependence of output resistance parameter. | default | none |
 | `shmod` | `shmod` | `i32 = 0` | — | Self heating mode selector. | default | none |
-| `tbox` | `tbox` | `f64 = 3e-07` | m | Back gate oxide thickness in meters. | default | none |
+| `tbox` | `tbox` | `f64 = 3e-7` | m | Back gate oxide thickness in meters. | default | `tbox > 0.0` |
 | `tsi` | `tsi` | `f64 = 1e-07` | m | Silicon-on-insulator thickness in meters. | default | none |
 | `xj` | `xj` | `Option<f64>` | m | Junction Depth. | computed | none |
 | `ngidl` | `ngidl` | `f64 = 1.2` | V | GIDL first parameter. | default | none |
@@ -272,7 +272,7 @@ ngspice: element `M`, `.model ... nmos|pmos level=57` (`bsim3soi_pd/`). BSIM3SOI
 | `cgdl` | `cgdl` | `f64 = 0.0` | F/m | New C-V model parameter. | default | none |
 | `ckappa` | `ckappa` | `f64 = 0.6` | V | New C-V model parameter. | default | none |
 | `cf` | `cf` | `Option<f64>` | F/m | Fringe capacitance parameter. | computed | none |
-| `clc` | `clc` | `f64 = 1e-08` | m | Vdsat parameter for C-V model. | default | none |
+| `clc` | `clc` | `f64 = 0.1e-7` | m | Vdsat parameter for C-V model. | default | `clc >= 0.0` |
 | `cle` | `cle` | `f64 = 0.0` | — | Vdsat parameter for C-V model. | default | none |
 | `dwc` | `dwc` | `Option<f64>` | m | Delta W for C-V model. | computed | none |
 | `dlc` | `dlc` | `Option<f64>` | m | Delta L for C-V model. | option | none |
@@ -317,8 +317,8 @@ ngspice: element `M`, `.model ... nmos|pmos level=57` (`bsim3soi_pd/`). BSIM3SOI
 | `vabjt` | `vabjt` | `f64 = 10.0` | V | Early voltage for bipolar current. | default | none |
 | `aely` | `aely` | `f64 = 0.0` | V/m | Channel length dependency of early voltage for bipolar cuurent. | default | none |
 | `ahli` | `ahli` | `f64 = 0.0` | — | High level injection parameter for bipolar current. | default | none |
-| `rbody` | `rbody` | `Option<f64>` | Ω/□ | Intrinsic body contact sheet resistance. | option | none |
-| `rbsh` | `rbsh` | `Option<f64>` | Ω/□ | Extrinsic body contact sheet resistance. | option | none |
+| `rbody` | `rbody` | `f64 = 0.0` | Ω/□ | Intrinsic body contact sheet resistance. | default | none |
+| `rbsh` | `rbsh` | `f64 = 0.0` | Ω/□ | Extrinsic body contact sheet resistance. | default | none |
 | `cgeo` | `cgeo` | `f64 = 0.0` | F/m | Gate substrate overlap capacitance per unit channel length. | default | none |
 | `tt` | `tt` | `f64 = 1e-12` | s | Diffusion capacitance transit time coefficient. | default | none |
 | `ndif` | `ndif` | `f64 = -1.0` | — | Power coefficient of channel length dependency for diffusion capacitance. | default | none |
@@ -339,11 +339,11 @@ ngspice: element `M`, `.model ... nmos|pmos level=57` (`bsim3soi_pd/`). BSIM3SOI
 | `kb1` | `kb1` | `f64 = 1.0` | — | Scaling factor for backgate charge. | default | none |
 | `dlbg` | `dlbg` | `f64 = 0.0` | m | Length offset fitting parameter for backgate charge. | default | none |
 | `igmod` | `igmod` | `i32 = 0` | — | Gate current model selector. | default | none |
-| `toxqm` | `toxqm` | `Option<f64>` | m | Effective oxide thickness considering quantum effect. | computed | none |
+| `toxqm` | `toxqm` | `Option<f64>` | m | Effective oxide thickness considering quantum effect. | computed | `paramchk != 1 \|\| toxqm.unwrap_or(tox) > 0.0` |
 | `wth0` | `wth0` | `f64 = 0.0` | m | Minimum width for thermal resistance calculation. | default | none |
 | `rhalo` | `rhalo` | `f64 = 1000000000000000.0` | Ω/□ | Body halo sheet resistance. | default | none |
 | `ntox` | `ntox` | `f64 = 1.0` | — | Power term of gate current. | default | none |
-| `toxref` | `toxref` | `f64 = 2.5e-09` | m | Target oxide thickness. | default | none |
+| `toxref` | `toxref` | `f64 = 2.5e-9` | m | Target oxide thickness. | default | `paramchk != 1 \|\| toxref >= 0.0` |
 | `ebg` | `ebg` | `f64 = 1.2` | eV | Effective bandgap in gate current calcula. | default | none |
 | `vevb` | `vevb` | `f64 = 0.075` | V | Vaux parameter for valence-band electron tunneling. | default | none |
 | `alphagb1` | `alphagb1` | `f64 = 0.35` | 1/V | First Vox dependent parameter for gate current in inversion. | default | none |
@@ -622,7 +622,7 @@ ngspice: element `M`, `.model ... nmos|pmos level=57` (`bsim3soi_pd/`). BSIM3SOI
 | `pdelvt` | `pdelvt` | `f64 = 0.0` | V m^2 (µm with `binunit` 1) | Cross-term dependence of delvt. | default | none |
 | `pacde` | `pacde` | `f64 = 0.0` | (m/V) m^2 (µm with `binunit` 1) | Cross-term dependence of acde. | default | none |
 | `pmoin` | `pmoin` | `f64 = 0.0` | m^2 (µm with `binunit` 1) | Cross-term dependence of amoin. | default | none |
-| `ic` | `ic` | `Option<[f64; 5]>` | V | Initial voltages, in ngspice's order: the D-S, G-S, B-S, E-S, P-S node differences; given, each branch is held at its element in the operating point of a transient (section 16 H7). ngspice also accepts fewer elements; the param takes all 5. | option | none |
+| `ic` | `ic` | `[Option<f64>; 5] = [None, None, None, None, None]` | V | Initial voltages, in ngspice's order: the D-S, G-S, B-S, E-S, P-S node differences. Each given element holds its branch in the operating point of a transient (section 16 H7); one left out holds nothing. In ngspice a card of k values gives the first k elements. | option, element by element | none |
 | `body` | — | `SoiBody = SoiBody::Floating` | — | How the body is reached, bound by the variant module: `Floating` (four terminals, `bodyMod` 0), `Contact` (the contact `p`; `bodyMod` 2 with `rbody` and `rbsh` zero, else 1), `Node` (`p` and `b` both terminals, `bodyMod` 1). A param of the private `...Device` module only. | structural | none |
 | `thermal_port` | — | `bool = false` | — | Whether `t` is a terminal (the `...SelfHeating` variants) or the module's own temperature node, bound by the variant module. A param of the private `...Device` module only. | structural | none |
 | `vbsusr_evaluation` | — | `bool = false` | — | Whether the placement is the evaluation of the device at vbs = `vbsusr` that ngspice makes with every other voltage of the operating point: the load after an operating point, whose values it reports, and the first load of a transient, whose charges are the first step's history (`b4soild.c` 506-575, `b3soipdld.c` 305-348). Bound only by the private module's own placement `vbsusr_load`, made when `vbsusr` is given; that placement contributes nothing. A param of the private `...Device` module only. | structural | none |
@@ -659,15 +659,15 @@ ngspice: element `M`, `.model ... nmos|pmos level=55` (`bsim3soi_fd/`). BSIM3SOI
 | `off` | `off` | `bool = false` | — | Device is initially off. | flag | none |
 | `bjtoff` | `bjtoff` | `i32 = 0` | — | BJT on/off flag. | default | none |
 | `debug` | `debug` | `i32 = 0` | — | BJT on/off flag. | default | none |
-| `rth0` | `rth0` | `Option<f64>` | K m/W | Instance Thermal Resistance. | option | none |
-| `cth0` | `cth0` | `Option<f64>` | J/K | Instance Thermal Capacitance. | option | none |
+| `rth0` | `rth0` | `f64 = 0.0` | K m/W | Instance Thermal Resistance. | default | none |
+| `cth0` | `cth0` | `f64 = 0.0` | J/K | Instance Thermal Capacitance. | default | none |
 | `nrb` | `nrb` | `f64 = 1.0` | — | Number of squares in body. | default | none |
 | `capmod` | `capmod` | `i32 = 2` | — | Capacitance model selector. | default | none |
 | `mobmod` | `mobmod` | `i32 = 1` | — | Mobility model selector. | default | none |
-| `noimod` | `noimod` | `i32 = 1` | — | Noise model selector. | default | none |
+| `noimod` | `noimod` | `i32 = 1` | — | Noise model selector. | default | `noimod >= 1 && noimod <= 4` |
 | `paramchk` | `paramchk` | `i32 = 0` | — | Model parameter checking selector. | default | none |
 | `binunit` | `binunit` | `i32 = 1` | — | Bin unit selector. | default | none |
-| `tox` | `tox` | `f64 = 1e-08` | m | Gate oxide thickness in meters. | default | none |
+| `tox` | `tox` | `f64 = 100.0e-10` | m | Gate oxide thickness in meters. | default | `tox > 0.0` |
 | `cdsc` | `cdsc` | `f64 = 0.00024` | F/m^2 | Drain/Source and channel coupling capacitance. | default | none |
 | `cdscb` | `cdscb` | `f64 = 0.0` | F/(V m^2) | Body-bias dependence of cdsc. | default | none |
 | `cdscd` | `cdscd` | `f64 = 0.0` | F/(V m^2) | Drain-bias dependence of cdsc. | default | none |
@@ -686,8 +686,8 @@ ngspice: element `M`, `.model ... nmos|pmos level=55` (`bsim3soi_fd/`). BSIM3SOI
 | `gamma1` | `gamma1` | `Option<f64>` | V^0.5 | Vth body coefficient. | option | none |
 | `gamma2` | `gamma2` | `Option<f64>` | V^0.5 | Vth body coefficient. | option | none |
 | `vbx` | `vbx` | `Option<f64>` | V | Vth transition body Voltage. | option | none |
-| `vbm` | `vbm` | `Option<f64>` | V | Maximum body voltage. | option | none |
-| `xt` | `xt` | `Option<f64>` | m | Doping depth. | option | none |
+| `vbm` | `vbm` | `f64 = -3.0` | V | Maximum body voltage. | default | none |
+| `xt` | `xt` | `f64 = 1.55e-7` | m | Doping depth. | default | none |
 | `k1` | `k1` | `Option<f64>` | V^0.5 | Bulk effect coefficient 1. | option | none |
 | `kt1` | `kt1` | `f64 = -0.11` | V | Temperature coefficient of Vth. | default | none |
 | `kt1l` | `kt1l` | `f64 = 0.0` | V m | Temperature coefficient of Vth. | default | none |
@@ -734,13 +734,13 @@ ngspice: element `M`, `.model ... nmos|pmos level=55` (`bsim3soi_fd/`). BSIM3SOI
 | `pdiblcb` | `pdiblcb` | `f64 = 0.0` | 1/V | Body-effect on drain-induced barrier lowering. | default | none |
 | `pvag` | `pvag` | `f64 = 0.0` | — | Gate dependence of output resistance parameter. | default | none |
 | `shmod` | `shmod` | `i32 = 0` | — | Self heating mode selector. | default | none |
-| `tbox` | `tbox` | `f64 = 3e-07` | m | Back gate oxide thickness in meters. | default | none |
+| `tbox` | `tbox` | `f64 = 3e-7` | m | Back gate oxide thickness in meters. | default | `tbox > 0.0` |
 | `tsi` | `tsi` | `f64 = 1e-07` | m | Silicon-on-insulator thickness in meters. | default | none |
 | `xj` | `xj` | `Option<f64>` | m | Junction Depth. | computed | none |
 | `kb1` | `kb1` | `f64 = 1.0` | — | Backgate coupling coefficient at strong inversion. | default | none |
 | `kb3` | `kb3` | `f64 = 1.0` | — | Backgate coupling coefficient at subthreshold. | default | none |
 | `dvbd0` | `dvbd0` | `f64 = 0.0` | — | First coefficient of short-channel effect on Vbs0t. | default | none |
-| `dvbd1` | `dvbd1` | `f64 = 0.0` | — | Second coefficient of short-channel effect on Vbs0t. | default | none |
+| `dvbd1` | `dvbd1` | `f64 = 0.0` | — | Second coefficient of short-channel effect on Vbs0t. | default | `dvbd1 >= 0.0` |
 | `vbsa` | `vbsa` | `f64 = 0.0` | V | Vbs0t offset voltage. | default | none |
 | `delp` | `delp` | `f64 = 0.02` | V | Offset constant for limiting Vbseff to Phis. | default | none |
 | `rbody` | `rbody` | `f64 = 0.0` | Ω/□ | Intrinsic body contact sheet resistance. | default | none |
@@ -796,7 +796,7 @@ ngspice: element `M`, `.model ... nmos|pmos level=55` (`bsim3soi_fd/`). BSIM3SOI
 | `cgdl` | `cgdl` | `f64 = 0.0` | F/m | New C-V model parameter. | default | none |
 | `ckappa` | `ckappa` | `f64 = 0.6` | V | New C-V model parameter. | default | none |
 | `cf` | `cf` | `Option<f64>` | F/m | Fringe capacitance parameter. | computed | none |
-| `clc` | `clc` | `f64 = 1e-08` | m | Vdsat parameter for C-V model. | default | none |
+| `clc` | `clc` | `f64 = 0.1e-7` | m | Vdsat parameter for C-V model. | default | `clc >= 0.0` |
 | `cle` | `cle` | `f64 = 0.0` | — | Vdsat parameter for C-V model. | default | none |
 | `dwc` | `dwc` | `Option<f64>` | m | Delta W for C-V model. | computed | none |
 | `dlc` | `dlc` | `Option<f64>` | m | Delta L for C-V model. | option | none |
@@ -1048,7 +1048,7 @@ ngspice: element `M`, `.model ... nmos|pmos level=55` (`bsim3soi_fd/`). BSIM3SOI
 | `pkbjt1` | `pkbjt1` | `f64 = 0.0` | (m/V) m^2 (µm with `binunit` 1) | Cross-term dependence of kbjt1. | default | none |
 | `pvsdfb` | `pvsdfb` | `f64 = 0.0` | V m^2 (µm with `binunit` 1) | Cross-term dependence of vsdfb. | default | none |
 | `pvsdth` | `pvsdth` | `f64 = 0.0` | V m^2 (µm with `binunit` 1) | Cross-term dependence of vsdth. | default | none |
-| `ic` | `ic` | `Option<[f64; 5]>` | V | Initial voltages, in ngspice's order: the D-S, G-S, B-S, E-S, P-S node differences; given, each branch is held at its element in the operating point of a transient (section 16 H7). ngspice also accepts fewer elements; the param takes all 5. | option | none |
+| `ic` | `ic` | `[Option<f64>; 5] = [None, None, None, None, None]` | V | Initial voltages, in ngspice's order: the D-S, G-S, B-S, E-S, P-S node differences. Each given element holds its branch in the operating point of a transient (section 16 H7); one left out holds nothing. In ngspice a card of k values gives the first k elements. | option, element by element | none |
 | `body` | — | `SoiBody = SoiBody::Floating` | — | How the body is reached, bound by the variant module: `Floating` (four terminals, `bodyMod` 0), `Contact` (the contact `p`; `bodyMod` 2 with `rbody` and `rbsh` zero, else 1), `Node` (`p` and `b` both terminals, `bodyMod` 1). A param of the private `...Device` module only. | structural | none |
 | `thermal_port` | — | `bool = false` | — | Whether `t` is a terminal (the `...SelfHeating` variants) or the module's own temperature node, bound by the variant module. A param of the private `...Device` module only. | structural | none |
 
@@ -1084,15 +1084,15 @@ ngspice: element `M`, `.model ... nmos|pmos level=56` (`bsim3soi_dd/`). BSIM3SOI
 | `off` | `off` | `bool = false` | — | Device is initially off. | flag | none |
 | `bjtoff` | `bjtoff` | `i32 = 0` | — | BJT on/off flag. | default | none |
 | `debug` | `debug` | `i32 = 0` | — | BJT on/off flag. | default | none |
-| `rth0` | `rth0` | `Option<f64>` | K m/W | Instance Thermal Resistance. | option | none |
-| `cth0` | `cth0` | `Option<f64>` | J/K | Instance Thermal Capacitance. | option | none |
+| `rth0` | `rth0` | `f64 = 0.0` | K m/W | Instance Thermal Resistance. | default | none |
+| `cth0` | `cth0` | `f64 = 0.0` | J/K | Instance Thermal Capacitance. | default | none |
 | `nrb` | `nrb` | `f64 = 1.0` | — | Number of squares in body. | default | none |
 | `capmod` | `capmod` | `i32 = 2` | — | Capacitance model selector. | default | none |
 | `mobmod` | `mobmod` | `i32 = 1` | — | Mobility model selector. | default | none |
-| `noimod` | `noimod` | `i32 = 1` | — | Noise model selector. | default | none |
+| `noimod` | `noimod` | `i32 = 1` | — | Noise model selector. | default | `noimod >= 1 && noimod <= 4` |
 | `paramchk` | `paramchk` | `i32 = 0` | — | Model parameter checking selector. | default | none |
 | `binunit` | `binunit` | `i32 = 1` | — | Bin unit selector. | default | none |
-| `tox` | `tox` | `f64 = 1e-08` | m | Gate oxide thickness in meters. | default | none |
+| `tox` | `tox` | `f64 = 100.0e-10` | m | Gate oxide thickness in meters. | default | `tox > 0.0` |
 | `cdsc` | `cdsc` | `f64 = 0.00024` | F/m^2 | Drain/Source and channel coupling capacitance. | default | none |
 | `cdscb` | `cdscb` | `f64 = 0.0` | F/(V m^2) | Body-bias dependence of cdsc. | default | none |
 | `cdscd` | `cdscd` | `f64 = 0.0` | F/(V m^2) | Drain-bias dependence of cdsc. | default | none |
@@ -1111,8 +1111,8 @@ ngspice: element `M`, `.model ... nmos|pmos level=56` (`bsim3soi_dd/`). BSIM3SOI
 | `gamma1` | `gamma1` | `Option<f64>` | V^0.5 | Vth body coefficient. | option | none |
 | `gamma2` | `gamma2` | `Option<f64>` | V^0.5 | Vth body coefficient. | option | none |
 | `vbx` | `vbx` | `Option<f64>` | V | Vth transition body Voltage. | option | none |
-| `vbm` | `vbm` | `Option<f64>` | V | Maximum body voltage. | option | none |
-| `xt` | `xt` | `Option<f64>` | m | Doping depth. | option | none |
+| `vbm` | `vbm` | `f64 = -3.0` | V | Maximum body voltage. | default | none |
+| `xt` | `xt` | `f64 = 1.55e-7` | m | Doping depth. | default | none |
 | `k1` | `k1` | `Option<f64>` | V^0.5 | Bulk effect coefficient 1. | option | none |
 | `kt1` | `kt1` | `f64 = -0.11` | V | Temperature coefficient of Vth. | default | none |
 | `kt1l` | `kt1l` | `f64 = 0.0` | V m | Temperature coefficient of Vth. | default | none |
@@ -1159,13 +1159,13 @@ ngspice: element `M`, `.model ... nmos|pmos level=56` (`bsim3soi_dd/`). BSIM3SOI
 | `pdiblcb` | `pdiblcb` | `f64 = 0.0` | 1/V | Body-effect on drain-induced barrier lowering. | default | none |
 | `pvag` | `pvag` | `f64 = 0.0` | — | Gate dependence of output resistance parameter. | default | none |
 | `shmod` | `shmod` | `i32 = 0` | — | Self heating mode selector. | default | none |
-| `tbox` | `tbox` | `f64 = 3e-07` | m | Back gate oxide thickness in meters. | default | none |
+| `tbox` | `tbox` | `f64 = 3e-7` | m | Back gate oxide thickness in meters. | default | `tbox > 0.0` |
 | `tsi` | `tsi` | `f64 = 1e-07` | m | Silicon-on-insulator thickness in meters. | default | none |
 | `xj` | `xj` | `Option<f64>` | m | Junction Depth. | computed | none |
 | `kb1` | `kb1` | `f64 = 1.0` | — | Backgate coupling coefficient at strong inversion. | default | none |
 | `kb3` | `kb3` | `f64 = 1.0` | — | Backgate coupling coefficient at subthreshold. | default | none |
 | `dvbd0` | `dvbd0` | `f64 = 0.0` | — | First coefficient of short-channel effect on Vbs0t. | default | none |
-| `dvbd1` | `dvbd1` | `f64 = 0.0` | — | Second coefficient of short-channel effect on Vbs0t. | default | none |
+| `dvbd1` | `dvbd1` | `f64 = 0.0` | — | Second coefficient of short-channel effect on Vbs0t. | default | `dvbd1 >= 0.0` |
 | `vbsa` | `vbsa` | `f64 = 0.0` | V | Vbs0t offset voltage. | default | none |
 | `delp` | `delp` | `f64 = 0.02` | V | Offset constant for limiting Vbseff to Phis. | default | none |
 | `rbody` | `rbody` | `f64 = 0.0` | Ω/□ | Intrinsic body contact sheet resistance. | default | none |
@@ -1214,17 +1214,17 @@ ngspice: element `M`, `.model ... nmos|pmos level=56` (`bsim3soi_dd/`). BSIM3SOI
 | `wln` | `wln` | `f64 = 1.0` | — | Width reduction parameter. | default | none |
 | `ww` | `ww` | `f64 = 0.0` | m^wwn | Width reduction parameter. | default | none |
 | `wwn` | `wwn` | `f64 = 1.0` | — | Width reduction parameter. | default | none |
-| `wwl` | `wwl` | `f64 = 0.0` | m^(wwn+wln) | Width reduction parameter. | default | none |
+| `wwl` | `wwl` | `f64 = 0.0` | m^(wwn+wln) | Width reduction parameter. | default | `effective_size(l, lint, ll, lw, lwl, l, w, lln, lwn) > 0.0` |
 | `b0` | `b0` | `f64 = 0.0` | m | Abulk narrow width parameter. | default | none |
 | `b1` | `b1` | `f64 = 0.0` | m | Abulk narrow width parameter. | default | none |
 | `cgsl` | `cgsl` | `f64 = 0.0` | F/m | New C-V model parameter. | default | none |
 | `cgdl` | `cgdl` | `f64 = 0.0` | F/m | New C-V model parameter. | default | none |
 | `ckappa` | `ckappa` | `f64 = 0.6` | V | New C-V model parameter. | default | none |
 | `cf` | `cf` | `Option<f64>` | F/m | Fringe capacitance parameter. | computed | none |
-| `clc` | `clc` | `f64 = 1e-08` | m | Vdsat parameter for C-V model. | default | none |
+| `clc` | `clc` | `f64 = 0.1e-7` | m | Vdsat parameter for C-V model. | default | `clc >= 0.0` |
 | `cle` | `cle` | `f64 = 0.0` | — | Vdsat parameter for C-V model. | default | none |
 | `dwc` | `dwc` | `Option<f64>` | m | Delta W for C-V model. | computed | none |
-| `dlc` | `dlc` | `Option<f64>` | m | Delta L for C-V model. | option | none |
+| `dlc` | `dlc` | `Option<f64>` | m | Delta L for C-V model. | option | `effective_size(l, dlc.unwrap_or(lint), ll, lw, lwl, l, w, lln, lwn) > 0.0` |
 | `alpha0` | `alpha0` | `f64 = 0.0` | m/V | Substrate current model parameter. | default | none |
 | `alpha1` | `alpha1` | `f64 = 1.0` | 1/V | Substrate current model parameter. | default | none |
 | `beta0` | `beta0` | `f64 = 30.0` | V | Substrate current model parameter. | default | none |
@@ -1394,9 +1394,9 @@ ngspice: element `M`, `.model ... nmos|pmos level=56` (`bsim3soi_dd/`). BSIM3SOI
 | `wkbjt1` | `wkbjt1` | `f64 = 0.0` | (m/V) m (µm with `binunit` 1) | Width dependence of kbjt1. | default | none |
 | `wvsdfb` | `wvsdfb` | `f64 = 0.0` | V m (µm with `binunit` 1) | Width dependence of vsdfb. | default | none |
 | `wvsdth` | `wvsdth` | `f64 = 0.0` | V m (µm with `binunit` 1) | Width dependence of vsdth. | default | none |
-| `pnch` | `pnch` | `f64 = 0.0` | (1/cm^3) m^2 (µm with `binunit` 1) | Cross-term dependence of nch. | default | none |
+| `pnch` | `pnch` | `f64 = 0.0` | (1/cm^3) m^2 (µm with `binunit` 1) | Cross-term dependence of nch. | default | `instance_npeak(nch, lnch, wnch, pnch, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) > 0.0` |
 | `pnsub` | `pnsub` | `f64 = 0.0` | (1/cm^3) m^2 (µm with `binunit` 1) | Cross-term dependence of nsub. | default | none |
-| `pngate` | `pngate` | `f64 = 0.0` | (1/cm^3) m^2 (µm with `binunit` 1) | Cross-term dependence of ngate. | default | none |
+| `pngate` | `pngate` | `f64 = 0.0` | (1/cm^3) m^2 (µm with `binunit` 1) | Cross-term dependence of ngate. | default | `instance_binned(ngate_scaled(ngate), lngate, wngate, pngate, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0` |
 | `pvth0` | `pvth0` | `f64 = 0.0` | V m^2 (µm with `binunit` 1) | Cross-term dependence of vth0. | default | none |
 | `pk1` | `pk1` | `f64 = 0.0` | V^0.5 m^2 (µm with `binunit` 1) | Cross-term dependence of k1. | default | none |
 | `pk2` | `pk2` | `f64 = 0.0` | m^2 (µm with `binunit` 1) | Cross-term dependence of k2. | default | none |
@@ -1408,15 +1408,15 @@ ngspice: element `M`, `.model ... nmos|pmos level=56` (`bsim3soi_dd/`). BSIM3SOI
 | `pkb3` | `pkb3` | `f64 = 1.0` | m^2 (µm with `binunit` 1) | Cross-term dependence of kb3. | default | none |
 | `pdvbd0` | `pdvbd0` | `f64 = 1.0` | m^2 (µm with `binunit` 1) | Cross-term dependence of dvbd0. | default | none |
 | `pdvbd1` | `pdvbd1` | `f64 = 1.0` | m^2 (µm with `binunit` 1) | Cross-term dependence of dvbd1. | default | none |
-| `pw0` | `pw0` | `f64 = 0.0` | m m^2 (µm with `binunit` 1) | Cross-term dependence of w0. | default | none |
-| `pnlx` | `pnlx` | `f64 = 0.0` | m m^2 (µm with `binunit` 1) | Cross-term dependence of nlx. | default | none |
+| `pw0` | `pw0` | `f64 = 0.0` | m m^2 (µm with `binunit` 1) | Cross-term dependence of w0. | default | `instance_binned(w0, lw0, ww0, pw0, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) != -effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn)` |
+| `pnlx` | `pnlx` | `f64 = 0.0` | m m^2 (µm with `binunit` 1) | Cross-term dependence of nlx. | default | `instance_binned(nlx, lnlx, wnlx, pnlx, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= -effective_size(l, lint, ll, lw, lwl, l, w, lln, lwn)` |
 | `pdvt0` | `pdvt0` | `f64 = 0.0` | m^2 (µm with `binunit` 1) | Cross-term dependence of dvt0. | default | none |
-| `pdvt1` | `pdvt1` | `f64 = 0.0` | m^2 (µm with `binunit` 1) | Cross-term dependence of dvt1. | default | none |
+| `pdvt1` | `pdvt1` | `f64 = 0.0` | m^2 (µm with `binunit` 1) | Cross-term dependence of dvt1. | default | `instance_binned(dvt1, ldvt1, wdvt1, pdvt1, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0` |
 | `pdvt2` | `pdvt2` | `f64 = 0.0` | (1/V) m^2 (µm with `binunit` 1) | Cross-term dependence of dvt2. | default | none |
 | `pdvt0w` | `pdvt0w` | `f64 = 0.0` | (1/m) m^2 (µm with `binunit` 1) | Cross-term dependence of dvt0w. | default | none |
-| `pdvt1w` | `pdvt1w` | `f64 = 0.0` | (1/m) m^2 (µm with `binunit` 1) | Cross-term dependence of dvt1w. | default | none |
+| `pdvt1w` | `pdvt1w` | `f64 = 0.0` | (1/m) m^2 (µm with `binunit` 1) | Cross-term dependence of dvt1w. | default | `instance_binned(dvt1w, ldvt1w, wdvt1w, pdvt1w, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0` |
 | `pdvt2w` | `pdvt2w` | `f64 = 0.0` | (1/V) m^2 (µm with `binunit` 1) | Cross-term dependence of dvt2w. | default | none |
-| `pu0` | `pu0` | `f64 = 0.0` | (m^2/(V s)) m^2 (µm with `binunit` 1) | Cross-term dependence of u0. | default | none |
+| `pu0` | `pu0` | `f64 = 0.0` | (m^2/(V s)) m^2 (µm with `binunit` 1) | Cross-term dependence of u0. | default | `instance_binned(default_mobility(u0, polarity), lu0, wu0, pu0, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) > 0.0` |
 | `pua` | `pua` | `f64 = 0.0` | (m/V) m^2 (µm with `binunit` 1) | Cross-term dependence of ua. | default | none |
 | `pub_` | `pub` | `f64 = 0.0` | ((m/V)^2) m^2 (µm with `binunit` 1) | Cross-term dependence of ub. | default | none |
 | `puc` | `puc` | `f64 = 0.0` | (1/V) m^2 (µm with `binunit` 1) | Cross-term dependence of uc. | default | none |
@@ -1424,7 +1424,7 @@ ngspice: element `M`, `.model ... nmos|pmos level=56` (`bsim3soi_dd/`). BSIM3SOI
 | `pa0` | `pa0` | `f64 = 0.0` | m^2 (µm with `binunit` 1) | Cross-term dependence of a0. | default | none |
 | `pags` | `pags` | `f64 = 0.0` | (1/V) m^2 (µm with `binunit` 1) | Cross-term dependence of ags. | default | none |
 | `pb0` | `pb0` | `f64 = 0.0` | m m^2 (µm with `binunit` 1) | Cross-term dependence of b0. | default | none |
-| `pb1` | `pb1` | `f64 = 0.0` | m m^2 (µm with `binunit` 1) | Cross-term dependence of b1. | default | none |
+| `pb1` | `pb1` | `f64 = 0.0` | m m^2 (µm with `binunit` 1) | Cross-term dependence of b1. | default | `instance_binned(b1, lb1, wb1, pb1, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) != -effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn)` |
 | `pketa` | `pketa` | `f64 = 0.0` | (1/V) m^2 (µm with `binunit` 1) | Cross-term dependence of keta. | default | none |
 | `pabp` | `pabp` | `f64 = 0.0` | m^2 (µm with `binunit` 1) | Cross-term dependence of abp. | default | none |
 | `pmxc` | `pmxc` | `f64 = 0.0` | m^2 (µm with `binunit` 1) | Cross-term dependence of mxc. | default | none |
@@ -1441,18 +1441,18 @@ ngspice: element `M`, `.model ... nmos|pmos level=56` (`bsim3soi_dd/`). BSIM3SOI
 | `pvoff` | `pvoff` | `f64 = 0.0` | V m^2 (µm with `binunit` 1) | Cross-term dependence of voff. | default | none |
 | `peta0` | `peta0` | `f64 = 0.0` | m^2 (µm with `binunit` 1) | Cross-term dependence of eta0. | default | none |
 | `petab` | `petab` | `f64 = 0.0` | (1/V) m^2 (µm with `binunit` 1) | Cross-term dependence of etab. | default | none |
-| `pdsub` | `pdsub` | `f64 = 0.0` | m^2 (µm with `binunit` 1) | Cross-term dependence of dsub. | default | none |
+| `pdsub` | `pdsub` | `f64 = 0.0` | m^2 (µm with `binunit` 1) | Cross-term dependence of dsub. | default | `instance_binned(dsub.unwrap_or(drout), ldsub, wdsub, pdsub, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0` |
 | `pcit` | `pcit` | `f64 = 0.0` | (F/m^2) m^2 (µm with `binunit` 1) | Cross-term dependence of cit. | default | none |
 | `pcdsc` | `pcdsc` | `f64 = 0.0` | (F/m^2) m^2 (µm with `binunit` 1) | Cross-term dependence of cdsc. | default | none |
 | `pcdscb` | `pcdscb` | `f64 = 0.0` | (F/(V m^2)) m^2 (µm with `binunit` 1) | Cross-term dependence of cdscb. | default | none |
 | `pcdscd` | `pcdscd` | `f64 = 0.0` | (F/(V m^2)) m^2 (µm with `binunit` 1) | Cross-term dependence of cdscd. | default | none |
-| `ppclm` | `ppclm` | `f64 = 0.0` | m^2 (µm with `binunit` 1) | Cross-term dependence of pclm. | default | none |
+| `ppclm` | `ppclm` | `f64 = 0.0` | m^2 (µm with `binunit` 1) | Cross-term dependence of pclm. | default | `instance_binned(pclm, lpclm, wpclm, ppclm, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) > 0.0` |
 | `ppdiblc1` | `ppdiblc1` | `f64 = 0.0` | m^2 (µm with `binunit` 1) | Cross-term dependence of pdiblc1. | default | none |
 | `ppdiblc2` | `ppdiblc2` | `f64 = 0.0` | m^2 (µm with `binunit` 1) | Cross-term dependence of pdiblc2. | default | none |
 | `ppdiblcb` | `ppdiblcb` | `f64 = 0.0` | (1/V) m^2 (µm with `binunit` 1) | Cross-term dependence of pdiblcb. | default | none |
-| `pdrout` | `pdrout` | `f64 = 0.0` | m^2 (µm with `binunit` 1) | Cross-term dependence of drout. | default | none |
+| `pdrout` | `pdrout` | `f64 = 0.0` | m^2 (µm with `binunit` 1) | Cross-term dependence of drout. | default | `instance_binned(drout, ldrout, wdrout, pdrout, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0` |
 | `ppvag` | `ppvag` | `f64 = 0.0` | m^2 (µm with `binunit` 1) | Cross-term dependence of pvag. | default | none |
-| `pdelta` | `pdelta` | `f64 = 0.0` | V m^2 (µm with `binunit` 1) | Cross-term dependence of delta. | default | none |
+| `pdelta` | `pdelta` | `f64 = 0.0` | V m^2 (µm with `binunit` 1) | Cross-term dependence of delta. | default | `instance_binned(delta, ldelta, wdelta, pdelta, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0` |
 | `paii` | `paii` | `f64 = 0.0` | (1/V) m^2 (µm with `binunit` 1) | Cross-term dependence of aii. | default | none |
 | `pbii` | `pbii` | `f64 = 0.0` | V m^2 (µm with `binunit` 1) | Cross-term dependence of bii. | default | none |
 | `pcii` | `pcii` | `f64 = 0.0` | m^2 (µm with `binunit` 1) | Cross-term dependence of cii. | default | none |
@@ -1473,7 +1473,7 @@ ngspice: element `M`, `.model ... nmos|pmos level=56` (`bsim3soi_dd/`). BSIM3SOI
 | `pkbjt1` | `pkbjt1` | `f64 = 0.0` | (m/V) m^2 (µm with `binunit` 1) | Cross-term dependence of kbjt1. | default | none |
 | `pvsdfb` | `pvsdfb` | `f64 = 0.0` | V m^2 (µm with `binunit` 1) | Cross-term dependence of vsdfb. | default | none |
 | `pvsdth` | `pvsdth` | `f64 = 0.0` | V m^2 (µm with `binunit` 1) | Cross-term dependence of vsdth. | default | none |
-| `ic` | `ic` | `Option<[f64; 5]>` | V | Initial voltages, in ngspice's order: the D-S, G-S, B-S, E-S, P-S node differences; given, each branch is held at its element in the operating point of a transient (section 16 H7). ngspice also accepts fewer elements; the param takes all 5. | option | none |
+| `ic` | `ic` | `[Option<f64>; 5] = [None, None, None, None, None]` | V | Initial voltages, in ngspice's order: the D-S, G-S, B-S, E-S, P-S node differences. Each given element holds its branch in the operating point of a transient (section 16 H7); one left out holds nothing. In ngspice a card of k values gives the first k elements. | option, element by element | none |
 | `body` | — | `SoiBody = SoiBody::Floating` | — | How the body is reached, bound by the variant module: `Floating` (four terminals, `bodyMod` 0), `Contact` (the contact `p`; `bodyMod` 2 with `rbody` and `rbsh` zero, else 1), `Node` (`p` and `b` both terminals, `bodyMod` 1). A param of the private `...Device` module only. | structural | none |
 | `thermal_port` | — | `bool = false` | — | Whether `t` is a terminal (the `...SelfHeating` variants) or the module's own temperature node, bound by the variant module. A param of the private `...Device` module only. | structural | none |
 
@@ -1500,7 +1500,7 @@ ngspice: element `M`, `.model ... nmos|pmos level=10` or `58` (`bsimsoi/`). BSIM
 | `l` | `l` | `f64 = 5e-06` | m | Length. | default | none |
 | `w` | `w` | `f64 = 5e-06` | m | Width. | default | none |
 | `m` | `m` | `Option<f64>` | — | Parallel Multiplier. | option | none |
-| `nf` | `nf` | `f64 = 1.0` | — | Number of fingers. | default | none |
+| `nf` | `nf` | `f64 = 1.0` | — | Number of fingers. | default | `nf >= 1.0` |
 | `sa` | `sa` | `f64 = 0.0` | m | Distance between OD edge to poly of one side. | default | none |
 | `sb` | `sb` | `f64 = 0.0` | m | Distance between OD edge to poly of the other side. | default | none |
 | `sd` | `sd` | `f64 = 0.0` | m | Distance between neighbour fingers. | default | none |
@@ -1545,20 +1545,20 @@ ngspice: element `M`, `.model ... nmos|pmos level=10` or `58` (`bsimsoi/`). BSIM
 | `tbgbsub` | `tbgbsub` | `f64 = 1108.0` | K | Second parameter of band-gap change due to temperature. | default | none |
 | `phig` | `phig` | `f64 = 4.05` | eV | Work function of gate. | default | none |
 | `easub` | `easub` | `f64 = 4.05` | eV | Electron affinity of substrate. | default | none |
-| `leffeot` | `leffeot` | `f64 = 1.0` | m | Effective length for extraction of EOT. | default | none |
-| `weffeot` | `weffeot` | `f64 = 10.0` | m | Effective width for extraction of EOT. | default | none |
+| `leffeot` | `leffeot` | `f64 = 1.0` | m | Effective length for extraction of EOT. | default | `leffeot > 0.0` |
+| `weffeot` | `weffeot` | `f64 = 10.0` | m | Effective width for extraction of EOT. | default | `weffeot > 0.0` |
 | `vddeot` | `vddeot` | `Option<f64>` | V | Voltage for extraction of EOT. | computed | none |
 | `tempeot` | `tempeot` | `f64 = 300.15` | °C | Temperature for extraction of EOT. | default | none |
 | `ados` | `ados` | `f64 = 1.0` | — | Charge centroid parameter. | default | none |
 | `bdos` | `bdos` | `f64 = 1.0` | — | Charge centroid parameter. | default | none |
-| `epsrgate` | `epsrgate` | `f64 = 11.7` | — | Dielectric constant of gate relative to vacuum. | default | none |
+| `epsrgate` | `epsrgate` | `f64 = 11.7` | — | Dielectric constant of gate relative to vacuum. | default | `epsrgate >= 0.0` |
 | `capmod` | `capmod` | `i32 = 2` | — | Capacitance model selector. | default | none |
 | `mobmod` | `mobmod` | `i32 = 1` | — | Mobility model selector. | default | none |
 | `paramchk` | `paramchk` | `i32 = 0` | — | Model parameter checking selector. | default | none |
 | `binunit` | `binunit` | `i32 = 1` | — | Bin unit selector. | default | none |
-| `tox` | `tox` | `f64 = 1e-08` | m | Gate oxide thickness in meters. | default | none |
+| `tox` | `tox` | `f64 = 1e-08` | m | Gate oxide thickness in meters. | default | `tox > 0.0` |
 | `toxp` | `toxp` | `Option<f64>` | m | Physical gate oxide thickness. | computed | none |
-| `toxm` | `toxm` | `Option<f64>` | m | Gate oxide thickness used in extraction. | computed | none |
+| `toxm` | `toxm` | `Option<f64>` | m | Gate oxide thickness used in extraction. | computed | `toxm.is_none() \|\| toxm.unwrap_or(1.0) > 0.0` |
 | `dtoxcv` | `dtoxcv` | `f64 = 0.0` | m | Delta oxide thickness in meters in CapMod3. | default | none |
 | `cdsc` | `cdsc` | `f64 = 0.00024` | F/m^2 | Drain/Source and channel coupling capacitance. | default | none |
 | `cdscb` | `cdscb` | `f64 = 0.0` | F/(V m^2) | Body-bias dependence of cdsc. | default | none |
@@ -1637,7 +1637,7 @@ ngspice: element `M`, `.model ... nmos|pmos level=10` or `58` (`bsimsoi/`). BSIM
 | `pdiblcb` | `pdiblcb` | `f64 = 0.0` | 1/V | Body-effect on drain-induced barrier lowering. | default | none |
 | `pvag` | `pvag` | `f64 = 0.0` | — | Gate dependence of output resistance parameter. | default | none |
 | `shmod` | `shmod` | `i32 = 0` | — | Self heating mode selector. | default | none |
-| `tbox` | `tbox` | `f64 = 3e-07` | m | Back gate oxide thickness in meters. | default | none |
+| `tbox` | `tbox` | `f64 = 3e-07` | m | Back gate oxide thickness in meters. | default | `tbox > 0.0` |
 | `tsi` | `tsi` | `f64 = 1e-07` | m | Silicon-on-insulator thickness in meters. | default | none |
 | `etsi` | `etsi` | `f64 = 1e-07` | m | Effective Silicon-on-insulator thickness in meters. | default | none |
 | `xj` | `xj` | `Option<f64>` | m | Junction Depth. | computed | none |
@@ -1762,7 +1762,7 @@ ngspice: element `M`, `.model ... nmos|pmos level=10` or `58` (`bsimsoi/`). BSIM
 | `wminv` | `wminv` | `f64 = 0.0` | m | Width dependence of minv. | default | none |
 | `pminv` | `pminv` | `f64 = 0.0` | m^2 (µm with `binunit` 1) | Cross-term dependence of minv. | default | none |
 | `pdits` | `pdits` | `f64 = 1e-20` | 1/V | Coefficient for drain-induced Vth shifts. | default | none |
-| `pditsl` | `pditsl` | `f64 = 0.0` | 1/m | Length dependence of drain-induced Vth shifts. | default | none |
+| `pditsl` | `pditsl` | `f64 = 0.0` | 1/m | Length dependence of drain-induced Vth shifts. | default | `pditsl >= 0.0` |
 | `pditsd` | `pditsd` | `f64 = 0.0` | 1/V | Vds dependence of drain-induced Vth shifts. | default | none |
 | `fprout` | `fprout` | `f64 = 0.0` | V/m^0.5 | Rout degradation coefficient for pocket devices. | default | none |
 | `lfprout` | `lfprout` | `f64 = 0.0` | (V/m^0.5) m (µm with `binunit` 1) | Length dependence of pdiblcb. | default | none |
@@ -1853,7 +1853,7 @@ ngspice: element `M`, `.model ... nmos|pmos level=10` or `58` (`bsimsoi/`). BSIM
 | `dlbg` | `dlbg` | `f64 = 0.0` | m | Length offset fitting parameter for backgate charge. | default | none |
 | `igmod` | `igmod` | `i32 = 0` | — | Gate-body tunneling current model selector. | default | none |
 | `igcmod` | `igcmod` | `i32 = 0` | — | Gate-channel tunneling current model selector. | default | none |
-| `toxqm` | `toxqm` | `Option<f64>` | m | Effective oxide thickness considering quantum effect. | computed | none |
+| `toxqm` | `toxqm` | `Option<f64>` | m | Effective oxide thickness considering quantum effect. | computed | `toxqm.is_none() \|\| toxqm.unwrap_or(1.0) > 0.0` |
 | `wth0` | `wth0` | `f64 = 0.0` | m | Minimum width for thermal resistance calculation. | default | none |
 | `rhalo` | `rhalo` | `f64 = 1000000000000000.0` | Ω/□ | Body halo sheet resistance. | default | none |
 | `ntox` | `ntox` | `f64 = 1.0` | — | Power term of gate current. | default | none |
@@ -2434,7 +2434,7 @@ ngspice: element `M`, `.model ... nmos|pmos level=10` or `58` (`bsimsoi/`). BSIM
 | `vgbr_max` | `vgbr_max` | `Option<f64>` | V | Maximum voltage G-B branch. | option | none |
 | `vbsr_max` | `vbsr_max` | `Option<f64>` | V | Maximum voltage B-S branch. | option | none |
 | `vbdr_max` | `vbdr_max` | `Option<f64>` | V | Maximum voltage B-D branch. | option | none |
-| `ic` | `ic` | `Option<[f64; 5]>` | V | Initial voltages, in ngspice's order: the D-S, G-S, B-S, E-S, P-S node differences; given, each branch is held at its element in the operating point of a transient (section 16 H7). ngspice also accepts fewer elements; the param takes all 5. | option | none |
+| `ic` | `ic` | `[Option<f64>; 5] = [None, None, None, None, None]` | V | Initial voltages, in ngspice's order: the D-S, G-S, B-S, E-S, P-S node differences. Each given element holds its branch in the operating point of a transient (section 16 H7); one left out holds nothing. In ngspice a card of k values gives the k-th element alone, because each case of `b4soipar.c` ends in `break` (deviations.md B4SOI-5). | option, element by element | none |
 | `body` | — | `SoiBody = SoiBody::Floating` | — | How the body is reached, bound by the variant module: `Floating` (four terminals, `bodyMod` 0), `Contact` (the contact `p`; `bodyMod` 2 with `rbody` and `rbsh` zero, else 1), `Node` (`p` and `b` both terminals, `bodyMod` 1). A param of the private `...Device` module only. | structural | none |
 | `thermal_port` | — | `bool = false` | — | Whether `t` is a terminal (the `...SelfHeating` variants) or the module's own temperature node, bound by the variant module. A param of the private `...Device` module only. | structural | none |
 | `vbsusr_evaluation` | — | `bool = false` | — | Whether the placement is the evaluation of the device at vbs = `vbsusr` that ngspice makes with every other voltage of the operating point: the load after an operating point, whose values it reports, and the first load of a transient, whose charges are the first step's history (`b4soild.c` 506-575, `b3soipdld.c` 305-348). Bound only by the private module's own placement `vbsusr_load`, made when `vbsusr` is given; that placement contributes nothing. A param of the private `...Device` module only. | structural | none |
@@ -2484,7 +2484,7 @@ Each list of terminals ngspice accepts is a module (design 3.1 rule 4). Every mo
 5. **`ic` and its vectors** are the scalar params `icvds`, `icvgfs`, `icvgbs`, `icvbs` of the table: given, the branch is held at the value in the operating point of a transient (section 16 H7).
 6. **The `where` column is `none` where ngspice's setup and temperature functions return no error for the parameter**; the model task adds the `where`s of the errors it finds when it reads the setup (design 3.5 rule 1) and lists them in its notes.
 7. **Units** come from ngspice's manual and the load function: where ngspice's parameter table gives no description, the row says so and the unit is the one the quantity has in the equation that reads it.
-8. **`ic`** of `bsim3soi_pd`, `bsim3soi_fd`, `bsim3soi_dd`, `bsimsoi` is the param `ic: Option<[f64; N]>` under ngspice's own name, its elements in ngspice's order (ngspice's table has no scalar initial condition for them; design 3.9 `ic-vector`, ruling 2026-12-22): given, each branch is held at its element in the operating point of a transient (section 16 H7).
+8. **`ic`** of `bsim3soi_pd`, `bsim3soi_fd`, `bsim3soi_dd`, `bsimsoi` is the param `ic: [Option<f64>; N]`, each element `None` left out, under ngspice's own name, its elements in ngspice's order (ngspice's table has no scalar initial condition for them; design 3.9 `ic-vector`, ruling 2026-12-22): each given element holds its branch in the operating point of a transient (section 16 H7), so a card that gives a part of the vector is written as it is.
 9. **The terminal lists are modules, and the equations are written once** (T128, 2026-12-22). ngspice accepts four to seven nodes on a BSIMSOI instance (`inp2m.c` `model_numnodes`) and reads their number to set `bodyMod` (`b4soiset.c` 2262-2366, `b3soipdset.c` 1171-1262): four nodes float the body, five tie it through the contact `p` (ideally when `rbody` and `rbsh` are zero), six make the body `b` a terminal too, and `tnodeout` makes the last node the temperature node. A carrier port is never optional (spec 8.1.8), so each list is a public module (six per BSIMSOI device, the table under each section). The equations are written once, in a private module per device with every terminal (`...Device(d, g, s, e, p, b, t)`; BSIMSOI and B3SOIPD add the internal nodes of their load, `drain`, `source` and, for BSIMSOI, `gate`, `midgate`, `dbody`, `sbody`, which the public module declares), which takes the structural params `body: SoiBody` and `thermal_port: bool`; each public module declares the device's params (the rows of the table, generated from the private module's block by `tools/variants.py`, so the two cannot drift) and places the private module with the terminals it lacks as internal nodes. Sharing by functions alone (design 3.1 rule 4) cannot share an `analog` block with `ddt`, `limit` and noise; placing the one module is the form that does.
 10. **`SoiBody`** is the enum of `std::spice::soi::terminals` (`Floating`, `Contact`, `Node`): ngspice's `bodyMod` as the node count sets it. With BSIMSOI's `soimod` 2 (ideal full depletion) ngspice removes the body (`bNode = pNode = 0`): the module grounds its internal body and leaves the terminals `p` and `b` without contribution.
 11. **The temperature node** exists when ngspice creates it: BSIMSOI with `shmod` 1 and `rth0` not zero, BSIM3SOI likewise with its `shmod`; `Soi3` always has its thermal network. A module without the terminal `t` keeps the node as its own; with the terminal and no self-heating, the terminal gets no contribution.

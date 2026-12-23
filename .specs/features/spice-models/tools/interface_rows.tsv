@@ -1,0 +1,410 @@
+device	table	ngspice	column	text
+jfet	model	nlev	meaning	Noise equation selector: below 3 the channel noise of `2/3 gm`, 3 and above the channel-charge noise with `gdsnoi`; ngspice accepts any integer (`jfetnoi.c` tests only `nlev < 3`).
+jfet	model	nlev	where	none (ngspice raises no error; ruling 2026-12-22)
+jfet2	model	acgam	unit	—
+jfet2	model	acgam	meaning	Capacitance vds modulation (`psmodel.h` 92; `jfet2parm.h` has no description): the share of the drain voltage in the effective gate voltage of the gate charge, a pure number (`gac` of `psmodel.c` 274).
+jfet2	model	delta	unit	1/W
+jfet2	model	delta	meaning	Coef of thermal current reduction: the drain current is divided by `1 + delta/area · P`, `P` the averaged power in W (`psmodel.c` 191).
+jfet2	model	hfeta	meaning	Drain feedback modulation: the ac source feedback (`psmodel.h` 95, `eta` of `psmodel.c` 129).
+jfet2	model	hfe1	unit	1/V
+jfet2	model	hfe1	meaning	Ac source feedback vgd modulation (`psmodel.h` 96): multiplies the trapped `vgd` in `eta` (`psmodel.c` 129).
+jfet2	model	hfe2	unit	1/V
+jfet2	model	hfe2	meaning	Ac source feedback vgs modulation (`psmodel.h` 97): multiplies the trapped `vgs` in `eta` (`psmodel.c` 129).
+jfet2	model	hfg1	unit	1/V
+jfet2	model	hfg1	meaning	Ac drain feedback vgs modulation (`psmodel.h` 99): multiplies the trapped `vgs` in `gam` (`psmodel.c` 130).
+jfet2	model	hfg2	unit	1/V
+jfet2	model	hfg2	meaning	Ac drain feedback vgd modulation (`psmodel.h` 100): multiplies the trapped `vgd` in `gam` (`psmodel.c` 130).
+jfet2	model	mvst	unit	1/V
+jfet2	model	mvst	meaning	Modulation index for subthreshold current: `vst (1 + mvst vds)` (`psmodel.c` 134).
+jfet2	model	lfg1	unit	1/V
+jfet2	model	lfg1	meaning	Dc drain feedback vgs modulation (`psmodel.h` 78): multiplies the trapped `vgs` in the dc feedback (`psmodel.c` 128).
+jfet2	model	lfg2	unit	1/V
+jfet2	model	lfg2	meaning	Dc drain feedback vgd modulation (`psmodel.h` 79): multiplies the trapped `vgd` in the dc feedback (`psmodel.c` 128).
+mes	instance	off	meaning	Device initially off: the gate voltages start at 0 V in place of -1 V (`mesparam.c` 40-41, `mesload.c` 120-124).
+mes	instance	m	meaning	Parallel multiplier: an instance param of its own (`MES_M`, `mesparam.c` 28-30; `mesacl.c` 36 reads it), not an alias of `area`.
+mes	model	b	unit	1/V
+mes	model	b	meaning	Doping tail extending parameter: `1 + b vgst` divides the current (`mesload.c` 270).
+mesa	instance	off	meaning	Device initially off: the gate voltages start at 0 V in place of -1 V (`mesaparam.c` 44, `mesaload.c` 136-146).
+mesa	instance	td	unit	°C
+mesa	instance	td	given	computed (left out, the run's temperature plus `dtemp`, `mesasetup.c` 246; a given value is read in °C, `mesaparam.c` 64 adds 273.15)
+mesa	instance	ts	unit	°C
+mesa	instance	ts	given	computed (left out, the run's temperature plus `dtemp`, `mesasetup.c` 249; a given value is read in °C, `mesaparam.c` 68 adds 273.15)
+mesa	model	rdi	meaning	Intrinsic drain resistance of the channel: ngspice's table calls it the source's (`mesa.c` 60), but `mesatemp.c` 111 scales it with the drain temperature `td` and `mesaload.c` 478 reads it as `RD`.
+mesa	model	rsi	meaning	Intrinsic source resistance of the channel: ngspice's table calls it the drain's (`mesa.c` 61), but `mesatemp.c` 117 scales it with the source temperature `ts` and `mesaload.c` 477 reads it as `RS`.
+mesa	model	phib	declaration	`f64 = 0.5`
+mesa	model	phib	unit	eV
+mesa	model	phib	meaning	Effective Schottky barrier height at room temperature; a given value is read in electron volts (`mesamparam.c` 65 multiplies it by the charge).
+mesa	model	phib	given	default (set by `mesasetup.c`: `0.5*CHARGE`)
+mesa	model	phib1	unit	eV/K
+mesa	model	phib1	meaning	No description in ngspice's parameter table: the fall of the barrier per kelvin above the nominal temperature (`mesatemp.c` 60), read in electron volts (`mesamparam.c` 69).
+mesa	model	ggr	unit	S/m^2
+mesa	model	ggr	meaning	Reverse diode conductance per gate area: `ggr l w exp(xchi (ts - tnom))` (`mesatemp.c` 96).
+mesa	model	del	unit	—
+mesa	model	del	meaning	No description in ngspice's parameter table: the decay of the reverse diode conductance, `exp(-vgs del / vt)` with `vt` the thermal voltage, a pure number (`mesaload.c` 293).
+mesa	model	xchi	unit	1/K
+mesa	model	xchi	meaning	No description in ngspice's parameter table: the temperature coefficient of the reverse diode conductance, `exp(xchi (ts - tnom))` (`mesatemp.c` 96).
+mesa	model	theta	unit	m^2/(V^2 s)
+mesa	model	theta	meaning	No description in ngspice's parameter table: the slope of the mobility of level 2 with the gate overdrive, `mu + theta vgt` (`mesaload.c` 578).
+mesa	model	mu1	unit	m^2/(V s)
+mesa	model	mu1	meaning	Second mobility parameter: summed with `mu` in the same unit (`mesatemp.c` 53).
+mesa	model	mu2	unit	m^2/(V s)
+mesa	model	mu2	meaning	Third mobility parameter: summed with `mu` in the same unit (`mesatemp.c` 53).
+mesa	model	tc	unit	1/V
+mesa	model	tc	meaning	Transconductance compression factor: `1 + tc vgte` (`mesaload.c` 603).
+mesa	model	tlambda	unit	°C
+mesa	model	tlambda	meaning	Temperature for lambda: `lambda (1 - ts / tlambda)` (`mesatemp.c` 72); a given value is read in °C (`mesamparam.c` 184 adds 273.15).
+mesa	model	tlambda	given	computed (`mesasetup.c` 150: `DBL_MAX`, no change)
+mesa	model	teta0	unit	°C
+mesa	model	teta0	meaning	Temperature for eta: `eta (1 + ts / teta0)` (`mesatemp.c` 70); a given value is read in °C (`mesamparam.c` 188 adds 273.15).
+mesa	model	teta0	given	computed (`mesasetup.c` 153: `DBL_MAX`, no change)
+mesa	model	teta1	declaration	`f64 = -273.15`
+mesa	model	teta1	unit	°C
+mesa	model	teta1	meaning	Second temperature for eta: `+ teta1 / ts` (`mesatemp.c` 70-71); a given value is read in °C (`mesamparam.c` 192 adds 273.15), so ngspice's default 0 K (`mesasetup.c` 156) is -273.15 °C.
+mesa	model	tmu	declaration	`f64 = 27.0`
+mesa	model	tmu	unit	°C
+mesa	model	tmu	meaning	Reference temperature of the mobility: `mu (ts / tmu)^xtm0` (`mesatemp.c` 45-53); a given value is read in °C (`mesamparam.c` 196 adds 273.15), so ngspice's default 300.15 K (`mesasetup.c` 159) is 27 °C.
+mesa	model	tf	unit	°C
+mesa	model	tf	meaning	Characteristic temperature determined by traps: `flo` and `delfo` scale by `exp(ts / tf)` (`mesatemp.c` 107-109); a given value is read in °C (`mesamparam.c` 224 adds 273.15).
+mesa	model	flo	unit	Hz
+mesa	model	flo	meaning	No description in ngspice's parameter table: the frequency of the move from `lambda` to `lambdahf`, `flo exp(ts / tf)` (`mesatemp.c` 108).
+mesa	model	delfo	unit	Hz
+mesa	model	delfo	meaning	No description in ngspice's parameter table: the width of the move from `lambda` to `lambdahf`, `delfo exp(ts / tf)` (`mesatemp.c` 109).
+mesa	model	gamma	unit	—
+mesa	model	gamma	meaning	No description in ngspice's parameter table: the exponent of the saturation of the sheet density and of the current of level 4, `pow(ns / nmax, gamma)` (`mesaload.c` 933, 942).
+mesa	model	cas	unit	—
+mesa	model	cas	meaning	No description in ngspice's parameter table: the pure-number scale of the channel-side series capacitance of level 4, `1 / cas · d / epsi` (`mesaload.c` 950).
+mesa	model	cbs	unit	—
+mesa	model	cbs	meaning	No description in ngspice's parameter table: the pure-number scale of the barrier-side series capacitance of level 4 (`mesaload.c` 951).
+hfet1	instance	off	meaning	Device initially off: the gate voltages start at 0 V in place of -1 V (`hfetparam.c` 43, `hfetload.c` 115-121; `hfet.c` 14 lists it ask-only, but the instance parser does not check that flag).
+hfet1	model	gamma	unit	—
+hfet1	model	gamma	meaning	Knee shape parameter: the exponent `pow(ns / nmax, gamma)` (`hfetload.c` 616, 625).
+hfet1	model	a2	unit	1/V^2
+hfet1	model	a2	meaning	No description in ngspice's parameter table: the drain-voltage factor of the correction current, `1 + a2 vgte vdse` (`hfetload.c` 762).
+hfet1	model	kappa	unit	—
+hfet1	model	kappa	meaning	No description in ngspice's parameter table: the relative rise of the output conductance at high frequency, `gds (1 + kappa/2 (1 + tanh((f - fgds) / delf)))`, read in the small-signal sweep only when given and `delf` is not 0 (`hfetacl.c` 44-46).
+hfet1	model	delf	unit	Hz
+hfet1	model	delf	meaning	No description in ngspice's parameter table: the width of the frequency transition of `gds`, scaled by `exp(T / tf)` (`hfettemp.c` 91, `hfetacl.c` 46).
+hfet1	model	fgds	unit	Hz
+hfet1	model	fgds	meaning	No description in ngspice's parameter table: the frequency of the transition of `gds`, scaled by `exp(T / tf)` (`hfettemp.c` 90, `hfetacl.c` 46).
+hfet1	model	tf	unit	°C
+hfet1	model	tf	meaning	No description in ngspice's parameter table: the temperature scale of `delf` and `fgds`, `exp(T / tf)` (`hfettemp.c` 89); a temperature, not a time; a given value is read in °C (`hfetmpar.c` 182 adds 273.15).
+hfet1	model	tf	given	computed (`hfetsetup.c` 165: the run's temperature)
+hfet1	model	phib	declaration	`f64 = 0.5`
+hfet1	model	phib	unit	eV
+hfet1	model	phib	meaning	No description in ngspice's parameter table: the height of the gate barrier, read in electron volts (`hfetmpar.c` 190 multiplies it by the charge).
+hfet1	model	phib	given	default (set by `hfetsetup.c`: `0.5*CHARGE`)
+hfet1	model	talpha	unit	K/V^2
+hfet1	model	talpha	meaning	No description in ngspice's parameter table: the heating of the electrons by the drain voltage, `T + talpha vdse^2 / d` (`hfetload.c` 704).
+hfet1	model	ck2	unit	V
+hfet1	model	ck2	meaning	No description in ngspice's parameter table: the offset of the knee of the electron temperature, `ck1 vsate + ck2` (`hfetload.c` 697).
+hfet1	model	cm2	unit	V
+hfet1	model	cm2	meaning	No description in ngspice's parameter table: the offset of the knee of the thermionic gate-drain current, `cm1 vsate + cm2` (`hfetload.c` 698).
+hfet1	model	eta2	declaration	`Option<f64>`
+hfet1	model	eta2	given	option (`hfettemp.c` 76 and `hfetload.c` 601 read its given-ness: given together with `d2`, the second layer is in the channel; left out, 2, `hfetsetup.c` 207)
+hfet1	model	d2	declaration	`Option<f64>`
+hfet1	model	d2	given	option (`hfetload.c` 601 reads its given-ness with `eta2`; left out, 0.2 µm, `hfetsetup.c` 210)
+hfet1	model	vt2	declaration	`Option<f64>`
+hfet1	model	vt2	given	computed (left out, `vt0`, `hfettemp.c` 54-55)
+hfet1	model	ggr	unit	S/m^2
+hfet1	model	ggr	meaning	No description in ngspice's parameter table: the recombination conductance of the gate junctions per gate area, `ggr l w / 2` (`hfettemp.c` 88).
+hfet1	model	del	unit	—
+hfet1	model	del	meaning	No description in ngspice's parameter table: the voltage factor of the recombination current, `exp(-vgs del / vt)` with `vt` the thermal voltage, a pure number (`hfetload.c` 283).
+hfet2	instance	off	meaning	Device initially off: the gate voltages start at 0 V in place of -1 V (`hfet2param.c` 33-34; `hfet2.c` 14 lists it ask-only, but the instance parser does not check that flag).
+hfet2	instance	l	declaration	`f64 = 1e-06`
+hfet2	instance	l	given	default (set by `hfet2setup.c` 132-133)
+hfet2	instance	w	declaration	`f64 = 2e-05`
+hfet2	instance	w	given	default (set by `hfet2setup.c` 134-135)
+hfet2	model	d2	declaration	`Option<f64>`
+hfet2	model	d2	given	option (`hfet2load.c` 402 reads its given-ness with `eta2`; left out, 0.2 µm, `hfet2setup.c` 30-31)
+hfet2	model	del	unit	—
+hfet2	model	del	meaning	No description in ngspice's parameter table: the voltage factor of the recombination current, `exp(-vgs del / vt)` with `vt` the thermal voltage, a pure number (`hfet2load.c` 193).
+hfet2	model	eta2	declaration	`Option<f64>`
+hfet2	model	eta2	given	option (`hfet2temp.c` 58 and `hfet2load.c` 402 read its given-ness: given together with `d2`, the second layer is in the channel; left out, 2, `hfet2setup.c` 51)
+hfet2	model	gamma	unit	—
+hfet2	model	gamma	meaning	Knee shape parameter: the exponent `pow(ns / nmax, gamma)` (`hfet2load.c` 417, 426).
+hfet2	model	ggr	unit	S/m^2
+hfet2	model	ggr	meaning	No description in ngspice's parameter table: the recombination conductance of the gate junctions per gate area, `ggr l w / 2` (`hfet2temp.c` 55).
+hfet2	model	knmax	unit	1/(m^2 K)
+hfet2	model	knmax	meaning	No description in ngspice's parameter table: the temperature coefficient of `nmax`, `nmax - knmax (T - tnom)` (`hfet2temp.c` 52).
+hfet2	model	vt1	declaration	`Option<f64>`
+hfet2	model	vt1	given	computed (left out, `vt0 + q nmax di / epsi`, `hfet2temp.c` 34-35)
+hfet2	model	vt2	declaration	`Option<f64>`
+hfet2	model	vt2	given	computed (left out, `vt0`, `hfet2temp.c` 36-37)
+bjt	model	xtb	meaning	Forward and reverse beta temp. exp.: the exponent of `(T/tnom)^xtb` at `tlev` 0 (pure number), the coefficient of `1 + xtb ΔT` at `tlev` 1 (then in 1/K) (`bjttemp.c` 231-235).
+bjt	model	gamma	unit	—
+bjt	model	gamma	meaning	Epi doping parameter: a pure number, `sqrt(1 + gamma exp(vbc / vt))` (`bjtload.c` 513).
+bjt	model	tlev	meaning	Selects the law of the temperature dependence of the currents and the gain (`bjttemp.c` 166-290): 0 and 1 the SPICE law, `is` by `exp(factlog)` (the energy gap and `xti`), the gain by `(T/tnom)^xtb` at 0 and by `1 + xtb ΔT` at 1; 3 the power laws `is^(1 + tis1 ΔT + tis2 ΔT²)` (and `tise`, `tisc`, `tiss` for the leakage and substrate currents); the gain by its own `tbf1`, `tbf2`, `tbr1`, `tbr2` when one is given. Any other value sets no saturation and no leakage current (`bjttemp.c` 166-183, 245-254): they stay at the zero of the new instance, and the gain factor at its initial 1 (231-235); the transistor carries only its `gmin` currents (twin `temperature_law_outside`).
+bjt	model	tlev	where	none (ngspice raises no error; ruling 2026-12-22 as for `nlev`)
+bjt	model	tlevc	meaning	Selects the law of the temperature dependence of the junction capacitances and potentials (`bjttemp.c` 260-310): 0 the SPICE law (`pbo`, `gmaold`, `gmanew` of the band-gap factor), 1 the linear laws `cje (1 + cte ΔT)`, `vje - tvje ΔT` (likewise `ctc`, `tvjc`, `cts`, `tvjs`); any other value sets none of them (the instance's fields stay zero), so every depletion charge is `0 · ∞`, not a number: an equilibrium solve, which stamps no charge, gives the currents' answer (twin `capacitance_law_outside`), a transient step or a sweep is refused as not finite (ngspice prints NaN in AC and stops a transient).
+bjt	model	tlevc	where	none (ngspice raises no error; ruling 2026-12-22 as for `nlev`)
+bjt	model	tbf1	unit	1/K
+bjt	model	tbf2	unit	1/K^2
+bjt	model	tbr1	unit	1/K
+bjt	model	tbr2	unit	1/K^2
+bjt	model	tikf1	unit	1/K
+bjt	model	tikf2	unit	1/K^2
+bjt	model	tikr1	unit	1/K
+bjt	model	tikr2	unit	1/K^2
+bjt	model	tirb1	unit	1/K
+bjt	model	tirb2	unit	1/K^2
+bjt	model	tnc1	unit	1/K
+bjt	model	tnc2	unit	1/K^2
+bjt	model	tne1	unit	1/K
+bjt	model	tne2	unit	1/K^2
+bjt	model	tnf1	unit	1/K
+bjt	model	tnf2	unit	1/K^2
+bjt	model	tnr1	unit	1/K
+bjt	model	tnr2	unit	1/K^2
+bjt	model	tvaf1	unit	1/K
+bjt	model	tvaf2	unit	1/K^2
+bjt	model	tvar1	unit	1/K
+bjt	model	tvar2	unit	1/K^2
+bjt	model	tvjc	unit	V/K
+bjt	model	tvjc	meaning	VJC temperature coefficient: `vjc - tvjc ΔT` at `tlevc` 1 (`bjttemp.c` 289).
+bjt	model	tvje	unit	V/K
+bjt	model	tvje	meaning	VJE temperature coefficient: `vje - tvje ΔT` at `tlevc` 1 (`bjttemp.c` 273).
+bjt	model	tvjs	unit	V/K
+bjt	model	tvjs	meaning	VJS temperature coefficient: `vjs - tvjs ΔT` at `tlevc` 1 (`bjttemp.c` 308).
+bjt	model	titf1	unit	1/K
+bjt	model	titf2	unit	1/K^2
+bjt	model	ttf1	unit	1/K
+bjt	model	ttf2	unit	1/K^2
+bjt	model	ttr1	unit	1/K
+bjt	model	ttr2	unit	1/K^2
+bjt	model	tmje1	unit	1/K
+bjt	model	tmje2	unit	1/K^2
+bjt	model	tmjc1	unit	1/K
+bjt	model	tmjc2	unit	1/K^2
+bjt	model	tmjs1	unit	1/K
+bjt	model	tmjs2	unit	1/K^2
+bjt	model	tns1	unit	1/K
+bjt	model	tns2	unit	1/K^2
+bjt	model	tis1	unit	1/K
+bjt	model	tis2	unit	1/K^2
+bjt	model	tise1	unit	1/K
+bjt	model	tise2	unit	1/K^2
+bjt	model	tisc1	unit	1/K
+bjt	model	tisc2	unit	1/K^2
+bjt	model	tiss1	unit	1/K
+bjt	model	tiss2	unit	1/K^2
+bjt	model	quasimod	where	none (ngspice raises no error and any value other than 1 is the law of 0, `bjttemp.c` 216; ruling 2026-12-22 as for `nlev`)
+bjt	model	d	unit	—
+bjt	model	d	meaning	Temperature exponent of VO: `vo (T / tnom)^d`, a pure number (`bjttemp.c` 219).
+bjt	model	te_max	meaning	Maximum temperature: ngspice-47 stores it (`bjtmpar.c` 521-523, `bjtsetup.c` 401-402) and reads it in no check (`bjtsoachk.c` tests only `vbe_max` to `pd_max`).
+mos1	model	phi	where	`phi.is_none() \|\| phi.unwrap_or(1.0) > 0.0` ("Phi is not positive", `mos1temp.c` 55-58)
+mos1	model	nsub	where	`nsub.is_none() \|\| tox.unwrap_or(0.0) == 0.0 \|\| nsub.unwrap_or(0.0) * 1e6 > INTRINSIC_CONCENTRATION`: with `tox` given and not zero, `nsub` must exceed 1.45e10 cm^-3 ("Nsub < Ni", `mos1temp.c` 61, 74, 106-110)
+mos1	model	tpg	where	none (ngspice raises no error for any value; ruling 2026-12-22)
+mos1	model	nlev	where	none (ngspice raises no error for any value; ruling 2026-12-22)
+mos2	model	phi	where	`phi.is_none() \|\| phi.unwrap_or(1.0) > 0.0` ("Phi is not positive", `mos2temp.c` 56-59)
+mos2	model	nsub	where	`nsub.is_none() \|\| nsub.unwrap_or(0.0) * 1e6 > INTRINSIC_DENSITY`: `nsub` must exceed 1.45e10 cm^-3 ("Nsub < Ni", `mos2temp.c` 74, 109-113)
+mos2	model	tpg	where	none (ngspice raises no error for any value; ruling 2026-12-22)
+mos2	model	nlev	where	none (ngspice raises no error for any value; ruling 2026-12-22)
+mos3	model	phi	where	`phi.unwrap_or(DEFAULT_SURFACE_POTENTIAL) > 0.0` ("Phi is not positive", `mos3temp.c` 56-59)
+mos3	model	xl	where	`l.unwrap_or(DEFAULT_LENGTH) - 2.0 * ld + xl > 0.0` ("effective channel length less than zero", `mos3temp.c` 198-203)
+mos3	model	xw	where	`w.unwrap_or(DEFAULT_WIDTH) - 2.0 * wd + xw > 0.0` ("effective channel width less than zero", `mos3temp.c` 206-211)
+mos3	model	tpg	where	none (ngspice raises no error for any value; ruling 2026-12-22)
+mos3	model	tnom	where	`nsub.is_none() \|\| nsub.unwrap_or(0.0) * 1e6 > mos3_intrinsic_carrier_density(tnom + CELSIUS_TO_KELVIN)`: a given `nsub` must exceed the intrinsic density at `tnom` ("Nsub < Ni", `mos3temp.c` 51-54, 70, 105-109)
+mos3	model	nlev	where	none (ngspice raises no error for any value; ruling 2026-12-22)
+mos6	model	kv	unit	V^(1-nv)
+mos6	model	kv	meaning	Saturation voltage factor: `vdsat = kv vgst^nv` (`mos6load.c` 511).
+mos6	model	kc	unit	A/V^nc
+mos6	model	kc	meaning	Saturation current factor: `idsat = kc (w/l) vgst^nc` (`mos6load.c` 145, 512).
+mos6	model	nvth	meaning	Threshold voltage coeff.; ngspice-47 reads it in no equation (`mos6load.c`, `mos6temp.c`).
+mos6	model	gamma1	unit	—
+mos6	model	gamma1	meaning	Bulk threshold parameter 1: it multiplies `vbs` itself, not its root (`mos6load.c` 483-485).
+mos6	model	phi	where	`phi.is_none() \|\| phi.unwrap_or(DEFAULT_SURFACE_POTENTIAL) > 0.0` ("Phi is not positive", `mos6temp.c` 54-57)
+mos6	model	lambda	given	option: read only as the `lambda0` of a card that leaves `lambda0` out (`mos6set.c` 93-98)
+mos6	model	lambda0	declaration	`Option<f64>`
+mos6	model	lambda0	given	option: left out, `lambda` when given, else 0 (`mos6set.c` 93-98)
+mos6	model	tpg	where	none (ngspice raises no error for any value; ruling 2026-12-22)
+mos6	model	nsub	where	`nsub.is_none() \|\| oxide_capacitance(tox) == 0.0 \|\| nsub.unwrap_or(0.0) * 1e6 > INTRINSIC_DENSITY`: with `tox` given and not zero, `nsub` must exceed 1.45e10 cm^-3 ("Nsub < Ni", `mos6temp.c` 60, 73, 108-112)
+mos9	model	phi	where	`phi.unwrap_or(DEFAULT_SURFACE_POTENTIAL) > 0.0` ("Phi is not positive", `mos9temp.c` 57-60)
+mos9	model	xl	where	`l.unwrap_or(DEFAULT_LENGTH) - 2.0 * ld + xl >= MINIMUM_EFFECTIVE_SIZE` (1 µm, `mos9temp.c` 203-208)
+mos9	model	xw	where	`w.unwrap_or(DEFAULT_WIDTH) - 2.0 * wd + xw >= MINIMUM_EFFECTIVE_SIZE` (1 µm, `mos9temp.c` 211-216)
+mos9	model	tpg	where	none (ngspice raises no error for any value; ruling 2026-12-22)
+mos9	model	tnom	where	`nsub.is_none() \|\| nsub.unwrap_or(0.0) * 1e6 > mos3_intrinsic_carrier_density(tnom + CELSIUS_TO_KELVIN)`: a given `nsub` must exceed the intrinsic density at `tnom` ("Nsub < Ni", `mos9temp.c` 52-55, 71, 109-113)
+vdmos	instance	temp	meaning	Instance temperature; not read when `dtemp` is not zero (`vdmosset.c` 266-271 drops `temp` when `dtemp` is given).
+vdmos	instance	dtemp	meaning	Instance temperature difference; not zero, the temperature is the run's plus it, `temp` given or not.
+vdmos	model	phi	where	`phi > 0.0` ("Phi is not positive", `vdmosset.c` 227-230)
+vdmos	model	rq	unit	Ω
+vdmos	model	rq	given	option: read only when `vq` is given too (`vdmosset.c` 217-220)
+vdmos	model	vq	given	option: read only when `rq` is given too (`vdmosset.c` 217-220)
+vdmos	model	mu	unit	—
+vdmos	model	mu	meaning	Exponent of gain temperature dependency: `kp (T/tnom)^mu` (`vdmostemp.c` 46-47).
+vdmos	model	texp0	given	option: ngspice reads `texp0Given` (`vdmostemp.c` 54-55)
+vdmos	model	ksubthres	unit	V
+vdmos	model	ksubthres	meaning	Slope of weak inversion log current versus vgs: `exp((vgst - subshift) / ksubthres)` (`vdmosload.c` 371).
+vdmos	model	tksubthres1	unit	1/K
+vdmos	model	tksubthres2	unit	1/K^2
+vdmos	model	vp	unit	—
+vdmos	model	vp	meaning	Soft reverse recovery parameter: a pure number, read as `(1 - vp) / tt` (`vdmosload.c` 1040-1049).
+vdmos	model	a	unit	1/V
+vdmos	model	a	meaning	Non-linear Cgd capacitance parameter: `tanh(a vgd)`, `atan(a vgd)` (`devsup.c` 661-663).
+vdmos	model	te_max	unit	°C
+vdmos	model	te_max	meaning	Maximum temperature: compared with the case temperature in °C (`vdmossoachk.c` 195-199).
+vdmos	model	rth_ext	given	option: left out, ngspice sets it to `rthca` (`vdmosset.c` 208-209) and reads it in no equation and no check
+mos6	model	ps	ngspice	`ps` (model)
+mos6	instance	ps	meaning	Source perimeter (the instance `ps`).
+mos6	model	ps	unit	—
+mos6	model	ps	meaning	Sat. current modification par. (the model `ps`); ngspice-47 reads it in no equation (`mos6load.c`, `mos6temp.c`).
+soi3	instance	nrd	declaration	`f64 = 1.0`
+soi3	instance	nrd	given	default
+soi3	instance	nrs	declaration	`f64 = 1.0`
+soi3	instance	nrs	given	default
+soi3	model	tof	declaration	`f64`, required
+soi3	model	tof	given	required: ngspice refuses a card that leaves out `tof`, `tob` or `tb` or gives one as 0 ("device film thickness must be supplied", `soi3temp.c` 90-101)
+soi3	model	tof	where	`tof != 0.0`
+soi3	model	tob	declaration	`f64`, required
+soi3	model	tob	given	required: ngspice refuses a card that leaves out `tof`, `tob` or `tb` or gives one as 0 ("device film thickness must be supplied", `soi3temp.c` 90-101)
+soi3	model	tob	where	`tob != 0.0`
+soi3	model	tb	declaration	`f64`, required
+soi3	model	tb	given	required: ngspice refuses a card that leaves out `tof`, `tob` or `tb` or gives one as 0 ("device film thickness must be supplied", `soi3temp.c` 90-101)
+soi3	model	tb	where	`tb != 0.0`
+soi3	model	u0	declaration	`Option<f64>`
+soi3	model	u0	given	option: left out, 600 when `kp` is left out too, else 0
+soi3	model	nsub	where	`nsub.is_none() \|\| nsub.unwrap_or(0.0) * 1e6 > INTRINSIC_DENSITY`
+soi3	model	tpg	declaration	`Option<i32>`
+soi3	model	tpg	given	option: left out, 1 when the flat-band voltage is computed from `nsub`, else 0
+soi3	model	tpg	where	none
+soi3	model	nqff	declaration	`f64 = 0.0`
+soi3	model	nqff	given	default
+soi3	model	vsat	declaration	`f64 = 0.0`
+soi3	model	vsat	given	default
+soi3	model	etad	declaration	`f64 = 1.0`
+soi3	model	etad	given	default
+soi3	model	etad1	declaration	`f64 = 1.0`
+soi3	model	etad1	given	default
+soi3	model	nlev	where	none
+soi3	model	rsw	declaration	`f64 = 0.0`
+soi3	model	rsw	given	default
+soi3	model	rdw	declaration	`f64 = 0.0`
+soi3	model	rdw	given	default
+bsim3soi_pd	instance	rth0	declaration	`f64 = 0.0`
+bsim3soi_pd	instance	rth0	given	default
+bsim3soi_pd	instance	cth0	declaration	`f64 = 0.0`
+bsim3soi_pd	instance	cth0	given	default
+bsim3soi_pd	model	tox	declaration	`f64 = 100.0e-10`
+bsim3soi_pd	model	tox	where	`tox > 0.0`
+bsim3soi_pd	model	dtoxcv	where	`tox - dtoxcv > 0.0`
+bsim3soi_pd	model	vbm	declaration	`f64 = -3.0`
+bsim3soi_pd	model	vbm	given	default
+bsim3soi_pd	model	xt	declaration	`f64 = 1.55e-7`
+bsim3soi_pd	model	xt	given	default
+bsim3soi_pd	model	tbox	declaration	`f64 = 3e-7`
+bsim3soi_pd	model	tbox	where	`tbox > 0.0`
+bsim3soi_pd	model	clc	declaration	`f64 = 0.1e-7`
+bsim3soi_pd	model	clc	where	`clc >= 0.0`
+bsim3soi_pd	model	rbody	declaration	`f64 = 0.0`
+bsim3soi_pd	model	rbody	given	default
+bsim3soi_pd	model	rbsh	declaration	`f64 = 0.0`
+bsim3soi_pd	model	rbsh	given	default
+bsim3soi_pd	model	toxqm	where	`paramchk != 1 \|\| toxqm.unwrap_or(tox) > 0.0`
+bsim3soi_pd	model	toxref	declaration	`f64 = 2.5e-9`
+bsim3soi_pd	model	toxref	where	`paramchk != 1 \|\| toxref >= 0.0`
+bsim3soi_fd	instance	rth0	declaration	`f64 = 0.0`
+bsim3soi_fd	instance	rth0	given	default
+bsim3soi_fd	instance	cth0	declaration	`f64 = 0.0`
+bsim3soi_fd	instance	cth0	given	default
+bsim3soi_fd	model	noimod	where	`noimod >= 1 && noimod <= 4`
+bsim3soi_fd	model	tox	declaration	`f64 = 100.0e-10`
+bsim3soi_fd	model	tox	where	`tox > 0.0`
+bsim3soi_fd	model	vbm	declaration	`f64 = -3.0`
+bsim3soi_fd	model	vbm	given	default
+bsim3soi_fd	model	xt	declaration	`f64 = 1.55e-7`
+bsim3soi_fd	model	xt	given	default
+bsim3soi_fd	model	tbox	declaration	`f64 = 3e-7`
+bsim3soi_fd	model	tbox	where	`tbox > 0.0`
+bsim3soi_fd	model	dvbd1	where	`dvbd1 >= 0.0`
+bsim3soi_fd	model	clc	declaration	`f64 = 0.1e-7`
+bsim3soi_fd	model	clc	where	`clc >= 0.0`
+bsim3soi_dd	instance	rth0	declaration	`f64 = 0.0`
+bsim3soi_dd	instance	rth0	given	default
+bsim3soi_dd	instance	cth0	declaration	`f64 = 0.0`
+bsim3soi_dd	instance	cth0	given	default
+bsim3soi_dd	model	noimod	where	`noimod >= 1 && noimod <= 4`
+bsim3soi_dd	model	tox	declaration	`f64 = 100.0e-10`
+bsim3soi_dd	model	tox	where	`tox > 0.0`
+bsim3soi_dd	model	vbm	declaration	`f64 = -3.0`
+bsim3soi_dd	model	vbm	given	default
+bsim3soi_dd	model	xt	declaration	`f64 = 1.55e-7`
+bsim3soi_dd	model	xt	given	default
+bsim3soi_dd	model	tbox	declaration	`f64 = 3e-7`
+bsim3soi_dd	model	tbox	where	`tbox > 0.0`
+bsim3soi_dd	model	dvbd1	where	`dvbd1 >= 0.0`
+bsim3soi_dd	model	wwl	where	`effective_size(l, lint, ll, lw, lwl, l, w, lln, lwn) > 0.0`
+bsim3soi_dd	model	clc	declaration	`f64 = 0.1e-7`
+bsim3soi_dd	model	clc	where	`clc >= 0.0`
+bsim3soi_dd	model	dlc	where	`effective_size(l, dlc.unwrap_or(lint), ll, lw, lwl, l, w, lln, lwn) > 0.0`
+bsim3soi_dd	model	pnch	where	`instance_npeak(nch, lnch, wnch, pnch, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) > 0.0`
+bsim3soi_dd	model	pngate	where	`instance_binned(ngate_scaled(ngate), lngate, wngate, pngate, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0`
+bsim3soi_dd	model	pw0	where	`instance_binned(w0, lw0, ww0, pw0, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) != -effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn)`
+bsim3soi_dd	model	pnlx	where	`instance_binned(nlx, lnlx, wnlx, pnlx, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= -effective_size(l, lint, ll, lw, lwl, l, w, lln, lwn)`
+bsim3soi_dd	model	pdvt1	where	`instance_binned(dvt1, ldvt1, wdvt1, pdvt1, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0`
+bsim3soi_dd	model	pdvt1w	where	`instance_binned(dvt1w, ldvt1w, wdvt1w, pdvt1w, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0`
+bsim3soi_dd	model	pu0	where	`instance_binned(default_mobility(u0, polarity), lu0, wu0, pu0, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) > 0.0`
+bsim3soi_dd	model	pb1	where	`instance_binned(b1, lb1, wb1, pb1, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) != -effective_size(w, wint, wl, ww, wwl, l, w, wln, wwn)`
+bsim3soi_dd	model	pdsub	where	`instance_binned(dsub.unwrap_or(drout), ldsub, wdsub, pdsub, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0`
+bsim3soi_dd	model	ppclm	where	`instance_binned(pclm, lpclm, wpclm, ppclm, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) > 0.0`
+bsim3soi_dd	model	pdrout	where	`instance_binned(drout, ldrout, wdrout, pdrout, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0`
+bsim3soi_dd	model	pdelta	where	`instance_binned(delta, ldelta, wdelta, pdelta, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0`
+bsimsoi	instance	nf	where	`nf >= 1.0`
+bsimsoi	model	leffeot	where	`leffeot > 0.0`
+bsimsoi	model	weffeot	where	`weffeot > 0.0`
+bsimsoi	model	epsrgate	where	`epsrgate >= 0.0`
+bsimsoi	model	tox	where	`tox > 0.0`
+bsimsoi	model	toxm	where	`toxm.is_none() \|\| toxm.unwrap_or(1.0) > 0.0`
+bsimsoi	model	tbox	where	`tbox > 0.0`
+bsimsoi	model	pditsl	where	`pditsl >= 0.0`
+bsimsoi	model	toxqm	where	`toxqm.is_none() \|\| toxqm.unwrap_or(1.0) > 0.0`
+hisimhv1	instance	l	declaration	`f64 = 2.0e-6`
+hisimhv1	instance	l	where	`l + xl - (xld + xldld + 2.0 * (ll / C_M2CM.powf(lln)) / (l + xl + lld).powf(lln)) > 0.0`
+hisimhv1	instance	rbpb	declaration	`f64 = 50.0e0`
+hisimhv1	instance	rbpb	given	default
+hisimhv1	instance	rbpd	declaration	`f64 = 50.0e0`
+hisimhv1	instance	rbpd	given	default
+hisimhv1	instance	rbps	declaration	`f64 = 50.0e0`
+hisimhv1	instance	rbps	given	default
+hisimhv1	instance	rbdb	declaration	`f64 = 50.0e0`
+hisimhv1	instance	rbdb	given	default
+hisimhv1	instance	rbsb	declaration	`f64 = 50.0e0`
+hisimhv1	instance	rbsb	given	default
+hisimhv1	instance	nf	where	`w / nf + xw - 2.0 * (xwd + (wl / C_M2CM.powf(wln)) / (w / nf + xw + wld).powf(wln)) > 0.0`
+hisimhv1	instance	subld1	declaration	`f64 = 0.0`
+hisimhv1	instance	subld1	given	default
+hisimhv1	instance	subld2	declaration	`f64 = 0.0`
+hisimhv1	instance	subld2	given	default
+hisimhv1	instance	loverld	declaration	`f64 = 1.0e-6`
+hisimhv1	instance	loverld	given	default
+hisimhv1	instance	ldrift1	declaration	`f64 = 1.0e-6`
+hisimhv1	instance	ldrift1	given	default
+hisimhv1	model	coovlps	declaration	`Option<i32>`
+hisimhv1	model	coovlps	given	option: left out, 0, or `coovlp` for `cosym` (`hsmhvset.c` 756)
+hisimhv1	model	dlyov	declaration	`f64 = 0.0`
+hisimhv1	model	dlyov	given	default
+hisimhv1	model	rth0r	declaration	`f64 = 0.0`
+hisimhv1	model	rth0r	given	default
+hisimhv2	instance	l	declaration	`f64 = 2.0e-6`
+hisimhv2	instance	l	where	`l + xl - (xld + (ll / C_M2CM.powf(lln)) / (l + xl + lld).powf(lln)) - (xldld.max(0.0) + (ll / C_M2CM.powf(lln)) / (l + xl + lld).powf(lln)) > 0.0`
+hisimhv2	instance	rbpb	declaration	`f64 = 50.0e0`
+hisimhv2	instance	rbpb	given	default
+hisimhv2	instance	rbpd	declaration	`f64 = 50.0e0`
+hisimhv2	instance	rbpd	given	default
+hisimhv2	instance	rbps	declaration	`f64 = 50.0e0`
+hisimhv2	instance	rbps	given	default
+hisimhv2	instance	rbdb	declaration	`f64 = 50.0e0`
+hisimhv2	instance	rbdb	given	default
+hisimhv2	instance	rbsb	declaration	`f64 = 50.0e0`
+hisimhv2	instance	rbsb	given	default
+hisimhv2	instance	nf	where	`w / nf + xw - 2.0 * (xwd + (wl / C_M2CM.powf(wln)) / (w / nf + xw + wld).powf(wln)) > 0.0`
+hisimhv2	instance	subld1	declaration	`f64 = 0.0`
+hisimhv2	instance	subld1	given	default
+hisimhv2	instance	subld2	declaration	`f64 = 0.0`
+hisimhv2	instance	subld2	given	default
+hisimhv2	instance	loverld	declaration	`f64 = 1.0e-6`
+hisimhv2	instance	loverld	given	default
+hisimhv2	instance	ldrift1	declaration	`f64 = 1.0e-6`
+hisimhv2	instance	ldrift1	given	default
+hisimhv2	instance	ldrift2	declaration	`f64 = 1.0e-6`
+hisimhv2	instance	ldrift2	given	default
+hisimhv2	model	coovlps	declaration	`Option<i32>`
+hisimhv2	model	coovlps	given	option: left out, 0, or `coovlp` for `cosym` (`hsmhv2set.c` 974-975)
