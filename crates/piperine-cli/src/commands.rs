@@ -2,6 +2,7 @@
 //! streams it is given.
 //!
 //! - [`run`]: `piperine run`.
+//! - [`batch`]: a run with a batch key, under `run` and `test`.
 //! - [`check`]: `piperine check`.
 //! - [`build`]: `piperine build`.
 //! - [`clean`]: `piperine clean`.
@@ -11,6 +12,7 @@
 //! - [`py`]: `piperine py`.
 //! - [`test`]: `piperine test`.
 
+pub mod batch;
 pub mod build;
 pub mod check;
 pub mod clean;

@@ -249,7 +249,7 @@ impl RunCommand {
     }
 
     /// Writes `text` to `file` (under `base` when relative), replacing whatever was there.
-    fn replace(base: &Path, file: &Path, text: &[u8]) -> Result<(), Failure> {
+    pub(crate) fn replace(base: &Path, file: &Path, text: &[u8]) -> Result<(), Failure> {
         let target = base.join(file);
         std::fs::write(&target, text).map_err(|error| Failure::Io { path: file.to_path_buf(), error })
     }

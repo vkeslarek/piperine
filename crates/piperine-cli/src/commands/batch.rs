@@ -1,0 +1,382 @@
+//! `BatchCommand`: a request with a batch key, under `piperine run` and `piperine test`. The design is compiled once, the
+//! library runs the batch (`Batch::run`), and this command writes each point as it arrives and the report at the end. Which
+//! points exist, their order, what a draw passes and the yield are `piperine-api`'s. Under `test` it writes the `PASS` or
+//! `FAIL` of the run in place of its tables.
+
+use std::collections::BTreeSet;
+use std::io::{self, Write};
+use std::num::NonZeroUsize;
+use std::path::Path;
+
+use piperine_api::{
+    Batch, BatchOptions, BatchReport, BatchSink, CheckVerdict, CompiledDesign, CsvTable, DrawOutcome, DrawResult, Failure, HostValue, MonteCarloReport, OptimizeReport,
+    PointResult, Project, RunSpec, Settings, SweptReport, Table,
+};
+
+use crate::cli::Out;
+use crate::commands::run::{CommandRunStop, RunCommand};
+use crate::exit::CliExit;
+use crate::render::batch::{BatchLines, CandidateState};
+use crate::render::diagnostic::DiagnosticReport;
+use crate::render::record::RecordLine;
+use crate::render::table::TextTable;
+
+/// A batch of one run of a project.
+pub struct BatchCommand<'a> {
+    /// The project of the run.
+    pub project: &'a Project,
+    /// The run's request, its batch keys included.
+    pub spec: &'a RunSpec,
+    /// The batch the request asks.
+    pub batch: &'a Batch,
+    /// Where `rustc` and the cache are.
+    pub settings: &'a Settings,
+    /// What a relative output path is under.
+    pub base: &'a Path,
+    /// Whether the run is judged (`piperine test`) and not shown (`piperine run`).
+    pub judge: bool,
+}
+
+impl BatchCommand<'_> {
+    /// Exit 0 when the batch is done; 1 when a point of a sweep failed in its analysis (a point a `where` refuses does not
+    /// count), when a judged run has a failing draw or point, or when the batch returned a failure; 2 never.
+    pub fn run(&self, out: &Out, err: &mut dyn Write) -> CliExit {
+        match self.attempt(out, err) {
+            Ok(exit) => exit,
+            Err(CommandRunStop::Failed(failure) | CommandRunStop::Usage(failure)) => {
+                // a closed standard error leaves nothing to tell; the command fails either way
+                let _ = DiagnosticReport::write(&failure, err);
+                if self.judge {
+                    let why = if matches!(failure, Failure::Infeasible { .. }) { "no feasible candidate" } else { "did not run" };
+                    let _ = Self::print(out, &format!("FAIL {} ({why})\n", self.spec.name));
+                }
+                CliExit::Failed
+            }
+            Err(CommandRunStop::Closed(error)) => {
+                let _ = writeln!(err, "error: cannot write to standard output: {error}");
+                CliExit::Failed
+            }
+        }
+    }
+
+    /// Builds the design, runs the batch and writes what it gives.
+    fn attempt(&self, out: &Out, err: &mut dyn Write) -> Result<CliExit, CommandRunStop> {
+        self.refuse_outputs()?;
+        let design = CompiledDesign::build_announced(self.project, self.spec, self.settings, &mut |top| RunCommand::announce(err, &self.spec.name, top))?;
+        if !self.judge {
+            let header = self.header(&design)?;
+            Self::print(out, &format!("{header}\n"))?;
+        }
+        let mut printer = BatchPrinter::of(self.batch, self.judge, out.clone());
+        let options = BatchOptions { jobs: self.spec.jobs, cancel: None };
+        let report = self.batch.run(&design, self.spec, &options, &mut printer);
+        for cause in &printer.causes {
+            // the cause of a structure that did not build, once for all its points
+            let _ = err.write_all(cause.as_bytes());
+        }
+        if let Some(error) = printer.closed.take() {
+            return Err(error.into());
+        }
+        let report = match report {
+            Ok(report) => report,
+            Err(failure) => {
+                Self::print(out, &printer.held_text())?;
+                return Err(failure.into());
+            }
+        };
+        match report {
+            BatchReport::Sweep(table) => self.sweep(&table, &printer, out),
+            BatchReport::MonteCarlo(report) => self.monte_carlo(&report, &printer, out),
+            BatchReport::SweptMonteCarlo(reports) => self.swept_monte_carlo(&reports, &printer, out),
+            BatchReport::Optimize(report) => self.optimization(&report, out),
+        }
+    }
+
+    /// `P0010` for a key that names a file a family of points cannot fill: a plot has one abscissa, and the records of the
+    /// points do not reach a host. A judged run writes no file, so it has neither.
+    fn refuse_outputs(&self) -> Result<(), Failure> {
+        let why = match (&self.spec.plot, &self.spec.records) {
+            (Some(_), _) => "`plot` does not go with a batch: the rows of its points are no single curve",
+            (None, Some(_)) => "`records` does not go with a batch: the records of its points are not written",
+            (None, None) => return Ok(()),
+        };
+        Err(Failure::Host { code: "P0010", message: format!("run `{}`: {why}", self.spec.name) })
+    }
+
+    /// The first line of a shown batch.
+    fn header(&self, design: &CompiledDesign) -> Result<String, Failure> {
+        let (run, analysis, top) = (&self.spec.name, self.spec.analysis.name(), design.top());
+        let what = match self.batch {
+            Batch::Sweep(sweep) => Self::counted(sweep.point_count()?, "point"),
+            Batch::MonteCarlo(monte_carlo) => format!("{}, seed {}", Self::counted(monte_carlo.draws as usize, "draw"), monte_carlo.seed),
+            Batch::SweptMonteCarlo { sweep, monte_carlo } => {
+                let points = Self::counted(sweep.point_count()?, "point");
+                format!("{points}, {}, seed {}", Self::counted(monte_carlo.draws as usize, "draw"), monte_carlo.seed)
+            }
+            Batch::Optimize(optimize) | Batch::YieldOptimize { optimize, .. } => return Ok(BatchLines::search_header(run, analysis, top, optimize.vary.len())),
+        };
+        Ok(BatchLines::header(run, analysis, top, &what, self.at_once(design)))
+    }
+
+    /// How many points run at once, as `BatchOptions::jobs` says: the number asked, else one for a design whose sessions
+    /// share state, else one for each core.
+    fn at_once(&self, design: &CompiledDesign) -> usize {
+        match self.spec.jobs {
+            Some(jobs) => jobs,
+            None if design.shares_state_between_sessions() => 1,
+            None => std::thread::available_parallelism().map_or(1, NonZeroUsize::get),
+        }
+    }
+
+    /// `<count> <noun>`, the noun in the plural but for one.
+    fn counted(count: usize, noun: &str) -> String {
+        let plural = if count == 1 { "" } else { "s" };
+        format!("{count} {noun}{plural}")
+    }
+
+    /// The end of a sweep: its one table, with a line where the rows of a failed point would be, or its verdict.
+    fn sweep(&self, table: &Table, printer: &BatchPrinter, out: &Out) -> Result<CliExit, CommandRunStop> {
+        let text = if self.judge {
+            let verdict = if printer.failed == 0 {
+                format!("PASS {} ({})\n", self.spec.name, Self::counted(printer.points, "point"))
+            } else {
+                format!("FAIL {} ({} of {} points failed)\n", self.spec.name, printer.failed, printer.points)
+            };
+            verdict + &printer.held_text()
+        } else if let Some(file) = &self.spec.csv {
+            let mut csv = Vec::new();
+            CsvTable::write(table, &mut csv)?;
+            RunCommand::replace(self.base, file, &csv)?;
+            format!("{}wrote {} ({} rows)\n", printer.held_text(), file.display(), table.rows.len())
+        } else {
+            BatchLines::placed(&Self::laid_out(table)?, &printer.held)
+        };
+        Self::print(out, &text)?;
+        Ok(if printer.failed == 0 { CliExit::Done } else { CliExit::Failed })
+    }
+
+    /// The end of a Monte Carlo run: its table and yield, or its verdict and yield.
+    fn monte_carlo(&self, report: &MonteCarloReport, printer: &BatchPrinter, out: &Out) -> Result<CliExit, CommandRunStop> {
+        let passed = !self.judge || report.passed();
+        let mut text = if self.judge { self.draws_verdict(std::slice::from_ref(&report)) + &printer.held_text() } else { Self::laid_out(&report.table())? };
+        text.push_str(&Self::yield_of(report, printer));
+        text.push('\n');
+        Self::print(out, &text)?;
+        Ok(if passed { CliExit::Done } else { CliExit::Failed })
+    }
+
+    /// The end of a Monte Carlo run at every point of a sweep: each point's report under its values.
+    fn swept_monte_carlo(&self, reports: &[SweptReport], printer: &BatchPrinter, out: &Out) -> Result<CliExit, CommandRunStop> {
+        let each: Vec<&MonteCarloReport> = reports.iter().map(|swept| &swept.report).collect();
+        let passed = !self.judge || each.iter().all(|report| report.passed());
+        let mut text = if self.judge { self.draws_verdict(&each) + &printer.held_text() } else { String::new() };
+        for swept in reports {
+            text.push_str(&BatchLines::swept_point(&swept.values));
+            text.push('\n');
+            if !self.judge {
+                text.push_str(&Self::laid_out(&swept.report.table())?);
+            }
+            text.push_str(&Self::yield_of(&swept.report, printer));
+            text.push('\n');
+        }
+        Self::print(out, &text)?;
+        Ok(if passed { CliExit::Done } else { CliExit::Failed })
+    }
+
+    /// The end of an optimization: the best candidate and why the search stopped. Every candidate it gives meets the
+    /// constraints and passes its checks (an optimization with none is `Failure::Infeasible`), so a judged one passes.
+    fn optimization(&self, report: &OptimizeReport, out: &Out) -> Result<CliExit, CommandRunStop> {
+        let mut text = String::new();
+        if self.judge {
+            text = format!("PASS {} ({})\n", self.spec.name, Self::counted(report.candidates as usize, "candidate"));
+        }
+        text.push_str(&format!("{}\n{}\n", BatchLines::best(&report.best, &report.margins), BatchLines::stopped(report.stopped, report.candidates)));
+        Self::print(out, &text)?;
+        Ok(CliExit::Done)
+    }
+
+    /// The `PASS` or `FAIL` line of the draws of `reports`: a draw fails the run when it did not run, fails a `require` or
+    /// calls `fatal`; a target only informs.
+    fn draws_verdict(&self, reports: &[&MonteCarloReport]) -> String {
+        let draws: usize = reports.iter().map(|report| report.draws.len()).sum();
+        let failed = reports.iter().flat_map(|report| &report.draws).filter(|draw| !draw.passed(&[])).count();
+        if failed == 0 {
+            format!("PASS {} ({})\n", self.spec.name, Self::counted(draws, "draw"))
+        } else {
+            format!("FAIL {} ({failed} of {draws} draws failed)\n", self.spec.name)
+        }
+    }
+
+    /// The yield line of `report`, the constraints of the run counted.
+    fn yield_of(report: &MonteCarloReport, printer: &BatchPrinter) -> String {
+        let passed = report.draws.iter().filter(|draw| draw.passed(&printer.constraints)).count();
+        BatchLines::yield_line(passed, report.draws.len())
+    }
+
+    /// `table` as `run` prints a table.
+    fn laid_out(table: &Table) -> Result<String, CommandRunStop> {
+        let mut text = Vec::new();
+        TextTable::write(table, &mut text)?;
+        Ok(String::from_utf8_lossy(&text).into_owned())
+    }
+
+    /// Writes and flushes `text`.
+    fn print(out: &Out, text: &str) -> io::Result<()> {
+        let mut out = out.borrow_mut();
+        out.write_all(text.as_bytes())?;
+        out.flush()
+    }
+}
+
+/// What the points of a batch are, which decides what is said of each.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PointKind {
+    /// Points of a sweep: their rows are in the one table at the end.
+    Sweep,
+    /// Draws of a Monte Carlo run.
+    Draws,
+    /// Candidates of an optimization.
+    Candidates,
+}
+
+/// The sink of a batch: what each point says, written at once or held until the report.
+struct BatchPrinter {
+    kind: PointKind,
+    judge: bool,
+    out: Out,
+    /// The constraint targets of the run.
+    constraints: Vec<String>,
+    /// The targets a candidate's line shows: the objectives, then the constraints.
+    shown: Vec<String>,
+    /// How many points arrived.
+    points: usize,
+    /// How many of them fail the run.
+    failed: usize,
+    /// The rows of the points that arrived.
+    rows: usize,
+    /// The lines waiting for the report, each with the rows before it.
+    held: Vec<(usize, String)>,
+    /// The report of each structure that did not build.
+    causes: Vec<String>,
+    /// The values of those structures.
+    seen: BTreeSet<String>,
+    /// The first write that failed.
+    closed: Option<io::Error>,
+}
+
+impl BatchPrinter {
+    /// The sink of `batch`.
+    fn of(batch: &Batch, judge: bool, out: Out) -> BatchPrinter {
+        let (kind, constraints, shown) = match batch {
+            Batch::Sweep(_) => (PointKind::Sweep, Vec::new(), Vec::new()),
+            Batch::MonteCarlo(monte_carlo) | Batch::SweptMonteCarlo { monte_carlo, .. } => (PointKind::Draws, monte_carlo.constraints.clone(), Vec::new()),
+            Batch::Optimize(optimize) | Batch::YieldOptimize { optimize, .. } => {
+                let shown = optimize.objectives.iter().chain(&optimize.constraints).cloned().collect();
+                (PointKind::Candidates, optimize.constraints.clone(), shown)
+            }
+        };
+        BatchPrinter { kind, judge, out, constraints, shown, points: 0, failed: 0, rows: 0, held: Vec::new(), causes: Vec::new(), seen: BTreeSet::new(), closed: None }
+    }
+
+    /// The held lines, one after the other.
+    fn held_text(&self) -> String {
+        self.held.iter().map(|(_, line)| format!("{line}\n")).collect()
+    }
+
+    /// `line` held for the report (a sweep's table, a judged run's verdict) or written now.
+    fn say(&mut self, line: String) {
+        if self.kind == PointKind::Sweep || self.judge {
+            self.held.push((self.rows, line));
+        } else if self.closed.is_none()
+            && let Err(error) = BatchCommand::print(&self.out, &format!("{line}\n"))
+        {
+            self.closed = Some(error);
+        }
+    }
+
+    /// A point of a sweep or a draw that ran: said only when its model called `fatal`, or when it is judged and fails a check.
+    fn ran(&mut self, index: u32, values: &[(String, HostValue)], point: &PointResult) {
+        let verdict = &point.verdict;
+        if let Some(fatal) = verdict.fatal() {
+            if self.kind == PointKind::Sweep {
+                self.failed += 1;
+            }
+            if self.kind == PointKind::Sweep || self.judge {
+                self.say(BatchLines::failed_point(index, values, &RunCommand::fatal_line(fatal)));
+            }
+        } else if self.judge && !verdict.passed() {
+            self.failed += 1;
+            let why = format!("{} of {} checks failed", verdict.failed().len(), verdict.checks());
+            let mut line = BatchLines::failed_point(index, values, &why).into_bytes();
+            for record in verdict.failed() {
+                line.push(b'\n');
+                // a vector takes every write
+                let _ = RecordLine::write(record, &mut line);
+            }
+            self.say(String::from_utf8_lossy(&line).trim_end().to_string());
+        }
+    }
+
+    /// A point of a sweep or a draw that did not give its rows.
+    fn stopped(&mut self, index: u32, values: &[(String, HostValue)], failure: &Failure) {
+        if !Self::is_refused_by_where(failure) {
+            self.failed += 1;
+        }
+        if let Failure::Structure { values, cause } = failure
+            && self.seen.insert(values.clone())
+        {
+            self.causes.push(cause.report());
+        }
+        self.say(BatchLines::failed_point(index, values, &failure.to_string()));
+    }
+
+    /// The line of a candidate. A candidate is feasible by the rule a draw passes by.
+    fn candidate(&mut self, index: u32, values: &[(String, HostValue)], result: &Result<PointResult, Failure>) {
+        if self.judge {
+            return;
+        }
+        let (margins, state) = match result {
+            Ok(point) => {
+                let targets = point.verdict.targets();
+                let requires =
+                    point.verdict.requires().iter().map(|(name, passed)| (name.clone(), if *passed { CheckVerdict::Pass } else { CheckVerdict::Fail })).collect();
+                let judged = DrawResult { targets: targets.to_vec(), requires, fatal: point.verdict.fatal().is_some() };
+                let feasible = DrawOutcome { index, values: Vec::new(), result: Ok(judged) }.passed(&self.constraints);
+                let margins = self.shown.iter().filter_map(|name| targets.iter().find(|(target, _)| target == name).cloned()).collect();
+                (margins, if feasible { CandidateState::Feasible } else { CandidateState::Infeasible })
+            }
+            Err(failure) if Self::is_refused_by_where(failure) => (Vec::new(), CandidateState::NotSimulated(Self::code(failure))),
+            Err(failure) => (Vec::new(), CandidateState::Failed(Self::code(failure))),
+        };
+        self.say(BatchLines::candidate(index, values, &margins, &state));
+    }
+
+    /// Whether a `where` refused a value of the point, which was then not simulated.
+    fn is_refused_by_where(failure: &Failure) -> bool {
+        matches!(failure, Failure::Host { code: "E0802", .. })
+    }
+
+    /// The code of `failure`, or the stage that failed when it has none.
+    fn code(failure: &Failure) -> String {
+        match failure {
+            Failure::Host { code, .. } => code.to_string(),
+            Failure::Structure { cause, .. } => Self::code(cause),
+            other => other.stage().to_string(),
+        }
+    }
+}
+
+impl BatchSink for BatchPrinter {
+    /// One point, in the order of the points.
+    fn point(&mut self, index: u32, values: &[(String, HostValue)], result: &Result<PointResult, Failure>) {
+        self.points += 1;
+        match (self.kind, result) {
+            (PointKind::Candidates, _) => self.candidate(index, values, result),
+            (_, Ok(point)) => {
+                self.rows += point.table.rows.len();
+                self.ran(index, values, point);
+            }
+            (_, Err(failure)) => self.stopped(index, values, failure),
+        }
+    }
+}
