@@ -22,6 +22,18 @@ pub enum Reentry {
     LastStep,
 }
 
+/// Which tick's instant runs at an exact stop (§15). A run that continues one to the next exact stop counts its ticks
+/// from the tick that one ended at, so that two periods of a periodic steady state end after the same instants (§16.3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ExactStop {
+    /// The tick nearest the stop.
+    Nearest,
+    /// The tick nearest the stop, or the one after the stop when the run would take fewer ticks than these.
+    AtLeast(i64),
+    /// The tick nearest the stop, or an earlier one when the run would take more ticks than these.
+    AtMost(i64),
+}
+
 /// What a transient runs: its time span, its step bounds, what it records and which steps it keeps.
 #[derive(Clone)]
 pub struct TransientAnalysisOptions {
@@ -104,9 +116,9 @@ pub struct TransientAnalysisOptions {
     /// run that continues from its last step only: a re-entry from any other step fails.
     pub reentry: Reentry,
 
-    /// Whether the run ends at `stop_time` itself and not at the tick nearest it (§15 T2): a shot of a periodic steady
-    /// state, whose period is exact (§16.3). Off by default.
-    pub exact_stop: bool,
+    /// Whether the run ends at `stop_time` itself and not at the tick nearest it (§15): a shot of a periodic steady
+    /// state, whose period is exact (§16.3). The instant of the stop's tick runs at the stop. `None` rounds the stop.
+    pub exact_stop: Option<ExactStop>,
 }
 
 impl TransientAnalysisOptions {
@@ -146,7 +158,7 @@ impl TransientAnalysisOptions {
             ttol: 1e-12,
             keep: Keep::Every,
             reentry: Reentry::EveryStep,
-            exact_stop: false,
+            exact_stop: None,
         }
     }
 

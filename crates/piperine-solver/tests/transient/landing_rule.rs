@@ -14,7 +14,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use piperine_solver::device_authoring::{ParamValue, BindPort};
-use piperine_solver::prelude::{CircuitBuilder, AnalysisContext, Solver, TimePointRule, TransientAnalysisOptions, TransientAnalysisResult};
+use piperine_solver::prelude::{CircuitBuilder, AnalysisContext, ExactStop, Solver, TimePointRule, TransientAnalysisOptions, TransientAnalysisResult, TransientStep};
 use piperine_solver::protocol::{Ended, Protocol, ProtocolOptions, SideObservation, ObservationKind, Sink, StepEnd, StepStatistics};
 
 /// Half a period of the 200 MHz oscillator, seconds.
@@ -257,4 +257,47 @@ fn core01_ac7_e0502_reported_name_instance_statement_commit_instant() {
         .and_then(|mut solver| solver.solve());
     let text = run.err().expect("E0502").to_string();
     assert!(text.contains("E0502") && text.contains("stop time"), "{text}");
+}
+
+#[test]
+fn runs_to_exact_stops_one_after_another_run_every_instant_once() {
+    // §15 T8: a clock of a quarter of T drives an RC through four runs to kT, each continuing the one before, T no whole
+    // number of ticks. Every edge due by the last stop's tick runs once, on its own tick; none twice at a stop, none lost
+    for frequency in [7.0e6_f64, 13.56e6, 21.0e6, 27.12e6, 433.92e6] {
+        let period = 1.0 / frequency;
+        let half = (period / 4.0 / 1.0e-15).round() as u64;
+        let mut b = CircuitBuilder::new("clocked rc");
+        let gnd = b.ground();
+        let (o, c) = (b.node("o"), b.node("c"));
+        b.device(digital::Timer::module(), "osc", &[("half", ParamValue::Real(period / 4.0))], &[Circuits::net("clk")]);
+        b.device(mixed_design::BitDigitalToAnalog::module(), "dac", &[("vref", ParamValue::Real(1.0))], &[Circuits::net("clk"), BindPort::Node(o.clone())]);
+        CircuitBuilding::add_resistor(&mut b, "r1", 1.0e3, &o, &c);
+        CircuitBuilding::add_capacitor(&mut b, "c1", period / 1.0e4, &c, &gnd);
+        let seen = Rc::new(RefCell::new(Vec::new()));
+        let mut solver = Solver::new(b.build().expect("build")).with_sink(Box::new(Collect(Rc::clone(&seen)))).build();
+        let mut reached: Option<TransientStep> = None;
+        for run in 1..=4 {
+            let (start, stop) = ((run - 1) as f64 * period, run as f64 * period);
+            let mut options = TransientAnalysisOptions::new(stop, period / 100.0).with_start(start);
+            options.exact_stop = Some(ExactStop::Nearest);
+            solver = solver.with_tran_opts(options);
+            let mut transient = solver.tran().expect("tran");
+            if let Some(step) = &reached {
+                transient.with_initial_state(step);
+            }
+            let last = transient.solve().expect("solve").last().expect("steps").clone();
+            assert_eq!(last.time().to_bits(), stop.to_bits(), "{frequency:e} Hz: run {run} ends at {stop:e} itself");
+            reached = Some(last);
+        }
+        let ticks: Vec<u64> = seen
+            .borrow()
+            .iter()
+            .filter(|o| o.path == "clk" && matches!(o.kind, ObservationKind::Change { .. }))
+            .map(|o| (o.time / 1.0e-15).round() as u64)
+            .filter(|tick| *tick > 0)
+            .collect();
+        let end = (4.0 * period / 1.0e-15).round() as u64;
+        let due: Vec<u64> = (1..).map(|edge| edge * half).take_while(|tick| *tick <= end).collect();
+        assert_eq!(ticks, due, "{frequency:e} Hz");
+    }
 }

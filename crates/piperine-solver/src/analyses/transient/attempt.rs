@@ -489,14 +489,15 @@ impl TransientSolver<'_> {
         Ok(())
     }
 
-    /// The time of the step toward `to`: `to` itself on a landing; the stop when `to` is the last tick not after it (the
-    /// stop's own tick, or the one below an exact stop off the grid); else the controller's own proposal when it lies within a tick of `to`.
+    /// The time of the step toward `to`: the stop when `to` is the stop's tick, a landing there included (§15: an
+    /// instant due on that tick reads the solution at the stop itself); `to` itself on any other landing; else the
+    /// controller's own proposal when it lies within a tick of `to`.
     fn target_time(run: &DeviceRun, to: f64, landing: bool) -> f64 {
-        let stop = run.time_loop.stop;
-        if landing {
+        let last = StopTick::new(run.time_loop.stop_instant, TickResolution { seconds_per_tick: run.sample_point });
+        if last.reaches(to, last.seconds()) {
+            run.time_loop.stop
+        } else if landing {
             to
-        } else if StopTick::new(stop, TickResolution { seconds_per_tick: run.sample_point }).ends_at(to) {
-            stop
         } else if run.locates {
             // A design with a `CROSS` watch steps on the tick grid: a located crossing lands
             // on a tick (§15 T4). No parity oracle has one, so the deviation below stays theirs.
@@ -713,6 +714,11 @@ impl DeviceRun {
             .with_unknowns(run.unknowns.clone())
     }
 
+    /// The stop of the run, on its own clock.
+    pub(crate) fn stop(&self) -> f64 {
+        self.time_loop.stop
+    }
+
     /// What cut the proposal the last `device_propose` returned.
     pub(crate) fn proposal_bound(&self) -> ProposalBound {
         self.bound
@@ -751,6 +757,7 @@ impl DeviceRun {
         self.time_loop.current_time -= moved;
         self.time_loop.origin = origin.time;
         self.time_loop.stop = origin.stop;
+        self.time_loop.stop_instant = origin.stop;
         self.proposed -= moved;
         self.attempted -= moved;
         let moved_ticks = (moved / self.sample_point).round();

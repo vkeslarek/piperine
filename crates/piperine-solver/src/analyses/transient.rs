@@ -21,7 +21,7 @@ mod stop;
 mod system;
 
 pub(crate) use attempt::{DeviceMark, DeviceRun};
-pub use options::{Keep, Reentry, TransientAnalysisOptions};
+pub use options::{ExactStop, Keep, Reentry, TransientAnalysisOptions};
 pub use stop::StopTick;
 pub use scheduled_sets::ScheduledSet;
 pub use system::{TransientSystem, UicClamp};
@@ -508,7 +508,7 @@ impl TransientSolver<'_> {
                 format!("the stop time {stop:e} s is outside the range of the tick count"),
             ));
         };
-        if self.options.exact_stop {
+        if self.options.exact_stop.is_some() {
             return Ok(());
         }
         if self.reentry_state.is_none() && stop > start && resolution.tick_of(start).is_ok_and(|start| tick <= start) {
@@ -635,16 +635,17 @@ impl TransientSolver<'_> {
         let locates = bound.analog.has_crossings();
         let mut run = DeviceRun::new(&self.options, spt, net_names, locates);
         run.net_records = net_records;
+        if let Some((_, state)) = &resume {
+            run.time_loop.stop_instant = self.stop().instant_time(state.digital.now(), self.options.exact_stop);
+        }
         Ok((side, run, settled, RunStart { resume, rewrites }))
     }
 
     /// Runs the protocol from `start` to the stop time, the scheduled `commits` committed after the
     /// start; the digital engine comes back to the circuit whatever the outcome.
     fn run_protocol(&mut self, side: DigitalSolverAdapter, analog: TransientRun, start: &RunStart, commits: &HostCommits) -> RunEnd {
-        let begin = self.options.start_time;
-        // the protocol runs to a tick: an exact stop off the grid is reached by the last step to the tick before it
-        let last = self.stop().last_tick_time();
-        let stop = if self.options.exact_stop && last > begin { last } else { self.options.stop_time };
+        // the protocol runs to the stop's tick; the analog side ends the step to it at the stop itself (§15)
+        let (begin, stop) = (self.options.start_time, analog.run.time_loop.stop_instant);
         let hooks = self.host.clone();
         let nets = hooks.nets(&self.system.circuit.abi);
         let TransientRun { run, settled } = analog;

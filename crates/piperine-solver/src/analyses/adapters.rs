@@ -571,8 +571,11 @@ impl AnalogSide for TransientSide<'_, '_> {
         self.tran.device_has_unknowns()
     }
 
-    fn propose(&mut self, _now: f64, _stop: f64, next_due: Option<f64>) -> f64 {
-        self.tran.device_propose(&mut self.run, next_due)
+    /// The step's end; the stop's tick (`stop`) when the step ends at the stop, which may be exact and lie just
+    /// before that tick (§15): the protocol floors a proposal, and would take the tick below it.
+    fn propose(&mut self, _now: f64, stop: f64, next_due: Option<f64>) -> f64 {
+        let end = self.tran.device_propose(&mut self.run, next_due);
+        if end == self.run.stop() { stop } else { end }
     }
 
     fn proposal_bound(&self) -> ProposalBound {
