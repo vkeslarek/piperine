@@ -749,3 +749,10 @@ fn elab07_ac4_written_expression_type_range_full_t_expected_type() {
     let found = CheckedSource::standard_findings(alone);
     assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["P0001"], "{found:?}");
 }
+
+#[test]
+fn an_array_length_wraps_at_its_operand_type() {
+    // §1 rule 6, §1.5.18 to §1.5.21: integer operators wrap, so `255u8 + 1u8` is 0 and so is the length
+    let (_, found) = CheckedSource::body_diagnostics("", "let a: [f64; 255u8 + 1u8] = [0.0; 256];");
+    assert_eq!(CheckedSource::codes(&found), ["E0180"]);
+}
