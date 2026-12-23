@@ -22,7 +22,7 @@ use piperine_ir::{BinaryOp, Expression, FunctionId, ExpressionId as LoweredExpr,
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::refusal::forms::ValueForm;
 use crate::msl::Span;
-use crate::pom::{BlockNode, BodyExpressionId, BodyExpressionKind, PatternId, BodyPatternKind};
+use crate::pom::{BlockNode, BodyExpressionId, BodyExpressionKind, DeclarationId, PatternId, BodyPatternKind};
 use crate::types::{CalleeMethod, CheckedType};
 use crate::elaboration::constants::ConstFault;
 
@@ -100,12 +100,20 @@ pub(super) enum IteratorBound {
     },
 }
 
+/// The closure of an adaptor, with what it captured where the sequence was made (§1.5.14).
+pub(super) struct StageClosure {
+    /// The closure: a literal, or an expression that gives a function value.
+    closure: BodyExpressionId,
+    /// The local that holds the copy of each name it reads that the loop may assign.
+    copies: Vec<(DeclarationId, u32)>,
+}
+
 /// One adaptor with what it needs from before the loop.
 pub(super) enum IteratorStage {
     /// `map(f)`.
-    Map(BodyExpressionId),
+    Map(StageClosure),
     /// `filter(f)`.
-    Filter(BodyExpressionId),
+    Filter(StageClosure),
     /// `enumerate()`: the counter local when a `filter` came before it (the index counts the
     /// elements that pass), else the position itself.
     Enumerate(Option<u32>),
@@ -155,6 +163,8 @@ pub(super) struct LoopBody {
 pub(super) enum SequenceReading {
     /// Each once, from the first position to the last, by one loop.
     InOrder,
+    /// Each once and in order, by the loop of a `for`, whose body may assign what the closures of the adaptors read.
+    BesideBody,
     /// Each by its position, at any time and any number of times.
     ByPosition,
 }
@@ -250,10 +260,14 @@ impl ValueLowering<'_, '_, '_> {
         let mut prepared = self.prepare_source(scope, &sequence.source, prelude, origin)?;
         for adaptor in &sequence.adaptors {
             match adaptor {
-                Adaptor::Map(closure) => prepared.stages.push(IteratorStage::Map(*closure)),
+                Adaptor::Map(closure) => {
+                    let made = self.stage_closure(scope, (*closure, reading), prelude);
+                    prepared.stages.push(IteratorStage::Map(made));
+                }
                 Adaptor::Filter(closure) => {
                     prepared.filtered = true;
-                    prepared.stages.push(IteratorStage::Filter(*closure));
+                    let made = self.stage_closure(scope, (*closure, reading), prelude);
+                    prepared.stages.push(IteratorStage::Filter(made));
                 }
                 Adaptor::Enumerate => {
                     let counter = self.element_counter(scope, (&mut prepared, reading), prelude, origin)?;
@@ -268,6 +282,19 @@ impl ValueLowering<'_, '_, '_> {
             }
         }
         Some(prepared)
+    }
+
+    /// The closure `closure` of an adaptor of a sequence read as `reading`. It captures by value where the sequence is made (§1.5.14,
+    /// §1.8.15), so for a loop whose body may assign them, the locals it reads are copied into `prelude`.
+    fn stage_closure(&mut self, scope: &mut ElaboratorScope, (closure, reading): (BodyExpressionId, SequenceReading), prelude: &mut Vec<LoweredStmt>) -> StageClosure {
+        if reading != SequenceReading::BesideBody {
+            return StageClosure { closure, copies: Vec::new() };
+        }
+        let (originals, lets) = self.copy_captured(scope, closure);
+        prelude.extend(lets);
+        let copies = originals.iter().filter_map(|(name, _)| scope.values.local_index.get(name).map(|copy| (*name, *copy))).collect();
+        scope.values.local_index.extend(originals);
+        StageClosure { closure, copies }
     }
 
     /// The source `source` evaluated into `prelude`, with no adaptor yet. `None` after a diagnostic.
@@ -409,12 +436,12 @@ impl ValueLowering<'_, '_, '_> {
         match stage {
             IteratorStage::Map(closure) => {
                 let inner = self.element(scope, prepared, upto - 1, j, body, origin)?;
-                let result = self.apply(scope, *closure, &[inner], body)?;
+                let result = self.apply(scope, closure, &[inner], body)?;
                 self.bind_element(scope, body, "map", result, origin)
             }
             IteratorStage::Filter(closure) => {
                 let inner = self.element(scope, prepared, upto - 1, j, body, origin)?;
-                let keep = self.apply(scope, *closure, &[inner], body)?;
+                let keep = self.apply(scope, closure, &[inner], body)?;
                 body.guards.push((body.statements.len(), keep));
                 Some(self.read_again(inner))
             }
@@ -488,9 +515,18 @@ impl ValueLowering<'_, '_, '_> {
         Some(self.read(scope, local, origin))
     }
 
+    /// The closure of an adaptor called with `values`, over what it captured ([`Self::call_closure`]).
+    fn apply(&mut self, scope: &mut ElaboratorScope, stage: &StageClosure, values: &[LoweredExpr], body: &mut LoopBody) -> Option<LoweredExpr> {
+        let live: Vec<(DeclarationId, u32)> = stage.copies.iter().filter_map(|(name, _)| scope.values.local_index.get(name).map(|local| (*name, *local))).collect();
+        scope.values.local_index.extend(stage.copies.iter().copied());
+        let given = self.call_closure(scope, stage.closure, values, body);
+        scope.values.local_index.extend(live);
+        given
+    }
+
     /// The closure `closure` called with `values`. A literal is inlined: its parameters bound by statements added to `body`,
     /// then its body lowered; anything else is called as a function value. `None` after a diagnostic.
-    fn apply(&mut self, scope: &mut ElaboratorScope, closure: BodyExpressionId, values: &[LoweredExpr], body: &mut LoopBody) -> Option<LoweredExpr> {
+    fn call_closure(&mut self, scope: &mut ElaboratorScope, closure: BodyExpressionId, values: &[LoweredExpr], body: &mut LoopBody) -> Option<LoweredExpr> {
         let node = self.state.design.expression_node(closure).clone();
         // a function's name or a closure variable, which an `Fn` bound admits as a closure does (§3.8.6), and a closure that leaves
         // early, whose `return` and `?` leave it alone (§1.5.15), are called as function values
@@ -591,7 +627,7 @@ impl ValueLowering<'_, '_, '_> {
     pub(super) fn lower_sequence_for(&mut self, scope: &mut ElaboratorScope, pat: PatternId, iter: BodyExpressionId, body: &BlockNode, origin: IrOrigin) -> Option<LoweredExpr> {
         let sequence = self.sequence(scope, iter)?;
         let mut stmts = Vec::new();
-        let prepared = self.prepare(scope, (&sequence, SequenceReading::InOrder), &mut stmts, &origin)?;
+        let prepared = self.prepare(scope, (&sequence, SequenceReading::BesideBody), &mut stmts, &origin)?;
         let counter = self.position_local(scope);
         let j = self.read(scope, counter, &origin);
         let mut loop_body = LoopBody::default();
@@ -709,16 +745,16 @@ impl ValueLowering<'_, '_, '_> {
             }
             Consumer::Fold(closure) => {
                 let held = self.read(scope, accumulator, &origin);
-                let next = self.apply(scope, closure, &[held, element], &mut body)?;
+                let next = self.call_closure(scope, closure, &[held, element], &mut body)?;
                 body.statements.push(self.statement(Statement::Assign { place: own, operator: None, value: next }));
             }
             Consumer::Any(closure) => {
-                let found = self.apply(scope, closure, &[element], &mut body)?;
+                let found = self.call_closure(scope, closure, &[element], &mut body)?;
                 let settled = self.emit(Expression::Bool(true), ValueType::Bool, origin.clone());
                 self.settle_and_leave(&mut body, found, (accumulator, settled), &origin);
             }
             Consumer::All(closure) => {
-                let holds = self.apply(scope, closure, &[element], &mut body)?;
+                let holds = self.call_closure(scope, closure, &[element], &mut body)?;
                 let fails = self.emit(Expression::Unary { operator: UnaryOp::Not, expression: holds }, ValueType::Bool, origin.clone());
                 let settled = self.emit(Expression::Bool(false), ValueType::Bool, origin.clone());
                 self.settle_and_leave(&mut body, fails, (accumulator, settled), &origin);

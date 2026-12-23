@@ -1291,3 +1291,10 @@ fn a_generation_over_a_range_wider_than_64_bits_places_each_item() {
         ToleranceContract::DC_VOLTAGE.assert(&Point::new("Bench", &format!("v({node})"), Coordinate::OperatingPoint), value, FixesReadings::node_op("wide_generation_range.msl", "Bench", node));
     }
 }
+
+#[test]
+fn the_closures_of_a_loop_over_a_sequence_capture_by_value() {
+    // §1.5.14, §1.8.15: `map(|x| x * g)` over 1 and 2 with `g` 1 is 1 + 2, whatever the body assigns to `g` (it was 1 + 20 in a run);
+    // `filter(|x| x < g)` keeps 1 and 2 of 3; a closure that leaves early gives 2 + 4 + 0; the second sequence of a `zip`, 4 + 8
+    FixesReadings::assert_rows(&["loop_captures.msl"], &[3.0, 3.0, 6.0, 12.0]);
+}
