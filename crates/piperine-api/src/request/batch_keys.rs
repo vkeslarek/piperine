@@ -1,5 +1,6 @@
-//! The batch keys of a run table (`sweeps`, `mc`, `vary`, `optimize`, `jobs`) typed into what a batch is asked with. Every
-//! fault is a `P0010` at the key that has it, saying which key it is and what that key accepts.
+//! The batch keys of a run table (`sweeps`, `mc`, `vary`, `optimize`, `jobs`) and the batch flags (`--sweeps`, `--mc`, `--vary`,
+//! `--jobs`), typed into what a batch is asked with. A flag replaces its key. Every fault is a `P0010` at the key or naming the
+//! flag that has it, saying what that one accepts.
 
 use piperine_language::msl::Span;
 use toml::de::{DeTable, DeValue};
@@ -22,6 +23,15 @@ const VARY_KEYS: [&str; 7] = ["param", "dist", "rel", "sigma", "lo", "hi", "per"
 
 /// The keys of the `mc` table.
 const DRAW_KEYS: [&str; 3] = ["draws", "seed", "constraints"];
+
+/// The keys of the `--mc` flag: `constraints` is a list, which only the table writes.
+const DRAW_FLAG_KEYS: [&str; 2] = ["draws", "seed"];
+
+/// What `--sweeps` accepts.
+const SWEEP_FLAG_SHAPES: &str = "it takes `<path>=<from>:<to>:<step>` or `<path>=<v1>,<v2>,..`";
+
+/// What `--vary` accepts.
+const VARY_FLAG_SHAPE: &str = "it takes `<param>=<dist>,<key>=<value>,..`, the keys `rel`, `sigma`, `lo`, `hi` and `per`";
 
 /// The keys of the `optimize` table.
 const OPTIMIZE_KEYS: [&str; 7] = ["vary", "objectives", "constraints", "combine", "method", "objective", "max_iterations"];
@@ -90,6 +100,27 @@ impl EntryValue {
         }
     }
 
+    /// The value a flag wrote as `text`: a number where it reads as a finite one, else the text.
+    fn flagged(text: &str) -> EntryValue {
+        if let Ok(whole) = text.parse::<i128>() {
+            return EntryValue::Number { real: whole as f64, whole: Some(whole) };
+        }
+        match text.parse::<f64>() {
+            Ok(real) if real.is_finite() => EntryValue::Number { real, whole: None },
+            _ => EntryValue::Text(text.to_string()),
+        }
+    }
+
+    /// The value the flag of an axis wrote as `text`: a number is a real, `true` and `false` are flags, anything else is the
+    /// text the param's type reads.
+    fn flagged_value(text: &str) -> HostValue {
+        match (text.parse::<f64>(), text.parse::<bool>()) {
+            (Ok(real), _) if real.is_finite() => HostValue::Real(real),
+            (_, Ok(flag)) => HostValue::Bool(flag),
+            _ => HostValue::Text(text.to_string()),
+        }
+    }
+
     /// The value as a fault shows it.
     fn shown(&self) -> String {
         match self {
@@ -144,6 +175,66 @@ impl<'a> BatchEntry<'a> {
             })
             .collect();
         BatchEntry { source: Some(source), what, at: Some(at), fields }
+    }
+
+    /// An entry of the flag `what`, with no field yet.
+    fn flag(what: &'static str) -> BatchEntry<'static> {
+        BatchEntry { source: None, what, at: None, fields: Vec::new() }
+    }
+
+    /// Adds the `key=value` texts `pairs` of a flag; `shape` says what the flag accepts.
+    fn pairs<'t>(&mut self, pairs: impl Iterator<Item = &'t str>, shape: &str) -> Result<(), Failure> {
+        for pair in pairs {
+            let Some((name, value)) = pair.split_once('=') else {
+                return Err(self.fault(None, format!("`{pair}` is not `<key>=<value>`: {shape}")));
+            };
+            self.fields.push(EntryField { name: name.to_string(), value: EntryValue::flagged(value), at: None });
+        }
+        Ok(())
+    }
+
+    /// The axis one `--sweeps` writes.
+    fn axis_flag(text: &str) -> Result<SweepAxis, Failure> {
+        let entry = BatchEntry::flag("`--sweeps`");
+        let wrong = || entry.fault(None, format!("`{text}` is not an axis: {SWEEP_FLAG_SHAPES}"));
+        let (param, rest) = text.split_once('=').filter(|(param, _)| !param.is_empty()).ok_or_else(wrong)?;
+        if rest.contains(':') {
+            let numbers: Option<Vec<f64>> =
+                rest.split(':').map(|number| number.parse().ok().filter(|n: &f64| n.is_finite())).collect();
+            return match numbers.as_deref() {
+                Some(&[from, to, step]) => Ok(SweepAxis::Linear { param: param.to_string(), from, to, step }),
+                _ => Err(wrong()),
+            };
+        }
+        let values = rest
+            .split(',')
+            .map(|value| if value.is_empty() { Err(wrong()) } else { Ok(EntryValue::flagged_value(value)) })
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(SweepAxis::Values { param: param.to_string(), values })
+    }
+
+    /// The `--mc` flag as the table it stands for.
+    fn draws_flag(text: &str) -> Result<BatchDraws, Failure> {
+        let mut entry = BatchEntry::flag("`--mc`");
+        entry.pairs(text.split(','), "it takes `draws=<n>,seed=<s>`")?;
+        entry.draws(&DRAW_FLAG_KEYS)
+    }
+
+    /// The entry of `vary` one `--vary` writes.
+    fn vary_flag(text: &str) -> Result<Vary, Failure> {
+        let mut entry = BatchEntry::flag("`--vary`");
+        let split = text.split_once('=').map(|(param, rest)| {
+            let mut parts = rest.split(',');
+            (param, parts.next().unwrap_or_default(), parts)
+        });
+        let Some((param, dist, rest)) = split.filter(|(_, dist, _)| !dist.contains('=')) else {
+            return Err(entry.fault(None, format!("`{text}` names no distribution: {VARY_FLAG_SHAPE}")));
+        };
+        for (name, value) in [("param", param), ("dist", dist)] {
+            entry.fields.push(EntryField { name: name.to_string(), value: EntryValue::Text(value.to_string()), at: None });
+        }
+        entry.pairs(rest, VARY_FLAG_SHAPE)?;
+        entry.vary()
     }
 
     /// A `P0010` naming this entry's key, at `at` or else at the entry.
@@ -426,29 +517,60 @@ impl BatchKeys {
 }
 
 impl Keys {
-    /// The batch these keys ask. `mc` and `vary` go together: one without the other is refused.
-    pub(super) fn batch_request(&self, name: &str, source: &Option<RequestSource>) -> Result<BatchRequest, Failure> {
-        let table = &self.batch;
+    /// The sweep these keys ask: the flags of `--sweeps` where one is given, else the table's.
+    fn asked_sweep(&self) -> Result<Option<Sweep>, Failure> {
+        if self.sweeps.is_empty() {
+            return Ok(self.batch.sweeps.as_ref().map(|given| Sweep { axes: given.value.clone() }));
+        }
+        let axes = self.sweeps.iter().map(|text| BatchEntry::axis_flag(text)).collect::<Result<_, _>>()?;
+        Ok(Some(Sweep { axes }))
+    }
+
+    /// The Monte Carlo run these keys ask, each half from its flag where one is given, else from the table. `mc` and `vary` go
+    /// together: one without the other is refused.
+    fn asked_monte_carlo(&self, name: &str, source: &Option<RequestSource>) -> Result<Option<MonteCarlo>, Failure> {
+        let mc = match &self.mc {
+            Some(text) => Some(RequestGiven::flag(BatchEntry::draws_flag(text)?)),
+            None => self.batch.mc.clone(),
+        };
+        let vary = if self.vary.is_empty() {
+            self.batch.vary.clone()
+        } else {
+            Some(RequestGiven::flag(self.vary.iter().map(|text| BatchEntry::vary_flag(text)).collect::<Result<_, _>>()?))
+        };
         let alone = |at: Option<Span>, given: &str, needed: &str| {
             let message = format!("run `{name}`: `{given}` needs `{needed}`: a Monte Carlo run has both");
             RequestSource::fault_in(source.as_ref(), at, message, "half a Monte Carlo run")
         };
-        let monte_carlo = match (&table.mc, &table.vary) {
-            (Some(mc), Some(vary)) => Some(MonteCarlo {
-                draws: mc.value.draws,
-                seed: mc.value.seed,
-                vary: vary.value.clone(),
-                constraints: mc.value.constraints.clone(),
-            }),
-            (Some(mc), None) => return Err(alone(mc.at, "mc", "vary")),
-            (None, Some(vary)) => return Err(alone(vary.at, "vary", "mc")),
-            (None, None) => None,
-        };
+        match (mc, vary) {
+            (Some(mc), Some(vary)) => {
+                let BatchDraws { draws, seed, constraints } = mc.value;
+                Ok(Some(MonteCarlo { draws, seed, vary: vary.value, constraints }))
+            }
+            (Some(mc), None) => Err(alone(mc.at, "mc", "vary")),
+            (None, Some(vary)) => Err(alone(vary.at, "vary", "mc")),
+            (None, None) => Ok(None),
+        }
+    }
+
+    /// How many points run at once: `--jobs` where given, else the table's `jobs`.
+    fn asked_jobs(&self) -> Result<Option<usize>, Failure> {
+        match self.jobs {
+            Some(0) => {
+                Err(BatchEntry::flag("`--jobs`").fault(None, "it takes a whole number of at least 1, found 0".to_string()))
+            }
+            Some(jobs) => Ok(Some(jobs)),
+            None => Ok(self.batch.jobs.as_ref().map(|given| given.value)),
+        }
+    }
+
+    /// The batch these keys ask.
+    pub(super) fn batch_request(&self, name: &str, source: &Option<RequestSource>) -> Result<BatchRequest, Failure> {
         Ok(BatchRequest {
-            sweep: table.sweeps.as_ref().map(|given| Sweep { axes: given.value.clone() }),
-            monte_carlo,
-            optimize: table.optimize.as_ref().map(|given| given.value.clone()),
-            jobs: table.jobs.as_ref().map(|given| given.value),
+            sweep: self.asked_sweep()?,
+            monte_carlo: self.asked_monte_carlo(name, source)?,
+            optimize: self.batch.optimize.as_ref().map(|given| given.value.clone()),
+            jobs: self.asked_jobs()?,
         })
     }
 }

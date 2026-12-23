@@ -120,3 +120,64 @@ fn smo05_ac7_bad_draws_spread_or_bounds_are_p0010() {
         assert!(message.contains(named), "{keys}: {message} has {named}");
     }
 }
+
+/// The requests of flags alone these tests make.
+struct BatchFlags;
+
+impl BatchFlags {
+    /// The request of an `op` run with `flags`.
+    fn request(flags: RequestOverrides) -> Result<RunSpec, Failure> {
+        RunSpec::from_flags("a", &RequestOverrides { analysis: Some("op".into()), ..flags })
+    }
+
+    /// The axis `--sweeps text` gives.
+    fn axis(text: &str) -> SweepAxis {
+        let spec = BatchFlags::request(RequestOverrides { sweeps: vec![text.into()], ..RequestOverrides::default() })
+            .unwrap_or_else(|f| panic!("{text}: {f}"));
+        spec.sweep.and_then(|sweep| sweep.axes.into_iter().next()).unwrap_or_else(|| panic!("{text}: no axis"))
+    }
+
+    /// The Monte Carlo run of `--mc mc --vary vary`.
+    fn monte_carlo(mc: &str, vary: &str) -> Result<MonteCarlo, Failure> {
+        let flags = RequestOverrides { mc: Some(mc.into()), vary: vec![vary.into()], ..RequestOverrides::default() };
+        BatchFlags::request(flags).map(|spec| spec.monte_carlo.unwrap_or_else(|| panic!("{mc} {vary}: no Monte Carlo run")))
+    }
+}
+
+#[test]
+fn smo02_the_flag_texts_are_read() {
+    let linear = SweepAxis::Linear { param: "r1.r".into(), from: 1000.0, to: 3000.0, step: 1000.0 };
+    assert_eq!(BatchFlags::axis("r1.r=1e3:3e3:1e3"), linear);
+    let listed = |param: &str, values: Vec<HostValue>| SweepAxis::Values { param: param.into(), values };
+    assert_eq!(BatchFlags::axis("r1.r=1e3,4e3"), listed("r1.r", vec![HostValue::Real(1000.0), HostValue::Real(4000.0)]));
+    assert_eq!(
+        BatchFlags::axis("corner=Fast,Slow"),
+        listed("corner", vec![HostValue::Text("Fast".into()), HostValue::Text("Slow".into())])
+    );
+    assert_eq!(BatchFlags::axis("on=true,false"), listed("on", vec![HostValue::Bool(true), HostValue::Bool(false)]));
+
+    let global =
+        BatchFlags::monte_carlo("draws=64,seed=7", "Resistor::r=normal,rel=0.01,per=global").unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!((global.draws, global.seed, global.constraints.len()), (64, 7, 0));
+    let normal = Distribution::Normal { spread: Spread::Relative(0.01) };
+    assert_eq!(global.vary, [Vary { param: "Resistor::r".into(), distribution: normal, per: DrawScope::Global }]);
+    let uniform = BatchFlags::monte_carlo("draws=1", "r1.r=uniform,lo=900,hi=1100").unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!(uniform.vary[0].distribution, Distribution::Uniform { lo: 900.0, hi: 1100.0 });
+    assert_eq!(uniform.seed, 0);
+
+    let faults = [
+        (
+            BatchFlags::request(RequestOverrides { sweeps: vec!["r1.r=1e3:".into()], ..RequestOverrides::default() }).map(drop),
+            "`--sweeps`",
+        ),
+        (BatchFlags::monte_carlo("draws=x", "r1.r=normal,rel=0.1").map(drop), "`--mc`"),
+        (BatchFlags::monte_carlo("draws=1", "r1.r=rel=0.1").map(drop), "`--vary`"),
+        (BatchFlags::request(RequestOverrides { jobs: Some(0), ..RequestOverrides::default() }).map(drop), "`--jobs`"),
+    ];
+    for (fault, flag) in faults {
+        match fault {
+            Err(Failure::Host { code: "P0010", message }) => assert!(message.contains(flag), "{message} names {flag}"),
+            other => panic!("{flag}: P0010, found {other:?}"),
+        }
+    }
+}
