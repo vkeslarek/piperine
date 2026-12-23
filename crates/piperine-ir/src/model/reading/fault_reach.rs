@@ -53,7 +53,9 @@ impl FaultSearch<'_> {
             Expression::Binary { left, .. } => Some(self.ir.expression_type(*left)),
             _ => None,
         };
-        if kind.can_fault_itself(self.ir.expression_type(at), left) {
+        // the field of a variant is read under the test of its variant, which stands in the same statement (a pattern makes both): taking
+        // it to fault would keep every `match` over an `Option` in the function a Newton iteration runs
+        if !matches!(kind, Expression::VariantField { .. }) && kind.can_fault_itself(self.ir.expression_type(at), left) {
             return true;
         }
         match kind {
