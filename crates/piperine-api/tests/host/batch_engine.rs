@@ -2,7 +2,10 @@
 
 use std::path::Path;
 
-use piperine_api::{BatchOptions, BatchSink, CancelToken, CompiledDesign, Failure, HostValue, PointResult, Project, RecordField, RequestOverrides, RunSpec, Settings, Sweep, SweepAxis, Table, TableCell, Verdict};
+use piperine_api::{
+    Batch, BatchOptions, BatchSink, CancelToken, Combine, CompiledDesign, Distribution, DrawScope, Failure, HostValue, Method, MonteCarlo, Objective, Optimize, PointResult, Project, RecordField,
+    RequestOverrides, RunSpec, Settings, Spread, Sweep, SweepAxis, Table, TableCell, Vary, Verdict,
+};
 use piperine_mcu_fixtures::fixture_library::McuFixtureLibrary;
 use piperine_parity::compile_cache::{CompileCache, FreshCache};
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
@@ -326,6 +329,35 @@ fn smo19_ac9_a_cancelled_batch_delivers_its_finished_points_first() {
     assert_eq!(watch.indices()[0], 0);
     assert!(watch.indices().is_sorted(), "{:?}", watch.indices());
     assert!(watch.seen.iter().all(|point| point.result.is_ok()));
+}
+
+#[test]
+fn a_cancelled_search_and_a_cancelled_swept_monte_carlo_end_as_cancelled() {
+    let sizing = EngineRun::shared("batch_size_rc.msl", &EngineRun::transient());
+    let optimize = Optimize {
+        vary: vec!["r".into(), "c".into()],
+        objectives: vec!["bw_margin".into()],
+        constraints: vec!["area_margin".into()],
+        combine: Combine::default(),
+        method: Method::default(),
+        objective: Objective::default(),
+        max_iterations: 0,
+    };
+    let divider = EngineRun::shared("batch_divider.msl", &EngineRun::transient());
+    let vary = Vary { param: "r2.r".into(), distribution: Distribution::Normal { spread: Spread::Relative(0.01) }, per: DrawScope::Instance };
+    let swept = Batch::SweptMonteCarlo {
+        sweep: Sweep { axes: vec![EngineRun::reals("Divider.r1.r", &[1e3, 2e3])] },
+        monte_carlo: MonteCarlo { draws: 4, seed: 7, vary: vec![vary], constraints: Vec::new() },
+    };
+    for (run, batch) in [(sizing, Batch::Optimize(optimize)), (divider, swept)] {
+        let token = CancelToken::new();
+        let options = BatchOptions { jobs: Some(1), cancel: Some(token.clone()) };
+        let mut watch = Watch { cancels: Some((1, token)), ..Watch::default() };
+        let stopped = batch.run(&run.design, &run.spec, &options, &mut watch);
+        assert!(matches!(stopped, Err(Failure::Cancelled)), "{:?}", stopped.map(|_| "a report"));
+        assert_eq!(watch.indices(), [0, 1]);
+        assert!(watch.seen.iter().all(|point| point.result.is_ok()));
+    }
 }
 
 /// The guard of the two tests that count the firmwares alive in this process: one of them at a time.

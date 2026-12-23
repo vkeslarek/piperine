@@ -317,6 +317,22 @@ fn smo08_ac15_the_yield_is_the_share_of_passing_draws() {
 }
 
 #[test]
+fn smo08_ac15_a_draw_that_calls_fatal_does_not_pass() {
+    // every `require` passes and every margin is above 0: the `fatal` alone fails the draw
+    let choice = Drawing::fixture("batch_choice.msl", &[]);
+    let strained = |lo: f64, hi: f64| choice.report(&MonteCarlo { constraints: vec!["picked".into()], ..Ask::run(4, vec![Ask::entry("strain", Distribution::Uniform { lo, hi })]) });
+    let broken = strained(2.0, 3.0);
+    for draw in &broken.draws {
+        let result = draw.result.as_ref().unwrap_or_else(|f| panic!("{f}"));
+        assert!(result.fatal && result.requires.iter().all(|(_, verdict)| *verdict == CheckVerdict::Pass), "{result:?}");
+        assert!(!draw.passed(&[]), "draw {}", draw.index);
+    }
+    assert!(broken.yield_share == 0.0 && !broken.passed());
+    let held = strained(0.0, 0.5);
+    assert!(held.yield_share == 1.0 && held.passed());
+}
+
+#[test]
 fn a_constraint_two_instances_write_is_the_worst_of_them() {
     // `Pair.first` writes -1 and `Pair.second`, after it, a margin above 0: the one written last does not hide the other
     let pair = Drawing::fixture("batch_pair.msl", &[]);

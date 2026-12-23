@@ -152,3 +152,21 @@ fn a_candidate_of_a_yield_shows_its_yield_and_whether_a_draw_passes() {
         assert_eq!(line.contains("yield = 0.000000e0"), line.ends_with(" | infeasible"), "{line}");
     }
 }
+
+#[test]
+fn smo08_ac16_test_passes_good_draws_and_fails_a_fatal_and_a_draw_that_did_not_run() {
+    let test = |run: &str| {
+        let out = BatchProject::piperine(&["test", run]);
+        (out.status.code(), PiperineProcess::text(&out.stdout).to_string())
+    };
+    // 1 ohm in 1 kohm moves `out` by 0.25 mV at most, well inside the 5 mV window
+    let (code, text) = test("steady");
+    assert_eq!((code, text.lines().next()), (Some(0), Some("PASS steady (4 draws)")), "{text}");
+    assert!(text.lines().any(|line| line == "yield: 100 % (4 of 4 draws)") && text.ends_with("1 runs, 1 passed, 0 failed\n"), "{text}");
+    // every draw calls `fatal`, its `require` passing; then every solve fails
+    for (run, why) in [("breaking", "broken"), ("stalling", "point 0 (Brittle.gain = ")] {
+        let (code, text) = test(run);
+        assert_eq!((code, text.lines().next()), (Some(1), Some(format!("FAIL {run} (4 of 4 draws failed)").as_str())), "{text}");
+        assert!(text.contains(why), "{text}");
+    }
+}

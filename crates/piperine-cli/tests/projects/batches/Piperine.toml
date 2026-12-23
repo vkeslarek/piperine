@@ -53,6 +53,30 @@ sweeps = [{ param = "r1.r", values = [-1.0, -2.0] }]
 mc = { draws = 4, seed = 7 }
 vary = [{ param = "r2.r", dist = "normal", rel = 0.01 }]
 
+[run.steady]
+bench = "benches/divider.msl"
+top = "Divider"
+analysis = "transient"
+stop = 2e-6
+mc = { draws = 4, seed = 7 }
+vary = [{ param = "r1.r", dist = "uniform", lo = 999.0, hi = 1001.0 }]
+
+[run.breaking]
+bench = "benches/brittle.msl"
+top = "Brittle"
+analysis = "transient"
+stop = 2e-6
+mc = { draws = 4, seed = 7 }
+vary = [{ param = "strain", dist = "uniform", lo = 2.0, hi = 3.0 }]
+
+[run.stalling]
+bench = "benches/brittle.msl"
+top = "Brittle"
+analysis = "transient"
+stop = 2e-6
+mc = { draws = 4, seed = 7 }
+vary = [{ param = "gain", dist = "uniform", lo = 1.0, hi = 2.0 }]
+
 [run.centre]
 bench = "benches/centre.msl"
 top = "Centre"

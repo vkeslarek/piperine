@@ -4,7 +4,7 @@ use std::path::Path;
 
 use piperine_api::{
     BatchOptions, BatchSink, Combine, CompiledDesign, Distribution, DrawScope, Failure, HostValue, Method, MonteCarlo, Objective, Optimize, PointResult, Project, RequestOverrides, RunSpec, Sweep, SweepAxis,
-    Table, TableCell, Unwatched, Vary,
+    Table, TableCell, TargetMargin, Unwatched, Vary,
 };
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
@@ -295,4 +295,32 @@ fn smo01_ac7_two_axes_that_name_one_param_are_p0010() {
         other => panic!("P0010, found {other:?}"),
     }
     assert!(seen.0.is_empty(), "no point ran");
+}
+
+/// A sink that keeps the margin `picked` of each point.
+#[derive(Default)]
+struct PickedMargins(Vec<f64>);
+
+impl BatchSink for PickedMargins {
+    fn point(&mut self, index: u32, _values: &[(String, HostValue)], result: &Result<PointResult, Failure>) {
+        let point = result.as_ref().unwrap_or_else(|f| panic!("point {index}: {f}"));
+        self.0.push(TargetMargin::worst(point.verdict.targets(), "picked").unwrap_or_else(|| panic!("point {index} wrote no `picked`")));
+    }
+}
+
+#[test]
+fn smo01_ac3_a_flag_and_a_text_are_values_of_an_axis() {
+    let rest = RequestOverrides { analysis: Some("transient".into()), stop: Some(2e-6), ..RequestOverrides::default() };
+    let fixture = SweptFixture::of("batch_choice.msl", &rest);
+    let flags = SweepAxis::Values { param: "raised".into(), values: vec![HostValue::Bool(true), HostValue::Bool(false)] };
+    let texts = SweepAxis::Values { param: "corner".into(), values: vec![HostValue::Text("Fast".into()), HostValue::Text("Slow".into())] };
+    let mut picked = PickedMargins::default();
+    let table = fixture.sweep(vec![flags, texts], &mut picked).unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!(table.columns[..2], ["Choice.raised".to_string(), "Choice.corner".to_string()]);
+    let mut cells: Vec<Vec<TableCell>> = table.rows.iter().map(|row| row[..2].to_vec()).collect();
+    cells.dedup();
+    let cell = |raised: bool, corner: &str| vec![TableCell::Bool(raised), TableCell::Text(corner.into())];
+    assert_eq!(cells, [cell(true, "Fast"), cell(true, "Slow"), cell(false, "Fast"), cell(false, "Slow")]);
+    // 100 for the flag, 10 or 1 for the corner: exact sums
+    assert_eq!(picked.0, [110.0, 101.0, 10.0, 1.0]);
 }
