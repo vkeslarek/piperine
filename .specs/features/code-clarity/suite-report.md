@@ -54,7 +54,7 @@ the crate `piperine-interp` was removed by the feature `interpreter-removal` (T3
 | `piperine-abi` | 2 | 92 | 101 | 0 | 4520 | 0 |
 | `piperine-abi-macros` | 1 | 4 | 77 | 0 | 2817 | 0 |
 | `piperine-analog-solver` | 3 | 81 | 53 | 0 | 2697 | 0 |
-| `piperine-api` | 6 | 423 | 96 | 0 | 14167 | 172 |
+| `piperine-api` | 6 | 424 | 96 | 0 | 14193 | 172 |
 | `piperine-cli` | 3 | 145 | 10 | 0 | 3872 | 87 |
 | `piperine-device-fixtures` | 1 | 4 | 0 | 0 | 539 | 0 |
 | `piperine-digital-solver` | 3 | 212 | 8 | 0 | 6687 | 0 |
@@ -66,14 +66,14 @@ the crate `piperine-interp` was removed by the feature `interpreter-removal` (T3
 | `piperine-language-fixtures` | 1 | 7 | 0 | 0 | 64 | 0 |
 | `piperine-numbers` | 2 | 35 | 0 | 0 | 2466 | 174 |
 | `piperine-numbers-fixtures` | 0 | 0 | 0 | 0 | 0 | 0 |
-| `piperine-parity` | 12 | 903 | 75 | 0 | 23466 | 472 |
+| `piperine-parity` | 12 | 902 | 75 | 0 | 23466 | 472 |
 | `piperine-plan` | 2 | 121 | 7 | 0 | 5290 | 0 |
 | `piperine-project` | 1 | 53 | 0 | 0 | 1358 | 0 |
 | `piperine-repository-guards` | 9 | 127 | 93 | 1 | 3874 | 27 |
 | `piperine-solver` | 7 | 318 | 40 | 1 | 10519 | 1 |
 | `piperine-transpile` | 6 | 215 | 84 | 1 | 13232 | 60 |
 | `piperine-python` | 0 | 0 | 5 | 0 | 0 | 0 |
-| **total** | **83** | **5445** | **660** | **5** | **172812** | **1377** |
+| **total** | **83** | **5445** | **660** | **5** | **172838** | **1377** |
 
 ## Difference
 
@@ -85,7 +85,7 @@ After minus before, for the three columns the feature set out to move: targets, 
 | `piperine-abi` | -9 | +40 | +0 |
 | `piperine-abi-macros` | +1 | +4 | +0 |
 | `piperine-analog-solver` | -10 | +15 | +0 |
-| `piperine-api` | -17 | +298 | -211 |
+| `piperine-api` | -17 | +299 | -211 |
 | `piperine-cli` | -7 | -50 | -72 |
 | `piperine-device-fixtures` | +1 | +4 | +0 |
 | `piperine-digital-solver` | -13 | +48 | +0 |
@@ -97,7 +97,7 @@ After minus before, for the three columns the feature set out to move: targets, 
 | `piperine-language-fixtures` | +1 | +7 | +0 |
 | `piperine-numbers` | -6 | +13 | -155 |
 | `piperine-numbers-fixtures` | +0 | +0 | +0 |
-| `piperine-parity` | -41 | +366 | -152 |
+| `piperine-parity` | -41 | +365 | -152 |
 | `piperine-plan` | -7 | +60 | +0 |
 | `piperine-project` | -4 | +0 | +0 |
 | `piperine-repository-guards` | +9 | +127 | +27 |
