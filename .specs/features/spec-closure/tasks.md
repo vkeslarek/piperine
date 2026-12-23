@@ -1704,6 +1704,7 @@ T895 -> T896
 
 - [ ] `structure::a_param_feeds_a_key_param_through_any_expression` passes (`lang-elab-structure`)
 - [ ] `structure::a_selector_that_reads_params_through_a_let_fixes_the_kind` passes (`lang-elab-structure`)
+- [ ] `compatibility::the_ledger_has_a_row_per_row_of_the_spec` passes with the row of this change (`lang-spec`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_structure/structure.rs`
 **Gate**: Build; Run lang-elab-structure; Run lang-elab-analog
