@@ -1,6 +1,6 @@
 //! Scope: the values of an `analog` body that read params alone (`.specs/features/spec-closure/params-once.md`), run from
 //! source: each change of what they read (a param, a point of a sweep, the temperature, the kind of the analysis) computes them
-//! again and nothing else does, a fault they hold is raised where they are read, and a derivative by a param goes through them.
+//! again and nothing else does, a fault they hold is raised where they are read, a derivative by a param goes through them, and each instance and each thread has its own.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -223,6 +223,94 @@ fn a_sensitivity_sees_what_the_cone_computes_from_the_param() {
     for derivative in bench.derivatives("r") {
         ToleranceContract::SENSITIVITY.assert(&at, 2.5e-4, derivative);
     }
+}
+
+#[test]
+fn a_derivative_by_a_param_goes_through_a_prepared_value() {
+    // `g = 1 / |r|` is prepared, so the block reads `r` nowhere: `v(o) = r / (r + 1000)`, and by `r` it is
+    // `1000 / (r + 1000)^2 = 2.5e-4` at 1000. In the second device `r` is read in the block too, through one operation: the
+    // conductance is `1 / r + 1 / r` and `v(o) = r / (r + 2000)`, by `r` `2000 / (r + 2000)^2 = 2.2222e-4`
+    for (block, derivative) in [("i(a, gnd) +> v(a) * g;", 2.5e-4), ("i(a, gnd) +> v(a) * g + v(a) / r;", 2000.0 / (3000.0 * 3000.0))] {
+        let bench = DeviceBench::new(&format!("module Device(a: Electrical) {{ r: f64 = 1000.0; }} analog for Device {{ let g = 1.0 / (r * r).sqrt(); {block} }}"));
+        assert!(DeviceBench::prepares(&bench.running()), "g is prepared");
+        let at = Point::new("a prepared conductance", block, Coordinate::OperatingPoint);
+        for found in bench.derivatives("r") {
+            ToleranceContract::SENSITIVITY.assert(&at, derivative, found);
+        }
+    }
+}
+
+#[test]
+fn a_value_of_each_width_is_stored_with_every_bit() {
+    // the struct is passed whole, so the pin holds each field at its own type. `h + 1` is a tie of `f16` at 2048, which rounds to
+    // 2048; `q + 1` is exact in `f128`, and `(q + 1) - 1e20` is 1 where an `f64` on the way would leave 0; the block reads
+    // `2 + 1 + 4 + 11 + 0.5` mS. The loop of the second device reads each element of an array of
+    // `f16` and of one of `f128` at its own bytes: `(2 + 0) + (2 + 1) + (1 + 2)` mS
+    let row = DeviceRow {
+        items: "struct Widths { half: f16, quad: f128, flag: bool, count: u16, single: f32 }
+        fn widths(h: f16, q: f128, n: u16, s: f32) -> Widths { Widths { half: h + 1.0, quad: q + 1.0, flag: n > 3, count: n * 2 + 1, single: s * 2.0 } }
+        fn drawn(w: Widths, x: f64) -> f64 {
+            let sum = (w.half as f64 - 2046.0) + ((w.quad - 1.0e20) as f64) + (w.count as f64) + (w.single as f64);
+            x * 1.0e-3 * (if w.flag { sum + 4.0 } else { sum })
+        }",
+        params: "h: f16 = 2048.0; q: f128 = 1.0e20; n: u16 = 5; s: f32 = 0.25;",
+        devices: &[
+            ("i(a, gnd) +> drawn(widths(h, q, n, s), v(a));", 18.5),
+            ("let halves = [h, h + 1.0, h - 1.0]; let quads = [q, q + 1.0, q + 2.0]; let sum = 0.0; for k in 0..3 { sum += v(a) * 1.0e-3 * ((halves[k] as f64 - 2046.0) + ((quads[k] - 1.0e20) as f64)); } i(a, gnd) +> sum;", 8.0),
+        ],
+    };
+    row.assert(&mut row.running());
+}
+
+#[test]
+fn each_instance_of_an_array_has_its_own_values() {
+    // three devices of one body, of 1, 2 and 3 kOhm; a `set` of the second computes its values and leaves those of the others
+    let bench = DeviceBench::placing(
+        "module Device(a: Electrical) { r: f64 = 1000.0; } analog for Device { let g = 1.0 / (r * r).sqrt(); i(a, gnd) +> v(a) * g; }",
+        "signal o: [Electrical; 3]; for k in 0..3 { let series = Series(s, o[k]); let bank = Device { r: 1000.0 * ((k + 1) as f64) }(o[k]); }",
+    );
+    let mut running = bench.running();
+    assert!(DeviceBench::prepares(&running), "g is prepared");
+    for resistances in [[1000.0, 2000.0, 3000.0], [1000.0, 250.0, 3000.0]] {
+        DeviceBench::set(&mut running, "Bench.bank[1]", "r", resistances[1]);
+        let solved = running.circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("the operating point solves");
+        for (k, r) in resistances.into_iter().enumerate() {
+            let node = NodeIdentifier::Anonymous(running.ir.node_at(&format!("Bench.o[{k}]")).expect("a node of the array").id().index());
+            DeviceBench::assert_divider(&format!("v(o[{k}]) at r = {r}"), 1.0 / r, solved.get_node(&node).expect("the potential of the device"));
+        }
+    }
+}
+
+#[test]
+fn runs_on_several_threads_keep_their_own_values_and_faults() {
+    // four threads run the design at once, each with a circuit of its own, eight values of `r` each. On two of them `r` is
+    // negative, so the pin holds the fault of the `let` under `v(a) > 2`, which 1 V does not reach and 50 V does
+    let bench = DeviceBench::new(
+        "use std::core::panic;
+        module Device(a: Electrical) { r: f64 = 1000.0; }
+        analog for Device {
+            if v(a) > 2.0 { let extra = if r < 0.0 { panic(\"r is negative\") } else { r.sqrt() * 1.0e-6 }; i(a, gnd) +> v(a) * extra; }
+            i(a, gnd) +> v(a) / (r * r).sqrt();
+        }",
+    );
+    assert!(DeviceBench::prepares(&bench.running()), "the conductance is prepared");
+    std::thread::scope(|scope| {
+        for thread in 0..4 {
+            let bench = &bench;
+            scope.spawn(move || {
+                let sign = if thread % 2 == 0 { 1.0 } else { -1.0 };
+                let mut running = bench.running();
+                for step in 1..=8 {
+                    let r = f64::from(100 * step + 1000 * thread);
+                    DeviceBench::set(&mut running, "Bench.d", "r", sign * r);
+                    DeviceBench::assert_divider(&format!("v(o) of thread {thread} at |r| = {r}"), 1.0 / r, DeviceBench::operating_point(&mut running).expect("the fault is not reached"));
+                }
+                DeviceBench::set(&mut running, "Bench.feed", "volts", 50.0);
+                let reached = DeviceBench::operating_point(&mut running);
+                assert_eq!(reached.is_err(), sign < 0.0, "thread {thread} at 50 V: {reached:?}");
+            });
+        }
+    });
 }
 
 #[test]

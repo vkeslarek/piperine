@@ -11795,6 +11795,7 @@ A function with no `self` and a constant of a trait reached through a type param
 **Done when**:
 
 - [ ] `prepared::*` passes (`a_let_of_a_call_is_computed_once_and_leaves_the_block`, `the_largest_constant_part_of_a_mixed_expression_is_stored`, `a_local_a_loop_writes_is_prepared_with_the_loop`, `a_local_read_between_two_writes_is_two_values`, `one_operation_stays_in_the_block`, `the_temperature_and_the_analysis_stand_while_the_params_do_and_the_time_does_not`, `a_local_written_under_a_potential_is_no_constant`, `a_field_read_twice_is_one_value_and_a_struct_passed_whole_is_stored_whole`, `a_function_value_stays_in_the_block_with_what_it_captures`, `a_statement_that_faults_keeps_its_place_and_marks_what_reads_it`): a `let` of a call, a sub-expression of a mixed one, a mutable local with its loop, one operator left in place, `temperature()` and `analysis()` constant, `now()` and a probe not (`plan-shape`)
+- [ ] a write parts the reads around it and a read moved out of its test holds a slot: `prepared::a_write_in_an_arm_a_loop_or_an_argument_parts_the_reads_around_it` and `prepared::a_payload_read_out_of_its_test_holds_a_slot_and_one_read_under_it_does_not` pass (`plan-shape`)
 
 **Tests**: integration: `crates/piperine-plan/tests/shape/prepared.rs`
 **Gate**: Build; Run plan-shape
@@ -11837,6 +11838,7 @@ A function with no `self` and a constant of a trait reached through a type param
 - [ ] `prepared::a_param_only_chain_adds_no_line_to_the_generic_function` and `prepared::a_step_that_can_fault_is_an_attempt_and_its_fault_is_raised_where_it_stood_and_where_it_is_read` pass (`transpile-print`)
 - [ ] the pin and the function of the plan: `prepared::a_function_of_the_params_writes_the_values_to_a_private_pin_the_terms_read`, `prepared::a_function_that_may_find_a_fault_reads_what_the_values_are_computed_from` and `prepared::a_body_with_nothing_to_store_has_no_function_and_no_pin` pass (`plan-shape`)
 - [ ] the runtime: the unit tests `a_fault_goes_from_the_step_to_what_reads_it_with_its_message` and `a_value_is_read_from_its_bytes_and_a_fault_raised_where_its_slot_is_read` pass
+- [ ] H.2 rule 3 over the dual: the unit test `min_and_max_over_the_dual_choose_as_over_the_plain_real` passes, a pair of seven special values each
 - [ ] the goldens of the diode hold the pin and its function: `the_five_core_bodies_print_as_the_golden_files` passes
 
 **Tests**: integration: `crates/piperine-transpile/tests/print/prepared.rs`
@@ -11859,6 +11861,9 @@ A function with no `self` and a constant of a trait reached through a type param
 
 - [ ] C910 and C911 pass (`parity-execution`); `a_prepared_value_sees_the_kind_of_analysis_the_function_sees_in_every_solve` is also the check of the merge with `ha-fixes`, which shows `sp`, `tf` and `pz` the kind `Ac`
 - [ ] `params_once::a_structural_param_gives_each_design_its_own_values` and `params_once::a_setup_of_a_loop_read_in_a_filter_is_its_value` pass (`parity-execution`)
+- [ ] the values by hand, one row of devices each: `params_once::a_local_written_between_its_reads_gives_each_read_the_value_it_had_there`, `params_once::a_value_a_test_keeps_from_faulting_faults_no_run_that_does_not_reach_it`, `params_once::a_nan_operand_of_min_and_max_gives_the_other_prepared_or_not` and `params_once::a_value_of_each_width_is_stored_with_every_bit` pass (`parity-execution`)
+- [ ] `params_once::a_derivative_by_a_param_goes_through_a_prepared_value`, `params_once::each_instance_of_an_array_has_its_own_values` and `params_once::runs_on_several_threads_keep_their_own_values_and_faults` pass (`parity-execution`)
+- [ ] `named_values::a_param_only_body_let_runs_bit_for_bit_as_its_inlined_twin` passes with a third design that computes the chain in place (`parity-execution`)
 
 **Tests**: integration: `crates/piperine-parity/tests/source_execution/params_once.rs`
 **Gate**: Build; Run parity-execution
