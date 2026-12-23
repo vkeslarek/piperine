@@ -1314,13 +1314,15 @@ fn a_trait_impl_is_reached_by_a_path_through_an_owner() {
 }
 
 /// `Self` in an `impl` is the type it is written for (§3.7.9), so `Self::k(self)` is that `impl`'s `k`: 32 through
-/// `impl G<f32>` and 64 through `impl G<f64>`, 6432, whichever is written first.
+/// `impl G<f32>` and 64 through `impl G<f64>`, 6432, whichever is written first. A literal with no suffix is one both
+/// `impl`s accept, so it is `E0181` (§1.4.2).
 #[test]
 fn self_with_self_in_a_concrete_impl_calls_its_own_method() {
     let narrow = "impl G<f32> { fn k(self) -> f64 { 32.0 } fn m(self) -> f64 { Self::k(self) } }";
     let wide = "impl G<f64> { fn k(self) -> f64 { 64.0 } fn m(self) -> f64 { Self::k(self) } }";
     for items in [format!("struct G<T> {{ v: T }}\n{narrow}\n{wide}"), format!("struct G<T> {{ v: T }}\n{wide}\n{narrow}")] {
-        BoundDispatchDesign::assert_in_every_position(&items, "(G { v: 1.0f32 }).m() + (G { v: 1.0 }).m() * 100.0", 6432.0);
+        BoundDispatchDesign::assert_in_every_position(&items, "(G { v: 1.0f32 }).m() + (G { v: 1.0f64 }).m() * 100.0", 6432.0);
+        BoundDispatchDesign::assert_refused_in_every_position(&items, "(G { v: 1.0 }).m()", "E0181");
     }
 }
 

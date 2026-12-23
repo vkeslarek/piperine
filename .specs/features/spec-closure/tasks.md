@@ -9763,7 +9763,7 @@ A function with no `self` and a constant of a trait reached through a type param
 ---
 #### T641: `Self::k(self)` in a concrete `impl` calls its own method
 
-**What**: In `impl G<f32> { fn k(self) -> f64 { 32.0 } fn m(self) -> f64 { Self::k(self) } }` beside `impl G<f64>` writing the same two, `(G { v: 1.0f32 }).m() + (G { v: 1.0 }).m() * 100` is `E0180` (`v5c`, later item 4; pre-existing at 997a8a62b, loud): the path `Self::k` takes the method of the first `impl` written. `Self` in an `impl` is the type that `impl` is written for (§3.7.9), so `Self::k(self)` is the method of that `impl`'s type, by the lookup of §3.7.8 with the owner's arguments those of `Self`; the result is 6432.
+**What**: In `impl G<f32> { fn k(self) -> f64 { 32.0 } fn m(self) -> f64 { Self::k(self) } }` beside `impl G<f64>` writing the same two, `(G { v: 1.0f32 }).m() + (G { v: 1.0f64 }).m() * 100` is `E0180` (`v5c`, later item 4; pre-existing at 997a8a62b, loud): the path `Self::k` takes the method of the first `impl` written. `Self` in an `impl` is the type that `impl` is written for (§3.7.9), so `Self::k(self)` is the method of that `impl`'s type, by the lookup of §3.7.8 with the owner's arguments those of `Self`; the result is 6432. `(G { v: 1.0 }).m()` is `E0181`: both `impl`s accept the open literal (§1.4.2).
 **Where**: `crates/piperine-language/src/types/value/associated_items.rs`
 **Depends on**: T250
 **Requirement**: NAME-06
