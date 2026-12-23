@@ -50,7 +50,7 @@ struct StepResponse {
 
 impl StepResponse {
     /// The run, with the comparator when `compared`.
-    fn new() -> StepResponse {
+    fn new(compared: bool) -> StepResponse {
         let mut builder = CircuitBuilder::new("step response");
         let (ground, input, output, reference) = (builder.ground(), builder.node("in"), builder.node("out"), builder.node("ref"));
         CircuitBuilding::add_voltage_source(&mut builder, "v1", 0.0, &input, &ground);
