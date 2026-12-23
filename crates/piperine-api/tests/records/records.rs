@@ -9,7 +9,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use piperine_api::{TableCell, RecordField, Failure, RequestOverrides, Project, Record, Session, Streams, Verdict};
+use piperine_api::{TableCell, RecordField, Failure, RequestOverrides, Project, Record, Session, Streams, Verdict, Advanced};
 use piperine_solver::protocol::{SideAnalysisKind, SideObservation, ObservationKind};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Kept;
@@ -147,7 +147,7 @@ fn an_emit_gives_one_record_with_time_instance_stream_and_fields() {
     let session = {
                 Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"))
     };
-    let streams = Streams::of(Arc::new(session.ir().clone()));
+    let streams = Streams::of(Arc::new(Advanced::ir(&session).clone()));
     let mut bytes = vec![0u8; 16];
     bytes[..8].copy_from_slice(&1.5f64.to_le_bytes());
     bytes[8] = 1;
@@ -179,7 +179,7 @@ fn a_record_holds_its_declared_fields_only() {
     let overrides = RequestOverrides { analysis: Some("op".into()), top: Some("Top".into()), ..RequestOverrides::default() };
     let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
     let session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
-    let streams = Streams::of(Arc::new(session.ir().clone()));
+    let streams = Streams::of(Arc::new(Advanced::ir(&session).clone()));
     let decode = |bytes: Vec<u8>| {
         let observation = SideObservation { path: "Top.m.s".into(), analysis: SideAnalysisKind::Transient, time: 1e-6, kind: ObservationKind::Record { site: Some((0, 0)), bytes } };
         streams.decode(&observation).expect("a record observation")
@@ -390,7 +390,7 @@ fn a_run_reads_its_printed_nets_and_its_streams() {
     let overrides = RequestOverrides { analysis: Some("op".into()), top: Some("Top".into()), ..RequestOverrides::default() };
     let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
     let session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
-    let mut streams = Streams::of(Arc::new(session.ir().clone()));
+    let mut streams = Streams::of(Arc::new(Advanced::ir(&session).clone()));
     assert_eq!(streams.read_paths(), streams.paths(), "a run that keeps none reads every stream");
     assert!(!streams.reads_traces(), "and no trace, which a run asks for by name");
     streams.keep(&["t".to_string()]).unwrap_or_else(|f| panic!("{f}"));

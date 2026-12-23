@@ -8,7 +8,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use piperine_api::fusion::FusionOff;
-use piperine_api::{Project, RequestOverrides, RunSpec, Session};
+use piperine_api::{Project, RequestOverrides, RunSpec, Session, Advanced};
 use piperine_digital_solver::landing::TimePointRule;
 use piperine_plan::{FusionChoice, FusionExclusion, FusionMode, FusionModeRequest};
 use piperine_solver::prelude::{AnalysisContext, TransientAnalysisOptions};
@@ -56,7 +56,7 @@ impl FusionSession {
 
     /// The bytes of the digital net `name` after 1 us of a transient of `session`.
     fn after_a_microsecond(session: &mut Session, name: &str) -> Vec<u8> {
-        let circuit = session.circuit().expect("a circuit");
+        let circuit = Advanced::circuit(session).expect("a circuit");
         let result = circuit.transient(TransientAnalysisOptions::new(1e-6, 1e-8), AnalysisContext::default()).expect("tran").solve().unwrap_or_else(|e| panic!("{e}"));
         let last = result.get(result.len() - 1).expect("the last point");
         last.digital_named(name).unwrap_or_else(|| panic!("the net `{name}` in the result")).to_vec()

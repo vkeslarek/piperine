@@ -4,7 +4,7 @@
 //! Expected values are the circuit's closed forms: 1 V behind 1 kOhm into the device under test.
 #![cfg(unix)]
 
-use piperine_api::{TableCell, RequestOverrides, Project, Record, RunSink, Session, Table};
+use piperine_api::{TableCell, RequestOverrides, Project, Record, RunSink, Session, Table, At, HostValue};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
 
@@ -54,7 +54,7 @@ impl BoundSession {
     }
 
     /// What a 3 ms transient of `WATCHED` records, as (stream, fields), after `params` bound before the run
-    /// and a timed `set_at` of `Top.w.r` when `timed` gives (value, instant).
+    /// and a timed `set` of `Top.w.r` when `timed` gives (value, instant).
     fn watched(params: Vec<(String, f64)>, timed: Option<(f64, f64)>) -> Vec<(f64, String, Vec<(String, piperine_api::RecordField)>)> {
         #[derive(Default)]
         struct All(Vec<piperine_api::Record>);
@@ -71,7 +71,7 @@ impl BoundSession {
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
         if let Some((value, at)) = timed {
-            session.set_at("Top.w.r", value, at).unwrap_or_else(|f| panic!("{f}"));
+            session.set("Top.w.r", HostValue::Real(value), At::Time(at)).unwrap_or_else(|f| panic!("{f}"));
         }
         let mut kept = All::default();
         session.run(&mut kept).unwrap_or_else(|f| panic!("{f}"));
@@ -147,11 +147,11 @@ fn a_write_of_a_structural_param_after_open_is_e0803() {
         other => panic!("a sweep of a key param is E0803, found {:?}", other.map(|_| ())),
     }
     let mut session = BoundSession::open(BoundSession::op_overrides(vec![])).unwrap_or_else(|f| panic!("{f}"));
-    match session.set_at("Top.m.short", 0.0, 0.0) {
+    match session.set("Top.m.short", HostValue::Real(0.0), At::Start) {
         Err(piperine_api::Failure::Host { code: "E0803", message }) => assert!(message.contains("Top.m.short"), "{message}"),
         other => panic!("a set of a key param is E0803, found {other:?}"),
     }
-    session.set_at("Top.l.scale", 2.0, 0.0).expect("a plain param is still the host's write");
+    session.set("Top.l.scale", HostValue::Real(2.0), At::Start).expect("a plain param is still the host's write");
 }
 
 #[test]
@@ -225,7 +225,7 @@ module Top() {
 
 #[test]
 fn a_timed_set_fires_changed_once_at_its_time() {
-    // AS-14 AC 1: `set_at("Top.w.r", 5.0, 1 ms)`: `on r.changed()` fires once, at 1 ms, and not at the
+    // AS-14 AC 1: a `set` of `Top.w.r` to 5 at 1 ms: `on r.changed()` fires once, at 1 ms, and not at the
     // start of the run.
     let records = BoundSession::watched(vec![], Some((5.0, 1e-3)));
     let changed: Vec<f64> = records.iter().filter(|(_, stream, _)| stream == "changed").map(|(time, _, fields)| {

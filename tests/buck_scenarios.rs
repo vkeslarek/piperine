@@ -13,7 +13,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-use piperine::{RequestAnalysis, TableCell, RequestOverrides, ParamValue, Project, Session, Table, At, HostValue};
+use piperine::{RequestAnalysis, TableCell, RequestOverrides, Project, Session, Table, At, HostValue};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::scenario::{CompletedRun, Crossing, DiscreteTrace, NamedColumn, Ramp, ScenarioBatch, ScenarioRun, Stimulus, Trace};
 
@@ -205,11 +205,11 @@ impl BuckHost {
     /// `sp_data` at the reset code 100 (§7.1).
     fn at_rest() -> BuckHost {
         let stimulus = Stimulus::new()
-            .drive("en", ParamValue::Bool(false), 0.0)
-            .drive("sp_wr", ParamValue::Bool(false), 0.0)
-            .drive("sp_data", ParamValue::Integer(100), 0.0)
-            .drive("load_step", ParamValue::Bool(false), 0.0)
-            .drive("inject", ParamValue::Bool(false), 0.0);
+            .drive("en", HostValue::Bool(false), 0.0)
+            .drive("sp_wr", HostValue::Bool(false), 0.0)
+            .drive("sp_data", HostValue::Integer(100), 0.0)
+            .drive("load_step", HostValue::Bool(false), 0.0)
+            .drive("inject", HostValue::Bool(false), 0.0);
         BuckHost { stimulus }
     }
 
@@ -221,12 +221,12 @@ impl BuckHost {
 
     /// `en` rises at `at`.
     fn enable(&mut self, at: f64) -> &mut BuckHost {
-        self.push(|stimulus| stimulus.drive("en", ParamValue::Bool(true), at))
+        self.push(|stimulus| stimulus.drive("en", HostValue::Bool(true), at))
     }
 
     /// `en` falls at `at`.
     fn disable(&mut self, at: f64) -> &mut BuckHost {
-        self.push(|stimulus| stimulus.drive("en", ParamValue::Bool(false), at))
+        self.push(|stimulus| stimulus.drive("en", HostValue::Bool(false), at))
     }
 
     /// Writes the setpoint `code`: `sp_data` is presented 1 µs before `edge`, `sp_wr` rises at
@@ -234,20 +234,20 @@ impl BuckHost {
     fn write_setpoint(&mut self, code: i64, edge: f64) -> &mut BuckHost {
         self.push(|stimulus| {
             stimulus
-                .drive("sp_data", ParamValue::Integer(code), edge - BuckHost::DATA_LEAD)
-                .drive("sp_wr", ParamValue::Bool(true), edge)
-                .drive("sp_wr", ParamValue::Bool(false), edge + BuckHost::WRITE_PULSE)
+                .drive("sp_data", HostValue::Integer(i128::from(code)), edge - BuckHost::DATA_LEAD)
+                .drive("sp_wr", HostValue::Bool(true), edge)
+                .drive("sp_wr", HostValue::Bool(false), edge + BuckHost::WRITE_PULSE)
         })
     }
 
     /// `load_step` takes `high` at `at`: the load step of S3, the overload of S5.
     fn load_step(&mut self, high: bool, at: f64) -> &mut BuckHost {
-        self.push(|stimulus| stimulus.drive("load_step", ParamValue::Bool(high), at))
+        self.push(|stimulus| stimulus.drive("load_step", HostValue::Bool(high), at))
     }
 
     /// `inject` rises at `at`: the back-drive of S6.
     fn inject(&mut self, at: f64) -> &mut BuckHost {
-        self.push(|stimulus| stimulus.drive("inject", ParamValue::Bool(true), at))
+        self.push(|stimulus| stimulus.drive("inject", HostValue::Bool(true), at))
     }
 
     /// The base load becomes `ohms` at `at`.

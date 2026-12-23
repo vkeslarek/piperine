@@ -5,7 +5,7 @@
 //! test wrote, cited at each assertion.
 #![cfg(unix)]
 
-use piperine_api::{CellShape, TableCell, Failure, RecordField, RequestOverrides, ParamValue, Project, Record, Session};
+use piperine_api::{CellShape, TableCell, Failure, RecordField, RequestOverrides, Project, Record, Session, Advanced, At, HostValue};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Kept;
 
@@ -29,14 +29,14 @@ impl Host {
         let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("transient".into()), stop: Some(2e-7), max_step: Some(1e-8), ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
-        session.drive("clk", ParamValue::Bool(false), 0.0).expect("drive clk low");
-        session.drive("clk", ParamValue::Bool(true), 1e-7).expect("drive clk high");
+        session.drive("clk", HostValue::Bool(false), At::Start).expect("drive clk low");
+        session.drive("clk", HostValue::Bool(true), At::Time(1e-7)).expect("drive clk high");
         Host { session }
     }
 
     /// The failure `set` of `path` gives, as its code.
     fn refused(&mut self, path: &str, value: f64) -> (&'static str, String) {
-        match self.session.set_at(path, value, 0.0) {
+        match self.session.set(path, HostValue::Real(value), At::Start) {
             Err(Failure::Host { code, message }) => (code, message),
             other => panic!("`{path}` = {value} is refused: {other:?}"),
         }
@@ -68,10 +68,10 @@ fn a_host_sets_a_composite_param_by_leaf_and_checks_its_where() {
     // Q2 (c), D13: `Top.g.a`, `Top.num[2]` and `Top.t.1` each write one leaf and leave the rest as
     // the source gave it
     let mut host = Host::open();
-    host.session.set_at("Top.g.a", 7.0, 0.0).expect("g.a, a whole number of a u8");
-    host.session.set_at("Top.num[2]", 0.5, 0.0).expect("num[2], a leaf of an array");
-    host.session.set_at("Top.t.1", 1.0, 0.0).expect("t.1, a bool leaf: 1 is true");
-    host.session.set_at("Top.g.armed", 1.0, 0.0).expect("g.armed");
+    host.session.set("Top.g.a", HostValue::Real(7.0), At::Start).expect("g.a, a whole number of a u8");
+    host.session.set("Top.num[2]", HostValue::Real(0.5), At::Start).expect("num[2], a leaf of an array");
+    host.session.set("Top.t.1", HostValue::Real(1.0), At::Start).expect("t.1, a bool leaf: 1 is true");
+    host.session.set("Top.g.armed", HostValue::Real(1.0), At::Start).expect("g.armed");
     // §8.1 rule 8: the `where` is checked on the whole value after the write (E0317), and a refused write
     // changes nothing
     let (code, message) = host.refused("Top.g.a", 12.0);
@@ -99,7 +99,7 @@ fn a_host_sets_a_composite_param_by_leaf_and_checks_its_where() {
 fn a_timed_write_of_a_leaf_is_refused_by_name() {
     // a leaf is written before the run: the schedule holds no bytes of the rest of the param
     let mut host = Host::open();
-    match host.session.set_at("Top.g.a", 5.0, 5e-8) {
+    match host.session.set("Top.g.a", HostValue::Real(5.0), At::Time(5e-8)) {
         Err(Failure::Host { code, message }) => assert!(code == "E0806" && message.contains("composite"), "{code}: {message}"),
         other => panic!("a timed leaf write is refused: {other:?}"),
     }
@@ -133,8 +133,8 @@ impl Carried {
         };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
-        session.drive("clk", ParamValue::Bool(false), 0.0).expect("drive clk low");
-        session.drive("clk", ParamValue::Bool(true), 1e-7).expect("drive clk high");
+        session.drive("clk", HostValue::Bool(false), At::Start).expect("drive clk low");
+        session.drive("clk", HostValue::Bool(true), At::Time(1e-7)).expect("drive clk high");
         Carried { session }
     }
 
@@ -175,7 +175,7 @@ fn enum_names_live_in_the_ir_not_in_the_net_bytes() {
     // and the known byte only, so a decoder with the names reads the variant and one without them
     // could not
     let run = Carried::open(&["mode"]);
-    let ir = run.session.ir();
+    let ir = Advanced::ir(&run.session);
     let mode = ir.top().body().carriers().iter().find(|c| c.name == "mode").expect("the carrier mode").value_type.clone();
     let shape = CellShape::of(ir, &mode).expect("a shape");
     assert_eq!(shape.decode(&[1]).expect("decodes"), TableCell::Text("Regulate".into()), "tag 1: the second variant");
@@ -252,8 +252,8 @@ fn core03_ac1_host_prints_param_not_scalar_print_leaf() {
     // CORE-03 AC 1: `Top.g` prints as its leaves, `Top.g.a` as the one leaf; the values are the source's own
     // defaults, `g.a = 3`, `g.b = 0.5`, and a leaf the host sets before the run prints the set value
     let mut session = Printed::open(DESIGN, &["Top.g", "Top.g.a", "Top.num[2]"]);
-    session.drive("clk", ParamValue::Bool(false), 0.0).expect("drive clk low");
-    session.set_at("Top.g.b", 0.25, 0.0).expect("a leaf set before the run");
+    session.drive("clk", HostValue::Bool(false), At::Start).expect("drive clk low");
+    session.set("Top.g.b", HostValue::Real(0.25), At::Start).expect("a leaf set before the run");
     let rows = Printed::rows(session);
     let names: Vec<&str> = rows.iter().map(|(name, _)| name.as_str()).collect();
     assert_eq!(names, ["Top.g", "Top.g.a", "Top.num[2]"]);
@@ -270,6 +270,6 @@ fn core03_ac2_host_sets_param_no_device_pin_nothing() {
     // CORE-03 AC 2: `spare` is read by nothing and nothing derives from it: the `set` is accepted, and prints
     let text = "module Top() {\n    spare: f64 = 1.0;\n    signal a: Electrical;\n}\nanalog for Top { v(a, gnd) +> 1.0; }\n";
     let mut session = Printed::open(text, &["Top.spare"]);
-    session.set_at("Top.spare", 2.0, 0.0).expect("a param no pin holds and nothing derives from");
+    session.set("Top.spare", HostValue::Real(2.0), At::Start).expect("a param no pin holds and nothing derives from");
     assert_eq!(Printed::rows(session), [("Top.spare".to_string(), TableCell::Real(2.0))]);
 }

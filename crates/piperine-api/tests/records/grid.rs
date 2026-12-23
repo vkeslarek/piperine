@@ -8,7 +8,7 @@
 
 use std::path::{Path, PathBuf};
 
-use piperine_api::{RecordField, Project, Failure, Record, RunSink, RequestOverrides, Session, Table, TableCell};
+use piperine_api::{RecordField, Project, Failure, Record, RunSink, RequestOverrides, Session, Table, TableCell, Advanced};
 use piperine_solver::prelude::{AnalysisContext, TransientAnalysisOptions};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
@@ -45,7 +45,7 @@ impl GridRun {
         if let Some(from) = from {
             options = options.with_record_from(from);
         }
-        let circuit = session.circuit().expect("a circuit before any run");
+        let circuit = Advanced::circuit(&mut session).expect("a circuit before any run");
         let result = circuit.transient(options, AnalysisContext::default()).and_then(|mut t| t.solve()).unwrap_or_else(|e| panic!("{e}"));
         Table::transient(&probes, &result).unwrap_or_else(|f| panic!("{f}"))
     }
@@ -161,7 +161,7 @@ fn a_printed_signal_with_no_value_fails_before_the_first_step() {
     // own (`Probe::column` on the session's circuit); the run's probes all resolve.
     let mut session = GridRun::session(&GridRun::twin("tran_rc.msl"), GridRun::tran(10e-6, &["vin", "out", "i(v1)"]));
     let probes = session.probes().to_vec();
-    let circuit = session.circuit().expect("a circuit before any run");
+    let circuit = Advanced::circuit(&mut session).expect("a circuit before any run");
     for probe in &probes {
         assert!(probe.column(circuit).is_ok(), "{}", probe.label());
     }

@@ -4,7 +4,7 @@
 //! test; an expected value is the one the model commits, cited at each assertion.
 #![cfg(unix)]
 
-use piperine_api::{TableCell, CompositeCell, Failure, RequestOverrides, Project, Session, Table};
+use piperine_api::{TableCell, CompositeCell, Failure, RequestOverrides, Project, Session, Table, At, HostValue};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
 
@@ -106,11 +106,11 @@ fn a_set_of_a_param_an_array_length_reads_is_e0803() {
     // CV-36 AC 1 (§8.1.2, §23.1 rule 7): `Wide.n` is the length of `lanes`, so it is structural and a host `set` of it is
     // refused naming it, at any time; a param no length reads (`Osc.f`) is accepted
     let mut session = Run::session(&[]).unwrap_or_else(|f| panic!("{f}"));
-    match session.set_at("wide.n", 8.0, 5e-9) {
+    match session.set("wide.n", HostValue::Real(8.0), At::Time(5e-9)) {
         Err(Failure::Host { code: "E0803", message }) => assert!(message.contains("wide.n"), "{message}"),
         other => panic!("E0803, found {other:?}"),
     }
-    session.set_at("osc.f", 2e9, 5e-9).expect("a param no array length reads is not structural");
+    session.set("osc.f", HostValue::Real(2e9), At::Time(5e-9)).expect("a param no array length reads is not structural");
 }
 
 #[test]

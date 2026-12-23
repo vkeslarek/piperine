@@ -5,7 +5,7 @@
 //! rules and fed what the table holds before each edge; the capacitor is judged against
 //! [`PiecewiseRc`] built on the reference's phases, under TRAN_VOLTAGE.
 
-use piperine::{TableCell, RecordField, ParamValue, Record};
+use piperine::{HostValue, TableCell, RecordField, Record};
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::scenario::{CompletedRun, NamedColumn, Stimulus};
 
@@ -24,7 +24,7 @@ impl StateMachineHost {
 
     /// The schedule the run takes.
     fn stimulus() -> Stimulus {
-        let stimulus = Stimulus::new().drive("en", ParamValue::Bool(false), 0.0).drive("en", ParamValue::Bool(true), 1.0e-6);
+        let stimulus = Stimulus::new().drive("en", HostValue::Bool(false), 0.0).drive("en", HostValue::Bool(true), 1.0e-6);
         StateMachineHost::SOURCE.iter().fold(stimulus, |stimulus, (at, volts)| stimulus.set("source.dc", *volts, *at))
     }
 

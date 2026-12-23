@@ -1,15 +1,15 @@
 //! [`Stimulus`] and [`Ramp`]: what a host does to a session during a run, kept as data so a
 //! scenario states its whole timeline in one place beside the windows it judges.
 
-use piperine_api::{Failure, ParamValue, Session};
+use piperine_api::{At, Failure, HostValue, Session};
 
 /// One thing the host does to the session: a drive of a discrete `in` port of the top, or a timed
 /// set of a param.
 #[derive(Debug, Clone, PartialEq)]
 enum Action {
     /// `Session::drive` of `port` to `value` at `at`.
-    Drive { port: String, value: ParamValue, at: f64 },
-    /// `Session::set_at` of `param` to `value` at `at`.
+    Drive { port: String, value: HostValue, at: f64 },
+    /// `Session::set` of `param` to `value` at `at`.
     Set { param: String, value: f64, at: f64 },
 }
 
@@ -25,8 +25,8 @@ impl Action {
     /// Hands the action to the session.
     fn apply(&self, session: &mut Session) -> Result<(), Failure> {
         match self {
-            Action::Drive { port, value, at } => session.drive(port, value.clone(), *at),
-            Action::Set { param, value, at } => session.set_at(param, *value, *at),
+            Action::Drive { port, value, at } => session.drive(port, value.clone(), At::Time(*at)),
+            Action::Set { param, value, at } => session.set(param, HostValue::Real(*value), At::Time(*at)),
         }
     }
 }
@@ -99,7 +99,7 @@ impl Stimulus {
     }
 
     /// Adds the drive of the port `port` to `value` at `at`.
-    pub fn drive(mut self, port: &str, value: ParamValue, at: f64) -> Stimulus {
+    pub fn drive(mut self, port: &str, value: HostValue, at: f64) -> Stimulus {
         self.actions.push(Action::Drive { port: port.to_string(), value, at });
         self
     }
@@ -173,8 +173,8 @@ mod tests {
         let package = PlantedPackage::write();
         let mut session = Sessions::open(&package);
         let accepted = Stimulus::new()
-            .drive("level", ParamValue::Integer(5), 0.0)
-            .drive("level", ParamValue::Integer(9), 1e-6)
+            .drive("level", HostValue::Integer(5), 0.0)
+            .drive("level", HostValue::Integer(9), 1e-6)
             .set("r1.r", 2000.0, 1e-6)
             .ramp("r1.r", Ramp { from: 2000.0, to: 1000.0, start: 1.2e-6, duration: 0.4e-6, step: 500.0 });
         accepted.apply(&mut session).unwrap_or_else(|refusal| panic!("{refusal}"));
@@ -188,7 +188,7 @@ mod tests {
     fn a_refused_action_is_returned_naming_it() {
         let package = PlantedPackage::write();
         let mut refused = Sessions::open(&package);
-        let refusal = Stimulus::new().drive("nothing", ParamValue::Bool(true), 0.0).apply(&mut refused).expect_err("no such port");
+        let refusal = Stimulus::new().drive("nothing", HostValue::Bool(true), 0.0).apply(&mut refused).expect_err("no such port");
         assert!(matches!(refusal.failure, Failure::Host { code: "E0801", .. }), "{refusal}");
         assert!(refusal.action.contains("the drive of `nothing`"), "{refusal}");
     }

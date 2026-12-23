@@ -5,7 +5,7 @@
 use std::path::Path;
 
 use piperine_abi::raw::REVISION_BUILD;
-use piperine_api::{CancelToken, Failure, Project, Record, RequestOverrides, RunSink, Session};
+use piperine_api::{CancelToken, Failure, Project, Record, RequestOverrides, RunSink, Session, Advanced, At, HostValue};
 use piperine_mcu_fixtures::fixture_libraries::FixtureLibraries;
 use piperine_mcu_fixtures::fixture_library::McuFixtureLibrary;
 use piperine_parity::compile_cache::CompileCache;
@@ -129,7 +129,7 @@ fn library_opens_when_the_session_opens() {
     let library = McuFixtureLibrary::path(McuFixtureLibrary::GOOD);
     let design = CosimDesign::linked_to(&library, "mcu_io");
     let mut session = design.open().unwrap_or_else(|f| panic!("{}", f.report()));
-    let core = session.ir().bodies().find(|body| body.name() == "Core").expect("the body of `Core`");
+    let core = Advanced::ir(&session).bodies().find(|body| body.name() == "Core").expect("the body of `Core`");
     assert_eq!(core.external().map(|external| external.library.as_path()), Some(library.as_path()), "the body links the fixture library");
     session.run(&mut Ignore).unwrap_or_else(|f| panic!("the transient runs: {}", f.report()));
 }
@@ -231,7 +231,7 @@ fn host_set_of_a_core_param_is_e0803() {
     let design = CosimDesign::firmware(McuFixtureLibrary::BLINK, 10.0);
     let mut session = design.open_to(3e-3).unwrap_or_else(|f| panic!("{}", f.report()));
     for at in [0.0, 1e-3] {
-        match session.set_at("core.watchdog", 5.0, at) {
+        match session.set("core.watchdog", HostValue::Real(5.0), At::Time(at)) {
             Err(Failure::Host { code: "E0803", message }) => assert!(message.contains("`Top.core.watchdog`"), "{message}"),
             other => panic!("E0803 at {at} s, found {other:?}"),
         }
@@ -246,7 +246,7 @@ fn every_write_of_a_core_param_is_e0803_by_one_rule() {
     let design = CosimDesign::firmware(McuFixtureLibrary::BLINK, 10.0);
     let mut session = design.open_to(1e-6).unwrap_or_else(|f| panic!("{}", f.report()));
     let why = "`Top.core.watchdog` is a structural param: the descriptor of its extern module reads it when the instance is created";
-    match session.set_text("core.watchdog", "5.0") {
+    match session.set("core.watchdog", HostValue::Text("5.0".into()), At::Start) {
         Err(Failure::Host { code: "E0803", message }) => assert!(message.starts_with(why), "{message}"),
         other => panic!("E0803 for the set as text, found {other:?}"),
     }
@@ -263,7 +263,7 @@ fn an_unlisted_descriptor_param_names_no_param() {
     // (Part III §8.5.10, §21 lists the body's params), so a host path to it is E0801
     let design = CosimDesign::firmware(McuFixtureLibrary::BLINK, 10.0);
     let mut session = design.open_to(1e-6).unwrap_or_else(|f| panic!("{}", f.report()));
-    match session.set_at("core.lookahead", 1e-7, 0.0) {
+    match session.set("core.lookahead", HostValue::Real(1e-7), At::Start) {
         Err(Failure::Host { code: "E0801", message }) => assert!(message.contains("core.lookahead"), "{message}"),
         other => panic!("E0801, found {other:?}"),
     }

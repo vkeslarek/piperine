@@ -8,7 +8,7 @@
 use std::fs;
 use std::path::PathBuf;
 
-use piperine_api::{TableCell, Failure, FloatCell, FloatFormat, RequestOverrides, Project, Session, WideCell};
+use piperine_api::{TableCell, Failure, FloatCell, FloatFormat, RequestOverrides, Project, Session, WideCell, At, HostValue};
 use piperine_ir::ValueType;
 use piperine_parity::compile_cache::CompileCache;
 
@@ -101,23 +101,23 @@ fn a_param_of_each_width_shows_its_default_and_is_set_by_text_in_its_own_format(
     assert_eq!(Host::wide_text(&Host::shown(&session, "w")), "3");
     assert_eq!(Host::wide_text(&Host::shown(&session, "s")), "-7");
 
-    session.set_text("Top.l.a", "0.1").unwrap_or_else(|f| panic!("{f}"));
+    session.set("Top.l.a", HostValue::Text("0.1".into()), At::Start).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(Host::shown(&session, "a"), TableCell::Float(FloatCell { format: FloatFormat::Single, bits: 0x3dcc_cccd }), "the nearest f32 to 0.1");
-    session.set_text("Top.l.q", "0.3").unwrap_or_else(|f| panic!("{f}"));
+    session.set("Top.l.q", HostValue::Text("0.3".into()), At::Start).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(Host::float_text(&Host::shown(&session, "q")), "0.3");
     assert!(matches!(Host::shown(&session, "q"), TableCell::Float(FloatCell { format: FloatFormat::Quad, bits }) if bits == 0x3ffd_3333_3333_3333_3333_3333_3333_3333), "the nearest f128 to 0.3 is 0x3ffd333333333333 3333333333333333");
-    session.set_text("Top.l.h", "65504").unwrap_or_else(|f| panic!("{f}"));
+    session.set("Top.l.h", HostValue::Text("65504".into()), At::Start).unwrap_or_else(|f| panic!("{f}"));
     // the largest `f16` is 65504, whose shortest text that reads back in `f16` is `65500` (the neighbours are 32 apart)
     assert_eq!(Host::shown(&session, "h"), TableCell::Float(FloatCell { format: FloatFormat::Half, bits: 0x7bff }));
     assert_eq!(Host::float_text(&Host::shown(&session, "h")), "65500");
-    session.set_text("Top.l.w", "0x8000_0000_0000_0000_0000_0000_0000_0000_0000_0000_0000_0001").unwrap_or_else(|f| panic!("{f}"));
+    session.set("Top.l.w", HostValue::Text("0x8000_0000_0000_0000_0000_0000_0000_0000_0000_0000_0000_0001".into()), At::Start).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(Host::wide_text(&Host::shown(&session, "w")), "3138550867693340381917894711603833208051177722232017256449", "2^191 + 1 (48 hex digits, the top bit set)");
-    session.set_text("Top.l.s", "-123456789012345678901234567").unwrap_or_else(|f| panic!("{f}"));
+    session.set("Top.l.s", HostValue::Text("-123456789012345678901234567".into()), At::Start).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(Host::wide_text(&Host::shown(&session, "s")), "-123456789012345678901234567");
     assert_eq!(WideCell::parse(true, 100, "-5").map(|c| c.text()), Some("-5".to_string()));
 
     for (param, text) in [("Top.l.h", "70000"), ("Top.l.a", "six"), ("Top.l.s", "0x8000000000000000000000000"), ("Top.l.w", "-1"), ("Top.l.w", "1.5")] {
-        match session.set_text(param, text) {
+        match session.set(param, HostValue::Text(text.into()), At::Start) {
             Err(Failure::Host { code: "E0802", message }) => assert!(message.contains(param) && message.contains(text), "{message}"),
             other => panic!("`{param}` = `{text}`: E0802, found {other:?}"),
         }

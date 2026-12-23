@@ -150,7 +150,7 @@ impl ScenarioBatch {
 
 #[cfg(test)]
 mod tests {
-    use piperine_api::{RecordField, ParamValue};
+    use piperine_api::{HostValue, RecordField};
 
     use super::*;
     use crate::scenario::planted::PlantedPackage;
@@ -185,11 +185,11 @@ mod tests {
     #[test]
     fn a_failed_run_is_kept_as_its_message_and_the_others_still_run() {
         let package = PlantedPackage::write();
-        let driven = Stimulus::new().drive("level", ParamValue::Integer(3), 0.0);
+        let driven = Stimulus::new().drive("level", HostValue::Integer(3), 0.0);
         let results = ScenarioBatch::new(vec![
             ScenarioRun::new(package.path(), "short", driven.clone()),
             ScenarioRun::new(package.path(), "absent", Stimulus::new()),
-            ScenarioRun::new(package.path(), "short", Stimulus::new().drive("nothing", ParamValue::Bool(true), 0.0)),
+            ScenarioRun::new(package.path(), "short", Stimulus::new().drive("nothing", HostValue::Bool(true), 0.0)),
         ])
         .execute();
         let ran = results[0].as_ref().unwrap_or_else(|message| panic!("{message}"));

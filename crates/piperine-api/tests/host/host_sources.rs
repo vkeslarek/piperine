@@ -4,7 +4,7 @@
 //! test; an expected value is a closed form read from the source.
 #![cfg(unix)]
 
-use piperine_api::{TableCell, Failure, NodeSource, RequestOverrides, Project, Session, Table};
+use piperine_api::{TableCell, Failure, NodeSource, RequestOverrides, Project, Session, Table, At, HostValue};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
 
@@ -152,7 +152,7 @@ fn a_timed_source_change_is_a_jump() {
     let jump = 2e-6;
     let mut s = Bench::transient(LOADED, 4e-6, 1e-8, 1e-8);
     s.source("a", NodeSource::dc(1.0)).expect("a source");
-    s.source_at("a", 3.0, jump).expect("a jump at 2 us");
+    s.drive("a", HostValue::Real(3.0), At::Time(jump)).expect("a jump at 2 us");
     let table = Bench::run(&mut s).unwrap_or_else(|f| panic!("{f}"));
     let (mut before, mut after) = (0, 0);
     for row in &table.rows {
@@ -168,7 +168,7 @@ fn a_timed_source_change_is_a_jump() {
     assert!(before > 150 && after > 150, "rows either side of the jump: {before} before, {after} after");
     // a time already past is E0806 and changes nothing
     let mut s = Bench::transient(LOADED, 4e-6, 1e-7, 5e-7);
-    assert!(matches!(s.source_at("a", 3.0, -1.0), Err(Failure::Host { code: "E0806", .. })));
+    assert!(matches!(s.drive("a", HostValue::Real(3.0), At::Time(-1.0)), Err(Failure::Host { code: "E0806", .. })));
 }
 
 #[test]
