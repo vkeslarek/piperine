@@ -198,7 +198,9 @@ fn resolution_rounds_an_at_to_its_tick() {
     let m = "module M() {}\ndigital for M { on at(1.4u) { emit(\"s\", k: 1); } }\n";
     let design = OptionsSource::mixed(m, "    let m = M();\n");
     let time_of = |overrides: RequestOverrides| {
-        let (_, records) = OptionsSession::run(&design, RequestOverrides { top: Some("Top".into()), max_step: Some(1e-7), ..overrides }).unwrap_or_else(|f| panic!("{f}"));
+        // a `max_step` of zero ticks is refused, so the coarse run takes one tick
+        let max_step = overrides.resolution.unwrap_or(1e-7);
+        let (_, records) = OptionsSession::run(&design, RequestOverrides { top: Some("Top".into()), max_step: Some(max_step), ..overrides }).unwrap_or_else(|f| panic!("{f}"));
         assert_eq!(records.len(), 1, "{records:?}");
         records[0].time
     };

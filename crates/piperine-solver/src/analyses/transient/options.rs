@@ -109,6 +109,15 @@ impl TransientAnalysisOptions {
     /// The smallest step of a transient that gives no `dt_min`: one tick of the default resolution.
     pub const SMALLEST_STEP: f64 = 1e-15;
 
+    /// The time of the tick of `tick` seconds nearest `seconds` (§15 T2); `seconds` with its own bits when it lies
+    /// within a few ulps of that tick.
+    pub fn grid_time(seconds: f64, tick: f64) -> f64 {
+        let ticks = seconds / tick;
+        let nearest = ticks.round();
+        let on_grid = (ticks - nearest).abs() <= (1e-9 + ticks.abs() * 1e-13).min(0.5);
+        if on_grid { seconds } else { nearest * tick }
+    }
+
     /// The `dt` bounds the stepper strategy clamps into.
     pub fn step_limits(&self) -> piperine_analog_solver::convergence::StepLimits {
         // a default largest step (the stop over 100) under the smallest step is the smallest step

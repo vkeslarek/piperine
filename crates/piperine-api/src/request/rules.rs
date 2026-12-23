@@ -2,6 +2,7 @@
 //! of the options, and one reader per analysis that types its keys into an [`RequestAnalysis`].
 
 use piperine_language::msl::Span;
+use piperine_digital_solver::tick::TickResolution;
 use piperine_solver::prelude::TransientAnalysisOptions;
 
 use super::{ABSOLUTE_ZERO, ANALYSIS_KEYS, RequestAnalysis, RequestGiven, RequestGrid, Keys, OPTION_NAMES, RequestOptions, RunSpec, RequestSource};
@@ -128,24 +129,24 @@ impl Rules<'_> {
         }
     }
 
-    /// The smallest step of a transient, `dt_min`, may not lie above its largest: `max_step`, else the stop time over
-    /// 100 (Appendix C.2.1). A written `max_step` may not lie under the smallest step either, given or not.
+    /// A written `max_step` may not round to zero ticks of the resolution (§15 T2), and the smallest step, `dt_min`,
+    /// may not lie above the largest: `max_step`, else the stop time over 100, on the tick grid and never under one
+    /// tick (Appendix C.2.1).
     fn floor_under_ceiling(&self) -> Result<(), Failure> {
         let keys = self.keys;
-        let (floor, Some(stop)) = (keys.dt_min.as_ref(), &keys.stop) else { return Ok(()) };
-        match (floor, &keys.max_step) {
-            (Some(floor), step) => {
-                let ceiling = step.as_ref().map_or(stop.value / 100.0, |step| step.value);
-                if floor.value > ceiling {
-                    let message = format!("run `{}`: `dt_min` is {:e} s, above the largest step of the transient, {ceiling:e} s", self.name, floor.value);
-                    return Err(self.fault(floor.at, message, "above the largest step"));
-                }
-            }
-            (None, Some(step)) if step.value < TransientAnalysisOptions::SMALLEST_STEP => {
-                let message = format!("run `{}`: `max_step` is {:e} s, below the smallest step of a transient, {:e} s", self.name, step.value, TransientAnalysisOptions::SMALLEST_STEP);
-                return Err(self.fault(step.at, message, "below the smallest step"));
-            }
-            _ => {}
+        let tick = keys.resolution.as_ref().map_or(TransientAnalysisOptions::SMALLEST_STEP, |given| given.value);
+        if let Some(step) = &keys.max_step
+            && (step.value.is_nan() || TickResolution { seconds_per_tick: tick }.tick_of(step.value).is_ok_and(|ticks| ticks.0 < 1))
+        {
+            let message = format!("run `{}`: `max_step` is {:e} s, zero ticks of {tick:e} s", self.name, step.value);
+            return Err(self.fault(step.at, message, "zero ticks"));
+        }
+        let (Some(floor), Some(stop)) = (&keys.dt_min, &keys.stop) else { return Ok(()) };
+        let largest = keys.max_step.as_ref().map_or(stop.value / 100.0, |step| step.value);
+        let ceiling = TransientAnalysisOptions::grid_time(largest, tick).max(tick);
+        if floor.value > ceiling {
+            let message = format!("run `{}`: `dt_min` is {:e} s, above the largest step of the transient, {ceiling:e} s", self.name, floor.value);
+            return Err(self.fault(floor.at, message, "above the largest step"));
         }
         Ok(())
     }

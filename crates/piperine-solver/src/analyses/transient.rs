@@ -480,6 +480,7 @@ impl TransientSolver<'_> {
     pub fn solve(&mut self) -> Result<TransientAnalysisResult> {
         self.refuse_chain()?;
         self.round_stop_time()?;
+        self.round_largest_step();
         let resume = self.reentry_point()?;
         let commits = self.scheduled_commits()?;
         self.check_reentry_binding(&resume)?;
@@ -494,42 +495,42 @@ impl TransientSolver<'_> {
     }
 
     /// Rounds the stop time to the tick grid by rule T2 of §15, before the run starts, so that the last step ends on
-    /// the instant of the stop tick; `E0502` when it is not a representable count of ticks. A stop within a few ulps
-    /// of a tick keeps its own bits, and one that rounds back to the start is left as given, so that the protocol
-    /// reports that no step reaches it.
+    /// the instant of the stop tick; `E0502` when it is not a representable count of ticks. A stop of zero ticks after
+    /// the start is refused.
     fn round_stop_time(&mut self) -> Result<()> {
-        let spt = self.system.circuit.abi.digital.plan().resolution.seconds_per_tick;
-        let stop = self.options.stop_time;
-        let ticks = stop / spt;
-        let nearest = ticks.round();
-        self.refuse_stop_under_one_tick(spt)?;
-        if !nearest.is_finite() || nearest >= i64::MAX as f64 {
+        let resolution = self.system.circuit.abi.digital.plan().resolution;
+        let (start, stop) = (self.options.start_time, self.options.stop_time);
+        let Ok(tick) = resolution.tick_of(stop) else {
             return Err(AnalogError::run(
                 piperine_analog_solver::error::RunCode::E0502,
                 SolverDomain::Transient,
                 format!("the stop time {stop:e} s is outside the range of the tick count"),
             ));
+        };
+        if self.reentry_state.is_none() && stop > start && resolution.tick_of(start).is_ok_and(|start| tick <= start) {
+            let spt = resolution.seconds_per_tick;
+            return Err(AnalogError::simple(
+                SolverDomain::Transient,
+                format!("the stop {stop:e} s is zero ticks of {spt:e} s after t = {start:e} s: no step reaches it"),
+            ));
         }
-        let on_grid = (ticks - nearest).abs() <= (1e-9 + ticks.abs() * 1e-13).min(0.5);
-        let rounded = nearest * spt;
-        if !on_grid && rounded > self.options.start_time {
+        let rounded = TransientAnalysisOptions::grid_time(stop, resolution.seconds_per_tick);
+        if rounded != stop && rounded > start {
             self.options.stop_time = rounded;
             self.system.tfinal = rounded;
         }
         Ok(())
     }
 
-    /// Refuses a stop that lies after the start of a run from an operating point by less than one tick: no step
-    /// fits there.
-    fn refuse_stop_under_one_tick(&self, spt: f64) -> Result<()> {
-        let (start, stop) = (self.options.start_time, self.options.stop_time);
-        if self.reentry_state.is_none() && stop > start && (stop - start) / spt < 1.0 - 1e-9 {
-            return Err(AnalogError::simple(
-                SolverDomain::Transient,
-                format!("the stop {stop:e} s lies less than one tick of {spt:e} s after t = {start:e} s: no step reaches it"),
-            ));
+    /// Rounds the largest step to the nearest tick, never below one: the default, the stop over 100, may lie under a
+    /// tick. The default smallest step follows a largest step under it (a resolution finer than 1 fs).
+    fn round_largest_step(&mut self) {
+        let spt = self.system.circuit.abi.digital.plan().resolution.seconds_per_tick;
+        let largest = TransientAnalysisOptions::grid_time(self.options.max_time_step, spt).max(spt);
+        self.options.max_time_step = largest;
+        if self.options.min_time_step == TransientAnalysisOptions::SMALLEST_STEP {
+            self.options.min_time_step = largest.min(TransientAnalysisOptions::SMALLEST_STEP);
         }
-        Ok(())
     }
 
     /// Refuses, before the operating point, a circuit in which a differentiating `ddt` reads the derivative of

@@ -1021,6 +1021,6 @@ piperine-analog-solver	boundary	a_limit_value_written_by_two_functions_is_refuse
 piperine-analog-solver	boundary	a_term_delay_written_by_two_functions_is_refused_naming_both	kept: a second writer of a term's delay is refused at bind, naming both functions
 piperine-analog-solver	boundary	an_operating_point_variable_written_by_two_functions_is_refused_naming_both	kept: a second writer of an operating-point variable is refused at bind, naming both functions
 piperine-api	session	a_looser_ttol_locates_a_crossing_later	kept: the run key ttol moves where a crossing is located
-piperine-api	session	a_stop_under_one_tick_is_a_named_error_and_a_stop_of_a_few_ticks_runs	kept: a stop under one tick and a max_step under the smallest step are refused, and stops of one to three ticks run
+piperine-api	session	a_stop_or_a_max_step_of_zero_ticks_is_refused_and_one_that_rounds_to_a_tick_runs	kept: a stop or a max_step of zero ticks is refused, and one that rounds to a tick or more runs on the grid
 piperine-api	session	a_transient_ends_at_the_tick_of_a_stop_off_the_grid	kept: a transient through the host is complete at the tick of a stop that rounds down or up, on a print grid too
 piperine-api	session	e0502_says_whether_an_at_or_a_commit_scheduled_the_time	kept: E0502 says whether an at or a commit scheduled the time
