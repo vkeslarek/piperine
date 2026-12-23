@@ -20,6 +20,7 @@ mod limited_exponential;
 mod loop_exits;
 mod noise_density;
 mod partial;
+mod recorded_deviations;
 mod slew;
 mod spice_temperature;
 mod switch;

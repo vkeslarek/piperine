@@ -1,17 +1,17 @@
 # The cells of the matrices: spice-models
 
-The matrices under `crates/piperine-parity/tests/spice` hold **6,450 cells** in 63 files (counted 2026-12-23 on `sm-op-twins`; 6,205 on
+The matrices under `crates/piperine-parity/tests/spice` hold **6,456 cells** in 63 files (counted 2026-12-23 on `sm-op-twins`; 6,205 on
 `sm-merge` before it, and 6,191 in the plans while the lanes were being merged).
-6,320 cells have a twin, and the twins are 5,986 cases, since a case may serve several analyses; 130 have none. Every cell without a twin
+6,320 cells have a twin, and the twins are 5,986 cases, since a case may serve several analyses; 136 have none. Every cell without a twin
 writes its `reason` in its `matrix.toml`; the full text is there. The groups, and each cell by its condition and analysis:
 
 | Group | Cells |
 | --- | --- |
-| ngspice-47 is wrong, unstable or less exact than the bound | 82 |
+| ngspice-47 is wrong, unstable or less exact than the bound | 88 |
 | ngspice-47 has nothing to compare | 41 |
 | Path only | 6 |
 | The language has no such analysis | 1 |
-| Total | 130 |
+| Total | 136 |
 
 The 38 cells of reported quantities, the 4 that waited for `Mos1`, the source stepping and a swept source, and 8 of the 9 the walker did not read have
 their twins (lane sm-op-twins, written and not yet built): the walker reads the operating-point variables at every analysis that keeps them, the
@@ -71,10 +71,16 @@ The reason names the lines of ngspice; most are entries of `deviations.md`, and 
 | line/single_lossy | a 50 MHz sine into the lossy line, a 50 ohm load | `tran` |
 | line/single_lossy | AC of the line | `ac` |
 | line/single_lossy | ngspice's txl1_1_line and txl2_3_line decks with their own pulse, 0 to 5 V with edges of 0.2 ns | `tran` |
+| mesfet/hfet1 | the small-signal response of an nhfet in saturation: the gate capacitances and the conductances | `ac` |
+| mesfet/hfet1 | the small-signal phase of an nhfet in saturation | `ac` |
 | mesfet/hfet1 | the reported ggs and ggd of gatemod 0 | `op` |
 | mesfet/hfet1 | the reported gm in the inverse mode | `op` |
 | mesfet/hfet2 | the reported gm in the inverse mode | `op` |
 | mesfet/mesa | the reported ggs and ggd with the gate leakage ggr | `op` |
+| mesfet/mesa | level 2 amplifier through rd, rs, rg, ri and rf: the gate charges (their knee mc) and the output conductance moving to lambdahf ... | `ac` |
+| mesfet/mesa | level 2 amplifier through rd, rs, rg, ri and rf: the gate charges (their knee mc) and the output conductance moving to lambdahf ... | `ac` |
+| mesfet/mesa | level 3 amplifier with ri and rf: its gate charges and lambdahf around flo | `ac` |
+| mesfet/mesa | level 3 amplifier with ri and rf: its gate charges and lambdahf around flo | `ac` |
 | mesfet/mesa | level 4 amplifier with ri and rf: its gate charges with cas, cbs and epsi, and lambdahf around flo at the trap temperature ... | `ac` |
 | mesfet/mesa | level 4 amplifier with ri and rf: its gate charges with cas, cbs and epsi, and lambdahf around flo at the trap temperature ... | `ac` |
 | mesfet/mesa | ngspice's deck tests/mesa/mesa12.cir as written: the gate pulse from -3 V | `tran` |
@@ -212,9 +218,9 @@ MSL has no small-signal distortion analysis, by design (§16.3): distortion is m
 | line/lossy | 26 | 21 |
 | line/single_lossy | 18 | 13 |
 | line/uniform_rc | 16 | 15 |
-| mesfet/hfet1 | 36 | 34 |
+| mesfet/hfet1 | 38 | 34 |
 | mesfet/hfet2 | 31 | 30 |
-| mesfet/mesa | 75 | 70 |
+| mesfet/mesa | 79 | 70 |
 | mesfet/mesfet | 27 | 26 |
 | mosfet/gate_charging | 2 | 2 |
 | mosfet/mos1 | 84 | 82 |
