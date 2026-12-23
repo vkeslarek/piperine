@@ -192,7 +192,7 @@ impl<'a> NoiseSolver<'a> {
         circuit: &'a mut CircuitInstance,
         options: NoiseAnalysisOptions,
         context: AnalysisContext,
-        host: crate::analyses::adapters::HostHooks,
+        host: crate::analyses::adapters::HostHooks<'a>,
     ) -> crate::circuit::result::Result<Self> {
         AnalysisContext::initialize_global();
         circuit.setup_all(&context)?;

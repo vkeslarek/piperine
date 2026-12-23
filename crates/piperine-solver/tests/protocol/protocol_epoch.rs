@@ -22,7 +22,7 @@ struct Epoch;
 
 impl Epoch {
     /// A protocol resumed at tick `start` over scripted sides, and the log they write.
-    fn resumed_at(start: i64, analog: impl FnOnce(&mut ScriptedAnalog)) -> (Protocol<ScriptedDiscrete, ScriptedAnalog>, Log) {
+    fn resumed_at(start: i64, analog: impl FnOnce(&mut ScriptedAnalog)) -> (Protocol<'static, ScriptedDiscrete, ScriptedAnalog>, Log) {
         let log = ScriptedLog::new();
         let mut scripted = ScriptedAnalog::new(&log);
         analog(&mut scripted);

@@ -205,7 +205,7 @@ impl SurfaceReading {
     }
 
     /// A solver over `circuit` whose sink collects into the returned list.
-    fn with_sink(circuit: CircuitInstance, stop: f64, dt: f64) -> (Solver, Rc<RefCell<Vec<SideObservation>>>) {
+    fn with_sink(circuit: CircuitInstance, stop: f64, dt: f64) -> (Solver<'static>, Rc<RefCell<Vec<SideObservation>>>) {
         let seen = Rc::new(RefCell::new(Vec::new()));
         let solver = Solver::new(circuit)
             .with_tran_opts(TransientAnalysisOptions::new(stop, dt))

@@ -645,27 +645,48 @@ impl AnalogSide for TransientSide<'_, '_> {
     }
 }
 
+/// The host's one sink where the solver keeps it, behind a cell every run of the solver writes through.
+/// The sink's own lifetime is not part of the trait, so what an analysis borrows may be shorter than it.
+pub(crate) trait SinkCell {
+    /// Hands the sink an observation.
+    fn observe(&self, o: &SideObservation);
+
+    /// What the sink reads.
+    fn interest(&self) -> SinkInterest;
+}
+
+impl SinkCell for RefCell<Box<dyn Sink + '_>> {
+    fn observe(&self, o: &SideObservation) {
+        self.borrow_mut().observe(o);
+    }
+
+    fn interest(&self) -> SinkInterest {
+        self.borrow().interest()
+    }
+}
+
 /// The host's sink and waiters (`Solver::with_sink`, `Solver::on_event`),
-/// shared by every analysis a solver runs and forwarded to each run's protocol.
+/// lent to every analysis a solver runs and forwarded to each run's protocol.
 #[derive(Clone, Default)]
-pub(crate) struct HostHooks {
-    pub(crate) sink: Option<Rc<RefCell<Box<dyn Sink>>>>,
+pub(crate) struct HostHooks<'s> {
+    /// The solver's sink, borrowed for as long as the analysis.
+    pub(crate) sink: Option<&'s dyn SinkCell>,
     /// Waiters by event net name.
     pub(crate) waiters: Vec<(String, Rc<RefCell<Waiter>>)>,
     /// The host's observer of accepted steps (a transient's).
     pub(crate) observer: Option<Rc<RefCell<Box<dyn StepObserver>>>>,
 }
 
-/// A sink every run shares.
-struct SharedSink(Rc<RefCell<Box<dyn Sink>>>);
+/// The solver's sink as one run's protocol owns it.
+struct SharedSink<'s>(&'s dyn SinkCell);
 
-impl Sink for SharedSink {
+impl Sink for SharedSink<'_> {
     fn observe(&mut self, o: &SideObservation) {
-        self.0.borrow_mut().observe(o);
+        self.0.observe(o);
     }
 
     fn interest(&self) -> SinkInterest {
-        self.0.borrow().interest()
+        self.0.interest()
     }
 }
 
@@ -678,7 +699,14 @@ impl StepObserver for SharedObserver {
     }
 }
 
-impl HostHooks {
+impl<'s> HostHooks<'s> {
+    /// The hooks of one analysis: the waiters and the observer of `kept`, and the solver's `sink` borrowed.
+    pub(crate) fn lend<'o>(kept: &HostHooks<'static>, sink: &'s Option<RefCell<Box<dyn Sink + 'o>>>) -> HostHooks<'s> {
+        let mut hooks: HostHooks<'s> = kept.clone();
+        hooks.sink = sink.as_ref().map(|cell| cell as &dyn SinkCell);
+        hooks
+    }
+
     /// The net of each waiter, by name.
     pub(crate) fn nets(&self, bound: &BindBound) -> Result<Vec<EventNetId>> {
         self.waiters
@@ -692,9 +720,13 @@ impl HostHooks {
     }
 
     /// Installs the sink and the waiters (on `nets`, from `nets`) on a run's protocol.
-    pub(crate) fn install<D: DigitalSide, A: AnalogSide>(&self, mut p: Protocol<D, A>, nets: &[EventNetId]) -> Protocol<D, A> {
-        if let Some(sink) = &self.sink {
-            p = p.with_sink(Box::new(SharedSink(Rc::clone(sink))));
+    pub(crate) fn install<D: DigitalSide, A: AnalogSide>(
+        &self,
+        mut p: Protocol<'s, D, A>,
+        nets: &[EventNetId],
+    ) -> Protocol<'s, D, A> {
+        if let Some(sink) = self.sink {
+            p = p.with_sink(Box::new(SharedSink(sink)));
         }
         if let Some(observer) = &self.observer {
             p = p.with_step_observer(Box::new(SharedObserver(Rc::clone(observer))));

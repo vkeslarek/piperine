@@ -110,7 +110,7 @@ pub struct TransientSolver<'a> {
     /// starts from this captured step instead of a DC operating point.
     reentry_state: Option<TransientStep>,
     /// The host's sink and waiters, for a circuit of devices.
-    pub(crate) host: crate::analyses::adapters::HostHooks,
+    pub(crate) host: crate::analyses::adapters::HostHooks<'a>,
 }
 
 impl<'a> TransientSolver<'a> {
@@ -421,7 +421,7 @@ impl<'a> TransientSolver<'a> {
 }
 
 /// The protocol a transient of devices runs: the discrete side and this solver's analog side.
-type TransientProtocol<'s, 'a> = Protocol<DigitalSolverAdapter, TransientSide<'s, 'a>>;
+type TransientProtocol<'h, 's, 'a> = Protocol<'h, DigitalSolverAdapter, TransientSide<'s, 'a>>;
 
 /// Where a run starts: a captured step and the state of the instances it carries (a re-entry), or
 /// nothing (an operating point at the start time); and the host writes made since the capture,
@@ -436,7 +436,7 @@ struct RunStart {
 impl RunStart {
     /// Enters the run at `start`: the operating point and the analog side's beginning, or the
     /// re-entry with its rewrites; then the start's marks and its observed step.
-    fn enter(&self, protocol: &mut TransientProtocol<'_, '_>, start: f64) -> Result<()> {
+    fn enter(&self, protocol: &mut TransientProtocol<'_, '_, '_>, start: f64) -> Result<()> {
         match &self.resume {
             None => {
                 protocol.begin_at(start);
@@ -650,8 +650,12 @@ impl TransientSolver<'_> {
         let nets = hooks.nets(&self.system.circuit.abi);
         let TransientRun { run, settled } = analog;
         let options = ProtocolOptions { max_rounds: self.system.context.max_rounds, ..ProtocolOptions::new(run.sample_point) };
+        let cancel = self.options.cancel.clone();
         let protocol = Protocol::new(side, TransientSide { tran: self, run, settled }, options);
         let mut protocol = hooks.install(protocol, nets.as_deref().unwrap_or(&[]));
+        if let Some(flag) = cancel {
+            protocol = protocol.with_cancel(flag);
+        }
         let outcome = nets
             .and_then(|_| start.enter(&mut protocol, begin))
             .and_then(|_| commits.commit(&mut protocol))
