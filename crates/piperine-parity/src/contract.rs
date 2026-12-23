@@ -372,6 +372,11 @@ impl ToleranceContract {
         magnitude > Self::AC_MAGNITUDE.floor()
     }
 
+    /// `actual`, an angle in radians, on the turn nearest to `golden`: `-π` beside `π` is the same angle.
+    pub fn phase_beside(golden: f64, actual: f64) -> f64 {
+        actual + std::f64::consts::TAU * ((golden - actual) / std::f64::consts::TAU).round()
+    }
+
     /// Whether the reference and actual values meet this agreement bound.
     pub fn holds(&self, golden: f64, actual: f64) -> bool {
         (golden - actual).abs() <= self.abstol + self.reltol * golden.abs().max(actual.abs())
@@ -518,6 +523,15 @@ mod tests {
         let at = Point::new("divider", "v(mid)", Coordinate::OperatingPoint).with_ngspice("ngspice-47 : Circuit level simulation program");
         let text = ContractRejection::rejection(&ToleranceContract::DC_VOLTAGE, &at, 7.5, 7.6);
         assert!(text.contains("ngspice-47 : Circuit level simulation program"), "{text}");
+    }
+
+    #[test]
+    fn a_phase_is_read_on_the_turn_of_its_reference() {
+        use std::f64::consts::PI;
+        assert_eq!(ToleranceContract::phase_beside(PI, -PI), PI);
+        assert_eq!(ToleranceContract::phase_beside(-PI, PI), -PI);
+        assert_eq!(ToleranceContract::phase_beside(0.5, 0.6), 0.6, "an angle on the same turn is itself");
+        assert!(!ToleranceContract::AC_PHASE.holds(PI, ToleranceContract::phase_beside(PI, -PI + 2e-4)), "the bound is the same across the turn");
     }
 
     #[test]

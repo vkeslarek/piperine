@@ -1,0 +1,31 @@
+// The array of section F.3, one word line, and one behavioural cell on a bit line of its own. Capacitor has the behaviour of section 11.
+analog for Capacitor { i(p, n) +> c * ddt(p, n); }
+module Stimulus(out wl: [Bit; 2], out pre: Bit = true, out sense: Bit = false, out sel: [Bit; 1]) {
+    signal row: Bit = false;
+    signal other: Bit = false;
+    wl[0] = row;
+    wl[1] = false;
+    sel[0] = other;
+}
+digital for Stimulus {
+    on at(1n) { pre <- false; }
+    on at(2n) { row <- true; other <- true; }
+    on at(5n) { sense <- true; }
+}
+module Gallery() {
+    signal wl: [Bit; 2];
+    signal sel: [Bit; 1];
+    signal pre: Bit;
+    signal sense: Bit;
+    signal q: [Bit; 2];
+    signal line: [Electrical; 1];
+    signal reference: Electrical;
+    let stimulus = Stimulus(wl, pre, sense, sel);
+    let dram = Dram::<2, 2>(wl, pre, sense, q);
+    let supply = Supply(reference);
+    let load = Capacitor(line[0], gnd) { c: 100f };
+    let precharge = RSwitch(line[0], reference, pre);
+    let behavioral = MemoryBank::<_, 1, 1>(sel, line) { cell: BehavioralCell {} };
+}
+module Supply(p: Electrical) {}
+analog for Supply { v(p) +> 0.5; }

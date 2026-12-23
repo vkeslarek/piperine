@@ -1,0 +1,22 @@
+//! L58, second half: `limvds` passed to `limit` as a function value (§22.2.4, L9): 5 V behind 1 kOhm into a conductance of
+//! 1 mS whose voltage is limited.
+
+module Probe(d: Electrical) {}
+analog for Probe {
+    let vds = limit(d, limvds);
+    i(d, gnd) +> vds / 1000.0;
+}
+
+module Feed(a: Electrical, b: Electrical) { r: f64 = 1k; }
+analog for Feed { i(a, b) +> v(a, b) / r; }
+
+module Vdc(p: Electrical) { dc: f64 = 5.0; }
+analog for Vdc { v(p) +> dc; }
+
+module Bench() {
+    signal top: Electrical;
+    signal mid: Electrical;
+    let source = Vdc(top);
+    let feed = Feed(top, mid);
+    let probe = Probe(mid);
+}

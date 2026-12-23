@@ -78,6 +78,16 @@ fn a_site_reads_the_local_of_the_arm_it_stands_in() {
 }
 
 #[test]
+fn a_convolution_in_an_arm_that_is_off_for_the_analysis_asks_for_no_kernel() {
+    // §14 rule 9: with `k` zero the kernel, the gain and the response of the arm that is not taken are not finite, and none is asked for
+    let source = "module Top() { k: f64 = 0.0; signal a: Electrical; signal b: Electrical; }\n\
+        analog for Top { v(a) +> 1000.0 * now(); let y = if k > 0.5 { convolve(a, |lag| lag / k, 1.0 / k, |f| (1.0 / k, 0.0), 1e-3, 1e-9) } else { 2.0 * v(a) }; v(b) +> y; }\n\
+        digital for Top { on at(1m) { emit(\"read\", b: v(b)); } }\n";
+    let read = RampedBlock::read_at_one_millisecond(source);
+    assert!((read - 2.0).abs() < 1e-6, "the arm that is taken: {read}");
+}
+
+#[test]
 fn a_delay_in_an_arm_keeps_the_time_it_was_given() {
     // the time of a `delay` with no `max`, and its `max`, are fixed before the run whatever the arm reads (§14.6.2): under a
     // condition over the time, with a time that is a local of the arm, and with a time that moves below its `max`

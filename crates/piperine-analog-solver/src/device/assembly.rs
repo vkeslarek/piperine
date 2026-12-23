@@ -19,7 +19,7 @@ use super::limit::{LimitState, Limits};
 use super::slot_view::SlotView;
 use super::small_signal::{ComplexStamps, NoiseColumn, SmallSignal, StimulusColumn, TermLinearization};
 use super::watch::{RunWarning, WatchAccepted, TraceRecord, Watched, Watches};
-use super::plan::{AmbientRead, AnalogPlan, DeviceInstancePlan, DevicePlanSource, FnPlan, KernelRole, TermPlan};
+use super::plan::{AmbientRead, AnalogPlan, DeviceInstancePlan, DevicePlanSource, FnPlan, HeldRead, KernelRole, TermPlan};
 use crate::error::{AnalogError, RunCode, SolverDomain};
 use crate::math::integration::DdtState;
 use crate::math::linear::Stamp;
@@ -52,6 +52,9 @@ pub(crate) struct AssemblyHeld {
     pub value: f64,
     /// For a `LIMIT`, the `PROPOSED` value `x` of this iteration.
     pub proposed: f64,
+    /// For a `LIMIT`, from `x̂` to the input with no limit anywhere: `x − x̂`, plus what the limits `x` reads are away from
+    /// theirs, by the partial against each.
+    pub distance: f64,
     /// `LAST`: the value held.
     pub last: f64,
     /// `AGE`: 0 none held, 1 from the last accepted solution, 2 from the
@@ -109,6 +112,8 @@ pub(crate) struct InstanceState {
     pub functions: Vec<FnState>,
     /// Per limit, by limit index.
     pub held: Vec<AssemblyHeld>,
+    /// Per limit, one slope of its unlimited input per column of its plan.
+    pub limit_slopes: Vec<Vec<f64>>,
     /// Per term; used by `DDT` terms only.
     pub ddt: Vec<History>,
     /// Per term; used by `DELAY` terms only.
@@ -242,7 +247,7 @@ impl InstanceState {
                 }
             }
             if let Some((fi, _)) = x.proposed {
-                for (p, _) in &x.partial {
+                for p in x.partial.iter().map(|(p, _)| p).chain(x.chain.iter().map(|link| &link.partial)) {
                     let v = self.functions[fi].jacobian[*p];
                     if !v.is_finite() {
                         return Self::not_finite(inst, format!("partial {p} of input `{}`.PROPOSED", x.name), &x.origin, v);
@@ -350,6 +355,7 @@ impl Assembly {
                     })
                     .collect(),
                 held: vec![AssemblyHeld::default(); inst.limits.len()],
+                limit_slopes: inst.limits.iter().map(|limit| vec![0.0; limit.columns.len()]).collect(),
                 ddt: vec![History::default(); inst.terms.len()],
                 delay: vec![Delayed::default(); inst.terms.len()],
                 convolution: vec![Convolved::default(); inst.terms.len()],
@@ -391,8 +397,8 @@ impl Assembly {
 
     /// Evaluates, at iterate `x`, every analog function a Newton solve needs
     /// (those writing terms or limits) whose read bytes changed since its
-    /// last call: the functions writing limits first, then, with each
-    /// limit's `x̂` taken from them, the rest. Then checks every value and
+    /// last call: the functions writing limits first, each after the ones
+    /// whose limits it reads, then, with every `x̂` taken, the rest. Then checks every value and
     /// seeded partial the solve reads.
     pub fn evaluate(&mut self, x: &[f64], amb: SolveEnvironment) -> Result<(), AnalogError> {
         self.evaluate_for(x, amb, Need::NEWTON)
@@ -401,23 +407,17 @@ impl Assembly {
     /// [`evaluate`](Self::evaluate) for the outputs `need` names.
     pub(crate) fn evaluate_for(&mut self, x: &[f64], amb: SolveEnvironment, need: Need) -> Result<(), AnalogError> {
         for (inst, st) in self.plan.instances.iter().zip(self.state.iter_mut()) {
-            for pass in [true, false] {
-                for (fi, f) in inst.functions.iter().enumerate() {
-                    let needed = f.rows
-                        || f.kernel == KernelRole::SteadyGain
-                        || (need.response && f.kernel == KernelRole::Response)
-                        || (need.stimulus && f.stimulus)
-                        || (need.noise && f.noise)
-                        || (need.watch && f.watch);
-                    if needed && f.limits == pass {
-                        let ctx = AssemblyReads { solution: x, ambient: amb, slots: &self.slots, previous: &self.previous, held: &st.held, lag: 0.0 };
-                        if st.functions[fi].call(inst, f, &ctx, &mut self.scratch)? {
-                            Watches::new(inst).record_traces(f, &st.functions[fi], self.iteration, &mut self.traces);
-                        }
-                    }
+            let limits = Limits::new(inst);
+            limits.hold_unwritten(st);
+            let rest = (0..inst.functions.len()).filter(|function| !inst.functions[*function].limits && need.calls(&inst.functions[*function]));
+            for fi in inst.limit_order.iter().copied().chain(rest) {
+                let f = &inst.functions[fi];
+                let ctx = AssemblyReads { solution: x, ambient: amb, slots: &self.slots, previous: &self.previous, held: &st.held, lag: 0.0 };
+                if st.functions[fi].call(inst, f, &ctx, &mut self.scratch)? {
+                    Watches::new(inst).record_traces(f, &st.functions[fi], self.iteration, &mut self.traces);
                 }
-                if pass {
-                    Limits::new(inst).take_iterates(st, need.small_signal);
+                if f.limits {
+                    limits.take_iterates(fi, st, need.small_signal);
                 }
             }
             st.check_finite(inst, need)?;
@@ -457,6 +457,12 @@ impl Assembly {
         for (inst, st) in self.plan.instances.iter().zip(self.state.iter_mut()) {
             Limits::new(inst).advance(st, 2);
         }
+    }
+
+    /// Makes the next equilibrium solve a sequel of the last accepted solution (the next point of a sweep, Part V §16.1
+    /// rule 5): every limit goes on from the value it holds, not from its seed.
+    pub fn continue_from_accepted(&mut self) {
+        self.state.iter_mut().for_each(Limits::keep);
     }
 
     /// Accepts the solution `x` at `amb.time`: evaluates there, with the
@@ -857,7 +863,8 @@ impl Assembly {
     /// `∂F/∂param` of one instance at the equilibrium iterate `x` (ABI Annex D
     /// "Host procedures"): the residual-shaped right-side stamps
     /// `Rhs(plus, Σ g·d)` and `Rhs(minus, −Σ g·d)` of every `FLOW` term whose
-    /// value has a partial `g` against a discrete pin of `wrt`. `wrt` lists
+    /// value has a partial `g` against a discrete pin of `wrt`, its own or
+    /// through the limits it reads. `wrt` lists
     /// each such pin with `d`, the derivative of its bytes with respect to the
     /// param (1 for the param's own pin, the chained product through discrete
     /// functions for a derived pin). Partials against a param are seeded only
@@ -875,11 +882,8 @@ impl Assembly {
         let st = &self.state[instance];
         let ctx = AssemblyReads { solution: x, ambient: amb, slots: &self.slots, previous: &self.previous, held: &st.held, lag: 0.0 };
         let pins = ParamPins { listed: wrt };
-        let mut d = vec![0.0; inst.terms.len()];
         let mut scratch: Vec<u8> = Vec::new();
-        for f in inst.functions.iter().filter(|f| f.rows && !f.limits) {
-            pins.add_derivatives(inst, f, &ctx, &mut scratch, &mut d)?;
-        }
+        let d = pins.term_derivatives(inst, st, &ctx, &mut scratch)?;
         let mut out = Vec::new();
         for (ti, t) in inst.terms.iter().enumerate() {
             let g = match t.operator {
@@ -947,6 +951,14 @@ impl Assembly {
 struct ParamPins<'a> {
     /// Each such pin with `d`.
     listed: &'a [(DiscretePinIndex, f64)],
+}
+
+/// The derivatives of one instance's values against a param, at an iterate.
+struct ParamDerivatives {
+    /// Of each term's value.
+    terms: Vec<f64>,
+    /// Of each limit's proposed value, with those of the limits it reads.
+    limits: Vec<f64>,
 }
 
 impl ParamPins<'_> {
@@ -1033,9 +1045,34 @@ impl ParamPins<'_> {
         Ok(RealCell::read(&out[write]))
     }
 
-    /// Adds to `d`, per term, `g·d` for every partial `g` of function `f` that a pin of `listed` reaches:
+    /// The derivative of each term's value: its own partials against the listed pins, and those of the limits it reads by its
+    /// partial against each. The partials against the limits are those of the last evaluation.
+    fn term_derivatives(&self, inst: &DeviceInstancePlan, st: &InstanceState, ctx: &AssemblyReads<'_>, scratch: &mut Vec<u8>) -> Result<Vec<f64>, AnalogError> {
+        let mut d = ParamDerivatives { terms: vec![0.0; inst.terms.len()], limits: vec![0.0; inst.limits.len()] };
+        for &function in &inst.limit_order {
+            self.add_derivatives(inst, &inst.functions[function], ctx, scratch, &mut d)?;
+            for (position, limit) in inst.limits.iter().enumerate() {
+                let Some((proposer, _)) = limit.proposed.filter(|(proposer, _)| *proposer == function) else { continue };
+                d.limits[position] += limit.chain.iter().map(|link| st.functions[proposer].jacobian[link.partial] * d.limits[link.limit]).sum::<f64>();
+            }
+        }
+        for f in inst.functions.iter().filter(|f| f.rows && !f.limits) {
+            self.add_derivatives(inst, f, ctx, scratch, &mut d)?;
+        }
+        for (derivative, term) in d.terms.iter_mut().zip(&inst.terms) {
+            let Some((writer, _)) = term.value else { continue };
+            for (partial, held) in &term.via {
+                if let HeldRead::Limit(limit) = held {
+                    *derivative += st.functions[writer].jacobian[*partial] * d.limits[*limit];
+                }
+            }
+        }
+        Ok(d.terms)
+    }
+
+    /// Adds to `d`, per term and per limit, `g·d` for every partial `g` of function `f` that a pin of `listed` reaches:
     /// evaluates `f` seeding only those partials. A function none of them reach is not called.
-    fn add_derivatives(&self, inst: &DeviceInstancePlan, f: &FnPlan, ctx: &AssemblyReads<'_>, scratch: &mut Vec<u8>, d: &mut [f64]) -> Result<(), AnalogError> {
+    fn add_derivatives(&self, inst: &DeviceInstancePlan, f: &FnPlan, ctx: &AssemblyReads<'_>, scratch: &mut Vec<u8>, d: &mut ParamDerivatives) -> Result<(), AnalogError> {
         let reads_of_partials = f.partial_reads.iter().map(|read| f.discrete_reads.get(*read).copied().flatten());
         let seed: Vec<u8> = reads_of_partials.clone().map(|read| u8::from(self.derivative(read).is_some())).collect();
         if seed.iter().all(|s| *s == 0) {
@@ -1062,8 +1099,13 @@ impl ParamPins<'_> {
             AnalogError::device(format!("instance `{}`: function `{}` ({}): {e}", inst.path, f.name, f.origin))
         })?;
         for (pi, read) in reads_of_partials.enumerate() {
-            let (Some((_, dp)), Some(term)) = (self.derivative(read), f.term_partials[pi]) else { continue };
-            d[term] += jac[pi] * dp;
+            let Some((_, dp)) = self.derivative(read) else { continue };
+            if let Some(term) = f.term_partials[pi] {
+                d.terms[term] += jac[pi] * dp;
+            }
+            if let Some(limit) = f.limit_partials[pi] {
+                d.limits[limit] += jac[pi] * dp;
+            }
         }
         Ok(())
     }
@@ -1085,6 +1127,16 @@ pub(crate) struct Need {
 }
 
 impl Need {
+    /// Whether a solve with this need calls `function`.
+    fn calls(self, function: &FnPlan) -> bool {
+        function.rows
+            || function.kernel == KernelRole::SteadyGain
+            || (self.response && function.kernel == KernelRole::Response)
+            || (self.stimulus && function.stimulus)
+            || (self.noise && function.noise)
+            || (self.watch && function.watch)
+    }
+
     pub const NEWTON: Need = Need { stimulus: false, noise: false, watch: false, small_signal: false, response: false };
     pub const AC: Need = Need { stimulus: true, noise: false, watch: false, small_signal: true, response: true };
     pub const NOISE: Need = Need { stimulus: false, noise: true, watch: false, small_signal: true, response: true };

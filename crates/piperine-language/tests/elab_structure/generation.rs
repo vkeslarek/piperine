@@ -345,6 +345,14 @@ fn gen01_ac3_element_was_not_elaborated_index_out_range() {
 }
 
 #[test]
+fn a_let_under_an_inner_for_of_no_iteration_is_an_array_of_empty_arrays() {
+    // §8.2.23: the outer `for` makes two elements whatever the inner one runs, so `c` is `[[f64; 0]; 2]` with two parts
+    let src = "fn rows<const N: usize, const M: usize>(of: [[f64; M]; N]) -> u8 { N as u8 }\n\
+               module Top(in clk: Bit) { for i in 0..2 { for j in 0..0 { let c = 1.0; } } signal z: Bit<u8>; z = rows(c); }\n";
+    assert_eq!(GenerationSources::ir(src).check(), vec![], "an array literal has as many parts as its type says");
+}
+
+#[test]
 fn a_generated_array_with_a_gap_has_no_value_as_a_whole() {
     // §8.2.7: handed over whole, `q` lacks the element `q[1]`: E0342 naming it
     let src = "module Sink(in d: [Bit; 3]) { }\nmodule Top(in clk: Bit) { for k in 0..3 { if k != 1 { signal q: Bit = false; } } let sink = Sink(q); }\n";

@@ -382,3 +382,10 @@ statz	the Statz field-effect transistor, by the name of its author
 tconst	the relaxation time constant of the non-quasi-static model of BSIM3, `tconst` in ngspice
 vbic	the VBIC bipolar transistor model
 vec	the type `Vec` of the standard library of Rust, in `to_vec`
+ack	an acknowledge, as `AckWithin` of §22.5.2 names it
+ackwithin	`AckWithin` of §22.5.2 in the name of the criterion that runs it (`spec-closure` C360, PROOF-01 AC 1)
+bjt	the bipolar junction transistor, as the SPICE fixtures name it
+cir	the extension of a SPICE netlist file
+limvds	the drain-source limiter of ngspice, as SPICE and §22.4 name it
+u	the letter of an unsigned type written with its width, as PROOF-03 AC 1 writes `u10`
+uvlo	the under-voltage lockout, as the buck's SPEC §8.1 names it

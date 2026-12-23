@@ -1,5 +1,6 @@
 //! Lowering of analog code (§14): [`AnalogLowering`] and the state it keeps.
 
+mod analysis_constants;
 mod blocks;
 pub(super) mod branches;
 mod branch_flows;

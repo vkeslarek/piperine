@@ -3887,3 +3887,8 @@ quantize
 precedes
 detach
 zipped
+distance
+neighbours
+remaining
+reruns
+slopes

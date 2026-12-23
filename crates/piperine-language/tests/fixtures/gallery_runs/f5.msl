@@ -1,0 +1,12 @@
+// The switch closing at 1 ns. Capacitor and Switch have the behaviour of section 11.
+analog for Capacitor { i(p, n) +> c * ddt(p, n); }
+analog for Switch {
+    if ctl { v(a, b) +> 0.0; } else { i(a, b) +> 0.0; }
+}
+module Stimulus(out close: Bit = false) {}
+digital for Stimulus { on at(1n) { close <- true; } }
+module Gallery() {
+    signal close: Bit;
+    let stimulus = Stimulus(close);
+    let charge = ShareCharge(close);
+}

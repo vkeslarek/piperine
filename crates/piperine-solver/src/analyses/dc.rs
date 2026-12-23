@@ -2,7 +2,7 @@
 //! the device assembly, with gmin/source-stepping homotopy escalation, and the
 //! operating point of a mixed design through the owner protocol.
 use piperine_abi::shape::specification::LinkageKind;
-use piperine_analog_solver::device::{SolveEnvironment, AssemblySnapshot};
+use piperine_analog_solver::device::{AssemblySnapshot, LimitState, SolveEnvironment};
 use piperine_analog_solver::netlist::AnalogReference;
 use piperine_analog_solver::convergence::{ConvergencePlan, HomotopyDriver};
 use crate::analyses::AnalysisContext;
@@ -170,8 +170,8 @@ impl<'a> NonLinearSystem<AnalogReference, f64> for DcSystem<'a> {
         true
     }
 
-    fn any_limiting_report(&self) -> bool {
-        !self.circuit.abi.analog.limiting_active().is_empty()
+    fn limiting_report(&self) -> Vec<LimitState> {
+        self.circuit.abi.analog.limiting_active()
     }
 
     /// Every Newton iteration but the first ends here: each limit's `LAST`
@@ -435,7 +435,7 @@ impl<'a> DcSolver<'a> {
     }
 
     /// Whether another point of a sweep came before this solve (§16.1 rule 2): the discrete side then does not start
-    /// again, and commits only what the host changed since that point.
+    /// again, and commits only what the host changed since that point, and Newton starts from that point's solution (rule 5).
     pub fn after_another_point(mut self, after_point: bool) -> Self {
         self.after_point = after_point;
         self
@@ -500,6 +500,7 @@ impl<'a> DcSolver<'a> {
         let mut start = rows.clone();
         start.push(&previous.view());
         self.solver.restore_state(start);
+        self.system.circuit.abi.analog.continue_from_accepted();
         match self.newton_from_latest() {
             Ok(solution) => Some(solution),
             Err(_) => {

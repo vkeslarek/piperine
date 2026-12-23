@@ -185,13 +185,15 @@ impl AnalogLowering<'_, '_, '_> {
         self.adopt_built_expressions();
     }
 
-    /// The diagnostic of a form of `calls` that has no derivative: `E0459` for a call through a `fn` pointer (§14.2.3), `E0416` for a
+    /// The diagnostic of a form of `calls` that has no derivative: `E0459` for a call through a `fn` pointer and for the
+    /// `ddt` of a value that depends on the probe (§14.2.3), `E0416` for a
     /// derivative of its own result through what a loop carries (§14.2.3, "The loop rule"), an internal error for any other, since
     /// every form the argument can hold has a rule.
     fn refuse_derivative(&mut self, calls: &[UndifferentiatedCall], refused: &NotDifferentiable) {
         let Some(call) = self.call_that_holds(calls, &refused.origin) else { return };
         let (code, message, label) = match refused.form {
             Differentiation::FN_POINTER_CALL => ("E0459", "the first argument of `ddx` depends on the probe through a call of a `fn` pointer, which has no tangent function to call (§14.2.3)", "a call through a `fn` pointer"),
+            Differentiation::RATE_OF_A_MOVING_VALUE => ("E0459", "the first argument of `ddx` depends on the probe through a `ddt`: a time derivative has no derivative against the present value of the probe alone (§14.2.3)", "a `ddt` of a value that depends on the probe"),
             Differentiation::UNBOUNDED_ORDER => ("E0416", "a `ddx` in a loop reads, through a local the loop assigns, a value made from its own result: its order grows with the iterations (§14.2.3, \"The loop rule\")", "a derivative of its own result"),
             Differentiation::SIGNAL_OUT_OF_REACH => return self.refuse(call.file, call.span, AnalogForm::DdxThroughSignalOutOfReach),
             Differentiation::ORDER_ABOVE_HIGHEST => return self.refuse_order(&call, refused.pass),

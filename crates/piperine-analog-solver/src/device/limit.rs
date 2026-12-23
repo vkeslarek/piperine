@@ -11,7 +11,7 @@
 //! partial against the limits it writes, so its terms are stamped as written
 //! and only the veto applies.
 
-use super::assembly::{AssemblyHeld, InstanceState};
+use super::assembly::InstanceState;
 use super::flow::Linear;
 use super::plan::{DeviceInstancePlan, HeldRead, TermPlan};
 
@@ -54,22 +54,52 @@ impl<'a> Limits<'a> {
         Self { instance }
     }
 
-    /// Sets each limit's `x̂` and `x` from the functions that just wrote them,
-    /// or to `LAST` for a limit no function writes (A3). In a small-signal sweep
-    /// `x̂ = x` (ABI §6).
-    pub fn take_iterates(&self, st: &mut InstanceState, small_signal: bool) {
-        for (i, x) in self.instance.limits.iter().enumerate() {
+    /// Answers each limit no function writes with `LAST` for its `x̂` and its `x` (A3). Runs before the functions of an
+    /// iteration.
+    pub fn hold_unwritten(&self, st: &mut InstanceState) {
+        for (limit, held) in self.instance.limits.iter().zip(st.held.iter_mut()).filter(|(limit, _)| limit.writers().next().is_none()) {
+            debug_assert!(limit.columns.is_empty(), "a limit no function writes has no partial");
+            held.value = held.last;
+            held.proposed = held.last;
+            held.distance = 0.0;
+        }
+    }
+
+    /// Takes the `x̂` and the `x` of each limit that `function`, just called, writes. In a small-signal sweep `x̂ = x`
+    /// (ABI §6). Where the input reads other limits, taken before this one, the distance from `x̂` to the unlimited input and
+    /// that input's slopes against the unknowns go through theirs: `x` was computed at their `x̂`.
+    pub fn take_iterates(&self, function: usize, st: &mut InstanceState, small_signal: bool) {
+        for (i, limit) in self.instance.limits.iter().enumerate().filter(|(_, limit)| limit.is_written_by(function)) {
             let last = st.held[i].last;
             let read = |at: Option<(usize, usize)>| at.map_or(last, |(f, w)| st.functions[f].f64(w));
-            let (limited, proposed) = (read(x.limited), read(x.proposed));
-            let h = &mut st.held[i];
-            h.value = if small_signal { proposed } else { limited };
-            h.proposed = proposed;
+            let (limited, proposed) = (read(limit.limited), read(limit.proposed));
+            let value = if small_signal { proposed } else { limited };
+            let mut distance = proposed - value;
+            let mut slopes = std::mem::take(&mut st.limit_slopes[i]);
+            slopes.fill(0.0);
+            if let Some((proposer, _)) = limit.proposed {
+                let jacobian = &st.functions[proposer].jacobian;
+                for (slope, (partial, _)) in slopes.iter_mut().zip(&limit.partial) {
+                    *slope = jacobian[*partial];
+                }
+                for link in &limit.chain {
+                    let g = jacobian[link.partial];
+                    distance += g * st.held[link.limit].distance;
+                    for (position, slope) in link.columns.iter().zip(&st.limit_slopes[link.limit]) {
+                        slopes[*position] += g * slope;
+                    }
+                }
+            }
+            st.limit_slopes[i] = slopes;
+            let held = &mut st.held[i];
+            held.value = value;
+            held.proposed = proposed;
+            held.distance = distance;
         }
     }
 
     /// Term `t` at the iterate: its value and direct partials, plus, for each
-    /// partial `g` against a limit, `g·(x − x̂)` on the value and `g·p_j` on the
+    /// partial `g` against a limit, `g` times the distance from `x̂` to the unlimited input on the value and `g·p_j` on the
     /// columns (read through the [`Linear`] when asked for).
     pub fn linear<'s>(&self, t: &'s TermPlan, st: &'s InstanceState) -> Linear<'s>
     where
@@ -80,8 +110,7 @@ impl<'a> Limits<'a> {
         for (p, held) in &t.via {
             let HeldRead::Limit(i) = *held else { continue };
             let g = st.functions[fi].jacobian[*p];
-            let AssemblyHeld { value, proposed, .. } = st.held[i];
-            v += g * (proposed - value);
+            v += g * st.held[i].distance;
         }
         Linear::of(v, t, self.instance, st)
     }
@@ -97,6 +126,14 @@ impl<'a> Limits<'a> {
                     limited: h.value,
                 });
             }
+        }
+    }
+
+    /// Makes every held value one of the previous iteration (`AGE = 2`), so that an equilibrium solve goes on from it instead
+    /// of from the seed.
+    pub fn keep(st: &mut InstanceState) {
+        for held in st.held.iter_mut().filter(|held| held.age != 0) {
+            held.age = 2;
         }
     }
 
