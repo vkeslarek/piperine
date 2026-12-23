@@ -14,5 +14,6 @@ Q1 c b 0 0 qm
 + zetacx=0.0 zetact=5.0 zetabet=4.892 flcomp=2.3 tnom=26.85 acbar=1.5 icbar=0.01 vcbar=0.04 zetavgbe=0.7
 + hf0=40.0 ahjei=3.0 rhjei=2.0 zetahjei=-0.5)
 .options temp=-50
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
 .dc v1 0.3 1.04 0.02
 .end

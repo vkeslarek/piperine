@@ -1,4 +1,4 @@
-//! Twin of `output_full.cir`: the output characteristic of the full card at V(base) = 0.8 V: saturation, quasi-saturation, Early effect and avalanche.
+//! Twin of `output_full.cir`: the output characteristic of the full card at V(base) = 0.8 V up to 4.3 V, above which the avalanche turns the curve back and one voltage has three solutions: saturation, quasi-saturation, Early effect and avalanche.
 mod devices;
 use devices::*;
 use std::spice::bipolar::Hicum2;

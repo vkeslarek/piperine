@@ -1,4 +1,4 @@
-//! Twin of `self_heating_port.cir`: the high-current fall-off with self-heating on the thermal port of Hicum2SelfHeating, left to the device's own rth and cth.
+//! Twin of `self_heating_port.cir`: the high-current fall-off with self-heating on the thermal port of Hicum2SelfHeating, left to the device's own rth.
 mod devices;
 use devices::*;
 use std::spice::bipolar::Hicum2SelfHeating;

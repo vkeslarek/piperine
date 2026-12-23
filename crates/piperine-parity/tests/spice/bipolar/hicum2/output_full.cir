@@ -1,4 +1,4 @@
-* the output characteristic of the full card at V(base) = 0.8 V: saturation, quasi-saturation, Early effect and avalanche
+* the output characteristic of the full card at V(base) = 0.8 V up to 4.3 V, above which the avalanche turns the curve back and one voltage has three solutions: saturation, quasi-saturation, Early effect and avalanche
 V1 b 0 DC 0.8
 V2 c 0 DC 0.0
 Q1 c b 0 0 qm
@@ -21,5 +21,5 @@ Q1 c b 0 0 qm
 + mbcx=1.05
 + itss=1.0e-16
 + msf=1.05)
-.dc v2 0.0 6.0 0.05
+.dc v2 0.0 4.3 0.05
 .end

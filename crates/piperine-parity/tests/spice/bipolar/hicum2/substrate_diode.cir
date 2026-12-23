@@ -18,5 +18,6 @@ Q1 c b 0 s qm
 + msc=1.1
 + vgs=1.1)
 .options temp=100
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
 .dc v3 0.0 0.9 0.02
 .end

@@ -27,5 +27,6 @@ Q1 c b 0 0 qm
 + f2vg=0.00045
 + dvgbe=0.05)
 .options temp=100
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
 .dc v2 0.0 6.0 0.05
 .end

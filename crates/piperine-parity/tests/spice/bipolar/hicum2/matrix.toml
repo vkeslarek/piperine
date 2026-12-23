@@ -112,7 +112,7 @@ quantities = ["i(v1)", "i(v2)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "the output characteristic of the full card at V(base) = 0.8 V: saturation, quasi-saturation, Early effect and avalanche"
+condition = "the output characteristic of the full card at V(base) = 0.8 V up to 4.3 V, above which the avalanche turns the curve back and one voltage has three solutions: saturation, quasi-saturation, Early effect and avalanche"
 analysis = "dc"
 case = "output_full"
 quantities = ["i(v1)", "i(v2)"]
@@ -154,7 +154,7 @@ quantities = ["i(v1)", "i(v2)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "the high-current fall-off with self-heating on the thermal port of Hicum2SelfHeating, left to the device's own rth and cth"
+condition = "the high-current fall-off with self-heating on the thermal port of Hicum2SelfHeating, left to the device's own rth"
 analysis = "dc"
 case = "self_heating_port"
 quantities = ["i(v1)", "i(v2)"]
@@ -441,7 +441,7 @@ quantities = ["v(c)", "v(b)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
-condition = "the full card with the params no QA card sets to a value other than the default, among them dvgbe, latb, latl and the safe-operating-area limits"
+condition = "the full card with the params no QA card sets to a value other than the default, among them latb, latl and the safe-operating-area limits"
 analysis = "op"
 case = "parameter_coverage"
 quantities = ["i(v1)", "i(v2)"]
