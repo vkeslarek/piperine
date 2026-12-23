@@ -693,6 +693,11 @@ impl IrBuilder {
         self.functions.get(id.index())
     }
 
+    /// The body of the function `id` added before; `None` for an id this builder never handed out.
+    pub fn function_code(&self, id: FunctionId) -> Option<ExpressionId> {
+        self.function_data(id).map(|function| function.body)
+    }
+
     /// The tangent function of `function` the differentiation made or is making (`None` when none is made).
     pub fn tangent_function(&self, function: FunctionId) -> Option<FunctionId> {
         self.tangents.get(&function).copied()

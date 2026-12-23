@@ -216,7 +216,7 @@ analog for DacRamp {
 | `Dc` sweep | Each code change runs `on x.changed() && is_static()`. The output follows the code at every point (§16.1). |
 | `Ac` | The sweep runs with `is_static()` false and `dt = 0`: the result is the constant `y1`. The branch is a potential source of zero small-signal value. |
 | `Noise` | No `noise` instance. |
-| Initial state | `xd`, `y0`, `y1`, `t0` and `dt` start at `0.0` (§22.2.11 rules 7 and 8): before the first edge the output rests at `0.0`. |
+| Initial state | `xd`, `y0`, `y1`, `t0` and `dt` start at `0.0` (§22.2.11 rules 7 and 8). The reaction at `(0, 0)` replaces the levels, so before the first edge the output rests at the code's level, `x`. |
 
 ## D.5 Sampling at a clock edge: delta-sigma modulator
 

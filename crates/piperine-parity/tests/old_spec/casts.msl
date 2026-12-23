@@ -1,0 +1,69 @@
+//! The `as` table of the old spec (G4): each row converted in a param default (`p_*`, committed as `k_*`) and in a reaction
+//! from a carrier (`c_*`).
+
+module Osc(out clk: Bit = false) { f: f64 = 200M where f > 0.0; }
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+
+module Bench() {
+    p_over: u10 = 5000.7 as u10;
+    p_below: u10 = -3.9 as u10;
+    p_nan: i8 = f64::NAN as i8;
+    p_floor: i8 = -200.5 as i8;
+    p_huge: i64 = 1e300 as i64;
+    p_half: u8 = -0.5 as u8;
+    p_cut: u8 = 300u16 as u8;
+    p_wrapped: u4 = -1i8 as u4;
+    p_extended: i8 = -1i4 as i8;
+    signal clk: Bit;
+    signal above: Bit<f64> = 5000.7;
+    signal under: Bit<f64> = -3.9;
+    signal not_a_number: Bit<f64> = f64::NAN;
+    signal negative: Bit<f64> = -200.5;
+    signal huge: Bit<f64> = 1e300;
+    signal half: Bit<f64> = -0.5;
+    signal wide: Bit<u16> = 300u16;
+    signal minus_eight: Bit<i8> = -1i8;
+    signal minus_four: Bit<i4> = -1i4;
+    signal k_over: Bit<u10> = 0;
+    signal c_over: Bit<u10> = 0;
+    signal k_below: Bit<u10> = 7;
+    signal c_below: Bit<u10> = 7;
+    signal k_nan: Bit<i8> = 7;
+    signal c_nan: Bit<i8> = 7;
+    signal k_floor: Bit<i8> = 7;
+    signal c_floor: Bit<i8> = 7;
+    signal k_huge: Bit<i64> = 0;
+    signal c_huge: Bit<i64> = 0;
+    signal k_half: Bit<u8> = 7;
+    signal c_half: Bit<u8> = 7;
+    signal k_cut: Bit<u8> = 7;
+    signal c_cut: Bit<u8> = 7;
+    signal k_wrapped: Bit<u4> = 0;
+    signal c_wrapped: Bit<u4> = 0;
+    signal k_extended: Bit<i8> = 0;
+    signal c_extended: Bit<i8> = 0;
+    let osc = Osc(clk) { f: 200M };
+}
+
+digital for Bench {
+    on clk.rise() {
+        k_over <- p_over;
+        c_over <- above as u10;
+        k_below <- p_below;
+        c_below <- under as u10;
+        k_nan <- p_nan;
+        c_nan <- not_a_number as i8;
+        k_floor <- p_floor;
+        c_floor <- negative as i8;
+        k_huge <- p_huge;
+        c_huge <- huge as i64;
+        k_half <- p_half;
+        c_half <- half as u8;
+        k_cut <- p_cut;
+        c_cut <- wide as u8;
+        k_wrapped <- p_wrapped;
+        c_wrapped <- minus_eight as u4;
+        k_extended <- p_extended;
+        c_extended <- minus_four as i8;
+    }
+}

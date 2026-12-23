@@ -164,6 +164,18 @@ fn a_rate_no_arm_of_the_analysis_reads_has_no_error() {
     let quiet = "let quiet = !analysis(Analysis::Transient);";
     assert_eq!(resting("", &format!("{quiet} i(a, o) +> if quiet {{ 2.0 * ddt(a) }} else {{ 3.0 * ddt(o) }};")), [true, true]);
     assert_eq!(resting("", &format!("{quiet} if quiet && !analysis(Analysis::Noise) {{ let rate = 2.0 * ddt(a); i(a, o) +> rate; }}")), [true]);
+    // a param holds one value in an analysis too, read alone, with the kind of the analysis, and through the `let`s of a model
+    assert_eq!(resting("", "i(a, o) +> if c > 0.5 { 2.0 * ddt(a) } else { 0.0 };"), [true]);
+    let nqs = "let mode = if c > 0.5 { 1 } else { 0 }; let small = analysis(Analysis::Ac) || analysis(Analysis::Noise); let lagged = mode != 0 && small;";
+    assert_eq!(resting("", &format!("{nqs} if lagged {{ i(a, o) +> 2.0 * ddt(a); }} else {{ i(a, o) +> 3.0 * ddt(o); }}")), [true, true]);
+    assert_eq!(resting("", &format!("{nqs} i(a, o) +> if lagged && v(a) > 0.0 {{ 2.0 * ddt(a) }} else {{ 0.0 }};")), [false]);
+    // the condition is computed for the state itself: it reads no local of the block
+    let ir = Histories::design("", "", &format!("{nqs} i(a, o) +> if lagged {{ 2.0 * ddt(a) }} else {{ 0.0 }};"));
+    let states = Histories::derivative_states(&ir);
+    assert!(states.len() == 1 && !states[0].contains("lagged") && !states[0].contains("small") && !states[0].contains("mode"), "{states:?}");
+    // a carrier may change while the analysis runs
+    let ir = Histories::design("digital for M { on cross(o) { enabled <- true; } }", "signal enabled: Bit = false;", "i(a, o) +> if enabled { 2.0 * ddt(a) } else { 0.0 };");
+    assert_eq!(Histories::resting(&ir), [false]);
     // read in every analysis as well, under a condition that may change while it runs, or by a reaction: the state is held
     assert_eq!(resting("", &format!("{quiet} i(a, o) +> 5.0 * ddt(a) + if quiet {{ 2.0 * ddt(a) }} else {{ 0.0 }};")), [false]);
     assert_eq!(resting("", "i(a, o) +> if v(a) > 0.5 { 2.0 * ddt(a) } else { 0.0 };"), [false]);

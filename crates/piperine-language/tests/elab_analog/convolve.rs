@@ -3,6 +3,7 @@
 //! constant during an analysis besides their own parameters, else `E0458` at the argument (§14.14.1); the
 //! tolerances are fixed once per analysis (§14.14.2); a loop whose trip count does not fold is `E0416`.
 
+use piperine_ir::{Expression, Ir};
 use piperine_language_fixtures::elaboration::SourceElaboration;
 
 /// The sources of the tests.
@@ -22,6 +23,16 @@ impl ConvolveDesign {
     /// `v(o) +> convolve(a, <kernel>, <steady>, <response><rest>)`.
     fn contribution(kernel: &str, steady: &str, response: &str, rest: &str) -> String {
         Self::design(&format!("v(o, gnd) +> convolve(a, {kernel}, {steady}, {response}{rest}, b: gnd);"))
+    }
+
+    /// Whether the kernel and the response of the first convolution site of `M` are each a choice on a local of the block, 0 where
+    /// it does not hold.
+    fn kernels_rest(ir: &Ir) -> [bool; 2] {
+        let site = &ir.bodies().find(|body| body.name() == "M").expect("the body M").convolutions()[0];
+        [site.second_integral, site.response].map(|closure| {
+            let Expression::Closure { body, .. } = ir.expression(closure) else { panic!("no closure: {ir}") };
+            matches!(ir.expression(*body), Expression::If { condition, .. } if matches!(ir.expression(*condition), Expression::Local(_)))
+        })
     }
 
     /// The codes and messages of the elaboration of `src`, which must fail.
@@ -168,5 +179,15 @@ fn a_convolve_input_that_needs_a_local_binds_it_in_the_block() {
         let site = &body.convolutions()[0];
         assert!(site.locals.is_empty(), "{form}: {ir}");
         assert_eq!(matches!(ir.expression(site.input), piperine_ir::Expression::Local(_)), reads_a_local, "{form}: the site reads what the block computed: {ir}");
+    }
+}
+
+#[test]
+fn a_convolution_in_an_arm_off_for_the_whole_analysis_asks_for_no_kernel() {
+    // §14 rule 9: a condition over params and the running analysis holds one value in an analysis, so where it is off nothing reads
+    // the convolution in it, and its kernel and its response are zero there. One that moves with the solution keeps what they compute.
+    for (condition, rests) in [("tau > 0.5", true), ("!analysis(Analysis::Transient)", true), ("tau > 0.5 && !analysis(Analysis::Transient)", true), ("v(o, gnd) > 0.5", false)] {
+        let block = format!("let y = if {condition} {{ convolve(a, {KERNEL}, 1.0, {RESPONSE}, b: gnd) }} else {{ 0.0 }}; i(o, gnd) +> y;");
+        assert_eq!(ConvolveDesign::kernels_rest(&SourceElaboration::ir(&ConvolveDesign::design(&block), "Top")), [rests, rests], "{condition}");
     }
 }

@@ -233,8 +233,8 @@ fn a_tag_that_names_no_variant_is_refused_for_an_option_and_for_an_enum() {
     let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("transient".into()), stop: Some(2e-7), max_step: Some(1e-8), ..RequestOverrides::default() };
     let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
     let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
-    session.drive("clk", ParamValue::Bool(false), 0.0).expect("drive clk low");
-    session.drive("clk", ParamValue::Bool(true), 1e-7).expect("drive clk high");
+    session.drive("clk", HostValue::Bool(false), At::Start).expect("drive clk low");
+    session.drive("clk", HostValue::Bool(true), At::Time(1e-7)).expect("drive clk high");
     let mut host = Host { session };
     for path in ["Top.m.tag", "Top.o.tag"] {
         let (code, message) = host.refused(path, 2.0);

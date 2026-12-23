@@ -16,13 +16,16 @@
 //! * write twice: a contribution, a trace, an `emit` and a step bound are never shadowed, and a site inside a shadowed value is
 //!   the read of the one site;
 //! * reach the solver with a value the source never asked for: the input is `0.0` there where it, or a partial of it, is not
-//!   finite (`ValueMethod::FiniteOrZero`), and the density of a noise source is `0.0`.
+//!   finite (`ValueMethod::FiniteOrZero`), and the density of a noise source is `0.0`. Where the arm is off for a whole analysis
+//!   (`AnalysisConstants`) the input, the gain, the kernel and the response of a `convolve` are
+//!   `0.0`: nothing in that analysis reads them. The state of a `ddt` there is that of `idle_rates.rs`.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use piperine_ir::{BinaryOp, Expression, ExpressionId as LoweredExpr, FaultFree, IrOrigin, Local, Place, Projection, Statement, StatementId as LoweredStmt, UnaryOp, ValueMethod, ValueType};
 
 use super::AnalogLowering;
+use super::analysis_constants::AnalysisConstants;
 use super::site_uses::SiteUses;
 use crate::elaboration::elaborator::ElaboratorScope;
 
@@ -513,10 +516,16 @@ impl AnalogLowering<'_, '_, '_> {
     /// Gives the `convolve` site `k` its inputs: the values are bound as any input is, a closure is kept as one.
     fn give_convolution(&mut self, scope: &mut ElaboratorScope, walk: &mut ShadowWalk, arm: &ShadowArm, k: u32, mut inputs: std::vec::IntoIter<LoweredExpr>) {
         let given = self.state.digital.structure.convolutions[k as usize].clone();
-        let input = inputs.next().map(|input| self.input(scope, walk, arm, (input, format!("convolution{k}_input")), WhereOff::Finite));
-        let steady = inputs.next().map(|steady| self.input(scope, walk, arm, (steady, format!("convolution{k}_steady")), WhereOff::Same));
-        let second_integral = inputs.next().map(|kernel| self.bare_closure(walk, kernel));
-        let response = inputs.next().map(|response| self.bare_closure(walk, response));
+        // an arm that is off for the whole analysis asks for no past and no kernel: one that is not finite there is none of its own (§14.14.11)
+        let never = arm.on.filter(|on| AnalysisConstants::new(&self.state.builder, &scope.values).holds_local(*on));
+        let past = if never.is_some() { WhereOff::Zero } else { WhereOff::Finite };
+        let input = inputs.next().map(|input| self.input(scope, walk, arm, (input, format!("convolution{k}_input")), past));
+        let steady = inputs.next().map(|steady| {
+            let off = if never.is_some() { WhereOff::Zero } else { WhereOff::Same };
+            self.input(scope, walk, arm, (steady, format!("convolution{k}_steady")), off)
+        });
+        let second_integral = inputs.next().map(|kernel| self.bare_closure(walk, kernel)).map(|kernel| self.closure_zero_where_off(never, kernel));
+        let response = inputs.next().map(|response| self.bare_closure(walk, response)).map(|response| self.closure_zero_where_off(never, response));
         let relative = given.relative_tolerance.and_then(|_| inputs.next()).map(|tolerance| self.input(scope, walk, arm, (tolerance, format!("convolution{k}_reltol")), WhereOff::Same));
         let absolute = given.absolute_tolerance.and_then(|_| inputs.next()).map(|tolerance| self.input(scope, walk, arm, (tolerance, format!("convolution{k}_abstol")), WhereOff::Same));
         let table = &mut self.state.digital.structure.convolutions[k as usize];
@@ -537,6 +546,13 @@ impl AnalogLowering<'_, '_, '_> {
             }
             _ => closure,
         }
+    }
+
+    /// `closure` giving the zero of its type where `on`, when there is one, does not hold.
+    fn closure_zero_where_off(&mut self, on: Option<u32>, closure: LoweredExpr) -> LoweredExpr {
+        let (Some(on), Some(Expression::Closure { params, body })) = (on, self.state.builder.expression_kind(closure).cloned()) else { return closure };
+        let body = self.zero_where_off(on, body);
+        self.like(closure, Expression::Closure { params, body })
     }
 
     /// Hoists the `limit` or the `ac_stim` whose node is marked at `id`. Read once at the top of the block it stays where it is;
@@ -694,6 +710,7 @@ impl AnalogLowering<'_, '_, '_> {
         let value_type = self.type_of(value);
         let local = self.new_local(scope, name, value_type, false);
         walk.ahead.push(self.statement(Statement::Let { local, initial_value: value }));
+        scope.values.local_initializers.insert(local, value);
         local
     }
 
@@ -714,6 +731,7 @@ impl AnalogLowering<'_, '_, '_> {
         };
         let local = self.new_local(scope, format!("on${}", scope.values.locals.len()), ValueType::Bool, false);
         walk.ahead.push(self.statement(Statement::Let { local, initial_value: value }));
+        scope.values.local_initializers.insert(local, value);
         local
     }
 

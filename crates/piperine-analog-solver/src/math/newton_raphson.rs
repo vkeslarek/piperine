@@ -89,7 +89,7 @@ pub trait NonLinearSystem<A: AsIndex, E: NumberScalar> {
     /// a device whose `LIMIT` input is limiting vetoes convergence until the
     /// limited value settles.
     fn any_limiting_report(&self) -> bool {
-        false
+        !self.limiting_report().is_empty()
     }
 
     /// Whether this is an operating-point system (ngspice `MODEDCOP`/`MODETRANOP`), the only kind

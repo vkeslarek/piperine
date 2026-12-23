@@ -1,4 +1,4 @@
-//! A call through a function value, dispatched to what the value holds (§14.2.3, "The one refusal"): a callee chosen by an
+//! A call through a function value, dispatched to what the value holds (§14.2.3, "The refusal of a call"): a callee chosen by an
 //! `if`, a `match`, an element of an array, a field, the field of a variant, a block or a local bound once is followed to its leaves, each a named
 //! function or a closure, and the call becomes the same choice over the calls of its leaves. A named function's call is
 //! the call of its tangent function; a closure's call runs its body where it stands, its params bound to the arguments, so

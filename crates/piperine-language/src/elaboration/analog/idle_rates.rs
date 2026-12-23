@@ -1,55 +1,39 @@
 //! The rates an analysis reads nowhere (§14 rule 9, §15.2 rule 1).
 //!
 //! A `ddt` that is no whole addend is a site of the body: the solver holds its state at every accepted solution and its truncation error
-//! limits the step, whatever arm reads the rate. Under a condition that is constant during an analysis (`analysis(kind)`, §14.4.1), an arm
-//! that is off is off for the whole of it: no code of that analysis reads the rate, so the error of a state nothing reads would
-//! shorten its steps for no result. Where every read of a site stands under such conditions its state is 0 in an analysis that none of
-//! them admits. A condition of any other kind (a probe, a carrier, a param, the time) may change while the analysis runs, and a past is
-//! that of its carrier: it leaves the state alone.
+//! limits the step, whatever arm reads the rate. Under a condition that is constant during an analysis (`AnalysisConstants`: it reads
+//! params, the kind of the analysis and what else §14.4.1 fixes), an arm that is off is off for the whole of it: no code of that analysis
+//! reads the rate, so the error of a state nothing reads would shorten its steps for no result. Where every read of a site stands under
+//! such conditions its state is 0 in an analysis that none of them admits. A condition of any other kind (a probe, a carrier, the time)
+//! may change while the analysis runs, and a past is that of its carrier: it leaves the state alone. So does one whose computation can
+//! fault, since the state is computed where the source may not reach the condition.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use piperine_ir::{BinaryOp, Expression, ExpressionId as LoweredExpr, IrBuilder, IrOrigin, IrReal, StatementId as LoweredStmt, UnaryOp, ValueAnalysisKind, ValueEnvironment, ValueType};
+use piperine_ir::{BinaryOp, Expression, ExpressionId as LoweredExpr, FaultFree, IrBuilder, IrOrigin, IrReal, StatementId as LoweredStmt, UnaryOp, ValueType};
 
 use super::AnalogLowering;
+use super::analysis_constants::AnalysisConstants;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::stack::Stack;
 
-/// A condition that is constant during an analysis.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
-enum AnalysisGuard {
-    /// The analysis is of this kind.
-    Kind(ValueAnalysisKind),
-    /// The condition does not hold.
-    Not(Box<AnalysisGuard>),
-    /// Both hold.
-    Both(Box<AnalysisGuard>, Box<AnalysisGuard>),
-    /// One of them holds.
-    Either(Box<AnalysisGuard>, Box<AnalysisGuard>),
-}
-
-impl AnalysisGuard {
-    /// The guard the condition `condition` is, read through the `let`s of `initializers`; `None` when it reads anything but the kind of
-    /// the analysis.
-    fn of(builder: &IrBuilder, initializers: &BTreeMap<u32, LoweredExpr>, condition: LoweredExpr) -> Option<AnalysisGuard> {
-        let guard = |of: LoweredExpr| Self::of(builder, initializers, of).map(Box::new);
-        match builder.expression_kind(condition)? {
-            Expression::Environment(ValueEnvironment::Analysis(kind)) => Some(AnalysisGuard::Kind(*kind)),
-            Expression::Unary { operator: UnaryOp::Not, expression } => Some(AnalysisGuard::Not(guard(*expression)?)),
-            Expression::Binary { operator: BinaryOp::And, left, right } => Some(AnalysisGuard::Both(guard(*left)?, guard(*right)?)),
-            Expression::Binary { operator: BinaryOp::Or, left, right } => Some(AnalysisGuard::Either(guard(*left)?, guard(*right)?)),
-            Expression::Local(local) => Self::of(builder, initializers, *initializers.get(local)?),
-            _ => None,
-        }
-    }
+/// A condition that is constant during an analysis, and the arm of it code stands in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct AnalysisGuard {
+    /// The condition, no read of a local.
+    condition: LoweredExpr,
+    /// Whether the code runs where the condition holds, or where it does not.
+    holds: bool,
 }
 
 /// The walk that finds under which guards the code of a body reads each rate.
 struct RateWalk<'a> {
     /// The builder that holds the code.
     builder: &'a IrBuilder,
-    /// The value of each local a `let` binds and nothing assigns.
-    initializers: &'a BTreeMap<u32, LoweredExpr>,
+    /// What is constant during an analysis.
+    constants: AnalysisConstants<'a>,
+    /// What is known to raise no fault.
+    free: FaultFree,
     /// The guards around the point the walk stands at.
     guards: Vec<AnalysisGuard>,
     /// The guards around each read of each site.
@@ -74,9 +58,9 @@ impl RateWalk<'_> {
                 }
                 Expression::If { condition, then, otherwise } => {
                     self.expression(*condition);
-                    let guard = AnalysisGuard::of(self.builder, self.initializers, *condition);
-                    self.under(guard.clone(), *then);
-                    self.under(guard.map(|guard| AnalysisGuard::Not(Box::new(guard))), *otherwise);
+                    let guard = self.guard(*condition);
+                    self.under(guard, *then);
+                    self.under(guard.map(|guard| AnalysisGuard { holds: false, ..guard }), *otherwise);
                 }
                 _ => {
                     for operand in kind.operands() {
@@ -88,6 +72,14 @@ impl RateWalk<'_> {
                 }
             }
         });
+    }
+
+    /// The guard code stands under where `condition` holds; `None` when its value may change during an analysis, or can fault.
+    fn guard(&mut self, condition: LoweredExpr) -> Option<AnalysisGuard> {
+        let condition = self.constants.bound(condition);
+        let read = self.constants.expressions(condition)?;
+        let faults = read.into_iter().any(|value| self.builder.expression_can_fault(&mut self.free, value));
+        (!faults).then_some(AnalysisGuard { condition, holds: true })
     }
 
     /// The reads in the expression `id`, an arm taken where `guard` holds.
@@ -106,9 +98,8 @@ impl AnalogLowering<'_, '_, '_> {
         if self.state.digital.structure.derivatives.is_empty() {
             return;
         }
-        let mutable = |local: &u32| scope.values.locals.get(*local as usize).is_none_or(|held| held.mutable);
-        let initializers = scope.values.local_initializers.iter().filter(|(local, _)| !mutable(local)).map(|(local, value)| (*local, *value)).collect();
-        let mut walk = RateWalk { builder: &self.state.builder, initializers: &initializers, guards: Vec::new(), reads: BTreeMap::new() };
+        let constants = AnalysisConstants::new(&self.state.builder, &scope.values);
+        let mut walk = RateWalk { builder: &self.state.builder, constants, free: FaultFree::default(), guards: Vec::new(), reads: BTreeMap::new() };
         for statement in statements {
             walk.statement(*statement);
         }
@@ -116,7 +107,7 @@ impl AnalogLowering<'_, '_, '_> {
         let guarded: Vec<(u32, BTreeSet<Vec<AnalysisGuard>>)> = walk.reads.into_iter().filter(|(site, reads)| !read_outside.contains(site) && !reads.iter().any(Vec::is_empty)).collect();
         for (site, reads) in guarded {
             let Some((state, origin)) = self.state.digital.structure.derivatives.get(site as usize).map(|site| (site.state, site.origin.clone())) else { continue };
-            let arms: Vec<LoweredExpr> = reads.iter().filter_map(|guards| self.all_of(guards, &origin)).collect();
+            let arms: Vec<LoweredExpr> = reads.iter().filter_map(|guards| self.all_of(scope, guards, &origin)).collect();
             let Some(condition) = arms.into_iter().reduce(|left, right| self.guard(Expression::Binary { operator: BinaryOp::Or, left, right }, &origin)) else { continue };
             let otherwise = self.emit(Expression::Real(IrReal::new(0.0)), ValueType::F64, origin.clone());
             let resting = self.emit(Expression::If { condition, then: state, otherwise }, ValueType::F64, origin);
@@ -127,20 +118,26 @@ impl AnalogLowering<'_, '_, '_> {
     }
 
     /// The condition that every guard of `guards` holds.
-    fn all_of(&mut self, guards: &[AnalysisGuard], origin: &IrOrigin) -> Option<LoweredExpr> {
-        let held: Vec<LoweredExpr> = guards.iter().map(|guard| self.guard_value(guard, origin)).collect();
+    fn all_of(&mut self, scope: &ElaboratorScope, guards: &[AnalysisGuard], origin: &IrOrigin) -> Option<LoweredExpr> {
+        let held: Vec<LoweredExpr> = guards.iter().map(|guard| self.guard_value(scope, *guard, origin)).collect();
         held.into_iter().reduce(|left, right| self.guard(Expression::Binary { operator: BinaryOp::And, left, right }, origin))
     }
 
-    /// The value of `guard`.
-    fn guard_value(&mut self, guard: &AnalysisGuard, origin: &IrOrigin) -> LoweredExpr {
-        let kind = match guard {
-            AnalysisGuard::Kind(kind) => Expression::Environment(ValueEnvironment::Analysis(*kind)),
-            AnalysisGuard::Not(inner) => Expression::Unary { operator: UnaryOp::Not, expression: self.guard_value(inner, origin) },
-            AnalysisGuard::Both(left, right) => Expression::Binary { operator: BinaryOp::And, left: self.guard_value(left, origin), right: self.guard_value(right, origin) },
-            AnalysisGuard::Either(left, right) => Expression::Binary { operator: BinaryOp::Or, left: self.guard_value(left, origin), right: self.guard_value(right, origin) },
-        };
-        self.guard(kind, origin)
+    /// Whether the code under `guard` runs, computed again.
+    fn guard_value(&mut self, scope: &ElaboratorScope, guard: AnalysisGuard, origin: &IrOrigin) -> LoweredExpr {
+        let condition = self.constant_again(scope, guard.condition);
+        if guard.holds { condition } else { self.guard(Expression::Unary { operator: UnaryOp::Not, expression: condition }, origin) }
+    }
+
+    /// The value of `id`, constant during an analysis, computed again with no local of the block: each is what it was bound to.
+    fn constant_again(&mut self, scope: &ElaboratorScope, id: LoweredExpr) -> LoweredExpr {
+        Stack::deep(|| {
+            let id = AnalysisConstants::new(&self.state.builder, &scope.values).bound(id);
+            let Some(form) = self.state.builder.expression_kind(id).cloned() else { return id };
+            let operands: Vec<LoweredExpr> = form.operands().into_iter().map(|operand| self.constant_again(scope, operand)).collect();
+            let (value_type, origin) = (self.type_of(id), self.state.values.expression_origins[id.index()].clone());
+            self.emit(form.with_operands(&operands).unwrap_or(form), value_type, origin)
+        })
     }
 
     /// The condition `kind` in the builder.

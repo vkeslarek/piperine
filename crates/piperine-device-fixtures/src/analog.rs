@@ -176,6 +176,10 @@ pub struct FixtureModules {
     pub voltage_source: &'static RawDeviceType,
     /// The module of the clamp fixture.
     pub clamp: &'static RawDeviceType,
+    /// The module of the limit pair fixture.
+    pub limit_pair: &'static RawDeviceType,
+    /// The module of the limit pair whose limits read each other.
+    pub limit_cycle: &'static RawDeviceType,
     /// The module of the owner fixture.
     pub owner: &'static RawDeviceType,
     /// The module of the reader fixture.
@@ -595,6 +599,70 @@ impl DeviceImplementation for Clamp {
             frame.write(WritePosition::at(0), &(G_LIMIT * xh * xh))?;
             frame.partials(&[2.0 * G_LIMIT * xh])
         }
+    }
+}
+
+/// Two limits, the second of which reads the first, their functions listed in the other order (ABI §6.2). With `CYCLE` the
+/// first reads the second too, which bind refuses.
+/// pins: k=0 (PARAM F64); a=1 (PORT continuous)
+/// limits: x, y     terms: T0 FLOW {a, GROUND} "i" = k·ŷ²
+/// fn 0 "y": reads [x, k] writes [y.PROPOSED = k·x̂, y.LIMITED = k·x̂ + 0.3] partials (0←0) (0←1)
+/// fn 1 "x": reads [a, k] (and y with `CYCLE`) writes [x.PROPOSED = k·v(a), x.LIMITED = k·v(a) − 0.1] partials (0←0) (0←1)
+/// fn 2 "i": reads [y, k] writes [T0] partials (0←0) (0←1)
+pub struct LimitPair<const CYCLE: bool>;
+
+impl<const CYCLE: bool> LimitPair<CYCLE> {
+    /// The shape of `LimitPair`.
+    fn shape() -> SharedShape {
+        let mut builder = ShapeBuilder::new();
+        let k = AnalogShapes::parameter(&mut builder, "k");
+        let a = AnalogShapes::port(&mut builder, "a", 0);
+        let x = builder.limit(LimitSpecification::new("x").origin("fixture:limit_pair:x"));
+        let y = builder.limit(LimitSpecification::new("y").origin("fixture:limit_pair:y"));
+        let i = AnalogShapes::flow_to_ground(&mut builder, "i", a);
+        for (name, input, limit) in [("y", Read::limit_value(x), y), ("x", Read::continuous_pin_value(a), x)] {
+            let mut code = FunctionSpecification::new(name);
+            let (input, k) = (code.read::<f64>(input), code.read::<f64>(Read::discrete_pin_value(k)));
+            if CYCLE && name == "x" {
+                code.read::<f64>(Read::limit_value(y));
+            }
+            let proposed = code.write::<f64>(Write::limit_proposed(limit));
+            code.write::<f64>(Write::limit_value(limit));
+            code.partial(proposed, input);
+            code.partial(proposed, k);
+            builder.function(code);
+        }
+        let mut code = FunctionSpecification::new("i");
+        let (input, k) = (code.read::<f64>(Read::limit_value(y)), code.read::<f64>(Read::discrete_pin_value(k)));
+        let term = code.write::<f64>(Write::term_value(i));
+        code.partial(term, input);
+        code.partial(term, k);
+        builder.function(code);
+        builder.freeze().expect("the limit pair freezes")
+    }
+}
+
+impl<const CYCLE: bool> DeviceImplementation for LimitPair<CYCLE> {
+    fn default_shape() -> &'static SharedShape {
+        static PLAIN: OnceLock<SharedShape> = OnceLock::new();
+        static CYCLIC: OnceLock<SharedShape> = OnceLock::new();
+        ShapeParts::shape_of(if CYCLE { &CYCLIC } else { &PLAIN }, Self::shape)
+    }
+
+    fn create(_: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
+        Ok((LimitPair, Self::default_shape().clone()))
+    }
+
+    fn evaluate(&self, function: FunctionIndex, frame: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+        let (input, k) = (ShapeParts::real(frame, 0)?, ShapeParts::real(frame, 1)?);
+        if function.position() == 2 {
+            frame.write(WritePosition::at(0), &(k * input * input))?;
+            return frame.partials(&[2.0 * k * input, input * input]);
+        }
+        let shift = if function.position() == 0 { 0.3 } else { -0.1 };
+        frame.write(WritePosition::at(0), &(k * input))?;
+        frame.write(WritePosition::at(1), &(k * input + shift))?;
+        frame.partials(&[k, input])
     }
 }
 
@@ -1413,7 +1481,7 @@ impl DeviceImplementation for ChargeDiode {
 
 impl FixtureModules {
     /// Every module, in the order of the fields.
-    pub fn each(&self) -> [&'static RawDeviceType; 30] {
+    pub fn each(&self) -> [&'static RawDeviceType; 32] {
         [
             self.resistor,
             self.diode,
@@ -1445,12 +1513,14 @@ impl FixtureModules {
             self.charge_diode,
             self.tight_capacitor,
             self.exponential_kernel,
+            self.limit_pair,
+            self.limit_cycle,
         ]
     }
 
     /// One module per fixture type, built once.
     pub fn all() -> FixtureModules {
-        static M: [OnceLock<RawDeviceType>; 30] = [const { OnceLock::new() }; 30];
+        static M: [OnceLock<RawDeviceType>; 32] = [const { OnceLock::new() }; 32];
         FixtureModules {
             resistor: Resistor::module(),
             diode: ShapeParts::module_of::<LimitingDiode>(&M[1], "Diode"),
@@ -1482,6 +1552,8 @@ impl FixtureModules {
             charge_diode: ShapeParts::module_of::<ChargeDiode>(&M[27], "ChargeDiode"),
             tight_capacitor: ShapeParts::module_of::<TightCapacitor>(&M[28], "TightCapacitor"),
             exponential_kernel: ShapeParts::module_of::<ExponentialKernel>(&M[29], "ExponentialKernel"),
+            limit_pair: ShapeParts::module_of::<LimitPair<false>>(&M[30], "LimitPair"),
+            limit_cycle: ShapeParts::module_of::<LimitPair<true>>(&M[31], "LimitCycle"),
         }
     }
 }

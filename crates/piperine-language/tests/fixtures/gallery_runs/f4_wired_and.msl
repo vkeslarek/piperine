@@ -1,0 +1,12 @@
+// The board with its two sources asking one after the other.
+module Stimulus(out a: Bit = false, out b: Bit = false) {}
+digital for Stimulus {
+    on at(1n) { a <- true; }
+    on at(2n) { b <- true; }
+}
+module Gallery() {
+    signal a: Bit;
+    signal b: Bit;
+    let stimulus = Stimulus(a, b);
+    let board = Board(a, b);
+}
