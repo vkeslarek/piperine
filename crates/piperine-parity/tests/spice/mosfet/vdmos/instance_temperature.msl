@@ -1,0 +1,15 @@
+//! Twin of `instance_temperature.cir`: the instance temperature: one transistor at temp = 60 C, one at dtemp = 30 K, each in saturation from its own drain source.
+mod devices;
+use devices::*;
+use std::spice::mosfet::Vdmos;
+
+module InstanceTemperature() {
+    signal d1: Electrical;
+    signal g: Electrical;
+    signal d2: Electrical;
+    let v1 = Source { dc: 5.0 }(d1, gnd);
+    let v2 = Source { dc: 5.0 }(g, gnd);
+    let v3 = Source { dc: 5.0 }(d2, gnd);
+    let m1 = Vdmos { temp: Some(60.0), vto: Some(4.0), kp: Some(8.0), lambda: 0.01, tcvth: -4e-3, mu: -1.3, rd: 0.05, trd1: 4e-3 }(d1, g, gnd);
+    let m2 = Vdmos { dtemp: 30.0, vto: Some(4.0), kp: Some(8.0), lambda: 0.01, tcvth: -4e-3, mu: -1.3, rd: 0.05, trd1: 4e-3 }(d2, g, gnd);
+}

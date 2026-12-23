@@ -43,7 +43,9 @@ names at most one table: eight aspects name none, the seven of the call environm
 
 `Read.element` chooses an element of an array and is taken only by the three aspects of a discrete pin;
 it MUST be 0 elsewhere. It is 0 for a single value. For an array it is a constant element below the
-element count, or `WHOLE_ARRAY` (`u64::MAX`), in which case the read holds an `ArrayView` (8.6).
+element count, or `WHOLE_ARRAY` (`u64::MAX`), in which case the read holds an `ArrayView` (8.6). `WHOLE_ARRAY` is valid for `DISCRETE_PIN_VALUE` and
+`DISCRETE_PIN_PREVIOUS` alone: the view answers `CHANGED` for each element, so a whole-array read of
+`DISCRETE_PIN_CHANGED` adds nothing and is refused (V4(e), section 10).
 
 | `aspect::` | Value | Table | Bytes | Read | Written |
 | --- | --- | --- | --- | --- | --- |
@@ -153,8 +155,8 @@ Five conditions belong to the same rule.
    `TERM_RESPONSE`; a term of another operator has none.
 
 Condition 3 costs no capability. The front end never emits such a read: for each array element that an
-`analog` block reads it makes a single-valued mirror, defined as that element, and the analog code
-reads the mirror.
+`analog` block reads, or that an operating-point variable a host asked for reads (6.5), it makes a
+single-valued mirror, defined as that element, and the analog code reads the mirror.
 
 **7.4 Partials.** A partial declares that the function computes ∂ `writes[write]` at byte
 `write_offset` / ∂ `reads[read]` at byte `read_offset`. Both bytes MUST be the start of a real. The
@@ -166,7 +168,9 @@ as a `Write` does, and gives the byte range that commits through it MAY write; t
 the target's bytes, so it is empty for an event pin. `REPLACES_PENDING`: each commit through the site
 removes every pending commit of the site. `minimum_delay` is a promise that every commit through the
 site has a delay of at least that many seconds. A promise under one tick of the session, zero included,
-promises nothing and is ignored at bind; a commit that breaks a kept promise is a fault.
+promises nothing and is ignored at bind; a commit that breaks a kept promise is a fault. A site's index
+is its position in the reaction's `commit_sites`; the producer numbers them in the source order of the
+commits (9.2).
 
 ## 8. Entry points
 
@@ -328,7 +332,11 @@ nets flagged `RELAXED_LOOP_ALLOWED`. The order of the reactions of one microstep
 be observable.
 
 **9.2 Commits.** Commits to the same bytes that apply in one microstep are ordered by (the instant
-each was made, the index of its commit site, the order of the calls); the last is the value. A commit
+each was made, the index of the reaction in `reactions`, the index of its commit site, the order of
+the calls); the last is the value. The index of a commit site is its position in `commit_sites` of the
+reaction, and a producer lists the reactions of a body, and the sites of each reaction, **in the order
+of the commits in the source of the body**: two reactions that commit to one signal at one instant give
+the value of the last reaction in source order. A commit
 removes the pending commits of its own site, to overlapping bytes of the same element, that are due at
 or after its own due instant. One writer is allowed per net, and per element of an array net: the
 digital function that writes it, or the instance whose commit sites name it, or else the host.
@@ -357,4 +365,4 @@ write is refused, nothing changes, and the refusal names the instance and the co
 **9.5 Finite values.** A value that is not finite, in anything the present solve reads (a term, a
 delay, a limit, a wanted partial, a kernel value, a steady gain, a response), fails the solve with the
 instance, the entry and its origin. A
-crossing value that is not a number does not fire; an infinite one fails the solve.
+crossing value that is not finite fails nothing: it does not fire and the solver warns (`W0501`).

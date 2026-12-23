@@ -3,7 +3,7 @@
 use piperine_ir::{TypeConstant, IrReal};
 use super::control::{ControlArgument, FnValue};
 use super::{CompositeKind, Bindings, ConstEval, ConstFault};
-use crate::refusal::forms::{StructureForm, ValueForm};
+use crate::refusal::forms::ValueForm;
 use crate::pom::{BinaryOperator, BodyExpressionId, BodyExpressionKind, LanguageItem};
 use std::cmp::Ordering;
 use piperine_numbers::dynamic::DynamicInteger;
@@ -147,7 +147,7 @@ impl ConstEval<'_, '_> {
                 let folded = self.fold(args[0], bindings)?;
                 match self.saturated_integer(args[0], folded) {
                     Some(at) => Ok(self.optional(usize::try_from(at).ok().and_then(|at| elements.get(at)).copied())),
-                    None => Err(ConstFault::refused(expr, StructureForm::IndexThatIsNotInteger)),
+                    None => Err(ConstFault::mistyped(expr, "an index that is not an integer")),
                 }
             }
             CalleeMethod::RangeContains => {

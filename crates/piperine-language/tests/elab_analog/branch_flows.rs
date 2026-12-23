@@ -13,6 +13,11 @@ impl Sources {
     fn design(body: &str) -> String {
         format!("module M(a: Electrical, o: Electrical) {{ k: f64 = 2.0; }}\nanalog for M {{ {body} }}\nmodule Top() {{ signal a: Electrical; signal o: Electrical; let m = M {{ }}(a, o); }}")
     }
+
+    /// The same design with a signal `held` of `Tracked`, which `body` contributes to once: what an operator with a memory reads.
+    fn holding(body: &str) -> String {
+        Self::design(body).replace("{ k: f64 = 2.0; }", "{ signal held: Tracked; k: f64 = 2.0; }")
+    }
 }
 
 #[test]
@@ -51,7 +56,7 @@ fn a_flow_sum_adds_contributions_in_a_loop_a_match_or_holding_a_site() {
     let text = matched.to_string();
     assert!(text.contains("flow$0 += 5.0") && text.contains("flow$0 += 7.0"), "{text}");
     // a contribution that holds a `ddt` makes its site once: the local adds the rate the contribution adds
-    let ddt = SourceElaboration::ir(&Sources::design("i(a, gnd) +> ddt(v(a, gnd)); v(o, gnd) +> i(a, gnd) + ddx(i(a, gnd) * v(a, gnd), v(a, gnd));"), "Top");
+    let ddt = SourceElaboration::ir(&Sources::design("i(a, gnd) +> ddt(a, gnd); v(o, gnd) +> i(a, gnd) + ddx(i(a, gnd) * v(a, gnd), v(a, gnd));"), "Top");
     let text = ddt.to_string();
     assert!(text.contains("let term = rate(D0)") && text.contains("flow$0 += term") && !text.contains("D1"), "{text}");
     assert!(text.contains("potential +> direct (flow$0 + flow$0)"), "{text}");
@@ -124,25 +129,27 @@ fn eval08_ac7_i_b_reads_flow_potential_branch_declared() {
 
 #[test]
 fn a_flow_read_inside_the_input_of_a_core_module_is_the_sum_and_a_true_cycle_stays_e0353() {
-    // the input of `ddt` and of `delay` reads the sum the block holds of the flow, as the block does: no cycle, no `E0353`
-    let read = SourceElaboration::run(&Sources::design("v(o, gnd) +> ddt(i(a, gnd)) + delay(i(a, gnd), 1n); i(a, gnd) +> 1.0;"), "Top");
+    // the signal `ddt` and `delay` read holds the sum the block holds of the flow, as the block reads it: no cycle, no `E0353`
+    let read = SourceElaboration::run(&Sources::holding("potential(held) +> i(a, gnd); v(o, gnd) +> ddt(held) + delay(held, 1n); i(a, gnd) +> 1.0;"), "Top");
     assert!(read.is_ok(), "{:?}", read.err().map(|found| found.iter().map(|d| d.diagnostic.message.clone()).collect::<Vec<_>>()));
-    // the contribution to the branch reads, in the input of `ddt`, the flow it adds to: a cycle with no unknown in it
-    let cycle = SourceElaboration::run(&Sources::design("i(a, gnd) +> ddt(i(a, gnd));"), "Top").expect_err("a cycle through a core module");
+    // a contribution that reads the past of the flow it adds to has the signal for its unknown: no cycle
+    assert!(SourceElaboration::run(&Sources::holding("potential(held) +> i(a, gnd); i(a, gnd) +> ddt(held);"), "Top").is_ok());
+    // and one that reads the flow itself beside it is a cycle with no unknown in it
+    let cycle = SourceElaboration::run(&Sources::holding("potential(held) +> i(a, gnd); i(a, gnd) +> ddt(held) + 2.0 * i(a, gnd);"), "Top").expect_err("a flow read by its own contribution");
     assert_eq!(SourceElaboration::codes(&cycle), ["E0353"]);
 }
 
 #[test]
 fn a_flow_read_in_a_guard_of_a_contribution_to_the_same_branch_is_e0353() {
-    let cycle = SourceElaboration::run(&Sources::design("if i(a, gnd) > 0.5 { i(a, gnd) +> 2.0; } v(o, gnd) +> ddt(i(a, gnd));"), "Top").expect_err("a guard that reads the sum it guards");
+    let cycle = SourceElaboration::run(&Sources::holding("potential(held) +> i(a, gnd); if i(a, gnd) > 0.5 { i(a, gnd) +> 2.0; } v(o, gnd) +> ddt(held);"), "Top").expect_err("a guard that reads the sum it guards");
     assert!(!SourceElaboration::codes(&cycle).is_empty() && SourceElaboration::codes(&cycle).iter().all(|code| code == "E0353"), "{cycle:?}");
 }
 
 #[test]
 fn a_contribution_to_a_flow_a_primitive_reads_may_bind_a_local() {
-    // the input of the `delay` is computed in the block, after the sum: what a contribution binds is in reach
-    let ir = SourceElaboration::ir(&Sources::design("i(a, gnd) +> { let t = 1.0; let n = 0; while n < 3 { t = t * 2.0; n += 1; } t }; v(o, gnd) +> delay(i(a, gnd), 1n);"), "Top");
+    // the density of the `noise` is computed in the block, after the sum: what a contribution binds is in reach
+    let ir = SourceElaboration::ir(&Sources::design("i(a, gnd) +> { let t = 1.0; let n = 0; while n < 3 { t = t * 2.0; n += 1; } t }; i(o, gnd) +> noise(i(a, gnd));"), "Top");
     let text = ir.to_string();
-    let (add, input) = (text.find("flow$0 += term").expect(&text), text.find("let delay0_input = flow$0").expect(&text));
-    assert!(add < input, "{text}");
+    let (add, density) = (text.find("flow$0 += term").expect(&text), text.find("let noise0_density = flow$0").expect(&text));
+    assert!(add < density, "{text}");
 }

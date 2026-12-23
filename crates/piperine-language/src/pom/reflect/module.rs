@@ -188,7 +188,7 @@ impl<'d> ReflectedModule<'d> {
     }
 
     /// Is this an `extern "intrinsic" module`: a core module whose body the simulator provides, declared only in the crate
-    /// `std` (`ddt`, `cross`, §14)?
+    /// `std` (`noise`, `at`, §14)?
     pub fn is_intrinsic(self) -> bool {
         self.data().abi.as_ref().is_some_and(crate::pom::body::Literal::is_intrinsic_abi)
     }
@@ -325,6 +325,11 @@ impl<'d> Signal<'d> {
     /// The signal's initial-value expression, if written.
     pub fn initial_value(self) -> Option<ReflectedExpression<'d>> {
         self.data().initial_value.map(|e| self.declaration.design().expression(e))
+    }
+
+    /// The `where` the signal's committed values meet, if written.
+    pub fn where_clause(self) -> Option<ReflectedExpression<'d>> {
+        self.data().where_.map(|e| self.declaration.design().expression(e))
     }
 
     /// The nature of the signal's type, through arrays and `flip`.

@@ -82,7 +82,7 @@ impl TermsLaboratory {
         names.iter().position(|n| n == "terms").expect("a terms function") as u32
     }
 
-    /// `Signs(p, n)`: `i(p, n) +> 3·v(p, n) − 1.0` then `i(p, n) +> −ddt(5·v(p, n))`, written as
+    /// `Signs(p, n)`: `i(p, n) +> 3·v(p, n) − 1.0` then `charge(q) +> 5·v(p, n); i(p, n) +> −ddt(q)`, written as
     /// the addends `[3·v, −(1.0)]` and `[−ddt(5·v)]`.
     fn signs() -> CompiledBodies {
         let mut b = IrBuilder::new();
@@ -126,7 +126,7 @@ impl TermsLaboratory {
         CompiledBodies::of(b.finish(top))
     }
 
-    /// `Remember(a, n)`: `i(a, gnd) +> 0.5 * last_accepted(v(a, gnd))`, one last-accepted site.
+    /// `Remember(a, n)`: `i(a, gnd) +> 0.5 * last_accepted(a, gnd)`, one last-accepted site.
     fn last_accepted_body() -> CompiledBodies {
         let mut b = IrBuilder::new();
         let el = Devices::electrical(&mut b);

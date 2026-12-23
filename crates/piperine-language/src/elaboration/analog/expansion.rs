@@ -15,7 +15,6 @@ use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::digital::emitting_callables::{CapturedNames, EmittingCallable};
 use crate::elaboration::structure::bundle_references::{BoundBundle, BundleName};
 use super::unroll::DEPTH;
-use crate::refusal::forms::StructureForm;
 use crate::msl::Span;
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId};
 use crate::types::CheckedType;
@@ -187,13 +186,8 @@ impl AnalogLowering<'_, '_, '_> {
                         None => ExpansionArgument::Handle { param: *param, target },
                     }
                 }
-                (Some(CheckedType::Str), Some(arg)) => match self.digital().text_of(scope, arg) {
-                    Some(text) => ExpansionArgument::Text { param: *param, text },
-                    None => {
-                        self.elaboration.refuse(scope.values.file, self.state.design.expression_node(arg).span, StructureForm::StrThatIsNotTextAfterExpansion);
-                        return None;
-                    }
-                },
+                // a `str` chosen at run time is a value like any other: the index of its text
+                (Some(CheckedType::Str), Some(arg)) if self.digital().is_text_known(scope, arg) => ExpansionArgument::Text { param: *param, text: self.digital().required_text(scope, arg)? },
                 (_, Some(arg)) => {
                     let folded = self.fold_scalar(scope, arg);
                     ExpansionArgument::Value { param: *param, value: self.values().lower_expression(scope, arg)?, folded }

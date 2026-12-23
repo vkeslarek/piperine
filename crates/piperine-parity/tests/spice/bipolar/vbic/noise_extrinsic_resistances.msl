@@ -1,0 +1,16 @@
+//! Twin of `noise_extrinsic_resistances.cir`: the thermal noise of rc, rb and re, and the noise rbp that ngspice places across re; rci and rbi given as 0, which ngspice and the library store as 0.01 Ohm, the least resistance of vbicmpar.c.
+mod devices;
+use devices::*;
+use std::spice::bipolar::Vbic;
+
+module NoiseExtrinsicResistances() {
+    signal b: Electrical;
+    signal c: Electrical;
+    signal vcc: Electrical;
+    signal vin: Electrical;
+    let v1 = Source { dc: 0.75, ac: 1.0 }(vin, gnd);
+    let r1 = Resistor { r: 1000.0 }(vin, b);
+    let v2 = Source { dc: 3.0 }(vcc, gnd);
+    let r2 = Resistor { r: 1000.0 }(vcc, c);
+    let q1 = Vbic { is: 1e-16, ibei: 1e-18, rcx: Some(20.0), rbx: Some(50.0), re: Some(5.0), rbp: 40.0, rci: 0.0, rbi: 0.0, cje: 1e-13 }(c, b, gnd, gnd);
+}

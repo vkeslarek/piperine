@@ -1,0 +1,11 @@
+* nmos, the depletion-mode device with no card but codep 1 (the depletion defaults of hsm2set.c 522-530: vfbc, nsubc, lp, nsubp, muesr1, corecip, copprv): id-vgs at vds = 1.0 V
+VD d 0 DC 1.0
+VG g 0 DC 0.0
+VS s 0 DC 0.0
+VB b 0 DC 0.0
+M1 d g s b hm l=1e-07 w=1e-05
+.model hm nmos level=68
++ codep=1
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
+.dc vg -1.5 1.8 0.05
+.end

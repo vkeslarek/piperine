@@ -1,0 +1,21 @@
+//! Twin of `capacitance_bias3.cir`: the overlap and intrinsic capacitances in AC at vgs = 1.8 V, vds = 0.05 V.
+mod devices;
+use devices::*;
+use std::spice::bsim::Bsim3;
+
+/// The card `ncard` of `capacitance_bias3.cir`.
+alias Card = Bsim3 { paramchk: 1, nch: Some(1.7e17), toxm: Some(1.5e-08), xl: -3e-08, vth0: Some(0.7), k1: Some(0.5), k2: Some(0.0), dsub: Some(0.56), vfb: Some(-0.55), u0: Some(670.0), uc: Some(-4.65e-11), rsh: 10.0, rdsw: 100.0, cgbo: Some(0.0), cgdl: 2e-10, cgsl: 2e-10, noff: 0.9, voffcv: 0.02, kt2: -0.022, ute: -1.48, uc1: Some(-5.6e-11), pbswg: Some(1.0), cjswg: Some(5e-10), mjswg: Some(0.33), tpb: 0.005, tcj: 0.001, tpbsw: 0.005, tcjsw: 0.001, tpbswg: 0.005, tcjswg: 0.001 };
+
+module CapacitanceBias3() {
+    signal b: Electrical;
+    signal d: Electrical;
+    signal g: Electrical;
+    signal vdd: Electrical;
+    signal vg: Electrical;
+    let v1 = Source { dc: 1.8, ac: 1.0 }(vg, gnd);
+    let rg = Resistor { r: 100000.0 }(vg, g);
+    let v2 = Source { dc: 0.05 }(vdd, gnd);
+    let rd = Resistor { r: 1000.0 }(vdd, d);
+    let v3 = Source { dc: 0.0 }(b, gnd);
+    let m1 = Card { w: 1e-05, l: 1e-06 }(d, g, gnd, b);
+}

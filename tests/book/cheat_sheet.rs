@@ -96,7 +96,7 @@ fn the_analog_card_runs() {
     // placed on a 1 V source it draws 1 V / 1 k, drives `vout` to `gain * v(inp)` = 2 V and leaves the
     // capacitor open at DC
     let chapter = Chapter::read();
-    let before = format!("{}module M(a: Electrical, b: Electrical, vout: Electrical, inp: Electrical, p: Electrical, n: Electrical) {{ r: f64 = 1k; gain: f64 = 2.0; c: f64 = 1p; }}\n", Surroundings::PARTS);
+    let before = format!("{}module M(a: Electrical, b: Electrical, vout: Electrical, inp: Electrical, p: Electrical, n: Electrical) {{ r: f64 = 1k; gain: f64 = 2.0; c: f64 = 1p; signal q: Charge; }}\n", Surroundings::PARTS);
     let after = "module Top() { signal inp: Electrical; signal drive: Electrical; let s = Vdc(inp); let m = M(inp, gnd, drive, inp, drive, gnd); }\n";
     let ran = chapter.wrapped("contributions.msl", &before, "cheatsheet#4", after).run(Commands::operating_point()).unwrap_or_else(|failure| panic!("{failure}"));
     assert_eq!(ran.signal("Top.inp"), 1.0);
@@ -121,7 +121,7 @@ fn the_debug_prints_card_runs_with_its_analog_trace() {
     // cheatsheet#7 (runs since analog-operators T37): the four reactions that print and `analog for M { emit("newton", ..); }`:
     // the `settle` event (L52) and the trace in `analog` (L49) both run
     let chapter = Chapter::read();
-    let before = "module M(a: Electrical, in clk: Bit, in d: Bit) { vth: f64 = 0.5; signal q: Bit = false; }\n";
+    let before = "module M(a: Electrical, in clk: Bit, in d: Bit) { vth: f64 = 0.5; signal q: Bit = false; signal over: Tracked; }\n";
     let after = "module Top() { signal a: Electrical; signal c: Bit = false; signal d: Bit = false; let m = M(a, c, d); }\nanalog for Top { v(a, gnd) +> 0.7; }\n";
     let model = chapter.wrapped("prints.msl", before, "cheatsheet#7", after);
     model.run(Commands::operating_point()).unwrap_or_else(|failure| panic!("cheatsheet#7: {failure}"));

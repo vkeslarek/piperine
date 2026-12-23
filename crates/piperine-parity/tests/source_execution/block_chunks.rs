@@ -29,13 +29,13 @@ impl StructuredBlock {
                 20 => lines.push("emit(\"newton\", v: x20);".to_string()),
                 25 if both => lines.push("if en { v(b, gnd) +> x25 * 0.5; i(b, gnd) +> x24 * 1.0e-3; }".to_string()),
                 25 => lines.push("if en { v(b, gnd) +> x25 * 0.5; } else { i(b, gnd) +> v(b) * 1.0e-3 + x24 * 1.0e-6; }".to_string()),
-                31 => lines.push("i(a, gnd) +> ddt(x31 * 1.0e-12);".to_string()),
+                31 => lines.push("charge(q) +> x31 * 1.0e-12; i(a, gnd) +> ddt(q);".to_string()),
                 _ => {}
             }
         }
         lines.push(format!("i(a, gnd) +> x{} * 1.0e-4;", Self::LINKS - 1));
         format!(
-            "module Device(a: Electrical, b: Electrical, in en: Bit) {{}}
+            "module Device(a: Electrical, b: Electrical, in en: Bit) {{ signal q: Charge; }}
             analog for Device {{ {} }}
             module Bench() {{
                 signal s: Electrical;

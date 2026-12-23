@@ -29,16 +29,12 @@ use crate::elaboration::elaborator::ElaboratorScope;
 /// A site whose call stands in an `analog` block, by its place in its table.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(in crate::elaboration) enum MarkedSite {
-    /// A `ddt`: its state, then its `abstol`.
-    Derivative(u32),
     /// A `noise`: its density.
     Noise(u32),
     /// A `delay`: its input, its time, then its maximum.
     Delay(u32),
     /// A `convolve`: its input, its `steady`, its two closures, then the tolerances it was given.
     Convolution(u32),
-    /// A `last_accepted`: its input.
-    LastAccepted(u32),
     /// A `limit`: the marked expression is its node.
     Limit(u32),
     /// An `ac_stim`: the marked expression is its node.
@@ -477,13 +473,6 @@ impl AnalogLowering<'_, '_, '_> {
     fn give_inputs(&mut self, scope: &mut ElaboratorScope, walk: &mut ShadowWalk, arm: &ShadowArm, site: MarkedSite, inputs: Vec<LoweredExpr>) {
         let mut inputs = inputs.into_iter();
         match site {
-            MarkedSite::Derivative(k) => {
-                let state = inputs.next().map(|state| self.input(scope, walk, arm, (state, format!("d{k}_state")), WhereOff::Finite));
-                let abstol = inputs.next().map(|abstol| self.input(scope, walk, arm, (abstol, format!("d{k}_abstol")), WhereOff::Same));
-                let table = &mut self.state.digital.structure.derivatives[k as usize];
-                table.state = state.unwrap_or(table.state);
-                table.abstol = abstol;
-            }
             MarkedSite::Noise(k) => {
                 let density = inputs.next().map(|density| self.input(scope, walk, arm, (density, format!("noise{k}_density")), WhereOff::Zero));
                 let table = &mut self.state.digital.structure.noise_sources[k as usize];
@@ -501,11 +490,6 @@ impl AnalogLowering<'_, '_, '_> {
                 table.maximum = maximum;
             }
             MarkedSite::Convolution(k) => self.give_convolution(scope, walk, arm, k, inputs),
-            MarkedSite::LastAccepted(k) => {
-                let input = inputs.next().map(|input| self.input(scope, walk, arm, (input, format!("last_accepted{k}_input")), WhereOff::Finite));
-                let table = &mut self.state.digital.structure.last_accepted[k as usize];
-                table.input = input.unwrap_or(table.input);
-            }
             MarkedSite::BoundStep(site) => {
                 let Some(step) = inputs.next() else { return };
                 // where the call is always reached the statement holds the step itself

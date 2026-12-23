@@ -25,6 +25,7 @@ impl<'s> Validator<'s> {
     /// Checks `shape` against V1 to V9 in order; the first rule broken is the refusal.
     pub fn check(shape: &'s RawShape<'s>) -> Result<(), ValidationRefusal> {
         let validator = Validator { shape };
+        validator.short_descriptor()?;
         validator.unreadable_lists()?;
         validator.undefined_constants()?;
         validator.indices_out_of_range()?;
@@ -52,6 +53,16 @@ impl<'s> Validator<'s> {
     }
 
     // ─── V1 ────────────────────────────────────────────────────────────────
+
+    /// Before V1's lists: a descriptor whose `size` is under the one read here has no tables to walk, so it is
+    /// refused as unreadable.
+    fn short_descriptor(&self) -> Result<(), ValidationRefusal> {
+        let read = size_of::<RawShape<'_>>();
+        if (self.shape.size as usize) < read {
+            return Err(Self::refuse_list(Rule::UnreadableList, "size", format!("the shape's size {} is under the {read} bytes this reader knows", self.shape.size)));
+        }
+        Ok(())
+    }
 
     /// V1: every list of the shape can be read.
     fn unreadable_lists(&self) -> Result<(), ValidationRefusal> {
@@ -328,6 +339,9 @@ impl<'s> Validator<'s> {
     /// A use that gives an element to an aspect that takes none, or an index to an aspect with no table.
     fn use_where_zero_is_required(entry: &Entry<'s>) -> Option<String> {
         entry.uses().iter().find_map(|used| {
+            if used.element == WHOLE_ARRAY && used.aspect == aspect::DISCRETE_PIN_CHANGED {
+                return Some(format!("{} asks for `WHOLE_ARRAY` of a discrete pin's change, which the view of its value answers", used.what));
+            }
             if used.element != 0 && !AspectFacts::takes_element(used.aspect) {
                 return Some(format!("{} gives an element to an aspect of no discrete pin", used.what));
             }
@@ -435,16 +449,24 @@ impl<'s> Validator<'s> {
         (!Self::leaf_at_start(&pin.layout, leaf::F64)).then(|| format!("{what} names pin {}, which holds no real at byte 0", pin.name.as_str()))
     }
 
-    /// A where condition without a boolean at byte 0, an array's initial value of the wrong length, or an element count of 0.
+    /// A where condition without a boolean at byte 0, an initial value of the wrong length, or an element count of 0.
     fn discrete_pin_value_wrong(pin: &crate::raw::RawDiscretePin<'_>) -> Option<String> {
         if pin.flags & discrete_pin_flag::WHERE_CONDITION != 0 && !Self::leaf_at_start(&pin.layout, leaf::BOOL) {
             return Some("a where condition holds no boolean at byte 0".into());
         }
-        let count = Self::element_count(pin)?;
+        let Some(count) = Self::element_count(pin) else {
+            return Self::initial_value_of_one_element_wrong(pin);
+        };
         if count == 0 {
             return Some("element_count is 0".into());
         }
         Self::initial_value_length_wrong(pin, count)
+    }
+
+    /// An initial value of a single-valued pin that is not its layout long.
+    fn initial_value_of_one_element_wrong(pin: &crate::raw::RawDiscretePin<'_>) -> Option<String> {
+        let length = pin.initial_value.len();
+        (pin.present & 1 != 0 && length != pin.layout.size as usize).then(|| format!("initial_value of {length} bytes is not one element of {} bytes", pin.layout.size))
     }
 
     /// An initial value of an array that is neither one element nor every element long.

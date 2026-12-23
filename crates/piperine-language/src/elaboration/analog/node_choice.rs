@@ -20,7 +20,7 @@ use crate::elaboration::constants::Bindings;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::structure::bundle_references::BundleStart;
 use crate::msl::Span;
-use crate::pom::{BodyArm, BlockNode, BundlePlace, DeclarationId, DeclarationKind, FnData, BodyExpressionId, BodyExpressionKind, BodyPatternKind, PatternId, PomResolution, BodyStatementKind};
+use crate::pom::{BodyArm, BlockNode, BundlePlace, DeclarationId, DeclarationKind, FnData, BodyExpressionId, BodyExpressionKind, BodyPatternKind, LanguageItem, PatternId, PomResolution, BodyStatementKind};
 use crate::types::{Callee, CheckedType};
 
 /// One node argument of a probe.
@@ -46,6 +46,11 @@ pub(in crate::elaboration) enum ProbePurpose {
         value: BodyExpressionId,
         /// The `ddx` call.
         span: Span,
+    },
+    /// The history of the potential, read by a function over a carrier (`histories.rs`).
+    History {
+        /// The function.
+        item: LanguageItem,
     },
 }
 
@@ -90,7 +95,7 @@ impl ChosenOperand {
 }
 
 /// What a node argument chosen at run time is made of.
-struct ChoiceWalk {
+pub(super) struct ChoiceWalk {
     /// The outermost choice.
     root: BodyExpressionId,
     /// Every expression of the choice that gives a node.
@@ -166,7 +171,7 @@ struct ChoiceScope<'s> {
 impl AnalogLowering<'_, '_, '_> {
     /// The node expression the choice `expr` folds to in `scope`: the arm its condition or scrutinee selects, the result of a
     /// block, through every choice nested in them. `None` when `expr` is no choice; `Some(None)` after a diagnostic.
-    pub(super) fn chosen_node(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<Option<FoldedNode>> {
+    pub(in crate::elaboration) fn chosen_node(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<Option<FoldedNode>> {
         let chosen = self.folded_node(scope, expr)?;
         if chosen.is_none() {
             // a condition that does not fold reads what only the run knows, through a function the checker cannot see into
@@ -203,6 +208,7 @@ impl AnalogLowering<'_, '_, '_> {
         }
         match probe.purpose {
             ProbePurpose::Read { flow } => self.probe_read(scope, probe.probe, &terminals, flow, probe.value_type, probe.origin),
+            ProbePurpose::History { item } => self.history_read(scope, (probe.probe, item), &terminals, probe.value_type, probe.origin),
             ProbePurpose::Derivative { value, span } => self.derivative_of(scope, value, probe.probe, &terminals, span, probe.origin),
         }
     }
@@ -236,7 +242,7 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// The choice the node argument `operand` makes at run time, itself or through the handles it names: one the checker
     /// found to read the run, or one that does not fold (a condition that calls a function reading the run).
-    fn run_time_choice(&mut self, scope: &ElaboratorScope, operand: BodyExpressionId) -> Option<ChoiceWalk> {
+    pub(super) fn run_time_choice(&mut self, scope: &ElaboratorScope, operand: BodyExpressionId) -> Option<ChoiceWalk> {
         let mut nodes = BTreeSet::new();
         let mut at = operand;
         let root = loop {

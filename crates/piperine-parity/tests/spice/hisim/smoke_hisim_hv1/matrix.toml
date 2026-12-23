@@ -1,0 +1,60 @@
+# The smoke matrix of HiSIM_HV 1.2.4 (ngspice level 73, version 1.24): one operating point per polarity and terminal
+# variant, the library's HisimHv1 wrappers against ngspice-47 with the cards of `tests/hisimhv1/{nmos,pmos}/parameters`
+# (W = 50u, L = 5u, the gate at 5 V, the drain at 10 V, source and bulk grounded, all mirrored for pmos; qaSpec
+# dcSw_Id1_vb0). The cards' entries that ngspice-47 hisimhv1 does not know (it warns and ignores them) are left out.
+
+[[cell]]
+condition = "nmos, the four terminals of the qaSpec, the cards as given: the drain and bulk supply currents"
+analysis = "op"
+case = "nmos_plain"
+quantities = ["i(v1)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the substrate as a fifth terminal at 0 V (cosubnode = 1): the drain and bulk supply currents"
+analysis = "op"
+case = "nmos_substrate"
+quantities = ["i(v1)", "i(v3)", "i(v4)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the temperature node as a fifth terminal, self-heating on (coselfheat = 1, powrat = 0.5, qaSpec dcSw_she): the drain and bulk supply currents; at rest here (powrat)"
+analysis = "op"
+case = "nmos_self_heating"
+quantities = ["i(v1)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the substrate and the temperature node as the fifth and sixth terminals (cosubnode = 1, coselfheat = 1, powrat = 0.5): the drain and bulk supply currents"
+analysis = "op"
+case = "nmos_substrate_self_heating"
+quantities = ["i(v1)", "i(v3)", "i(v4)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the four terminals of the qaSpec, the cards as given: the drain and bulk supply currents"
+analysis = "op"
+case = "pmos_plain"
+quantities = ["i(v1)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the substrate as a fifth terminal at 0 V (cosubnode = 1): the drain and bulk supply currents"
+analysis = "op"
+case = "pmos_substrate"
+quantities = ["i(v1)", "i(v3)", "i(v4)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the temperature node as a fifth terminal, self-heating on (coselfheat = 1, powrat = 0.5, qaSpec dcSw_she): the drain and bulk supply currents; at rest here (powrat)"
+analysis = "op"
+case = "pmos_self_heating"
+quantities = ["i(v1)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the substrate and the temperature node as the fifth and sixth terminals (cosubnode = 1, coselfheat = 1, powrat = 0.5): the drain and bulk supply currents; at rest here (powrat)"
+analysis = "op"
+case = "pmos_substrate_self_heating"
+quantities = ["i(v1)", "i(v3)", "i(v4)"]
+contract = "DC_CURRENT"

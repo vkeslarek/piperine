@@ -39,7 +39,7 @@ impl TickResolution {
         let count = (seconds / self.seconds_per_tick).round();
         // `i64::MAX as f64` is 2^63, which is itself out of range.
         if !count.is_finite() || count >= i64::MAX as f64 || count < i64::MIN as f64 {
-            return Err(DigitalError::TickRange { code: "E0502", seconds });
+            return Err(DigitalError::TickRange { code: "E0502", seconds, instance: String::new(), statement: 0, tick: 0, arms: false });
         }
         Ok(DigitalTick(count as i64))
     }
@@ -62,7 +62,7 @@ impl TickResolution {
         }
         match now.0.checked_add(advance) {
             Some(at) => Ok(Due::At(DigitalTick(at))),
-            None => Err(DigitalError::TickRange { code: "E0502", seconds: after }),
+            None => Err(DigitalError::TickRange { code: "E0502", seconds: after, instance: String::new(), statement: 0, tick: now.0, arms: false }),
         }
     }
 }

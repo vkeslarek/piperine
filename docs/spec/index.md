@@ -47,6 +47,12 @@ across files. Appendices are lettered A–I; their items are cited as `A.2`, `B.
 Rule numbers are identifiers. Within a section the rules are grouped under *Static semantics*
 and *Dynamic semantics*, so they need not appear in ascending order. Each rule appears once.
 
+**Warning codes.** A warning is a diagnostic of severity `warning`. It has a code `Wppnn`, with
+the same `pp` as an error of the same part, and is listed in the table of the part that states
+it: `W0101` (`x as T` with `x: T`, §1.4.5), `W0301` (a connected `in` port discards its `= value`,
+§8.1.7), `W0501` (a non-finite value of a `cross` expression, §17.3). A warning changes no result
+and no exit status; with `--deny-warnings` the implementation treats each as an error.
+
 **Code font.** `monospace` marks source text: keywords, operators, names, literals and
 grammar symbols. An example block is MSL source unless it is labelled otherwise.
 
@@ -222,7 +228,7 @@ decides. Nothing with a rule of its own is left out of the table.
 | 4 | drive | what one module writes to one carrier; the carrier's value is its nature's combination of the drives | definitions (`=`), commits, initial values, `others()`; on a node, the module's branches | [5.2](part_ii_carriers.md#52-drives), [8.2](part_iii_structure.md#82-the-body) |
 | 5 | param | a value fixed during a solve; the model reads it, the host sets it | defaults, `where`, structural params | [8.1](part_iii_structure.md#81-ports-and-params), [9](part_iii_structure.md#9-quantities) |
 | 6 | module | ports, params and a netlist of signals and instances, fixed at elaboration; with its params bound it is a value, and calling that value places an instance; with some params bound it may be given a name, an alias | templates, aliases, generation, `extern` modules, `m`, `dtemp`, every operator with state (`ddt`, `cross`, `idt`, …) | [8](part_iii_structure.md#8-modules), [8.6](part_iii_structure.md#86-aliases) |
-| 7 | `let` | names an expression; every read in one context gives the same value (P5.4); an instance bound by a `let` has its name | value inputs and results (a `let` across the instance boundary), instances inside expressions | [8.2](part_iii_structure.md#82-the-body), [8.3](part_iii_structure.md#83-instances-inside-expressions) |
+| 7 | `let` | names an expression; every read in one context gives the same value (P5.4); an instance bound by a `let` has its name | operands and results (a `let` across the instance boundary), instances inside expressions | [8.2](part_iii_structure.md#82-the-body), [8.3](part_iii_structure.md#83-instances-inside-expressions) |
 | 8 | `analog for M` | `probe +> x` adds `x` to the flow or to the potential of a branch, a pair of nodes, at every Newton iteration | switch branches, small-signal, noise | [11](part_iv_behavior.md#11-analog) |
 | 9 | `digital for M` | a reaction `on ev { q <- x; }` runs once when `ev` fires; its commits apply at the next microstep | `after` | [12](part_iv_behavior.md#12-digital) |
 | 10 | event | a value of type `Event`: it fires at instants; `\|\|` and `&&` on events are the functions of `LogicalOr` and `LogicalAnd` | `changed`, `at`, `cross`, `settle()`, `\|\|`, guards | [13](part_iv_behavior.md#13-events) |
@@ -255,17 +261,26 @@ module Front(vin: Electrical, in clk: Bit, out q: Bit = false) {
     hyst: f64 = 50m;
     signal above_th: Bit = false;        // state: a signal
     signal d: Bit;
+    signal over: Tracked;                // two values followed over time
+    signal under: Tracked;
     d = above_th;                        // structure: a combinational definition
 }
 
+analog for Front {
+    potential(over) +> v(vin) - vth - hyst / 2.0;
+    potential(under) +> vth - hyst / 2.0 - v(vin);
+}
+
 digital for Front {
-    on above(v(vin) - vth - hyst / 2.0) { above_th <- true; }    // an analog event
-    on above(vth - hyst / 2.0 - v(vin)) { above_th <- false; }
+    on above(over) { above_th <- true; }              // an analog event
+    on above(under) { above_th <- false; }
     on clk.rise() { q <- d; }                                    // a digital event
 }
 ```
 
-The module body is the netlist: ports, params, two signals, one definition. Behavior is in the
+The module body is the netlist: ports, params, four signals, one definition. The `analog` block says which two values are
+followed over time: a crossing is of a signal, never of an expression, and these two add no unknown to the solve
+([§6 rule 19](part_ii_carriers.md#6-continuous-carriers)). The rest of the behavior is in the
 `digital` block: three reactions, two on crossings of the input and one on the clock. `above`
 is a stdlib module with a result of type `Event` ([§22.2](part_vii_stdlib.md#222-analog-functions-and-modules));
 each use is an instance. Nothing in the model keeps state outside its signals. This instant is
@@ -318,6 +333,7 @@ Each term has one defining occurrence. The table points at it.
 | alias, target (of an alias) | [§8.6](part_iii_structure.md#86-aliases) |
 | active (of a `limit` instance) | [§18](part_v_execution.md#18-limiting) rule 5 |
 | `analog` block | [§11](part_iv_behavior.md#11-analog) |
+| anonymous instance | [§8.3.3](part_iii_structure.md#83-instances-inside-expressions) (path `<module>#[<k>]`) |
 | analysis, `Analysis` | [§11.1](part_iv_behavior.md#111-one-block-every-analysis) |
 | behavior block | [§10](part_iv_behavior.md#10-behavior-blocks) |
 | bench | [§23](part_viii_host.md#23-testbenches-and-optimization) |
@@ -406,7 +422,7 @@ Each term has one defining occurrence. The table points at it.
 | place, local | [§1.5.12](part_i_values.md#15-expressions) |
 | param, structural param | [§8.1](part_iii_structure.md#81-ports-and-params) |
 | package, parse, elaboration, run, host (phases) | [§0.3](#03-conformance) |
-| port, value input | [§8.1](part_iii_structure.md#81-ports-and-params) |
+| port, operand | [§8.1](part_iii_structure.md#81-ports-and-params) |
 | probe | [§6](part_ii_carriers.md#6-continuous-carriers) |
 | quantity | [§9](part_iii_structure.md#9-quantities) |
 | reaction | [§12.1](part_iv_behavior.md#121-reactions) |

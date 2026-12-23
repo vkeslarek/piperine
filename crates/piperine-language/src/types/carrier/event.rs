@@ -192,9 +192,10 @@ impl CarrierTyping<'_, '_> {
         }
     }
 
-    /// Whether `expr`, through parentheses, is a `cross` or an `at` placed in an `analog` block, or a call of a `fn` that places
-    /// one, which is a placement like any other there (§13 rule 10): its `Event` is no value out of place. A call the instance
-    /// dispatches is one when some instance places: the elaborator judges the instance (`judge_unwatched_event`).
+    /// Whether `expr`, through parentheses, is an `at` placed in an `analog` block, or a call of a `fn` that gives a `cross` or
+    /// an `at`, which stands there as they do (§13 rule 10), or a `cross` a statement of one holds or a `let` of one names (§13 rule 8): its
+    /// `Event` is no value out of place. A `cross` in any other expression of the block is judged as an edge is (§13 rule 22). A call
+    /// the instance dispatches is one when some instance gives one: the elaborator judges the instance (`judge_unwatched_event`).
     pub(in crate::types) fn is_analog_event_placement(&self, expr: BodyExpressionId) -> bool {
         if self.state.values.context() != TypeCheckContext::Analog {
             return false;
@@ -203,7 +204,22 @@ impl CarrierTyping<'_, '_> {
         while let BodyExpressionKind::Parenthesized(inner) = &self.state.design.expression_node(placed).kind {
             placed = *inner;
         }
-        self.state.result.event_sources().may_place(placed)
+        match self.state.result.callees.get(&placed) {
+            Some(Callee::Core(LanguageItem::Cross)) => self.stands_whole_in_a_statement(placed),
+            _ => self.state.result.event_sources().may_give(placed),
+        }
+    }
+
+    /// Whether nothing but parentheses is written around `expr` in the statement that holds it.
+    fn stands_whole_in_a_statement(&self, expr: BodyExpressionId) -> bool {
+        let mut around = self.state.design.parent_expression(expr);
+        while let Some(outer) = around {
+            if !matches!(self.state.design.expression_node(outer).kind, BodyExpressionKind::Parenthesized(_)) {
+                return false;
+            }
+            around = self.state.design.parent_expression(outer);
+        }
+        true
     }
 
     /// The `digital` block `behavior`: the head of each reaction is an `Event` (`E0430`), and a generation `for`/`if` around

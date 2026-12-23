@@ -1,0 +1,9 @@
+* the smoke run of an n-channel level-2 transistor: saturated through a drain resistor, with series resistances and a body bias
+V1 vdd 0 DC 5.0
+V2 g 0 DC 2.5
+V3 b 0 DC -1.0
+R1 vdd d 10000.0
+M1 d g 0 b mn w=20u l=4u
+.model mn NMOS (level=2 vto=0.8 kp=4e-5 gamma=0.5 phi=0.65 lambda=0.02 rd=10.0 rs=10.0 tox=5e-8 nsub=1e16 u0=550.0 ucrit=2e4 uexp=0.1 delta=0.3 xj=3e-7 ld=0.2u)
+.op
+.end

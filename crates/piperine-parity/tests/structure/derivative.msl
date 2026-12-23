@@ -23,7 +23,7 @@ analog for Ramp { v(p, gnd) +> now() * 1.0e3; }
 
 /// Injects `k * v(c) * dv(a)/dt` into `o`.
 module Mixer(a: Electrical, c: Electrical, o: Electrical) { k: f64 = 1m; }
-analog for Mixer { i(gnd, o) +> k * v(c) * ddt(v(a)); }
+analog for Mixer { i(gnd, o) +> k * v(c) * ddt(a); }
 
 module ProductBench() {
     signal a: Electrical;
@@ -48,7 +48,7 @@ module ProductAcBench() {
 // -- AS-07 AC 4: a `ddt` result read by an event
 
 module Watcher(a: Electrical) {
-    let dv = ddt(v(a));
+    let dv = ddt(a);
 }
 digital for Watcher { on at(1m) { emit("d", x: dv); } }
 
@@ -67,21 +67,36 @@ module EquilibriumBench() {
     let load = Resistor { r: 1k }(a, gnd);
 }
 
-// -- AS-07 AC 5: the `abstol` of a `ddt` term
+// -- AS-07 AC 5: the tolerance of the state of a `ddt`, the `ABSTOL` of the nature of its carrier
 
-/// A capacitor whose charge has the absolute tolerance `tol`.
-module ToleranceCapacitor(p: Electrical, n: Electrical) {
+/// A charge kept to 1e-18 C.
+pub nature FineCharge;
+impl Potential<Coulomb> for FineCharge { const UNITS: str = "C"; const ABSTOL: f64 = 1e-18; }
+
+/// A charge kept to 1e-3 C.
+pub nature LooseCharge;
+impl Potential<Coulomb> for LooseCharge { const UNITS: str = "C"; const ABSTOL: f64 = 1e-3; }
+
+/// A capacitor whose charge has the absolute tolerance 1e-18 C.
+module FineCapacitor(p: Electrical, n: Electrical) {
+    signal q: FineCharge;
     c: f64 = 1.5915494309189535e-9;
-    tol: f64 = 1e-18;
 }
-analog for ToleranceCapacitor { i(p, n) +> ddt(c * v(p, n), tol); }
+analog for FineCapacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }
+
+/// The same capacitor whose charge has the absolute tolerance 1e-3 C.
+module LooseCapacitor(p: Electrical, n: Electrical) {
+    signal q: LooseCharge;
+    c: f64 = 1.5915494309189535e-9;
+}
+analog for LooseCapacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }
 
 module RcBench() {
     signal vin: Electrical;
     signal r#out: Electrical = 0.0;
     let source = Level { volts: 1.0 }(vin);
     let r1 = Resistor { r: 1000.0 }(vin, r#out);
-    let c1 = ToleranceCapacitor { tol: 1e-18 }(r#out, gnd);
+    let c1 = FineCapacitor(r#out, gnd);
 }
 
 module LooseRcBench() {
@@ -89,7 +104,7 @@ module LooseRcBench() {
     signal r#out: Electrical = 0.0;
     let source = Level { volts: 1.0 }(vin);
     let r1 = Resistor { r: 1000.0 }(vin, r#out);
-    let c1 = ToleranceCapacitor { tol: 1e-3 }(r#out, gnd);
+    let c1 = LooseCapacitor(r#out, gnd);
 }
 
 // -- AS-04 AC 1: §11.2's `Bounded`, held at its bound by a switch branch
@@ -99,17 +114,21 @@ module Square(p: Electrical) {}
 analog for Square { v(p, gnd) +> if now() < 2.0 { 1000.0 } else { -1000.0 }; }
 
 module Bounded(p: Electrical, n: Electrical) {
+    signal over: Tracked;
+    signal under: Tracked;
     hi: f64 = 1.0;
     signal xs: State = 0.0;
     signal at_hi: Bit = false;
     let drift = v(p, n) * 1e-3;
 }
 analog for Bounded {
-    if at_hi { pos(xs) +> hi; } else { rate(xs) +> ddt(pos(xs)) - drift; }
+    if at_hi { pos(xs) +> hi; } else { rate(xs) +> ddt(xs) - drift; }
+    potential(under) +> -drift;
+    potential(over) +> pos(xs) - hi;
 }
 digital for Bounded {
-    on above(pos(xs) - hi) { at_hi <- true; }
-    on above(-drift) && at_hi { at_hi <- false; }
+    on above(over) { at_hi <- true; }
+    on above(under) && at_hi { at_hi <- false; }
 }
 
 module BoundedBench() {
@@ -126,22 +145,24 @@ fn gain_of(factor: f64) -> f64 {
     factor * milli
 }
 
-/// `ddt(3m * v(a))` written inline, into `o`.
-module InlineIfMixer(a: Electrical, o: Electrical) {}
-analog for InlineIfMixer { i(gnd, o) +> ddt(if true { 3m * v(a) } else { v(a) }); }
+/// The derivative of `3m * v(a)`, chosen by an `if` over a constant, into `o`.
+module InlineIfMixer(a: Electrical, o: Electrical) { signal q: Charge; }
+analog for InlineIfMixer { charge(q) +> if true { 3m * v(a) } else { v(a) }; i(gnd, o) +> ddt(q); }
 
 /// The same through a `let` that calls a `fn`, read by the condition and an arm of an `if`.
-module FnIfMixer(a: Electrical, o: Electrical) {}
+module FnIfMixer(a: Electrical, o: Electrical) { signal q: Charge; }
 analog for FnIfMixer {
     let gain = gain_of(3.0);
-    i(gnd, o) +> ddt(if gain > 0.0 { gain * v(a) } else { v(a) });
+    charge(q) +> if gain > 0.0 { gain * v(a) } else { v(a) };
+    i(gnd, o) +> ddt(q);
 }
 
 /// The same through a `let` that binds an `Option`, read by the condition and an arm of an `if`.
-module OptionIfMixer(a: Electrical, o: Electrical) { factor: Option<f64> = Some(3.0); }
+module OptionIfMixer(a: Electrical, o: Electrical) { signal q: Charge; factor: Option<f64> = Some(3.0); }
 analog for OptionIfMixer {
     let gain = factor.unwrap_or(1.0) * 1m;
-    i(gnd, o) +> ddt(if factor.is_some() { gain * v(a) } else { v(a) });
+    charge(q) +> if factor.is_some() { gain * v(a) } else { v(a) };
+    i(gnd, o) +> ddt(q);
 }
 
 module InlineIfBench() { signal a: Electrical; signal o: Electrical; let ramp = Ramp(a); let mixer = InlineIfMixer(a, o); let load = Resistor { r: 1.0 }(o, gnd); }
@@ -149,10 +170,11 @@ module FnIfBench() { signal a: Electrical; signal o: Electrical; let ramp = Ramp
 module OptionIfBench() { signal a: Electrical; signal o: Electrical; let ramp = Ramp(a); let mixer = OptionIfMixer(a, o); let load = Resistor { r: 1.0 }(o, gnd); }
 
 /// The same through a `let` that binds an `Option` read by a `match` under the `if`.
-module HeldIfMixer(a: Electrical, o: Electrical) { factor: Option<f64> = Some(3.0); }
+module HeldIfMixer(a: Electrical, o: Electrical) { signal q: Charge; factor: Option<f64> = Some(3.0); }
 analog for HeldIfMixer {
     let held = factor;
-    i(gnd, o) +> ddt(if factor.is_some() { match held { Some(k) => k * 1m * v(a), None => v(a) } } else { v(a) });
+    charge(q) +> if factor.is_some() { match held { Some(k) => k * 1m * v(a), None => v(a) } } else { v(a) };
+    i(gnd, o) +> ddt(q);
 }
 
 module HeldIfBench() { signal a: Electrical; signal o: Electrical; let ramp = Ramp(a); let mixer = HeldIfMixer(a, o); let load = Resistor { r: 1.0 }(o, gnd); }
@@ -244,13 +266,14 @@ module OptionLocalBench() {
 analog for OptionLocalBench { v(a, gnd) +> 0.7; }
 
 /// The same through a body `let` (§8.2.12) that calls a `fn`, read by the condition and an arm of an `if`.
-module BodyFnMixer(a: Electrical, o: Electrical) { let gain = gain_of(3.0); }
-analog for BodyFnMixer { i(gnd, o) +> ddt(if gain > 0.0 { gain * v(a) } else { v(a) }); }
+module BodyFnMixer(a: Electrical, o: Electrical) { signal q: Charge; let gain = gain_of(3.0); }
+analog for BodyFnMixer { charge(q) +> if gain > 0.0 { gain * v(a) } else { v(a) }; i(gnd, o) +> ddt(q); }
 
 /// The same through a body `let` that binds an `Option`, read by a `match` under the `if`.
-module BodyOptionMixer(a: Electrical, o: Electrical) { factor: Option<f64> = Some(3.0); let held = factor; }
+module BodyOptionMixer(a: Electrical, o: Electrical) { signal q: Charge; factor: Option<f64> = Some(3.0); let held = factor; }
 analog for BodyOptionMixer {
-    i(gnd, o) +> ddt(if factor.is_some() { match held { Some(k) => k * 1m * v(a), None => v(a) } } else { v(a) });
+    charge(q) +> if factor.is_some() { match held { Some(k) => k * 1m * v(a), None => v(a) } } else { v(a) };
+    i(gnd, o) +> ddt(q);
 }
 
 module BodyFnBench() { signal a: Electrical; signal o: Electrical; let ramp = Ramp(a); let mixer = BodyFnMixer(a, o); let load = Resistor { r: 1.0 }(o, gnd); }

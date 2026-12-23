@@ -8,12 +8,14 @@ use devices::*;
 /// every other solve is the capacitor (in a sweep `is_static()` and `analysis(Analysis::Transient)` are
 /// false, so its admittance is `jω·c`, §11.1.5).
 module CapIc(p: Electrical, n: Electrical) {
+    signal q: Charge;
     c: f64 where c >= 0.0;
     ic: f64 = 0.0;
 }
 analog for CapIc {
+    charge(q) +> c * v(p, n);
     if analysis(Analysis::Transient) && is_static() { v(p, n) +> ic; }
-    else { i(p, n) +> ddt(c * v(p, n)); }
+    else { i(p, n) +> ddt(q); }
 }
 
 module UicRc() {

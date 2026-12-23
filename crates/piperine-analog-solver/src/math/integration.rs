@@ -36,8 +36,8 @@ pub struct DdtState {
     pub charge: [f64; 3],
     /// The companion current (the state's derivative) at `t_n` and `t_{n+1}`.
     pub current: [f64; 2],
-    /// The instance's own `abstol` (§14, §17.2 Resolution), when it gave one: it replaces the
-    /// run's flow `abstol` for this state.
+    /// The state's own tolerance (§14.5.2, §17.2.1), the `ABSTOL` of the nature of its carrier, when its term gives one: it
+    /// replaces the run's `chgtol` for this state.
     pub abstol: Option<f64>,
 }
 
@@ -150,11 +150,11 @@ impl TrBdf2 {
 
     /// The tolerance one state's error is measured against, as ngspice's `CKTterr` takes it: the
     /// larger of `h·(abstol + reltol·max(|i_n|, |i_{n+1}|))` and
-    /// `reltol·max(|q_n|, |q_{n+1}|, chgtol)`. The state's own `abstol` replaces the run's.
+    /// `reltol·max(|q_n|, |q_{n+1}|, chgtol)`. The state's own tolerance, the `ABSTOL` of the nature of its carrier, replaces the run's
+    /// `chgtol` (§17.2.1).
     fn state_bound(state: &DdtState, tol: &Tolerances, h: f64) -> f64 {
-        let abstol = state.abstol.unwrap_or(tol.abstol);
-        let by_current = h * (abstol + tol.reltol * state.current[0].abs().max(state.current[1].abs()));
-        let by_charge = tol.reltol * state.charge[0].abs().max(state.charge[2].abs()).max(tol.chgtol);
+        let by_current = h * (tol.abstol + tol.reltol * state.current[0].abs().max(state.current[1].abs()));
+        let by_charge = tol.reltol * state.charge[0].abs().max(state.charge[2].abs()).max(state.abstol.unwrap_or(tol.chgtol));
         by_current.max(by_charge)
     }
 
@@ -292,9 +292,9 @@ mod tests {
     struct ChargeTolerance;
 
     impl ChargeTolerance {
-        /// Tolerances with `chgtol` as given and every other value as the run's default.
+        /// Tolerances with `chgtol` as given, a flow `abstol` of 0 and every other value as the run's default.
         fn with_chgtol(chgtol: f64) -> Tolerances {
-            Tolerances { chgtol, ..Tolerances::default() }
+            Tolerances { chgtol, abstol: 0.0, ..Tolerances::default() }
         }
     }
 
@@ -303,11 +303,14 @@ mod tests {
         // q = [0, 1e-16, 3e-16] C, no current, abstol 0: Milne's difference is
         // 3e-16 − (1e-16 + 0.7071…·1e-16) = 1.2929e-16 C. With chgtol 1e-14 the bound is
         // reltol·chgtol = 1e-17 C → 12.929; with chgtol 1e-16 it is reltol·3e-16 = 3e-19 C → 430.97.
-        let state = DdtState { charge: [0.0, 1e-16, 3e-16], current: [0.0, 0.0], abstol: Some(0.0) };
+        let state = DdtState { charge: [0.0, 1e-16, 3e-16], current: [0.0, 0.0], abstol: None };
         let slope_scale = (1.0 - TrBdf2::GAMMA) / TrBdf2::GAMMA;
         let error = 3e-16 - (1e-16 + slope_scale * 1e-16);
         let under = TrBdf2::state_lte(&[state], &ChargeTolerance::with_chgtol(1e-14), 1e-9);
         let above = TrBdf2::state_lte(&[state], &ChargeTolerance::with_chgtol(1e-16), 1e-9);
+        // the state's own tolerance stands in the place of the run's
+        let own = DdtState { abstol: Some(1e-14), ..state };
+        assert_eq!(TrBdf2::state_lte(&[own], &ChargeTolerance::with_chgtol(1e-16), 1e-9), under);
         assert!((under - error / 1e-17).abs() < 1e-6 * under, "chgtol above the charge: {under}");
         assert!((above - error / 3e-19).abs() < 1e-6 * above, "chgtol below the charge: {above}");
         assert!(above > 10.0 * under);
@@ -337,9 +340,9 @@ mod tests {
         // reltol·max(|q_n|, |q_{n+1}|, chgtol) = reltol·h² (abstol 0, no current), so the ratio is
         // 1/reltol.
         let h = 1e-3;
-        let tol = Tolerances::default();
+        let tol = Tolerances { abstol: 0.0, ..Tolerances::default() };
         let q = |fraction: f64| (fraction * h).powi(2);
-        let state = DdtState { charge: [q(0.0), q(TrBdf2::GAMMA), q(1.0)], current: [0.0, 0.0], abstol: Some(0.0) };
+        let state = DdtState { charge: [q(0.0), q(TrBdf2::GAMMA), q(1.0)], current: [0.0, 0.0], abstol: None };
         let ratio = TrBdf2::jump_lte(&[state], &tol, h);
         let expected = 1.0 / tol.reltol;
         assert!((ratio - expected).abs() < 0.01 * expected, "ratio {ratio}, expected {expected}");

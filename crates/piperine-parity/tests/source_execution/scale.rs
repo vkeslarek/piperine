@@ -78,6 +78,7 @@ impl ScaleFixture {
         ];
         lines.extend(Self::params());
         lines.extend(Self::INTERNAL_NODES.iter().map(|node| format!("    signal {node}: Electrical;")));
+        lines.extend((0..Self::STATES).map(|state| format!("    signal q{state}: Charge;")));
         lines.extend(Self::body_lets());
         lines.push("}".to_string());
         lines.push(String::new());
@@ -169,7 +170,8 @@ impl ScaleFixture {
         lines.push("    i(bi, si) +> 1e-9 * vbs;".to_string());
         for state in 0..Self::STATES {
             let (from, to) = Self::PAIRS[state % Self::PAIRS.len()];
-            lines.push(format!("    i({from}, {to}) +> ddt(1e-15 * {} * {} * v({from}, {to}));", Self::real(10 + state), Self::shaped((state * 5) % self.chains)));
+            lines.push(format!("    charge(q{state}) +> 1e-15 * {} * {} * v({from}, {to});", Self::real(10 + state), Self::shaped((state * 5) % self.chains)));
+            lines.push(format!("    i({from}, {to}) +> ddt(q{state});"));
         }
         for source in 0..Self::NOISE_SOURCES {
             let (from, to) = match source {
@@ -227,6 +229,7 @@ module Compact(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     signal si: Electrical;
     signal gi: Electrical;
     signal bi: Electrical;
+    signal q: Charge;
 }
 
 analog for Compact {
@@ -239,7 +242,8 @@ analog for Compact {
     i(di, si) +> 1e-3 * vds * (1.0 + 0.1 / (1.0 + vgs * vgs).sqrt());
     i(gi, si) +> 1e-9 * vgs;
     i(bi, si) +> 1e-9 * v(bi, si);
-    i(gi, si) +> ddt(1e-15 * vgs);
+    charge(q) +> 1e-15 * vgs;
+    i(gi, si) +> ddt(q);
     i(di, si) +> white_noise(1e-22, \"n0\");
 }
 ";
@@ -1035,7 +1039,7 @@ fn the_fixture_has_the_size_of_a_large_device_model() {
         assert_eq!(module.matches(&format!("    let {selector}_")).count(), 60, "body lets of {selector}");
     }
     assert_eq!(analog.matches("    let ").count(), 3_000 + 3, "lets of the analog block");
-    assert_eq!(module.matches("    signal ").count(), 4, "internal nodes");
+    assert_eq!(module.matches("    signal ").count(), 4 + 12, "internal nodes, and the signal of each charge");
     assert_eq!(analog.matches("ddt(").count(), 12, "charges");
     assert_eq!(analog.matches("_noise(").count(), 14, "noise sources");
     assert!(analog.contains(".exp()") && analog.contains(".ln()") && analog.contains(".sqrt()"), "exp, ln and sqrt");

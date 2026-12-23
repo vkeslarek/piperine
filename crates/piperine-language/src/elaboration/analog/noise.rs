@@ -27,6 +27,7 @@ impl AnalogLowering<'_, '_, '_> {
         }
         let [density, rest @ ..] = args else { return None };
         let density = self.lower_site_inputs(scope, |this, scope| this.lower_site_value(scope, *density))?;
+        let density = self.density_over_copies(scope, density)?;
         let group = self.noise_group(scope, rest.first().copied())?;
         let source = self.state.digital.structure.noise_sources.len() as u32;
         self.state.digital.structure.noise_sources.push(NoiseSource { name: format!("noise{source}"), group, density, origin: origin.clone() });

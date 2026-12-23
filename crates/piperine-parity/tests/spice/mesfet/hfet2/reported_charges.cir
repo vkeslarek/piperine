@@ -1,0 +1,8 @@
+* the gate charges and the charge currents ngspice reports for a level-6 HFET while its gate rises through the threshold, 1e+15 in parallel over seconds so that they stand far above the floor of the contract
+VD d 0 DC 2.0
+VG g 0 PULSE(-0.3 0.6 0.02 3 1 10 20)
+Z1 d g 0 ncard l=1e-6 w=10e-6 m=1e+15
+.model ncard nhfet (level=6 js=10 n=1.5 lambda=0.17)
+.options interp reltol=1e-6
+.tran 0.02 3 2 0.0002
+.end

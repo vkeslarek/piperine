@@ -1,0 +1,1077 @@
+// Derived from ngspice-47: src/spicelib/devices/devsup.c, src/spicelib/devices/mos3/mos3.c, src/spicelib/devices/mos3/mos3acld.c, src/spicelib/devices/mos3/mos3ask.c, src/spicelib/devices/mos3/mos3load.c, src/spicelib/devices/mos3/mos3mpar.c, src/spicelib/devices/mos3/mos3noi.c, src/spicelib/devices/mos3/mos3set.c, src/spicelib/devices/mos3/mos3temp.c.
+// Copyright 1985 - 2018, Regents of the University of California and others. Modified BSD licence; see `std/spice/NOTICE`.
+
+//! The level-3 MOS transistor of ngspice (`M`, `level=3`): the semi-empirical short-channel model, with the static
+//! feedback on the threshold (`eta`), the mobility modulation by the gate (`theta`), the velocity saturation (`vmax`),
+//! the short-channel factor of the junction depth (`xj`), the narrow-width factor (`delta`), the channel length
+//! modulation (`kappa`), the weak inversion of the fast surface states (`nfs`), the process-derived parameters, the
+//! temperature update, the interchange of source and drain, the bulk junctions with their charges, the overlap and Meyer
+//! gate capacitances, the drain and source resistances with their internal nodes, the limiting of `mos3load.c`, the noise
+//! of `mos3noi.c` per `nlev` and the quantities `mos3ask.c` reports. The functions restate `mos3temp.c` and the routine
+//! `moseq3` of `mos3load.c` in their order; the module's body follows the temperature function and the load function.
+
+use std::spice::constants::{BOLTZMANN, BOLTZMANN_OVER_CHARGE, CHARGE, REFERENCE_TEMPERATURE};
+
+use std::spice::junction::{band_gap_energy, built_in_potential_shift, capacitance_at_temperature, critical_voltage, potential_at_temperature, thermal_voltage};
+
+use std::spice::mosfet::meyer::{bulk_junction_charge, meyer_gate_bulk_capacitance, meyer_gate_drain_capacitance, meyer_gate_source_capacitance, overlap_capacitance, resistance_conductance, sheet_conductance};
+
+use std::spice::mosfet::mos1::MosfetPolarity;
+
+use std::spice::temperature::device_kelvin;
+
+/// The permittivity of the gate oxide ngspice's level 3 writes in `mos3temp.c` (`3.9 * 8.854214871e-12`), F/m: its
+/// digits differ from `std::spice::constants::SILICON_DIOXIDE_PERMITTIVITY`.
+const OXIDE_PERMITTIVITY: f64 = 3.9 * 8.854214871e-12;
+
+/// The permittivity of silicon (`EPSSIL` of `mos3temp.c` and `mos3load.c`), F/m.
+const SILICON_PERMITTIVITY: f64 = 11.7 * 8.854214871e-12;
+
+/// The channel length a device takes when `l` is left out: ngspice's built-in `defl`, 100 µm (`CKTdefaultMosL`) [m].
+const DEFAULT_LENGTH: f64 = 1e-4;
+
+/// The channel width a device takes when `w` is left out: ngspice's built-in `defw`, 100 µm (`CKTdefaultMosW`) [m].
+const DEFAULT_WIDTH: f64 = 1e-4;
+
+/// The surface potential the model takes when `phi` is left out and not derived from `nsub` (`mos3set.c`) [V].
+const DEFAULT_SURFACE_POTENTIAL: f64 = 0.6;
+
+/// The least surface potential the derivation from `nsub` gives (`MAX(.1, phi)` of `mos3temp.c`) [V].
+const MINIMUM_SURFACE_POTENTIAL: f64 = 0.1;
+
+/// The intrinsic carrier density of silicon at 300 K the temperature law of `mos3temp.c` starts from [1/m^3].
+const INTRINSIC_DENSITY_AT_300_KELVIN: f64 = 1.45e16;
+
+/// The temperature the intrinsic carrier density is given at (the `300` of `mos3temp.c`) [K].
+const INTRINSIC_DENSITY_TEMPERATURE: f64 = 300.0;
+
+/// The factor of the static feedback: `eta` times it over `cox l^3` is the change of the threshold per volt of drain
+/// voltage (`8.15e-22` of `moseq3` in `mos3load.c`).
+const STATIC_FEEDBACK_SCALE: f64 = 8.15e-22;
+
+/// The constant term of the depletion width ratio of the short-channel factor (`coeff0` of `moseq3`).
+const SHORT_CHANNEL_CONSTANT: f64 = 0.0631353;
+
+/// The linear term of the depletion width ratio of the short-channel factor (`coeff1` of `moseq3`).
+const SHORT_CHANNEL_LINEAR: f64 = 0.8013292;
+
+/// The quadratic term of the depletion width ratio of the short-channel factor (`coeff2` of `moseq3`).
+const SHORT_CHANNEL_QUADRATIC: f64 = -0.01110777;
+
+/// The least saturation conductance of the channel length modulation with velocity saturation (`MAX(1.0e-12, gdsat)`
+/// of `moseq3`) [S].
+const MINIMUM_SATURATION_CONDUCTANCE: f64 = 1.0e-12;
+
+/// The largest exponent `exp` takes without overflow (`MAX_EXP_ARG` of ngspice).
+const MAXIMUM_EXPONENT: f64 = 709.0;
+
+/// The smallest number whose logarithm ngspice takes (`N_MINLOG` of `noisedef.h`): the floor of the current in the
+/// flicker noise [A].
+const MINIMUM_LOGARITHM_ARGUMENT: f64 = 1e-38;
+
+/// What the channel equations of the level-3 model read besides the three voltages: the device's size, its model
+/// parameters at its temperature and its multiplier, as `mos3temp.c` and the start of `mos3load.c` leave them.
+pub struct Mos3ChannelParameters {
+    /// The effective channel length `l - 2 ld + xl` [m] (`EffectiveLength`).
+    pub length: f64,
+    /// The effective channel width `w - 2 wd + xw` [m] (`EffectiveWidth`).
+    pub width: f64,
+    /// The oxide capacitance per area [F/m^2] (`MOS3oxideCapFactor`).
+    pub oxide_capacitance_per_area: f64,
+    /// The oxide capacitance of the channel, times the multiplier [F] (`OxideCap`).
+    pub oxide_capacitance: f64,
+    /// The static feedback coefficient as the model card gives it (`MOS3eta`).
+    pub eta: f64,
+    /// The surface potential at the device's temperature [V] (`MOS3tPhi`).
+    pub surface_potential: f64,
+    /// The junction depth [m] (`MOS3junctionDepth`).
+    pub junction_depth: f64,
+    /// The coefficient of the depletion width, `sqrt(alpha)`, zero when `nsub` is left out [m/V^0.5]
+    /// (`MOS3coeffDepLayWidth`).
+    pub depletion_width_coefficient: f64,
+    /// The lateral diffusion [m] (`MOS3latDiff`).
+    pub lateral_diffusion: f64,
+    /// The bulk threshold parameter, given or derived from `nsub` [V^0.5] (`MOS3gamma`).
+    pub gamma: f64,
+    /// The narrow-width factor `delta π εsi / (2 cox)` [m] (`MOS3narrowFactor`).
+    pub narrow_factor: f64,
+    /// The built-in voltage at the device's temperature with the sign of the polarity taken out [V]
+    /// (`MOS3tVbi * MOS3type`).
+    pub built_in: f64,
+    /// The fast surface state density [1/(cm^2 V)] (`MOS3fastSurfaceStateDensity`).
+    pub fast_surface_states: f64,
+    /// The device's multiplier (`MOS3m`).
+    pub multiplier: f64,
+    /// The mobility modulation by the gate [1/V] (`MOS3theta`).
+    pub theta: f64,
+    /// The surface mobility at the device's temperature [cm^2/(V s)] (`MOS3tSurfMob`).
+    pub surface_mobility: f64,
+    /// The maximum drift velocity of the carriers, zero for none [m/s] (`MOS3maxDriftVel`).
+    pub maximum_drift_velocity: f64,
+    /// The transconductance of the channel, `kp(T) m w / l` [A/V^2] (`Beta`).
+    pub beta: f64,
+    /// The saturation field factor of the channel length modulation [1/V] (`MOS3kappa`).
+    pub kappa: f64,
+    /// The depletion factor `2 εsi / (q nsub)`, zero when `nsub` is left out [m^2/V] (`MOS3alpha`).
+    pub alpha: f64,
+}
+
+/// What the channel equations of the level-3 model give at one bias, in the frame of the device's mode and with the
+/// sign of the polarity taken out.
+pub struct Mos3Channel {
+    /// The drain current [A] (`cdrain`).
+    pub current: f64,
+    /// The turn-on voltage [V] (`von`).
+    pub von: f64,
+    /// The saturation voltage [V] (`vdsat`).
+    pub vdsat: f64,
+}
+
+/// The intrinsic carrier density of silicon at `kelvin` [1/m^3]: `ni_temp` of `mos3temp.c`, from its value at 300 K
+/// through the band gap at `kelvin`. From ngspice-47 `src/spicelib/devices/mos3/mos3temp.c`; see `std/spice/NOTICE`.
+pub fn mos3_intrinsic_carrier_density(kelvin: f64) -> f64 {
+    let gap = band_gap_energy(1.16, 7.02e-4, 1108.0, kelvin);
+    let factor = (kelvin / INTRINSIC_DENSITY_TEMPERATURE) * (kelvin / INTRINSIC_DENSITY_TEMPERATURE).sqrt();
+    let activation = (0.5 * gap * ((1.0 / INTRINSIC_DENSITY_TEMPERATURE) - (1.0 / kelvin)) / BOLTZMANN_OVER_CHARGE).exp();
+    INTRINSIC_DENSITY_AT_300_KELVIN * (factor * activation)
+}
+
+/// The surface potential derived from the substrate doping `doping` [1/m^3] at the nominal thermal voltage
+/// `nominal_thermal` and the intrinsic density `intrinsic`: `2 vt ln(nsub / ni)`, at least 0.1 V.
+/// From ngspice-47 `src/spicelib/devices/mos3/mos3temp.c`; see `std/spice/NOTICE`.
+pub fn mos3_surface_potential_from_doping(doping: f64, nominal_thermal: f64, intrinsic: f64) -> f64 {
+    (2.0 * nominal_thermal * (doping / intrinsic).ln()).max(MINIMUM_SURFACE_POTENTIAL)
+}
+
+/// The bulk threshold parameter derived from the substrate doping `doping` [1/m^3] and the oxide capacitance per area:
+/// `sqrt(2 εsi q nsub) / cox`. From ngspice-47 `src/spicelib/devices/mos3/mos3temp.c`; see `std/spice/NOTICE`.
+pub fn mos3_body_factor_from_doping(doping: f64, oxide_capacitance_per_area: f64) -> f64 {
+    (2.0 * SILICON_PERMITTIVITY * CHARGE * doping).sqrt() / oxide_capacitance_per_area
+}
+
+/// The depletion factor `2 εsi / (q nsub)` of the substrate doping `doping` [1/m^3] (`MOS3alpha` of `mos3temp.c`).
+/// From ngspice-47 `src/spicelib/devices/mos3/mos3temp.c`; see `std/spice/NOTICE`.
+pub fn mos3_depletion_factor_from_doping(doping: f64) -> f64 {
+    (SILICON_PERMITTIVITY + SILICON_PERMITTIVITY) / (CHARGE * doping)
+}
+
+/// The flat-band voltage of the process: the difference of the work functions of the gate of type `tpg` and of the
+/// substrate at the surface potential `phi` and the band gap `gap`, less the charge of the surface states `nss` [1/cm^2]
+/// over the oxide capacitance per area. From ngspice-47 `src/spicelib/devices/mos3/mos3temp.c`; see `std/spice/NOTICE`.
+pub fn mos3_flat_band_voltage(polarity_sign: f64, tpg: i32, phi: f64, gap: f64, nss: f64, oxide_capacitance_per_area: f64) -> f64 {
+    let fermis = polarity_sign * 0.5 * phi;
+    let gate_work_function = if tpg != 0 {
+        let fermig = polarity_sign * tpg as f64 * 0.5 * gap;
+        3.25 + 0.5 * gap - fermig
+    } else {
+        3.2
+    };
+    let work_function_difference = gate_work_function - (3.25 + 0.5 * gap + fermis);
+    work_function_difference - nss * 1e4 * CHARGE / oxide_capacitance_per_area
+}
+
+/// The narrow-width factor of the threshold, `delta π εsi / (2 cox)` [m] (`MOS3narrowFactor` of `mos3temp.c`).
+/// From ngspice-47 `src/spicelib/devices/mos3/mos3temp.c`; see `std/spice/NOTICE`.
+pub fn mos3_narrow_width_factor(delta: f64, oxide_capacitance_per_area: f64) -> f64 {
+    delta * 0.5 * PI * SILICON_PERMITTIVITY / oxide_capacitance_per_area
+}
+
+/// The current of a bulk junction at `voltage` with the saturation current `saturation` at the thermal voltage
+/// `thermal`, without the shunt `gmin`: the cubic reverse form at and below `-3 vt`, and above it the exponential cut at
+/// `MAX_EXP_ARG`. From ngspice-47 `src/spicelib/devices/mos3/mos3load.c`; see `std/spice/NOTICE`.
+pub fn mos3_bulk_diode_current(voltage: f64, saturation: f64, thermal: f64) -> f64 {
+    if voltage <= -3.0 * thermal {
+        let arg = 3.0 * thermal / (voltage * EULER_NUMBER);
+        let cube = arg * arg * arg;
+        -saturation * (1.0 + cube)
+    } else {
+        saturation * ((voltage / thermal).min(MAXIMUM_EXPONENT).exp() - 1.0)
+    }
+}
+
+/// The per-iteration limiting of the drain-source voltage of `mos3load.c`: `DEVlimvds` when the previous value is at or
+/// above zero, and the same limiting of the reversed voltage below it.
+/// From ngspice-47 `src/spicelib/devices/mos3/mos3load.c`, `src/spicelib/devices/devsup.c`; see `std/spice/NOTICE`.
+pub fn mos3_limit_drain_source_step(new: f64, old: f64) -> f64 {
+    if old >= 0.0 {
+        limvds(new, old)
+    } else {
+        -limvds(-new, -old)
+    }
+}
+
+/// The thermal noise density `4 k T g` of the conductance `conductance` at `kelvin` [A^2/Hz].
+/// From ngspice-47 `src/spicelib/analysis/nevalsrc.c`; see `std/spice/NOTICE`.
+pub fn mos3_thermal_noise_density(kelvin: f64, conductance: f64) -> f64 {
+    4.0 * BOLTZMANN * kelvin * conductance
+}
+
+/// The square root term of `moseq3`: `phi - vbs` and its root below zero bulk voltage, and above it the root that
+/// approaches zero smoothly, returned as `(phibs, sqphbs)`. From ngspice-47 `src/spicelib/devices/mos3/mos3load.c`; see
+/// `std/spice/NOTICE`.
+pub fn mos3_square_root_term(vbs: f64, phi: f64) -> (f64, f64) {
+    if vbs <= 0.0 {
+        let phibs = phi - vbs;
+        (phibs, phibs.sqrt())
+    } else {
+        let sqphis = phi.sqrt();
+        let sqphbs = sqphis / (1.0 + vbs / (phi + phi));
+        (sqphbs * sqphbs, sqphbs)
+    }
+}
+
+/// The short-channel factor `fshort` of `moseq3`: the share of the depletion charge the gate controls, from the depletion
+/// width at `sqphbs`, the junction depth and the lateral diffusion over the inverse length `oneoverxl`; 1 when `xj` or the
+/// depletion width coefficient is zero. From ngspice-47 `src/spicelib/devices/mos3/mos3load.c`; see `std/spice/NOTICE`.
+pub fn mos3_short_channel_factor(sqphbs: f64, oneoverxl: f64, parameters: Mos3ChannelParameters) -> f64 {
+    if parameters.junction_depth != 0.0 && parameters.depletion_width_coefficient != 0.0 {
+        let wps = parameters.depletion_width_coefficient * sqphbs;
+        let oneoverxj = 1.0 / parameters.junction_depth;
+        let xjonxl = parameters.junction_depth * oneoverxl;
+        let djonxj = parameters.lateral_diffusion * oneoverxj;
+        let wponxj = wps * oneoverxj;
+        let wconxj = SHORT_CHANNEL_CONSTANT + SHORT_CHANNEL_LINEAR * wponxj + SHORT_CHANNEL_QUADRATIC * wponxj * wponxj;
+        let arga = wconxj + djonxj;
+        let argc = wponxj / (1.0 + wponxj);
+        let argb = (1.0 - argc * argc).sqrt();
+        1.0 - xjonxl * (arga * argb - djonxj)
+    } else {
+        1.0
+    }
+}
+
+/// The voltage `vdsc` at which the carriers reach the maximum drift velocity over the channel, for the mobility `us`
+/// [m^2/(V s)]. From ngspice-47 `src/spicelib/devices/mos3/mos3load.c`; see `std/spice/NOTICE`.
+pub fn mos3_velocity_voltage(us: f64, parameters: Mos3ChannelParameters) -> f64 {
+    parameters.length * parameters.maximum_drift_velocity / us
+}
+
+/// The saturation voltage `vdsat` of `moseq3` at the gate voltage `vgsx` and the threshold `vth`: the overdrive over
+/// `1 + fbody`, and with a maximum drift velocity its combination with the velocity voltage at the mobility `us`.
+/// From ngspice-47 `src/spicelib/devices/mos3/mos3load.c`; see `std/spice/NOTICE`.
+pub fn mos3_saturation_voltage(vgsx: f64, vth: f64, onfbdy: f64, us: f64, parameters: Mos3ChannelParameters) -> f64 {
+    if parameters.maximum_drift_velocity <= 0.0 {
+        (vgsx - vth) * onfbdy
+    } else {
+        let vdsc = mos3_velocity_voltage(us, parameters);
+        let arga = (vgsx - vth) * onfbdy;
+        let argb = (arga * arga + vdsc * vdsc).sqrt();
+        arga + vdsc - argb
+    }
+}
+
+/// The length `delxl` by which the channel shortens at the drain voltage `vds` (`kappa`'s channel length modulation of
+/// `moseq3`), before the punch-through approximation; `None` where `moseq3` goes to the weak inversion test without one
+/// (`line700`). Below saturation it is the fourth power of `vds / vdsat` times its value at saturation, when the model has
+/// no maximum drift velocity and a depletion factor; above it, without a maximum drift velocity, the root of
+/// `kappa alpha (vds - vdsat + vdsat / 8)`, and with one the root of the field equation at the saturation current
+/// `cdrain` of the velocity factor `fdrain`. Where `kappa alpha` is zero the shortening is zero with no tangent, as
+/// ngspice's root of zero and its guard `argb != 0` leave it (`dldvd` zero). ngspice's option `badmos3` is off, as by
+/// default. From ngspice-47 `src/spicelib/devices/mos3/mos3load.c`; see `std/spice/NOTICE`.
+pub fn mos3_channel_shortening(vds: f64, vdsat: f64, cdrain: f64, fdrain: f64, onvdsc: f64, parameters: Mos3ChannelParameters) -> Option<f64> {
+    let field_factor = parameters.kappa * parameters.alpha;
+    if vds <= vdsat {
+        if parameters.maximum_drift_velocity > 0.0 || parameters.alpha == 0.0 {
+            None
+        } else if field_factor == 0.0 {
+            Some(0.0)
+        } else {
+            let arga = vds / vdsat;
+            let delxl = (field_factor * vdsat / 8.0).sqrt();
+            let squared = arga * arga;
+            Some(delxl * (squared * squared))
+        }
+    } else if field_factor == 0.0 {
+        if parameters.maximum_drift_velocity > 0.0 && parameters.alpha == 0.0 {
+            None
+        } else {
+            Some(0.0)
+        }
+    } else if parameters.maximum_drift_velocity <= 0.0 {
+        Some((field_factor * (vds - vdsat + (vdsat / 8.0))).sqrt())
+    } else {
+        let cdsat = cdrain;
+        let gdsat = (cdsat * (1.0 - fdrain) * onvdsc).max(MINIMUM_SATURATION_CONDUCTANCE);
+        let emax = parameters.kappa * cdsat * (1.0 / parameters.length) / gdsat;
+        let arga = 0.5 * emax * parameters.alpha;
+        let argc = field_factor;
+        let argb = (arga * arga + argc * (vds - vdsat)).sqrt();
+        Some(argb - arga)
+    }
+}
+
+/// The punch-through approximation of `moseq3`: a shortening `delxl` above half the length `length` is brought back to
+/// `l - l^2 / (4 delxl)`. From ngspice-47 `src/spicelib/devices/mos3/mos3load.c`; see `std/spice/NOTICE`.
+pub fn mos3_punch_through(delxl: f64, length: f64) -> f64 {
+    if delxl > (0.5 * length) {
+        length - (length * length / (4.0 * delxl))
+    } else {
+        delxl
+    }
+}
+
+/// The drain current of `moseq3` with the device on, at the mode's gate, drain and bulk voltages and the thermal voltage
+/// `thermal`, from the threshold `vth`, the turn-on voltage `von`, the weak inversion slope `xn` and the body factor
+/// `fbody`: the mobility modulation, the saturation voltage, the linear-region current, the velocity saturation, the
+/// channel length modulation with its punch-through approximation and the weak inversion below `von`. At `vds = 0` the
+/// expression gives no current and its tangent against `vds` is `beta fgate (vgsx - vth)`, times the weak inversion
+/// factor below `von`: the special case `line900` of `moseq3` (its `gds`, with `gm` and `gmbs` zero).
+/// From ngspice-47 `src/spicelib/devices/mos3/mos3load.c`; see `std/spice/NOTICE`.
+pub fn mos3_conduction(vgs: f64, vds: f64, vth: f64, von: f64, xn: f64, fbody: f64, thermal: f64, parameters: Mos3ChannelParameters) -> Mos3Channel {
+    let onfbdy = 1.0 / (1.0 + fbody);
+    let vgsx = vgs.max(von);
+    let onfg = 1.0 + parameters.theta * (vgsx - vth);
+    let fgate = 1.0 / onfg;
+    let us = parameters.surface_mobility * 1e-4 * fgate;
+    let vdsat = mos3_saturation_voltage(vgsx, vth, onfbdy, us, parameters);
+    let vdsx = vds.min(vdsat);
+    let cdo = vgsx - vth - 0.5 * (1.0 + fbody) * vdsx;
+    let cdnorm = cdo * vdsx;
+    let beta = parameters.beta * fgate;
+    let gated = beta * cdnorm;
+    let onvdsc = if parameters.maximum_drift_velocity > 0.0 {
+        1.0 / mos3_velocity_voltage(us, parameters)
+    } else {
+        0.0
+    };
+    let fdrain = if parameters.maximum_drift_velocity > 0.0 {
+        1.0 / (1.0 + vdsx * onvdsc)
+    } else {
+        0.0
+    };
+    let saturated = if parameters.maximum_drift_velocity > 0.0 {
+        fdrain * gated
+    } else {
+        gated
+    };
+    let modulated = match mos3_channel_shortening(vds, vdsat, saturated, fdrain, onvdsc, parameters) {
+        Some(shortening) => {
+            let delxl = mos3_punch_through(shortening, parameters.length);
+            let dlonxl = delxl * (1.0 / parameters.length);
+            let xlfact = 1.0 / (1.0 - dlonxl);
+            saturated * xlfact
+        }
+        None => saturated,
+    };
+    let current = if vgs < von {
+        let onxn = 1.0 / xn;
+        let ondvt = onxn / thermal;
+        let wfact = ((vgs - von) * ondvt).exp();
+        modulated * wfact
+    } else {
+        modulated
+    };
+    Mos3Channel { current, von, vdsat }
+}
+
+/// The channel of the level-3 model (`moseq3` of `mos3load.c`) at the mode's gate voltage `vgs`, drain voltage `vds`
+/// (at or above zero) and bulk voltage `vbs`, with the sign of the polarity taken out, at the thermal voltage `thermal`:
+/// the square root term, the short-channel factor, the body effect with the narrow-width factor, the static feedback, the
+/// threshold and the turn-on voltage, the cutoff without fast surface states, and the conduction above it.
+/// From ngspice-47 `src/spicelib/devices/mos3/mos3load.c`; see `std/spice/NOTICE`.
+pub fn mos3_channel(vgs: f64, vds: f64, vbs: f64, thermal: f64, parameters: Mos3ChannelParameters) -> Mos3Channel {
+    let oneoverxl = 1.0 / parameters.length;
+    let eta = parameters.eta * STATIC_FEEDBACK_SCALE / (parameters.oxide_capacitance_per_area * parameters.length * parameters.length * parameters.length);
+    let (phibs, sqphbs) = mos3_square_root_term(vbs, parameters.surface_potential);
+    let fshort = mos3_short_channel_factor(sqphbs, oneoverxl, parameters);
+    let gammas = parameters.gamma * fshort;
+    let fbodys = 0.5 * gammas / (sqphbs + sqphbs);
+    let fbody = fbodys + parameters.narrow_factor / parameters.width;
+    let qbonco = gammas * sqphbs + parameters.narrow_factor * phibs / parameters.width;
+    let vbix = parameters.built_in - eta * vds;
+    let vth = vbix + qbonco;
+    if parameters.fast_surface_states != 0.0 {
+        let csonco = CHARGE * parameters.fast_surface_states * 1e4 * parameters.length * parameters.width * parameters.multiplier / parameters.oxide_capacitance;
+        let cdonco = qbonco / (phibs + phibs);
+        let xn = 1.0 + csonco + cdonco;
+        let von = vth + thermal * xn;
+        mos3_conduction(vgs, vds, vth, von, xn, fbody, thermal, parameters)
+    } else if vgs <= vth {
+        Mos3Channel { current: 0.0, von: vth, vdsat: 0.0 }
+    } else {
+        mos3_conduction(vgs, vds, vth, vth, 0.0, fbody, thermal, parameters)
+    }
+}
+
+/// The conductance whose thermal noise is the channel noise of `nlev` 3 (`Sid` of `mos3noi.c`): at the gate overdrive
+/// over `von`, two thirds of `beta vgst (1 + a + a^2) / (1 + a)` times `gdsnoi`, with `a` zero in saturation and
+/// `1 - vds / vdsat` below it, and zero below `von`. `vgs`, `vds`, `von` and `vdsat` are the mode's, with the sign of the
+/// polarity taken out; `beta` is the transconductance over the drawn width and the length less the lateral diffusion.
+/// From ngspice-47 `src/spicelib/devices/mos3/mos3noi.c`; see `std/spice/NOTICE`.
+pub fn mos3_channel_noise_conductance(vgs: f64, vds: f64, von: f64, vdsat: f64, beta: f64, gdsnoi: f64) -> f64 {
+    let vgst = vgs - von;
+    if vgst > 0.0 {
+        let alpha = if vgst <= vds {
+            0.0
+        } else {
+            1.0 - (vds / vdsat)
+        };
+        2.0 / 3.0 * beta * vgst * (1.0 + alpha + alpha * alpha) / (1.0 + alpha) * gdsnoi
+    } else {
+        0.0
+    }
+}
+
+/// The coefficient `k` of the flicker noise `k / f^e` of `mos3noi.c` per `nlev` (ngspice's `ngbehavior` other than
+/// `spice3`): for 0, `m kf |id / m|^af / (leff^2 cox)`; for 1, `m kf |id / m|^af / (weff leff cox)`; for 2 and 3,
+/// `kf gm^2 / (m weff leff cox)`; for any other value `mos3noi.c`'s `switch` has no case and the density stays at its
+/// unit gain, so the coefficient is 1 (with the exponent 0 of `mos3_flicker_exponent`). `length` and `width` are the drawn sizes less twice `ld` and `wd`, `drain_current` is
+/// the drain current `id` and `gm` the transconductance, both with the multiplier in them.
+/// From ngspice-47 `src/spicelib/devices/mos3/mos3noi.c`; see `std/spice/NOTICE`.
+pub fn mos3_flicker_coefficient(nlev: i32, kf: f64, af: f64, drain_current: f64, gm: f64, multiplier: f64, size: (f64, f64, f64)) -> f64 {
+    let (length, width, oxide_capacitance_per_area) = size;
+    let current_power = (drain_current / multiplier).abs().max(MINIMUM_LOGARITHM_ARGUMENT).powf(af);
+    if nlev == 0 {
+        multiplier * kf * current_power / (length * length * oxide_capacitance_per_area)
+    } else if nlev == 1 {
+        multiplier * kf * current_power / (width * length * oxide_capacitance_per_area)
+    } else if nlev == 2 || nlev == 3 {
+        kf * gm * gm / multiplier / (width * length * oxide_capacitance_per_area)
+    } else {
+        1.0
+    }
+}
+
+/// The exponent of the frequency in the flicker noise of `mos3noi.c`: `af` for `nlev` 2 and 3, 1 for 0 and 1, and 0 for
+/// any other value, whose density is the unit gain (no case of the `switch`).
+/// From ngspice-47 `src/spicelib/devices/mos3/mos3noi.c`; see `std/spice/NOTICE`.
+pub fn mos3_flicker_exponent(nlev: i32, af: f64) -> f64 {
+    if nlev == 0 || nlev == 1 {
+        1.0
+    } else if nlev == 2 || nlev == 3 {
+        af
+    } else {
+        0.0
+    }
+}
+
+/// A level-3 MOS transistor with drain `d`, gate `g`, source `s` and bulk `b` (ngspice `M`, `level=3`): the
+/// semi-empirical drain current of `moseq3` with source and drain interchanged when the drain voltage is negative, the
+/// process-derived `vto`, `kp`, `gamma` and `phi`, the temperature update of `mos3temp.c`, the bulk junctions with their
+/// depletion charges, the overlap capacitances and the Meyer gate charges stepped between accepted time points, the drain
+/// and source resistances with their internal nodes (a node exists when `rd`, or `rsh` with `nrd`, is not zero, as in
+/// `mos3set.c`), the thermal, channel and flicker noise per `nlev` and the quantities of `mos3ask.c`.
+/// From ngspice-47 `src/spicelib/devices/devsup.c, src/spicelib/devices/mos3/mos3.c, src/spicelib/devices/mos3/mos3acld.c, src/spicelib/devices/mos3/mos3ask.c, src/spicelib/devices/mos3/mos3load.c, src/spicelib/devices/mos3/mos3mpar.c, src/spicelib/devices/mos3/mos3noi.c, src/spicelib/devices/mos3/mos3set.c, src/spicelib/devices/mos3/mos3temp.c`; see `std/spice/NOTICE`.
+pub module Mos3(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
+    /// The type keyword of the model card: `Nmos` or `Pmos` (ngspice: the `nmos` or `pmos` of the model card).
+    polarity: MosfetPolarity = MosfetPolarity::Nmos;
+    /// Multiplier; left out, the run's multiplicity, else 1.
+    m: Option<f64>;
+    /// Length [m]; left out, ngspice's `defl`, 100 µm.
+    l: Option<f64>;
+    /// Width [m]; left out, ngspice's `defw`, 100 µm.
+    w: Option<f64>;
+    /// Drain area [m^2]; left out, 0.
+    ad: Option<f64>;
+    /// Source area [m^2]; left out, 0 (ngspice: `as`).
+    as_: Option<f64>;
+    /// Drain perimeter [m].
+    pd: f64 = 0.0;
+    /// Source perimeter [m].
+    ps: f64 = 0.0;
+    /// Drain squares.
+    nrd: f64 = 1.0;
+    /// Source squares.
+    nrs: f64 = 1.0;
+    /// Device initially off.
+    off: bool = false;
+    /// Initial D-S voltage [V].
+    icvds: Option<f64>;
+    /// Initial G-S voltage [V].
+    icvgs: Option<f64>;
+    /// Initial B-S voltage [V].
+    icvbs: Option<f64>;
+    /// Instance operating temperature [°C].
+    temp: Option<f64>;
+    /// Instance temperature difference [K].
+    dtemp: f64 = 0.0;
+    /// Threshold voltage [V]; left out, derived from `nsub` when it is given, else 0.
+    vto: Option<f64>;
+    /// Transconductance parameter [A/V^2]; left out, `u0 cox 1e-4`.
+    kp: Option<f64>;
+    /// Bulk threshold parameter [V^0.5]; left out, derived from `nsub` when it is given, else 0.
+    gamma: Option<f64>;
+    /// Surface potential [V]; left out, derived from `nsub` when it is given, else 0.6.
+    phi: Option<f64> where phi.unwrap_or(DEFAULT_SURFACE_POTENTIAL) > 0.0;
+    /// Drain ohmic resistance [Ω].
+    rd: Option<f64>;
+    /// Source ohmic resistance [Ω].
+    rs: Option<f64>;
+    /// B-D junction capacitance [F].
+    cbd: Option<f64>;
+    /// B-S junction capacitance [F].
+    cbs: Option<f64>;
+    /// Bulk junction sat. current [A].
+    is: f64 = 1e-14;
+    /// Bulk junction potential [V].
+    pb: f64 = 0.8;
+    /// Gate-source overlap cap. [F/m].
+    cgso: f64 = 0.0;
+    /// Gate-drain overlap cap. [F/m].
+    cgdo: f64 = 0.0;
+    /// Gate-bulk overlap cap. [F/m].
+    cgbo: f64 = 0.0;
+    /// Sheet resistance [Ω/□].
+    rsh: Option<f64>;
+    /// Bottom junction cap per area [F/m^2].
+    cj: Option<f64>;
+    /// Bottom grading coefficient.
+    mj: f64 = 0.5;
+    /// Side junction cap per area [F/m].
+    cjsw: Option<f64>;
+    /// Side grading coefficient.
+    mjsw: f64 = 0.33;
+    /// Bulk jct. sat. current density [A/m^2].
+    js: f64 = 0.0;
+    /// Oxide thickness [m].
+    tox: f64 = 1e-07;
+    /// Lateral diffusion [m].
+    ld: f64 = 0.0;
+    /// Length mask adjustment [m]; the effective length `l - 2 ld + xl` must be above zero.
+    xl: f64 = 0.0 where l.unwrap_or(DEFAULT_LENGTH) - 2.0 * ld + xl > 0.0;
+    /// Width Narrowing (Diffusion) [m].
+    wd: f64 = 0.0;
+    /// Width mask adjustment [m]; the effective width `w - 2 wd + xw` must be above zero.
+    xw: f64 = 0.0 where w.unwrap_or(DEFAULT_WIDTH) - 2.0 * wd + xw > 0.0;
+    /// Threshold voltage Adjust [V].
+    delvto: f64 = 0.0;
+    /// Surface mobility [cm^2/(V s)].
+    u0: f64 = 600.0;
+    /// Forward bias jct. fit parm.
+    fc: f64 = 0.5;
+    /// Substrate doping [1/cm^3]; given, it must be above the intrinsic density at `tnom`.
+    nsub: Option<f64>;
+    /// Gate type: 1 opposite to the substrate, -1 the same as the substrate, 0 aluminium (the values ngspice documents; it computes with any integer).
+    tpg: i32 = 1;
+    /// Surface state density [1/cm^2].
+    nss: f64 = 0.0;
+    /// Maximum carrier drift velocity [m/s].
+    vmax: f64 = 0.0;
+    /// Junction depth [m].
+    xj: f64 = 0.0;
+    /// Fast surface state density [1/(cm^2 V)].
+    nfs: f64 = 0.0;
+    /// Vds dependence of threshold voltage.
+    eta: f64 = 0.0;
+    /// Width effect on threshold.
+    delta: f64 = 0.0;
+    /// Vgs dependence on mobility [1/V].
+    theta: f64 = 0.0;
+    /// Kappa [1/V].
+    kappa: f64 = 0.2;
+    /// Parameter measurement temperature [°C]; with `nsub` given, the doping must be above the intrinsic density at it.
+    tnom: f64 = 27.0 where nsub.is_none() || nsub.unwrap_or(0.0) * 1e6 > mos3_intrinsic_carrier_density(tnom + CELSIUS_TO_KELVIN);
+    /// Flicker noise coefficient.
+    kf: f64 = 0.0;
+    /// Flicker noise exponent.
+    af: f64 = 1.0;
+    /// Noise model selection; ngspice documents 0 to 3: the flicker noise reads the drain current at 0 (over the square of
+    /// the length) and 1 (over the area) and `gm` at 2 and 3; the channel noise is two thirds of `gm` below 3 and the
+    /// saturation form with `gdsnoi` from 3 on. ngspice accepts any integer: another value leaves the flicker density at
+    /// its unit gain (`mos3noi.c`, no case of the `switch`).
+    nlev: i32 = 2;
+    /// Channel shot noise coefficient.
+    gdsnoi: f64 = 1.0;
+    /// The drain behind its resistance (ngspice: `internal#drain`).
+    signal drain: Electrical;
+    /// The source behind its resistance (ngspice: `internal#source`).
+    signal source: Electrical;
+    /// The drain-source voltage of an n-channel device before its limit.
+    signal unlimited_drain_source: Tracked;
+    /// The gate-source voltage of an n-channel device before its limit.
+    signal unlimited_gate_source: Tracked;
+    /// The gate-drain voltage of an n-channel device before its limit.
+    signal unlimited_gate_drain: Tracked;
+    /// The bulk-source voltage of an n-channel device before its limit.
+    signal unlimited_bulk_source: Tracked;
+    /// The bulk-drain voltage of an n-channel device before its limit.
+    signal unlimited_bulk_drain: Tracked;
+    /// The Meyer charge of the gate-source branch, moved from its last accepted value and kept for its rate.
+    signal gate_source_charge: Charge;
+    /// The gate-source voltage, kept for its last accepted value.
+    signal gate_source_history: Tracked;
+    /// The half of the gate-source Meyer capacitance, kept for its last accepted value.
+    signal gate_source_half_history: Tracked;
+    /// The Meyer charge of the gate-drain branch, moved from its last accepted value and kept for its rate.
+    signal gate_drain_charge: Charge;
+    /// The gate-drain voltage, kept for its last accepted value.
+    signal gate_drain_history: Tracked;
+    /// The half of the gate-drain Meyer capacitance, kept for its last accepted value.
+    signal gate_drain_half_history: Tracked;
+    /// The Meyer charge of the gate-bulk branch, moved from its last accepted value and kept for its rate.
+    signal gate_bulk_charge: Charge;
+    /// The gate-bulk voltage, kept for its last accepted value.
+    signal gate_bulk_history: Tracked;
+    /// The half of the gate-bulk Meyer capacitance, kept for its last accepted value.
+    signal gate_bulk_half_history: Tracked;
+    /// The charge of the bulk-source junction, kept for its rate.
+    signal bulk_source_charge: Charge;
+    /// The charge of the bulk-drain junction, kept for its rate.
+    signal bulk_drain_charge: Charge;
+
+    // the polarity, the multiplier and the temperatures (mos3temp.c)
+    let polarity_sign = match polarity {
+        MosfetPolarity::Nmos => 1.0,
+        MosfetPolarity::Pmos => -1.0,
+    };
+    let multiplier = m.or(multiplicity()).unwrap_or(DEFAULT_MULTIPLICITY);
+    let kelvin = device_kelvin(temp, dtemp);
+    let nominal = tnom + CELSIUS_TO_KELVIN;
+
+    // the model at its nominal temperature, and the parameters derived from the process (mos3temp.c)
+    let nominal_ratio = nominal / REFERENCE_TEMPERATURE;
+    let nominal_thermal = thermal_voltage(nominal);
+    let nominal_gap = band_gap_energy(1.16, 7.02e-4, 1108.0, nominal);
+    let nominal_shift = built_in_potential_shift(nominal, nominal_gap);
+    let oxide_capacitance_per_area = OXIDE_PERMITTIVITY / tox;
+    let transconductance = kp.unwrap_or(u0 * oxide_capacitance_per_area * 1e-4);
+    let doped = nsub.is_some();
+    let doping = nsub.unwrap_or(0.0) * 1e6;
+    let model_phi = if doped && phi.is_none() {
+        mos3_surface_potential_from_doping(doping, nominal_thermal, mos3_intrinsic_carrier_density(nominal))
+    } else {
+        phi.unwrap_or(DEFAULT_SURFACE_POTENTIAL)
+    };
+    let model_gamma = if doped && gamma.is_none() {
+        mos3_body_factor_from_doping(doping, oxide_capacitance_per_area)
+    } else {
+        gamma.unwrap_or(0.0)
+    };
+    let model_vto = if doped && vto.is_none() {
+        mos3_flat_band_voltage(polarity_sign, tpg, model_phi, nominal_gap, nss, oxide_capacitance_per_area) + polarity_sign * (model_gamma * model_phi.sqrt() + model_phi)
+    } else {
+        vto.unwrap_or(0.0)
+    };
+    let depletion_factor = if doped {
+        mos3_depletion_factor_from_doping(doping)
+    } else {
+        0.0
+    };
+    let depletion_width_coefficient = depletion_factor.sqrt();
+    let narrow_factor = mos3_narrow_width_factor(delta, oxide_capacitance_per_area);
+
+    // the instance at its temperature (mos3temp.c)
+    let thermal = thermal_voltage(kelvin);
+    let ratio = kelvin / nominal;
+    let reference_ratio = kelvin / REFERENCE_TEMPERATURE;
+    let gap = band_gap_energy(1.16, 7.02e-4, 1108.0, kelvin);
+    let shift = built_in_potential_shift(kelvin, gap);
+    let length = l.unwrap_or(DEFAULT_LENGTH);
+    let width = w.unwrap_or(DEFAULT_WIDTH);
+    let drain_area = ad.unwrap_or(0.0);
+    let source_area = as_.unwrap_or(0.0);
+    let drain_node = rd.unwrap_or(0.0) != 0.0 || (rsh.unwrap_or(0.0) != 0.0 && nrd != 0.0);
+    let source_node = rs.unwrap_or(0.0) != 0.0 || (rsh.unwrap_or(0.0) != 0.0 && nrs != 0.0);
+    /// The conductance of the drain resistance, times the multiplier [S].
+    let drainconductance = if rd.is_some() {
+        resistance_conductance(rd.unwrap_or(0.0), multiplier)
+    } else if rsh.is_some() {
+        sheet_conductance(rsh.unwrap_or(0.0), nrd, multiplier)
+    } else {
+        0.0
+    };
+    /// The conductance of the source resistance, times the multiplier [S].
+    let sourceconductance = if rs.is_some() {
+        resistance_conductance(rs.unwrap_or(0.0), multiplier)
+    } else if rsh.is_some() {
+        sheet_conductance(rsh.unwrap_or(0.0), nrs, multiplier)
+    } else {
+        0.0
+    };
+    let ratio4 = ratio * ratio.sqrt();
+    let temperature_transconductance = transconductance / ratio4;
+    let temperature_mobility = u0 / ratio4;
+    let reference_phi = (model_phi - nominal_shift) / nominal_ratio;
+    let surface_potential = reference_ratio * reference_phi + shift;
+    let built_in_voltage = delvto + model_vto - polarity_sign * (model_gamma * model_phi.sqrt()) + 0.5 * (nominal_gap - gap) + polarity_sign * 0.5 * (surface_potential - model_phi);
+    let threshold_voltage = built_in_voltage + polarity_sign * model_gamma * surface_potential.sqrt();
+    let saturation_factor = (-gap / thermal + nominal_gap / nominal_thermal).exp();
+    let saturation_current = is * saturation_factor;
+    let saturation_density = js * saturation_factor;
+    let junction_potential = potential_at_temperature(pb, nominal, kelvin, nominal_gap, gap);
+    let bottom_drain_capacitance = capacitance_at_temperature(cbd.unwrap_or(0.0), mj, pb, nominal, kelvin, nominal_gap, gap);
+    let bottom_source_capacitance = capacitance_at_temperature(cbs.unwrap_or(0.0), mj, pb, nominal, kelvin, nominal_gap, gap);
+    let bottom_capacitance_per_area = capacitance_at_temperature(cj.unwrap_or(0.0), mj, pb, nominal, kelvin, nominal_gap, gap);
+    let sidewall_capacitance_per_length = capacitance_at_temperature(cjsw.unwrap_or(0.0), mjsw, pb, nominal, kelvin, nominal_gap, gap);
+    let uses_density = js != 0.0 && drain_area != 0.0 && source_area != 0.0;
+    /// The critical voltage of the bulk-drain junction, the seed of its limiting [V].
+    let drainvcrit = if uses_density {
+        critical_voltage(thermal, multiplier * saturation_density * drain_area)
+    } else {
+        critical_voltage(thermal, multiplier * saturation_current)
+    };
+    /// The critical voltage of the bulk-source junction, the seed of its limiting [V].
+    let sourcevcrit = if uses_density {
+        critical_voltage(thermal, multiplier * saturation_density * source_area)
+    } else {
+        critical_voltage(thermal, multiplier * saturation_current)
+    };
+    /// The zero-bias bulk-drain bottom capacitance, times the multiplier [F].
+    let cbd0 = if cbd.is_some() {
+        bottom_drain_capacitance * multiplier
+    } else if cj.is_some() {
+        bottom_capacitance_per_area * drain_area * multiplier
+    } else {
+        0.0
+    };
+    /// The zero-bias bulk-drain sidewall capacitance, times the multiplier [F].
+    let cbdsw0 = if cjsw.is_some() {
+        sidewall_capacitance_per_length * pd * multiplier
+    } else {
+        0.0
+    };
+    /// The zero-bias bulk-source bottom capacitance, times the multiplier [F].
+    let cbs0 = if cbs.is_some() {
+        bottom_source_capacitance * multiplier
+    } else if cj.is_some() {
+        bottom_capacitance_per_area * source_area * multiplier
+    } else {
+        0.0
+    };
+    /// The zero-bias bulk-source sidewall capacitance, times the multiplier [F].
+    let cbssw0 = if cjsw.is_some() {
+        sidewall_capacitance_per_length * ps * multiplier
+    } else {
+        0.0
+    };
+
+    // the values of the start of the load function (mos3load.c)
+    let effective_width = width - 2.0 * wd + xw;
+    let effective_length = length - 2.0 * ld + xl;
+    let drain_saturation = if saturation_density == 0.0 || drain_area == 0.0 || source_area == 0.0 {
+        multiplier * saturation_current
+    } else {
+        multiplier * saturation_density * drain_area
+    };
+    let source_saturation = if saturation_density == 0.0 || drain_area == 0.0 || source_area == 0.0 {
+        multiplier * saturation_current
+    } else {
+        multiplier * saturation_density * source_area
+    };
+    let gate_source_overlap = overlap_capacitance(cgso, effective_width, multiplier);
+    let gate_drain_overlap = overlap_capacitance(cgdo, effective_width, multiplier);
+    let gate_bulk_overlap = overlap_capacitance(cgbo, effective_length, multiplier);
+    let beta = temperature_transconductance * multiplier * effective_width / effective_length;
+    let oxide_capacitance = oxide_capacitance_per_area * effective_length * multiplier * effective_width;
+    let channel_parameters = Mos3ChannelParameters {
+        length: effective_length,
+        width: effective_width,
+        oxide_capacitance_per_area,
+        oxide_capacitance,
+        eta,
+        surface_potential,
+        junction_depth: xj,
+        depletion_width_coefficient,
+        lateral_diffusion: ld,
+        gamma: model_gamma,
+        narrow_factor,
+        built_in: built_in_voltage * polarity_sign,
+        fast_surface_states: nfs,
+        multiplier,
+        theta,
+        surface_mobility: temperature_mobility,
+        maximum_drift_velocity: vmax,
+        beta,
+        kappa,
+        alpha: depletion_factor,
+    };
+
+    // the first iterate (MODEINITJCT): zero when off; else the ic voltages, or, when all three are zero, the threshold on
+    // the gate and -1 V on the bulk
+    let initial_all_zero = icvds.unwrap_or(0.0) == 0.0 && icvgs.unwrap_or(0.0) == 0.0 && icvbs.unwrap_or(0.0) == 0.0;
+    let seed_vds = if off || initial_all_zero {
+        0.0
+    } else {
+        polarity_sign * icvds.unwrap_or(0.0)
+    };
+    let seed_vgs = if off {
+        0.0
+    } else if initial_all_zero {
+        polarity_sign * threshold_voltage
+    } else {
+        polarity_sign * icvgs.unwrap_or(0.0)
+    };
+    let seed_vbs = if off {
+        0.0
+    } else if initial_all_zero {
+        -1.0
+    } else {
+        polarity_sign * icvbs.unwrap_or(0.0)
+    };
+
+    // the limiting of mos3load.c, with the sign of the polarity taken out: the drain-source voltage by DEVlimvds in the
+    // direction of its previous value, the gate voltage against the source or the drain by DEVfetlim and the bulk voltage
+    // against the source or the drain by DEVpnjlim, each side chosen by the sign of the drain-source voltage
+    let limiting_threshold = polarity_sign * threshold_voltage;
+    let drain_source_limited = limit(unlimited_drain_source, |new, old| mos3_limit_drain_source_step(new, old), seed_vds);
+    let gate_source_limited = limit(unlimited_gate_source, |new, old| fetlim(new, old, limiting_threshold), seed_vgs);
+    let gate_drain_limited = limit(unlimited_gate_drain, |new, old| fetlim(new, old, limiting_threshold), seed_vgs - seed_vds);
+    let bulk_source_limited = limit(unlimited_bulk_source, |new, old| pnjlim(new, old, thermal, sourcevcrit), seed_vbs);
+    let bulk_drain_limited = limit(unlimited_bulk_drain, |new, old| pnjlim(new, old, thermal, drainvcrit), seed_vbs - seed_vds);
+    /// The drain-source voltage, with the sign of the polarity taken out [V].
+    let vds = drain_source_limited;
+    let forward = vds >= 0.0;
+    let mode_sign = if forward {
+        1.0
+    } else {
+        -1.0
+    };
+    /// The gate-source voltage, with the sign of the polarity taken out [V].
+    let vgs = if forward {
+        gate_source_limited
+    } else {
+        gate_drain_limited + vds
+    };
+    let vgd = vgs - vds;
+    /// The bulk-source voltage, with the sign of the polarity taken out [V].
+    let vbs = if forward {
+        bulk_source_limited
+    } else {
+        bulk_drain_limited + vds
+    };
+    /// The bulk-drain voltage, with the sign of the polarity taken out [V].
+    let vbd = vbs - vds;
+    let vgb = vgs - vbs;
+
+    // the channel, with source and drain interchanged when the drain-source voltage is negative (mos3load.c)
+    let channel = mos3_channel(
+        if forward {
+            vgs
+        } else {
+            vgd
+        },
+        mode_sign * vds,
+        if forward {
+            vbs
+        } else {
+            vbd
+        },
+        thermal,
+        channel_parameters,
+    );
+
+    // the halves of the Meyer capacitances at this point (DEVqmeyer), with source and drain interchanged in reverse mode
+    let gate_source_half = if forward {
+        meyer_gate_source_capacitance(vgs, vgd, channel.von, channel.vdsat, surface_potential, oxide_capacitance)
+    } else {
+        meyer_gate_drain_capacitance(vgd, vgs, channel.von, channel.vdsat, surface_potential, oxide_capacitance)
+    };
+    let gate_drain_half = if forward {
+        meyer_gate_drain_capacitance(vgs, vgd, channel.von, channel.vdsat, surface_potential, oxide_capacitance)
+    } else {
+        meyer_gate_source_capacitance(vgd, vgs, channel.von, channel.vdsat, surface_potential, oxide_capacitance)
+    };
+    let gate_bulk_half = meyer_gate_bulk_capacitance(
+        if forward {
+            vgs
+        } else {
+            vgd
+        },
+        channel.von,
+        surface_potential,
+        oxide_capacitance,
+    );
+
+    /// The gate-source charge, with the sign of the polarity taken out [C].
+    let qgs = charge(gate_source_charge);
+    /// The gate-drain charge, with the sign of the polarity taken out [C].
+    let qgd = charge(gate_drain_charge);
+    /// The gate-bulk charge, with the sign of the polarity taken out [C].
+    let qgb = charge(gate_bulk_charge);
+}
+
+analog for Mos3 {
+    // the values the module body limits, or reads the past of: each is an explicit signal, with no unknown (§6 rule 19)
+    potential(unlimited_drain_source) +> polarity_sign * v(drain, source);
+    potential(unlimited_gate_source) +> polarity_sign * v(g, source);
+    potential(unlimited_gate_drain) +> polarity_sign * (v(g, source) - v(drain, source));
+    potential(unlimited_bulk_source) +> polarity_sign * v(b, source);
+    potential(unlimited_bulk_drain) +> polarity_sign * (v(b, source) - v(drain, source));
+    // the Meyer gate charges (mos3load.c): at a time point the charge moves from the one of the last accepted point by the
+    // voltage step times the two halves and the overlap; at the operating point it is the capacitance times the voltage
+    potential(gate_source_history) +> vgs;
+    potential(gate_source_half_history) +> gate_source_half;
+    charge(gate_source_charge) +> match (last_accepted(gate_source_charge), last_accepted(gate_source_history), last_accepted(gate_source_half_history)) {
+        (Some(previous), Some(previous_voltage), Some(previous_half)) => (vgs - previous_voltage) * (gate_source_half + previous_half + gate_source_overlap) + previous,
+        _ => vgs * (2.0 * gate_source_half + gate_source_overlap),
+    };
+    potential(gate_drain_history) +> vgd;
+    potential(gate_drain_half_history) +> gate_drain_half;
+    charge(gate_drain_charge) +> match (last_accepted(gate_drain_charge), last_accepted(gate_drain_history), last_accepted(gate_drain_half_history)) {
+        (Some(previous), Some(previous_voltage), Some(previous_half)) => (vgd - previous_voltage) * (gate_drain_half + previous_half + gate_drain_overlap) + previous,
+        _ => vgd * (2.0 * gate_drain_half + gate_drain_overlap),
+    };
+    potential(gate_bulk_history) +> vgb;
+    potential(gate_bulk_half_history) +> gate_bulk_half;
+    charge(gate_bulk_charge) +> match (last_accepted(gate_bulk_charge), last_accepted(gate_bulk_history), last_accepted(gate_bulk_half_history)) {
+        (Some(previous), Some(previous_voltage), Some(previous_half)) => (vgb - previous_voltage) * (gate_bulk_half + previous_half + gate_bulk_overlap) + previous,
+        _ => vgb * (2.0 * gate_bulk_half + gate_bulk_overlap),
+    };
+
+    // the drain and source resistances, with their thermal noise at the device's temperature (mos3noi.c)
+    if drain_node {
+        i(d, drain) +> drainconductance * v(d, drain) + white_noise(mos3_thermal_noise_density(kelvin, drainconductance), "rd");
+    } else {
+        v(d, drain) +> 0.0;
+    }
+    if source_node {
+        i(s, source) +> sourceconductance * v(s, source) + white_noise(mos3_thermal_noise_density(kelvin, sourceconductance), "rs");
+    } else {
+        v(s, source) +> 0.0;
+    }
+
+    // the bulk junctions, their depletion charges and the drain current (mos3load.c)
+    let bulk_source_current = mos3_bulk_diode_current(vbs, source_saturation, thermal) + gmin() * vbs;
+    let bulk_drain_current = mos3_bulk_diode_current(vbd, drain_saturation, thermal) + gmin() * vbd;
+    /// The bulk-source depletion charge [C].
+    let qbs = bulk_junction_charge(vbs, cbs0, cbssw0, junction_potential, mj, mjsw, fc);
+    /// The bulk-drain depletion charge [C].
+    let qbd = bulk_junction_charge(vbd, cbd0, cbdsw0, junction_potential, mj, mjsw, fc);
+    charge(bulk_source_charge) +> qbs;
+    /// The current of the bulk-source charge [A].
+    let cqbs = ddt(bulk_source_charge);
+    charge(bulk_drain_charge) +> qbd;
+    /// The current of the bulk-drain charge [A].
+    let cqbd = ddt(bulk_drain_charge);
+    /// The bulk-source junction current with its charge current [A].
+    let ibs = bulk_source_current + cqbs;
+    /// The bulk-drain junction current with its charge current [A].
+    let ibd = bulk_drain_current + cqbd;
+    let channel_current = mode_sign * channel.current;
+    /// The drain current: the channel's less the bulk-drain junction's [A].
+    let id = channel_current - ibd;
+
+    // the Meyer capacitances (mos3ask.c, mos3acld.c): the two halves at this point and the overlap
+    /// The gate-source capacitance [F].
+    let cgs = 2.0 * gate_source_half + gate_source_overlap;
+    /// The gate-drain capacitance [F].
+    let cgd = 2.0 * gate_drain_half + gate_drain_overlap;
+    /// The gate-bulk capacitance [F].
+    let cgb = 2.0 * gate_bulk_half + gate_bulk_overlap;
+    /// The current of the gate-source charge [A].
+    let cqgs = ddt(gate_source_charge);
+    /// The current of the gate-drain charge [A].
+    let cqgd = ddt(gate_drain_charge);
+    /// The current of the gate-bulk charge [A].
+    let cqgb = ddt(gate_bulk_charge);
+
+    // the conductances mos3load.c stores, in the mode's frame: from the derivatives against the gate, drain and bulk
+    // voltages over the source, with the drain conductance at a fixed mode's gate and bulk voltage in reverse mode
+    let gate_derivative = polarity_sign * ddx(channel.current, v(g, source));
+    let drain_derivative = polarity_sign * ddx(channel.current, v(drain, source));
+    let bulk_derivative = polarity_sign * ddx(channel.current, v(b, source));
+    /// The transconductance [S].
+    let gm = gate_derivative;
+    /// The bulk transconductance [S].
+    let gmb = bulk_derivative;
+    /// The drain-source conductance [S].
+    let gds = if forward {
+        drain_derivative
+    } else {
+        -drain_derivative - gate_derivative - bulk_derivative
+    };
+    /// The bulk-drain conductance [S].
+    let gbd = polarity_sign * ddx(ibd, v(b, source));
+    /// The bulk-source conductance [S].
+    let gbs = polarity_sign * ddx(ibs, v(b, source));
+    /// The turn-on voltage [V].
+    let von = polarity_sign * channel.von;
+    /// The saturation voltage [V].
+    let vdsat = polarity_sign * channel.vdsat;
+
+    // the noise of the channel (mos3noi.c): thermal in two thirds of gm below nlev 3 and in the saturation form at 3, and
+    // the flicker noise per nlev, at the device's temperature
+    let channel_noise = if nlev < 3 {
+        2.0 / 3.0 * gm.abs()
+    } else {
+        mos3_channel_noise_conductance(
+            if forward {
+                vgs
+            } else {
+                vgd
+            },
+            mode_sign * vds,
+            channel.von,
+            channel.vdsat,
+            temperature_transconductance * multiplier * width / (length - 2.0 * ld),
+            gdsnoi,
+        )
+    };
+    let flicker = mos3_flicker_coefficient(nlev, kf, af, id, gm, multiplier, (length - 2.0 * ld, width - 2.0 * wd, oxide_capacitance_per_area));
+
+    // the branches: each initial voltage holds its branch in the operating point of a transient (section 16 H7); the gate
+    // charges move in a transient, and outside one the Meyer capacitances at the operating point are linear capacitors, so
+    // that a small-signal sweep reads them (mos3acld.c; in a `Dc` solve `ddt` is 0 either way)
+    let small_signal = !analysis(Analysis::Transient);
+    let held = analysis(Analysis::Transient) && is_static();
+    // the holds are between the terminals, the nodes `mos3ic.c` reads; the flows between the inner nodes stay beside them
+    if icvds.is_some() && held {
+        v(d, s) +> icvds.unwrap();
+    } else {
+        i(d, s) +> 0.0;
+    }
+    i(drain, source) +> polarity_sign * channel_current + white_noise(mos3_thermal_noise_density(kelvin, channel_noise), "id") + flicker_noise(flicker, mos3_flicker_exponent(nlev, af), "1overf");
+    if icvbs.is_some() && held {
+        v(b, s) +> icvbs.unwrap();
+    } else {
+        i(b, s) +> 0.0;
+    }
+    i(b, source) +> polarity_sign * ibs;
+    i(b, drain) +> polarity_sign * ibd;
+    if icvgs.is_some() && held {
+        v(g, s) +> icvgs.unwrap();
+    } else {
+        i(g, s) +> 0.0;
+    }
+    if small_signal {
+        i(g, source) +> cgs * ddt(g, source);
+    } else {
+        i(g, source) +> polarity_sign * cqgs;
+    }
+    if small_signal {
+        i(g, drain) +> cgd * ddt(g, drain);
+        i(g, b) +> cgb * ddt(g, b);
+    } else {
+        i(g, drain) +> polarity_sign * cqgd;
+        i(g, b) +> polarity_sign * cqgb;
+    }
+
+    // the currents and the power of mos3ask.c (zero gate current where no charge moves)
+    /// The gate current [A].
+    let ig = cqgb + cqgd + cqgs;
+    /// The bulk current [A].
+    let ib = ibd + ibs - cqgb;
+    /// The instantaneous power, as mos3ask.c sums it over the terminals' voltages [W].
+    let p = id * v(d) + ib * v(b) + ig * v(g) + (-id - ibd - ibs - ig) * v(s);
+
+    // last, because their names are params' (`is`, `rd`, `rs`, `cbd`, `cbs`): the source current, the resistances and
+    // the bulk junction capacitances
+    /// The source current [A].
+    let is = -id - ib - ig;
+    /// The drain resistance [Ω]; 0 without the internal node.
+    let rd = if drain_node {
+        1.0 / drainconductance
+    } else {
+        0.0
+    };
+    /// The source resistance [Ω]; 0 without the internal node.
+    let rs = if source_node {
+        1.0 / sourceconductance
+    } else {
+        0.0
+    };
+    /// The bulk-drain capacitance [F].
+    let cbd = polarity_sign * ddx(qbd, v(b, source));
+    /// The bulk-source capacitance [F].
+    let cbs = polarity_sign * ddx(qbs, v(b, source));
+    // the parameters of the card at `tnom`, given or derived from the process (mos3temp.c), as ngspice reads them back from
+    // the model card (`@card[vto]`, mos3mask.c)
+    /// The zero-bias threshold voltage [V].
+    let vto = model_vto;
+    /// The transconductance parameter [A/V^2].
+    let kp = transconductance;
+    /// The bulk threshold parameter [V^0.5].
+    let gamma = model_gamma;
+    /// The surface potential [V].
+    let phi = model_phi;
+}

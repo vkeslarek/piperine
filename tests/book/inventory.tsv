@@ -12,21 +12,21 @@ block	welcome#1	9141814566119b7a	fragment	welcome#5	-	-
 block	welcome#2	ac0373b4409aa452	shown	-	-	-
 block	welcome#3	b10c7ed2cdfb031e	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine new rc
 block	welcome#4	bcb631d1adfdeb89	shown	-	-	-
-block	welcome#5	868bc58888b0542d	run	piperine/book::welcome::the_rc_project_holds_its_operating_point_and_its_netlist	-	-
-block	welcome#6	a3bde5479c0377f9	run	piperine/book::welcome::the_rc_project_holds_its_operating_point_and_its_netlist	-	-
+block	welcome#5	b347ab042cd7f484	run	piperine/book::welcome::the_rc_project_holds_its_operating_point_and_its_netlist	-	-
+block	welcome#6	aa6417caf09b0ca8	run	piperine/book::welcome::the_rc_project_holds_its_operating_point_and_its_netlist	-	-
 block	welcome#7	eea02ab5185142c6	shown	-	-	-
 block	welcome#8	6453f41a4d8b393f	shown	-	-	-
 block	welcome#9	71b5985b17e55e73	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run op
 block	welcome#10	07afedaa203e6a9a	shown	-	-	-
 block	welcome#11	36552ff56f5599e9	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run step
-block	welcome#12	96f2f2fda874def3	fragment	welcome#6	-	-
+block	welcome#12	6327d400be101768	fragment	welcome#6	-	-
 block	welcome#13	36552ff56f5599e9	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run step --stream trip
 block	welcome#14	8769e4c74279e487	shown	-	-	-
 block	welcome#15	d5602f69266c1d9d	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run step --all-checks
 block	welcome#16	09a7d97e5c52020f	shown	-	-	-
-block	welcome#17	21ee7da9c6c32747	run	piperine/book::welcome::the_delayed_bench_steps_at_one_microsecond	-	-
+block	welcome#17	e574d610098e38ab	run	piperine/book::welcome::the_delayed_bench_steps_at_one_microsecond	-	-
 block	welcome#18	dddafa2050e950cd	shown	-	-	-
-block	welcome#19	e134ff2537575b3e	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run benches/delayed.msl --analysis transient --stop 5e-6 --print-step 1e-6
+block	welcome#19	84c799c0a30a2a0e	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run benches/delayed.msl --analysis transient --stop 5e-6 --print-step 1e-6
 block	welcome#20	5a43010c6903b85d	shown	-	-	-
 block	welcome#21	6ff388f3f0300d5d	run	piperine/book::welcome::the_inverter_drives_its_output_a_propagation_delay_after_its_input	-	-
 block	welcome#22	702046ec10ed5c2d	shown	-	-	-
@@ -108,13 +108,13 @@ block	natures#5	c62d8033ca3aff49	shown	-	-	-
 block	natures#6	27e497f3bf3daeb7	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run alarm.msl --analysis transient --stop 4e-6 --stream line
 block	natures#7	954b1af85cb67042	run	piperine/book::natures::a_resistor_that_heats_itself_finds_the_temperature_where_power_in_equals_power_out	-	-
 block	natures#8	2873c252462bda40	run	piperine/book::natures::the_stream_bundle_and_its_slice_run	-	-
-block	modules#1	b8d5395ceea2ea36	run	piperine/book::modules::the_ladder_runs_for_an_operating_point_and_a_sweep	-	-
-block	modules#2	62fea199a232a7d3	run	piperine/book::modules::the_half_reactions_report_each_stage_in_time_order	-	-
+block	modules#1	d1f065bb555cde29	run	piperine/book::modules::the_ladder_runs_for_an_operating_point_and_a_sweep	-	-
+block	modules#2	91f89ceb11bb121f	run	piperine/book::modules::the_half_reactions_report_each_stage_in_time_order	-	-
 block	modules#3	fd35830b4553e5ac	shown	-	-	-
 block	modules#4	d7b4e96dd3da2949	shown	-	-	-
 block	modules#5	05b6df933dfe08ff	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run ladder.msl --analysis op
 block	modules#6	7c3db491e9d50314	run	piperine/book::modules::the_lowpass_module_runs_over_the_generic_integrator	-	-
-block	modules#7	58f5b093516f7467	run	piperine/book::modules::the_book_shows_the_integrator_the_standard_library_gives	-	-
+block	modules#7	885293fff120b460	run	piperine/book::modules::the_book_shows_the_integrator_the_standard_library_gives	-	-
 block	modules#8	f26832ff2564dcd3	run	piperine/book::modules::the_pi_controller_runs_with_its_generic_idt	-	-
 block	modules#9	76ab743eefe57ede	run	piperine/book::modules::the_switched_capacitor_integrator_is_a_netlist_that_runs	-	-
 block	modules#10	6d51419f2d5b4317	run	piperine/book::modules::the_memory_bank_of_bundle_cells_runs	-	-
@@ -127,9 +127,9 @@ block	modules#16	6fbbf195102d235a	run	piperine/book::modules::the_alias_file_run
 block	modules#17	0ae405dd59f76a75	run	piperine/book::modules::the_alias_file_runs_at_each_of_its_tops	-	-
 block	modules#18	6587a22a347f413f	run	piperine/book::modules::the_alias_file_runs_at_each_of_its_tops	-	-
 block	modules#19	f5ddcb63aa594437	run	piperine/book::modules::the_multiplicity_listing_runs_as_four_in_parallel	-	-
-block	analog#1	86764b71680a9fd9	run	piperine/book::analog::a_capacitor_is_open_and_an_inductor_is_a_short_at_the_operating_point	-	-
-block	analog#2	5bbb7c8746c8b33b	run	piperine/book::analog::the_clipper_prints_one_clip_record_per_period_near_0_72_volts	-	-
-block	analog#3	5bfe19ba94117bac	run	piperine/book::analog::the_clipper_prints_one_clip_record_per_period_near_0_72_volts	-	-
+block	analog#1	e7959c5ad22bef5d	run	piperine/book::analog::a_capacitor_is_open_and_an_inductor_is_a_short_at_the_operating_point	-	-
+block	analog#2	9bf78518e1068493	run	piperine/book::analog::the_clipper_prints_one_clip_record_per_period_near_0_72_volts	-	-
+block	analog#3	d1831a2d7464af45	run	piperine/book::analog::the_clipper_prints_one_clip_record_per_period_near_0_72_volts	-	-
 block	analog#4	f44e0e6d9f174a31	shown	-	-	-
 block	analog#5	f0d9aa24342fc413	shown	-	-	-
 block	analog#6	f84a342f2d9d688e	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run clipper.msl --analysis transient --stop 2e-3 --print vin --print vout --stream clip --plot clipper.svg
@@ -140,7 +140,7 @@ block	analog#10	82b9491519066366	held	piperine/book::host::the_rust_listings_bui
 block	analog#11	51530cf1da928ac0	run	piperine/book::analog::the_diode_with_a_trace_runs	-	-
 block	analog#12	c75a64c2f73e0062	shown	-	-	-
 block	analog#13	ad5153ed8a776aa7	run	piperine/book::analog::the_switch_shorts_its_nodes_while_its_control_is_high	-	-
-block	analog#14	5061b92788ee0782	run	piperine/book::analog::the_nullor_drives_its_output_to_a_virtual_short_and_coupled_inductors_couple	-	-
+block	analog#14	773ad5360d4b103b	run	piperine/book::analog::the_nullor_drives_its_output_to_a_virtual_short_and_coupled_inductors_couple	-	-
 block	analog#15	4b1f81c0a888724e	run	piperine/book::analog::the_noise_source_runs_and_reads_as_zero_outside_a_noise_sweep	-	-
 block	digital#1	6ce56412bdca3ba2	run	piperine/book::digital::the_counter_raises_full_exactly_while_the_count_is_255	-	-
 block	digital#2	a15e186f7ce2d093	shown	-	-	-
@@ -165,7 +165,7 @@ block	digital#20	87ab7ac380664580	held	piperine/book::host::the_rust_listings_bu
 block	digital#21	fbca85032cf9a9dd	run	piperine/book::digital::the_irq_line_runs_on_its_resolved_nature	-	-
 block	digital#26	d7e1731297196c91	run	piperine/book::digital::the_flip_flop_runs_for_a_type_with_a_default	-	-
 block	digital#27	5857ae3c7d886c0f	run	piperine/book::digital::a_pipeline_in_one_reaction_reads_every_register_before_the_edge	-	-
-block	mixed#1	8f2566e772665b48	run	piperine/book::mixed_design::the_cycle_counter_counts_the_located_crossings_of_the_sine	-	-
+block	mixed#1	32472dafd3b66dbb	run	piperine/book::mixed_design::the_cycle_counter_counts_the_located_crossings_of_the_sine	-	-
 block	mixed#2	7cf5caf26b7f1a09	run	piperine/book::mixed_design::the_cycle_counter_counts_the_located_crossings_of_the_sine	-	-
 block	mixed#3	5558eb3502685c8b	shown	-	-	-
 block	mixed#4	deaaff1240929f70	shown	-	-	-
@@ -174,18 +174,18 @@ block	mixed#6	d5fcfa7d5b798fce	shown	-	-	-
 block	mixed#7	a334a98afb3c2f43	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
 block	mixed#8	3601de67a97241fd	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
 block	mixed#9	61742df1ebe0ae25	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
-block	mixed#10	3506ea56c1ecbede	run	piperine/book::mixed_design::the_comparator_without_hysteresis_reads_its_event_as_a_bool	-	-
+block	mixed#10	e8146b5088b19693	run	piperine/book::mixed_design::the_comparator_without_hysteresis_reads_its_event_as_a_bool	-	-
 block	mixed#11	0caceac69ff3d1c2	run	piperine/book::mixed_design::the_digital_to_analog_converter_drives_the_supply_or_ground	-	-
-block	mixed#12	511311fbd06e6b11	run	piperine/book::mixed_design::the_buck_control_loop_regulates_at_3_3_volts_with_a_duty_of_0_28	-	-
+block	mixed#12	a69f8bcb5a14b6dd	run	piperine/book::mixed_design::the_buck_control_loop_regulates_at_3_3_volts_with_a_duty_of_0_28	-	-
 block	mixed#13	e34a5f2d8cee81d3	shown	-	-	-
 block	mixed#14	e79ac838f3352810	run	piperine/book::mixed_design::the_buck_control_loop_regulates_at_3_3_volts_with_a_duty_of_0_28	-	-
 block	mixed#15	d9f0417b5399de0c	shown	-	-	-
 block	mixed#16	063828848af5ddc2	shown	-	-	-
-block	mixed#17	986c1c44fd2bb87f	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run buck.msl --analysis transient --stop 12e-3 --print vout --print-step 1e-3 --stream loop
-block	mixed#18	4479d1916b290544	run	piperine/book::mixed_design::the_delta_sigma_modulator_averages_its_input_and_starts_held_at_zero	-	-
-block	mixed#19	ea28fe2bc18e8e9d	run	piperine/book::mixed_design::the_sar_adc_runs_with_its_comparator_and_its_field_access	-	-
+block	mixed#17	103529ec3349b56a	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run buck.msl --analysis transient --stop 12e-3 --print vout --print-step 1e-3 --stream loop
+block	mixed#18	72329292b56d5645	run	piperine/book::mixed_design::the_delta_sigma_modulator_averages_its_input_and_starts_held_at_zero	-	-
+block	mixed#19	cc5a1f538c7efbad	run	piperine/book::mixed_design::the_sar_adc_runs_with_its_comparator_and_its_field_access	-	-
 block	packages#1	4d5e7db8c23bc8e3	shown	-	-	-
-block	packages#2	3ec48f5cf74f6fa3	run	piperine/book::packages::the_lowpass_project_runs_as_the_book_assembles_it	-	-
+block	packages#2	0a4e81ad3ff27e96	run	piperine/book::packages::the_lowpass_project_runs_as_the_book_assembles_it	-	-
 block	packages#3	57d2aaeee2a2ed05	run	piperine/book::packages::the_lowpass_project_runs_as_the_book_assembles_it	-	-
 block	packages#4	e4df121ca88deb2a	run	piperine/book::packages::the_lowpass_project_runs_as_the_book_assembles_it	-	-
 block	packages#5	3fe3f3c8e69a6052	shown	-	-	-
@@ -205,7 +205,7 @@ block	packages#18	022839d3af99d3a3	shown	-	-	-
 block	packages#19	5f60f0eac75c1c77	fragment	packages#17	-	-
 block	core-std#1	a1d7bdf99f45701a	run	piperine/book::core_std::the_tour_module_runs_its_analog_and_digital_blocks	-	-
 block	core-std#2	0fa8e5eb0d8cdafd	run	piperine/book::core_std::a_constant_of_std_constants_is_the_thermal_voltage_at_300_kelvin	-	-
-block	core-std#3	9de7bc92b15444b7	run	piperine/book::core_std::the_rc_module_of_the_carriers_part_runs	-	-
+block	core-std#3	b7334f3861d334f6	run	piperine/book::core_std::the_rc_module_of_the_carriers_part_runs	-	-
 block	core-std#4	1cb038700030c8c4	run	piperine/book::core_std::the_latch_takes_its_input_at_the_rising_edge	-	-
 block	core-std#5	7dfd7bc254fb3c54	run	piperine/book::core_std::the_dac_ramp_scales_its_code_by_the_reference	-	-
 block	core-std#6	78c64feb6ec9e32e	run	piperine/book::core_std::the_resolved_line_runs_on_its_nature	-	-
@@ -213,7 +213,7 @@ block	core-std#7	73e0cf5006f6d85d	run	piperine/book::core_std::the_pad_drives_it
 block	core-std#8	5c0cb59d0b639a56	run	piperine/book::core_std::the_register_with_a_setup_check_runs	-	-
 block	core-std#9	8df4b148eabfdf77	run	piperine/book::core_std::the_probe_writes_a_check_and_a_log_record	-	-
 block	core-std#10	249dec2fa9339acb	run	piperine/book::core_std::the_watchdog_builds_with_its_u16_param	-	-
-block	core-std#11	d129581b3d52eee0	run	piperine/book::core_std::the_convolve_low_pass_follows_its_ramp_and_its_rc_response	-	-
+block	core-std#11	66a25d9ba075d18d	run	piperine/book::core_std::the_convolve_low_pass_follows_its_ramp_and_its_rc_response	-	-
 block	core-std#12	7c1cb6112e994119	run	piperine/book::core_std::a_crates_own_vt_replaces_the_library_one	-	-
 block	errors#1	1bd5d00e8c8236b6	holds	piperine/book::errors::the_mismatched_type_diagnostic_has_the_parts_the_book_shows	-	-
 block	errors#2	290db49dc81491b3	holds	piperine/book::errors::the_ambiguous_name_diagnostic_has_the_parts_the_book_shows	-	-
@@ -226,8 +226,8 @@ block	errors#8	54e9f6b91ce5ccf8	held	piperine/book::host::the_python_listings_ar
 block	errors#9	763eae8c13547643	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
 block	errors#10	269dbeb01137aab5	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
 block	pom#1	e6a2cd05f83340b4	shown	-	-	-
-block	pom#2	b7ce5fba7e2d63f3	run	piperine/book::pom::front_runs_with_its_analog_and_digital_events	-	-
-block	pom#3	349bd80a32a83f03	shown	-	-	-
+block	pom#2	35e4fe6a452e7bea	run	piperine/book::pom::front_runs_with_its_analog_and_digital_events	-	-
+block	pom#3	d2606ede4074325d	shown	-	-	-
 block	abi#1	30c3504b382a7487	run	piperine/book::abi::two_resistors_of_one_shape_divide_a_source_by_their_values	-	-
 block	abi#2	b5b4dc3f29a0829c	held	piperine/book::abi::the_shapes_the_chapter_prints_are_the_shapes_of_two_devices	-	-
 block	abi#3	7f56c990874e7013	run	piperine/book::abi::the_flip_flop_starts_low_and_takes_its_input_at_the_rising_edge	-	-
@@ -264,12 +264,12 @@ block	device-authoring#21	969ff1c55b1aae71	held	piperine/book::device_authoring:
 block	device-authoring#22	0860209d51f09cd3	held	piperine/book::device_authoring::the_compile_errors_the_chapter_prints_are_the_messages_of_the_attribute_crate	-	-
 block	device-authoring#23	6cc0cff950863f6f	run	piperine/book::device_authoring::the_resistor_writes_its_current_and_its_three_partials	-	-
 block	compiler#1	07f51b3645a3ebce	run	piperine/book::compiler::the_divider_puts_mid_at_7_5_volts_and_ngspice_prints_the_same	-	-
-block	compiler#2	dd1f1631781e10eb	run	piperine/book::compiler::the_diode_with_a_limited_junction_settles_where_the_junction_equation_says	-	-
+block	compiler#2	36b2b88bf27f91af	run	piperine/book::compiler::the_diode_with_a_limited_junction_settles_where_the_junction_equation_says	-	-
 block	compiler#3	e88283df3f033b4c	shown	-	-	-
 block	cli#1	a85641490b6e3b0b	shown	-	-	-
 block	cli#2	eea02ab5185142c6	shown	-	-	-
-block	cli#3	868bc58888b0542d	run	piperine/book::cli::the_rc_project_of_the_chapter_runs_its_operating_point_and_its_step_response	-	-
-block	cli#4	a3bde5479c0377f9	run	piperine/book::cli::the_rc_project_of_the_chapter_runs_its_operating_point_and_its_step_response	-	-
+block	cli#3	b347ab042cd7f484	run	piperine/book::cli::the_rc_project_of_the_chapter_runs_its_operating_point_and_its_step_response	-	-
+block	cli#4	aa6417caf09b0ca8	run	piperine/book::cli::the_rc_project_of_the_chapter_runs_its_operating_point_and_its_step_response	-	-
 block	cli#5	d6f143186449ee41	shown	-	-	-
 block	cli#6	ce2024c93bab4e57	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine check
 block	cli#7	7ef9e0b091ff79d1	shown	-	-	-
@@ -278,52 +278,53 @@ block	cli#9	6453f41a4d8b393f	shown	-	-	-
 block	cli#10	71b5985b17e55e73	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run op
 block	cli#11	07afedaa203e6a9a	shown	-	-	-
 block	cli#12	36552ff56f5599e9	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run step
-block	cli#13	3f439bcb506449a0	fragment	cli#4	-	-
-block	cli#14	7084fe3eeadf26a4	shown	-	-	-
-block	cli#15	36552ff56f5599e9	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run step
-block	cli#16	8769e4c74279e487	shown	-	-	-
-block	cli#17	d5602f69266c1d9d	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run step --all-checks
-block	cli#18	09a7d97e5c52020f	shown	-	-	-
-block	cli#19	36552ff56f5599e9	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run step --stream trip
-block	cli#20	bd23fb43a0c02550	shown	-	-	-
-block	cli#21	8b15e412ca28bb81	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run step --records step.jsonl
-block	cli#22	4b2f8ba871dc6c7b	shown	-	-	-
-block	cli#23	afc74d50c541f87c	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run step --plot step.svg
-block	cli#24	a3bb061d2d49aa48	shown	-	-	-
-block	cli#25	d17803d876a77377	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run step --csv step.csv
-block	cli#26	289674467257656e	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
-block	cli#27	24907b6a96bafedd	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
-block	cli#28	70cb623521c01f04	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
-block	cli#29	679a171ff3c48353	shown	-	-	-
-block	cli#30	946893d6ad060d7a	run	piperine/book::cli::the_lowpass_runs_with_a_seed_and_tight_tolerances_and_gives_the_divider	-	-
-block	cli#31	df2c9313b8e7ca36	shown	-	-	-
-block	cli#32	ab936bbc1f16860d	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run lowpass.msl --analysis op --reltol 1e-9 --vntol 1e-12 --nodeset vout=5 --print vout
-block	cli#33	dc009e0043efaa59	shown	-	-	-
-block	cli#34	7ea3b5e45c972749	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run lowpass.msl --analysis tf --input v1 --output vout
-block	cli#35	58babde9a43db329	shown	-	-	-
-block	cli#36	cabf9accf1258ef4	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run lowpass.msl --analysis pz --input v1 --output vout
-block	cli#37	e354bb98bbeafcb8	shown	-	-	-
-block	cli#38	799d84db25958cea	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run lowpass.msl --analysis sens --wrt r1.r --wrt r2.r --print vout
-block	cli#39	9403e3dca69cfba2	run	piperine/book::cli::the_square_wave_rc_closes_its_orbit_over_one_period	-	-
-block	cli#40	1fd702085fa6cc7d	shown	-	-	-
-block	cli#41	9e0d82225b5718a4	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run pulse.msl --analysis pss --period 4e-6 --tstab 8e-6 --max-step 1e-9 --print-step 1e-6 --print vout
-block	cli#42	e8e019a529e3ef4a	shown	-	-	-
-block	cli#43	2b64e86e42925b1d	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine info lowpass.msl
-block	cli#44	e8e019a529e3ef4a	shown	-	-	-
-block	cli#45	454ee0476d26b41c	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
-block	cli#46	3ababe96fb8585b7	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
-block	cli#47	af6fe3f29b88709b	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
-block	cli#48	d33cdd3e7bd19ce0	shown	-	-	-
-block	cli#49	00774e3a8eaf4965	shown	-	-	-
-block	cli#50	f9036105c777939d	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine build
-block	cli#51	2525e0948e3c847b	shown	-	-	-
-block	cli#52	10b7a1389fbd7646	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test
-block	cli#53	fbf50aecd70ef960	run	piperine/book_buck::the_buck_bench_starts_with_the_supervisor_off	-	-
-block	cli#54	1c66b4b4d5d7a1e2	shown	-	-	-
-block	cli#55	47b905ff64d8b849	shown	-	-	-
-block	cli#56	e1d6c3fdf8da7fb3	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run startup
-block	cli#57	0d76250cc10f06b4	shown	-	-	-
-block	simulation#1	d9cc2e5f5567945e	run	piperine/book::simulation::the_divider_rests_at_four_fifths_of_its_source_and_the_source_delivers_one_milliampere	-	-
+block	cli#13	02c5378b29155959	run	piperine/book::cli::an_instance_with_no_name_is_printed_and_recorded_by_its_place	-	-
+block	cli#14	76bff7c7b7b28c46	fragment	cli#4	-	-
+block	cli#15	7084fe3eeadf26a4	shown	-	-	-
+block	cli#16	36552ff56f5599e9	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run step
+block	cli#17	8769e4c74279e487	shown	-	-	-
+block	cli#18	d5602f69266c1d9d	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run step --all-checks
+block	cli#19	09a7d97e5c52020f	shown	-	-	-
+block	cli#20	36552ff56f5599e9	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run step --stream trip
+block	cli#21	bd23fb43a0c02550	shown	-	-	-
+block	cli#22	8b15e412ca28bb81	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run step --records step.jsonl
+block	cli#23	4b2f8ba871dc6c7b	shown	-	-	-
+block	cli#24	afc74d50c541f87c	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run step --plot step.svg
+block	cli#25	a3bb061d2d49aa48	shown	-	-	-
+block	cli#26	d17803d876a77377	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run step --csv step.csv
+block	cli#27	289674467257656e	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
+block	cli#28	24907b6a96bafedd	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
+block	cli#29	70cb623521c01f04	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
+block	cli#30	679a171ff3c48353	shown	-	-	-
+block	cli#31	74eae31c9030241f	run	piperine/book::cli::the_lowpass_runs_with_a_seed_and_tight_tolerances_and_gives_the_divider	-	-
+block	cli#32	df2c9313b8e7ca36	shown	-	-	-
+block	cli#33	ab936bbc1f16860d	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run lowpass.msl --analysis op --reltol 1e-9 --vntol 1e-12 --nodeset vout=5 --print vout
+block	cli#34	dc009e0043efaa59	shown	-	-	-
+block	cli#35	7ea3b5e45c972749	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run lowpass.msl --analysis tf --input v1 --output vout
+block	cli#36	58babde9a43db329	shown	-	-	-
+block	cli#37	cabf9accf1258ef4	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run lowpass.msl --analysis pz --input v1 --output vout
+block	cli#38	e354bb98bbeafcb8	shown	-	-	-
+block	cli#39	799d84db25958cea	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run lowpass.msl --analysis sens --wrt r1.r --wrt r2.r --print vout
+block	cli#40	79358a45238dae09	run	piperine/book::cli::the_square_wave_rc_closes_its_orbit_over_one_period	-	-
+block	cli#41	1fd702085fa6cc7d	shown	-	-	-
+block	cli#42	9e0d82225b5718a4	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run pulse.msl --analysis pss --period 4e-6 --tstab 8e-6 --max-step 1e-9 --print-step 1e-6 --print vout
+block	cli#43	e8e019a529e3ef4a	shown	-	-	-
+block	cli#44	61f7a394b2136a72	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine info lowpass.msl
+block	cli#45	e8e019a529e3ef4a	shown	-	-	-
+block	cli#46	454ee0476d26b41c	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
+block	cli#47	3ababe96fb8585b7	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
+block	cli#48	af6fe3f29b88709b	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
+block	cli#49	d33cdd3e7bd19ce0	shown	-	-	-
+block	cli#50	00774e3a8eaf4965	shown	-	-	-
+block	cli#51	f9036105c777939d	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine build
+block	cli#52	2525e0948e3c847b	shown	-	-	-
+block	cli#53	10b7a1389fbd7646	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine test
+block	cli#54	fbf50aecd70ef960	run	piperine/book_buck::the_buck_bench_starts_with_the_supervisor_off	-	-
+block	cli#55	1c66b4b4d5d7a1e2	shown	-	-	-
+block	cli#56	47b905ff64d8b849	shown	-	-	-
+block	cli#57	e1d6c3fdf8da7fb3	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run startup
+block	cli#58	0d76250cc10f06b4	shown	-	-	-
+block	simulation#1	4f0e5d7da8ba3178	run	piperine/book::simulation::the_divider_rests_at_four_fifths_of_its_source_and_the_source_delivers_one_milliampere	-	-
 block	simulation#2	4f09c3cb5927442c	shown	-	-	-
 block	simulation#3	29ab6bdecfb874a1	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run divider.msl --analysis op
 block	simulation#4	c9ff523f8fa50ebf	shown	-	-	-
@@ -341,10 +342,10 @@ block	simulation#15	eccb0882ef4ae8c2	held	piperine-cli/book::every_cli_listing_o
 block	cheatsheet#1	3e637f2a12dec223	run	piperine/book::cheat_sheet::the_nature_card_is_the_standard_librarys	-	-
 block	cheatsheet#2	7efaffdcd3353ec5	run	piperine/book::cheat_sheet::the_module_card_runs_with_its_param_and_its_out_carrier	-	-
 block	cheatsheet#3	46efd56252751d3d	run	piperine/book::cheat_sheet::the_body_items_card_runs_with_its_generation	-	-
-block	cheatsheet#4	dbde27824bc2538e	run	piperine/book::cheat_sheet::the_analog_card_runs	-	-
+block	cheatsheet#4	2c8fccdba47a270f	run	piperine/book::cheat_sheet::the_analog_card_runs	-	-
 block	cheatsheet#5	b1ff2c0593e9992e	run	piperine/book::cheat_sheet::the_digital_card_runs	-	-
-block	cheatsheet#6	11929fb57ae578b1	fragment	mixed#11	-	-
-block	cheatsheet#7	3841b0583d95c484	run	piperine/book::cheat_sheet::the_debug_prints_card_runs_with_its_analog_trace	-	-
+block	cheatsheet#6	45370c2851c9ebad	fragment	mixed#11	-	-
+block	cheatsheet#7	7d8c1d548b1cd737	run	piperine/book::cheat_sheet::the_debug_prints_card_runs_with_its_analog_trace	-	-
 block	cheatsheet#8	c2d75bfd6e731da6	run	piperine/book::cheat_sheet::the_template_card_runs	-	-
 block	cheatsheet#9	52fa452aa1222410	run	piperine/book::cheat_sheet::the_alias_card_runs	-	-
 block	cheatsheet#10	74ce1091e5012b14	run	piperine/book::cheat_sheet::the_files_card_runs	-	-
@@ -363,7 +364,7 @@ claim	welcome~e9269920	e9269920165af6c3	prose	-	-	A solver often tries a time st
 claim	welcome~3afc3430	3afc34303f9d001f	holds	piperine/book::welcome::the_delayed_bench_steps_at_one_microsecond	-	Its reaction, on at(t0) { fired <- true; }, means "when time reaches t0, set fired".
 claim	welcome~cd0a6683	cd0a6683d2118361	prose	-	-	Everything else writes nothing. let x = expr; only gives an expression a name.
 claim	welcome~6e662db9	6e662db9ee7d0481	binary	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	The piperine command runs all of it, and every listing of its output in this book is what it prints, checked against the program itself.
-claim	welcome~17356f84	17356f84a4af35c9	holds	piperine/book::welcome::the_status_paragraph_lists_what_is_still_refused_and_one_item_runs	-	Parts of the language beyond that are still refused by name with P0001: a param of type [fn(f64) -> f64; 2], for one.
+claim	welcome~63067995	6306799523dfc0d0	holds	piperine/book::welcome::the_status_paragraph_lists_what_is_still_refused_and_one_item_runs	-	Parts of the language beyond that are still refused by name with P0001: an extern module, for one.
 claim	welcome~4bc80e1d	4bc80e1dc680d2f3	holds	piperine/book::welcome::e0319_a_param_with_no_default_must_be_bound	-	E0319
 claim	welcome~0808ef8f	0808ef8f1e6f4968	holds	piperine/book::welcome::the_rc_project_holds_its_operating_point_and_its_netlist	-	Bind it: Resistor(vin, vout) { r: 1k }.
 claim	welcome~4bc8171d	4bc8171dc680e23e	holds	piperine/book::welcome::e0312_a_port_must_be_connected	-	E0312
@@ -443,7 +444,6 @@ claim	values~39acb81d	39acb81dbc06b4f0	holds	piperine/book::values::e0145_a_fiel
 claim	values~64ee881d	64ee881dd4832356	holds	piperine/book::values::e0604_a_field_name_is_used_twice	-	E0604
 claim	values~64ee8d1d	64ee8d1dd4832bd5	holds	piperine/book::values::e0601_an_emit_in_a_module_body_is_misplaced_output	-	E0601
 claim	values~399bbd1d	399bbd1dbbf84a3c	holds	piperine/book::values::e0112_a_carried_type_needs_repr	-	E0112
-claim	values~4bd60d1d	4bd60d1dc68d0e9c	holds	piperine/book::values::e0350_a_fn_cannot_hold_ddt	-	E0350
 claim	values~2648fe25	2648fe25559ad3bb	prose	-	-	Since that is the only sharing there is, it has a strict rule for change: what a signal holds changes only when a block drives it, with <- in a reaction or +> in an analog block, at the moment the simulator gives that statement.
 claim	values~ef061060	ef0610606942e208	prose	-	-	Reading a signal gives a value, a copy of what it holds at that moment.
 claim	natures~b91f6505	b91f650573b09f15	prose	-	-	By the end of this chapter you can pick the right kind of wire for a job, declare signals and ports of every kind, and build a shared open-drain line that several modules drive, with a monitor that prints every change of it.
@@ -685,7 +685,7 @@ claim	device-authoring~df853643	df8536439a92bf5a	prose	-	-	At the instant the so
 claim	device-authoring~e4d155d5	e4d155d5c9060592	prose	-	-	A test of the attribute crate keeps a copy of that expansion as plain source and fails if the two ever differ, so you can always read what was added.
 claim	device-authoring~f0a27d4d	f0a27d4d29e7177e	holds	piperine/book::device_authoring::a_read_of_the_wrong_size_is_refused_when_the_shape_is_frozen	-	The builder remembers its size, and when the shape is frozen it checks that the size is the one the aspect has, so a read of a potential as a 32-bit number is refused before the device ever runs.
 claim	device-authoring~fa34f4f7	fa34f4f7f90a36e2	prose	-	-	ContinuousPinSpecification::new("p", Linkage::port(0)) A specification is the description of one entry before it is added.
-block	solver#1	83b122f0b6d179ca	run	piperine/book::solver::the_filter_runs_under_every_analysis_a_run_table_names	-	-
+block	solver#1	9be9e23368de27a3	run	piperine/book::solver::the_filter_runs_under_every_analysis_a_run_table_names	-	-
 block	solver#2	d031dd18f89b18af	shown	-	-	-
 block	solver#3	70d39bfbb0c3f342	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run filter.msl --analysis op
 block	solver#4	ee965119812fd5dd	shown	-	-	-
@@ -700,7 +700,7 @@ block	solver#12	fef80f23f68a3276	shown	-	-	-
 block	solver#13	b343a66514d5c572	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run filter.msl --analysis pz --input v1 --output vout
 block	solver#14	08d4bb8ee0696a6d	shown	-	-	-
 block	solver#15	c211d7640710f7f2	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run filter.msl --analysis sens --wrt v1.dc --wrt r1.r --print vout
-block	solver#16	b4dba317a494ca23	run	piperine/book::solver::the_noise_model_runs_and_its_density_is_the_resistors_shaped_by_the_filter	-	-
+block	solver#16	2a2e15ff5442e5a4	run	piperine/book::solver::the_noise_model_runs_and_its_density_is_the_resistors_shaped_by_the_filter	-	-
 block	solver#17	cdcd861b458be80e	shown	-	-	-
 block	solver#18	564bfb8cf5036e94	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run hiss.msl --analysis noise --input v1 --output vout --from 10 --to 1e4 --per-decade 1
 block	solver#19	6f7e18a9dd9c3243	shown	-	-	-
@@ -736,8 +736,8 @@ claim	solver~e8f12a9b	e8f12a9bf47047fd	holds	piperine/book::solver::the_digital_
 claim	solver~ff13a07c	ff13a07cc954253a	holds	piperine/book::solver::the_filter_runs_under_every_analysis_a_run_table_names	-	A run gives per_decade or points, never both.
 claim	solver~571dbf5f	571dbf5f8ac13d9a	holds	piperine/book::solver::every_default_the_chapter_states_is_the_default_of_the_solver	-	1e-15 s (1 fs)
 claim	solver~39210a09	39210a09bb5f7b8b	holds	piperine/book::solver::every_default_the_chapter_states_is_the_default_of_the_solver	-	1e-12 s (1 ps)
-claim	solver~da323789	da3237896a428e85	holds	piperine/book::solver::a_crossing_takes_its_own_ttol_and_etol	-	Per crossing: cross(e, 1n).
-claim	solver~a7fb5a0a	a7fb5a0a6ff960f4	holds	piperine/book::solver::a_crossing_takes_its_own_ttol_and_etol	-	Per crossing: cross(e, etol: 1m).
+claim	solver~413c1be1	413c1be1ab947830	holds	piperine/book::solver::a_crossing_takes_its_own_ttol_and_etol	-	Per crossing: cross(a, ttol: 1n).
+claim	solver~023c43a3	023c43a315e3a4d0	holds	piperine/book::solver::a_crossing_takes_its_own_ttol_and_etol	-	Per crossing: cross(a, etol: 1m).
 claim	solver~cd5659df	cd5659df62f52bbc	prose	-	-	Both are tried, in that order, whenever the direct solve fails.
 claim	solver~5377a9ef	5377a9effe1a2063	holds	piperine/book::solver::every_default_the_chapter_states_is_the_default_of_the_solver	-	1e-3
 claim	solver~c2d4b93e	c2d4b93eff89fad9	holds	piperine/book::solver::every_default_the_chapter_states_is_the_default_of_the_solver	-	1e-6 (1 µV)
@@ -775,11 +775,12 @@ claim	cli~993b8dc7	993b8dc7301bc164	binary	piperine-cli/commands::run::run_print
 claim	cli~57fa9eec	57fa9eecbe35f7a4	binary	piperine-cli/commands::run::a_failure_before_the_analysis_prints_nothing_on_stdout	-	If anything fails before the analysis starts, nothing is printed here at all, only the error.
 claim	cli~5037c701	5037c701b7f81875	binary	piperine-cli/commands::run::records_stay_when_the_analysis_fails	-	If the analysis fails midway, the records already printed stay and no table follows.
 claim	cli~24bdf414	24bdf414e5f014de	holds	piperine/book::cli::the_rc_project_of_the_chapter_runs_its_operating_point_and_its_step_response	-	one per printed signal
-claim	cli~d26b56cd	d26b56cdd3e3862b	holds	piperine/book::cli::a_dc_run_of_a_design_that_writes_records_is_p0010	-	A point of a sweep has no time to stamp a record with, so a dc run of a design that writes records is refused with P0010; run op at each value instead
+claim	cli~1ce8caef	1ce8caef98a819e5	holds	piperine/book::cli::a_dc_run_of_a_design_that_writes_records_is_p0010	-	A design that writes records gives them point by point, in the order of the sweep, each stamped at time 0
 claim	cli~868f4e5f	868f4e5fbf23b874	holds	piperine/book::cli::from_trims_the_table_and_leaves_the_solver_and_the_records_alone	-	A long run with many unknowns would hold a great deal if it kept every step, so it does not: a run writes each row of its table as the solver reaches it and keeps none of the steps, which makes the memory of a run the size of its table, however long the run is. from trims the start of that table: the solver integrates from 0 as always, and the table starts at from.
 claim	cli~5f073732	5f073732127f44de	holds	piperine/book::cli::from_trims_the_table_and_leaves_the_solver_and_the_records_alone	-	Records are not affected; every one prints.
 claim	cli~418fd42b	418fd42bace6e7c2	binary	piperine-cli/buck::startup_prints_the_whole_start_on_its_grid	-	The buck converter at the end of this chapter prints its whole start on a grid, with no from at all.
 claim	cli~22d81a5c	22d81a5ce853a7be	holds	piperine/book::cli::a_node_gives_its_voltage_a_digital_signal_its_value_and_an_instance_its_current	-	A node gives its voltage, a digital signal its value, and i(<instance>) the current through an instance such as a source.
+claim	cli~342b7a5c	342b7a5c0ccae8ab	holds	piperine/book::cli::an_instance_with_no_name_is_printed_and_recorded_by_its_place	-	Its node is printed with --print 'm.Watched#[0].y', and the records it writes carry that instance.
 claim	cli~59441d1b	59441d1b334f69bb	binary	piperine-cli/commands::run::stdout_is_the_same_from_two_caches_and_two_directories	-	The same input gives the same characters every time: nothing on this output depends on the clock, on your directories or on what was cached.
 claim	cli~2745b4e8	2745b4e8b89c875d	binary	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	Every emit executed by a reaction prints one line, the moment the record is written:
 claim	cli~21724a6d	21724a6d333e646c	binary	piperine-cli/commands::options::a_passing_check_is_hidden_a_failing_one_shown_and_all_checks_shows_both	-	The two reserved streams, sim and checks, print like any other, with one exception: a checks record whose pass is true is not printed unless you give --all-checks (or all_checks = true in the run table), because a monitor that checks every clock edge would bury everything else.
@@ -798,7 +799,7 @@ claim	cli~271fd4c4	271fd4c48b9541aa	holds	piperine/book::cli::a_nodeset_seeds_th
 claim	cli~bdc8428b	bdc8428b7c761681	holds	piperine/book::cli::the_bounds_of_the_solver_have_the_defaults_and_the_keys_the_chapter_gives	-	A transient that needs more attempts than max_steps fails naming the budget; raise it and the same run succeeds.
 claim	cli~05818106	058181060bf97021	holds	piperine/book::cli::tf_names_its_source_by_instance_or_in_full_and_drives_an_instance_with_no_voltage_branch_by_a_unit_current	-	The source is named by its instance, v1 or in full, Lowpass.v1; the run drives the instance's potential branch, else its switch branch (a potential contribution under a condition), as a voltage source, else its one flow contribution by a unit current across that contribution's two nodes, the gain then in volts per ampere, and refuses with E0801 an instance with neither branch and no flow contribution or several.
 claim	cli~1c685364	1c6853643ba9f52d	holds	piperine/book::cli::sensitivity_gives_the_derivative_of_each_printed_signal_with_respect_to_each_param	-	sens gives the derivative of each printed signal with respect to each param named by wrt, at the operating point:
-claim	cli~c796cd27	c796cd2717fa1ae8	binary	piperine-cli/commands::info::info_prints_params_ports_and_streams	-	piperine info [<run>] elaborates the top of a run and prints what a host can read of it, simulating and compiling nothing: the params with their type, value, where condition, origin and whether they are structural; the ports; the record streams; and the aliases with the instances placed through each.
+claim	cli~d77d128e	d77d128ea6ecb4d2	binary	piperine-cli/commands::info::info_prints_params_ports_and_streams	-	piperine info [<run>] elaborates the top of a run and prints what a host can read of it, simulating and compiling nothing: the params with their type, value, where condition, origin and whether they are structural; the ports; the record streams; the aliases with the instances placed through each; the pub items of every instance; and the emit sites with the fields each gives.
 claim	cli~e4cb970e	e4cb970ee526f394	binary	piperine-cli/commands::info::info_of_a_broken_design_prints_diagnostics_and_exits_1	-	A design that does not elaborate gets the diagnostics piperine check prints, and exit 1.
 claim	cli~bc9ef575	bc9ef5755c6ae5ca	binary	piperine-cli/commands::commands::new_creates_the_four_files_and_says_created	-	piperine new <name> creates the directory <name> with Piperine.toml, src/lib.msl, benches/step.msl and .gitignore, and prints created <name>.
 claim	cli~00319f47	00319f47e195c786	binary	piperine-cli/commands::commands::build_prints_one_line_per_run	-	It prints one line per run:
@@ -890,7 +891,7 @@ claim	welcome~7238752c	7238752c36c36821	holds	piperine/book::welcome::the_rc_ste
 claim	welcome~e7b611bc	e7b611bc87f50e5a	holds	piperine/book::welcome::the_rc_step_charges_as_the_book_says	-	The theory puts it at 1 µs · ln 2 = 693.147 ns; the solver locates the crossing to within its time tolerance, here 0.04 ns early.
 claim	welcome~f510779c	f510779cbb1f6161	holds	piperine/book::welcome::the_rc_step_charges_as_the_book_says	-	The initial value. signal vout: Electrical = 0.0; makes a transient start with the output at 0 V, a discharged capacitor.
 claim	welcome~4ecc9f35	4ecc9f3574b7bae5	holds	piperine/book::welcome::the_rc_project_holds_its_operating_point_and_its_netlist	-	An operating point holds nothing, which is why op printed 1 V for the same node.
-claim	welcome~f9be51d0	f9be51d00c66d5f0	holds	piperine/book::welcome::the_delayed_bench_steps_at_one_microsecond	-	The bench has a reaction of its own this time, on a crossing again, and EULER_NUMBER is the constant e: the record is written when vout rises through 63.2 % of the step.
+claim	welcome~63d61a72	63d61a72a0a1af1d	holds	piperine/book::welcome::the_delayed_bench_steps_at_one_microsecond	-	The bench has a monitor of its own this time, on a crossing again, and EULER_NUMBER is the constant e: the record is written when vout rises through 63.2 % of the step.
 claim	welcome~556d80ab	556d80abdc5e3cec	prose	-	-	Chapter 5 gives every rule of emit, and chapter 8 shows what it does inside analog, where the second rule is different on purpose.
 claim	modules~d3ff187c	d3ff187cb9877521	prose	-	-	For the ladder with a 1 V step, estimate when each tap passes 0.5 V before you look at the half stream.
 claim	modules~1a89f2ad	1a89f2adc283d8ec	holds	piperine/book::modules::the_rule_of_thumb_for_the_ladder_gives_the_three_times_the_book_lists	-	A rough rule for an RC ladder is 0.69 times the Elmore delay, which here is 3, 5 and 6 times r · c for the three taps: about 2.1, 3.5 and 4.1 µs after the step.
@@ -913,7 +914,7 @@ claim	analog~1466dc01	1466dc01f1f4f07e	holds	piperine/book::analog::the_thermal_
 claim	analog~9e74b878	9e74b8782d40c6b2	holds	piperine/book::analog::the_clipper_clips_near_the_forward_voltage_and_the_clip_record_confirms_the_hand_calculation	-	At 0.6 V the diode carries about 0.12 mA, which drops 0.12 V over the resistor, so the input is at 0.72 V: the record confirms the hand calculation.
 claim	analog~239192ff	239192ff7bf8d964	holds	piperine/book::analog::a_source_with_ac_stim_is_its_dc_value_and_a_one_volt_phasor_in_the_sweep	-	To drive an AC sweep, a source adds ac_stim to its contribution: v(p, n) + dc + ac_stim(1.0, 0.0); is a DC source that becomes a 1 V phasor in the sweep and stays at dc everywhere else.
 claim	analog~7b3efc50	7b3efc5053dd56d6	holds	piperine/book::analog::the_sampling_time_constant_of_a_switch_is_a_tenth_of_a_nanosecond	-	Sampling, phi1 high. x follows vin and y is grounded, so cs charges to v(vin), with a time constant of ron · cs = 0.1 ns per switch.
-claim	analog~e79bf782	e79bf782a27195f2	holds	piperine/book::analog::a_louder_second_diode_clips_the_negative_half_higher	-	Which half of the output wave is clipped higher now, and at roughly what voltage? (The negative half: an ideality factor of 2 doubles the voltage for the same current, to about 1.3 V.) Add a second crossing reaction on above(-v(vout) - 1.2) to confirm it with a record.
+claim	analog~c7df80fe	c7df80fe78e30735	holds	piperine/book::analog::a_louder_second_diode_clips_the_negative_half_higher	-	Which half of the output wave is clipped higher now, and at roughly what voltage? (The negative half: an ideality factor of 2 doubles the voltage for the same current, to about 1.3 V.) Add a second signal, potential(under) + -v(vout) - 1.2;, and a reaction on above(under) to confirm it with a record.
 claim	digital~9d7f8cfe	9d7f8cfed31e32e0	holds	piperine/book::digital::the_debouncer_flips_once_at_the_fourth_clean_sample	-	Its three timed reactions are the stimulus: the button starts low, bounces high at 2.0 ms, low at 2.2 ms, and high for good at 2.4 ms.
 claim	digital~7f3906df	7f3906df50f3b177	holds	piperine/book::digital::the_debouncer_flips_once_at_the_fourth_clean_sample	-	The clock is 1 kHz, so it samples at 0.5, 1.5, 2.5 ms and so on, and never sees the bounce:
 claim	digital~0727161d	0727161d5312720a	holds	piperine/book::digital::the_pwm_latches_its_duty_word_at_the_wrap	-	With a 1 MHz clock the PWM runs at 10 kHz, and the cycle stream has one record per period carrying the duty word that period will use.
@@ -993,8 +994,11 @@ claim	core-std~be29c0f5	be29c0f57d1e311a	holds	piperine/book::core_std::the_conv
 claim	core-std~dcd47b1a	dcd47b1a69dacf84	holds	piperine/book::core_std::a_panic_fails_the_run_with_its_message	-	In std::core: fails the run with its message.
 claim	core-std~a1e1672e	a1e1672e501dbb89	holds	piperine/book::core_std::a_panic_fails_the_run_with_its_message	-	Fails the run with its message.
 claim	core-std~bf666c08	bf666c08ba067cbb	holds	piperine/book::core_std::the_convolve_low_pass_follows_its_ramp_and_its_rc_response	-	In an AC sweep at 1/(2π·tau), about 159 Hz, its gain is 1/√2 and its phase −45°, as the RC network's.
+claim	core-std~71e1a500	71e1a500ea25207d	holds	piperine/book::values::e0187_a_value_has_no_past_for_ddt_to_read	-	A value has no history, so an expression in their first place is E0187: give it a signal first.
 claim	core-std~8a52b690	8a52b690bbed4d77	holds	piperine/book::core_std::a_varying_convolve_is_e0458_and_a_late_kernel_looks_back_its_lag	-	A closure that reads now(), or a steady that reads a voltage, is error E0458. convolve adds no time point of its own: a kernel that is zero until a lag T looks back exactly T, and a model that needs its steps short caps them with bound_step.
 claim	core-std~54d7bc1d	54d7bc1dcbbfdb79	holds	piperine/book::core_std::a_varying_convolve_is_e0458_and_a_late_kernel_looks_back_its_lag	-	E0458
+claim	core-std~dcd47b1a	dcd47b1a69dacf84	holds	piperine/book::core_std::a_panic_fails_the_run_with_its_message	-	In std::core: fails the run with its message.
+claim	core-std~a1e1672e	a1e1672e501dbb89	holds	piperine/book::core_std::a_panic_fails_the_run_with_its_message	-	Fails the run with its message.
 claim	errors~cc8e3f8d	cc8e3f8daf5d3ebb	holds	piperine/book::errors::e0210_is_found_on_the_initial_value_of_the_worked_example	-	E0210 on = 0.
 claim	errors~4a35ef2c	4a35ef2c052036a9	prose	-	-	A reaction on q.changed() that emits the inputs of q.
 claim	errors~39ba3a1d	39ba3a1dbc121c32	holds	piperine/book::errors::e0187_names_the_signal_and_default_when_a_real_has_no_first_value	-	E0187
@@ -1041,3 +1045,200 @@ claim	host~44f20c77	44f20c77f6d34b02	holds	piperine/book::host::the_python_outco
 block	host#1	a649b94ad86cbfdb	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
 block	host#2	62cc3b853741a48b	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
 block	host#3	a7f815bf84d80891	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
+block	bipolar#1	3b4ff09e4bf07a9f	run	piperine/book::spice_bipolar::vbic_at_its_defaults_carries_the_ideal_transport_current_with_a_gain_of_100	-	-
+block	bipolar#2	a417ad4aad894d21	shown	-	-	-
+block	bipolar#3	52a39e2c851f50c1	run	piperine/book::spice_bipolar::the_vbic_card_amplifies_by_nearly_gm_times_its_load_and_feeds_the_substrate_in_saturation	-	-
+block	bipolar#4	2e54c12ea69960af	shown	-	-	-
+block	bipolar#5	cd2575788ca93620	run	piperine/book::spice_bipolar::the_vbic_card_amplifies_by_nearly_gm_times_its_load_and_feeds_the_substrate_in_saturation	-	-
+block	bipolar#6	68c3295b108af28e	shown	-	-	-
+block	bipolar#7	8515418b4c3d949a	run	piperine/book::spice_bipolar::the_vbic_card_amplifies_by_nearly_gm_times_its_load_and_feeds_the_substrate_in_saturation	-	-
+block	bipolar#8	f55d04f8b1b5f29f	shown	-	-	-
+block	bipolar#9	00850989cd1743ea	shown	-	-	-
+block	bipolar#10	23b6f349171da004	shown	-	-	-
+block	bipolar#11	745b7161e0e8fc9c	run	piperine/book::spice_bipolar::hicum_at_its_defaults_gives_a_current_and_gain_close_to_vbic	-	-
+block	bipolar#12	1af4c0506da8726f	shown	-	-	-
+block	bipolar#13	3d674c8f4dc70e44	run	piperine/book::spice_bipolar::the_hicum_card_transit_frequency_peaks_at_the_stated_bias	-	-
+block	bipolar#14	471632b9da65a00c	shown	-	-	-
+block	bipolar#15	f67408bc28c9a99e	shown	-	-	-
+block	bipolar#16	3bd180a8df255af4	shown	-	-	-
+block	bipolar#17	632d67bd4b9194fb	run	piperine/book::spice_bipolar::self_heating_raises_the_junction_by_the_power_times_rth	-	-
+block	bipolar#18	04a8bed173c31a93	shown	-	-	-
+claim	bipolar~e6b5bb82	e6b5bb82001f1f90	prose	-	-	They run when the forms they need are delivered: noise sources whose density is computed from the model's own values, the derivative of a value read back as a conductance, and the operating-point variables a run prints.
+claim	bipolar~0264dd30	0264dd30eaa55909	prose	-	-	An integrated process whose kit gives VBIC cards, a power or high-voltage design, a circuit that drives the transistor into saturation
+claim	bipolar~bf93a009	bf93a0090e23b451	prose	-	-	The epitaxial collector is a resistance that changes with the current and with the charge injected into it, so a transistor saturates before its collector-emitter voltage reaches zero.
+claim	bipolar~b6494d7f	b6494d7f334fbd5e	prose	-	-	VBIC was designed as an extension of Gummel-Poon, so a Gummel-Poon card can be carried over by hand: is, the Early voltages and the knee currents have VBIC parameters of the same meaning, the gain bf becomes the base saturation current ibei = is / bf, and qbm at 1 gives the base charge its Gummel-Poon form.
+claim	bipolar~e95d9413	e95d9413944a3ae5	holds	piperine/book::spice_bipolar::vbic_at_its_defaults_carries_the_ideal_transport_current_with_a_gain_of_100	-	Two sources hold the base at 0.7 V and the collector at 2 V; the emitter and the substrate are grounded:
+claim	bipolar~b80822e4	b80822e4b869d599	prose	-	-	Save the file as vbic_bias.msl and run its operating point, printing the collector current, the base current and their ratio, which the transistor reports by name:
+claim	bipolar~cba3b066	cba3b0664dd75bea	holds	piperine/book::spice_bipolar::vbic_at_its_defaults_carries_the_ideal_transport_current_with_a_gain_of_100	-	The collector current is TODO(run: q1.ic of the operating point of vbic_bias.msl, in µA) and the base current TODO(run: q1.ib, in A), so beta is TODO(run: q1.beta).
+claim	bipolar~6a779214	6a779214c01b91f3	holds	piperine/book::spice_bipolar::vbic_at_its_defaults_carries_the_ideal_transport_current_with_a_gain_of_100	-	With no Early voltage, no knee current and no resistance worth a millivolt, the collector current is the ideal transport current, is · exp(vbe / vt): the default is of 10−16 A times exp(0.7 / 0.025865), where 0.025865 V is the thermal voltage k·T/q at 27 &deg;C.
+claim	bipolar~258710ca	258710ca85abf94d	holds	piperine/book::spice_bipolar::vbic_at_its_defaults_carries_the_ideal_transport_current_with_a_gain_of_100	-	The base current is the same exponential with ibei, 10−18 A, in place of is.
+claim	bipolar~bb51ea4f	bb51ea4ff138ecc6	holds	piperine/book::spice_bipolar::the_reference_tables_are_the_library_s_own_documentation	-	VBIC's 122 parameters fall into groups, each shaping one part of the transistor's behavior.
+claim	bipolar~85dc5e80	85dc5e800d4c2736	prose	-	-	The groups below follow the transistor from the current that crosses the base outwards.
+claim	bipolar~2fbe8f11	2fbe8f117761fe4c	prose	-	-	The current that crosses the base from emitter to collector is the difference of a forward and a reverse part, divided by the normalized base charge qb:
+claim	bipolar~5054a8fb	5054a8fbfa322198	prose	-	-	B-C weak avalanche parameter 1 [1/V].
+claim	bipolar~7e2efffb	7e2efffbcb1c15eb	prose	-	-	B-C weak avalanche parameter 2 [V].
+claim	bipolar~40016a78	40016a780ed5e726	prose	-	-	Forward excess-phase delay time: above zero, the transport current passes the second-order network of the nodes xf1, xf2 (vbicload.c 702-748) [s].
+claim	bipolar~b6af6746	b6af674666bfb322	prose	-	-	B-E Flicker Noise 1/f dependence.
+claim	bipolar~b5dd719b	b5dd719b04d00a49	holds	piperine/book::spice_bipolar::the_vbic_card_amplifies_by_nearly_gm_times_its_load_and_feeds_the_substrate_in_saturation	-	The card's transistor amplifies between a 1 k&Omega; load and a 5 V supply, its base held at 0.75 V with a small signal on it.
+claim	bipolar~bbdfbd5a	bbdfbd5ab471b26a	holds	piperine/book::spice_bipolar::the_vbic_card_amplifies_by_nearly_gm_times_its_load_and_feeds_the_substrate_in_saturation	-	At the operating point, the collector sits at TODO(run: c of the operating point of CommonEmitter, in V), between the supply and the base, so the transistor is in its forward region, and q1.gm is its transconductance, the change of collector current per volt of base voltage.
+claim	bipolar~be1f8d9f	be1f8d9fb9a84dfc	holds	piperine/book::spice_bipolar::the_vbic_card_amplifies_by_nearly_gm_times_its_load_and_feeds_the_substrate_in_saturation	-	In the AC sweep, the magnitude of c at low frequency is the voltage gain, and it comes out at TODO(run: mag(c) at 1 kHz of the AC sweep divided by q1.gm times 1 k&Omega;) of gm times the 1 k&Omega; load: the emitter resistance, the base resistance and the Early effect each take a part of it.
+claim	bipolar~b3240d03	b3240d0388b40ab9	holds	piperine/book::spice_bipolar::the_vbic_card_amplifies_by_nearly_gm_times_its_load_and_feeds_the_substrate_in_saturation	-	Two copies of the card share one base voltage; one has its collector at 3 V, in the forward region, the other at 0.1 V, saturated, with its collector junction forward biased:
+claim	bipolar~b6ab3429	b6ab34296a8e72e3	holds	piperine/book::spice_bipolar::the_vbic_card_amplifies_by_nearly_gm_times_its_load_and_feeds_the_substrate_in_saturation	-	The substrate current is_ of the forward transistor is a leakage, TODO(run: active.is_ of the operating point of Saturation, in A).
+claim	bipolar~c1e8e4dd	c1e8e4dd96493772	holds	piperine/book::spice_bipolar::the_vbic_card_amplifies_by_nearly_gm_times_its_load_and_feeds_the_substrate_in_saturation	-	In saturation it is TODO(run: deep.is_, in A), larger by a factor of TODO(run: deep.is_ over active.is_): the forward-biased collector junction is the emitter junction of the substrate transistor, and the card's isp makes it conduct.
+claim	bipolar~a83e2669	a83e2669ba39d005	prose	-	-	The quantities a VBIC transistor reports are operating-point variables, read by the instance's path after an analysis, as q1.ic above.
+claim	bipolar~67397b7a	67397b7a3c0f172a	prose	-	-	They carry the names ngspice gives them:
+claim	bipolar~530560e5	530560e5b20bfae5	holds	piperine/book::spice_bipolar::vbic_at_its_defaults_carries_the_ideal_transport_current_with_a_gain_of_100	-	On the first listing, q1.gm is TODO(run: q1.gm of the operating point of vbic_bias.msl, in mS): the collector current divided by the thermal voltage, as for any transistor whose current is an ideal exponential of its base voltage.
+claim	bipolar~13dedb0e	13dedb0e1ca8e0fb	prose	-	-	ngspice reaches VBIC through level=4 or level=9 on an npn or pnp card.
+claim	bipolar~c07ca636	c07ca63687c26df7	prose	-	-	The transistor's output noise density is the sum of all thirteen. ngspice computes the same thirteen sources but leaves two of them, rs and iccp, out of the density it prints (its integrated totals hold all thirteen); the library counts every source, so on a card that sets rs or isp its density is the larger by those two sources.
+claim	bipolar~25409b4d	25409b4da4313384	prose	-	-	This one relation, the generalized integral charge-control relation, gives what the Gummel-Poon and VBIC models write as separate effects.
+claim	bipolar~020d9ca4	020d9ca4cfcf80bb	prose	-	-	For a transistor that stays far from high injection and from the peak speed, Vbic or Bjt gives the same answers with fewer parameters.
+claim	bipolar~28510001	285100016ac9b8fb	holds	piperine/book::spice_bipolar::hicum_at_its_defaults_gives_a_current_and_gain_close_to_vbic	-	The answer is TODO(run: q1.ic_ of the operating point of hicum_bias.msl, in µA) of collector current and a current gain of TODO(run: q1.betadc), close to VBIC's at its defaults but not equal to it.
+claim	bipolar~4bba2124	4bba21240d465189	holds	piperine/book::spice_bipolar::hicum_at_its_defaults_gives_a_current_and_gain_close_to_vbic	-	At low current every charge but qp0 is small, so the transfer current is close to c10 / qp0 · exp(vbe / vt), and the defaults c10 of 2·10−30 A²s and qp0 of 2·10−14 C make c10 / qp0 10−16 A, the same as VBIC's is.
+claim	bipolar~c63769df	c63769dfd804c3ec	holds	piperine/book::spice_bipolar::hicum_at_its_defaults_gives_a_current_and_gain_close_to_vbic	-	The base current has ibeis, 10−18 A, as its saturation current, and the gain is again close to the ratio.
+claim	bipolar~33000bbf	33000bbf5b03c1d4	holds	piperine/book::spice_bipolar::the_reference_tables_are_the_library_s_own_documentation	-	Its 86 values are grouped as the parameter groups below are:
+claim	bipolar~fef8c7d6	fef8c7d6cb0b6a80	holds	piperine/book::spice_bipolar::the_reference_tables_are_the_library_s_own_documentation	-	HICUM level 2 has 144 parameters.
+claim	bipolar~8a20e25b	8a20e25bddde5f0e	prose	-	-	A capacitance has its zero-bias value, a built-in potential and a grading coefficient; the aj parameters cap it in forward bias, and the vpt parameters give the voltage at which the depletion layer reaches through its region.
+claim	bipolar~6b2dd566	6b2dd5669e239205	prose	-	-	Compatibility and the safe operating area: flcomp, the version of the model the card was written for, and vbe_max, vbc_max, vce_max, whose excess the model reports as a record at each accepted time point.
+claim	bipolar~25066ebb	25066ebbdc4d5be8	prose	-	-	Avalanche current factor [1/V].
+claim	bipolar~56eaaef7	56eaaef7ecfb3f1b	prose	-	-	Low current forward transit time at VBC=0V [s].
+claim	bipolar~afb5ca5a	afb5ca5a1505cbfa	holds	piperine/book::spice_bipolar::the_hicum_card_transit_frequency_peaks_at_the_stated_bias	-	For a small signal it is the transconductance over 2π times the capacitance the base must charge, gmi / (2π · (cpii + cpix + cmui + cmux)), where cpii and cmui hold the charge of the carriers in transit as well as that of the depletion layers.
+claim	bipolar~4fe86334	4fe86334620fe3f4	holds	piperine/book::spice_bipolar::the_hicum_card_transit_frequency_peaks_at_the_stated_bias	-	On this card the run gives TODO(run: whether gmi / (2π · (cpii + cpix + cmui + cmux)) peaks inside the sweep, its peak in GHz, and the vbe and q1.ic_ at the peak).
+claim	bipolar~3a942137	3a942137b56793b6	prose	-	-	A HICUM transistor reports these operating-point variables, with the names ngspice gives them:
+claim	bipolar~7f08ff69	7f08ff69b69df9e3	holds	piperine/book::spice_bipolar::hicum_at_its_defaults_gives_a_current_and_gain_close_to_vbic	-	On the placing listing, q1.gmi is TODO(run: q1.gmi of the operating point of hicum_bias.msl, in mS): close to the collector current over the thermal voltage, as for VBIC, but below it, because the hole charge Qp grows with the bias and the transfer current is divided by it.
+claim	bipolar~9ec04f6c	9ec04f6c32052dba	holds	piperine/book::spice_bipolar::self_heating_raises_the_junction_by_the_power_times_rth	-	Hicum2 can also heat itself with its thermal node kept inside, when flsh is 1 or 2 and rth is above zero, and reports the rise as dtsh.
+claim	bipolar~fa27dbe2	fa27dbe2fc53fe51	holds	piperine/book::spice_bipolar::self_heating_raises_the_junction_by_the_power_times_rth	-	The node junction reads the rise of warm in kelvin, and it equals warm.p times the 10 000 K/W of rth. warm carries TODO(run: warm.ic over cool.ic of the operating point of heating.msl) times the collector current of cool, which has the same card at the same bias but no thermal node, so its rth changes nothing. inside.dtsh, TODO(run: inside.dtsh of the operating point of heating.msl, in K), is the same product for the HICUM transistor, inside.p times its rth.
+claim	bipolar~3b5f5052	3b5f50529fd5af5c	holds	piperine/book::spice_bipolar::self_heating_raises_the_junction_by_the_power_times_rth	-	With a thermal resistance of 10 000 K/W the loop of heating and current settles TODO(run: junction of the operating point of heating.msl, in K) up; give the same transistors a higher base voltage or a larger rth, and the rise and the current climb together.
+block	spice-bsim#1	0cf7981ce2d30815	run	piperine/book::spice_bsim::a_transistor_with_the_default_process_is_on_and_in_saturation	-	-
+block	spice-bsim#2	6f6c92a5562571ed	shown	-	-	-
+block	spice-bsim#3	7397f924ef557584	fragment	spice-bsim#4	-	-
+block	spice-bsim#4	6a796116df1df2f8	run	piperine/book::spice_bsim::the_card_places_through_its_alias_and_a_placement_replaces_its_threshold	-	-
+block	spice-bsim#5	751fbe9e32916f94	shown	-	-	-
+block	spice-bsim#6	874042a6dcf3aa9b	run	piperine/book::spice_bsim::the_binning_function_places_the_short_and_the_long_bin	-	-
+block	spice-bsim#7	547fe45bf3a69eff	run	piperine/book::spice_bsim::the_slow_corner_carries_least_and_the_fast_corner_most	-	-
+block	spice-bsim#8	20714e88e8481167	run	piperine/book::spice_bsim::a_threshold_offset_and_a_lower_mobility_lower_the_current	-	-
+block	spice-bsim#9	93924a2411ebb7e3	run	piperine/book::spice_bsim::the_selectors_choose_their_equations	-	-
+block	spice-bsim#10	ef5de326879e9142	refused	piperine/book::spice_bsim::an_undefined_charge_model_is_refused_by_its_where	-	-
+block	spice-bsim#11	5edc7683ae1cff90	run	piperine/book::spice_bsim::each_earlier_release_places_with_its_defaults	-	-
+block	spice-bsim#12	117759778d7c8cb4	run	piperine/book::spice_bsim::the_ring_oscillates_with_a_steady_period	-	-
+block	spice-bsim#13	9e5dc172a9a902df	shown	-	-	-
+block	spice-bsim#14	3a1762bc209fb26e	run	piperine/book::spice_bsim::the_gm_over_id_ratio_is_highest_in_weak_inversion	-	-
+block	spice-bsim#15	368ce1feaa3ff95e	shown	-	-	-
+block	spice-bsim#16	e98a9a88750b9991	shown	-	-	-
+claim	spice-bsim~719c0f54	719c0f547311aef1	prose	-	-	A foundry describes its transistors to designers with a model card, a list of a few hundred numbers extracted from measured silicon, and for the processes from the mid-1990s on that card is almost always a BSIM card.
+claim	spice-bsim~a12abe0f	a12abe0fa143f0b8	prose	-	-	The library has the releases ngspice carries; ngspice is the open-source SPICE simulator that Piperine is compared with, and each model of std::spice is its C source restated in MSL, equation by equation, so a card written for ngspice gives the same transistor here.
+claim	spice-bsim~19b3da58	19b3da5807f46524	prose	-	-	Below it a small current still flows, by diffusion, and it grows exponentially with the gate voltage; above it the current grows roughly with the square of the gate overdrive while the drain voltage is small, then stops growing with the drain voltage once the channel pinches off at the drain end, in saturation.
+claim	spice-bsim~da88921f	da88921fc3cd5708	prose	-	-	A card is a fit: its numbers mean something only inside the equations they were fitted with, so a BSIM3 card in any other model gives a different transistor.
+claim	spice-bsim~a29a34ba	a29a34ba30f01782	holds	piperine/book::spice_bsim::a_transistor_with_the_default_process_is_on_and_in_saturation	-	The source and the bulk are both on ground, the drain is at 3.3 V and the gate at 3 V, above the threshold of the default process, so the transistor is on and in saturation. l and w are the drawn length and width, in metres.
+claim	spice-bsim~bfa6f4c7	bfa6f4c7bcb4154c	holds	piperine/book::spice_bsim::a_transistor_with_the_default_process_is_on_and_in_saturation	-	The drain current is TODO(run: m1.id, in µA), positive, flowing into the drain; the threshold is below the gate's 3 V.
+claim	spice-bsim~ad7fc032	ad7fc032dfca1b32	holds	piperine/book::spice_bsim::the_table_of_reported_values_is_every_operating_point_variable_of_bsim3	-	The last section of the chapter lists every value a BSIM3 transistor reports.
+claim	spice-bsim~89359dde	89359dde97ef1f02	prose	-	-	A few things in the card are worth reading slowly. u0: 670.0 is a mobility in cm²/(V·s): BSIM3 reads a u0 above 1 in those units and divides it by 104, so a card from either convention works. vth0: 0.7 binds a param of type Option<f64>: a value given for an optional param is that value, and leaving it out is not the same as giving the default, because BSIM3 computes the threshold from the doping and the flat-band voltage when the card gives none.
+claim	spice-bsim~4a2c5c16	4a2c5c16efaa95da	holds	piperine/book::spice_bsim::the_card_places_through_its_alias_and_a_placement_replaces_its_threshold	-	With the lower threshold, m2 carries more current than m1 at the same bias: TODO(run: m2.id of the operating point of bench.msl, in µA) against TODO(run: m1.id, in µA).
+claim	spice-bsim~be24244e	be24244e5ca54d14	prose	-	-	In MSL that choice is a function that returns a template: given a length and a width, it answers with the card's alias and the size bound, and the caller places what it returns (chapter 7).
+claim	spice-bsim~eb9a343f	eb9a343f87dda971	prose	-	-	The two bins here are made up to show the form; a real binned process gives every value of each bin.
+claim	spice-bsim~b07e2104	b07e2104e819787d	holds	piperine/book::spice_bsim::the_binning_function_places_the_short_and_the_long_bin	-	The shorter transistor, m1, carries more current than m2 at the same bias: TODO(run: m1.id of the operating point of binning.msl, in µA) against TODO(run: m2.id, in µA).
+claim	spice-bsim~92e8d3e1	92e8d3e1b54fd7cf	prose	-	-	A foundry gives that spread as corner cards: a typical card, and cards whose transistors are slow or fast, usually by a higher or lower threshold and mobility.
+claim	spice-bsim~d4e9fa5b	d4e9fa5bf8144827	holds	piperine/book::spice_bsim::the_slow_corner_carries_least_and_the_fast_corner_most	-	At the same bias the slow transistor carries the least current and the fast one the most: TODO(run: slow.id, typical.id and fast.id of the operating point of corners.msl, in µA).
+claim	spice-bsim~28cdbcfd	28cdbcfd0a4b1dae	prose	-	-	A fixed offset like this one answers "how much does 5 mV move my circuit?".
+claim	spice-bsim~88d9ce30	88d9ce30134c5210	holds	piperine/book::spice_bsim::a_threshold_offset_and_a_lower_mobility_lower_the_current	-	The offset is a value of the instance, not of the card, so every transistor can have its own. m2 carries less current than m1: TODO(run: m2.id of the operating point of mismatch.msl, in µA) against TODO(run: m1.id, in µA).
+claim	spice-bsim~54732827	54732827f7d8481b	prose	-	-	The other question, "how often does my circuit fail?", is a Monte Carlo run: the host draws a delvto for every transistor by its path, from the distribution Pelgrom's law gives its size, runs the design once per draw and counts the failures.
+claim	spice-bsim~689dd7bc	689dd7bce97af7bd	prose	-	-	When the card gives no vth0, k1 or k2, the model computes them from nch, tox, vfb and the doping profile params gamma1, gamma2, nsub, xt and vbx.
+claim	spice-bsim~f6bedcbc	f6bedcbc481d908f	prose	-	-	The carriers reach the saturation velocity vsat, so the drain voltage at which the current saturates, Vdsat, is lower than the square law gives. a0, ags, b0, b1 and keta shape the bulk charge factor Abulk, which says how the depletion charge changes along the channel. a1 and a2 shape the transition into saturation. delta smooths the corner between the linear region and saturation.
+claim	spice-bsim~cbd1ca0f	cbd1ca0f66c4f82a	prose	-	-	Capacitance. capmod selects the model of the intrinsic charges (table below), and xpart how the channel charge is split between drain and source: 0 gives the drain 40 % of it in saturation, 0.5 gives each half, 1 gives the drain none; a negative xpart turns the intrinsic charges off.
+claim	spice-bsim~0822492a	0822492a4fa81132	holds	piperine/book::spice_bsim::an_undefined_charge_model_is_refused_by_its_where	-	Where ngspice has no branch for a value and would compute with values it never set, the selector refuses the value by its where.
+claim	spice-bsim~aa56a6e6	aa56a6e64a596a0e	holds	piperine/book::spice_bsim::an_undefined_charge_model_is_refused_by_its_where	-	The run stops with E0317, the code of a param value that fails its where, and names Top.m1.capmod and the value 4.
+claim	spice-bsim~5612ebfb	5612ebfb5ce4e54f	holds	piperine/book::spice_bsim::the_reference_table_of_bsim3_equals_the_texts_of_the_library	-	Every param of Bsim3, in the order the module declares them, with its type, its default and the text the library gives it.
+claim	spice-bsim~3808c15b	3808c15b54981c5a	prose	-	-	A unit is in brackets; "ngspice:" gives the name on an ngspice card where it differs.
+claim	spice-bsim~ee345b60	ee345b6035ec0342	prose	-	-	Gate bias coefficient of Abulk [1/V].
+claim	spice-bsim~91981e54	91981e54e5a57989	prose	-	-	Non-saturation effect coefficient [1/V].
+claim	spice-bsim~c3c2b716	c3c2b716751a9c92	prose	-	-	Body-bias coefficient of non-uniform depletion width effect [1/V].
+claim	spice-bsim~4abde342	4abde342db34e515	prose	-	-	Bulk effect coefficient 1 [V^0.5].
+claim	spice-bsim~4bad09ef	4bad09efd951b49c	prose	-	-	Body effect coefficient of k3 [1/V].
+claim	spice-bsim~4aa626ff	4aa626ffad730ab1	prose	-	-	2 [1/V].
+claim	spice-bsim~964918b7	964918b7c79adbca	prose	-	-	0 [1/m].
+claim	spice-bsim~e1cce6a2	e1cce6a27c3e239f	prose	-	-	1 [1/m].
+claim	spice-bsim~b74d153c	b74d153cbbd1e0de	prose	-	-	Body-bias dependence of mobility [m/V^2 (mobmod 1, 2), 1/V (mobmod 3)].
+claim	spice-bsim~6ab342f6	6ab342f6d91483cf	prose	-	-	Temperature coefficient of uc [m/V^2 (mobmod 1, 2), 1/V (mobmod 3)].
+claim	spice-bsim~a9d5bbe5	a9d5bbe590393d8d	prose	-	-	Low-field mobility at Tnom [m^2/(V s) (a value above 1 is read in cm^2/(V s))].
+claim	spice-bsim~d110bb35	d110bb35b38c4dd5	prose	-	-	Gate-bias effect on parasitic resistance [1/V].
+claim	spice-bsim~90dee46b	90dee46b0fa83236	prose	-	-	Subthreshold region DIBL coefficient [1/V].
+claim	spice-bsim~8c836775	8c83677577ad0c8d	prose	-	-	Body-effect on drain-induced barrier lowering [1/V].
+claim	spice-bsim~2470074e	2470074e75970edb	prose	-	-	Substrate current model parameter [1/V].
+claim	spice-bsim~d9456745	d94567458d8430e4	prose	-	-	Length dependence of ags: adds this over leff to ags [(1/V) µm].
+claim	spice-bsim~e7dcac02	e7dcac02e92aeb40	prose	-	-	Length dependence of a1: adds this over leff to a1 [(1/V) µm].
+claim	spice-bsim~26f5cff8	26f5cff85eee78da	prose	-	-	Length dependence of keta: adds this over leff to keta [(1/V) µm].
+claim	spice-bsim~1ca45011	1ca4501113464058	prose	-	-	Length dependence of k3b: adds this over leff to k3b [(1/V) µm].
+claim	spice-bsim~d8112a7d	d8112a7de2e6c9a4	prose	-	-	Length dependence of dvt2: adds this over leff to dvt2 [(1/V) µm].
+claim	spice-bsim~02a366c5	02a366c5e79c04b3	prose	-	-	Length dependence of dvt0w: adds this over leff to dvt0w [(1/m) µm].
+claim	spice-bsim~326aeb72	326aeb7236dc9643	prose	-	-	Length dependence of dvt1w: adds this over leff to dvt1w [(1/m) µm].
+claim	spice-bsim~75945a85	75945a856cc53b80	prose	-	-	Length dependence of dvt2w: adds this over leff to dvt2w [(1/V) µm].
+claim	spice-bsim~590edb35	590edb35bb03548c	prose	-	-	Length dependence of uc: adds this over leff to uc [(m/V^2 (mobmod 1, 2), 1/V (mobmod 3)) µm].
+claim	spice-bsim~6b292283	6b2922836ccfef78	prose	-	-	Length dependence of uc1: adds this over leff to uc1 [(m/V^2 (mobmod 1, 2), 1/V (mobmod 3)) µm].
+claim	spice-bsim~3d69a350	3d69a350380a9203	prose	-	-	Length dependence of u0: adds this over leff to u0 [(m^2/(V s) (a value above 1 is read in cm^2/(V s))) µm].
+claim	spice-bsim~fbf27d89	fbf27d895d2299b8	prose	-	-	Length dependence of prwg: adds this over leff to prwg [(1/V) µm].
+claim	spice-bsim~c73db9ee	c73db9ee34dd52c0	prose	-	-	Length dependence of etab: adds this over leff to etab [(1/V) µm].
+claim	spice-bsim~5f174966	5f1749666eaa0d00	prose	-	-	Length dependence of pdiblcb: adds this over leff to pdiblcb [(1/V) µm].
+claim	spice-bsim~d10967c2	d10967c22631219a	prose	-	-	Length dependence of alpha1: adds this over leff to alpha1 [(1/V) µm].
+claim	spice-bsim~78f6ca1c	78f6ca1c6837d309	prose	-	-	Width dependence of ags: adds this over weff to ags [(1/V) µm].
+claim	spice-bsim~bfb393f7	bfb393f72abdaff3	prose	-	-	Width dependence of a1: adds this over weff to a1 [(1/V) µm].
+claim	spice-bsim~8c380f82	8c380f826c220409	prose	-	-	Width dependence of keta: adds this over weff to keta [(1/V) µm].
+claim	spice-bsim~8d886425	8d88642513f2a98d	prose	-	-	Width dependence of k3b: adds this over weff to k3b [(1/V) µm].
+claim	spice-bsim~84e60336	84e6033627587bb7	prose	-	-	Width dependence of dvt2: adds this over weff to dvt2 [(1/V) µm].
+claim	spice-bsim~00f56b37	00f56b374a3f57ce	prose	-	-	Width dependence of dvt0w: adds this over weff to dvt0w [(1/m) µm].
+claim	spice-bsim~6b072d49	6b072d49ed82b3a6	prose	-	-	Width dependence of dvt1w: adds this over weff to dvt1w [(1/m) µm].
+claim	spice-bsim~c0953806	c0953806f9f302a9	prose	-	-	Width dependence of dvt2w: adds this over weff to dvt2w [(1/V) µm].
+claim	spice-bsim~0f58288c	0f58288c0507f8cf	prose	-	-	Width dependence of uc: adds this over weff to uc [(m/V^2 (mobmod 1, 2), 1/V (mobmod 3)) µm].
+claim	spice-bsim~9671e27a	9671e27a287a1599	prose	-	-	Width dependence of uc1: adds this over weff to uc1 [(m/V^2 (mobmod 1, 2), 1/V (mobmod 3)) µm].
+claim	spice-bsim~21c9ea24	21c9ea2428f12538	prose	-	-	Width dependence of u0: adds this over weff to u0 [(m^2/(V s) (a value above 1 is read in cm^2/(V s))) µm].
+claim	spice-bsim~1694f3fc	1694f3fcc625fe93	prose	-	-	Width dependence of prwg: adds this over weff to prwg [(1/V) µm].
+claim	spice-bsim~7515b594	7515b594537e3cff	prose	-	-	Width dependence of etab: adds this over weff to etab [(1/V) µm].
+claim	spice-bsim~fa0a1f1e	fa0a1f1e5d30a819	prose	-	-	Width dependence of pdiblcb: adds this over weff to pdiblcb [(1/V) µm].
+claim	spice-bsim~e2a00c12	e2a00c124b99fe31	prose	-	-	Width dependence of alpha1: adds this over weff to alpha1 [(1/V) µm].
+claim	spice-bsim~8919cf76	8919cf767643faab	prose	-	-	Cross-term dependence of ags: adds this over leff weff to ags [(1/V) µm^2].
+claim	spice-bsim~598c813a	598c813adc0cad85	prose	-	-	Cross-term dependence of a1: adds this over leff weff to a1 [(1/V) µm^2].
+claim	spice-bsim~bd385254	bd3852544fec8c45	prose	-	-	Cross-term dependence of keta: adds this over leff weff to keta [(1/V) µm^2].
+claim	spice-bsim~e04f5991	e04f5991f18ae221	prose	-	-	Cross-term dependence of k3b: adds this over leff weff to k3b [(1/V) µm^2].
+claim	spice-bsim~66ef476e	66ef476e34fe88d9	prose	-	-	Cross-term dependence of dvt2: adds this over leff weff to dvt2 [(1/V) µm^2].
+claim	spice-bsim~00954af8	00954af865cce6e0	prose	-	-	Cross-term dependence of dvt0w: adds this over leff weff to dvt0w [(1/m) µm^2].
+claim	spice-bsim~4287cb3a	4287cb3a7d0f1702	prose	-	-	Cross-term dependence of dvt1w: adds this over leff weff to dvt1w [(1/m) µm^2].
+claim	spice-bsim~afe271ac	afe271ac3a9d578f	prose	-	-	Cross-term dependence of dvt2w: adds this over leff weff to dvt2w [(1/V) µm^2].
+claim	spice-bsim~19a5f9ba	19a5f9ba48ddf145	prose	-	-	Cross-term dependence of uc: adds this over leff weff to uc [(m/V^2 (mobmod 1, 2), 1/V (mobmod 3)) µm^2].
+claim	spice-bsim~521e9402	521e9402c9ab3da3	prose	-	-	Cross-term dependence of uc1: adds this over leff weff to uc1 [(m/V^2 (mobmod 1, 2), 1/V (mobmod 3)) µm^2].
+claim	spice-bsim~7c0c1fae	7c0c1fae9fafaf54	prose	-	-	Cross-term dependence of u0: adds this over leff weff to u0 [(m^2/(V s) (a value above 1 is read in cm^2/(V s))) µm^2].
+claim	spice-bsim~76d7e211	76d7e2113a0cc125	prose	-	-	Cross-term dependence of prwg: adds this over leff weff to prwg [(1/V) µm^2].
+claim	spice-bsim~7e300339	7e3003396b0c145d	prose	-	-	Cross-term dependence of etab: adds this over leff weff to etab [(1/V) µm^2].
+claim	spice-bsim~a413b7fd	a413b7fd3a7cee69	prose	-	-	Cross-term dependence of pdiblcb: adds this over leff weff to pdiblcb [(1/V) µm^2].
+claim	spice-bsim~7c087394	7c087394b19c79b9	prose	-	-	Cross-term dependence of alpha1: adds this over leff weff to alpha1 [(1/V) µm^2].
+claim	spice-bsim~9abd3971	9abd3971e27e6d15	prose	-	-	Flicker noise parameter [1/(eV m^3) s^(1-ef)].
+claim	spice-bsim~d7d8704c	d7d8704c7bae9393	holds	piperine/book::spice_bsim::a_heavier_load_lengthens_the_period	-	Change the three loads to c: 20f and the period grows, to TODO(run: the same spacing with the 20 fF loads, in ns): each stage has more charge to move.
+claim	spice-bsim~ab2d504e	ab2d504e825799d4	holds	piperine/book::spice_bsim::the_ring_oscillates_with_a_steady_period	-	After the first cycle the records come at a steady spacing: that spacing is the period, TODO(run: the last spacing of the rise records of ring.msl, in ns).
+claim	spice-bsim~faa86979	faa8697996098472	holds	piperine/book::spice_bsim::the_gm_over_id_ratio_is_highest_in_weak_inversion	-	It says how much gain each microampere buys, it depends on how strongly the transistor is inverted rather than on its size, and it is highest in weak inversion, where the current is exponential in the gate voltage and gm/id reaches 1 / (n·Vt).
+claim	spice-bsim~9c1e8f48	9c1e8f480b0f7b10	holds	piperine/book::spice_bsim::the_gm_over_id_ratio_is_highest_in_weak_inversion	-	The ratio is flat and high at the low gate voltages, TODO(run: m1.gm over m1.id at a gate of 0 V, in 1/V), and falls once the gate passes the threshold, to TODO(run: the same ratio at 1.8 V, in 1/V).
+claim	spice-bsim~e96167ea	e96167ea50266581	prose	-	-	Sweep the gate source from 0 to 1.8 V and print the current and the transconductance at each point:
+claim	spice-bsim~a290fea4	a290fea483e22f4c	holds	piperine/book::spice_bsim::the_operating_point_values_are_read_back_by_the_instance_path	-	A BSIM3 transistor reports its operating point as values of the instance, read by the instance's path: m1.vth for the threshold of m1.
+claim	spice-bsim~060771fe	060771fefe8c8c5d	holds	piperine/book::spice_bsim::the_operating_point_values_are_read_back_by_the_instance_path	-	The capacitances carry the sign of their derivative: cgg, the gate's charge against its own voltage, is positive, and cgs, the gate's charge against the source voltage, is negative, because raising the source takes charge off the gate.
+claim	spice-bsim~b35f5851	b35f58513d63b9de	holds	piperine/book::spice_bsim::the_noise_sources_have_the_names_the_book_gives	-	The noise analysis reports each source of a transistor by its name: rd and rs, the thermal noise of the drain and source resistances; id, the thermal noise of the channel; and 1overf, its flicker noise.
+claim	bipolar~ad89744e	ad89744eb57820e7	prose	-	-	HICUM is built to give it this shape: at low current it rises with the current, because a larger transconductance charges the junction capacitances faster; past the critical current ick, which the transistor reports too, the transit charge grows faster than the current and the transit frequency falls.
+claim	bipolar~96e50985	96e50985dbb824f5	prose	-	-	The forward transit time [s], the value ngspice reports as the transit frequency (below) [Hz] and the critical current [A].
+claim	bipolar~d0280b5c	d0280b5cfb25988f	prose	-	-	ft is the expression ngspice's HICUM reports, kept so the two agree.
+claim	bipolar~810cd079	810cd079a04f0474	prose	-	-	The stage places the card without its excess-phase delay, td: 0.0, for the reason the last part of the section gives.
+claim	bipolar~762752a7	762752a707b8a9ec	prose	-	-	The transport current then passes the excess-phase network, and gm is its derivative by the base-emitter voltage with the network's nodes held, which is what ngspice's VBIC reports too.
+claim	spice-bsim~e91c1067	e91c1067381fa2d6	holds	piperine/book::spice_bsim::a_transistor_with_the_default_process_is_on_and_in_saturation	-	A transistor with every model parameter at its default is a working transistor: the defaults describe a generic process with an oxide of 15 nm and a high threshold, TODO(run: m1.vth of the operating point of first.msl, in V), so the listing biases it as a process of a 3.3 V supply.
+claim	spice-bsim~2d8d0770	2d8d0770693e1a2a	prose	-	-	They run when the forms they need are delivered: noise sources whose density is computed from the model's own values, the derivative of a value read back as a conductance or a capacitance, and the operating-point variables a run prints.
+claim	spice-bsim~c17d62db	c17d62db09eb2974	prose	-	-	Until then each value a run gives is marked in the text as still to be run.
+claim	bipolar~b8e767db	b8e767db02052898	prose	-	-	Initial conditions in ngspice's order: the B-E, the C-E and the C-S voltage; a card giving k values gives the first k (hicum2param.c 48-63). ngspice names the third the C-S voltage (hicum2getic.c 43-47) but its load uses it as the S-C junction voltage (hicumL2.cpp 1255), and the module holds it there, as v(si, ci) [V].
+claim	spice-bsim~f606a4a8	f606a4a8b65dd55e	prose	-	-	Capacitance model selector: 0 to 3. ngspice has no branch for another value and reads unset charges (b3ld.c 1265-1955), so the where refuses it.
+claim	spice-bsim~6e11648d	6e11648d5181354a	prose	-	-	Noise model selector: 1 to 6. ngspice has no branch for another value and adds an unset channel noise density (b3noi.c 181-218, a local of BSIM3noise), so the where refuses it.
+claim	spice-bsim~5ddb62ca	5ddb62ca29c7d4b6	prose	-	-	Area calculation method selector. ngspice's devsup.c (227, 345) leaves the resistances and saturation currents unset for a value not listed, so the where refuses it.
+claim	bipolar~c776aaf0	c776aaf063c1dd7b	prose	-	-	Every resistance that is given, and the three with a default (rci, rbi, rbp), is stored as at least 0.01 &Omega;, as ngspice's setter stores it, so a card that gives one as zero still has its node and a resistance of 0.01 &Omega;.
+claim	bipolar~64acdbc1	64acdbc1f123f728	prose	-	-	Four answers are the library's own, where ngspice's stamp of the C code is not the derivative of its own currents: a pnp with excess phase (td above zero), whose operating point ngspice does not find; the rise of a pnp with self-heating, which ngspice does not hold at the power times rth; the transient of a card with qco above zero, whose ngspice answer moves with the step; and the small-signal rise of VbicSelfHeating below the thermal corner, whose sign ngspice turns over.
+claim	bipolar~637e5da7	637e5da7f95fc827	prose	-	-	In each the library gives the response of the currents and charges it computes, and a pnp is the npn mirrored.
+claim	spice-bsim~75615447	75615447a6675a09	prose	-	-	No selector refuses a value: release 3.0 maps every value of each to one of its branches.
+claim	spice-bsim~c7d50335	c7d50335780091a7	prose	-	-	A selector value for which ngspice has no branch is refused (capmod and noimod in Bsim3, Bsim3V32 and Bsim3V1, and acm in the two that have it; Bsim3V0 refuses none), where ngspice runs on with values it never set; every other value runs the branch ngspice runs.
+claim	spice-bsim~35d88250	35d882504ed35869	prose	-	-	Every conductance and capacitance is the derivative of the current or charge it belongs to. ngspice writes some by hand, and a few differ: the body capacitances of capmod 1 to 3 in Bsim3, by a factor close to 1; the body transconductance of acnqsmod: 1 in Bsim3, whose sign ngspice turns over, so that ngspice's transistor draws a drain current when its four terminals move together; two derivatives of release 3.2 in Bsim3V32, which equal 3.2.2's here; the substrate current's derivatives, which ngspice's Bsim3V1 leaves out of its small-signal analyses, and its second gmin of each junction; and a junction of Bsim3V0 forward above 0.5 V, whose current ngspice holds at its value at 0.5 V while it stamps the slope of the exponential.
+claim	bipolar~c6fb2b70	c6fb2b70b1b2475d	prose	-	-	Device initially off: the first Newton iterate of the operating point starts with the junctions at 0 V instead of at their critical voltage (vbicload.c 250-268).
+claim	bipolar~50e58bd4	50e58bd40f712cc0	prose	-	-	It seeds the first Newton iterate with the junctions at 0 V, as ngspice's MODEINITJCT seed and INITFIX test do (hicumL2.cpp 1267, 1285, 2749), and changes the path to the operating point, never the answer (spec §22.13 rule 12); no circuit was found where it selects ngspice's answer.
+claim	spice-bsim~f688a701	f688a7015ffb4536	prose	-	-	A path-only param: it changes the path to the operating point, never the answer (spec §22.13 rule 12); in a circuit with several operating points no run is held to the one it reaches.
+claim	spice-bsim~b4dd3754	b4dd3754cdd66463	prose	-	-	The ic of a transistor holds its branches in the operating point of a transient and lets them go at the first step, what ngspice's .ic line on the same nodes gives. ngspice's instance ic sets a node only under uic, a transient that skips its operating point, which the language does not have.
+claim	spice-bsim~bf40644b	bf40644bfbcbe5e0	prose	-	-	Non-quasi-static Elmore Constant Parameter: scales the drift part of the relaxation rate of the charge node, u0 elm / (cox weffCV leffCV^3) times the channel charge (b3temp.c 620-621). ngspice's instance copy (802-803) divides by a stale root where leffCV^2 is meant, so in ngspice-47 elm changes nothing (deviation BSIM3-3).
+claim	spice-bsim~aab31cc1	aab31cc12fb076b9	prose	-	-	In Bsim3V0, ldvt0w, ldvt1w and ldvt2w are each their own param, as the release names them. ngspice 3.0's setter stores ldvt0w but sets the given-flag of ldvt0, so the setup zeroes it; it writes ldvt1w and ldvt2w into ldvt1 and ldvt2, which the setup zeroes unless the card gives ldvt1 or ldvt2 too, so the value is dropped or overwrites the one given before it.
+claim	spice-bsim~83e40645	83e4064526437492	prose	-	-	Bsim3V1's ldvt0w is its own param by the same rule, where ngspice 3.1's setter stores the value and sets the given-flag of ldvt0, so the setup zeroes it.

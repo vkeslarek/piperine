@@ -1,21 +1,29 @@
 //! Lowering of module structure (§8): [`StructureLowering`] and the state it keeps.
 
+mod anonymous;
+mod anonymous_heads;
 pub(super) mod body;
 mod deferred_where;
 mod bundles;
 pub(super) mod bundle_references;
 pub(super) mod callables;
 mod children;
-mod conditional_arms;
+pub(super) mod choices;
+mod frame_params;
+pub(super) mod generated_arrays;
 pub(super) mod generation;
 mod generic_bodies;
 pub(super) mod hoist;
+pub(super) mod multipliers;
+mod operators;
 pub(super) mod override_text;
+mod param_binding;
 mod placement;
 pub(super) mod reach;
 pub(super) mod state;
 pub(super) mod structural;
 pub(super) mod templates;
+mod value_inputs;
 
 use std::ops::{Deref, DerefMut};
 

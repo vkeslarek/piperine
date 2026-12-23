@@ -57,17 +57,24 @@ module Front(vin: Electrical, in clk: Bit, out q: Bit) {
     hyst: f64 = 50m;
     signal above_th: Bit = false;        // state: a signal
     signal d: Bit;
+    signal over: Tracked;                // two values followed over time
+    signal under: Tracked;
     d = above_th;                        // structure: a combinational definition
 }
 
+analog for Front {
+    potential(over) +> v(vin) - vth - hyst / 2.0;
+    potential(under) +> vth - hyst / 2.0 - v(vin);
+}
+
 digital for Front {
-    on above(v(vin) - vth - hyst / 2.0) { above_th <- true; }    // an analog event
-    on above(vth - hyst / 2.0 - v(vin)) { above_th <- false; }
+    on above(over) { above_th <- true; }              // an analog event
+    on above(under) { above_th <- false; }
     on clk.rise() { q <- d; }                                    // a digital event
 }
 ```
 
-The standard names the model uses (`Electrical`, `Bit`, `above`) come from `std::prelude`, the
+The standard names the model uses (`Electrical`, `Bit`, `Tracked`, `above`) come from `std::prelude`, the
 standard library crate every crate depends on. The tour builds the design over the embedded one and asks it questions:
 
 ```rust
@@ -80,12 +87,19 @@ module Front(vin: Electrical, in clk: Bit, out q: Bit) {
     hyst: f64 = 50m;
     signal above_th: Bit = false;
     signal d: Bit;
+    signal over: Tracked;
+    signal under: Tracked;
     d = above_th;
 }
 
+analog for Front {
+    potential(over) +> v(vin) - vth - hyst / 2.0;
+    potential(under) +> vth - hyst / 2.0 - v(vin);
+}
+
 digital for Front {
-    on above(v(vin) - vth - hyst / 2.0) { above_th <- true; }
-    on above(vth - hyst / 2.0 - v(vin)) { above_th <- false; }
+    on above(over) { above_th <- true; }
+    on above(under) { above_th <- false; }
     on clk.rise() { q <- d; }
 }
 "#;
@@ -98,7 +112,7 @@ let ports: Vec<_> = front.ports().iter().map(|p| p.name().unwrap()).collect();
 assert_eq!(ports, ["vin", "clk", "q"]);
 assert_eq!(front.port("vin").unwrap().nature(), design.nature("Electrical"));
 assert_eq!(front.params().len(), 2);
-assert_eq!(front.signals().len(), 2);
+assert_eq!(front.signals().len(), 4);
 
 // A signal knows where it is declared.
 let d = front.signal("d").unwrap();

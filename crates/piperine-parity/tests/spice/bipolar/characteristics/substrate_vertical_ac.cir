@@ -1,0 +1,8 @@
+* the substrate capacitance of a vertical npn in AC: cjs, vjs, mjs on the collector, the substrate reverse biased
+V1 b 0 DC 0.7
+V2 c 0 DC 3 AC 1
+V3 s 0 DC -2
+Q1 c b 0 s qm
+.model qm NPN (is=1e-16 bf=100 cje=1p cjc=0.5p cjs=2p vjs=0.6 mjs=0.4)
+.ac dec 10 1Meg 10G
+.end

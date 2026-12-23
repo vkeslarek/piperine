@@ -1,0 +1,311 @@
+# The parity matrix of the BSIM1 transistor (design §6.2): the library's Bsim1 against ngspice-47's level 4
+# with the card of ngspice's `tests/bsim1/test.cir`: the smoke twins of T96, then the matrix of T98.
+
+[[cell]]
+condition = "an n-channel BSIM1 transistor of ngspice-47's test card, l = 10 um and w = 50 um, its drain through 1 kOhm from 5 V and its gate at 3 V"
+analysis = "op"
+case = "smoke_nmos"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a p-channel BSIM1 transistor of the same card, l = 10 um and w = 50 um, its drain through 1 kOhm from -5 V and its gate at -3 V"
+analysis = "op"
+case = "smoke_pmos"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "ngspice-47's tests/bsim1/test.cir: the transfer curves of five n-channel transistors at vds = 0.05 V and vbs = 0, -1, -2, -3, -4 V"
+analysis = "dc"
+case = "deck_transfer"
+quantities = ["i(v1)", "i(v2)", "i(v3)", "i(v4)", "i(v5)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the transfer curve of an n-channel BSIM1 transistor in saturation at vds = 3 V and vbs = 0 V"
+analysis = "dc"
+case = "transfer_saturation"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the transfer curve of an n-channel BSIM1 transistor in the linear region at vds = 0.1 V and vbs = -1 V"
+analysis = "dc"
+case = "transfer_linear"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the subthreshold current of an n-channel BSIM1 transistor at vds = 0.1 V and vbs = 0 V, the gate from 0 to 1.5 V"
+analysis = "dc"
+case = "subthreshold"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the transfer curve of an n-channel BSIM1 transistor at vds = 3 V with the bulk junction forward biased at vbs = 0.3 V"
+analysis = "dc"
+case = "body_forward"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the output curve of an n-channel BSIM1 transistor at vgs = 2 V"
+analysis = "dc"
+case = "output_low"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the output curve of an n-channel BSIM1 transistor at vgs = 4 V and vbs = -2 V"
+analysis = "dc"
+case = "output_high"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the drain and the source exchanged: the output curve of an n-channel BSIM1 transistor at vgs = 3 V and vbs = -4 V from vds = -2.975 V to 3 V, both junctions in reverse (the sweep steps over vds = 0, where the BSIM1 of ngspice-47 aborts with a timestep too small)"
+analysis = "dc"
+case = "reverse_mode"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the transfer curve of a p-channel BSIM1 transistor of the same card in saturation at vds = -3 V"
+analysis = "dc"
+case = "transfer_pmos"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the output curve of a p-channel BSIM1 transistor at vgs = -3 V"
+analysis = "dc"
+case = "output_pmos"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the geometry grid: the transfer curve at vds = 3 V of an n-channel BSIM1 transistor of l = 2 um and w = 50 um"
+analysis = "dc"
+case = "geometry_short"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the geometry grid: the transfer curve at vds = 3 V of an n-channel BSIM1 transistor of l = 50 um and w = 50 um"
+analysis = "dc"
+case = "geometry_long"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the geometry grid: the transfer curve at vds = 3 V of an n-channel BSIM1 transistor of l = 10 um and w = 2 um"
+analysis = "dc"
+case = "geometry_narrow"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the geometry grid: the transfer curve at vds = 3 V of an n-channel BSIM1 transistor of l = 10 um and w = 200 um"
+analysis = "dc"
+case = "geometry_wide"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the geometry grid: the transfer curve at vds = 3 V of an n-channel BSIM1 transistor of l = 2 um and w = 2 um"
+analysis = "dc"
+case = "geometry_short_narrow"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the geometry grid: the transfer curve at vds = 3 V of an n-channel BSIM1 transistor of l = 2 um and w = 200 um"
+analysis = "dc"
+case = "geometry_short_wide"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the geometry grid: the transfer curve at vds = 3 V of an n-channel BSIM1 transistor of l = 50 um and w = 2 um"
+analysis = "dc"
+case = "geometry_long_narrow"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the geometry grid: the transfer curve at vds = 3 V of an n-channel BSIM1 transistor of l = 50 um and w = 200 um"
+analysis = "dc"
+case = "geometry_long_wide"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the transfer curve at vds = 3 V of two n-channel BSIM1 transistors in parallel (m = 2)"
+analysis = "dc"
+case = "multiplier"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the bulk junction of an n-channel BSIM1 transistor swept forward from 0 to 0.8 V, drain and source grounded through their resistances"
+analysis = "dc"
+case = "junction_forward"
+quantities = ["i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "an n-channel BSIM1 transistor with off, its drain through 1 kOhm from 5 V and its gate at 3 V: the operating point"
+analysis = "op"
+case = "smoke_off"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "at -40 C: the transfer curve at vds = 3 V of an n-channel BSIM1 transistor; measured, the output of ngspice-47 is that of transfer_saturation: neither it nor the model reads the run temperature in the current (only the noise does)"
+analysis = "dc"
+case = "temperature_cold"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "at 125 C: the transfer curve at vds = 3 V of an n-channel BSIM1 transistor; measured, the output of ngspice-47 is that of transfer_saturation: neither it nor the model reads the run temperature in the current (only the noise does)"
+analysis = "dc"
+case = "temperature_hot"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "with tnom = 50 C: the transfer curve at vds = 3 V of an n-channel BSIM1 transistor, which has no tnom: the output is that of transfer_saturation"
+analysis = "dc"
+case = "temperature_tnom"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the charges and overlaps of an n-channel BSIM1 transistor in AC, the gate driven through 100 kOhm at 2 V and the drain through 10 kOhm from 5 V, with the partition of the card: the magnitude"
+analysis = "ac"
+case = "gate_ac"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the charges and overlaps of an n-channel BSIM1 transistor in AC, the gate driven through 100 kOhm at 2 V and the drain through 10 kOhm from 5 V, with the partition of the card: the phase"
+analysis = "ac"
+case = "gate_ac"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_PHASE"
+
+[[cell]]
+condition = "the same with xpart off (no xpart token on the card: ngspice sets the flag on sight of its name, inpgval.c 86-87): the 40/60 partition of the drain and source charges in saturation: the magnitude"
+analysis = "ac"
+case = "gate_ac_partition"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the same with xpart off (no xpart token on the card: ngspice sets the flag on sight of its name, inpgval.c 86-87): the 40/60 partition of the drain and source charges in saturation: the phase"
+analysis = "ac"
+case = "gate_ac_partition"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_PHASE"
+
+[[cell]]
+condition = "the circuit of gate_ac with the gate at 5 V: an n-channel BSIM1 transistor in the linear region (v(d) about 0.46 V) in AC; measured, the gain of ngspice-47 at 10 Hz is the slope of its DC to 2e-10: the magnitude"
+analysis = "ac"
+case = "gate_ac_triode"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the circuit of gate_ac with the gate at 5 V: an n-channel BSIM1 transistor in the linear region (v(d) about 0.46 V) in AC; measured, the gain of ngspice-47 at 10 Hz is the slope of its DC to 2e-10: the phase"
+analysis = "ac"
+case = "gate_ac_triode"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_PHASE"
+
+[[cell]]
+condition = "the circuit of gate_ac with the gate at 0.7 V: an n-channel BSIM1 transistor below its threshold in AC; measured, the gain of ngspice-47 at 10 Hz is the slope of its DC to 6e-7: the magnitude"
+analysis = "ac"
+case = "gate_ac_subthreshold"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the circuit of gate_ac with the gate at 0.7 V: an n-channel BSIM1 transistor below its threshold in AC; measured, the gain of ngspice-47 at 10 Hz is the slope of its DC to 6e-7: the phase"
+analysis = "ac"
+case = "gate_ac_subthreshold"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_PHASE"
+
+[[cell]]
+condition = "the circuit of gate_ac with the gate at -2 V: an n-channel BSIM1 transistor in accumulation (vgs - vbs below vfb), the gate charge alone in AC: the magnitude"
+analysis = "ac"
+case = "gate_ac_accumulation"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the circuit of gate_ac with the gate at -2 V: an n-channel BSIM1 transistor in accumulation (vgs - vbs below vfb), the gate charge alone in AC: the phase"
+analysis = "ac"
+case = "gate_ac_accumulation"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_PHASE"
+
+[[cell]]
+condition = "the thermal noise of the drain and the source resistances of an n-channel BSIM1 transistor (rsh nrd = 70 ohm, rsh nrs = 105 ohm), the gate driven through 100 kOhm at 2 V and the drain through 10 kOhm from 5 V: each source at the output, which ngspice computes from real conductances (b1noi.c); the channel and flicker sources are the reason cell below"
+analysis = "noise"
+case = "noise_resistances"
+quantities = ["onoise(m1.rd)", "onoise(m1.rs)"]
+contract = "NOISE"
+
+[[cell]]
+condition = "a CMOS inverter of BSIM1 transistors of the card driving 1 pF and 2 kOhm to 2.5 V, its input a 0 to 5 V pulse of 2 ns edges, step cap 0.02 ns: the output (the load keeps both transistors off vds = 0, where ngspice-47 aborts the unloaded inverter with a timestep too small; measured, the run at 0.02 ns is within 0.47 of the bound of its 1 ps run)"
+analysis = "tran"
+case = "inverter"
+quantities = ["v(output)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "vds = 2 V and vgs = 5 V of an n-channel BSIM1 transistor with its drain and source resistances held in the operating point of a transient and released: a 100 nF drain capacitor at 2 V discharged through the channel (ngspice: the same node voltages by .ic with uic)"
+analysis = "tran"
+case = "initial_conditions"
+quantities = ["v(output)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "vds, vgs and vbs of an n-channel BSIM1 transistor held in the operating point of a transient and released: the gate charges through 100 kOhm from 5 V, the bulk through 100 kOhm from -1 V into its junction capacitance (ngspice: the same node voltages by .ic)"
+analysis = "tran"
+case = "initial_conditions_bulk"
+quantities = ["v(g)", "v(b)", "v(output)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "the card of the deck with the params it leaves at their defaults given (ln0, lphi, nd, wn0, wphi; the sensitivities of the subthreshold slope to the bulk and the drain are held by card_completed_body; no equation of a DC sweep reads the others): the subthreshold and strong-inversion transfer curve at vds = 0.1 V"
+analysis = "dc"
+case = "card_completed"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the completed card of card_completed at w = 2 um, vds = 0.5 V and vbs = -2 V, where the sensitivities of the subthreshold slope to the bulk and the drain act (lnb, wnb, lnd, wnd)"
+analysis = "dc"
+case = "card_completed_body"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the channel and the flicker noise"
+analysis = "noise"
+reason = "ngspice-47 reads inst->B1gm and inst->B1cd in b1noi.c 91 and 98, which bsim1def.h defines as indices of the state vector (B1states+ 7, B1states+ 4): its channel and flicker noise are of an integer index, so it gives no reference; deviation BSIM-1 of deviations.md (interface page decision 8). The library holds 8/3 k T |gm| m and kf m |cd|^af / (f weff leff cox^2) in the_bsim1_channel_and_flicker_noise_equal_their_closed_forms; the resistances are the cell noise_resistances"
+
+[[cell]]
+condition = "the circuit of gate_ac with the drain supply at -5 V: the drain and the source exchanged in AC"
+analysis = "ac"
+reason = "measured at reltol = 1e-10, abstol = 1e-16, vntol = 1e-13 (steps of 1 mV and 10 mV agreeing), the AC gain of ngspice-47 at 10 Hz is not the slope of its own DC there: 0.028622 against 0.029063 (1.5 %), v(d) = -0.681 V. The cause is the forward body bias the reverse mode reaches (the bulk-drain junction at +0.68 V): b1eval.c 187-196 holds Vpb = Phi for vbs >= 0 yet keeps dVthdVbs = K2 - 0.5 K1 / SqrtVpb; deviation BSIM-4 of deviations.md (ngspice bugs): the library holds its AC to its DC by the_reverse_bsim_ac_gain_is_the_slope_of_its_dc"
+
+[[cell]]
+condition = "a sensitivity analysis"
+analysis = "sens"
+reason = "the sens_* parameters are a design 3.9 sens row: no param"

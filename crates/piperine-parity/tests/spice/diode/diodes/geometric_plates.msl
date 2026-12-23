@@ -1,0 +1,12 @@
+//! Twin of `geometric_plates.cir`: a level-3 diode with the metal and polysilicon plates, reverse.
+use std::spice::diode::GeometricDiode;
+use std::spice::passive::Resistor;
+use std::spice::source::VoltageSource;
+
+module GeometricPlates() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let v1 = VoltageSource(vin, gnd) { dc: Some(-1.0) };
+    let r1 = Resistor(vin, r#out) { r: 10.0 };
+    let d1 = GeometricDiode(r#out, gnd) { w: Some(10u), l: Some(10u), wm: 20u, lm: 30u, wp: 5u, lp: 8u, is: 1e-4, cjo: 1e-4, xom: 1u, xoi: 0.5u, xp: 1u };
+}

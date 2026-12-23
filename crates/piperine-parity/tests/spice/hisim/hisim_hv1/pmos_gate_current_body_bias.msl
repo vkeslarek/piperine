@@ -1,0 +1,17 @@
+//! Twin of `pmos_gate_current_body_bias.cir`: pmos, the Fowler-Nordheim current (coiigs 1, fn1 = 50) with fn2, fn3, fvbs and their l, w, p coefficients, the bulk at -5 V, W = 100 um, L = 8 um: vgs to 10 V at vds = 0.1 V.
+mod devices;
+use devices::*;
+use std::spice::hisim::HisimHv1;
+use std::spice::mosfet::MosfetPolarity;
+
+module PmosGateCurrentBodyBias() {
+    signal b: Electrical;
+    signal d: Electrical;
+    signal g: Electrical;
+    signal s: Electrical;
+    let vd = Source { dc: -0.1 }(d, gnd);
+    let vg = Source { dc: 0.0 }(g, gnd);
+    let vs = Source { dc: 0.0 }(s, gnd);
+    let vb = Source { dc: 5.0 }(b, gnd);
+    let m1 = HisimHv1 { polarity: MosfetPolarity::Pmos, l: 8e-06, w: 0.0001, coiigs: 1, coovlps: Some(0), tox: 7e-09, rdslp1: 0.0, nover: 1e+17, novers: Some(0.0), xqy2: 2.0, rs: Some(0.0), rd: 0.0, nsubc: 3e+17, lp: 1.5e-08, mueph1: Some(9000.0), muesr1: 600000000000000.0, bb: Some(1.0), fn2: 5000000.0, fn3: 0.1, fvbs: 0.05, npext: 5e+17, clm1: 0.05, qme2: 1.0, glksd2: 1000.0, glksd3: -1000.0, lfn2: 4000000.0, wfn2: 50000000.0, pfn2: 400000000.0, lfn3: 0.8, wfn3: 10.0, pfn3: 80.0, lfvbs: 0.16, wfvbs: 2.0, pfvbs: 16.0 }(d, g, s, b);
+}

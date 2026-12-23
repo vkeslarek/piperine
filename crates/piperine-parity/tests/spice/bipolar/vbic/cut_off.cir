@@ -1,0 +1,10 @@
+* an npn off: both junctions reverse biased, the instance flag off, which changes only the path of the operating point (spec 22.13 rule 12): the circuit has one operating point, so the answer is the one without it
+V1 vcc 0 DC 5
+V2 vb 0 DC -1
+R1 vcc c 1000
+R2 vb b 1000
+Q1 c b 0 0 n1 off
+.model n1 npn (level=4 is=1e-16 ibei=1e-18 iben=5e-15 ibci=2e-17 ibcn=5e-15 rcx=10 rci=60 rbx=10
++ rbi=40 re=2 rs=20 rbp=40 vef=10 ver=4 ikf=0.002 ikr=0.0002 cje=1e-13 cjc=2e-14 tf=1e-11 tr=1e-10)
+.op
+.end

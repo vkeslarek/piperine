@@ -86,7 +86,6 @@ crates/piperine-parity/src/digital_session.rs::BenchSession::open_with_files	kep
 crates/piperine-parity/src/digital_session.rs::BenchSession::probe_value	kept: the bench targets of `piperine-api` read the last value of a case's probe
 crates/piperine-parity/src/digital_session.rs::BenchSession::table_file_text	kept: the bench target reads the probe back from the table file
 crates/piperine-parity/src/golden.rs::Golden::expect_rows	-
-crates/piperine-parity/src/golden.rs::Golden::said	-
 crates/piperine-parity/src/golden.rs::Golden::scratch_path	-
 crates/piperine-parity/src/probe.rs::NodeVoltages::at_operating_point	kept: the parity targets read node voltages of an operating point through it
 crates/piperine-parity/src/probe.rs::OutputProbe::ac_magnitudes	kept: test support the structure tests of this crate share (P12-2, the one reading of the output node over an AC sweep)

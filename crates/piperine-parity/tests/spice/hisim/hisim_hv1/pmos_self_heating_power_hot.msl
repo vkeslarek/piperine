@@ -1,0 +1,18 @@
+//! Twin of `pmos_self_heating_power_hot.cir`: pmos, the power fraction powrat and the thermal resistance rth0 with their l, w, p coefficients, prattemp1, prattemp2, rthtemp1, rthtemp2 under self-heating: id-vds at vgs = 10 V at 150 C.
+mod devices;
+use devices::*;
+use std::spice::hisim::HisimHv1SelfHeating;
+use std::spice::mosfet::MosfetPolarity;
+
+module PmosSelfHeatingPowerHot() {
+    signal b: Electrical;
+    signal d: Electrical;
+    signal g: Electrical;
+    signal s: Electrical;
+    signal t: Thermal;
+    let vd = Source { dc: 0.0 }(d, gnd);
+    let vg = Source { dc: -10.0 }(g, gnd);
+    let vs = Source { dc: 0.0 }(s, gnd);
+    let vb = Source { dc: 0.0 }(b, gnd);
+    let m1 = HisimHv1SelfHeating { polarity: MosfetPolarity::Pmos, l: 5e-06, w: 5e-05, coovlps: Some(0), coselfheat: 1, tox: 7e-09, rdslp1: 0.0, nover: 1e+17, novers: Some(0.0), xqy2: 2.0, rs: Some(0.0), rd: 0.01, nsubc: 3e+17, lp: 1.5e-08, mueph1: Some(9000.0), muesr1: 600000000000000.0, bb: Some(1.0), fn1: 0.0, npext: 5e+17, clm1: 0.05, qme2: 1.0, glksd2: 1000.0, glksd3: -1000.0, powrat: 0.5, rthtemp1: 0.001, rthtemp2: 1e-06, prattemp1: 0.001, prattemp2: 1e-06, lpowrat: 0.5, wpowrat: 5.0, ppowrat: 25.0, lrth0: 0.2, wrth0: 2.0, prth0: 10.0 }(d, g, s, b, t);
+}

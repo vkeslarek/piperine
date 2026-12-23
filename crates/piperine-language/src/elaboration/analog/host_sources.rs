@@ -190,7 +190,7 @@ impl AnalogLowering<'_, '_, '_> {
     pub(in crate::elaboration) fn refuse_value_inputs(&mut self, top: DeclarationId) -> bool {
         let data = self.state.design.declaration_data(top);
         let module = data.name.as_ref().map_or_else(String::new, |n| n.text.clone());
-        let inputs: Vec<DeclarationId> = data.children.iter().copied().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::Port(_)) && self.is_value_input(*c)).collect();
+        let inputs: Vec<DeclarationId> = data.children.iter().copied().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::Port(_)) && self.is_operand(*c)).collect();
         for input in &inputs {
             let port = self.state.design.declaration_data(*input);
             let name = port.name.as_ref().map_or_else(String::new, |n| n.text.clone());

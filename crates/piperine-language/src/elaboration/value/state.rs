@@ -14,6 +14,7 @@ use super::exits::Divergences;
 use super::returns::{FunctionResult, InlineExit};
 use super::types::TypeArena;
 use super::bound_lets::NamedValues;
+use crate::msl::Span;
 use crate::pom::{DeclarationId, BodyExpressionId, FileId};
 
 /// What one run learns of the value code it adds to the IR: the type, continuity and origin of every expression, the
@@ -100,28 +101,73 @@ pub(in crate::elaboration) enum UnrolledExit {
     Continue,
 }
 
+/// A call written in one file of a function or module of another.
+#[derive(Debug, Clone, Copy)]
+pub(in crate::elaboration) struct OuterCall {
+    /// The file the call is written in.
+    pub(in crate::elaboration) file: FileId,
+    /// The call.
+    pub(in crate::elaboration) span: Span,
+}
+
+/// The file and call site of the caller, restored when the body called is lowered.
+pub(in crate::elaboration) struct CallerFile {
+    file: FileId,
+    called_from: Option<OuterCall>,
+}
+
+impl ValueScope {
+    /// Lowers from now on the body written in `file` that the call at `span` of the current file reaches. The site kept
+    /// is that of the first call that left a file, so a chain of `std` calls keeps the user's.
+    pub(in crate::elaboration) fn enter_callee(&mut self, file: FileId, span: Span) -> CallerFile {
+        let caller = CallerFile { file: self.file, called_from: self.called_from };
+        if file != self.file && self.called_from.is_none() {
+            self.called_from = Some(OuterCall { file: self.file, span });
+        }
+        self.file = file;
+        caller
+    }
+
+    /// Back to the caller.
+    pub(in crate::elaboration) fn leave_callee(&mut self, caller: CallerFile) {
+        self.file = caller.file;
+        self.called_from = caller.called_from;
+    }
+}
+
 /// What the value code being lowered names and the control flow it sits in: the owner's file, params and locals, the
 /// frame and the constants it reads through, the loops, the `return`s and the temporaries of inlined calls.
 pub(in crate::elaboration) struct ValueScope {
     /// The file of the code being lowered.
     pub(in crate::elaboration) file: FileId,
+    /// The call that led out of the file it is written in, to the body now in `file`: the user's call of a `std`
+    /// function or module (`ValueScope::enter_callee`).
+    pub(in crate::elaboration) called_from: Option<OuterCall>,
     /// The row of T1 the code being lowered stands in: what the evaluator reads to know whether an expression there asks a
     /// known value (`Evaluator::residual`).
     pub(in crate::elaboration) position: &'static crate::types::PositionRow,
     /// Param declaration to its index in the body's params.
     pub(in crate::elaboration) params: BTreeMap<DeclarationId, u32>,
+    /// The local that holds the param of the body of an index, in code lowered as a function of the params it reads
+    /// (`structure/children.rs`); empty in every other code.
+    pub(in crate::elaboration) param_locals: BTreeMap<u32, u32>,
     /// The locals the code has declared so far, by index.
     pub(in crate::elaboration) locals: Vec<Local>,
     /// The index in `locals` of each binding the code has declared so far.
     pub(in crate::elaboration) local_index: BTreeMap<DeclarationId, u32>,
     /// The frame whose names the code reads (`StructureTables::frames`): 0, the body's own module.
     pub(in crate::elaboration) frame: usize,
+    /// Inside the `where` of a signal: the signal, and the value being committed that its name reads (§5.1.11).
+    pub(in crate::elaboration) committed_value: Option<(crate::pom::DeclarationId, LoweredExpr)>,
     /// The values of the key params of the body being lowered (`structural.rs`): a condition that
     /// reads only these and constants is folded.
     pub(in crate::elaboration) keys: Bindings,
     /// The constant each loop variable of the unrolled analog loops the code sits in, and each
     /// parameter of the unrolled recursive calls it sits in, stands for (`unroll.rs`).
     pub(in crate::elaboration) unrolled: Bindings,
+    /// The ordinal of the iteration of each unrolled loop of the frame's `analog` blocks the code sits in, outermost first: it names
+    /// what the iteration places (`unroll.rs`).
+    pub(in crate::elaboration) loop_ordinals: Vec<u64>,
     /// The source expression of each `let` that holds no value of its own and stands for its source: an iterator, a function that
     /// holds a site, an event, and any `let` of code that binds no local (`inline_lets`).
     pub(in crate::elaboration) let_sources: BTreeMap<DeclarationId, BodyExpressionId>,
@@ -166,6 +212,9 @@ pub(in crate::elaboration) struct ValueScope {
     pub(in crate::elaboration) environment: ClosureEnvironment,
     /// The number of the function value each name holds that the closure being lowered captured (`callable_params.rs`).
     pub(in crate::elaboration) callables: BTreeMap<DeclarationId, TypeConstant>,
+    /// The instance each parameter of a module type stands for in the `count` of an `InstanceMultiplicity` being lowered
+    /// (`analog/multiplicity.rs`): its `self`, whose params the body holds as values of the run.
+    pub(in crate::elaboration) receivers: BTreeMap<DeclarationId, crate::elaboration::structure::multipliers::InstanceReceiver>,
 }
 
 impl ValueScope {
@@ -173,14 +222,18 @@ impl ValueScope {
     /// the code of a module body (row 20 of T1: a body `let`, a value input, a result).
     pub(in crate::elaboration) fn new(file: FileId) -> Self {
         ValueScope {
+            param_locals: BTreeMap::new(),
             file,
+            called_from: None,
             position: crate::types::PositionRow::numbered(20),
             params: BTreeMap::new(),
             locals: Vec::new(),
             local_index: BTreeMap::new(),
             frame: 0,
+            committed_value: None,
             keys: Bindings::new(),
             unrolled: Bindings::new(),
+            loop_ordinals: Vec::new(),
             let_sources: BTreeMap::new(),
             local_initializers: BTreeMap::new(),
             callable_environments: BTreeMap::new(),
@@ -199,6 +252,7 @@ impl ValueScope {
             payload: None,
             environment: ClosureEnvironment::default(),
             callables: BTreeMap::new(),
+            receivers: BTreeMap::new(),
         }
     }
 }

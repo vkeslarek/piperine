@@ -4,8 +4,8 @@
 
 use super::body::{BodyExpressionKind, BodyFieldInitializer};
 use super::declaration::DeclarationKind;
-use super::ids::{BodyExpressionId, DeclarationId};
-use super::resolution::PomResolution;
+use super::ids::{PathId, BodyExpressionId, DeclarationId};
+use super::resolution::{PomResolution, StructClass};
 use super::Design;
 
 impl Design {
@@ -69,6 +69,14 @@ impl Design {
             }
         }
     }
+    /// The alias the path `path` names, `None` for a path that names none.
+    pub fn alias_at(&self, path: PathId) -> Option<DeclarationId> {
+        match self.path_node(path).segments.last()?.resolution {
+            PomResolution::Declaration(d) if matches!(self.declaration_data(d).kind, DeclarationKind::Alias(_)) => Some(d),
+            _ => None,
+        }
+    }
+
     /// The alias the expression's head names as written: a path (`Big`, `lib::Big`), a template written on one (`Big { r: 2k }`), or
     /// a call whose callee is one of these (`Big(a) { .. }`); `None` for a head that names no alias.
     pub fn alias_named_by(&self, expr: BodyExpressionId) -> Option<DeclarationId> {
@@ -77,10 +85,7 @@ impl Design {
             BodyExpressionKind::Call { callee, .. } => return self.alias_named_by(*callee),
             _ => return None,
         };
-        match self.path_node(path).segments.last()?.resolution {
-            PomResolution::Declaration(d) if matches!(self.declaration_data(d).kind, DeclarationKind::Alias(_)) => Some(d),
-            _ => None,
-        }
+        self.alias_at(path)
     }
 
     /// The fields a placement or a template binds when its head is `alias` (§8.6.5, §8.6.6): the bindings of the alias's chain,
@@ -88,7 +93,27 @@ impl Design {
     /// nodes are the ones written, in the aliases and in the block: nothing is rewritten.
     pub fn fields_through_alias(&self, alias: Option<DeclarationId>, own: &[BodyFieldInitializer]) -> Vec<BodyFieldInitializer> {
         let Some(alias) = alias else { return own.to_vec() };
-        let all: Vec<&BodyFieldInitializer> = self.alias_bindings(alias).into_iter().chain(own).collect();
+        Self::later_bindings(self.alias_bindings(alias).into_iter().chain(own))
+    }
+
+    /// `base` then `over`, a later binding of a name replacing an earlier one (P5.5: binding a template again).
+    pub fn rebound_fields(&self, base: &[BodyFieldInitializer], over: &[BodyFieldInitializer]) -> Vec<BodyFieldInitializer> {
+        Self::later_bindings(base.iter().chain(over))
+    }
+
+    /// The bindings of `all` no later one of the same name replaces.
+    fn later_bindings<'a>(all: impl Iterator<Item = &'a BodyFieldInitializer>) -> Vec<BodyFieldInitializer> {
+        let all: Vec<&BodyFieldInitializer> = all.collect();
         all.iter().enumerate().filter(|(k, field)| !all[k + 1..].iter().any(|later| later.name.text == field.name.text)).map(|(_, field)| (*field).clone()).collect()
+    }
+
+    /// The value the template expression `expr` applies again (`t { p: v }`, `t` holding a template; P5.5): the declaration its
+    /// head names when that is neither a module nor an alias. `None` for any other expression.
+    pub fn template_base(&self, expr: BodyExpressionId) -> Option<DeclarationId> {
+        let BodyExpressionKind::Struct { path, class: StructClass::Template(_), .. } = &self.expression_node(expr).kind else { return None };
+        match self.path_node(*path).segments.last()?.resolution {
+            PomResolution::Declaration(head) if !matches!(self.declaration_data(head).kind, DeclarationKind::Module(_) | DeclarationKind::Alias(_)) => Some(head),
+            _ => None,
+        }
     }
 }

@@ -13,6 +13,7 @@ body Capacitor
   node p: Electrical port
   node n: Electrical port
   branch b0 (p, n) flow
+  observable "q" Signal = (c * probe(p, n))
   analog
     b0.flow +> ddt (c * probe(p, n))
 body Resistor

@@ -316,3 +316,46 @@ fn a_module_with_a_result_through_a_callable_bound_param_runs() {
         assert_eq!(NetChanges::transient(&seen, &format!("Bench.{net}")), vec![(ns, vec![4 * m])], "{net}: a * {m} after `a` becomes 4");
     }
 }
+
+#[test]
+fn ref07_ac1_row_structure_forms_run_with_their_loads() {
+    // REF-07 AC 1 (T326): each rig of `structure_forms.msl` feeds `mid` from 1 V behind 1 kohm, so `mid` is the divider of the load
+    // the comment of the rig computes; every form was `P0001`
+    let project = GenerationModels::project("structure_forms.msl");
+    for (rig, load) in [
+        ("ArrayRig", 1.0 / (1.0 / 2e3 + 1.0 / 3e3 + 1.0 / 6e3)),
+        ("NamedRangeRig", 1.0 / ((1.0 + 2.0 + 3.0) / 6e3)),
+        ("EnumerateRig", 4e3 / 2.0),
+        ("TemplatesRig", 1.0 / (1.0 / 2e3 + 1.0 / 6e3)),
+        ("NestedRig", 3e3),
+        ("HeldRig", 4e3),
+        ("AbsentRig", 9e3),
+        ("PresentRig", 2e3),
+        ("BlockRig", 3e3),
+        ("RecursionRig", 4e3 / 4.0),
+    ] {
+        let seen = NodeVoltages::at_operating_point(&project, rig, &["mid"]);
+        let expected = GenerationModels::divided(load);
+        assert!((seen[0] - expected).abs() < 1e-9, "{rig}: {seen:?} against {expected}");
+    }
+}
+
+#[test]
+fn ref07_ac1_row_out_port_given_part_of_an_array_drives_those_elements() {
+    // §8.3.1, §5.2.6 (T326, CALL-03 AC 2): `lines[0]` is held by `One`, false until its commit at 1 ns; `grid[1]` by `Pair`, whose port
+    // starts at [false, true] and which commits element 1 at 2 ns and element 0 at 3 ns; the elements no port holds keep `true`
+    let built = BuiltDesign::of(&GenerationModels::project("structure_forms.msl"), "WindowRig");
+    let seen = built.run(4e-9, 1e-9);
+    for (net, start, changes) in [
+        ("lines[0]", 0u8, vec![(1_000_000_i64, vec![1u8])]),
+        ("lines[1]", 1, vec![]),
+        ("grid[0][0]", 1, vec![]),
+        ("grid[0][1]", 1, vec![]),
+        ("grid[1][0]", 0, vec![(3_000_000, vec![1])]),
+        ("grid[1][1]", 1, vec![(2_000_000, vec![0])]),
+    ] {
+        let path = format!("WindowRig.{net}");
+        assert_eq!(NetChanges::value_at(&NetChanges::series(&seen, &path), 0), [start], "{net} starts at the value of its driver");
+        assert_eq!(NetChanges::transient(&seen, &path), changes, "{net}");
+    }
+}

@@ -22,6 +22,7 @@ class Checked:
     crates: int
     runs: int
     typed: bool
+    warnings: tuple[str, ...]
 
 
 class Project:
@@ -53,7 +54,7 @@ class Project:
     def check(self) -> Checked:
         """Check every stage before the design is built; raise one failure or an ``ExceptionGroup``."""
         checked = self._native.check()
-        return Checked(checked.package, checked.crates, checked.runs, checked.typed)
+        return Checked(checked.package, checked.crates, checked.runs, checked.typed, tuple(checked.warnings))
 
     def session(self, run: str | None = None, **overrides: object):
         """Select ``run`` (or the sole package run) and open it with the keyword overrides."""

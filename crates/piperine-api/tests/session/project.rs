@@ -11,7 +11,7 @@ use piperine_api::{RequestAnalysis, Failure, RequestOverrides, ApiProject};
 /// A resistor, as `examples/rc/src/lib.msl` writes it.
 const RESISTOR: &str = "/// Ideal resistor.\npub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\n";
 /// A capacitor, the dependency's one module.
-const CAPACITOR: &str = "/// Ideal capacitor.\npub module Capacitor(p: Electrical, n: Electrical) { c: f64 where c > 0.0; }\nanalog for Capacitor { i(p, n) +> ddt(c * v(p, n)); }\n";
+const CAPACITOR: &str = "/// Ideal capacitor.\npub module Capacitor(p: Electrical, n: Electrical) { signal q: Charge; c: f64 where c > 0.0; }\nanalog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }\n";
 /// A bench that reaches the package `rc` and its dependency `parts` by their names.
 const BENCH: &str = "use rc::Resistor;\nuse parts::Capacitor;\n\nmodule Top() {\n    signal a: Electrical;\n    let r1 = Resistor(a, gnd) { r: 1k };\n    let c1 = Capacitor(a, gnd) { c: 1n };\n}\n";
 
@@ -230,4 +230,25 @@ fn a_dependency_crate_is_type_checked() {
     let rc = PackageOnDisk::rc_with_parts(tmp.path(), "");
     PackageOnDisk::write(&tmp.path().join("parts/src/lib.msl"), &format!("{CAPACITOR}pub fn broken(x: f64) -> bool {{ x + 1.0 }}\n"));
     assert_eq!(CheckFailure::type_check_codes(PackageOnDisk::open(&rc).check()), ["E0180"]);
+}
+
+#[test]
+fn diag04_ac5_e0705_reported_input_file_message_carry_file() {
+    // DIAG-04 AC 5 (§22.2.15 rule 6): the `E0705` of a run over a file names the call by its `file:line:column`
+    struct Ignore;
+    impl piperine_api::RecordSink for Ignore {
+        fn record(&mut self, _: &piperine_api::Record) {}
+    }
+    let tmp = tempfile::tempdir().expect("tmp");
+    let file = tmp.path().join("outside.msl");
+    let text = "module Level(p: Electrical) { volts: f64 = 0.0; }\nanalog for Level { v(p, gnd) +> volts; }\nmodule Top() { signal i: Electrical; signal o: Electrical; let src = Level { volts: 6.0 }(i); }\nanalog for Top { v(o, gnd) +> table_model(v(i), [(0.0, 0.0), (5.0, 5.0)], \"1EE\"); }\n";
+    PackageOnDisk::write(&file, text);
+    let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let spec = project.request(None, &OperatingPointRequest::op()).unwrap_or_else(|f| panic!("{f}"));
+    let settings = piperine_parity::compile_cache::CompileCache::shared().settings();
+    let mut session = piperine_api::Session::open(&project, &spec, &settings).unwrap_or_else(|f| panic!("{f}"));
+    let failure = session.run(std::rc::Rc::new(std::cell::RefCell::new(Ignore))).expect_err("v(i) of 6 V is outside the table");
+    let message = failure.to_string();
+    assert!(matches!(failure, Failure::Host { code: "E0705", .. }), "{message}");
+    assert!(message.contains("outside.msl:4:31"), "{message}");
 }

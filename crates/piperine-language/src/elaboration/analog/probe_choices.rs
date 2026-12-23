@@ -38,6 +38,10 @@ impl<'d> ProbeChoices<'d> {
         for index in 0..design.expression_count() as u32 {
             let call = BodyExpressionId(index);
             let BodyExpressionKind::Call { callee, arguments, .. } = &design.expression_node(call).kind else { continue };
+            // a function over a carrier reads the past of each node an arm names, as a probe reads its potential
+            for carrier in design.carrier_arguments(call) {
+                choices.collect(carrier);
+            }
             if named.contains(&call) || !choices.is_potential(*callee) {
                 continue;
             }

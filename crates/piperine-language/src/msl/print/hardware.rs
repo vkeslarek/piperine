@@ -5,10 +5,11 @@ use crate::msl::ast::*;
 use crate::msl::span::Span;
 
 impl SyntaxPrinter<'_> {
-    /// Returns a signal declaration with its optional initial value.
-    pub(super) fn signal(&self, name: &Identifier, t: &SyntaxType, init: &Option<SyntaxExpression>) -> String {
+    /// Returns a signal declaration with its optional initial value and `where`.
+    pub(super) fn signal(&self, name: &Identifier, t: &SyntaxType, init: &Option<SyntaxExpression>, where_: &Option<SyntaxExpression>) -> String {
         let init = init.as_ref().map_or(String::new(), |e| format!(" = {}", self.expression(e)));
-        format!("signal {}: {}{init};", name.spelled(), self.value_type(t))
+        let where_ = where_.as_ref().map_or(String::new(), |e| format!(" where {}", self.expression(e)));
+        format!("signal {}: {}{init}{where_};", name.spelled(), self.value_type(t))
     }
 
     /// Returns a reaction's event and body in source form.
@@ -71,7 +72,7 @@ impl SyntaxPrinter<'_> {
                 s.push(';');
                 s
             }
-            ModuleItemKind::Signal { name, value_type: t, initial_value: init } => self.signal(name, t, init),
+            ModuleItemKind::Signal { name, value_type: t, initial_value: init, where_ } => self.signal(name, t, init, where_),
             ModuleItemKind::Let { pattern: p, value } => format!("let {} = {};", self.pattern1(p), self.expression(value)),
             ModuleItemKind::Definition { place, value, after } => {
                 let after = after.as_ref().map_or(String::new(), |a| format!(" after {}", self.expression(a)));

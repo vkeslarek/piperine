@@ -1,0 +1,12 @@
+* an npn in saturation: the parasitic substrate transistor on, its currents read at the substrate
+V1 vb 0 DC 0.9
+R1 vb b 1000
+VC c 0 DC 0.1
+VS s 0 DC 0
+Q1 c b 0 s n1
+.model n1 npn (level=4 is=1e-16 ibei=1e-18 iben=5e-15 ibci=2e-17 ibcn=5e-15 rcx=10 rci=60 rbx=10
++ rbi=40 re=2 rs=20 rbp=40 vef=10 ver=4 ikf=0.002 ikr=0.0002 cje=1e-13 cjc=2e-14 tf=1e-11 tr=1e-10
++ isp=1e-15 wsp=0.7 nfp=1.05 ibeip=1e-18 ibenp=2e-15 ibcip=1e-17 ncip=1.1 ibcnp=3e-15 ncnp=1.8
++ ikp=0.0002)
+.op
+.end

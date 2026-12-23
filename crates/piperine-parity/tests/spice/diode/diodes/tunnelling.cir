@@ -1,0 +1,8 @@
+* reverse tunnelling of the bottom and the sidewall
+V1 vin 0 DC -2
+R1 vin out 1k
+D1 out 0 dm pj=2
+.model dm D is=1e-14 jsw=1e-15 jtun=1e-10 jtunsw=1e-11 ntun=20 xtitun=2 keg=0.9
+.options temp=80
+.op
+.end

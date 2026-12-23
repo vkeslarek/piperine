@@ -1,0 +1,12 @@
+//! Twin of `charge_capacitances.cir`: the depletion charges above fc and fcs with the sidewall capacitance.
+use std::spice::diode::Diode;
+use std::spice::passive::Resistor;
+use std::spice::source::VoltageSource;
+
+module ChargeCapacitances() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let v1 = VoltageSource(vin, gnd) { dc: Some(0.8) };
+    let r1 = Resistor(vin, r#out) { r: 1k };
+    let d1 = Diode(r#out, gnd) { pj: 2.0, cjo: 3n, cjp: 1n, php: 0.8, mjsw: 0.4, fc: 0.4, fcs: 0.3 };
+}

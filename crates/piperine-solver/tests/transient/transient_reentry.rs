@@ -182,8 +182,12 @@ fn a_start_that_is_not_finite_fails_before_the_operating_point() {
 fn an_off_grid_reentry_reaches_a_stop_within_the_next_tick_once() {
     let (mut circuit, out, captured) = ResumedCircuit::rc_captured_at_tau();
     let tau = captured.time();
-    for stop in [tau + 1.0e-15, tau + 0.5e-15, tau + 2.0e-15] {
-        let leg = ResumedCircuit::reenter(&mut circuit, &captured, stop).unwrap_or_else(|e| panic!("stop τ + {:e} s: {e}", stop - tau));
+    // the capture is at tick 1591549431
+    for ticks in [1_591_549_432.0, 1_591_549_432.6, 1_591_549_433.0] {
+        let given: f64 = ticks * 1.0e-15;
+        // the stop is rounded to the tick before the run (§15 T2)
+        let stop = (given / 1.0e-15).round() * 1.0e-15;
+        let leg = ResumedCircuit::reenter(&mut circuit, &captured, given).unwrap_or_else(|e| panic!("stop τ + {:e} s: {e}", given - tau));
         let times: Vec<f64> = leg.iter().map(|s| s.time()).collect();
         assert_eq!(times.first(), Some(&tau), "the run starts at the capture");
         for pair in times.windows(2) {
@@ -419,8 +423,8 @@ impl ResumedCircuit {
     }
 
     /// An RC with τ = 1 kOhm x 1.5915494309189535 nF, 0.92 of a 1 fs tick past
-    /// tick 1591549430: a run stopped at τ ends there, off the grid, and its last
-    /// step is the capture.
+    /// tick 1591549430: a run stopped at τ ends at tick 1591549431, the stop rounded
+    /// to the tick, and its last step is the capture.
     fn rc_captured_at_tau() -> (CircuitInstance, AnalogReference, TransientStep) {
         let (r, c) = (1.0e3, 1.5915494309189535e-9);
         let tau: f64 = r * c;
@@ -437,7 +441,7 @@ impl ResumedCircuit {
         let mut leg = circuit.transient(TransientAnalysisOptions::new(tau, tau / 400.0), AnalysisContext::default()).expect("tran");
         leg.apply_initial_conditions(vec![InitialValue { reference: out.clone(), value: 0.0 }]);
         let captured = leg.solve().expect("solve").last().expect("steps").clone();
-        assert_eq!(captured.time(), tau, "the run stops at τ itself");
+        assert_eq!(captured.time(), 1_591_549_431.0 * 1.0e-15, "the run stops at the tick nearest τ");
         (circuit, out, captured)
     }
 

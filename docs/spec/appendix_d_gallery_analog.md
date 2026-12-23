@@ -13,7 +13,7 @@ they apply: drives, events, the operating point and `(0, ·)`, transient instant
 | Model | Defined in | Declaration assumed here |
 | --- | --- | --- |
 | `Resistor` | §8 | `module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; tc1: f64 = 0.0; tnom: f64 = 300.15 where tnom > 0.0; }` |
-| `Capacitor` | §11 | `module Capacitor(p: Electrical, n: Electrical) { c: f64; }` with `i(p, n) +> ddt(c * v(p, n));` |
+| `Capacitor` | §11 | `module Capacitor(p: Electrical, n: Electrical) { c: f64; }` with a `signal q: Charge;` and `charge(q) +> c * v(p, n); i(p, n) +> ddt(q);` |
 | `Switch` | §11 | `module Switch(a: Electrical, b: Electrical, in ctl: Bit) {}` |
 | `idtmod`, `above`, `transition`, `normal` | §22.1, §22.2 | as written there |
 
@@ -128,18 +128,22 @@ module Vco(vctl: Electrical, out clk: Bit = false) {
     f0: f64 = 1G;
     kvco: f64 = 100M;
     let ph = idtmod(f0 + kvco * v(vctl), 0.0, 1.0, -0.5); // phase in [-0.5, 0.5)
+    signal rising: Tracked;
+    signal falling: Tracked;
 }
 
 digital for Vco {
-    on above(ph + 0.25) {
+    on above(rising) {
         clk <- true;
     } // above: ph starts at 0, already inside the high half
-    on cross(ph - 0.25) {
+    on cross(falling) {
         clk <- false;
     }
 }
 
 analog for Vco {
+    potential(rising) +> ph + 0.25;
+    potential(falling) +> ph - 0.25;
     bound_step(0.05 / f0);
 }
 ```
@@ -148,19 +152,19 @@ analog for Vco {
 
 | Aspect | Trace |
 | --- | --- |
-| Instances | `ph` names one `idtmod` instance, placed by the body `let` (§8.2, §8.3.3). Inside it: one `idt` on a `State` node and two `cross` instances. `Vco` adds one `above` and one `cross`. |
-| Branches | `Vco` contributes to no branch. `vctl` is probed only, so the module draws no flow from it (§11 rule 4). |
+| Instances | `ph` names one `idtmod` instance, placed by the body `let` (§8.2, §8.3.3). Inside it: one `idt` on a `State` node and two crossings, each a `cross` of a signal of its own. `Vco` adds one `above` and one `cross`. |
+| Branches | `Vco` contributes to no branch of a circuit: `rising` and `falling` are explicit nodes, with no unknown (§6 rule 19). `vctl` is probed only, so the module draws no flow from it (§11 rule 4). |
 | Arguments | `ic = 0.0`, `modulus = 1.0`, `offset = −0.5` (§3.2). Then `lo = −0.5` and `start = −0.5 + 0.5.rem_euclid(1.0) = 0.0`. |
 | Operating point | `idt` has an `ic` and `is_static()` holds, so its node is held at `base.unwrap_or(start) = 0.0` (§8.3): `base` starts at `None`. `ph = 0`. |
-| `(0, 0)` | `clk ← false` is committed. `above(ph + 0.25)` fires through its `init() && e > 0.0` arm, since `0.25 > 0` (§22.2). `cross(ph − 0.25)` cannot fire on a first solution (§16). The reaction commits `clk <- true`. |
+| `(0, 0)` | `clk ← false` is committed. The `above` of `rising`, `ph + 0.25`, fires through its `init() && potential(a) > 0.0` arm, since `0.25 > 0` (§22.2). The `cross` of `falling`, `ph − 0.25`, cannot fire on a first solution (§16). The reaction commits `clk <- true`. |
 | `(0, 1)` | `clk ← true` applies. `clk.rise()` fires for readers of `clk`. |
 | Rising edge | When `ph` rises through −0.25 the `cross` inside `above` is located (§17.3). The instant is rounded up to a tick and is a time point. |
-| Falling edge | When `ph` rises through +0.25, `cross(ph − 0.25)` is located the same way. |
-| Wrap, microstep `n` | `ph` rises through 0.5: `cross(acc − lo − modulus)` fires. The reaction commits `base <- acc − 1.0` and `seat <- true`. |
+| Falling edge | When `ph` rises through +0.25, the `cross` of `falling` is located the same way. |
+| Wrap, microstep `n` | `ph` rises through 0.5: the `cross` of `over`, `acc − lo − modulus`, fires. The reaction commits `base <- acc − 1.0` and `seat <- true`. |
 | Wrap, `n + 1` | Both apply. `idt` reads `reset` true and forces its node to `base`: a jump forced by a potential constraint (§15.2.2). `seat.rise()` fires and commits `seat <- false`. |
 | Wrap, `n + 2` | `seat` falls. A second jump returns `idt` to its integrating row, with the state continuous at `base` (§15.2.1). |
 | Edges at the wrap | `ph + 0.25` falls from 0.75 to about −0.25, and `ph − 0.25` falls too. `cross` is compared across the jump (§13 rule 5) and fires on rises only. Neither edge reaction runs. |
-| Re-seat margin | The crossing is rounded up, so `acc > 0.5` there (§15). The seated value is above `lo`, so `cross(lo − acc)` does not fire in that instant. |
+| Re-seat margin | The crossing is rounded up, so `acc > 0.5` there (§15). The seated value is above `lo`, so the `cross` of `under`, `lo − acc`, does not fire in that instant. |
 | Time points | Three located crossings per cycle: two edges and the wrap. Only the wrap is a jump (§17.2 table). `bound_step` caps every step at a twentieth of the nominal period. |
 | `Dc` | Same as the operating point: `ph = 0`, `clk` goes high at `(0, 1)`. `bound_step` does nothing (§16.2). |
 | `Ac` | Under the sweep's flags `idt` is `1/jω` (§11.1): `ph = kvco · v(vctl) / jω`. `clk` is a discrete carrier and has no response. The edge-time modulation is reached only by a periodic analysis (§16.3, G.30). |
@@ -197,7 +201,7 @@ analog for DacRamp {
 | Aspect | Trace |
 | --- | --- |
 | The first argument | `x` is an `in` port of `transition`. The expression bound to it is an anonymous definition (§8.1): discrete and recomputed when `code` changes. It reads no probe (§8.2.5). |
-| The other arguments | `td`, `tr`, `tf` are value inputs of type `Option<f64>`; each `f64` argument becomes `Some` (§3.2). |
+| The other arguments | `td`, `tr`, `tf` are operands of type `Option<f64>`; each `f64` argument becomes `Some` (§3.2). |
 | Drives | The anonymous definition is the parent's drive of `x`. `transition` drives its own `xd`, `y0`, `y1`, `t0`, `dt`. `DacRamp` contributes potential to `(vout, gnd)`. |
 | `(0, 0)` | `x` settles to `vref · code / 256`; `x.changed()` fires (§13 rule 6). `xd = x after 0` makes its first commit for `(0, 1)` (§8.2.4). The reaction `on x.changed() && is_static()` commits `y0 <- x; y1 <- x`. |
 | Operating point | The result is `x` while `is_static()` holds. The output equals the code's level, with no ramp. |
@@ -225,6 +229,7 @@ module DeltaSigma1(vin: Electrical, in clk: Bit, out bit: Bit = false) {
     c: f64 = 1p;
     vref: f64 = 1.0;
     signal x: Electrical = 0.0;
+    signal q: Charge;
 }
 
 analog for DeltaSigma1 {
@@ -233,7 +238,8 @@ analog for DeltaSigma1 {
     } else {
         -vref
     };
-    i(x) +> ddt(c * v(x)) - (v(vin) - fb) / r;
+    charge(q) +> c * v(x);
+    i(x) +> ddt(q) - (v(vin) - fb) / r;
 }
 
 digital for DeltaSigma1 {

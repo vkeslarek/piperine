@@ -1,9 +1,9 @@
 //! Scope: the session options of a run: the keys `reltol`,
 //! `abstol`, `vntol`, `trtol`, `temp`, `resolution`, `maxrounds`, `maxmicro` and `nodeset` reach
 //! the context and the binding of every session, and a run that gives none keeps the solver's
-//! defaults. Each fixture is MSL written by the test; expected values come from the circuit's
-//! closed form or from the option's own definition. Sessions build into a cache
-//! directory of this target.
+//! defaults; and the order in which a param takes its value, the host last. Each fixture is MSL
+//! written by the test; expected values come from the circuit's closed form or from the option's own
+//! definition. Sessions build into a cache directory of this target.
 
 use std::cell::RefCell;
 use std::path::Path;
@@ -198,7 +198,9 @@ fn resolution_rounds_an_at_to_its_tick() {
     let m = "module M() {}\ndigital for M { on at(1.4u) { emit(\"s\", k: 1); } }\n";
     let design = OptionsSource::mixed(m, "    let m = M();\n");
     let time_of = |overrides: RequestOverrides| {
-        let (_, records) = OptionsSession::run(&design, RequestOverrides { top: Some("Top".into()), max_step: Some(1e-7), ..overrides }).unwrap_or_else(|f| panic!("{f}"));
+        // a `max_step` of zero ticks is refused, so the coarse run takes one tick
+        let max_step = overrides.resolution.unwrap_or(1e-7);
+        let (_, records) = OptionsSession::run(&design, RequestOverrides { top: Some("Top".into()), max_step: Some(max_step), ..overrides }).unwrap_or_else(|f| panic!("{f}"));
         assert_eq!(records.len(), 1, "{records:?}");
         records[0].time
     };
@@ -209,9 +211,9 @@ fn resolution_rounds_an_at_to_its_tick() {
     assert!((exact - 1.4e-6).abs() < 1e-12, "{exact}");
 }
 
-/// `Top`: a driver raises `d` at time 0 and a converter turns it into a voltage the operating
+/// `Top`: a driver raises `d` when the analysis starts and a converter turns it into a voltage the operating
 /// point reads, so the point needs a second round after the first instant.
-const TWO_ROUNDS: &str = "module Drv(out d: Bit = false) {}\ndigital for Drv { on at(0.0) { d <- true; } }\nmodule Top() {\n    signal d: Bit;\n    signal a: Electrical;\n    signal vdd: Electrical;\n    let v = Vsource(vdd, gnd) { dc: 1.0 };\n    let drv = Drv(d);\n    let conv = D2A(d, a, vdd);\n}\n";
+const TWO_ROUNDS: &str = "module Drv(out d: Bit = false) {}\ndigital for Drv { on init() { d <- true; } }\nmodule Top() {\n    signal d: Bit;\n    signal a: Electrical;\n    signal vdd: Electrical;\n    let v = Vsource(vdd, gnd) { dc: 1.0 };\n    let drv = Drv(d);\n    let conv = D2A(d, a, vdd);\n}\n";
 
 #[test]
 fn maxrounds_bounds_the_operating_point() {
@@ -228,7 +230,7 @@ fn maxrounds_bounds_the_operating_point() {
 }
 
 /// `Top`: a net that toggles itself with no delay once armed, so an instant never goes quiet.
-const TOGGLER: &str = "module Flip(out q: Bit = false) {}\ndigital for Flip {\n    on at(0.0) || q.changed() { q <- !q; }\n}\n";
+const TOGGLER: &str = "module Flip(out q: Bit = false) {}\ndigital for Flip {\n    on init() || q.changed() { q <- !q; }\n}\n";
 
 #[test]
 fn maxmicro_bounds_an_instant() {
@@ -327,7 +329,7 @@ fn a_run_key_tnom_is_refused() {
 
 /// A half-second clock beside a one-hertz sine that a comparator watches: the digital side has a
 /// periodic event of its own and the analog side a located crossing, both on the tick grid.
-const SLOW_DESIGN: &str = "pub module Capacitor(p: Electrical, n: Electrical) { c: f64 where c > 0.0; }\nanalog for Capacitor { i(p, n) +> ddt(c * v(p, n)); }\nmodule Tick(out clk: Bit = false) { }\ndigital for Tick { on clk.changed() { clk <- !clk after 0.5; emit(\"clock\", t: now()); } }\nmodule Sine(p: Electrical) { }\nanalog for Sine { v(p) +> (6.283185307179586 * now()).sin(); }\nmodule Top() {\n    signal a: Electrical;\n    signal clk: Bit;\n    let s = Sine(a);\n    let c1 = Capacitor(a, gnd) { c: 1u };\n    let m = Tick(clk);\n}\ndigital for Top { on above(v(a) - 0.5) { emit(\"rise\", t: now()); } }\n";
+const SLOW_DESIGN: &str = "pub module Capacitor(p: Electrical, n: Electrical) { signal q: Charge; c: f64 where c > 0.0; }\nanalog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }\nmodule Tick(out clk: Bit = false) { }\ndigital for Tick { on clk.changed() { clk <- !clk after 0.5; emit(\"clock\", t: now()); } }\nmodule Sine(p: Electrical) { }\nanalog for Sine { v(p) +> (6.283185307179586 * now()).sin(); }\nmodule Top() { signal over: Tracked;\n    signal a: Electrical;\n    signal clk: Bit;\n    let s = Sine(a);\n    let c1 = Capacitor(a, gnd) { c: 1u };\n    let m = Tick(clk);\n}\nanalog for Top { potential(over) +> v(a) - 0.5; }\ndigital for Top { on above(over) { emit(\"rise\", t: now()); } }\n";
 
 /// A `seconds`-long transient of `SLOW_DESIGN` at the default resolution, and what it must show.
 struct LongRun {
@@ -398,4 +400,26 @@ fn the_time_point_rule_is_a_host_option_with_no_run_key() {
     assert_eq!(StepBudget::bound_rule(Some(TimePointRule::Declared)), TimePointRule::Declared);
     let faults = Manifest::run("time_point_rule = \"declared\"\n").expect_err("no such key");
     assert!(format!("{faults:?}").contains("unknown key `time_point_rule`"), "{faults:?}");
+}
+
+#[test]
+fn own02_ac10_give_param_last_value_bound_order_default() {
+    // §8.1.17: a param holds the last value that bound it, in the order default, alias, placement, host. Each level drives a node at
+    // the value its `Level` holds
+    let source = "module Level(p: Electrical) { volts: f64 = 1.0; }\nanalog for Level { v(p, gnd) +> volts; }\nalias Two = Level { volts: 2.0 };\n\
+                  module Top() {\n    g: f64;\n    signal a: Electrical; signal b: Electrical; signal c: Electrical; signal d: Electrical; signal e: Electrical;\n\
+                  let by_default = Level(a); let by_alias = Two(b); let by_block = Two(c) { volts: 3.0 }; let by_host = Two(d) { volts: 3.0 };\n    let of_top = Level(e) { volts: g };\n}\n";
+    let bound = |params: &[(&str, f64)]| RequestOverrides { params: params.iter().map(|(name, value)| (name.to_string(), *value)).collect(), ..OptionsSession::op(&["a", "b", "c", "d", "e"]) };
+    let (table, _) = OptionsSession::run(source, bound(&[("by_host.volts", 4.0), ("Top.g", 5.0)])).unwrap_or_else(|f| panic!("{f}"));
+    let volts: Vec<f64> = ["Top.a", "Top.b", "Top.c", "Top.d", "Top.e"].iter().map(|signal| OperatingPointReading::value(&table, signal)).collect();
+    assert_eq!(volts, [1.0, 2.0, 3.0, 4.0, 5.0]);
+    // `g` has no default and no placement binds the top: with no host value the design has none
+    match OptionsSession::open(source, bound(&[("by_host.volts", 4.0)])) {
+        Err(Failure::Diagnostics { found, .. }) => {
+            assert_eq!(found.iter().map(|found| found.diagnostic.code.to_string()).collect::<Vec<_>>(), ["E0319"]);
+            assert!(found[0].diagnostic.message.contains("`g`"), "{}", found[0].diagnostic.message);
+        }
+        Err(other) => panic!("the elaboration's diagnostic, found {other}"),
+        Ok(_) => panic!("a session of a top with an unbound required param"),
+    }
 }

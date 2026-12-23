@@ -1,0 +1,7 @@
+* a separate sidewall diode behind its own resistance
+V1 vin 0 DC 3
+R1 vin out 100
+D1 out 0 dm pj=4
+.model dm D is=1e-14 rs=5 jsw=1e-13 rsw=2
+.op
+.end

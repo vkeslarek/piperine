@@ -1,0 +1,9 @@
+* id against vds at vgs = 1.0 V: linear to saturation, the output resistance
+V1 d 0 DC 0.0
+V2 g 0 DC 1.0
+V3 b 0 DC 0.0
+M1 d g 0 b ncard w=1e-05 l=1e-06
+.model ncard nmos (level=8 version=3.3.0 paramchk=1 nch=1.7e17 toxm=1.5e-08 xl=-3e-08 vth0=0.7 k1=0.5 k2=0.0 dsub=0.56 vfb=-0.55 u0=670.0 uc=-4.65e-11 rsh=10.0 rdsw=100.0 cgbo=0.0 cgdl=2e-10 cgsl=2e-10 noff=0.9 voffcv=0.02 kt2=-0.022 ute=-1.48 uc1=-5.6e-11 pbswg=1.0 cjswg=5e-10 mjswg=0.33 tpb=0.005 tcj=0.001 tpbsw=0.005 tcjsw=0.001 tpbswg=0.005 tcjswg=0.001)
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
+.dc V1 0.0 1.8 0.05
+.end

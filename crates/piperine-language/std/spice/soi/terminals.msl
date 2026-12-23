@@ -1,0 +1,33 @@
+// Derived from ngspice-47: src/spicelib/devices/bsimsoi/b4soiset.c, src/spicelib/devices/bsim3soi_pd/b3soipdset.c, src/spicelib/devices/bsim3soi_fd/b3soifdset.c, src/spicelib/parser/inp2m.c.
+// Copyright 1985 - 2018, Regents of the University of California and others. Modified BSD licence; see `std/spice/NOTICE`.
+
+//! The terminal lists of the BSIMSOI transistors. ngspice accepts four to seven nodes on an SOI instance (`inp2m.c`,
+//! `model_numnodes`) and binds them by position to the node fields its device declares (`inp2m.c` 150-154): drain, gate,
+//! source and back gate, then three more in the order of that declaration, which differs by model.
+//! - B4SOI declares the body contact `p`, the body `b` and the temperature node `t` (`b4soidef.h` 41-43): its lists are
+//!   `d g s e p`, `d g s e p b` and `d g s e p b t`, `tnodeout` naming the last node the temperature node.
+//! - B3SOIPD declares the body, the temperature node and the contact (`b3soipddef.h` 40-42), and `b3soipdset.c` 1175-1251
+//!   makes the body float when the contact is not given: a tied body is the seven-node list `d g s e b t p`, a floating body
+//!   with its temperature node the six-node `d g s e b t`, and the ideal tie (the contact alone with `rbody` and `rbsh`
+//!   zero) has no node list.
+//! - B3SOIFD and B3SOIDD declare the same order but read the fifth node only (`b3soifdset.c` 1008-1025,
+//!   `b3soiddset.c` 1004-1027): it is the body itself when `rbody` and `rbsh` are zero, else the contact with an internal
+//!   body behind the body resistance; their sixth and seventh nodes are never connected, and their temperature node is
+//!   always internal.
+//!
+//! Each list of the library is a module of its own (§22.13 rule 7); the equations of a device are written once, in a module
+//! with every terminal, and the variants place it with the terminals they lack held as the model's setup holds them.
+
+/// How the body of an SOI transistor is reached, by the terminals of the library's list: none, the contact `p`, or the
+/// contact `p` and the body `b`. The ngspice node list that gives each is the model's (the module text above).
+#[derive(PartialEq)]
+pub enum SoiBody {
+    /// No body terminal: the body is an internal node and floats; the body contact `p` is not used (`bodyMod` 0).
+    Floating,
+    /// The body is reached through the contact `p`; with `rbody` and `rbsh` both zero the body is the contact itself
+    /// (`bodyMod` 2), otherwise an internal body node behind the body resistance (`bodyMod` 1).
+    Contact,
+    /// The contact `p` and the body `b` are both terminals, joined by the body resistance (`bodyMod` 1); with `rbody` and
+    /// `rbsh` both zero B4SOI and B3SOIPD take `rbody` as 1 Ω and warn.
+    Node,
+}

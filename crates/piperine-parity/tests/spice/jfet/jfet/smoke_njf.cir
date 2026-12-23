@@ -1,0 +1,9 @@
+* an n-channel jfet of area 2 with its drain and source resistances, in saturation through a load
+V1 g 0 DC -0.5
+V2 vdd 0 DC 10
+R1 vdd d 2000
+R2 s 0 100
+J1 d g s jm 2
+.model jm njf (vt0=-2 beta=1e-3 lambda=0.02 b=0.8 rd=20 rs=10 is=1e-14)
+.op
+.end

@@ -1,0 +1,46 @@
+//! Twin of `ac_overlaps.cir`: the charges of an nsoi with its body floating (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 with every overlap capacitance given, ld 50 nm, fmin 0.5, csf 0.6, nplus 5e19), the source, drain and body areas given, the drain fed from 2 V through 10 kOhm and the gate from 1.5 V through 100 kOhm.
+mod devices;
+use devices::*;
+use std::spice::soi::{Soi3, Soi3Polarity};
+
+/// The card of the twin (`.model NS`).
+alias Ns = Soi3 {
+    polarity: Soi3Polarity::Nsoi,
+    tof: 1e-08,
+    tob: 4e-07,
+    tb: 2e-07,
+    nsub: Some(1e+17),
+    u0: Some(500.0),
+    vto: Some(0.6),
+    theta: 0.05,
+    lambda: Some(2e-08),
+    rd: Some(10.0),
+    rs: Some(10.0),
+    js: 1e-10,
+    cgfso: Some(2e-10),
+    cgfdo: Some(3e-10),
+    cgfbo: Some(1e-10),
+    cgbso: Some(2e-05),
+    cgbdo: Some(1e-05),
+    cgbbo: Some(1e-05),
+    ld: 5e-08,
+    fmin: 0.5,
+    csf: 0.6,
+    nplus: 5e+19,
+};
+
+module AcOverlaps() {
+    signal d: Electrical;
+    signal dd: Electrical;
+    signal g: Electrical;
+    signal gb: Electrical;
+    signal s: Electrical;
+    signal vgate: Electrical;
+    let vin = Source { dc: 1.5, ac: 1.0 }(vgate, gnd);
+    let rg = Resistor { r: 100000.0 }(vgate, g);
+    let vdd = Source { dc: 2.0 }(dd, gnd);
+    let rd = Resistor { r: 10000.0 }(dd, d);
+    let vs = Source { dc: 0.0 }(s, gnd);
+    let vgb = Source { dc: 0.0 }(gb, gnd);
+    let m1 = Ns { l: Some(1e-06), w: Some(1e-05), as_: Some(2e-11), ad: Some(2e-11), ab: Some(1e-11) }(d, g, s, gb);
+}

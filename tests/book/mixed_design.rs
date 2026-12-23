@@ -200,8 +200,8 @@ fn the_buck_starts_from_the_operating_point_with_the_first_tick_applied() {
     let chapter = Chapter::read();
     let model = chapter.marked("buck.msl", "mixed#12");
     let records = Buck::loop_records(&model);
-    Printed::holds("3.299960e0", records[0].2, "the first error, the Book's 3.300");
-    Printed::holds("3.299960e-3", records[0].3, "the first duty, the Book's 0.0033");
+    Printed::holds("3.299999e0", records[0].2, "the first error, the Book's 3.300");
+    Printed::holds("3.299999e-3", records[0].3, "the first duty, the Book's 0.0033");
     assert!((records[1].1 - 11.56).abs() < 0.05 && (records[1].2 + 8.26).abs() < 0.05, "10 us: vout and err: {:?}", records[1]);
     assert!((records[2].1 - 10.79).abs() < 0.05 && (records[2].2 + 7.49).abs() < 0.05, "20 us: vout and err: {:?}", records[2]);
     assert!(records[1].3 == 0.0 && records[2].3 == 0.0, "the clamp holds the duty at 0: {:?} {:?}", records[1], records[2]);
@@ -278,12 +278,12 @@ fn e0250_a_node_cannot_go_to_a_bit_port() {
 
 #[test]
 fn e0430_a_comparison_is_a_bool_and_the_crossing_is_the_event() {
-    // mixed~54ec481d: "E0430 on v(vin) > 0.1 { ... }": the event is the crossing, `on above(v(vin) - 0.1)`;
+    // mixed~54ec481d: "E0430 on v(vin) > 0.1 { ... }": the event is the crossing, `on above(over)` of a signal that holds `v(vin) - 0.1`;
     // mixed~fa428686 "For 'when the voltage reaches...' use above": the fix runs and fires at the start,
     // where the voltage is already above
     let faulty = Faulty::elaborating("mixed~54ec481d", "module Top() { signal vin: Electrical; }\ndigital for Top { on v(vin) > 0.1 { } }\n", "Top");
     assert_eq!(faulty.first("E0430").message, "the head of `on` has type `bool`: it must be an `Event`; a `bool` alone is not an event (§12.1.10)");
-    let fixed = format!("{SOURCE}module Top() {{ signal vin: Electrical; let s = Vdc(vin) {{ dc: 0.5 }}; }}\ndigital for Top {{ on above(v(vin) - 0.1) {{ emit(\"t\", t: now()); }} }}\n");
+    let fixed = format!("{SOURCE}module Top() {{ signal over: Tracked; signal vin: Electrical; let s = Vdc(vin) {{ dc: 0.5 }}; }}\nanalog for Top {{ potential(over) +> v(vin) - 0.1; }}\ndigital for Top {{ on above(over) {{ emit(\"t\", t: now()); }} }}\n");
     let ran = Model::written("above.msl", &fixed).run(Commands::transient("Top", 3e-5, None)).unwrap_or_else(|failure| panic!("`above` is an event: {failure}"));
     assert_eq!(ran.stream("t").len(), 1, "one crossing, at time 0");
 }

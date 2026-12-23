@@ -220,14 +220,8 @@ impl<'a> PoleZeroSolver<'a> {
                 "the pencil holds an infinite or undefined entry, so its poles and zeros are undefined",
             ));
         }
-        let a_mat = faer::Mat::from_fn(size, size, |i, j| a[[i, j]]);
-        let b_mat = faer::Mat::from_fn(size, size, |i, j| b[[i, j]]);
-        let evd = a_mat.generalized_eigen(&b_mat).map_err(|e| {
-            AnalogError::simple(SolverDomain::Pz, format!("QZ generalized eigenvalue solve failed: {e:?}"))
-        })?;
-
         let mut roots = Vec::new();
-        for (alpha, beta) in evd.S_a().column_vector().iter().zip(evd.S_b().column_vector().iter()) {
+        for (alpha, beta) in Self::eigenvalue_pairs(a, b, size)? {
             if beta.norm() <= TOL_INFINITE * (alpha.norm() + beta.norm()) {
                 continue; // root at infinity — singular C / algebraic constraint row
             }
@@ -242,6 +236,23 @@ impl<'a> PoleZeroSolver<'a> {
         }
         roots.sort_by(|x, y| x.re.total_cmp(&y.re).then(x.im.total_cmp(&y.im)));
         Ok(roots)
+    }
+
+    /// The pair `(α, β)` of each generalized eigenvalue `α/β` of the pencil `(a, b)`. The decomposition of `faer` reserves too little
+    /// scratch below three rows, so a smaller pencil is padded with rows of its own (`a = 1`, `b = 0`), whose roots are at infinity.
+    fn eigenvalue_pairs(a: &Array2<f64>, b: &Array2<f64>, size: usize) -> crate::circuit::result::Result<Vec<(Complex<f64>, Complex<f64>)>> {
+        const LEAST_ROWS: usize = 3;
+        let padded = |matrix: &Array2<f64>, diagonal: f64| {
+            faer::Mat::from_fn(size.max(LEAST_ROWS), size.max(LEAST_ROWS), |i, j| match matrix.get([i, j]) {
+                Some(entry) => *entry,
+                None if i == j => diagonal,
+                None => 0.0,
+            })
+        };
+        let evd = padded(a, 1.0).generalized_eigen(&padded(b, 0.0)).map_err(|e| {
+            AnalogError::simple(SolverDomain::Pz, format!("QZ generalized eigenvalue solve failed: {e:?}"))
+        })?;
+        Ok(evd.S_a().column_vector().iter().copied().zip(evd.S_b().column_vector().iter().copied()).collect())
     }
 
     /// `G`: the assembly's DC matrix stamps at the operating point (dropping
@@ -621,10 +632,7 @@ mod tests {
         // Shared by both poles() and zeros() (PZ-03): a hand-built pencil
         // with B = I reduces to a plain eigenvalue problem. Char. poly of
         // [[0,1],[-1,-1]] is λ² + λ + 1 = 0 -> λ = -1/2 ± j·√3/2, the
-        // textbook complex-conjugate pair. Padded to 3×3 (an extra decoupled
-        // real root) — faer 0.23.2's real-GEVD path has a scratch-sizing
-        // edge case at bare n=2 with a complex pair; n=3 sidesteps it and is
-        // just as valid a probe of the shared post-processing.
+        // textbook complex-conjugate pair, beside a decoupled real root.
         AnalysisContext::initialize_global();
         let a = ndarray::arr2(&[[0.0, 1.0, 0.0], [-1.0, -1.0, 0.0], [0.0, 0.0, -5.0]]);
         let b = ndarray::arr2(&[[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]);
@@ -662,6 +670,19 @@ mod tests {
         re.sort_by(|a, b| a.partial_cmp(b).unwrap());
         assert!((re[0] - (-3.0)).abs() < 1e-9);
         assert!((re[1] - (-2.0)).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_pencil_of_one_or_two_rows_has_its_roots() {
+        // one unknown (`-g/c` of one node), and the two of `λ² + λ + 1`, a conjugate pair, with no row beside them
+        AnalysisContext::initialize_global();
+        let one = PoleZeroSolver::finite_generalized_eigenvalues(&ndarray::arr2(&[[-1e-3]]), &ndarray::arr2(&[[1e-6]]), 1).unwrap();
+        assert!(one.len() == 1 && (one[0].re + 1e3).abs() < 1e-9 && one[0].im == 0.0, "{one:?}");
+        let pair = PoleZeroSolver::finite_generalized_eigenvalues(&ndarray::arr2(&[[0.0, 1.0], [-1.0, -1.0]]), &ndarray::arr2(&[[1.0, 0.0], [0.0, 1.0]]), 2).unwrap();
+        assert_eq!(pair.len(), 2, "{pair:?}");
+        for (root, imaginary) in pair.iter().zip([-0.75f64.sqrt(), 0.75f64.sqrt()]) {
+            assert!((root.re + 0.5).abs() < 1e-9 && (root.im - imaginary).abs() < 1e-9, "{pair:?}");
+        }
     }
 
     #[test]

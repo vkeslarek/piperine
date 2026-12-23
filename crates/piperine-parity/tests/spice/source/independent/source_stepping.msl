@@ -1,0 +1,17 @@
+//! Twin of `source_stepping.cir`: an exponential law on a behavioral source, which has no junction limiting.
+mod devices;
+use devices::*;
+use std::spice::source::{BehavioralCurrentSource, BehavioralEnvironment, VoltageSource};
+
+/// The law `1e-14 (exp(v / 0.02585) - 1)` over the control `[v]`.
+pub module exponential_law(c: [Electrical; 1], _environment: BehavioralEnvironment) -> f64 {
+    1e-14 * ((v(c[0]) / 0.02585).exp() - 1.0)
+}
+
+module SourceStepping() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let v1 = VoltageSource(vin, gnd) { dc: Some(10.0) };
+    let r1 = Resistor { r: 1.0 }(vin, r#out);
+    let b1 = BehavioralCurrentSource(r#out, gnd, [r#out]) { value: exponential_law };
+}

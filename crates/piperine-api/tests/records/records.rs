@@ -20,11 +20,11 @@ use piperine_parity::sinks::Kept;
 const ANALOG: &str = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\npub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\n";
 
 /// The designs of the records tests: modules and their placements, and the two-stream design.
-struct RecordSource;
+pub(super) struct RecordSource;
 
 impl RecordSource {
     /// `module Top() { <a source and a resistor>; <placements> }` over the modules `modules`.
-    fn design(modules: &str, placements: &str) -> String {
+    pub(super) fn design(modules: &str, placements: &str) -> String {
         format!("{ANALOG}\n{modules}\nmodule Top() {{\n    signal a: Electrical;\n    let v1 = Vsource(a, gnd) {{ dc: 1.0 }};\n    let r1 = Resistor(a, gnd) {{ r: 1k }};\n{placements}}}\n")
     }
 
@@ -38,7 +38,7 @@ impl RecordSource {
 }
 
 /// A 5 us transient of a design, and the records or the table it kept.
-struct RecordRun;
+pub(super) struct RecordRun;
 
 impl RecordRun {
     /// The records of `analysis` (to `stop` for a transient) of the lone file `path`, top `Top`.
@@ -54,7 +54,7 @@ impl RecordRun {
     }
 
     /// The records of a 5 us transient of `text`.
-    fn records(text: &str) -> Vec<Record> {
+    pub(super) fn records(text: &str) -> Vec<Record> {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, text).expect("write");
@@ -62,7 +62,7 @@ impl RecordRun {
     }
 
     /// The records of a 5 us transient of `text`, the run keeping only the streams `keep` names.
-    fn kept_records(text: &str, keep: &[&str]) -> Result<Vec<Record>, Failure> {
+    pub(super) fn kept_records(text: &str, keep: &[&str]) -> Result<Vec<Record>, Failure> {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, text).expect("write");
@@ -156,7 +156,7 @@ fn an_emit_gives_one_record_with_time_instance_stream_and_fields() {
     let observation = |bytes: Vec<u8>| SideObservation {
         path: "Top.m.s".into(),
         analysis: SideAnalysisKind::Transient,
-        time: 1e-6,
+        time: 1e-6, microstep: 0,
         kind: ObservationKind::Record { site: Some((0, 0)), bytes },
     };
     let whole = streams.decode(&observation(bytes.clone())).expect("a record").unwrap_or_else(|f| panic!("{f}"));
@@ -183,7 +183,7 @@ fn a_record_holds_its_declared_fields_only() {
     let session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
     let streams = Streams::of(Arc::new(session.ir().clone()));
     let decode = |bytes: Vec<u8>| {
-        let observation = SideObservation { path: "Top.m.s".into(), analysis: SideAnalysisKind::Transient, time: 1e-6, kind: ObservationKind::Record { site: Some((0, 0)), bytes } };
+        let observation = SideObservation { path: "Top.m.s".into(), analysis: SideAnalysisKind::Transient, time: 1e-6, microstep: 0, kind: ObservationKind::Record { site: Some((0, 0)), bytes } };
         streams.decode(&observation).expect("a record observation")
     };
     let record = decode(vec![1]).unwrap_or_else(|f| panic!("{f}"));
@@ -374,7 +374,7 @@ fn a_stream_named_like_a_signal_of_the_same_record_size_keeps_the_signals_change
 fn a_false_finish_field_does_not_end_the_run() {
     // FIX-01 AC 3 at the host (§19 rule 4): `finish` is the field a host reads to end the run, and only a true one does;
     // the language writes it true alone (code-clarity T119), but a record may carry it false
-    let simulation = |fields: Vec<(String, ApiRecordField)>| Record { time: 1e-9, instance: "Top".into(), stream: "sim".into(), fields, iteration: None, analysis: None };
+    let simulation = |fields: Vec<(String, ApiRecordField)>| Record { time: 1e-9, microstep: 0, instance: "Top".into(), stream: "sim".into(), fields, iteration: None, analysis: None };
     assert!(simulation(vec![("finish".into(), ApiRecordField::Bool(true))]).holds("finish"));
     assert!(!simulation(vec![("finish".into(), ApiRecordField::Bool(false))]).holds("finish"), "false does not end the run");
     assert!(!simulation(vec![("msg".into(), ApiRecordField::Text("note".into()))]).holds("finish"), "an unknown field does not end the run");
@@ -415,6 +415,37 @@ fn the_table_and_the_records_of_a_run_are_those_of_a_sink_that_reads_everything(
     assert_eq!(counts, [0, 0, 1, 1, 1, 1, 2, 2, 2].map(TableCell::Integer));
     let edges: Vec<&Record> = records.iter().filter(|record| record.stream == "edge").collect();
     assert_eq!(edges.len(), 2, "the rises at 0.5 and 1.5 us: {records:?}");
+}
+
+#[test]
+fn diag03_ac3_warning_raised_run_write_record_sim() {
+    // DIAG-03 AC 3, §19 rule 15: the simulator's warning is a record on `sim` with `kind`, `code` and `msg`, under the
+    // instance that raised it, whatever streams the run keeps. The source holds `a` at 1 V, so `ln(v(a) - 2.0)` is not
+    // finite at any solution (`W0501`, §17.3); `--deny-warnings` fails the run with that code. The run keeps `edge`, a stream of
+    // the design (a name no `emit` writes is `E0801`), and not `sim`
+    let text = RecordSource::design("module M(a: Electrical) { signal level: Tracked; }\nanalog for M { potential(level) +> (v(a) - 2.0).ln(); }\ndigital for M { on cross(level) { } on at(1u) { emit(\"edge\", x: 1.0); } }\n", "    let m = M(a);\n");
+    let records = RecordRun::kept_records(&text, &["edge"]);
+    let records = records.unwrap_or_else(|failure| panic!("{failure}"));
+    let warnings: Vec<&Record> = records.iter().filter(|record| record.stream == "sim").collect();
+    assert!(!warnings.is_empty(), "{records:?}");
+    for warning in warnings {
+        assert_eq!(warning.instance, "Top.m", "{warning:?}");
+        let field = |name: &str| warning.fields.iter().find(|(n, _)| n == name).map(|(_, value)| value.clone());
+        assert_eq!(field("kind"), Some(ApiRecordField::Text("warning".into())), "{warning:?}");
+        assert_eq!(field("code"), Some(ApiRecordField::Text("W0501".into())), "{warning:?}");
+        assert!(matches!(field("msg"), Some(ApiRecordField::Text(message)) if message.contains("cross")), "{warning:?}");
+    }
+
+    let dir = tempfile::tempdir().expect("tmp");
+    let file = dir.path().join("bench.msl");
+    std::fs::write(&file, &text).expect("write");
+    let mut project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    project.set_deny_warnings(true);
+    let overrides = RequestOverrides { analysis: Some("transient".into()), stop: Some(5e-6), top: Some("Top".into()), max_step: Some(5e-8), ..RequestOverrides::default() };
+    let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
+    let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
+    let denied = session.run(Rc::new(RefCell::new(Kept::default()))).expect_err("a warning is an error when denied");
+    assert!(matches!(denied, Failure::Host { code: "W0501", .. }), "{denied}");
 }
 
 #[test]
@@ -467,6 +498,61 @@ fn elab08_ac3_record_field_enum_without_repr_enum_r() {
             vec![leaf("", TableCell::Text("T".into())), leaf("T.0", TableCell::Text("big".into()))],
         ]
     );
+}
+
+/// `Trip`, an operator whose reaction emits at 1 us, placed by `Mon` in an expression, by a `let` and inside another operator.
+const OPERATOR_RECORDS: &str = "module Trip(x: f64) -> f64 { signal seen: Bit = false; x }\ndigital for Trip { on at(1u) { seen <- true; emit(\"trip\", x: x); require(\"inside\", true); } }\n\
+    module Outer(x: f64) -> f64 { let inner = Trip(x); 2.0 * inner }\n\
+    module Mon(p: Electrical) { let bound = Trip(1.0); let deep = Outer(3.0); }\n\
+    analog for Mon { i(p, gnd) +> 1m * (bound + deep + Trip(2.0)); }\n\
+    digital for Mon { on at(1u) { emit(\"trip\", x: 4.0); } }\n";
+
+#[test]
+fn an_anonymous_instance_records_under_its_own_path() {
+    // CALL-03 AC 1 (§19 rules 1 and 2): a record carries the path of the instance whose code wrote it, one with a result included
+    let design = RecordSource::design(OPERATOR_RECORDS, "    let mon = Mon(a);\n");
+    let records = RecordRun::records(&design);
+    let field = |record: &Record| match record.fields.as_slice() {
+        [(name, ApiRecordField::Real(value))] if name == "x" => *value,
+        other => panic!("one real field `x`: {other:?}"),
+    };
+    let mut trips: Vec<(String, f64)> = records.iter().filter(|record| record.stream == "trip").map(|record| (record.instance.clone(), field(record))).collect();
+    trips.sort_by(|a, b| a.1.total_cmp(&b.1));
+    let expected = [("Top.mon.bound", 1.0), ("Top.mon.Trip#[0]", 2.0), ("Top.mon.deep.inner", 3.0), ("Top.mon", 4.0)];
+    assert_eq!(trips, expected.map(|(path, value)| (path.to_string(), value)));
+    // a reserved stream of an operator is the reserved stream
+    let mut checks: Vec<&str> = records.iter().filter(|record| record.stream == "checks").map(|record| record.instance.as_str()).collect();
+    checks.sort_unstable();
+    assert_eq!(checks, ["Top.mon.Trip#[0]", "Top.mon.bound", "Top.mon.deep.inner"]);
+    // a run keeps a stream by its name, which every instance writes, or by the path of one
+    assert_eq!(RecordRun::kept_records(&design, &["trip"]).unwrap_or_else(|f| panic!("{f}")).len(), 4);
+    let one = RecordRun::kept_records(&design, &["Top.mon.bound.trip"]).unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!(one.iter().map(|record| record.instance.as_str()).collect::<Vec<_>>(), ["Top.mon.bound"]);
+}
+
+#[test]
+fn core02_ac1_cover_never_hit_test_not_fail_verdict() {
+    // CORE-02 AC 1 (§22.6.3): a `cover` is a hit count. `rare` is never hit, `seen` is hit once of two
+    // records: neither fails the run, the three records count as checks and the hits are kept by name
+    let m = "module M() {}\ndigital for M { on at(1u) { cover(\"rare\", false); cover(\"seen\", true); } on at(2u) { cover(\"seen\", false); } }\n";
+    let all = RecordRun::records(&RecordSource::design(m, "    let m = M();\n"));
+    let verdict = ApiVerdict::judge(&all);
+    assert!(verdict.passed(), "{all:?}");
+    assert_eq!((verdict.checks(), verdict.failed().len()), (3, 0), "{all:?}");
+    assert_eq!(verdict.covers(), [("rare".to_string(), 0), ("seen".to_string(), 1)]);
+}
+
+#[test]
+fn strm02_ac1_write_record_time_t_time_point_microstep() {
+    // STRM-02 AC 1 (§19 rule 1): every record carries `t`, `n` and the path of its instance. The reaction at 1 us runs in
+    // microstep 0 of that instant; its commit to `k` wakes the second reaction in microstep 1 of the same instant. `k.changed()`
+    // also runs once at the start of the run, at time 0 (as in `elab08_ac2` below)
+    let modules = "module M() { signal k: Bit<u8> = 0; }\ndigital for M { on at(1u) { k <- 1; emit(\"s\", seen: k); } on k.changed() { emit(\"s\", seen: k); } }\n";
+    let records = RecordRun::records(&RecordSource::design(modules, "    let m = M();\n"));
+    let places: Vec<(i64, u32, &str)> = records.iter().map(|r| ((r.time / 1e-15).round() as i64, r.microstep, r.instance.as_str())).collect();
+    assert_eq!(places, [(0, 0, "Top.m"), (1_000_000_000, 0, "Top.m"), (1_000_000_000, 1, "Top.m")], "{records:?}");
+    let seen: Vec<&ApiRecordField> = records.iter().map(|r| &r.fields[0].1).collect();
+    assert_eq!(seen, [&ApiRecordField::Integer(0), &ApiRecordField::Integer(0), &ApiRecordField::Integer(1)]);
 }
 
 #[test]

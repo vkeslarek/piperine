@@ -1,0 +1,19 @@
+//! Twin of `ibm_pair.cir`: ngspice's cpl_ibm2 deck: a coupled pair, a pulse into line 1 through 50 ohms, line 2 held by 10 ohms, 100 ohm loads.
+mod devices;
+use devices::*;
+use std::spice::line::CoupledTransmissionLines;
+use std::spice::source::{VoltageSource, pulse};
+
+module IbmPair() {
+    signal input: Electrical;
+    signal v1: Electrical;
+    signal v2: Electrical;
+    signal v3: Electrical;
+    signal v4: Electrical;
+    let ves = VoltageSource(input, gnd) { waveform: pulse { v1: 0.0, v2: 1.0, td: 0.0, tr: 1.5n, tf: 1.5n, pw: Some(4.5n), per: Some(200n) } };
+    let r1 = Resistor { r: 50.0 }(input, v1);
+    let r2 = Resistor { r: 10.0 }(v2, gnd);
+    let p1 = CoupledTransmissionLines::<2> { r: [[0.5, 0.0], [0.0, 0.5]], l: [[247.3e-9, 31.65e-9], [31.65e-9, 247.3e-9]], g: [[0.0, 0.0], [0.0, 0.0]], c: [[31.4e-12, -2.45e-12], [-2.45e-12, 31.4e-12]], length: 0.3048 }([v1, v2], [v3, v4]);
+    let r3 = Resistor { r: 100.0 }(v3, gnd);
+    let r4 = Resistor { r: 100.0 }(v4, gnd);
+}

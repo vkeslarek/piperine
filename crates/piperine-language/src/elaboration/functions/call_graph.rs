@@ -25,8 +25,10 @@ pub(in crate::elaboration) struct CallReach {
     pub(in crate::elaboration) makes_structure: bool,
     /// The analog intrinsics it reaches.
     pub(in crate::elaboration) intrinsics: IntrinsicReach,
-    /// It places a `cross` or an `at` (§13 rule 10).
-    pub(in crate::elaboration) places_event: bool,
+    /// It gives a `cross` or an `at` (§13 rule 10).
+    pub(in crate::elaboration) gives_event: bool,
+    /// It places an `at`, which is an instance (§13 rule 10).
+    pub(in crate::elaboration) places_at: bool,
     /// It is on a call cycle, or calls a function that is.
     pub(in crate::elaboration) recursive: bool,
 }
@@ -37,10 +39,9 @@ impl CallReach {
         self.emits |= other.emits;
         self.reads_session |= other.reads_session;
         self.makes_structure |= other.makes_structure;
-        self.intrinsics.differentiates |= other.intrinsics.differentiates;
-        self.intrinsics.holds_stimulus |= other.intrinsics.holds_stimulus;
-        self.intrinsics.bounds |= other.intrinsics.bounds;
-        self.places_event |= other.places_event;
+        self.intrinsics.join(other.intrinsics);
+        self.gives_event |= other.gives_event;
+        self.places_at |= other.places_at;
         self.recursive |= other.recursive;
     }
 }
@@ -170,17 +171,24 @@ impl FunctionLowering<'_, '_, '_> {
         })
     }
 
-    /// Whether the call `expression` places a `cross` or an `at` in the instance being lowered: it is one, or it runs a function that
-    /// places one (§13 rule 10).
-    pub(in crate::elaboration) fn places_event(&mut self, expression: BodyExpressionId) -> bool {
-        if matches!(self.state.types.core_item(expression), Some(LanguageItem::Cross | LanguageItem::At)) {
-            return true;
-        }
-        let Some((function, under)) = self.called_instance(expression) else { return false };
+    /// Whether the call `expression` gives a `cross` or an `at` in the instance being lowered: it is one, or it runs a function that
+    /// gives one (§13 rule 10).
+    pub(in crate::elaboration) fn gives_event(&mut self, expression: BodyExpressionId) -> bool {
+        matches!(self.state.types.core_item(expression), Some(LanguageItem::Cross | LanguageItem::At)) || self.run_reach(expression).is_some_and(|reach| reach.gives_event)
+    }
+
+    /// Whether the call `expression` places an `at` in the instance being lowered: it is one, or it runs a function that places one.
+    pub(in crate::elaboration) fn places_at(&mut self, expression: BodyExpressionId) -> bool {
+        self.state.types.core_item(expression) == Some(LanguageItem::At) || self.run_reach(expression).is_some_and(|reach| reach.places_at)
+    }
+
+    /// What the function the call `expression` runs in the instance being lowered reaches; `None` for a call that runs none.
+    fn run_reach(&mut self, expression: BodyExpressionId) -> Option<CallReach> {
+        let (function, under) = self.called_instance(expression)?;
         let outer = self.state.constants.set_substitution(under);
         let reach = self.call_reach(function);
         self.state.constants.set_substitution(outer);
-        reach.places_event
+        Some(reach)
     }
 
     /// The function the call or the operator `expression` runs where it stands and the generic arguments it runs it for: the one it
@@ -276,7 +284,8 @@ impl FunctionLowering<'_, '_, '_> {
             found.own.intrinsics.note(item);
             found.own.reads_session |= item == Some(LanguageItem::Simparam);
             found.own.makes_structure |= CoreSite::of(item).is_some() || matches!(item, Some(LanguageItem::AcStim | LanguageItem::BoundStep));
-            found.own.places_event |= matches!(item, Some(LanguageItem::Cross | LanguageItem::At));
+            found.own.gives_event |= matches!(item, Some(LanguageItem::Cross | LanguageItem::At));
+            found.own.places_at |= item == Some(LanguageItem::At);
             if let Some(called) = self.called_instance(*expression) {
                 found.called.push(called);
             } else if !callees.contains(expression)

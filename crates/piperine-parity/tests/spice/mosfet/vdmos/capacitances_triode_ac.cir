@@ -1,0 +1,9 @@
+* the gate-drain capacitance in its tanh branch: a device in its triode region (vgd above zero), the gate driven through 1 kOhm, the drain fed from 2 V through 100 Ohm
+V1 vdd 0 DC 2
+R1 vdd d 100
+V2 vin 0 DC 8 AC 1
+R2 vin g 1000
+M1 d g 0 mn
+.model mn vdmos (vto=4 kp=2 cgdmax=2.1n cgdmin=0.05n a=0.5 cgs=1.8n cjo=0.55n)
+.ac dec 10 1k 100Meg
+.end

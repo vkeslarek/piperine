@@ -1,0 +1,381 @@
+// Derived from ngspice-47: src/spicelib/devices/jfet/jfetask.c, src/spicelib/devices/jfet/jfetload.c, src/spicelib/devices/jfet/jfetnoi.c, src/spicelib/devices/jfet/jfetset.c, src/spicelib/devices/jfet/jfettemp.c.
+// Copyright 1985 - 2018, Regents of the University of California and others. Modified BSD licence; see `std/spice/NOTICE`.
+
+//! The junction field-effect transistor of ngspice (`J`, level 1): the Shichman-Hodges channel current with the Sydney
+//! University doping-tail term `b`, the gate junction as two diodes with their depletion charges, the drain and source
+//! resistances with their internal nodes, the limiting of the gate voltages, the temperature update of `jfettemp.c` with
+//! the alternative coefficients `vtotc` and `betatce`, the noise of `jfetnoi.c` for each `nlev`, and the quantities
+//! `jfetask.c` reports. Each function restates lines of `jfetload.c`, `jfettemp.c` or `jfetnoi.c` in their order.
+
+use std::spice::constants::BOLTZMANN;
+
+use std::spice::junction::{band_gap_energy, capacitance_at_temperature, critical_voltage, depletion_charge, potential_at_temperature, thermal_voltage};
+
+use std::spice::temperature::device_kelvin;
+
+/// The type of a junction field-effect transistor: the sign of its gate and drain voltages.
+pub enum JfetPolarity {
+    /// `njf`: an n-channel transistor; the voltages are the node differences.
+    Njf,
+    /// `pjf`: a p-channel transistor; the voltages are the node differences with their sign changed.
+    Pjf,
+}
+
+/// The largest forward-bias coefficient of the depletion charge: `jfettemp.c` replaces an `fc` above it by it, with a warning.
+const MAXIMUM_DEPLETION_COEFFICIENT: f64 = 0.95;
+
+/// The grading coefficient of the gate junction, fixed at one half in `jfettemp.c` and `jfetload.c` (the `.5` of `f2`, `f3`,
+/// `cjfact` and the square root of the charge).
+const GATE_GRADING: f64 = 0.5;
+
+/// The first iterate of the two gate voltages of a transistor that is not `off` (`MODEINITJCT` of `jfetload.c`) [V].
+const INITIAL_GATE_VOLTAGE: f64 = -1.0;
+
+/// The smallest number whose logarithm ngspice takes (`N_MINLOG` of `noisedef.h`): the floor of the current in the flicker
+/// density of `jfetnoi.c`.
+const NOISE_MINIMUM: f64 = 1e-38;
+
+/// The saturation current of the gate junction at `kelvin`, from its value at `nominal` (`JFETtSatCur` of `jfettemp.c`):
+/// `is exp((T / Tn - 1) eg / (n vt))`, times `(T / Tn)^xti` only when `xti` is given.
+/// From ngspice-47 `src/spicelib/devices/jfet/jfettemp.c`.
+fn gate_saturation_current(
+    saturation: f64,
+    kelvin: f64,
+    nominal: f64,
+    energy_gap: f64,
+    emission: f64,
+    exponent: Option<f64>,
+) -> f64 {
+    let ratio = kelvin / nominal - 1.0;
+    let emission_voltage = thermal_voltage(kelvin) * emission;
+    let current = saturation * (ratio * energy_gap / emission_voltage).exp();
+    if exponent.is_some() {
+        current * (ratio + 1.0).powf(exponent.unwrap_or(3.0))
+    } else {
+        current
+    }
+}
+
+/// The threshold voltage at `kelvin` (`JFETtThreshold` of `jfettemp.c`): `vt0 + vtotc ΔT` when `vtotc` is given, else
+/// `vt0 - tcv ΔT`, with `ΔT` the temperature less `tnom`. From ngspice-47 `src/spicelib/devices/jfet/jfettemp.c`.
+fn threshold_at_temperature(threshold: f64, alternative: Option<f64>, coefficient: f64, delta: f64) -> f64 {
+    if alternative.is_some() {
+        threshold + alternative.unwrap_or(0.0) * delta
+    } else {
+        threshold - coefficient * delta
+    }
+}
+
+/// The transconductance parameter at `kelvin` (`JFETtBeta` of `jfettemp.c`): `beta 1.01^(betatce ΔT)` when `betatce` is
+/// given, else `beta (T / Tn)^bex`. From ngspice-47 `src/spicelib/devices/jfet/jfettemp.c`.
+fn beta_at_temperature(beta: f64, alternative: Option<f64>, exponent: f64, kelvin: f64, nominal: f64) -> f64 {
+    if alternative.is_some() {
+        beta * 1.01_f64.powf(alternative.unwrap_or(0.0) * (kelvin - nominal))
+    } else {
+        beta * (kelvin / nominal).powf(exponent)
+    }
+}
+
+/// The current of one gate junction without `gmin`: the exponential above `-3 n vt` and the cubic reverse form below.
+/// From ngspice-47 `src/spicelib/devices/jfet/jfetload.c`.
+fn gate_junction_current(voltage: f64, saturation: f64, emission_voltage: f64) -> f64 {
+    if voltage < -3.0 * emission_voltage {
+        let arg = 3.0 * emission_voltage / (voltage * EULER_NUMBER);
+        -saturation * (1.0 + arg * arg * arg)
+    } else {
+        saturation * ((voltage / emission_voltage).exp() - 1.0)
+    }
+}
+
+/// The channel current in normal mode (`vds >= 0`), with the Sydney University doping tail: zero in cutoff, the cubic of the
+/// linear region while `vgst >= vds`, and the saturated form above. `tail` is `bFac`, `(1 - b) / (pb - vt0)`.
+/// From ngspice-47 `src/spicelib/devices/jfet/jfetload.c`.
+fn normal_mode_current(vgs: f64, vds: f64, threshold: f64, beta: f64, lambda: f64, doping_tail: f64, tail: f64) -> f64 {
+    let vgst = vgs - threshold;
+    if vgst <= 0.0 {
+        0.0
+    } else {
+        let modulated_beta = beta * (1.0 + lambda * vds);
+        if vgst >= vds {
+            let apart = 2.0 * doping_tail + 3.0 * tail * (vgst - vds);
+            let cpart = vds * (vds * (tail * vds - doping_tail) + vgst * apart);
+            modulated_beta * cpart
+        } else {
+            let saturated_tail = vgst * tail;
+            let cpart = vgst * vgst * (doping_tail + saturated_tail);
+            modulated_beta * cpart
+        }
+    }
+}
+
+/// The channel current in inverse mode (`vds < 0`), the drain taking the source's part: zero in cutoff, the linear form
+/// while `vgdt + vds >= 0`, and the saturated form below, negative. From ngspice-47 `src/spicelib/devices/jfet/jfetload.c`.
+fn inverse_mode_current(vgd: f64, vds: f64, threshold: f64, beta: f64, lambda: f64, doping_tail: f64, tail: f64) -> f64 {
+    let vgdt = vgd - threshold;
+    if vgdt <= 0.0 {
+        0.0
+    } else {
+        let modulated_beta = beta * (1.0 - lambda * vds);
+        if vgdt + vds >= 0.0 {
+            let apart = 2.0 * doping_tail + 3.0 * tail * (vgdt + vds);
+            let cpart = vds * (-vds * (-tail * vds - doping_tail) + vgdt * apart);
+            modulated_beta * cpart
+        } else {
+            let saturated_tail = vgdt * tail;
+            let cpart = vgdt * vgdt * (doping_tail + saturated_tail);
+            -modulated_beta * cpart
+        }
+    }
+}
+
+/// The channel current `cdrain` of `jfetload.c` from the two limited gate voltages: the normal mode when `vds = vgs - vgd`
+/// is not negative, the inverse mode otherwise. From ngspice-47 `src/spicelib/devices/jfet/jfetload.c`.
+fn drain_current(vgs: f64, vgd: f64, threshold: f64, beta: f64, lambda: f64, doping_tail: f64, tail: f64) -> f64 {
+    let vds = vgs - vgd;
+    if vds >= 0.0 {
+        normal_mode_current(vgs, vds, threshold, beta, lambda, doping_tail, tail)
+    } else {
+        inverse_mode_current(vgd, vds, threshold, beta, lambda, doping_tail, tail)
+    }
+}
+
+/// The thermal noise density of a conductance at `kelvin`, `4 k T g` (`NevalSrcInstanceTemp`, `THERMNOISE`).
+/// From ngspice-47 `src/spicelib/devices/jfet/jfetnoi.c`.
+fn thermal_density(kelvin: f64, conductance: f64) -> f64 {
+    4.0 * BOLTZMANN * kelvin * conductance
+}
+
+/// The conductance of the channel noise of `nlev` 3: `2/3 β vgst (1 + α + α²) / (1 + α) gdsnoi`, with `α = 1 - vds / vgst`
+/// in the linear region and 0 in saturation. `beta` is the transconductance parameter times the area and the multiplicity.
+/// From ngspice-47 `src/spicelib/devices/jfet/jfetnoi.c`.
+fn channel_noise_conductance(vgs: f64, vgd: f64, threshold: f64, beta: f64, coefficient: f64) -> f64 {
+    let vds = vgs - vgd;
+    let vgst = vgs - threshold;
+    let alpha = if vgst >= vds {
+        1.0 - vds / vgst
+    } else {
+        0.0
+    };
+    2.0 / 3.0 * beta * vgst * (1.0 + alpha + alpha * alpha) / (1.0 + alpha) * coefficient
+}
+
+/// A junction field-effect transistor with drain `d`, gate `g` and source `s` (ngspice level 1): the Shichman-Hodges
+/// channel with the Sydney University doping tail `b`, the gate-source and gate-drain junctions with their depletion
+/// charges, the series resistances `rd` and `rs` with their internal nodes (a node exists when its resistance is not zero,
+/// as in `jfetset.c`), the temperature update of `jfettemp.c` and the noise sources `rd`, `rs`, `id` and `1overf`.
+/// From ngspice-47 `src/spicelib/devices/jfet/jfetask.c, src/spicelib/devices/jfet/jfetload.c, src/spicelib/devices/jfet/jfetnoi.c, src/spicelib/devices/jfet/jfetset.c, src/spicelib/devices/jfet/jfettemp.c`; see `std/spice/NOTICE`.
+pub module Jfet(d: Electrical, g: Electrical, s: Electrical) {
+    /// The type of the transistor: `Njf` or `Pjf` (ngspice: the `njf` or `pjf` of the model card).
+    polarity: JfetPolarity = JfetPolarity::Njf;
+    /// Device initially off: the first iterate of both gate voltages is 0 V and not -1 V.
+    off: bool = false;
+    /// Area factor: scales `beta`, `is`, `cgs`, `cgd` and the conductances of `rd` and `rs`.
+    area: f64 = 1.0;
+    /// Parallel multiplier.
+    m: Option<f64>;
+    /// Initial D-S voltage [V]: given, the drain is held at it against the source in the operating point of a transient
+    /// (ngspice: `ic-vds`).
+    icvds: Option<f64>;
+    /// Initial G-S voltage [V]: given, the gate is held at it against the source in the operating point of a transient
+    /// (ngspice: `ic-vgs`).
+    icvgs: Option<f64>;
+    /// Instance temperature [°C].
+    temp: Option<f64>;
+    /// Instance temperature difference, added to the run's temperature when `temp` is not given [K].
+    dtemp: f64 = 0.0;
+    /// Threshold voltage [V] (ngspice: `vt0`, `vto`).
+    vt0: f64 = -2.0;
+    /// Transconductance parameter [A/V^2].
+    beta: f64 = 0.0001;
+    /// Channel length modulation param [1/V].
+    lambda: f64 = 0.0;
+    /// Drain ohmic resistance [Ω]; zero is no internal drain node.
+    rd: f64 = 0.0;
+    /// Source ohmic resistance [Ω]; zero is no internal source node.
+    rs: f64 = 0.0;
+    /// G-S junction capacitance at zero bias [F].
+    cgs: f64 = 0.0;
+    /// G-D junction capacitance at zero bias [F].
+    cgd: f64 = 0.0;
+    /// Gate junction potential [V].
+    pb: f64 = 1.0;
+    /// Gate junction saturation current [A].
+    is: f64 = 1e-14;
+    /// Emission Coefficient for gate-drain and gate-source diodes.
+    n: f64 = 1.0;
+    /// Forward bias junction fit parameter; a value above 0.95 is taken as 0.95.
+    fc: f64 = 0.5;
+    /// Doping tail parameter: 1 is the square law of Shichman-Hodges.
+    b: f64 = 1.0;
+    /// Parameter measurement temperature [°C].
+    tnom: f64 = 27.0;
+    /// Threshold voltage temperature coefficient [V/K].
+    tcv: f64 = 0.0;
+    /// Threshold voltage temperature coefficient alternative [V/K]: given, the threshold is `vt0 + vtotc ΔT` and `tcv` is
+    /// not read.
+    vtotc: Option<f64>;
+    /// Mobility temperature exponent.
+    bex: f64 = 0.0;
+    /// Mobility temperature exponent alternative [%/K]: given, `beta` is multiplied by `1.01^(betatce ΔT)` and `bex` is not
+    /// read.
+    betatce: Option<f64>;
+    /// Gate junction saturation current temperature exponent: given, `is` is multiplied by `(T / tnom)^xti` besides its
+    /// band-gap factor.
+    xti: Option<f64>;
+    /// Bandgap voltage [eV].
+    eg: f64 = 1.11;
+    /// Flicker Noise Coefficient.
+    kf: f64 = 0.0;
+    /// Flicker Noise Exponent.
+    af: f64 = 1.0;
+    /// Noise equation selector: below 3 the channel noise of the transconductance `2/3 gm`, 3 and above the noise of the
+    /// channel charge with `gdsnoi`. ngspice documents 0 to 3 and accepts any integer: `jfetnoi.c` tests only `nlev < 3`,
+    /// and its flicker noise does not read `nlev`.
+    nlev: i32 = 2;
+    /// Channel noise coefficient of `nlev` 3.
+    gdsnoi: f64 = 1.0;
+    /// The drain behind its resistance `rd`.
+    signal drain: Electrical;
+    /// The source behind its resistance `rs`.
+    signal source: Electrical;
+    /// The gate-source voltage of an n-channel device before its limit.
+    signal unlimited_gate_source: Tracked;
+    /// The gate-drain voltage of an n-channel device before its limit.
+    signal unlimited_gate_drain: Tracked;
+    /// The charge of the gate-source junction, kept for its rate.
+    signal gate_source_charge: Charge;
+    /// The charge of the gate-drain junction, kept for its rate.
+    signal gate_drain_charge: Charge;
+}
+
+analog for Jfet {
+    let polarity_sign = match polarity {
+        JfetPolarity::Njf => 1.0,
+        JfetPolarity::Pjf => -1.0,
+    };
+    let multiplier = m.or(multiplicity()).unwrap_or(DEFAULT_MULTIPLICITY);
+    let kelvin = device_kelvin(temp, dtemp);
+    let nominal = tnom + CELSIUS_TO_KELVIN;
+    let delta = kelvin - nominal;
+    let vt = thermal_voltage(kelvin);
+
+    // jfettemp.c: the model's quantities at `tnom`, then the instance's at its temperature
+    let gap_nominal = band_gap_energy(1.16, 7.02e-4, 1108.0, nominal);
+    let gap = band_gap_energy(1.16, 7.02e-4, 1108.0, kelvin);
+    let drain_conductance = if rd != 0.0 {
+        1.0 / rd
+    } else {
+        0.0
+    };
+    let source_conductance = if rs != 0.0 {
+        1.0 / rs
+    } else {
+        0.0
+    };
+    let coefficient = if fc > MAXIMUM_DEPLETION_COEFFICIENT {
+        MAXIMUM_DEPLETION_COEFFICIENT
+    } else {
+        fc
+    };
+    let tail = (1.0 - b) / (pb - vt0);
+    let saturation = gate_saturation_current(is, kelvin, nominal, eg, n, xti);
+    let capacitance_gate_source = capacitance_at_temperature(cgs, GATE_GRADING, pb, nominal, kelvin, gap_nominal, gap);
+    let capacitance_gate_drain = capacitance_at_temperature(cgd, GATE_GRADING, pb, nominal, kelvin, gap_nominal, gap);
+    let gate_potential = potential_at_temperature(pb, nominal, kelvin, gap_nominal, gap);
+    let critical = critical_voltage(vt, saturation);
+    let threshold = threshold_at_temperature(vt0, vtotc, tcv, delta);
+    let beta_temperature = beta_at_temperature(beta, betatce, bex, kelvin, nominal);
+
+    // jfetload.c: the dc model parameters
+    let beta_area = beta_temperature * area;
+    let drain_conductance_area = drain_conductance * area;
+    let source_conductance_area = source_conductance * area;
+    let saturation_area = saturation * area;
+    let seed = if off {
+        0.0
+    } else {
+        INITIAL_GATE_VOLTAGE
+    };
+
+    // the internal nodes: each resistance that is not zero has its node and its thermal noise, the others are short
+    if rd != 0.0 {
+        i(d, drain) +> multiplier * drain_conductance_area * v(d, drain);
+        i(d, drain) +> white_noise(thermal_density(kelvin, multiplier * drain_conductance_area), "rd");
+    } else {
+        v(d, drain) +> 0.0;
+    }
+    if rs != 0.0 {
+        i(s, source) +> multiplier * source_conductance_area * v(s, source);
+        i(s, source) +> white_noise(thermal_density(kelvin, multiplier * source_conductance_area), "rs");
+    } else {
+        v(s, source) +> 0.0;
+    }
+
+    potential(unlimited_gate_source) +> polarity_sign * v(g, source);
+    let vgs = limit(
+        unlimited_gate_source,
+        |new, old| fetlim(pnjlim(new, old, vt, critical), old, threshold),
+        seed,
+    );
+    potential(unlimited_gate_drain) +> polarity_sign * v(g, drain);
+    let vgd = limit(
+        unlimited_gate_drain,
+        |new, old| fetlim(pnjlim(new, old, vt, critical), old, threshold),
+        seed,
+    );
+
+    let emission_voltage = vt * n;
+    let gate_source_current = gate_junction_current(vgs, saturation_area, emission_voltage) + gmin() * vgs;
+    let gate_drain_current = gate_junction_current(vgd, saturation_area, emission_voltage) + gmin() * vgd;
+    let cdrain = drain_current(vgs, vgd, threshold, beta_area, lambda, b, tail);
+
+    // the charge storage of the two gate junctions
+    let qgs = multiplier * depletion_charge(vgs, capacitance_gate_source * area, gate_potential, GATE_GRADING, coefficient);
+    let qgd = multiplier * depletion_charge(vgd, capacitance_gate_drain * area, gate_potential, GATE_GRADING, coefficient);
+    charge(gate_source_charge) +> qgs;
+    let cqgs = ddt(gate_source_charge);
+    charge(gate_drain_charge) +> qgd;
+    let cqgd = ddt(gate_drain_charge);
+
+    // the quantities jfetask.c reports, scaled by the multiplicity as it scales them
+    let gm = multiplier * polarity_sign * (ddx(cdrain, v(g, source)) + ddx(cdrain, v(g, drain)));
+    let gds = -multiplier * polarity_sign * ddx(cdrain, v(g, drain));
+    let ggs = multiplier * polarity_sign * ddx(gate_source_current, v(g, source));
+    let ggd = multiplier * polarity_sign * ddx(gate_drain_current, v(g, drain));
+    let ig = multiplier * (gate_source_current + gate_drain_current) + cqgs + cqgd;
+    let id = multiplier * (cdrain - gate_drain_current) - cqgd;
+    let igd = multiplier * gate_drain_current + cqgd;
+    let p = id * v(d) + ig * v(g) - (id + ig) * v(s);
+    let gd = drain_conductance;
+    let gs = source_conductance;
+
+    // the noise of the channel: `nlev` below 3 reads the transconductance, `nlev` 3 and above the charge of the channel
+    let channel_conductance = if nlev < 3 {
+        2.0 / 3.0 * gm.abs()
+    } else {
+        channel_noise_conductance(vgs, vgd, threshold, beta_area * multiplier, gdsnoi)
+    };
+    let flicker_coefficient = multiplier * kf * (cdrain - gate_drain_current).abs().max(NOISE_MINIMUM).powf(af);
+
+    let held = analysis(Analysis::Transient) && is_static();
+    // the holds are between the terminals, the nodes `jfetic.c` reads; the flows between the inner nodes stay beside them
+    if icvgs.is_some() && held {
+        v(g, s) +> icvgs.unwrap();
+    } else {
+        i(g, s) +> 0.0;
+    }
+    i(g, source) +> polarity_sign * (multiplier * gate_source_current + cqgs);
+    i(g, drain) +> polarity_sign * (multiplier * gate_drain_current + cqgd);
+    if icvds.is_some() && held {
+        v(d, s) +> icvds.unwrap();
+    } else {
+        i(d, s) +> 0.0;
+    }
+    i(drain, source) +> polarity_sign * multiplier * cdrain;
+    i(drain, source) +> white_noise(thermal_density(kelvin, channel_conductance), "id");
+    i(drain, source) +> flicker_noise(flicker_coefficient, 1.0, "1overf");
+
+    // the reported quantity that shares its name with the param `is` comes last, since a local shadows the param from its
+    // `let` on (§3.4.15): the source current of `jfetask.c`, `-(cd + cg)` times the multiplicity
+    let is = -(id + ig);
+}

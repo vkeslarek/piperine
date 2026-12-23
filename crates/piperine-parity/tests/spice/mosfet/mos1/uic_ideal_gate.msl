@@ -1,0 +1,13 @@
+//! Twin of `uic_ideal_gate.cir`: the e2e fixture uic_mos without rd and rs, the gate on the ideal 5 V source: a 100 nF drain capacitor discharged through the channel, icvds = 2 V held in the operating point and released (ngspice: the same drain voltage by .ic with uic); icvgs is left out, since its hold beside the ideal source would be a loop of potentials.
+mod devices;
+use devices::*;
+use std::spice::passive::Capacitor;
+use std::spice::mosfet::{Mos1, MosfetPolarity};
+
+module UicIdealGate() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let vgate = Source { dc: 5.0 }(vin, gnd);
+    let c1 = Capacitor { c: 1e-07 }(r#out, gnd);
+    let m1 = Mos1 { polarity: MosfetPolarity::Nmos, w: Some(1e-05), l: Some(2e-06), vto: Some(1.0), kp: Some(2e-05), lambda: 0.02, gamma: Some(0.5), phi: Some(0.65), icvds: Some(2.0) }(r#out, vin, gnd, gnd);
+}

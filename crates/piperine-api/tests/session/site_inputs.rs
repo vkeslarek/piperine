@@ -1,7 +1,7 @@
-//! The input of a site (`ddt`, `delay`, `last_accepted`, `convolve`, `noise`, `limit`) that reads a local of the code around the
-//! call, run (§14 rule 9, §14.2.3): in an arm, in a loop that an exit leaves and in a called function, the input is what the block
-//! computed; where the condition around the call does not hold, the code the input reads raises no fault, repeats no effect and
-//! gives no state a value that is not finite. A `ddx` of what the block computed is differentiated where it stands.
+//! The input of a site that reads what the code of a block computed, run (§14 rule 9, §14.2.3): the signal a `ddt`, a `delay`, a
+//! `last_accepted`, a `convolve` or a `limit` reads holds what an arm, a loop that an exit leaves or a called function computed, and
+//! the site stands in an arm; where the condition does not hold, the code raises no fault, repeats no effect and gives no state a
+//! value that is not finite. A `ddx` of what the block computed is differentiated where it stands.
 #![cfg(unix)]
 
 use std::cell::RefCell;
@@ -11,8 +11,8 @@ use piperine_api::{ApiProject, ApiRecordField, RequestOverrides, Session};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Kept;
 
-/// A ramp of 1 V/ms on `a`, and `b` driven by the `y` that a block computes from it: at 1 ms `v(a)` is 1 and `ddt(q * 1.0e-3)` is
-/// the slope of `q` over `v(a)`.
+/// A ramp of 1 V/ms on `a`, and `b` driven by the `y` that a block computes from it: at 1 ms `v(a)` is 1 and the `ddt` of a
+/// signal that holds `q * 1.0e-3` is the slope of `q` over `v(a)`.
 struct RampedBlock;
 
 impl RampedBlock {
@@ -20,10 +20,13 @@ impl RampedBlock {
     const ITEMS: &'static str = "fn damp(new: f64, old: f64) -> f64 { if new > old + 0.5 { old + 0.5 } else if new < old - 0.5 { old - 0.5 } else { new } }\n\
         fn squared(x: f64) -> f64 { let y = x * x; y }\n";
 
-    /// `v(b)` at 1 ms, `items` written before `Top` and `block` the code that computes `y`.
+    /// `v(b)` at 1 ms, `items` written before `Top` and `block` the code that computes `y`, over the signal `held` and the array of
+    /// signals `parts` when it names them.
     fn at_one_millisecond(items: &str, block: &str) -> f64 {
+        let held = if block.contains("held") { "signal held: Tracked; " } else { "" };
+        let parts = if block.contains("parts") { "signal parts: [Tracked; 4]; " } else { "" };
         let source = format!(
-            "{}{items}module Top() {{ signal a: Electrical; signal b: Electrical; }}\nanalog for Top {{ v(a) +> 1000.0 * now(); {block} v(b) +> y; }}\n\
+            "{}{items}module Top() {{ signal a: Electrical; signal b: Electrical; {held}{parts}}}\nanalog for Top {{ v(a) +> 1000.0 * now(); {block} v(b) +> y; }}\n\
              digital for Top {{ on at(1m) {{ emit(\"read\", b: v(b)); }} }}\n",
             Self::ITEMS
         );
@@ -64,13 +67,13 @@ fn a_site_reads_the_local_of_the_arm_it_stands_in() {
     RampedBlock::assert_gives(
         "",
         &[
-            ("let y = 0.0; if v(a) > 0.5 { let q = 2.0 * v(a); y = ddt(q * 1.0e-3); }", 2.0),
-            ("let y = 0.0; if v(a) > 0.5 { let q = v(a); q = q * 2.0; q += v(a); y = ddt(q * 1.0e-3); }", 3.0),
-            ("let y = if v(a) > 5.0 { 0.0 } else { let q = 2.0 * v(a); let r = q + v(a); ddt(r * 1.0e-3) };", 3.0),
-            ("let y = 0.0; if v(a) > 0.5 { let q = 2.0 * v(a); y = delay(q, 0.25m); }", 1.5),
-            ("let y = 0.0; if v(a) > 0.5 { let q = 3.0; y = last_accepted(q).unwrap_or(0.0); }", 3.0),
-            ("let y = 0.0; if v(a) > 0.5 { let q = 2.0 * v(a); y = convolve(q, |lag| (lag - 0.25m).max(0.0), 1.0, |f| (1.0, 0.0), 1e-3, 1e-9); }", 1.5),
-            ("let y = match v(a) > 0.5 { true => { let q = 2.0 * v(a); ddt(q * 1.0e-3) }, false => 0.0 };", 2.0),
+            ("let h = 0.0; if v(a) > 0.5 { let q = 2.0 * v(a); h = q * 1.0e-3; } potential(held) +> h; let y = 0.0; if v(a) > 0.5 { y = ddt(held); }", 2.0),
+            ("let h = 0.0; if v(a) > 0.5 { let q = v(a); q = q * 2.0; q += v(a); h = q * 1.0e-3; } potential(held) +> h; let y = 0.0; if v(a) > 0.5 { y = ddt(held); }", 3.0),
+            ("potential(held) +> if v(a) > 5.0 { 0.0 } else { let q = 2.0 * v(a); let r = q + v(a); r * 1.0e-3 }; let y = if v(a) > 5.0 { 0.0 } else { ddt(held) };", 3.0),
+            ("let h = 0.0; if v(a) >= 0.0 { let q = 2.0 * v(a); h = q; } potential(held) +> h; let y = 0.0; if v(a) > 0.5 { y = delay(held, 0.25m); }", 1.5),
+            ("let h = 0.0; if v(a) > 0.5 { let q = 3.0; h = q; } potential(held) +> h; let y = 0.0; if v(a) > 0.5 { y = last_accepted(held).unwrap_or(0.0); }", 3.0),
+            ("let h = 0.0; if v(a) >= 0.0 { let q = 2.0 * v(a); h = q; } potential(held) +> h; let y = 0.0; if v(a) > 0.5 { y = convolve(held, |lag| (lag - 0.25m).max(0.0), 1.0, |f| (1.0, 0.0), 1e-3, 1e-9); }", 1.5),
+            ("potential(held) +> match v(a) > 0.5 { true => { let q = 2.0 * v(a); q * 1.0e-3 }, false => 0.0 }; let y = match v(a) > 0.5 { true => ddt(held), false => 0.0 };", 2.0),
         ],
         1e-6,
     );
@@ -83,9 +86,9 @@ fn a_delay_in_an_arm_keeps_the_time_it_was_given() {
     RampedBlock::assert_gives(
         "",
         &[
-            ("let y = if now() < 0.5m { 1.0 } else { delay(2.0 * v(a), 0.25m, None) };", 1.5),
-            ("let y = 0.0; if v(a) > 0.5 { let q = 2.0 * v(a); let t = 0.125m; y = delay(q, 2.0 * t); }", 1.5),
-            ("let y = 0.0; if v(a) > 0.5 { let t = 0.25m * v(a); y = delay(2.0 * v(a), t, 0.5m); }", 1.5),
+            ("potential(held) +> 2.0 * v(a); let y = if now() < 0.5m { 1.0 } else { delay(held, 0.25m, None) };", 1.5),
+            ("potential(held) +> 2.0 * v(a); let y = 0.0; if v(a) > 0.5 { let t = 0.125m; y = delay(held, 2.0 * t); }", 1.5),
+            ("potential(held) +> 2.0 * v(a); let y = 0.0; if v(a) > 0.5 { let t = 0.25m * v(a); y = delay(held, t, 0.5m); }", 1.5),
         ],
         1e-6,
     );
@@ -110,8 +113,8 @@ fn a_filter_reads_the_local_its_placement_was_given() {
 #[test]
 fn a_limiter_reads_a_body_let_that_is_a_limit() {
     // both limits give their inputs at the solution: 1 V, and twice that
-    let design = "module Top() { signal a: Electrical; signal b: Electrical; let rise = limit(v(a), |new, old| new.min(old + 0.4), 0.0); }\n\
-        analog for Top { v(a) +> 1.0; let x = limit(2.0 * v(a), |new, old| new.min(old + rise), 0.0); v(b) +> x; }\n\
+    let design = "module Top() { signal a: Electrical; signal b: Electrical; signal held: Tracked; let rise = limit(a, |new, old| new.min(old + 0.4), 0.0); }\n\
+        analog for Top { v(a) +> 1.0; potential(held) +> 2.0 * v(a); let x = limit(held, |new, old| new.min(old + rise), 0.0); v(b) +> x; }\n\
         digital for Top { on at(1m) { emit(\"read\", b: v(b)); } }\n";
     let read = RampedBlock::read_at_one_millisecond(design);
     assert!((read - 2.0).abs() < 1e-6, "{read}");
@@ -123,10 +126,10 @@ fn a_site_in_a_loop_with_exits_reads_what_its_pass_computed() {
     RampedBlock::assert_gives(
         "",
         &[
-            ("let w = v(a); let y = 0.0; for k in 0..4 { if w > 90.0 { break; } w = w * 2.0; y += ddt(w * 1.0e-3); }", 30.0),
-            ("let w = v(a); let y = 0.0; for k in 0..4 { if v(a) > 0.5 && k == 2 { break; } w = w * 2.0; y += ddt(w * 1.0e-3); }", 6.0),
-            ("let w = v(a); let y = 0.0; for k in 0..3 { w = w * 2.0; if v(a) > 0.5 && k == 1 { continue; } y += ddt(w * 1.0e-3); }", 10.0),
-            ("let w = v(a); for k in 0..4 { if v(a) > 0.5 && k == 2 { break; } w = w * 2.0; } let y = ddt(w * 1.0e-3);", 4.0),
+            ("let w = v(a); let h = [0.0; 4]; for k in 0..4 { if w > 90.0 { break; } w = w * 2.0; h[k] = w * 1.0e-3; } for k in 0..4 { potential(parts[k]) +> h[k]; } let y = 0.0; for k in 0..4 { y += ddt(parts[k]); }", 30.0),
+            ("let w = v(a); let h = [0.0; 4]; for k in 0..4 { if v(a) > 0.5 && k == 2 { break; } w = w * 2.0; h[k] = w * 1.0e-3; } for k in 0..4 { potential(parts[k]) +> h[k]; } let y = 0.0; for k in 0..4 { y += ddt(parts[k]); }", 6.0),
+            ("let w = v(a); let h = [0.0; 4]; for k in 0..3 { w = w * 2.0; if v(a) > 0.5 && k == 1 { continue; } h[k] = w * 1.0e-3; } for k in 0..4 { potential(parts[k]) +> h[k]; } let y = 0.0; for k in 0..4 { y += ddt(parts[k]); }", 10.0),
+            ("let w = v(a); for k in 0..4 { if v(a) > 0.5 && k == 2 { break; } w = w * 2.0; } potential(held) +> w * 1.0e-3; let y = ddt(held);", 4.0),
         ],
         1e-6,
     );
@@ -145,7 +148,7 @@ fn a_site_in_a_called_function_reads_its_locals() {
             ("let y = early(a, 2.0);", 4.0),
             ("let y = both(a);", 6.0),
             ("let y = 0.0; if v(a) > 0.5 { let h = 2.0 * v(a); y = h * both(a); }", 12.0),
-            ("let y = 0.0; if v(a) > 0.5 { let h = slope(a, 1.0); y = ddt(h * 1.0e-3); }", 2.0),
+            ("let q = 0.0; if v(a) > 0.5 { let h = slope(a, 1.0); q = h * 1.0e-3; } potential(held) +> q; let y = 0.0; if v(a) > 0.5 { y = ddt(held); }", 2.0),
         ],
         1e-6,
     );
@@ -158,10 +161,10 @@ fn code_an_arm_that_is_off_computes_for_a_site_raises_no_fault() {
     RampedBlock::assert_gives(
         "fn checked(x: f64) -> f64 { if x < 5.0 { panic(\"below\"); } x }\n",
         &[
-            ("let n = if v(a) > 10.0 { 1 } else { 0 }; let y = 4.0; if n > 0 { let m = 10 / n; y = ddt((m as f64) * v(a)); }", 4.0),
-            ("let table = [1.0, 2.0]; let n: usize = if v(a) > 10.0 { 1 } else { 7 }; let y = 4.0; if n < 2 { let m = table[n]; y = ddt(m * v(a)); }", 4.0),
-            ("let some: Option<f64> = if v(a) > 10.0 { Some(1.0) } else { None }; let y = 4.0; if v(a) > 10.0 { let m = some.expect(\"none\"); y = ddt(m * v(a)); }", 4.0),
-            ("let y = 4.0; if v(a) > 10.0 { let m = checked(v(a)); y = ddt(m * 1.0e-3); }", 4.0),
+            ("let n = if v(a) > 10.0 { 1 } else { 0 }; let h = 0.0; if n > 0 { let m = 10 / n; h = (m as f64) * v(a); } potential(held) +> h; let y = 4.0; if n > 0 { y = ddt(held); }", 4.0),
+            ("let table = [1.0, 2.0]; let n: usize = if v(a) > 10.0 { 1 } else { 7 }; let h = 0.0; if n < 2 { let m = table[n]; h = m * v(a); } potential(held) +> h; let y = 4.0; if n < 2 { y = ddt(held); }", 4.0),
+            ("let some: Option<f64> = if v(a) > 10.0 { Some(1.0) } else { None }; let h = 0.0; if v(a) > 10.0 { let m = some.expect(\"none\"); h = m * v(a); } potential(held) +> h; let y = 4.0; if v(a) > 10.0 { y = ddt(held); }", 4.0),
+            ("let h = 0.0; if v(a) > 10.0 { let m = checked(v(a)); h = m * 1.0e-3; } potential(held) +> h; let y = 4.0; if v(a) > 10.0 { y = ddt(held); }", 4.0),
         ],
         1e-9,
     );
@@ -174,9 +177,9 @@ fn a_value_an_arm_that_is_off_cannot_compute_reaches_no_state() {
     RampedBlock::assert_gives(
         "",
         &[
-            ("let y = 0.0; if v(a) > 0.5 { let r = (v(a) - 0.4).powf(1.5); y = ddt(r * 1.0e-3); }", 1.5 * 0.6_f64.sqrt()),
-            ("let y = 4.0; if v(a) > 5.0 { let r = (v(a) * 1.0e300) * 1.0e300; y = ddt(r); }", 4.0),
-            ("let y = 4.0; if v(a) > 5.0 { let r = (v(a) - 5.0).ln(); y = delay(r, 0.25m); }", 4.0),
+            ("let h = 0.0; if v(a) > 0.5 { let r = (v(a) - 0.4).powf(1.5); h = r * 1.0e-3; } potential(held) +> h; let y = 0.0; if v(a) > 0.5 { y = ddt(held); }", 1.5 * 0.6_f64.sqrt()),
+            ("let h = 0.0; if v(a) > 5.0 { let r = (v(a) * 1.0e300) * 1.0e300; h = r; } potential(held) +> h; let y = 4.0; if v(a) > 5.0 { y = ddt(held); }", 4.0),
+            ("let h = 0.0; if v(a) > 5.0 { let r = (v(a) - 5.0).ln(); h = r; } potential(held) +> h; let y = 4.0; if v(a) > 5.0 { y = delay(held, 0.25m); }", 4.0),
         ],
         1e-4,
     );
@@ -184,11 +187,12 @@ fn a_value_an_arm_that_is_off_cannot_compute_reaches_no_state() {
 
 #[test]
 fn a_limit_in_both_arms_reads_a_local_of_its_arm() {
-    // the form of `bsim1.msl`: the input and the limiter of each guarded `limit` bind a local
-    let limited = "let y = if v(a) > 0.0 { let half = v(a) * 0.5; limit(half * 2.0, |new, old| { let step = 0.5; damp(new, old) * (step + 0.5) }, 0.0) } \
-                   else { let mirrored = -v(a); -limit(mirrored, |new, old| { let step = 0.5; damp(new, old) * (step + 0.5) }, 0.0) };";
-    let assigned = "let y = 0.0; if v(a) > 0.0 { let half = v(a) * 0.5; y = limit(half * 2.0, |new, old| damp(new, old), 0.0); } else { let m = -v(a); y = -limit(m, |new, old| damp(new, old), 0.0); }";
-    RampedBlock::assert_gives("", &[(limited, 1.0), (assigned, 1.0)], 1e-6);
+    // the form of `bsim1.msl`: the signal and the limiter of each guarded `limit` read a local of its arm
+    let input = "potential(held) +> if v(a) > 0.0 { let half = v(a) * 0.5; half * 2.0 } else { let mirrored = -v(a); mirrored };";
+    let limited = format!("{input} let y = if v(a) > 0.0 {{ limit(held, |new, old| {{ let step = 0.5; damp(new, old) * (step + 0.5) }}, 0.0) }} \
+                   else {{ -limit(held, |new, old| {{ let step = 0.5; damp(new, old) * (step + 0.5) }}, 0.0) }};");
+    let assigned = format!("{input} let y = 0.0; if v(a) > 0.0 {{ y = limit(held, |new, old| damp(new, old), 0.0); }} else {{ y = -limit(held, |new, old| damp(new, old), 0.0); }}");
+    RampedBlock::assert_gives("", &[(limited.as_str(), 1.0), (assigned.as_str(), 1.0)], 1e-6);
 }
 
 #[test]
@@ -197,11 +201,11 @@ fn a_ddt_of_a_value_that_depends_on_a_limit_and_a_ddx_of_a_function_run() {
     RampedBlock::assert_gives(
         "fn nested(x: f64) -> f64 { squared(x) * x }\n",
         &[
-            ("let vd = limit(v(a), |new, old| damp(new, old), 0.0); let q = 2.0 * vd; let y = ddt(q * 1.0e-3);", 2.0),
-            ("let vd = limit(v(a), |new, old| damp(new, old), 0.0); let y = 0.0; if v(a) > 0.5 { let q = 2.0 * vd; y = ddt(q * 1.0e-3); }", 2.0),
+            ("let vd = limit(a, |new, old| damp(new, old), 0.0); let q = 2.0 * vd; potential(held) +> q * 1.0e-3; let y = ddt(held);", 2.0),
+            ("let vd = limit(a, |new, old| damp(new, old), 0.0); let h = 0.0; if v(a) > 0.5 { let q = 2.0 * vd; h = q * 1.0e-3; } potential(held) +> h; let y = 0.0; if v(a) > 0.5 { y = ddt(held); }", 2.0),
             ("let y = ddx(squared(v(a)), v(a));", 2.0),
             ("let q = nested(v(a)); let y = ddx(q, v(a));", 3.0),
-            ("let vd = limit(v(a), |new, old| damp(new, old), 0.0); let q = nested(vd); let y = ddx(q, v(a));", 3.0),
+            ("let vd = limit(a, |new, old| damp(new, old), 0.0); let q = nested(vd); let y = ddx(q, v(a));", 3.0),
         ],
         1e-6,
     );
@@ -223,9 +227,9 @@ fn a_ddx_through_a_chosen_closure_and_a_recursion_is_the_derivative() {
 }
 
 #[test]
-fn a_let_that_reads_itself_through_last_accepted_is_read_in_both_arms() {
+fn a_signal_that_reads_itself_through_last_accepted_is_read_in_both_arms() {
     // the running maximum of `v(a)`, first read in each arm of a choice (§14.15.3)
     // at 1 ms it is 1, and the last accepted one is no more
-    let peak = "module Peak(a: Electrical) -> f64 {\n    let top = last_accepted(top).unwrap_or(0.0).max(v(a));\n    let read = if v(a) > 0.25 { top } else { top * 2.0 };\n    read\n}\n";
+    let peak = "module Peak(a: Electrical) -> f64 {\n    signal top: Tracked;\n    let read = if v(a) > 0.25 { potential(top) } else { potential(top) * 2.0 };\n    read\n}\nanalog for Peak { potential(top) +> last_accepted(top).unwrap_or(0.0).max(v(a)); }\n";
     RampedBlock::assert_gives(peak, &[("let y = Peak(a);", 1.0)], 1e-6);
 }

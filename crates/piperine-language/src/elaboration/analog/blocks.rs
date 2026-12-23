@@ -100,6 +100,10 @@ impl AnalogLowering<'_, '_, '_> {
         if flow {
             return self.lower_flow_read(scope, expr, plus, minus, origin);
         }
+        // an explicit node has no unknown to probe: its potential is its expression (`explicit_nodes.rs`)
+        if let Some(value) = self.lower_explicit_potential(scope, plus, minus, &origin) {
+            return value;
+        }
         Some(self.emit(Expression::Probe { plus, minus }, ty, origin))
     }
 
@@ -108,14 +112,14 @@ impl AnalogLowering<'_, '_, '_> {
     /// A branch with no potential contribution is the sum of the module's flow contributions to it (`flow_sum`).
     fn lower_flow_read(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, plus: Terminal, minus: Terminal, origin: IrOrigin) -> Option<LoweredExpr> {
         if self.state.digital.structure.solved_branches.is_some() {
-            return Some(self.solved_flow(plus, minus, origin));
+            return self.solved_flow(scope, plus, minus, origin);
         }
         let span = self.state.design.expression_node(expr).span;
-        let (branch, reversed) = match self.potential_branch(scope, plus, minus) {
-            Some(found) => found,
-            None => return self.flow_sum(scope, plus, minus, span, &origin),
+        let frame = scope.values.frame;
+        let (flow, reversed) = match self.potential_branch(scope, plus, minus) {
+            Some((branch, reversed)) => (self.read_branch_flow(scope, frame, branch, origin.clone())?, reversed),
+            None => return self.flow_sum(scope, frame, (plus, minus), span, &origin),
         };
-        let flow = self.emit(Expression::Flow { branch }, ValueType::F64, origin.clone());
         if !reversed {
             return Some(flow);
         }
@@ -127,20 +131,17 @@ impl AnalogLowering<'_, '_, '_> {
     /// contribution numbers it from the potential contribution the module's `analog` block
     /// writes, wherever it sits in it (under an `if`, in a nested block).
     pub(super) fn potential_branch(&mut self, scope: &mut ElaboratorScope, plus: Terminal, minus: Terminal) -> Option<(u32, bool)> {
-        let same = |b: &Branch| (b.plus, b.minus) == (plus, minus) || (b.plus, b.minus) == (minus, plus);
-        let existing = scope.analog.branches.iter().position(same);
-        if let Some(at) = existing
-            && scope.analog.branches[at].kind == BranchKind::Potential
+        let frame = scope.values.frame;
+        let existing = scope.analog.branches.between(frame, plus, minus);
+        if let Some(found) = existing
+            && scope.analog.branches.get(found.index).is_some_and(|branch| branch.kind == BranchKind::Potential)
         {
-            return Some((at as u32, scope.analog.branches[at].plus != plus));
+            return Some((found.index, found.reversed));
         }
         let (p, m) = self.written_potential(scope, plus, minus)?;
         match existing {
-            Some(at) => Some((at as u32, scope.analog.branches[at].plus != plus)),
-            None => {
-                scope.analog.branches.push(Branch { plus: p, minus: m, kind: BranchKind::Potential });
-                Some((scope.analog.branches.len() as u32 - 1, p != plus))
-            }
+            Some(found) => Some((found.index, found.reversed)),
+            None => Some((scope.analog.branches.add(frame, Branch { plus: p, minus: m, kind: BranchKind::Potential }), p != plus)),
         }
     }
 
@@ -169,34 +170,19 @@ impl AnalogLowering<'_, '_, '_> {
         None
     }
 
-    /// A placement of a core module of `std::core::structure` read as a value: a `limit`, a `ddt`, a `delay` or a `noise`
-    /// site, or a `convolve` site. Its arguments are read port by port, as the checker bound them (§3.2): one left out never
-    /// moves a later one into its place. A site is numbered when it
-    /// is met, so numbering follows the source.
+    /// A placement of a core module of `std::core::structure` read as a value: a `noise` site. Its arguments are read
+    /// port by port, as the checker bound them (§3.2): one left out never moves a later one into its place. A site is numbered when
+    /// it is met, so numbering follows the source.
     pub(in crate::elaboration) fn lower_core_module(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, item: LanguageItem, written: &[BodyExpressionId], ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expression_node(expr).span;
         let slots: Vec<Option<BodyExpressionId>> = match self.state.types.binding(expr) {
             Some(slots) => slots.to_vec(),
             None => written.iter().copied().map(Some).collect(),
         };
-        // every module but `delay` and `convolve` leaves only trailing ports out, so its arguments stay in place without them
+        // the module leaves only its trailing port out, so its arguments stay in place without it
         let args: Vec<BodyExpressionId> = slots.iter().flatten().copied().collect();
         match item {
-            LanguageItem::Limit => self.lower_limit(scope, expr, &args, ty, origin),
-            // `abstol` written as an `Option` (`Some(x)`, `None`) is not lowered as a value: an `f64` is its `Some` (§3.2.3)
-            LanguageItem::Ddt if args.get(1).is_some_and(|tolerance| !self.state.types.implicit_some(*tolerance)) => {
-                self.refuse_with(scope.values.file, span, AnalogForm::CorePrimitive, ["`ddt` with an `abstol` written as an `Option`".to_string()]);
-                None
-            }
-            LanguageItem::Ddt => self.lower_derivative(scope, expr, &args, origin),
-            LanguageItem::Delay => self.lower_delay(scope, expr, &slots, origin),
-            LanguageItem::LastAccepted => self.lower_last_accepted_option(scope, expr, &args, ty, origin),
             LanguageItem::Noise => self.lower_noise(scope, expr, &args, origin),
-            // `reltol` may be left out while `abstol` is given: the arguments are read slot by slot
-            LanguageItem::Convolve => {
-                let args = super::convolutions::ConvolveArguments::of(&slots)?;
-                self.lower_convolve(scope, expr, &args, origin)
-            }
             _ => {
                 let name = self.state.design.language_items().declaration(item).and_then(|declaration| self.state.design.declaration_data(declaration).name.clone()).map_or_else(String::new, |name| name.text);
                 self.refuse_with(scope.values.file, span, AnalogForm::CorePrimitive, [name]);
@@ -223,14 +209,16 @@ impl AnalogLowering<'_, '_, '_> {
         self.emit(Expression::Binary { operator: BinaryOp::And, left: at_rest, right: unswept }, ty, origin)
     }
 
-    /// A call of a core function of `std/core.msl` (§14): an environment read, an `ac_stim` site, a `ddx` or a
-    /// `simparam`.
+    /// A call of a core function of `std/core.msl` (§14): an environment read, an `ac_stim` site, a `ddx`, a
+    /// `simparam` or the history of a carrier.
     pub(in crate::elaboration) fn lower_core_function(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, item: LanguageItem, args: &[BodyExpressionId], ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expression_node(expr).span;
         // the arguments in the order of the parameters, however they are written; only a trailing one is left out
         let bound = self.bound_arguments(expr, args);
         let args = bound.as_slice();
         match item {
+            item if item.reads_a_carrier_history() => self.lower_history(scope, expr, item, ty, origin),
+            LanguageItem::Limit => self.lower_limit(scope, expr, ty, origin),
             LanguageItem::Temperature => self.lower_temperature(ty, origin),
             LanguageItem::Gmin => Some(self.emit(Expression::Environment(ValueEnvironment::Gmin), ty, origin)),
             LanguageItem::SourceScale => Some(self.emit(Expression::Environment(ValueEnvironment::SourceScale), ty, origin)),
@@ -255,7 +243,7 @@ impl AnalogLowering<'_, '_, '_> {
             // one form for every message: a `str` is a value, written where it stands or chosen in the run
             LanguageItem::Panic => {
                 let message = self.values().lower_expression(scope, *args.first()?)?;
-                Some(self.values().emit_panic(message, &ty, origin))
+                Some(self.values().emit_panic(message, None, &ty, origin))
             }
             _ => {
                 let name = self.state.design.language_items().declaration(item).and_then(|declaration| self.state.design.declaration_data(declaration).name.clone()).map_or_else(String::new, |name| name.text);
@@ -278,14 +266,14 @@ impl AnalogLowering<'_, '_, '_> {
         }
     }
 
-    /// A `limit` read as a value: its node where the call stands. Below the top of the block `site_shadow.rs` moves the node
-    /// there, `enabled` where the call is reached (§14.7.4, §14 rule 9). Read outside an `analog` block, which is at the accepted
-    /// solution, `limit(x, f, seed)` is `x`: the limited iterate is the unlimited one. In a closure it is `E0350` from the type
-    /// checker (§8.3.4); in any other nested form (an `Option` method) it is `P0001`.
-    fn lower_limit(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, args: &[BodyExpressionId], ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+    /// A `limit` read as a value: its node where the call stands, over the potential of the branch it names. Below the top of the
+    /// block `site_shadow.rs` moves the node there, `enabled` where the call is reached (§14.7.4, §14 rule 9). Read outside an
+    /// `analog` block, which is at the accepted solution, it is that potential: the limited iterate is the unlimited one (§14.7.5). In
+    /// an `Option` method it is `P0001`.
+    fn lower_limit(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expression_node(expr).span;
         if !scope.analog.in_analog_block {
-            return self.values().lower_expression(scope, *args.first()?);
+            return self.called_branch_potential(scope, expr);
         }
         if !self.core_site_allowed(scope, span, "limit") {
             return None;
@@ -297,11 +285,16 @@ impl AnalogLowering<'_, '_, '_> {
             self.report(scope.values.file, crate::msl::Diagnostic::new("E0416", message, span, "a `limit` site in a loop that is not unrolled"));
             return None;
         }
-        self.lower_limit_site(scope, expr, args, ty, origin)
+        self.lower_limit_site(scope, expr, ty, origin)
     }
 
     /// The site a `limit` makes; `None` after a diagnostic.
-    fn lower_limit_site(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, args: &[BodyExpressionId], ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+    fn lower_limit_site(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+        // one slot per parameter: `a`, `f`, `seed`, `b`
+        let [_, Some(limiter), seed, _] = self.values().call_slots(expr)[..] else {
+            self.internal_error("a `limit` was not bound parameter by parameter");
+            return None;
+        };
         let site = scope.analog.limits.len() as u32;
         let named = match scope.analog.limit_name.take() {
             Some((at, name)) if at == expr => name,
@@ -313,10 +306,10 @@ impl AnalogLowering<'_, '_, '_> {
             name = if name == named { format!("{named}{site}") } else { format!("{name}_") };
         }
         scope.analog.limits.push(AnalogSite { name, origin: origin.clone(), enabled: None });
-        let unlimited = self.values().lower_expression(scope, *args.first()?);
-        let limiter = self.values().lower_expression(scope, *args.get(1)?);
-        let seed = match args.get(2) {
-            Some(seed) => Some(self.values().lower_payload(scope, *seed)?),
+        let unlimited = self.called_branch_potential(scope, expr);
+        let limiter = self.values().lower_expression(scope, limiter);
+        let seed = match seed {
+            Some(seed) => Some(self.values().lower_payload(scope, seed)?),
             None => None,
         };
         let node = self.emit(Expression::Limit { site, unlimited: unlimited?, limiter: limiter?, seed }, ty, origin);
@@ -398,9 +391,9 @@ impl AnalogLowering<'_, '_, '_> {
         }
         // `if k > 0.5 { x } else { p }`: the node the choice folds to at elaboration (`node_choice.rs`)
         if let Some(chosen) = self.chosen_node(scope, arg) {
-            let chosen = chosen?;
+            let (chosen, span) = (chosen?, self.state.design.expression_node(arg).span);
             return match chosen.place {
-                Some(place) => self.structure().bundle_terminal(scope, &place),
+                Some(place) => self.structure().bundle_terminal(scope, &place, span),
                 None => self.lower_terminal(scope, chosen.expression),
             };
         }
@@ -413,7 +406,7 @@ impl AnalogLowering<'_, '_, '_> {
         }
         if let BodyExpressionKind::Field { .. } = &node.kind {
             // a node field of an element of an array of bundles (`d[k].p`) is that node of its leaf (struct of arrays, `bundles.rs`)
-            if self.structure().bundle_leaf(scope, arg).is_some_and(|place| !place.elements.is_empty()) {
+            if self.structure().is_bundle_element_field(scope, arg) {
                 return self.digital().node_element(scope, arg)?.or_else(|| {
                     self.refuse(file, node.span, AnalogForm::FieldOfElementOfArrayOfBundles);
                     None

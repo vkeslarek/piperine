@@ -1,7 +1,7 @@
 //! The pass over one module: its items in three phases, its behaviors, its placements.
 
 use crate::refusal::forms::ValueForm;
-use crate::pom::{BehaviorKind, DeclarationId, DeclarationKind};
+use crate::pom::{BehaviorKind, DeclarationId, DeclarationKind, LanguageItem};
 
 use super::ModuleTyping;
 use crate::types::check::TypeCheckContext;
@@ -36,6 +36,11 @@ impl ModuleTyping<'_, '_> {
         let item = self.state.design.declaration_data(child).clone();
         // a bundle is no value, carrier or node: its fields are the items (`pom/bundles.rs`)
         if self.state.design.is_bundle_owner(child) || self.state.design.is_bundle_group(child) {
+            if let (DeclarationKind::Signal(signal), ItemPhase::Declarations) = (&item.kind, phase)
+                && let Some(condition) = signal.where_
+            {
+                self.carriers().where_on_another_signal(condition, "a `where` stands on a signal of one carrier, not on a bundle (§5.1.11)");
+            }
             return;
         }
         match (&item.kind, phase) {
@@ -62,9 +67,21 @@ impl ModuleTyping<'_, '_> {
         let outer = self.state.generics.replace_generic_item(generic_item);
         let (outer_module, outer_given) = (self.state.generics.replace_module(Some(decl)), self.state.generics.replace_given(None));
         self.module_of(decl);
+        self.instance_multiplicity(decl);
         self.state.generics.replace_given(outer_given);
         self.state.generics.replace_module(outer_module);
         self.state.generics.replace_generic_item(outer);
+    }
+
+    /// Checks the `count` of the `impl InstanceMultiplicity` of the module `decl`, when it has one: the simulator calls it at each
+    /// placement, with no call written (§8.5.6).
+    fn instance_multiplicity(&mut self, decl: DeclarationId) {
+        for count in self.state.traits.library_functions(LanguageItem::InstanceMultiplicityCount, &CheckedType::module(decl)) {
+            self.reach(count);
+            let name = self.state.design.declaration_data(decl).name.as_ref().map_or("", |name| name.text.as_str());
+            let head = format!("impl InstanceMultiplicity for {name}");
+            self.state.positions.note_count(count, &head);
+        }
     }
 
     /// [`ModuleTyping::module`] with the generic item set: a generic module is typed once at its definition, its type and
@@ -72,7 +89,7 @@ impl ModuleTyping<'_, '_> {
     fn module_of(&mut self, decl: DeclarationId) {
         let data = self.state.design.declaration_data(decl).clone();
         let DeclarationKind::Module(m) = &data.kind else { return };
-        // a core module (§8.5.17): its body is the simulator's, and its ports are bound at each placement (`core_module_call`)
+        // a core module (§8.5.17): its body is the simulator's, and its ports are bound at each placement (`connections`)
         if m.is_intrinsic() {
             return;
         }

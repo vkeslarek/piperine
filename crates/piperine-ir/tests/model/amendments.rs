@@ -465,7 +465,7 @@ fn a_record_site_gives_its_stream_and_texts() {
 ///
 /// ```text
 /// module Inductor(p: Electrical, n: Electrical) { l: f64 = 10u where l > 0.0; r: f64 = 0.01; }   // 1
-/// analog { v(p, n) +> ddt(l * i(p, n)), r * i(p, n); }                                           // 2
+/// analog { flux(phi) +> l * i(p, n); v(p, n) +> ddt(phi), r * i(p, n); }                                       // 2
 /// ```
 struct Inductor;
 
@@ -1174,7 +1174,7 @@ fn the_environment_bound_step_fired_and_unwrap_forms_print_and_check() {
     //   analog { bound_step(2.0);                                                       // 2
     //            i(p, n) +> v(p, n) * if analysis(Analysis::Ac) { freq() } else { 0.0 }; }       // 3
     //   digital for Cmp {
-    //       on cross(v(p, n), tt, et), flag.changed() {                                  // 5
+    //       on cross(p, n, tt, et), flag.changed() {                                  // 5
     //           q <- if fired(0) { Some(flag).unwrap() } else { Some(flag).expect("no flag") };      // 6
     //       }
     //   }

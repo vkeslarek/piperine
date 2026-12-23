@@ -1,0 +1,7 @@
+* the drain current of the n-channel transistor against vgs at vds 0.1 V: cut-off and the linear region
+V1 d 0 DC 0.1
+V2 g 0 DC 0.0
+M1 d g 0 0 n10l5 l=1e-6 w=5e-6
+.model n10l5 NMOS (level=6 tpg=1 kc=3.8921e-05 nc=1.1739 kv=0.91602 nv=0.87225 lambda0=0.013333 lambda1=0.0046901 vto=0.69486 gamma=0.60309 phi=1.0 tox=1.98e-8 ld=1e-7 nsub=4.9999999e16 nss=0.0 cj=4.091e-4 mj=0.307 pb=1.0 cjsw=3.078e-10 mjsw=1.0e-2 cgso=3.93e-10 cgdo=3.93e-10)
+.dc v2 0.0 5.0 0.25
+.end

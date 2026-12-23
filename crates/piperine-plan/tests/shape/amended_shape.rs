@@ -120,7 +120,8 @@ fn time_and_static_are_ambient_reads() {
     // module Clocked(p, n, out t: Bit<f64>, out s: Bit) {
     //     analog { i(p, n) +> v(p, n) * now() + if is_static() { 1.0 } else { 0.0 }; }
     // }
-    // digital for Clocked { on cross(v(p, n) - now()) { t <- now(); s <- is_static(); } }
+    // signal over: Tracked; analog for Clocked { potential(over) +> v(p, n) - now(); }
+    // digital for Clocked { on cross(over) { t <- now(); s <- is_static(); } }
     // ```
     let (ir, body) = Alone::design(|b| {
         let nodes = AmendedShapeProbe::ports(b);
@@ -268,8 +269,10 @@ fn an_at_event_is_a_pin_an_arming_reaction_and_a_replace_statement() {
     let time = AmendedShapeProbe::ambient(aspect::TIME);
     let rearm = |pin: u32| (AmendedShapeProbe::fire(pin), 0, 0, commit_site_flag::REPLACES_PENDING, 0.0);
     let value = |pin: u32| AmendedShapeProbe::discrete(pin, aspect::DISCRETE_PIN_VALUE);
-    assert_eq!(ShapeEntry::reaction(shape, "at:0"), (vec![start, rearm_t0, rearm_dt], vec![value(t0), value(dt), time], vec![rearm(event0)]));
-    assert_eq!(ShapeEntry::reaction(shape, "at:1"), (vec![start, rearm1_dt], vec![value(dt), time], vec![rearm(timer1)]));
+    // and whether a transient is running: an `at` is armed in one alone (§16.1 rule 3)
+    let timed = value(ShapeEntry::discrete_pin(shape, "analysis:tran"));
+    assert_eq!(ShapeEntry::reaction(shape, "at:0"), (vec![start, rearm_t0, rearm_dt], vec![value(t0), value(dt), time, timed], vec![rearm(event0)]));
+    assert_eq!(ShapeEntry::reaction(shape, "at:1"), (vec![start, rearm1_dt], vec![value(dt), time, timed], vec![rearm(timer1)]));
     // the body's own reactions listen to the event pins and commit `fired`
     assert_eq!(ShapeEntry::reaction(shape, "reaction:0"), (vec![event0], vec![], vec![AmendedShapeProbe::commit(fired, 1)]));
     assert_eq!(ShapeEntry::reaction(shape, "reaction:1"), (vec![event1], vec![], vec![AmendedShapeProbe::commit(fired, 1)]));
@@ -351,7 +354,7 @@ fn a_stream_is_a_record_pin_with_one_field_per_value() {
 
 #[test]
 fn a_flow_read_is_the_branch_pin_and_a_potential_ddt_is_a_ddt_term() {
-    // the inductor of the power stage: `v(p, n) +> ddt(l * i(p, n))`
+    // the inductor of the power stage: `flux(phi) +> l * i(p, n); v(p, n) +> ddt(phi)`
     let (ir, body) = Alone::design(|b| AmendedShapeProbe::reads_its_flow(b, "Inductor", "l", Operator::Ddt));
     let plan = BodyPlan::build(ir.body(body)).expect("the body plans");
     let shape = plan.shape();
@@ -535,7 +538,7 @@ fn bound_step_is_a_cap_watch_and_cross_tolerances_are_pins() {
     //     et: f64 = 1u;
     //     analog { bound_step(1n * (1.0 + v(p, n))); }
     // }
-    // digital for Step { on cross(v(p, n), tt, et) { q <- true; } }
+    // digital for Step { on cross(p, n, tt, et) { q <- true; } }
     // ```
     let (ir, body) = Alone::design(|b| {
         let nodes = AmendedShapeProbe::ports(b);
@@ -601,7 +604,7 @@ fn a_fired_read_names_the_event_pin() {
     // ```text
     // module Which(in a: Bit, out q: Bit = false) {}
     // digital for Which {
-    //     on a.changed(), cross(v(p, n)) { q <- fired(0); }
+    //     on a.changed(), cross(p, n) { q <- fired(0); }
     // }
     // ```
     let (ir, body) = Alone::design(|b| {

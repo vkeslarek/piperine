@@ -37,6 +37,8 @@ FACADE_CLASSES = (
     "PortInfo",
     "StreamInfo",
     "AliasInfo",
+    "ItemInfo",
+    "SiteInfo",
     "NodeSource",
     "NoiseReport",
     "Built",
@@ -64,6 +66,8 @@ NATIVE_CLASSES = {
     "_PortInfo": "PortInfo",
     "_StreamInfo": "StreamInfo",
     "_AliasInfo": "AliasInfo",
+    "_ItemInfo": "ItemInfo",
+    "_SiteInfo": "SiteInfo",
     "_NodeSource": "NodeSource",
     "_NoiseReport": "NoiseReport",
 }

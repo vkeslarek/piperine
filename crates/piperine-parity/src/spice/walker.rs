@@ -4,12 +4,12 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::bench::Bench;
 use crate::ngspice::{Ngspice, NgspiceReference};
 use crate::spice::deck::{AnalysisKind, Deck};
 use crate::spice::matrix::{Cell, CellBody, Matrix};
 use crate::spice::oracle::SpiceOracle;
-use crate::spice::run::{CellRun, DistortionComparison, NoiseComparison, OperatingPointComparison, RootsComparison, SensitivityComparison, SmallSignalComparison, SweepComparison, TransferComparison, TransientComparison};
+use crate::spice::run::{CellRun, DistortionComparison, NoiseComparison, OperatingPointComparison, Quantity, RootsComparison, SensitivityComparison, SmallSignalComparison, SweepComparison, TransferComparison, TransientComparison};
+use crate::spice::shared_twin::SharedTwin;
 
 /// What a walk compared in one cell.
 #[derive(Clone, Debug, PartialEq)]
@@ -46,17 +46,11 @@ impl MatrixWalker {
     /// quantity differs.
     pub fn walk(&self) -> Result<Vec<WalkedCell>, String> {
         SpiceOracle::gate(&self.oracle)?;
-        let mut walked = Vec::new();
-        for cell in self.matrix.cells() {
-            if let CellBody::Twin { .. } = cell.body {
-                walked.push(self.twin(cell)?);
-            }
-        }
-        Ok(walked)
+        self.matrix.cells().iter().filter(|cell| matches!(cell.body, CellBody::Twin { .. })).map(|cell| self.twin(cell)).collect()
     }
 
-    /// Runs the twins of the cells whose case is `case` only, the others untouched: a test that holds one cell of a large
-    /// matrix, so its memory is that cell's alone.
+    /// Runs the twins of the cells whose case is `case` only, the others untouched: a part of a matrix walks the
+    /// cases it is given one by one, so a case that fails does not end the others.
     pub fn walk_case(&self, case: &str) -> Result<Vec<WalkedCell>, String> {
         SpiceOracle::gate(&self.oracle)?;
         let mut walked = Vec::new();
@@ -87,8 +81,8 @@ impl MatrixWalker {
             return Err(format!("{} names the analysis `{}` and `{case}.cir` states `.{}`", cell.label(), cell.analysis, deck.card().kind().command()));
         }
         let reference = self.reference(kind, &label, &deck, quantities)?;
-        let bench = Bench::load_file(&label, self.directory.join(format!("{case}.msl")));
-        let mut run = CellRun { label, bench, reference, card: deck.card().clone(), quantities: quantities.clone(), contract: contract.contract(), input: input.clone(), temperature: deck.temperature()? };
+        let bench = SharedTwin::read(&self.directory, case)?.load(&label, &Quantity::observed(quantities));
+        let mut run = CellRun { label, bench, reference, card: deck.card().clone(), quantities: quantities.clone(), contract: contract.contract(), input: input.clone(), temperature: deck.temperature()?, tolerances: deck.tolerances()? };
         let comparisons = MatrixWalker::compare(kind, &deck, &mut run)?;
         Ok(WalkedCell { condition: cell.condition.clone(), analysis: cell.analysis.clone(), comparisons })
     }

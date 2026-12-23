@@ -1,0 +1,7 @@
+* the self-heating network: the junction heated by the device through rthjc to the case and rthca to the ambient, the drain swept to 4 V, the gate at 5 V
+V1 d 0 DC 0
+V2 g 0 DC 5
+M1 d g 0 tj tc mn thermal
+.model mn vdmos (vto=4 kp=5.9 lambda=0.001 theta=0.015 ksubthres=0.27 rd=0.061 rs=0.018 rds=1e7 is=60p n=1.1 rb=0.014 mu=-1.27 texp0=1.5 rthjc=0.5 cthj=1e-3 rthca=5 mtriode=0.8)
+.dc v1 0 4 0.1
+.end

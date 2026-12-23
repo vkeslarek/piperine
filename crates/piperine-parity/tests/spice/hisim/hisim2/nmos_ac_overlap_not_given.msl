@@ -1,0 +1,16 @@
+//! Twin of `nmos_ac_overlap_not_given.cir`: nmos, nover = 0 with cgso, cgdo not given (the overlap from lover and tox): the admittances from the gate at vgs = 1.2 V, vds = 1 V.
+mod devices;
+use devices::*;
+use std::spice::hisim::Hisim2;
+
+module NmosAcOverlapNotGiven() {
+    signal b: Electrical;
+    signal d: Electrical;
+    signal g: Electrical;
+    signal s: Electrical;
+    let vd = Source { dc: 1.0 }(d, gnd);
+    let vg = Source { dc: 1.2, ac: 1.0 }(g, gnd);
+    let vs = Source { dc: 0.0 }(s, gnd);
+    let vb = Source { dc: 0.0 }(b, gnd);
+    let m1 = Hisim2 { l: 1e-07, w: 1e-05, nover: 0.0 }(d, g, s, b);
+}

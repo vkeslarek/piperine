@@ -3,7 +3,7 @@
 //! the same circuit; an invalid `ttol` or `etol` is `E0510`, an invalid step cap `E0509`.
 
 use piperine_device_fixtures::circuit;
-use piperine_device_fixtures::solver_devices::crossing_rules::{Riser, ToleranceWatch};
+use piperine_device_fixtures::solver_devices::crossing_rules::{LogWatch, Riser, ToleranceWatch};
 use piperine_device_fixtures::circuits::CircuitBuilding;
 use piperine_device_fixtures::mixed_design;
 use std::cell::RefCell;
@@ -123,6 +123,35 @@ fn an_invalid_step_cap_fails_the_analysis_with_e0509() {
         b.device(mixed_design::Capped::module(), "cc", &[("cap", ParamValue::Real(f64::INFINITY))], &[BindPort::Node(top)]);
     });
     assert_eq!(infinite, "", "the watch encodes `not executed` as +∞: it caps nothing");
+}
+
+#[test]
+fn diag03_ac4_expression_cross_not_finite_raise_w0501_crossing() {
+    // DIAG-03 AC 4 (§14.9.3, §17.3): `ln(v(top))` of a 2 V 1 kHz sine is not finite where `top` is not positive (the
+    // operating point, and the second half period): the crossing does not fire there, `W0501` is raised under the
+    // instance and the transient goes on. It crosses zero once, rising, at `v(top) = 1` (about 83 us).
+    let mut b = CircuitBuilder::new("warned");
+    let gnd = b.ground();
+    let top = b.node("top");
+    b.device(circuit::SineSource::module(), "v1", &[("amp", ParamValue::Real(2.0)), ("freq", ParamValue::Real(1.0e3))], &[
+        BindPort::Node(top.clone()),
+        BindPort::Node(gnd.clone()),
+    ]);
+    b.device(LogWatch::module(), "cmp", &[], &[BindPort::Node(top), BindPort::Node(gnd)]);
+    let seen = Rc::new(RefCell::new(Vec::new()));
+    let mut solver = Solver::new(b.build().expect("build"))
+        .with_sink(Box::new(Collect(Rc::clone(&seen))))
+        .with_tran_opts(TransientAnalysisOptions::new(1.0e-3, 1.0e-6))
+        .build();
+    solver.tran().expect("tran").solve().expect("a non-finite crossing fails nothing");
+    let seen = seen.borrow();
+    let warnings: Vec<&SideObservation> = seen.iter().filter(|o| matches!(o.kind, ObservationKind::Warning { .. })).collect();
+    assert!(warnings.iter().all(|o| o.path == "cmp" && matches!(o.kind, ObservationKind::Warning { code: "W0501", .. })), "{warnings:?}");
+    assert!(warnings.iter().all(|o| o.time == 0.0 || o.time > 0.5e-3 - 1.0e-9), "only where top is not positive: {warnings:?}");
+    assert!(warnings.iter().any(|o| o.time > 0.5e-3), "the second half period warns");
+    let fired: Vec<&SideObservation> = seen.iter().filter(|o| o.kind == ObservationKind::Crossing && o.path == "cmp.up").collect();
+    assert_eq!(fired.len(), 1, "{fired:?}");
+    assert!((fired[0].time - 1.0e-3 / 12.0).abs() < 1.0e-8, "sin(2π·1000·t) = 1/2 at t = 1/12 ms: {}", fired[0].time);
 }
 
 /// The rising and failing circuits the crossing rules run.

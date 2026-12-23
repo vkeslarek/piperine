@@ -63,6 +63,16 @@ struct HeldLet {
     value: LoweredExpr,
 }
 
+/// The blocks inside the outermost one of a root, left for a while ([`NamedValues::leave_to_the_top`]).
+pub(in crate::elaboration) struct InnerBlocks {
+    /// The blocks, outermost first.
+    blocks: Vec<LetBlock>,
+    /// The `let`s they bind.
+    held: BTreeMap<LetKey, HeldLet>,
+    /// The position of the block that binds each local of `held`.
+    holders: BTreeMap<u32, usize>,
+}
+
 impl NamedValues {
     /// Opens a root where the table holds `locals` locals: its outermost block.
     pub(in crate::elaboration) fn open_root(&mut self, locals: usize) {
@@ -102,6 +112,29 @@ impl NamedValues {
     /// The `let` statements of the innermost block made since the last call, to place before the statement just lowered.
     pub(in crate::elaboration) fn take_statements(&mut self) -> Vec<LoweredStmt> {
         self.blocks.last_mut().map(|block| std::mem::take(&mut block.statements)).unwrap_or_default()
+    }
+
+    /// Leaves the blocks inside the outermost one, for a value of the top of the root; what they were is given to
+    /// [`Self::return_into`].
+    pub(in crate::elaboration) fn leave_to_the_top(&mut self) -> InnerBlocks {
+        let blocks = if self.blocks.is_empty() { Vec::new() } else { self.blocks.split_off(1) };
+        let bound = blocks.iter().flat_map(|block| block.bound.iter().copied());
+        let held: BTreeMap<LetKey, HeldLet> = bound.filter_map(|key| self.held.remove(&key).map(|held| (key, held))).collect();
+        let holders = held.values().filter_map(|held| self.holders.remove(&held.local).map(|holder| (held.local, holder))).collect();
+        InnerBlocks { blocks, held, holders }
+    }
+
+    /// Goes back into the blocks `inner`. A `let` the outermost block has bound since is read from there in them too.
+    pub(in crate::elaboration) fn return_into(&mut self, inner: InnerBlocks) {
+        let InnerBlocks { mut blocks, held, holders } = inner;
+        for block in &mut blocks {
+            block.bound.retain(|key| !self.held.contains_key(key));
+        }
+        self.blocks.append(&mut blocks);
+        for (key, value) in held {
+            self.held.entry(key).or_insert(value);
+        }
+        self.holders.extend(holders);
     }
 
     /// The `let`s of the body's own module the outermost block binds, each with its local.
@@ -219,15 +252,16 @@ impl ValueLowering<'_, '_, '_> {
             return Some(lowered);
         }
         let lowered = self.after_statements(temporaries, lowered);
-        let position = self.binding_block(scope, lowered);
+        let position = self.binding_block(scope, lowered, self.state.digital.structure.explicit_nodes.keyed(binding).is_some());
         let held = self.hold_body_let(scope, key, position, lowered);
         Some(self.held_read(held, origin))
     }
 
-    /// The position of the block that binds the lowered value `lowered`.
-    fn binding_block(&mut self, scope: &ElaboratorScope, lowered: LoweredExpr) -> usize {
+    /// The position of the block that binds the lowered value `lowered`, that of an explicit node where it `defines_a_node`.
+    fn binding_block(&mut self, scope: &ElaboratorScope, lowered: LoweredExpr, defines_a_node: bool) -> usize {
         let innermost = scope.values.named.blocks.len() - 1;
-        if !scope.analog.in_analog_block || !self.evaluates_anywhere(lowered) {
+        // the contribution that defines an explicit node runs whichever arms do: so does its value (`explicit_nodes.rs`)
+        if !scope.analog.in_analog_block || !defines_a_node && !self.evaluates_anywhere(lowered) {
             return innermost;
         }
         scope.values.named.outermost_for(&self.free_locals(lowered)).min(innermost)
@@ -235,7 +269,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// The `let` `key` bound to `lowered` by a new local in the block at `position`.
     fn hold_body_let(&mut self, scope: &mut ElaboratorScope, key: LetKey, position: usize, lowered: LoweredExpr) -> HeldLet {
-        let name = self.state.design.declaration_data(key.1).name.as_ref().map_or_else(|| "parts$".to_string(), |name| name.text.clone());
+        let name = Some(self.name_of_value(key.1)).filter(|name| !name.is_empty()).unwrap_or_else(|| "parts$".to_string());
         let local = scope.values.locals.len() as u32;
         scope.values.locals.push(Local { name, value_type: self.type_of(lowered), mutable: false });
         scope.values.local_initializers.insert(local, lowered);
@@ -256,6 +290,10 @@ impl ValueLowering<'_, '_, '_> {
     /// Whether the module-body `let` `binding` names what the elaboration builds, not a value: one written in generation, or the
     /// result of a placement, whose reads each stand for the placement.
     fn names_an_instance(&self, binding: DeclarationId, value: BodyExpressionId) -> bool {
+        // the key of an explicit node names a value, and that of an element of an array no declaration (`explicit_elements.rs`)
+        if self.state.digital.structure.explicit_nodes.keyed(binding).is_some() {
+            return false;
+        }
         let parent = self.state.design.declaration_data(binding).parent;
         if parent.is_some_and(|item| self.state.structure.generated.of(item).is_some()) {
             return true;

@@ -15,13 +15,13 @@ impl LastAcceptedDesign {
 
 #[test]
 fn sm18_ac5_ddx_taken_expression_reads_last_accepted_x() {
-    // the derivative of a read of `last_accepted(v(a))` against `v(a)` is the literal zero: the read is one more
+    // the derivative of a read of `last_accepted(a)` against `v(a)` is the literal zero: the read is one more
     // unknown of the system, never a function of the probe
-    let src = LastAcceptedDesign::design("v(o, gnd) +> ddx(last_accepted(v(a, gnd)).unwrap_or(0.0), v(a, gnd));");
+    let src = LastAcceptedDesign::design("v(o, gnd) +> ddx(last_accepted(a, gnd).unwrap_or(0.0), v(a, gnd));");
     let ir = SourceElaboration::ir(&src, "Top");
     assert!(ir.to_string().contains("potential +> direct 0.0"), "{ir}");
     // the same read inside a product: only the other factor moves with the probe (the run value is `ddx_of_a_last_accepted_product_moves_with_the_other_factor_only`)
-    let product = LastAcceptedDesign::design("v(o, gnd) +> ddx(last_accepted(v(a, gnd)).unwrap_or(0.0) * v(a, gnd), v(a, gnd));");
+    let product = LastAcceptedDesign::design("v(o, gnd) +> ddx(last_accepted(a, gnd).unwrap_or(0.0) * v(a, gnd), v(a, gnd));");
     let ir = SourceElaboration::ir(&product, "Top");
     assert!(ir.check().is_empty(), "{ir}");
     // `d(l · v)/dv` is `l`: the read itself, `Some` only in a transient step (§14.15.6), the default 0 elsewhere. Re-pinned by
@@ -30,27 +30,26 @@ fn sm18_ac5_ddx_taken_expression_reads_last_accepted_x() {
     let read = "if (analysis(Transient) && (!static())) { \"Option<f64>\"::Some(last_accepted0.value) } else { \"Option<f64>\"::None() }";
     assert!(ir.to_string().contains(&format!("let value$ = \"std::option::Option<T>.unwrap_or::<f64>\"({read}, 0.0)")) && ir.to_string().contains("potential +> direct value$"), "{ir}");
     // no direct dependence on its input (§8.3.5): a quantity defined from its own last value is legal feedback
-    let feedback = LastAcceptedDesign::design("v(o, gnd) +> last_accepted(v(o, gnd)).unwrap_or(0.0) + v(a, gnd);");
+    let feedback = LastAcceptedDesign::design("v(o, gnd) +> last_accepted(o, gnd).unwrap_or(0.0) + v(a, gnd);");
     let ir = SourceElaboration::ir(&feedback, "Top");
     assert!(ir.check().is_empty(), "{ir}");
 }
 
 #[test]
-fn a_body_let_reads_its_own_accepted_past_and_a_core_module_cycle_stays_e0353() {
-    // §8.2.16, §8.3.5, §14.15.3: a body `let` read in its own value through `last_accepted` is legal feedback, so the Meyer
-    // step `q = q₋ + (v − v₋) c` elaborates with one site for the charge, whose input reads the site itself
-    let meyer = "module M(a: Electrical) { c: f64 = 1p; let vgs = v(a, gnd); let q = match (last_accepted(q), last_accepted(vgs)) { (Some(q0), Some(v0)) => q0 + (vgs - v0) * c, _ => c * vgs, }; }\nanalog for M { i(a, gnd) +> ddt(q); }\nmodule Top() { signal a: Electrical; let m = M { }(a); }";
+fn a_signal_reads_its_own_accepted_past_and_a_module_cycle_stays_e0353() {
+    // §6 rule 19, §14.15.3: a signal read in its own contribution through `last_accepted` is legal feedback and stays explicit, so the
+    // Meyer step `q = q₋ + (v − v₋) c` elaborates with one site for the charge, whose input reads the site itself
+    let meyer = "module M(a: Electrical) { signal q: Charge; c: f64 = 1p; let vgs = v(a, gnd); }\nanalog for M { charge(q) +> match (last_accepted(q), last_accepted(a, gnd)) { (Some(q0), Some(v0)) => q0 + (vgs - v0) * c, _ => c * vgs, }; i(a, gnd) +> ddt(q); }\nmodule Top() { signal a: Electrical; let m = M { }(a); }";
     let ir = SourceElaboration::ir(meyer, "Top");
     assert!(ir.check().is_empty(), "{ir}");
     let text = ir.to_string();
     assert!(text.contains("last_accepted0") && text.contains("last_accepted1"), "one site per call: {text}");
-    // the same cycle through `ddt`, whose result depends directly on its input (§8.3.6), has no unknown in it
-    let direct = "module M(a: Electrical) { let q = ddt(q) + v(a, gnd); }\nanalog for M { i(a, gnd) +> q; }\nmodule Top() { signal a: Electrical; let m = M { }(a); }";
+    // a cycle through a module whose result depends directly on its input (§8.3.6) has no unknown in it
+    let direct = "module Twice(x: f64) -> f64 { 2.0 * x }\nmodule M(a: Electrical) { let q = Twice(q) + v(a, gnd); }\nanalog for M { i(a, gnd) +> q; }\nmodule Top() { signal a: Electrical; let m = M { }(a); }";
     let codes = SourceElaboration::codes(&SourceElaboration::run(direct, "Top").expect_err("a cycle with no unknown"));
     assert!(codes.contains(&"E0353".to_string()), "{codes:?}");
-    // the read is typed as the `f64` the input of `last_accepted` is: a `let` whose value is no `f64` is `E0180` (§14.15.1)
-    let optional = "module M(a: Electrical) { let q = last_accepted(q); }\nanalog for M { i(a, gnd) +> v(a, gnd); }\nmodule Top() { signal a: Electrical; let m = M { }(a); }";
-    // `let q = last_accepted(q);` is an `Option<f64>` read as the `f64` it feeds
-    let codes = SourceElaboration::codes(&SourceElaboration::run(optional, "Top").expect_err("an Option fed back as an f64"));
-    assert_eq!(codes, ["E0180"], "the hold is the one diagnostic");
+    // the read is an `Option<f64>`, no value a contribution takes (§14.15.1)
+    let optional = "module M(a: Electrical) { signal q: Tracked; }\nanalog for M { potential(q) +> last_accepted(q); i(a, gnd) +> v(a, gnd); }\nmodule Top() { signal a: Electrical; let m = M { }(a); }";
+    let codes = SourceElaboration::codes(&SourceElaboration::run(optional, "Top").expect_err("an Option contributed as an f64"));
+    assert_eq!(codes, ["E0417"], "the value of the contribution is the one diagnostic");
 }

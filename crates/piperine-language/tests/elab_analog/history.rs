@@ -1,0 +1,152 @@
+//! Scope: the lowering of the functions over a carrier (Part IV §14 rule 3a): the site each gives is of the carrier's branch, one
+//! for every read of it, wherever the call is written; the tolerance of a state is that of the carrier's nature.
+
+use piperine_ir::Ir;
+use piperine_language_fixtures::elaboration::SourceElaboration;
+
+/// The designs of the tests: a module `M` over the nodes `a` and `o`, placed once by `Top`.
+struct Histories;
+
+impl Histories {
+    /// The design whose `M` has the items `items` and the `analog` block `block`, after the declarations `before`.
+    fn design(before: &str, items: &str, block: &str) -> Ir {
+        let source = format!(
+            "{before}\nmodule M(a: Electrical, o: Electrical) {{ c: f64 = 1p; {items} }}\nanalog for M {{ {block} }}\n\
+             module Top() {{ signal a: Electrical; signal o: Electrical; let m = M {{ }}(a, o); }}"
+        );
+        SourceElaboration::ir(&source, "Top")
+    }
+
+    /// The states of the derivative sites of `M` as printed, one per site.
+    fn derivative_states(ir: &Ir) -> Vec<String> {
+        let text = ir.print_structural();
+        text.lines().filter(|line| line.trim_start().starts_with("derivative D")).map(|line| line.split(" state ").nth(1).expect("a state").to_string()).collect()
+    }
+
+    /// What the events of the `cross`es of `M` watch, as printed, in order.
+    fn crossings(ir: &Ir) -> Vec<String> {
+        let text = ir.print_structural();
+        text.lines().filter_map(|line| line.trim_start().strip_prefix("event E")).filter_map(|line| line.split_once(" cross ")).map(|(_, watched)| watched.to_string()).collect()
+    }
+
+    /// The potential the first `limit` site of `M` bounds, as printed.
+    fn limited(ir: &Ir) -> String {
+        let text = ir.print_structural();
+        let (_, call) = text.split_once("limit L0 (").unwrap_or_else(|| panic!("no `limit` site: {text}"));
+        call.split(", |").next().expect("a potential").to_string()
+    }
+
+    /// The codes of the design whose module `M` has the items `items` and the blocks `blocks`.
+    fn codes(items: &str, blocks: &str) -> Vec<String> {
+        let source = format!(
+            "module M(a: Electrical, o: Electrical, in clk: Bit, out q: Bit) {{ {items} }}\n{blocks}\n\
+             module Top() {{ signal a: Electrical; signal o: Electrical; signal clk: Bit = false; signal q: Bit; let m = M {{ }}(a, o, clk, q); }}"
+        );
+        SourceElaboration::run(&source, "Top").err().map(|found| SourceElaboration::codes(&found)).unwrap_or_default()
+    }
+
+    /// The tolerances of the whole `ddt` addends of `M`, in order.
+    fn whole_tolerances(ir: &Ir) -> Vec<Option<f64>> {
+        let body = ir.bodies().find(|body| body.name() == "M").expect("the body M");
+        body.whole_derivatives().iter().map(|whole| whole.abstol.map(|tolerance| tolerance.get())).collect()
+    }
+}
+
+#[test]
+fn hist01_ac3_fn_closure_receives_carrier_calls_ddt() {
+    // the call of a function, or of a closure, that receives a carrier reads the site the call written in its place reads
+    let written = Histories::design("", "", "i(o, gnd) +> c * ddt(a);");
+    let function = Histories::design("fn rate_of<N: Continuous>(n: N) -> f64 { ddt(n) }", "", "i(o, gnd) +> c * rate_of(a);");
+    let closure = Histories::design("", "", "let rate_of = |n: Electrical| ddt(n); i(o, gnd) +> c * rate_of(a);");
+    for (form, ir) in [("written", &written), ("a fn", &function), ("a closure", &closure)] {
+        assert_eq!(Histories::derivative_states(ir), ["probe(a, gnd) abstol 1e-6"], "{form}");
+    }
+    // a call places nothing: `Top` holds `M` and no other instance
+    assert_eq!(function.instances().count(), written.instances().count());
+}
+
+#[test]
+fn hist01_ac4_two_reads_ddt_q_one_history() {
+    // two reads in one block, in a function and in a module-body `let` are one site of the branch
+    let ir = Histories::design("fn rate_of(n: Electrical) -> f64 { ddt(n) }", "let slope = ddt(a);", "i(o, gnd) +> 2.0 * ddt(a) + v(o) * ddt(a) + 3.0 * rate_of(a) + 4.0 * slope;");
+    assert_eq!(Histories::derivative_states(&ir).len(), 1, "{ir}");
+    let ir = Histories::design("", "signal q: Charge;", "charge(q) +> c * v(a, o); i(a, o) +> 2.0 * ddt(q) + v(o) * ddt(q);");
+    assert_eq!(Histories::derivative_states(&ir), ["(c * probe(a, o))"], "the state is the expression of the explicit node, with the tolerance of the session");
+    // another branch is another history
+    let ir = Histories::design("", "", "i(o, gnd) +> 2.0 * ddt(a) + 3.0 * ddt(a, o);");
+    assert_eq!(Histories::derivative_states(&ir).len(), 2);
+    // `last_accepted` keeps one value for the branch
+    let ir = Histories::design("", "", "i(o, gnd) +> c * (last_accepted(a).unwrap_or(0.0) + last_accepted(a, gnd).unwrap_or(1.0));");
+    assert_eq!(ir.bodies().find(|body| body.name() == "M").expect("the body M").last_accepted().len(), 1);
+}
+
+#[test]
+fn hist01_ac5_truncation_abstol_nature_no_tolerance_argument() {
+    // `Charge` declares the default of the session's `chgtol`, which stays the option; every other nature gives its own `ABSTOL`
+    let fine = "nature Fine; impl Potential<Coulomb> for Fine { const UNITS: str = \"C\"; const ABSTOL: f64 = 1e-18; }";
+    let charge = Histories::design("", "signal q: Charge;", "charge(q) +> c * v(a, o); i(a, o) +> ddt(q);");
+    assert_eq!(Histories::whole_tolerances(&charge), [None]);
+    let own = Histories::design(fine, "signal q: Fine;", "charge(q) +> c * v(a, o); i(a, o) +> ddt(q);");
+    assert_eq!(Histories::whole_tolerances(&own), [Some(1e-18)]);
+    let node = Histories::design("", "", "i(a, o) +> ddt(a, o);");
+    assert_eq!(Histories::whole_tolerances(&node), [Some(1e-6)], "the potential of an electrical branch");
+    let site = Histories::design(fine, "signal q: Fine;", "charge(q) +> c * v(a, o); i(a, o) +> 2.0 * ddt(q);");
+    assert_eq!(Histories::derivative_states(&site), ["(c * probe(a, o)) abstol 1e-18"]);
+}
+
+#[test]
+fn hist01_ac6_cross_limit_over_carrier_ir_equals_main() {
+    // the crossing of a branch is that of the difference of its potentials, one expression of the IR
+    let crossing = |head: &str, items: &str, block: &str| Histories::crossings(&Histories::design(&format!("digital for M {{ on {head} {{ hit <- true; }} }}"), &format!("signal hit: Bit = false; {items}"), block));
+    assert_eq!(crossing("cross(a, o)", "", ""), ["probe(a, o)"]);
+    assert_eq!(crossing("cross(a)", "", ""), ["probe(a, gnd)"]);
+    // of an explicit node it is that of its expression, written in the head or through a function
+    let over = ("signal over: Tracked;", "potential(over) +> c * v(a, o);");
+    assert_eq!(crossing("cross(over)", over.0, over.1), ["(c * probe(a, o))"]);
+    let through = "fn crossed<N: Continuous>(n: N) -> Event { cross(n) }";
+    let ir = Histories::design(&format!("{through}\ndigital for M {{ on crossed(over) {{ hit <- true; }} }}"), &format!("signal hit: Bit = false; {}", over.0), over.1);
+    assert_eq!(Histories::crossings(&ir), ["(c * probe(a, o))"]);
+    // the limit of a branch and of an explicit node
+    assert_eq!(Histories::limited(&Histories::design("", "", "i(a, o) +> limit(a, |new, old| new, b: o);")), "probe(a, o)");
+    let ir = Histories::design("", "signal vbe: Tracked;", "potential(vbe) +> c * v(a, o); i(a, o) +> limit(vbe, |new, old| new);");
+    assert_eq!(Histories::limited(&ir), "(c * probe(a, o))");
+    let ir = Histories::design("fn bounded<N: Continuous>(n: N) -> f64 { limit(n, |new, old| new) }", "signal vbe: Tracked;", "potential(vbe) +> c * v(a, o); i(a, o) +> bounded(vbe);");
+    assert_eq!(Histories::limited(&ir), "(c * probe(a, o))");
+
+    // an `f64` in the place of the carrier
+    for block in [
+        "digital for M { on cross(v(a)) { q <- true; } }",
+        "digital for M { on above(v(a)) { q <- true; } }",
+        "digital for M { on absdelta(v(a), 0.1) { q <- true; } }",
+        "analog for M { i(o) +> last_crossing(v(a)); }",
+        "analog for M { i(o) +> limit(v(a), |new, old| new); }",
+    ] {
+        let found = Histories::codes("", block);
+        assert!(found.iter().any(|code| code == "E0187"), "{block}: {found:?}");
+    }
+    // where `rise()` is refused, `cross` has its code
+    for (items, block, code) in [
+        ("q = EVENT;", "", "E0441"),
+        ("q = !EVENT;", "", "E0180"),
+        ("", "analog for M { if EVENT { i(o) +> 1.0; } }", "E0441"),
+    ] {
+        for event in ["clk.rise()", "cross(a)"] {
+            let found = Histories::codes(&items.replace("EVENT", event), &block.replace("EVENT", event));
+            assert!(found.iter().any(|reported| reported == code), "{event}: {items}{block}: {found:?}");
+        }
+    }
+}
+
+#[test]
+fn a_reaction_reads_the_derivative_site_of_the_carrier() {
+    // §12.1.12: a `ddt` in a reaction is the site of its branch, whatever locals the reaction holds: the state is an expression of
+    // the body, and the reads of the `analog` block and of a second reaction are reads of the same site
+    let items = "signal q: Charge; signal over: Tracked; signal r: Bit<f64> = 0.0;";
+    let held = "charge(q) +> c * v(a, o); potential(over) +> v(a) - 0.5;";
+    let reaction = "digital for M { on cross(over) { let floor = v(o); let rate = ddt(q); r <- rate - floor; } }";
+    let ir = Histories::design(reaction, items, held);
+    assert_eq!(Histories::derivative_states(&ir), ["(c * probe(a, o))"]);
+    let twice = "digital for M { on cross(over) { r <- ddt(q); } on cross(a) && ddt(q) > 0.0 { r <- 0.0; } }";
+    let ir = Histories::design(twice, items, &format!("{held} i(a, o) +> 2.0 * ddt(q);"));
+    assert_eq!(Histories::derivative_states(&ir), ["(c * probe(a, o))"]);
+}

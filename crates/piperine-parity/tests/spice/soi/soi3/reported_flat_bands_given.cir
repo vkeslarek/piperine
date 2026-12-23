@@ -1,0 +1,23 @@
+* an nsoi with its body floating (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 without vto) at vds 2 V and vgf 1.5 V, the flat-band voltages vfbf -0.9 V and vfbb -0.5 V given, gammab 0.4: the two ngspice reports of the instance (soi3ask.c 140, 340)
+VD d 0 DC 2.0
+VG g 0 DC 1.5
+VS s 0 DC 0.0
+VGB gb 0 DC 0.0
+M1 d g s gb m1_b m1_t NS l=1e-06 w=1e-05
+.model NS nsoi level=60
++ tof=1e-08
++ tob=4e-07
++ tb=2e-07
++ nsub=1e+17
++ u0=500.0
++ theta=0.05
++ lambda=2e-08
++ rd=10.0
++ rs=10.0
++ js=1e-10
++ vfbf=-0.9
++ vfbb=-0.5
++ gammab=0.4
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
+.op
+.end

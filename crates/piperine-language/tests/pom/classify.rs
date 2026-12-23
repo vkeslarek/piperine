@@ -263,8 +263,8 @@ analog for Integ {
     assert_eq!(class_of("windup(1.0)"), CallClass::Function);
     assert!(matches!(class_of("idt(1.0, 0.0)"), CallClass::Instance { module: Some(_), via: None }));
     // A built-in module is an instance of no declared module.
-    let builtin = PreludeDesign::with_prelude("module T() {}\nanalog for T { let d = ddt(1.0); }\n");
-    assert_eq!(ClassReading::call_classes(&builtin), [("ddt(1.0)".to_string(), CallClass::Instance { module: None, via: None })]);
+    let builtin = PreludeDesign::with_prelude("module T() {}\nanalog for T { let d = noise(1.0); }\n");
+    assert_eq!(ClassReading::call_classes(&builtin), [("noise(1.0)".to_string(), CallClass::Instance { module: None, via: None })]);
     let anonymous = builtin.module("T").unwrap().instances();
     assert_eq!(anonymous.len(), 1);
     assert!(anonymous[0].module().is_none());
@@ -809,7 +809,7 @@ fn h(s: S) -> f64 {
     assert_eq!(seen, [("a".to_string(), field("a")), ("q".to_string(), PomResolution::Unresolved), ("b".to_string(), field("b"))]);
 }
 
-/// §8.4.8: a member that is missing or not `pub` is `E0343`.
+/// §8.2.8: a member its module lacks is `E0161` (`E0343` is an item that exists and is not `pub`).
 #[test]
 fn missing_instance_member_is_e0343() {
     let src = "\
@@ -821,12 +821,12 @@ module Top(a: Electrical) {
 }
 ";
     let design = PreludeDesign::with_prelude(src);
-    let errors = PreludeDesign::with_code(&design, "E0343");
+    let errors = PreludeDesign::with_code(&design, "E0161");
     assert_eq!(errors.len(), 1, "{:?}", design.diagnostics());
     assert_eq!(PreludeDesign::primary_text(&design, errors[0]), "nope");
     assert!(errors[0].diagnostic.message.contains("Cell"), "{:?}", errors[0]);
     assert_eq!(PreludeDesign::member_resolution(&design, "c.nope"), PomResolution::Unresolved);
-    assert_eq!(PomSource::codes(&design), ["E0343"]);
+    assert_eq!(PomSource::codes(&design), ["E0161"]);
 }
 
 #[test]
@@ -1083,14 +1083,14 @@ module Top() {
 
 #[test]
 fn a_core_module_instance_names_its_std_declaration() {
-    // T107: `cross` and `ddt` are `extern "intrinsic"` modules of `std::core`; the placement names that declaration and
+    // T107: `at` and `noise` are `extern "intrinsic"` modules of `std::core`; the placement names that declaration and
     // places no module of the design
-    let design = PreludeDesign::with_prelude("module T() { let c = cross(1.0); let d = ddt(1.0); }\nmodule U() { signal a: Electrical; }\nmodule V() { let u = U(); }\n");
+    let design = PreludeDesign::with_prelude("module T() { let c = at(1.0); let d = noise(1.0); }\nmodule U() { signal a: Electrical; }\nmodule V() { let u = U(); }\n");
     let top = design.module("T").unwrap();
     let c = top.instance("c").unwrap();
     let core = |instance: piperine_language::pom::ReflectedInstance<'_>| instance.core_module().map(|module| module.declaration().qualified_name());
-    assert_eq!(core(c), Some("core::cross".to_string()));
-    assert_eq!(core(top.instance("d").unwrap()), Some("core::structure::ddt".to_string()));
+    assert_eq!(core(c), Some("core::at".to_string()));
+    assert_eq!(core(top.instance("d").unwrap()), Some("core::structure::noise".to_string()));
     assert!(c.module().is_none());
     let user = design.module("V").unwrap().instance("u").unwrap();
     assert_eq!(user.module(), design.module("U"));

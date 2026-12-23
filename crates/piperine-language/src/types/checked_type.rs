@@ -460,7 +460,7 @@ impl CheckedType {
         }
     }
 
-    /// The type with each const term it holds, the length of an array or a const argument of a struct or an enum at any
+    /// The type with each const term it holds, the length of an array, the width of an integer or a const argument of a struct or an enum at any
     /// depth, replaced by the number `read` gives for it; one `read` gives nothing for stays as it is.
     pub fn reading_terms(&self, read: &dyn Fn(&ConstTerm) -> Option<i128>) -> CheckedType {
         self.replacing_terms(&|term| read(term).map(ConstTerm::Value))
@@ -476,6 +476,15 @@ impl CheckedType {
             CheckedType::Enum(nominal) => CheckedType::Enum(nominal.replacing_terms(replace)),
             CheckedType::Tuple(items) => CheckedType::Tuple(items.iter().map(|item| item.replacing_terms(replace)).collect()),
             CheckedType::Fn(params, ret, capture) => CheckedType::Fn(params.iter().map(|param| param.replacing_terms(replace)).collect(), within(ret), capture.clone()),
+            CheckedType::GenericInteger { signed, width } => match replace(width) {
+                Some(ConstTerm::Value(bits)) => match u32::try_from(bits).ok().filter(|bits| *bits > 0) {
+                    Some(bits) if *signed => CheckedType::Integer(bits),
+                    Some(bits) => CheckedType::UnsignedInteger(bits),
+                    None => self.clone(),
+                },
+                Some(replaced) => CheckedType::GenericInteger { signed: *signed, width: replaced },
+                None => self.clone(),
+            },
             other => other.clone(),
         }
     }
@@ -807,6 +816,23 @@ impl CheckedType {
         match self {
             CheckedType::Array(element, _) => element.innermost(),
             other => other,
+        }
+    }
+
+    /// The number of array levels around the innermost element: 2 for `[[Bit; 4]; 2]`.
+    pub fn array_levels(&self) -> usize {
+        match self {
+            CheckedType::Array(element, _) => 1 + element.array_levels(),
+            _ => 0,
+        }
+    }
+
+    /// This type with what its first `levels` array levels hold replaced by `element`: the array of drives of an array of
+    /// resolved carriers.
+    pub fn with_element(&self, levels: usize, element: &CheckedType) -> CheckedType {
+        match self {
+            CheckedType::Array(inner, length) if levels > 0 => CheckedType::Array(Box::new(inner.with_element(levels - 1, element)), length.clone()),
+            _ => element.clone(),
         }
     }
 

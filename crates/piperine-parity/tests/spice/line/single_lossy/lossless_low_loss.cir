@@ -1,0 +1,10 @@
+* a pulse into a line with R/L = 4e5, below 5e5, and G = 0: lossless in a transient by ReadTxL's test though R is not 0, matched source, a 50 ohm load, every node at 1 V before the pulse
+V1 s 0 PULSE(1 2 1n 4n 4n 10n 40n)
+Rs s a 50
+Y1 a 0 b 0 ymod
+Rl b c 50
+Vc c 0 DC 1
+.model ymod txl R=0.1 L=2.5e-7 G=0 C=1e-10 length=1
+.options interp
+.tran 0.05n 30n 0 5p
+.end

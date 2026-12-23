@@ -4,7 +4,7 @@
 //! checker names no type for this: `x` for a `T?` parameter is `Some(x)` because `std` writes
 //! `impl<T> Lift<T> for T?`, and a model's own impl lifts its type the same way.
 
-use crate::pom::{BodyExpressionId, BodyExpressionKind, LanguageItem};
+use crate::pom::{BodyExpressionId, BodyExpressionKind, DeclarationId, LanguageItem};
 use crate::types::generics::bounds::BoundCheck;
 use crate::types::generics::inference::AmbiguousCall;
 use crate::types::{CheckedType, Instantiation};
@@ -327,10 +327,26 @@ impl ExpressionTyping<'_, '_> {
 
     /// `E0181` at `expr`: the impls of `Lift` for `expected` that accept the types `accepted` each accept it (§3.2.3).
     fn two_lifts(&mut self, expr: BodyExpressionId, expected: &CheckedType, accepted: &[CheckedType]) {
+        // two impls that overlap are the `E0187` of the overlap (§3.7.6): the choice between them says nothing of its own
+        if self.overlapping_lifts(expected, accepted) {
+            return;
+        }
         let span = self.state.design.expression_node(expr).span;
         let file = self.file_of_expression(expr);
         let message = format!("{} each accept this argument: the lift is ambiguous (§3.2.3)", self.lift_impls_named(expected, accepted));
         self.coded(file, "E0181", span, message, "more than one `Lift` impl accepts it");
+    }
+
+    /// Whether two of the `Lift` impls of `expected` that accept one of `accepted` overlap.
+    fn overlapping_lifts(&mut self, expected: &CheckedType, accepted: &[CheckedType]) -> bool {
+        let Some(trait_decl) = self.state.design.language_items().declaration(LanguageItem::Lift) else { return false };
+        let implementations: Vec<DeclarationId> = self
+            .lifts_into(expected)
+            .into_iter()
+            .filter(|candidate| accepted.contains(&candidate.accepts))
+            .filter_map(|candidate| self.state.design.declaration_data(candidate.lift.item).parent)
+            .collect();
+        implementations.iter().enumerate().any(|(at, earlier)| implementations[at + 1..].iter().any(|later| BoundCheck::new(self).impl_arguments_overlap((*earlier, *later), trait_decl, true)))
     }
 
     /// The impls of `Lift` for `expected` that accept `accepted`, named: "the impls `Lift<f32>` and `Lift<f64>` of `VR`".

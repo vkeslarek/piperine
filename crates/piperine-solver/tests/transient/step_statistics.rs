@@ -193,6 +193,19 @@ fn a_step_at_max_step_is_counted() {
 }
 
 #[test]
+fn a_largest_step_of_zero_ticks_is_refused_by_name() {
+    let mut builder = CircuitBuilder::new("steady");
+    let ground = builder.ground();
+    let top = builder.node("top");
+    CircuitBuilding::add_voltage_source(&mut builder, "v1", 1.0, &top, &ground);
+    CircuitBuilding::add_resistor(&mut builder, "r1", 1.0e3, &top, &ground);
+    let mut circuit = builder.build().expect("build");
+    let options = TransientAnalysisOptions::new(1.0e-12, 1.0e-15).with_max_time_step(4.0e-16);
+    let message = circuit.transient(options, AnalysisContext::default()).expect("tran").solve().expect_err("zero ticks").to_string();
+    assert!(message.contains("largest step") && message.contains("zero ticks"), "{message}");
+}
+
+#[test]
 fn a_pure_analog_circuit_runs_no_instant() {
     let result = Scenario::rc_over_the_tolerance();
     let statistics = result.statistics();

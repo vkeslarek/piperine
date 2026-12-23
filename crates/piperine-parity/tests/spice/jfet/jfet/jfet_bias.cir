@@ -1,0 +1,7 @@
+* N-JFET self-bias (tests/e2e/twins/jfet_bias.cir)
+Vdd supply 0 DC 5
+Rd supply d 1k
+J1 d 0 0 JMOD
+.model JMOD NJF (vto=-2 beta=1e-3 lambda=0)
+.op
+.end

@@ -81,6 +81,9 @@ pub(crate) struct DigitalSolverAdapter {
     rewound: bool,
     /// The microstep bound of the engine, named when an instant does not go quiet.
     microsteps: usize,
+    /// The nets the host wrote since the point before this one, with the values they held (`BindBound::host_changes`),
+    /// when this analysis continues a sweep.
+    changes: Vec<(DigitalNetId, Vec<u8>)>,
     /// Why the run is refused, when the sink asked to read what a fused circuit does not observe: `start` reports it.
     refusal: Option<String>,
 }
@@ -154,7 +157,20 @@ impl DigitalSolverAdapter {
                 base += bytes;
             }
         }
-        Ok(DigitalSolverAdapter { digital, net_slots, slot_nets: names.slot_nets.clone(), slot_windows: names.slot_windows.clone(), slot_ranges, copy, on_start, settled: None, rewound: false, microsteps: bound.microsteps, refusal: None })
+        Ok(DigitalSolverAdapter { digital, net_slots, slot_nets: names.slot_nets.clone(), slot_windows: names.slot_windows.clone(), slot_ranges, copy, on_start, settled: None, rewound: false, microsteps: bound.microsteps, changes: Vec::new(), refusal: None })
+    }
+
+    /// This side as the next point of a sweep: the engine holds what the point before left, `changes` are the nets the
+    /// host wrote since, with the values they held, and the analog copy holds what the engine's nets read now.
+    pub(crate) fn continuing(mut self, changes: Vec<(DigitalNetId, Vec<u8>)>) -> Result<DigitalSolverAdapter> {
+        if self.digital.is_running() {
+            for slot in 0..self.slot_nets.len() {
+                let whole = self.digital.read_analog(self.slot_nets[slot]);
+                self.copy[slot] = self.slot_of_bytes(slot, &whole)?;
+            }
+        }
+        self.changes = changes;
+        Ok(self)
     }
 
     /// Each mark also leaves the settled state in `settled`.
@@ -265,6 +281,31 @@ impl DigitalSide for DigitalSolverAdapter {
             Some(check) => Err(AnalogError::simple(SolverDomain::Digital, format!("E0317: the where condition {check} is false for the params the run starts with"))),
             None => Ok(()),
         }
+    }
+
+    /// The next point of a sweep (§16.1 rules 1 and 2): nothing starts again; what the host changed for the point is
+    /// committed at microstep 0 of `at`. A side whose engine never started (the write made the circuit anew) starts.
+    fn continue_point(&mut self, at: Tick) -> Result<()> {
+        if !self.digital.is_running() {
+            return self.start(at);
+        }
+        for (net, before) in std::mem::take(&mut self.changes) {
+            let Some((_, bytes)) = self.on_start.iter().rev().find(|(n, _)| *n == net) else { continue };
+            // a param the engine was seeded with when the host wrote it holds its old value again, so that the commit
+            // is the change it is (`changed()`, and the definitions that read it)
+            if self.digital.plan().nets[net.0 as usize].param {
+                self.digital.seed_param(net, &before);
+            }
+            self.digital.host_commit(net, 0, bytes, DigitalTick(at)).map_err(DigitalSolverAdapter::digital_error)?;
+        }
+        Ok(())
+    }
+
+    fn settle_definitions(&mut self, at: Tick, limit: SideHorizon) -> Result<Vec<DeliveredChange>> {
+        let limit = DigitalHorizon { stop: DigitalTick(limit.stop), crossing: DigitalTick(limit.crossing) };
+        let mode = EngineMode { is_static: true, settle: false };
+        let changed = self.digital.settle_definitions(DigitalTick(at), limit, mode).map_err(DigitalSolverAdapter::digital_error)?;
+        self.changed_slots(changed)
     }
 
     fn next_due(&self) -> Option<Tick> {
@@ -405,25 +446,26 @@ impl DigitalSide for DigitalSolverAdapter {
             let mut o = out.reused();
             let mut bytes = o.take_bytes();
             names.write_name(&event, &mut o.path);
-            let (at, kind) = match event {
+            let (instant, kind) = match event {
                 ObservedEvent::Change { at, bytes: changed, .. } => {
                     bytes.extend_from_slice(changed);
-                    (at.0, ObservationKind::Change { bytes })
+                    (at, ObservationKind::Change { bytes })
                 }
                 // a firing is a crossing when its net is a crossing's
-                ObservedEvent::Fire { net, at } if plan.nets[net.0 as usize].crossing => (at.0, ObservationKind::Crossing),
-                ObservedEvent::Fire { at, .. } => (at.0, ObservationKind::Change { bytes }),
+                ObservedEvent::Fire { net, at } if plan.nets[net.0 as usize].crossing => (at, ObservationKind::Crossing),
+                ObservedEvent::Fire { at, .. } => (at, ObservationKind::Change { bytes }),
                 ObservedEvent::Commit { reaction, statement, made, due, .. } => {
                     let due = due.map_or(Tick::MAX, |d| d.0.0);
-                    (made.0, ObservationKind::Commit { reaction, statement, made: made.0.0, due, bytes })
+                    (made, ObservationKind::Commit { reaction, statement, made: made.0.0, due, bytes })
                 }
                 ObservedEvent::Record { reaction, statement, at, bytes: recorded, .. } => {
                     bytes.extend_from_slice(recorded);
-                    (at.0, ObservationKind::Record { site: Some((reaction, statement)), bytes })
+                    (at, ObservationKind::Record { site: Some((reaction, statement)), bytes })
                 }
             };
             o.analysis = Default::default();
-            o.time = at.0 as f64 * seconds_per_tick;
+            o.time = instant.0 .0 as f64 * seconds_per_tick;
+            o.microstep = instant.1;
             o.kind = kind;
             out.push(o);
         });
@@ -496,6 +538,10 @@ impl AnalogSide for EquilibriumSide<'_, '_> {
     fn drain_traces(&mut self, out: &mut Vec<SideObservation>) {
         self.bound().drain_traces(0.0, out);
     }
+
+    fn drain_warnings(&mut self, out: &mut Vec<SideObservation>) {
+        self.bound().drain_warnings(0.0, out);
+    }
 }
 
 /// The analog side of a transient: the transient driver and the assembly.
@@ -531,8 +577,11 @@ impl AnalogSide for TransientSide<'_, '_> {
         self.tran.device_has_unknowns()
     }
 
-    fn propose(&mut self, _now: f64, _stop: f64, next_due: Option<f64>) -> f64 {
-        self.tran.device_propose(&mut self.run, next_due)
+    /// The step's end; the stop's tick (`stop`) when the step ends at the stop, which may be exact and lie just
+    /// before that tick (§15): the protocol floors a proposal, and would take the tick below it.
+    fn propose(&mut self, _now: f64, stop: f64, next_due: Option<f64>) -> f64 {
+        let end = self.tran.device_propose(&mut self.run, next_due);
+        if end == self.run.stop() { stop } else { end }
     }
 
     fn proposal_bound(&self) -> ProposalBound {
@@ -587,6 +636,11 @@ impl AnalogSide for TransientSide<'_, '_> {
     fn drain_traces(&mut self, out: &mut Vec<SideObservation>) {
         let time = self.run.attempted();
         self.tran.device_bound().drain_traces(time, out);
+    }
+
+    fn drain_warnings(&mut self, out: &mut Vec<SideObservation>) {
+        let time = self.run.attempted();
+        self.tran.device_bound().drain_warnings(time, out);
     }
 
     fn solution(&self) -> &[f64] {

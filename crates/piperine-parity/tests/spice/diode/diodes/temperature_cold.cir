@@ -1,0 +1,8 @@
+* the SPICE law of the currents at -40 C
+V1 vin 0 DC 1
+R1 vin out 100
+D1 out 0 dm 
+.model dm D is=1e-14 xti=2 eg=1.2
+.options temp=-40
+.op
+.end

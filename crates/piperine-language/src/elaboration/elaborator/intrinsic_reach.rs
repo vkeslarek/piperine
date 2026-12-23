@@ -16,27 +16,42 @@ pub(in crate::elaboration) struct IntrinsicReach {
     pub(in crate::elaboration) holds_stimulus: bool,
     /// It reaches `bound_step`.
     pub(in crate::elaboration) bounds: bool,
+    /// It reaches a function that reads the past of a carrier (§14 rule 3a), whose site is of the body that calls it.
+    pub(in crate::elaboration) reads_history: bool,
+    /// It reaches `limit`, whose site is of the body that calls it (§14.7.6).
+    pub(in crate::elaboration) limits: bool,
 }
 
 impl IntrinsicReach {
-    /// Notes the call of `item`, when it is one of the three.
+    /// Notes the call of `item`, when it is one of them.
     pub(in crate::elaboration) fn note(&mut self, item: Option<LanguageItem>) {
         match item {
             Some(LanguageItem::Ddx) => self.differentiates = true,
             Some(LanguageItem::AcStim) => self.holds_stimulus = true,
             Some(LanguageItem::BoundStep) => self.bounds = true,
+            Some(LanguageItem::Limit) => self.limits = true,
+            Some(item) if item.reads_a_carrier_history() => self.reads_history = true,
             _ => {}
         }
     }
 
-    /// Whether any of the three is reached.
+    /// Adds what `other` reaches.
+    pub(in crate::elaboration) fn join(&mut self, other: IntrinsicReach) {
+        self.differentiates |= other.differentiates;
+        self.holds_stimulus |= other.holds_stimulus;
+        self.bounds |= other.bounds;
+        self.limits |= other.limits;
+        self.reads_history |= other.reads_history;
+    }
+
+    /// Whether any of them is reached.
     pub(in crate::elaboration) fn any(self) -> bool {
         self.differentiates || self.holds_site()
     }
 
-    /// Whether a site of the `analog` block is reached: an `ac_stim` or a `bound_step`.
+    /// Whether a site of the `analog` block is reached: an `ac_stim`, a `bound_step`, a `limit` or the past of a carrier.
     pub(in crate::elaboration) fn holds_site(self) -> bool {
-        self.holds_stimulus || self.bounds
+        self.holds_stimulus || self.bounds || self.reads_history || self.limits
     }
 }
 
@@ -70,14 +85,21 @@ impl Elaboration<'_, '_> {
     pub(in crate::elaboration) fn expression_reach(&self, expression: BodyExpressionId) -> IntrinsicReach {
         let mut inside = vec![expression];
         crate::pom::BodyWalk::new(self.state.design).descendants_depth_first(expression, &mut inside);
+        self.code_reach(&inside)
+    }
+
+    /// The intrinsics the expressions `expressions` reach.
+    pub(in crate::elaboration) fn code_reach(&self, expressions: &[BodyExpressionId]) -> IntrinsicReach {
         let mut reach = IntrinsicReach::default();
         let mut called = Vec::new();
-        self.note_reach(&inside, &mut reach, &mut called);
+        self.note_reach(expressions, &mut reach, &mut called);
         for function in called {
             let further = self.function_reach(function);
             reach.differentiates |= further.differentiates;
             reach.holds_stimulus |= further.holds_stimulus;
             reach.bounds |= further.bounds;
+            reach.reads_history |= further.reads_history;
+            reach.limits |= further.limits;
         }
         reach
     }

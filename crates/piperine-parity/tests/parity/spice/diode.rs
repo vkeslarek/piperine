@@ -2,12 +2,11 @@
 //! with ngspice-47 (design §6.2): the functions against the C original on a committed grid, the diode's matrices walked
 //! against the real oracle.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-use piperine_parity::ngspice::Ngspice;
 use piperine_parity::project::ParityProject;
-use piperine_parity::spice::walker::MatrixWalker;
 
+use super::family_matrix::FamilyMatrix;
 use super::function_grid::FunctionGrid;
 
 #[test]
@@ -47,16 +46,9 @@ fn the_logarithmic_limit_leaves_a_value_that_has_not_moved_where_it_is() {
 pub(super) struct DiodeMatrix;
 
 impl DiodeMatrix {
-    /// The directory of the matrix `name`.
-    fn directory(name: &str) -> PathBuf {
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spice/diode").join(name)
-    }
-
     /// Walks the matrix `name` against ngspice-47 and returns the number of cells and of comparisons.
     pub(super) fn walk(name: &str) -> (usize, usize) {
-        let walker = MatrixWalker::new(&Self::directory(name), Ngspice::from_environment()).expect("the matrix is complete");
-        let walked = walker.walk().unwrap_or_else(|failure| panic!("{failure}"));
-        (walked.len(), walked.iter().map(|cell| cell.comparisons).sum())
+        FamilyMatrix::totals(FamilyMatrix::walk("diode", name))
     }
 }
 
@@ -64,6 +56,12 @@ impl DiodeMatrix {
 fn the_diode_currents_match_ngspice_in_every_cell_of_their_matrix() {
     let (cells, comparisons) = DiodeMatrix::walk("currents");
     assert!(cells >= 13 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+}
+
+#[test]
+fn the_diodes_match_ngspice_in_every_cell_of_their_matrix() {
+    let (cells, comparisons) = DiodeMatrix::walk("diodes");
+    assert!(cells >= 45 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
 }
 
 /// The count of nodes of a design that places one `Diode` with the given params between a node and ground.

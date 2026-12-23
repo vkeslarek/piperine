@@ -843,7 +843,8 @@ impl<'source> Lexer<'source> {
                 b'u' if bytes.get(index) == Some(&b'{') => {
                     let close = body[index..].find('}').map(|offset| index + offset);
                     let end = close.map_or(index + 1, |close| close + 1);
-                    let digits = close.map(|close| body[index + 1..close].replace('_', ""));
+                    // one to six digits, the first position a digit (A.8 rule 11): `\u{_41}` and `\u{0000041}` are none
+                    let digits = close.map(|close| &body[index + 1..close]).filter(|written| !written.starts_with('_')).map(|written| written.replace('_', "")).filter(|digits| digits.len() <= 6);
                     match digits.and_then(|digits| u32::from_str_radix(&digits, 16).ok()).and_then(char::from_u32) {
                         Some(character) => value.push(character),
                         None => bad.push(start..end),
@@ -902,9 +903,9 @@ impl<'text> NumberLiteral<'text> {
     fn integer_parts(&self) -> (u32, &'text str, &'text str) {
         let text = self.text;
         let (radix, body) = match text.get(..2) {
-            Some("0x" | "0X") => (16, &text[2..]),
-            Some("0o" | "0O") => (8, &text[2..]),
-            Some("0b" | "0B") => (2, &text[2..]),
+            Some("0x") => (16, &text[2..]),
+            Some("0o") => (8, &text[2..]),
+            Some("0b") => (2, &text[2..]),
             _ => (10, text),
         };
         let end = body.find(|c: char| !(c == '_' || c.is_digit(radix))).unwrap_or(body.len());
@@ -1036,9 +1037,11 @@ impl<'text> NumberLiteral<'text> {
     /// malformed SI literal) or `E0900` (an unknown suffix).
     fn classify(&self, span: Span) -> Result<Token, Diagnostic> {
         match self.text.get(..2) {
-            Some("0x" | "0X") => self.classify_with_base(span, |c| c.is_ascii_hexdigit() || c == '_'),
-            Some("0o" | "0O") => self.classify_with_base(span, |c| ('0'..='7').contains(&c) || c == '_'),
-            Some("0b" | "0B") => self.classify_with_base(span, |c| c == '0' || c == '1' || c == '_'),
+            Some("0x") => self.classify_with_base(span, |c| c.is_ascii_hexdigit() || c == '_'),
+            Some("0o") => self.classify_with_base(span, |c| ('0'..='7').contains(&c) || c == '_'),
+            Some("0b") => self.classify_with_base(span, |c| c == '0' || c == '1' || c == '_'),
+            // A.8 rule 1: the prefix is lower case
+            Some("0X" | "0O" | "0B") => Err(Diagnostic::new("E0900", format!("invalid literal `{}`: a base prefix is lower case (`0x`, `0o`, `0b`)", self.text), span, "upper-case base prefix")),
             _ => self.classify_decimal(span),
         }
     }
@@ -1048,8 +1051,9 @@ impl<'text> NumberLiteral<'text> {
         let body = &self.text[2..];
         let digits_end = body.find(|c: char| !is_digit(c)).unwrap_or(body.len());
         let suffix = &body[digits_end..];
-        if digits_end == 0 {
-            Err(self.unknown_suffix(span))
+        // A.8 rule 2: a prefixed literal has at least one digit after the prefix
+        if !body[..digits_end].contains(|c: char| c != '_') {
+            Err(Diagnostic::new("E0900", format!("invalid literal `{}`: no digit after the base prefix", self.text), span, "a prefixed literal has a digit"))
         } else if suffix.is_empty() || NumberLiteral::integer_type(suffix).is_some() {
             Ok(Token::Integer(self.text.to_string()))
         } else if suffix.starts_with(NumberLiteral::is_si_letter) {

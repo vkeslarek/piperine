@@ -1,0 +1,16 @@
+//! Twin of `nmos_qa_dcsw_codfm_vg5_tm50.cir`: nmos, tests/hisimhv2 dcSw_codfm: I(d) over V(d) from 1.0 to 20.000000001 V at V(b) = 0.0, V(g) = 5.0, V(s) = 0.0, -50 C; W = 50 um, L = 2 um, nsubcdfm = 1e+17; codfm = 1, no card (every other parameter at its default).
+mod devices;
+use devices::*;
+use std::spice::hisim::HisimHv2;
+
+module NmosQaDcswCodfmVg5Tm50() {
+    signal b: Electrical;
+    signal d: Electrical;
+    signal g: Electrical;
+    signal s: Electrical;
+    let vd = Source { dc: 0.0 }(d, gnd);
+    let vg = Source { dc: 5.0 }(g, gnd);
+    let vs = Source { dc: 0.0 }(s, gnd);
+    let vb = Source { dc: 0.0 }(b, gnd);
+    let m1 = HisimHv2 { w: 5e-05, nsubcdfm: Some(1e+17), codfm: 1 }(d, g, s, b);
+}

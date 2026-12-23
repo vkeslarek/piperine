@@ -5,32 +5,41 @@
 
 use std::path::Path;
 
-/// The closed rename table of design §3.2: the names ngspice and MSL spell differently, each for a device or for all.
+/// The closed rename table of design §3.2: the names ngspice and MSL spell differently, each for a device or for all, in the
+/// model table, the instance table or both.
 pub struct RenameTable;
 
 impl RenameTable {
-    /// `(device, ngspice name, MSL name)`; the device `*` is every device.
-    const ROWS: [(&'static str, &'static str, &'static str); 10] = [
-        ("*", "as", "as_"),
-        ("*", "pub", "pub_"),
-        ("*", "ic-vds", "icvds"),
-        ("*", "ic-vgs", "icvgs"),
-        ("dio", "m", "mj"),
-        ("vdmos", "m", "mj"),
-        ("mesa", "m", "m_knee"),
-        ("hfet1", "m", "m_knee"),
-        ("hfet2", "m", "m_knee"),
-        ("mos6", "ps", "ps_sat"),
+    /// `(device, table, ngspice name, MSL name)`; the device `*` is every device, the table `*` is both tables.
+    const ROWS: [(&'static str, &'static str, &'static str, &'static str); 12] = [
+        ("*", "*", "as", "as_"),
+        ("*", "*", "pub", "pub_"),
+        ("*", "*", "ic-vds", "icvds"),
+        ("*", "*", "ic-vgs", "icvgs"),
+        ("dio", "model", "m", "mj"),
+        ("vdmos", "model", "m", "mj"),
+        ("mesa", "model", "m", "m_knee"),
+        ("mesa", "model", "d", "d_active"),
+        ("hfet1", "model", "m", "m_knee"),
+        ("hfet2", "model", "m", "m_knee"),
+        ("mos6", "model", "ps", "ps_sat"),
+        // ngspice's VBIC has an instance `dtemp` (`vbic.c` 25) and a model `dtemp` of another meaning (`vbic.c` 182)
+        ("vbic", "model", "dtemp", "dtemp_model"),
     ];
 
-    /// The MSL spelling of an ngspice name of `device`; the name itself when the table does not rename it.
-    pub fn msl_name(device: &str, ngspice_name: &str) -> String {
-        Self::ROWS.iter().find(|row| (row.0 == "*" || row.0 == device) && row.1 == ngspice_name).map(|row| row.2).unwrap_or(ngspice_name).to_string()
+    /// Whether `row` renames a name of `device` in `table` (`model` or `instance`).
+    fn applies(row: &(&str, &str, &str, &str), device: &str, table: &str) -> bool {
+        (row.0 == "*" || row.0 == device) && (row.1 == "*" || row.1 == table)
     }
 
-    /// The ngspice spelling of an MSL name of `device`; the name itself when the table does not rename it.
-    pub fn ngspice_name(device: &str, msl_name: &str) -> String {
-        Self::ROWS.iter().find(|row| (row.0 == "*" || row.0 == device) && row.2 == msl_name).map(|row| row.1).unwrap_or(msl_name).to_string()
+    /// The MSL spelling of an ngspice name of `device` in `table`; the name itself when the table does not rename it.
+    pub fn msl_name(device: &str, table: &str, ngspice_name: &str) -> String {
+        Self::ROWS.iter().find(|row| Self::applies(row, device, table) && row.2 == ngspice_name).map(|row| row.3).unwrap_or(ngspice_name).to_string()
+    }
+
+    /// The ngspice spelling of an MSL name of `device` in `table`; the name itself when the table does not rename it.
+    pub fn ngspice_name(device: &str, table: &str, msl_name: &str) -> String {
+        Self::ROWS.iter().find(|row| Self::applies(row, device, table) && row.3 == msl_name).map(|row| row.2).unwrap_or(msl_name).to_string()
     }
 }
 
@@ -150,7 +159,7 @@ impl TwinGenerator {
             text.push_str(source);
             text.push('\n');
         }
-        let card: Vec<String> = table.card.iter().map(|entry| format!("{}: {}", RenameTable::msl_name(&table.device, &entry.name), entry.value)).collect();
+        let card: Vec<String> = table.card.iter().map(|entry| format!("{}: {}", RenameTable::msl_name(&table.device, "model", &entry.name), entry.value)).collect();
         text.push_str(&format!("/// The card of the twin.\nalias Card = {} {{ {} }};\n\n/// The twin.\nmodule Bench() {{\n", table.module, card.join(", ")));
         for node in Self::nodes(table) {
             text.push_str(&format!("    signal {node}: Electrical;\n"));
@@ -161,7 +170,7 @@ impl TwinGenerator {
         for (index, resistor) in table.resistors.iter().enumerate() {
             text.push_str(&format!("    let r{} = Resistor {{ r: {} }}({}, {});\n", index + 1, resistor.resistance, Self::terminal(&resistor.from), Self::terminal(&resistor.to)));
         }
-        let instance: Vec<String> = table.instance.iter().map(|entry| format!("{}: {}", RenameTable::msl_name(&table.device, &entry.name), entry.value)).collect();
+        let instance: Vec<String> = table.instance.iter().map(|entry| format!("{}: {}", RenameTable::msl_name(&table.device, "instance", &entry.name), entry.value)).collect();
         let nodes: Vec<String> = table.nodes.iter().map(|node| Self::terminal(node)).collect();
         text.push_str(&format!("    let d1 = Card {{ {} }}({});\n}}\n", instance.join(", "), nodes.join(", ")));
         text.replace("{  }", "{ }")
@@ -283,9 +292,13 @@ mod tests {
         assert!(netlist.contains(".model card R(is=1e-14 m=0.5)") && netlist.contains("as=2"), "{netlist}");
         let model = TwinGenerator::model(&table);
         assert!(model.contains("alias Card = SheetResistor { is: 1e-14, mj: 0.5 };") && model.contains("as_: 2"), "{model}");
-        assert_eq!(RenameTable::ngspice_name("dio", "mj"), "m");
-        assert_eq!(RenameTable::msl_name("mesa", "m"), "m_knee");
-        assert_eq!(RenameTable::msl_name("res", "m"), "m", "only the devices of the table rename `m`");
-        assert_eq!(RenameTable::msl_name("res", "tc1"), "tc1");
+        assert_eq!(RenameTable::ngspice_name("dio", "model", "mj"), "m");
+        assert_eq!(RenameTable::msl_name("mesa", "model", "m"), "m_knee");
+        assert_eq!(RenameTable::msl_name("mesa", "model", "d"), "d_active");
+        assert_eq!(RenameTable::msl_name("mesa", "instance", "m"), "m", "the instance `m` is the multiplier");
+        assert_eq!(RenameTable::msl_name("res", "model", "m"), "m", "only the devices of the table rename `m`");
+        assert_eq!(RenameTable::msl_name("res", "instance", "tc1"), "tc1");
+        assert_eq!(RenameTable::msl_name("vbic", "model", "dtemp"), "dtemp_model");
+        assert_eq!(RenameTable::msl_name("vbic", "instance", "dtemp"), "dtemp", "the instance `dtemp` keeps its name");
     }
 }

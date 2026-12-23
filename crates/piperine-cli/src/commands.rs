@@ -41,6 +41,19 @@ impl Locate {
     }
 }
 
+/// The warnings of a checked design as a command prints them.
+pub struct Warnings;
+
+impl Warnings {
+    /// Each rendered warning on standard error.
+    pub fn write(warnings: &[String], err: &mut dyn std::io::Write) {
+        for warning in warnings {
+            // a closed standard error leaves nothing to tell; a warning changes no result
+            let _ = writeln!(err, "{warning}");
+        }
+    }
+}
+
 /// Which runs of a project a command works on.
 pub struct Select;
 

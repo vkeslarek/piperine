@@ -167,7 +167,7 @@ impl OptionCapture {
 module Capped(a: Electrical, k: Electrical) { cap: Option<f64>; }
 analog for Capped {
     let bonus = cap.unwrap_or(10.0);
-    let vd = limit(v(a, k), |new, old| new + bonus);
+    let vd = limit(a, |new, old| new + bonus, b: k);
     i(a, k) +> vd * 1.0e-3;
 }
 module Top() { signal x: Electrical; let c = Capped { cap: 2.5 }(x, gnd); }
@@ -197,9 +197,10 @@ struct OptionWatch;
 impl OptionWatch {
     /// `Watch`: the crossed expression is `v(a) - level`, `level` an `Option<f64>` param read through `unwrap_or`.
     const SOURCE: &'static str = "\
-module Watch(a: Electrical) { level: Option<f64>; }
+module Watch(a: Electrical) { level: Option<f64>; signal over: Tracked; }
+analog for Watch { potential(over) +> v(a) - level.unwrap_or(0.5); }
 digital for Watch {
-    on cross(v(a) - level.unwrap_or(0.5)) { emit(\"trip\", v: v(a)); }
+    on cross(over) { emit(\"trip\", v: v(a)); }
 }
 module Top() { signal x: Electrical; let w = Watch { level: 0.25 }(x); }
 ";

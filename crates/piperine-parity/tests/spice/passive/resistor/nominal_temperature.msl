@@ -1,0 +1,11 @@
+//! Twin of `nominal_temperature.cir`: tc1 against a model tnom of 50 C at 27 C (tnom_res).
+use std::spice::passive::Resistor;
+use std::spice::source::VoltageSource;
+
+module NominalTemperature() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let v1 = VoltageSource(vin, gnd) { dc: Some(10.0) };
+    let r1 = Resistor(vin, r#out) { r: 1000.0 };
+    let r2 = Resistor(r#out, gnd) { r: 3k, tnom: 50.0, tc1: Some(0.002) };
+}

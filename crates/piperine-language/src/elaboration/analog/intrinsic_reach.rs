@@ -2,10 +2,11 @@
 //!
 //! `ddx`, `ac_stim` and `bound_step` stand wherever a run-time value is computed, a `fn`, a method and a closure included. Each
 //! of the three belongs to the code that calls: a derivative reads the caller's probes and arguments, a stimulus and a step
-//! bound are sites of the body's `analog` block. So one rule holds for user and `std` functions alike: a call that reaches one is
+//! bound are sites of the body's `analog` block. The past of a carrier (`ddt`, `delay`, `convolve`, `last_accepted`, §14 rule 3a)
+//! is a site of the body too, of the node the caller names. So one rule holds for user and `std` functions alike: a call that reaches one is
 //! inlined as statements where it stands (`digital/records.rs`), its parameters locals that hold the arguments, never made a function
 //! of the IR. The name of such a function or closure stands for its source, read among the names it was bound among (a closure
-//! captures by value where it is made, §1.5.14); one that reaches `ac_stim` or `bound_step` has no value of its own, and one used
+//! captures by value where it is made, §1.5.14); one that reaches a site has no value of its own, and one used
 //! as a value is refused by name.
 
 use std::collections::BTreeSet;
@@ -85,7 +86,7 @@ impl AnalogLowering<'_, '_, '_> {
         }
     }
 
-    /// Whether the value `expression` is a function or a closure that holds an `ac_stim` or a `bound_step`: it has no value of
+    /// Whether the value `expression` is a function or a closure that holds a site (`IntrinsicReach::holds_site`): it has no value of
     /// its own, only calls.
     pub(in crate::elaboration) fn holds_site_callable(&self, scope: &ElaboratorScope, expression: BodyExpressionId) -> bool {
         self.intrinsic_callable(scope, expression).is_some_and(|(_, reach)| reach.holds_site())

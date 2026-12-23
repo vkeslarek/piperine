@@ -81,7 +81,7 @@ fn call01_ac1_function_method_written_x_f_t_f() {
          let m0 = p.m(1.0); let m1 = p.m(1.0, c: 3.0); \
          let t0 = Tr::t(p, 1.0, c: 3.0); let t1 = p.t(1.0, 2.0); let t2 = P::m(p, 1.0, c: 3.0); \
          let s0 = ac_stim(1.0); let s1 = ac_stim(1.0, phase: 0.5); \
-         let d0 = delay(1.0, 2.0); let d1 = delay(1.0, 2.0, max: 4.0);",
+         let d0 = noise(1.0); let d1 = noise(1.0, name: \"hiss\");",
     );
     let bound = BoundCalls::bound;
     // a function
@@ -100,8 +100,8 @@ fn call01_ac1_function_method_written_x_f_t_f() {
     // a core primitive: a core function and a core module
     assert_eq!(calls.slots("ac_stim(1.0)"), [bound("1.0"), None]);
     assert_eq!(calls.slots("ac_stim(1.0, phase: 0.5)"), [bound("1.0"), bound("0.5")]);
-    assert_eq!(calls.slots("delay(1.0, 2.0)"), [bound("1.0"), bound("2.0"), None, None]);
-    assert_eq!(calls.slots("delay(1.0, 2.0, max: 4.0)"), [bound("1.0"), bound("2.0"), bound("4.0"), None]);
+    assert_eq!(calls.slots("noise(1.0)"), [bound("1.0"), None]);
+    assert_eq!(calls.slots("noise(1.0, name: \"hiss\")"), [bound("1.0"), bound("\"hiss\"")]);
     // a placement of a module with a result
     assert_eq!(calls.slots("G(1.0)"), [bound("1.0"), None, None]);
     assert_eq!(calls.slots("G(1.0, j: 3.0)"), [bound("1.0"), None, bound("3.0")]);
@@ -117,7 +117,7 @@ fn call01_ac1_function_method_written_x_f_t_f() {
         ("p.m(1.0, 2.0, 3.0, 4.0)", "E0141"),
         ("Tr::t(p)", "E0141"),
         ("ac_stim()", "E0141"),
-        ("delay(1.0)", "E0141"),
+        ("noise()", "E0141"),
         ("P()", "E0141"),
         ("P(1.0, 2.0)", "E0141"),
     ] {

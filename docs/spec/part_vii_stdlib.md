@@ -36,6 +36,8 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | §22.13 | `std::spice` | `spice/mod.msl`, `spice/*.msl` |
 | §22.14 | `std::complex` | `complex.msl` |
 
+`std::values` holds the fixed-point numbers `SFix` and `UFix` too (§22.1.9), beside the functions of values and the edges of `Bit`.
+
 **Implemented by the engine.**
 
 | Item | Entry | Reason |
@@ -57,19 +59,19 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `source_scale` | §22.8.2 | a value only the simulator has (§14) |
 | `is_static` | §22.8.2 | a value only the simulator has (§14) |
 | `is_operating_point` | §22.8.2 | a value only the simulator has (§14) |
-| `cross` | §22.8.1 | a body only the simulator has (§14) |
+| `cross` | §22.8.1 | the history of a carrier, which only the solver keeps (§14) |
 | `at` | §22.8.1 | a body only the simulator has (§14) |
 | `settle` | §22.8.1 | a value only the simulator has (§14) |
 | `panic` | §22.8.1 | the failure of the path that runs (§1 rule 11): no MSL text ends a path |
 | `ddx` | §22.8.3 | a value only the simulator has (§14) |
 | `ac_stim` | §22.8.3 | a value only the simulator has (§14) |
 | `bound_step` | §22.8.3 | a step only the simulator takes (§14) |
-| `ddt` | §22.8.4 | a body only the simulator has (§14) |
-| `delay` | §22.8.4 | a body only the simulator has (§14) |
-| `limit` | §22.8.4 | a body only the simulator has (§14) |
+| `ddt` | §22.8.2 | the history of a carrier, which only the solver keeps (§14) |
+| `delay` | §22.8.2 | the history of a carrier, which only the solver keeps (§14) |
+| `limit` | §22.8.2 | the last iterate of a carrier, which only the solver keeps (§14) |
 | `noise` | §22.8.4 | a body only the simulator has (§14) |
-| `convolve` | §22.8.4 | a body only the simulator has (§14) |
-| `last_accepted` | §22.8.4 | the value at the last accepted point, a state only the solver keeps (§14.15) |
+| `convolve` | §22.8.2 | the history of a carrier, which only the solver keeps (§14) |
+| `last_accepted` | §22.8.2 | the value at the last accepted point, a state only the solver keeps (§14.15) |
 | `emit` | §22.9.2 | writes a record to a stream of the run |
 | `finish` | §22.6.2 | writes the reserved stream `sim` |
 | `check` | §22.6.3 | writes the reserved stream `checks` |
@@ -110,6 +112,7 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `init` | module, result `Event` | §22.1.6 | `changed` |
 | `every` | module, result `Event` | §22.1.7 | `at` |
 | `since` | module, result `f64` | §22.1.8 | `changed`, `now` |
+| `SFix`, `UFix` | value types | §22.1.9 | `Int`, `UInt`, `Add`, `Mul`, `From` |
 | `State` | nature | §22.2.1 | `Potential`, `Flow` |
 | `Value`, `Rate` | quantity struct | §22.2.1 | — |
 | `pos`, `rate` | `fn` | §22.2.1 | `potential`, `flow` |
@@ -130,6 +133,9 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `table_model` | `fn` | §22.2.15 | — |
 | `db10`, `db20` | `fn` | §22.2.16 | — |
 | `normal` | `fn` | §22.2.17 | — |
+| `Charge`, `Flux`, `Tracked` | nature | §22.2.18 | `Potential` |
+| `Coulomb`, `Weber` | quantity struct | §22.2.18 | — |
+| `charge`, `flux` | `fn` | §22.2.18 | `potential` |
 | `Strength`, `Driven` | value types | §22.3.1 | `Logic` |
 | `Driven::strongest` | `fn` | §22.3.2 | `same` |
 | `sum` | `fn` | §22.3.4 | — |
@@ -165,19 +171,23 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `Nature`, `Fn` | intrinsic trait | §22.8.1 | §3, §4 |
 | `Discrete`, `Potential`, `Flow`, `Continuous`, `Conservative` | trait | §22.8.1 | §4 |
 | `Probe` | intrinsic trait | §22.8.1 | §14.2.2 |
+| `InstanceMultiplicity` | trait | §22.8.1 | §8.5.6 |
 | `RecordFields` | intrinsic trait | §22.8.1 | §3.2.13 |
 | `EnumWithoutFields` | intrinsic trait | §22.8.1 | §1.3.7, §1.4.5 |
 | `Changes`, `Shared`, `Conserved` | intrinsic trait | §22.8.1 | §5.1.7, §5.2.7, §6 rule 10 |
 | `As` | intrinsic trait | §22.8.1 | §1.4.5 |
 | `temperature`, `simparam`, `analysis` | `fn` | §22.8.1 | §14.4 |
-| `cross`, `at` | core module, result `Event` | §22.8.1 | §13, §14.9 |
+| `at` | core module, result `Event` | §22.8.1 | §13, §14.9 |
 | `settle` | `fn`, result `Event` | §22.8.1 | §13, §14.9 |
 | `panic` | `fn` | §22.8.1 | §1 rule 11 |
 | `potential`, `flow` | `fn` | §22.8.2 | §14.1 |
 | `now`, `freq`, `gmin`, `source_scale`, `is_static`, `is_operating_point` | `fn` | §22.8.2 | §14.4 |
 | `ddx`, `ac_stim`, `bound_step` | `fn` | §22.8.3 | §14.2, §14.3, §14.10 |
-| `ddt`, `delay`, `limit`, `noise`, `convolve` | core module, result `f64` | §22.8.4 | §14.5 to §14.8, §14.14 |
-| `last_accepted` | core module, result `Option<f64>` | §22.8.4 | §14.15 |
+| `ddt`, `delay`, `convolve` | `fn` over a carrier, result `f64` | §22.8.2 | §14.5, §14.6, §14.14 |
+| `limit` | `fn` over a carrier, result `f64` | §22.8.2 | §14.7 |
+| `cross` | `fn` over a carrier, result `Event` | §22.8.1 | §13, §14.9 |
+| `noise` | core module, result `f64` | §22.8.4 | §14.8 |
+| `last_accepted` | `fn` over a carrier, result `Option<f64>` | §22.8.2, §22.8.5 | §14.15 |
 | `RecordValue` | trait | §22.9.1 | — |
 | `emit` | `fn` | §22.9.2 | — |
 | `Range`, `Iterator` | intrinsic struct | §22.10 | §1.5.11, H.6, H.7 |
@@ -636,7 +646,7 @@ digital for every {
 
 1. The `n`-th firing is at `t0 + n · period`, rounded to a tick (§15), for `n = 0, 1, …`.
 2. Each firing commits `k`, which re-arms the `at` (§13 rule 4).
-3. `t0` and `period` are value inputs. A change of a carrier or param they read re-arms the `at` with the current `k`.
+3. `t0` and `period` are operands. A change of a carrier or param they read re-arms the `at` with the current `k`.
 4. `every` never fires where time does not advance (§16.1.3).
 5. A continued transient keeps `k` and the armed time (§16.4). The sequence continues.
 
@@ -684,6 +694,110 @@ digital<T> for since<T> {
 | `since(s)` | `0 − t`: `inf` before the first change, `0` after one at `(0, ·)` | `now() − t` | `now() − t` | as the equilibrium solve |
 
 In an analysis run at a transient's last instant `now()` is that instant (§16.2), in every column.
+
+#### 22.1.9 `SFix` and `UFix`
+
+Fixed-point numbers are a library of `std::values`, written in MSL. No intrinsic, no literal and no `as` rule is involved: the value is an integer, the scale is the const argument, and the operators are the `impl`s of the traits of §22.7.
+
+```rust
+/// A signed fixed-point number of `N` bits whose last `F` bits are the fraction: the value is `raw / 2^F`.
+#[derive(Repr, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
+pub struct SFix<const N: usize, const F: usize> {
+    /// The integer that holds the number: the value times `2^F`.
+    pub raw: Int<N>,
+}
+
+/// An unsigned fixed-point number of `N` bits whose last `F` bits are the fraction: the value is `raw / 2^F`.
+#[derive(Repr, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
+pub struct UFix<const N: usize, const F: usize> {
+    /// The integer that holds the number: the value times `2^F`.
+    pub raw: UInt<N>,
+}
+
+impl<const N: usize, const F: usize> From<f64> for SFix<N, F> {
+    /// The fixed-point number nearest toward zero: `(x * 2^F)` truncated and clamped as `as` does (§1.4.5).
+    fn from(x: f64) -> SFix<N, F> {
+        SFix { raw: (x * 2.0.powi(F as i32)) as Int<N> }
+    }
+}
+
+impl<const N: usize, const F: usize> SFix<N, F> {
+    /// The value as a real: `raw / 2^F`.
+    pub fn to_f64(self) -> f64 {
+        (self.raw as f64) / 2.0.powi(F as i32)
+    }
+}
+
+impl<const N: usize, const F: usize> From<f64> for UFix<N, F> {
+    /// The fixed-point number nearest toward zero: `(x * 2^F)` truncated and clamped as `as` does, at zero below it
+    /// (§1.4.5).
+    fn from(x: f64) -> UFix<N, F> {
+        UFix { raw: (x * 2.0.powi(F as i32)) as UInt<N> }
+    }
+}
+
+impl<const N: usize, const F: usize> UFix<N, F> {
+    /// The value as a real: `raw / 2^F`.
+    pub fn to_f64(self) -> f64 {
+        (self.raw as f64) / 2.0.powi(F as i32)
+    }
+}
+
+impl<const N: usize, const F: usize> Add for SFix<N, F> {
+    /// The sum of the two integers, wrapping as they do.
+    fn add(self, rhs: SFix<N, F>) -> SFix<N, F> {
+        SFix { raw: self.raw + rhs.raw }
+    }
+}
+
+impl<const N: usize, const F: usize> Sub for SFix<N, F> {
+    /// The difference of the two integers, wrapping as they do.
+    fn sub(self, rhs: SFix<N, F>) -> SFix<N, F> {
+        SFix { raw: self.raw - rhs.raw }
+    }
+}
+
+impl<const N: usize, const F: usize> Add for UFix<N, F> {
+    /// The sum of the two integers, wrapping as they do.
+    fn add(self, rhs: UFix<N, F>) -> UFix<N, F> {
+        UFix { raw: self.raw + rhs.raw }
+    }
+}
+
+impl<const N: usize, const F: usize> Sub for UFix<N, F> {
+    /// The difference of the two integers, wrapping as they do.
+    fn sub(self, rhs: UFix<N, F>) -> UFix<N, F> {
+        UFix { raw: self.raw - rhs.raw }
+    }
+}
+
+impl<const N: usize, const F: usize> Neg for SFix<N, F> {
+    /// The negation of the integer, wrapping: the least value is its own negation.
+    fn neg(self) -> SFix<N, F> {
+        SFix { raw: -self.raw }
+    }
+}
+
+impl<const N: usize, const F: usize, const M: usize, const G: usize> Mul<SFix<M, G>, SFix<{ N + M }, { F + G }>> for SFix<N, F> {
+    /// The exact product: each integer is widened to `N + M` bits, which hold it.
+    fn mul(self, rhs: SFix<M, G>) -> SFix<{ N + M }, { F + G }> {
+        SFix { raw: (self.raw as Int<{ N + M }>) * (rhs.raw as Int<{ N + M }>) }
+    }
+}
+
+impl<const N: usize, const F: usize, const M: usize, const G: usize> Mul<UFix<M, G>, UFix<{ N + M }, { F + G }>> for UFix<N, F> {
+    /// The exact product: each integer is widened to `N + M` bits, which hold it.
+    fn mul(self, rhs: UFix<M, G>) -> UFix<{ N + M }, { F + G }> {
+        UFix { raw: (self.raw as UInt<{ N + M }>) * (rhs.raw as UInt<{ N + M }>) }
+    }
+}
+```
+
+1. `SFix` holds an `Int<N>` and `UFix` a `UInt<N>`; each derives `Repr`, the comparisons, `Hash`, `Debug` and `Default`, so it is a value type a carrier, a signal and a port take. Comparisons compare the integers, so only two values of equal `N` and `F` compare.
+2. `SFix::<16, 4>::from(2.5)` holds the bits of the `Int<16>` 40, and `to_f64()` gives 2.5. `From<f64>` truncates toward zero and clamps at the bounds of the integer, at zero for `UFix`.
+3. `+` and `-` of two values of equal `N` and `F` give the integer sum or difference, wrapping as `Int<N>` does (`UInt<N>` for `UFix`); `-` on one `SFix` negates its integer. Two values of different `F` added or compared have no impl and are `E0180`. `Div` is not declared.
+4. `SFix<N, F> * SFix<M, G>` is `SFix<{ N + M }, { F + G }>` and holds the exact product, because each operand is widened to `N + M` bits before the integer product, and the product of two values of `N` and `M` bits fits `N + M` bits (`UFix` alike).
+5. Nothing narrows a result: a model that wants `SFix<N, F>` back writes the narrowing it means (a shift of `raw`, then `as Int<N>`), where the loss is visible.
 
 ---
 
@@ -771,7 +885,7 @@ pub module noise_table<const N: usize>(name: Option<str>) -> f64 {
 1. Each use is one instance, hence one noise source (§11.1). Two uses are independent. One instance read in two contributions is fully correlated.
 2. `name` groups sources in reports. It has no effect on correlation.
 3. `psd` is read only where the source is a source (§16.2). `flicker_noise` is never evaluated at `freq() == 0`.
-4. Nothing multiplies noise power: a model that wants a multiplicity scales `psd` itself (§8.5).
+4. `psd` is that of one copy: it is scaled by the multiplicity of the instance (§8.5.6), and by nothing else.
 
 > **Resolution.** `table` is a param, an array passed to `table_model` by value (§1.4.6). The definition is `noise(table_model(freq(), table, "1C"), name)`: linear interpolation, the end values held outside the table (Verilog-AMS LRM 2.4 §4.6.4.3).
 
@@ -783,7 +897,12 @@ pub module noise_table<const N: usize>(name: Option<str>) -> f64 {
 
 ```rust
 pub module limexp(x: f64) -> f64 {
-    limit(x, |new, old| deltalim(new, old, 1.0)).exp()
+    signal held: Tracked; // the operand, over time: `limit` reads its last iterate
+    limit(held, |new, old| deltalim(new, old, 1.0)).exp()
+}
+
+analog for limexp {
+    potential(held) +> x;
 }
 
 pub fn pnjlim(new: f64, old: f64, nvt: f64, vcrit: f64) -> f64 {
@@ -911,7 +1030,7 @@ pub fn deltalim(new: f64, old: f64, delta: f64) -> f64 {
 1. Each limiting function is a pure `fn(new, old) -> f64`, passed to `limit` directly or in a closure (§18).
 2. A limiting function changes the Newton path, never the answer (§18 rule 5).
 3. `limexp(x)` equals `x.exp()` at convergence. Per iteration its argument moves by at most 1.0.
-4. `limexp` is one `limit` instance per use. It vetoes convergence while active (§17.1.3).
+4. `limexp` is one instance per use, holding one limiting site over its own signal. It vetoes convergence while active (§17.1.3).
 5. For differentiation `limit` is transparent (§18 rule 3): the derivative of `limexp(x)` is `limexp(x)`.
 
 > **Resolution.** `deltalim(new, old, delta)` is `new.clamp(old − delta, old + delta)`. `pnjlim`, `fetlim` and `limvds` are the ngspice functions of the same names (Appendix C.2) written in MSL, branch by branch; `pnjlim` has the forward-bias step of `DEVpnjlim` (for `vold > 0`, with `arg = (vnew − vold)/vt`: `vold + vt·(2 + ln(arg − 2))` when `arg > 0`, else `vold − vt·(2 + ln(2 − arg))`; for `vold <= 0`, `vt·ln(vnew/vt)`) and its reverse-bias branch (a `vnew < 0` below `−vold − 1`, or below `2·vold − 1` when `vold <= 0`, is raised to that bound). Their exact step is not observable at convergence and is not normative.
@@ -925,61 +1044,73 @@ pub fn deltalim(new: f64, old: f64, delta: f64) -> f64 {
 A rising crossing that is also right at the operating point.
 
 ```rust
-pub module above(e: f64, ttol: Option<f64>, etol: Option<f64>) -> Event {
-    cross(e, ttol, etol) || (init() && e > 0.0)
+/// A rising crossing of the potential of `a` that is also right at the operating point (§13 rule 5).
+pub module above<N: Continuous>(a: N, ttol: Option<f64>, etol: Option<f64>) -> Event {
+    cross(a, ttol: ttol, etol: etol) || (init() && potential(a) > 0.0)
 }
 ```
 
-1. `above(e)` fires when `cross(e)` fires (§13 rule 5).
-2. `above(e)` also fires at `(0, 0)` when `e > 0.0` in the first equilibrium solution.
-3. `ttol` and `etol` are those of `cross` (§17.3). Left out, they are `None`.
-4. A falling crossing is `above(-e)`.
-5. Each use is one instance, holding one `cross` and one `init`.
+1. `above(a)` fires when `cross(a)` fires (§13 rule 5).
+2. `above(a)` also fires at `(0, 0)` when the potential of `a` is positive in the first equilibrium solution.
+3. `ttol` and `etol` are those of `cross` (§17.3), passed by name. Left out, they are `None`.
+4. A falling crossing is `above` of a signal that holds `-e`.
+5. Each use is one instance, holding one `init`. It takes one carrier and no second: a branch or any other quantity is a signal first
+   (§13 rule 12).
 
 | At instants | Where time does not advance | Transient | Small-signal sweep |
 | --- | --- | --- | --- |
-| `above(e)` | at `(0, 0)` of the first point when `e > 0`; then when `e` rises through 0 between successive solves or sweep points | at `(0, 0)` when `e > 0`; then located in time; also across a jump and across the rounds of the operating point | none |
+| `above(a)` | at `(0, 0)` of the first point when `potential(a) > 0`; then when it rises through 0 between successive solves or sweep points | at `(0, 0)` when `potential(a) > 0`; then located in time; also across a jump and across the rounds of the operating point | none |
 
 #### 22.2.6 `absdelta`
 
-Fires at the start, and each time `e` has moved by `delta` since it last fired.
+Fires at the start, and each time the potential of `a` has moved by `delta` since it last fired.
 
 ```rust
-pub module absdelta(e: f64, delta: f64) -> Event {
+/// Fires at the start, and each time the potential of `a` has moved by `delta` since it last fired.
+pub module absdelta<N: Continuous>(a: N, delta: f64) -> Event {
     signal last: Bit<f64> = 0.0;
-    let moved = init() || cross(e - last - delta) || cross(last - delta - e);
+    signal rising: Tracked;
+    signal falling: Tracked;
+    let moved = init() || cross(rising) || cross(falling);
     moved
 }
 
-digital for absdelta {
+analog<N> for absdelta<N> {
+    potential(rising) +> potential(a) - last - delta;
+    potential(falling) +> last - delta - potential(a);
+}
+
+digital<N> for absdelta<N> {
     on moved {
-        last <- e;
+        last <- potential(a);
     }
 }
 ```
 
-1. The first firing is `init()`. Its reaction commits `last <- e`, read at the first solution.
-2. Later firings are located crossings of `e` through `last + delta` upward or `last − delta` downward.
-3. Each firing re-seats `last`, which re-forms both crossing expressions.
-4. `delta` **SHOULD** be positive. With `delta <= 0` each expression is positive once `e` has drifted from `last`. No rising crossing is then guaranteed.
-5. The reaction probes, so each firing is a time point (§17.2).
+1. The first firing is `init()`. Its reaction commits `last <- potential(a)`, read at the first solution.
+2. Later firings are located crossings of the potential of `a` through `last + delta` upward or `last − delta` downward.
+3. Each firing re-seats `last`, which re-forms both signals' contributions.
+4. `delta` **SHOULD** be positive. With `delta <= 0` each signal is positive once the potential has drifted from `last`. No rising crossing is then guaranteed.
+5. The reaction probes, so each firing is a time point (§17.2). Each use is one instance, holding one `init`; its two crossings are of
+   `Tracked` signals, so their default `etol` is the `ABSTOL` of `Tracked` (`1e-6`, §17.3).
 
 | At instants | Where time does not advance | Transient | Small-signal sweep |
 | --- | --- | --- | --- |
-| `absdelta(e, d)` | at the first point; then when `e` has moved by `d` between successive solves or sweep points | at `(0, 0)`; then located in time | none |
+| `absdelta(a, d)` | at the first point; then when the potential of `a` has moved by `d` between successive solves or sweep points | at `(0, 0)`; then located in time | none |
 
 #### 22.2.7 `last_crossing`
 
-Time of the last rising crossing of `e`; `-1.0` before the first.
+Time of the last rising crossing of the potential of `a`; `-1.0` before the first.
 
 ```rust
-pub module last_crossing(e: f64) -> f64 {
+/// Time of the last rising crossing of the potential of `a`; `-1.0` before the first.
+pub module last_crossing<N: Continuous>(a: N) -> f64 {
     signal t: Bit<f64> = -1.0;
     t // a plain real, so analog may read it (§3.3.6)
 }
 
-digital for last_crossing {
-    on cross(e) {
+digital<N> for last_crossing<N> {
+    on cross(a) {
         t <- now();
     }
 }
@@ -987,13 +1118,13 @@ digital for last_crossing {
 
 1. The result is a discrete value: piecewise constant, changing one microstep after each located crossing.
 2. The recorded time is the tick the crossing was rounded up to (§15).
-3. Only rising crossings are recorded. The falling ones are `last_crossing(-e)`.
+3. Only rising crossings are recorded. The falling ones are `last_crossing` of a signal that holds `-e`.
 4. A crossing at the operating point is not recorded: `cross` needs two solutions (§16).
 5. When `analog` reads the result, each update is a jump (§15.2). The jump moves no state.
 
 | Result | Equilibrium solve | Transient step | Jump solve | Small-signal sweep |
 | --- | --- | --- | --- | --- |
-| `last_crossing(e)` | constant; `-1.0`, or `0.0` after a crossing between solves | constant during the step | constant | constant: no response |
+| `last_crossing(a)` | constant; `-1.0`, or `0.0` after a crossing between solves | constant during the step | constant | constant: no response |
 
 #### 22.2.8 `idt`
 
@@ -1010,7 +1141,7 @@ analog<S> for idt<S> {
     if hold {
         potential(y) +> ic.unwrap_or(0.0);
     } else {
-        flow(y) +> ddt(potential(y)) - x;
+        flow(y) +> ddt(y) - x;
     }
 }
 ```
@@ -1026,7 +1157,7 @@ Static semantics:
 1. The branch `(y, gnd)` is a switch branch (§11 rule 2). Its selector is `hold`.
 2. `reset` **MUST NOT** depend on a probe (§11 rule 3). It may read params, discrete carriers and the environment.
 3. A discrete carrier read in `reset` or `ic` passes through `level` (§3.3.5).
-4. `ic` and `x` are value inputs. They **MAY** probe and are differentiated (§8.3.1).
+4. `ic` and `x` are operands. They **MAY** probe and are differentiated (§8.3.1).
 5. An instance **MAY** read its own result in `x`: `let y = idt(f(y));` is `y' = f(y)` (§8.3.5).
 6. `S` selects the tolerances: the potential `abstol` of `S` for the state, its flow `abstol` for the row.
 
@@ -1058,18 +1189,25 @@ The integral of `x` wrapped into `[lo, lo + modulus)`, with `lo = offset.unwrap_
 pub module idtmod<S: Conservative = State>(x: f64, ic: Option<f64>, modulus: f64, offset: Option<f64>) -> f64 {
     signal base: Bit<Option<f64>>; // where the integral was last seated; None before the first wrap
     signal seat: Bit = false; // true for the one microstep that seats it
+    signal over: Tracked; // positive over the top of the interval
+    signal under: Tracked; // positive under its bottom
     let lo = offset.unwrap_or(0.0);
     let start = lo + (ic.unwrap_or(0.0) - lo).rem_euclid(modulus);
     let acc = idt::<S>(x, base.unwrap_or(start), reset: seat);
     acc
 }
 
+analog<S> for idtmod<S> {
+    potential(over) +> acc - lo - modulus;
+    potential(under) +> lo - acc;
+}
+
 digital<S> for idtmod<S> {
-    on cross(acc - lo - modulus) {
+    on cross(over) {
         base <- Some(acc - modulus);
         seat <- true;
     } // over the top
-    on cross(lo - acc) {
+    on cross(under) {
         base <- Some(acc + modulus);
         seat <- true;
     } // under the bottom
@@ -1117,33 +1255,43 @@ enum Slewing {
 pub module slew(x: f64, rise: Option<f64>, fall: Option<f64>) -> f64 {
     signal y: State;
     signal mode: Bit<Slewing> = Slewing::Track;
+    signal xin: Tracked; // the operand, over time
+    signal climb: Tracked; // positive while x runs away upward
+    signal fall_away: Tracked; // positive while x runs away downward
+    signal gap: Tracked; // the output less the operand
+    signal gap_back: Tracked;
     let (r, f) = (rise.unwrap_or(inf), fall.unwrap_or(inf));
-    let dx = ddt(x);
+    let dx = ddt(xin);
     pos(y)
 }
 
 analog for slew {
+    potential(xin) +> x;
+    potential(climb) +> dx - r;
+    potential(fall_away) +> -dx - f;
+    potential(gap) +> pos(y) - x;
+    potential(gap_back) +> x - pos(y);
     match mode {
         Slewing::Track => {
             pos(y) +> x;
         },
         Slewing::Up => {
-            rate(y) +> ddt(pos(y)) - r;
+            rate(y) +> ddt(y) - r;
         },
         Slewing::Down => {
-            rate(y) +> ddt(pos(y)) + f;
+            rate(y) +> ddt(y) + f;
         },
     }
 }
 
 digital for slew {
-    on above(dx - r) && mode == Slewing::Track {
+    on above(climb) && mode == Slewing::Track {
         mode <- Slewing::Up;
     } // x runs away upward
-    on above(-dx - f) && mode == Slewing::Track {
+    on above(fall_away) && mode == Slewing::Track {
         mode <- Slewing::Down;
     }
-    on (cross(pos(y) - x) || cross(x - pos(y))) && mode != Slewing::Track {   // caught up
+    on (cross(gap) || cross(gap_back)) && mode != Slewing::Track {   // caught up
         mode <- if dx > r { Slewing::Up } else if dx < -f { Slewing::Down } else { Slewing::Track };
     }
 }
@@ -1151,7 +1299,7 @@ digital for slew {
 
 | Argument | Meaning | Left out |
 | --- | --- | --- |
-| `x` | the input; a value input, so it **MAY** probe (§8.1) | required |
+| `x` | the input; an operand, so it **MAY** probe (§8.1) | required |
 | `rise` | the largest upward rate, a positive number | no bound |
 | `fall` | the largest downward rate, given as a positive number | no bound |
 
@@ -1252,6 +1400,7 @@ pub module zi_nd<const N: usize, const D: usize>(x: f64, period: f64) -> f64 {
     signal ys: [Bit<f64>; D] = [0.0; D]; // ys[k] = y[n−1−k]
     signal vout: Bit<f64> = 0.0; // the current sample y[n]
     signal y: State;
+    signal xin: Tracked; // the operand, over time: `delay` reads its past
     let sampled = analysis(Analysis::Transient) && !is_static();
     pos(y)
 }
@@ -1283,15 +1432,16 @@ digital<N, D> for zi_nd<N, D> {
 }
 
 analog<N, D> for zi_nd<N, D> {
+    potential(xin) +> x;
     if sampled {
         pos(y) +> vout;
     } else {
         let acc = 0.0;
         for k in 0..N {
-            acc += num[k] * delay(x, k as f64 * period);
+            acc += num[k] * delay(xin, k as f64 * period);
         }
         for k in 0..D {
-            acc -= den[k] * delay(pos(y), (k + 1) as f64 * period);
+            acc -= den[k] * delay(y, (k + 1) as f64 * period);
         }
         rate(y) +> pos(y) - acc; // the row of y: y = Σ num·x(t−kT) − Σ den·y(t−(k+1)T)
     }
@@ -1300,7 +1450,7 @@ analog<N, D> for zi_nd<N, D> {
 
 > **Resolution.** The sample carrier is named `vout` here. The design names it `out`, which is a reserved word (Appendix A.1).
 
-> **Resolution.** At each placement, `period` **MUST** be a discrete expression that is constant during an analysis. `at` (§13 rule 11) and `delay` without `max` (§14.6.2) require it, per instance, after value inputs are substituted.
+> **Resolution.** At each placement, `period` **MUST** be a discrete expression that is constant during an analysis. `at` (§13 rule 11) and `delay` without `max` (§14.6.2) require it, per instance, after operands are substituted.
 
 1. The transfer function is `H(z) = Σ num[k]·z^−k / (1 + Σ den[k]·z^−(k+1))`. The leading denominator coefficient is 1 and is not written.
 2. `num` and `den` are params, given in a param block: `zi_nd(v(inp), 1u) { num: [0.5, 0.5], den: [] }`.
@@ -1363,17 +1513,13 @@ fn den_q<const D: usize>(poles: [(f64, f64); D]) -> [f64; D] {
 pub module zi_zp<const N: usize, const D: usize>(x: f64, period: f64) -> f64 {
     zeros: [(f64, f64); N] where conjugate_closed(zeros);
     poles: [(f64, f64); D] where conjugate_closed(poles);
-    zi_nd::<{
-        N + 1
-    }, D>(x, period) { num: poly_q(zeros), den: den_q(poles) }
+    zi_nd::<{ N + 1 }, D>(x, period) { num: poly_q(zeros), den: den_q(poles) }
 }
 
 pub module zi_zd<const N: usize, const D: usize>(x: f64, period: f64) -> f64 {
     zeros: [(f64, f64); N] where conjugate_closed(zeros);
     den: [f64; D];
-    zi_nd::<{
-        N + 1
-    }, D>(x, period) { num: poly_q(zeros), den }
+    zi_nd::<{ N + 1 }, D>(x, period) { num: poly_q(zeros), den }
 }
 
 pub module zi_np<const N: usize, const D: usize>(x: f64, period: f64) -> f64 {
@@ -1433,7 +1579,7 @@ pub module laplace_nd<const N: usize, const D: usize>(x: f64) -> f64 where D >= 
     signal w: [State; D - 1]; // w[k]: the k-th derivative of W, where den(s)·W = x
     signal y: State; // the output num(s)·W, a node: a closure reads no carrier (§3 rule 7)
     let top = if D > 1 {
-        ddt(pos(w[D - 2]))
+        ddt(w[D - 2])
     } else {
         x / den[0]
     };
@@ -1452,7 +1598,7 @@ analog<N, D> for laplace_nd<N, D> {
     pos(y) +> sum;
     for k in 0..D - 1 {
         if k + 2 < D {
-            rate(w[k]) +> ddt(pos(w[k])) - pos(w[k + 1]);
+            rate(w[k]) +> ddt(w[k]) - pos(w[k + 1]);
         }
     }
     if D > 1 {
@@ -1467,27 +1613,19 @@ analog<N, D> for laplace_nd<N, D> {
 pub module laplace_zp<const N: usize, const D: usize>(x: f64) -> f64 where N <= D {
     zeros: [(f64, f64); N] where conjugate_closed(zeros);
     poles: [(f64, f64); D] where conjugate_closed(poles);
-    laplace_nd::<{
-        N + 1
-    }, {
-        D + 1
-    }>(x) { num: poly_s(zeros), den: poly_s(poles) }
+    laplace_nd::<{ N + 1 }, { D + 1 }>(x) { num: poly_s(zeros), den: poly_s(poles) }
 }
 
 pub module laplace_zd<const N: usize, const D: usize>(x: f64) -> f64 where N < D {
     zeros: [(f64, f64); N] where conjugate_closed(zeros);
     den: [f64; D];
-    laplace_nd::<{
-        N + 1
-    }, D>(x) { num: poly_s(zeros), den }
+    laplace_nd::<{ N + 1 }, D>(x) { num: poly_s(zeros), den }
 }
 
 pub module laplace_np<const N: usize, const D: usize>(x: f64) -> f64 where N <= D + 1 {
     num: [f64; N];
     poles: [(f64, f64); D] where conjugate_closed(poles);
-    laplace_nd::<N, {
-        D + 1
-    }>(x) { num, den: poly_s(poles) }
+    laplace_nd::<N, { D + 1 }>(x) { num, den: poly_s(poles) }
 }
 ```
 
@@ -1496,7 +1634,7 @@ pub module laplace_np<const N: usize, const D: usize>(x: f64) -> f64 where N <= 
 3. A complex root **MUST** appear with its conjugate. The leading denominator coefficient of `laplace_nd` **MUST** be non-zero (`den[D - 1] != 0.0`): `den: [1.0, 0.0]` would give `H(s) = s`, improper, with fewer poles than the `D - 1` states of rule 5. A zero leading coefficient (so also a denominator that is identically zero) is an error. Each is a false `where` of the param: `E0317`.
 4. `laplace_nd` requires `D >= 1` and `N <= D`: a proper transfer function. A placement that breaks it is `E0304`.
 5. The filter is realized with `ddt` on internal `State` nodes, in the controllable canonical form. Its states obey the jump rule (§15.2.1). With `D == 1` there is no state and the result is `num[0] * x / den[0]`.
-6. `x` is a value input: it **MAY** probe and is differentiated.
+6. `x` is an operand: it **MAY** probe and is differentiated.
 7. Applied to a noise result, the filter is `H(jω)·n` (§11.1).
 
 > **Resolution.** The transfer function and the number of states are normative; the controllable canonical form is the definition above.
@@ -1600,6 +1738,64 @@ on clk.changed() {
 ```
 
 ---
+
+#### 22.2.18 `Charge`, `Flux`, `Tracked`
+
+The natures of a value kept over time: a value has no memory, a carrier has, and these are the carriers of a charge, of a flux
+linkage and of any other value.
+
+```rust
+/// The quantity of a charge.
+pub struct Coulomb;
+
+/// The quantity of a flux linkage.
+pub struct Weber;
+
+/// A charge, a signal-flow nature: one potential, no flow. A capacitor declares `signal q: Charge`, contributes its charge once,
+/// and reads the rate of that node (§6 rule 19).
+pub nature Charge;
+
+impl Potential<Coulomb> for Charge {
+    const UNITS: str = "C";
+    const ABSTOL: f64 = 1e-14;
+}
+
+/// A flux linkage, a signal-flow nature, for an inductor.
+pub nature Flux;
+
+impl Potential<Weber> for Flux {
+    const UNITS: str = "Wb";
+    const ABSTOL: f64 = 1e-14;
+}
+
+/// Any value kept over time: a threshold crossed, a limited junction voltage, a past kept for a model. `Value` is the quantity of
+/// `State` (§22.2.1).
+pub nature Tracked;
+
+impl Potential<Value> for Tracked {
+    const ABSTOL: f64 = 1u;
+}
+
+/// The charge of the node `a`, against `b` or, `b` left out, the reference (§14.1).
+pub fn charge<N: Potential<Coulomb>>(a: N, b: Option<N>) -> f64 {
+    potential(a, b)
+}
+
+/// The flux linkage of the node `a`, against `b` or, `b` left out, the reference (§14.1).
+pub fn flux<N: Potential<Weber>>(a: N, b: Option<N>) -> f64 {
+    potential(a, b)
+}
+```
+
+1. A node of these natures is a signal-flow node (§6 rule 2): `impl Flow` for them is absent, so `flow(q)` and `i(q)` are an
+   unsatisfied bound (`E0187`, §6 rule 10). It has one potential driver, and a contribution to it is `charge(q) +> expr;`,
+   `flux(phi) +> expr;` or `potential(t) +> expr;`.
+2. A node of these natures is explicit (§6 rule 19) whenever its expression does not read it: the usual case, so none of the
+   three adds an unknown.
+3. A model declares its own such natures and probes the same way (§22 rule 3): a `signal q: Charge` of a capacitor is nothing
+   `std` alone can write.
+4. `Tracked` is the nature of "the value of an expression kept over time": `signal over: Tracked; potential(over) +> v(inp) -
+   threshold;`. A `let` names a value at an instant; a `signal` names a value over time.
 
 ### 22.3 Strengths and ready-made net modules
 
@@ -1879,13 +2075,20 @@ Node to `Bit`, with hysteresis; right from the operating point.
 pub module A2D(a: Electrical, out d: Bit = false) {
     vth: f64 = 0.6;
     hyst: f64 = 50m;
+    signal rising: Tracked;
+    signal falling: Tracked;
+}
+
+analog for A2D {
+    potential(rising) +> v(a) - vth - hyst / 2.0;
+    potential(falling) +> vth - hyst / 2.0 - v(a);
 }
 
 digital for A2D {
-    on above(v(a) - vth - hyst / 2.0) {
+    on above(rising) {
         d <- true;
     }
-    on above(vth - hyst / 2.0 - v(a)) {
+    on above(falling) {
         d <- false;
     }
 }
@@ -1893,7 +2096,7 @@ digital for A2D {
 
 1. `d` goes high when `v(a)` rises through `vth + hyst/2`, and low when it falls through `vth − hyst/2`.
 2. `d` starts `false`. `above` corrects it at `(0, 0)` when `v(a)` already exceeds the upper threshold.
-3. `A2D` has no `analog` block. It loads the node with nothing.
+3. The `analog` block of `A2D` drives two explicit nodes ([§6 rule 19](part_ii_carriers.md#6-continuous-carriers)): it loads `a` with nothing.
 4. Each crossing is located (§17.3) and is a time point.
 
 | At instants | Where time does not advance | Transient | Small-signal sweep |
@@ -1911,6 +2114,8 @@ pub module Bidir<W: Nature + Resolve<Driven>>(d: W, a: Electrical, vdd: Electric
     vth: f64 = 0.6;
     hyst: f64 = 50m;
     signal seen: Bit = false; // the node, thresholded
+    signal rising: Tracked;
+    signal falling: Tracked;
     let driving = d.others().s != Strength::HighZ;
     d = if driving {
         Driven::Z
@@ -1921,16 +2126,18 @@ pub module Bidir<W: Nature + Resolve<Driven>>(d: W, a: Electrical, vdd: Electric
 }
 
 analog<W> for Bidir<W> {
+    potential(rising) +> v(a) - vth - hyst / 2.0;
+    potential(falling) +> vth - hyst / 2.0 - v(a);
     if driving {
         i(a) +> (v(a) - ramp * v(vdd)) / rout;
     } // released: no contribution, zero flow
 }
 
 digital<W> for Bidir<W> {
-    on above(v(a) - vth - hyst / 2.0) {
+    on above(rising) {
         seen <- true;
     }
-    on above(vth - hyst / 2.0 - v(a)) {
+    on above(falling) {
         seen <- false;
     }
 }
@@ -2110,7 +2317,7 @@ digital<T> for inertial<T> {
 
 1. The result follows `x` once `x` has been stable for `tpd`. A pulse shorter than `tpd` does not pass.
 2. Every change of `x` re-arms the `at` (§13 rule 4). Only the last pending change survives.
-3. `tpd` is a value input. It **MAY** depend on the value being delayed.
+3. `tpd` is an operand. It **MAY** depend on the value being delayed.
 4. The result is generic over `T`. It delays a `Bit` or the drive of a resolved net alike.
 5. The result reads a discrete carrier only. It **MAY** be read in a definition (§8.2.5).
 6. In an operating point there is no "before" to wait out: the result follows `x` at the next microstep.
@@ -2169,7 +2376,7 @@ pub fn log(severity: Severity, msg: str) {
 }
 ```
 
-1. `log` writes a record to the `log` stream of the calling instance (§19 rule 2).
+1. `log` writes a record to the stream `log`, one for the design, with the path of the calling instance (§19 rule 2).
 2. `log` is callable wherever `emit` is: reactions and `analog` (§3).
 3. From `analog`, a `log` record is a trace. It is written at every evaluation, rejected iterations included (§19 rule 3).
 4. A message with values in it is a record: `emit("log", msg: "overrange", vin: v(inp));`. There is no format-string syntax.
@@ -2587,12 +2794,13 @@ pub trait Lift<U> {
 The core primitives of §14 are declared in `std::core`, file `core.msl`, and re-exported by the prelude with the enums `Analysis` and `DelayInterpolation` (their variants are not: a model writes `Analysis::Dc`, `DelayInterpolation::Quadratic`). Only the simulator can give their value or their body, so each is `extern "intrinsic"`: a function (§3 rule 10) or a module (§8.5.17), whose declaration is its signature with the **stage** of its result and the limit of each argument (§14, P4.5).
 
 1. An intrinsic item states its contract in one attribute, `#[stage(S)]`: on the item the earliest stage of its result, on a parameter the latest stage that argument admits, with the code of the position (Appendix B.2.1). The stage of a call is the later of `S` and the stage of each input whose parameter writes no `#[stage]` limit, the receiver of a method included (left out on the item, the latest stage of those inputs). An input with a limit is judged against it and is not folded into the result: a parameter's `#[stage]` never sets the stage of the result. The stage is one of the order `const` < `param` < `analysis` < `discrete` < `solve` < `continuous` < `linearized` (§3 rule 0).
-2. A call stands where its stage fits the position (Appendix B.2.1): `now()` reads at most the position that admits `solve`, a probe where `continuous` is admitted, `ddx` where `linearized` is: everywhere a run-time value of the module is computed, a reaction excepted (§14.2.1). The namespaces `solve`, `analog` and `structure` are kept as names and mean nothing: the modules `ddt`, `delay`, `limit`, `noise`, `convolve` and `last_accepted` are placed where instances go and an `analog` block reads them (§8.3.4); placed in a `fn`, a closure or a reaction body it is `E0350`, in a const context `E0352`.
-3. `cross`, `at` and `settle` have an `Event` result, so they stand in an event position only (§13 rule 10). The event of the settle phase is the call `settle()`; the bare name is the function.
+2. A call stands where its stage fits the position (Appendix B.2.1): `now()` reads at most the position that admits `solve`, a probe or a function over a carrier where `continuous` is admitted, `ddx` where `linearized` is: everywhere a run-time value of the module is computed, a reaction excepted (§14.2.1). The namespaces `solve`, `analog` and `structure` are kept as names and mean nothing: the module `noise` is placed where instances go and an `analog` block reads it (§8.3.4); placed in a `fn`, a closure or a reaction body it is `E0350`, in a const context `E0352`.
+3. `cross`, `at` and `settle` have an `Event` result, so they stand where an `Event` does (§13 rules 8, 10 and 22). The event of the settle phase is the call `settle()`; the bare name is the function.
 4. The second argument of `ddx` is a `Probe`: the core gives the trait to a probe call of a potential or a flow of a branch of the module (§14.2.2), and to nothing else.
 5. The argument of `analysis` is a variant of `Analysis`, written with its enum (`Analysis::Dc`); a bare `Dc` names nothing unless the model writes `use std::core::Analysis::*;`. `Static` is no analysis: the equilibrium solve is `is_static()`.
 6. A trait of `std` may carry `#[stage(S)]`: a read of a carrier whose nature implements the trait is of stage `S` (the latest, when several of its traits carry one, a supertrait included). `Discrete` is `#[stage(discrete)]`, so a read of a discrete carrier is `discrete`; the compiler names no nature and no carrier for it. The methods `changed`, `prev` and `others` are `discrete` over a discrete receiver, and `inflow` is `continuous`, each by its own declaration; the receiver is an input with no limit (rule 1), so `lines[k].changed()` with `k` read from `now()` is `solve`.
 7. `panic` carries no `#[stage]` and has no effect: it may stand wherever an expression may, a `fn`, a closure, an `analog` block, a reaction and a const context included, and its stage is that of its argument. Its parameter `T` is written by no parameter, so the call never gives a value, and `T` is what `::<..>` writes, else the type its position expects (the other operand's, for an operator), else `!`, which fits wherever a value is expected, as `return`'s does (§1.5.16): a branch that ends in such a call needs no value. A `let` that writes neither a type nor `::<..>` has nothing to take `T` from (`E0181`). The message is a `str` of any stage: a text the run chooses is the text the fault names. A body runs a statement that holds a `panic` whether or not anything reads what the statement computes.
+8. `InstanceMultiplicity` is an ordinary trait of `std::core`: a module implements it with `impl`, and the simulator consults it at the instance boundary by the identity of its declaration, as the binder consults `Omittable`. `self` is the template of the module (§3.1.4). `count` is judged at stage `analysis`. §8.5.6 says what the simulator does with it.
 
 #### 22.8.1 `std::core`
 
@@ -2604,7 +2812,7 @@ pub extern "intrinsic" struct bool;
 pub extern "intrinsic" struct str;
 
 /// The event type (§13): a value that fires at an instant, written by `cross`, `at`, `settle`, `above` and the other
-/// event modules.
+/// functions and modules of an `Event` result.
 pub extern "intrinsic" struct Event;
 
 /// The unsigned integer of `N` bits (§1.2), `u8` to `u128` and `usize` its spellings.
@@ -2753,15 +2961,18 @@ pub extern "intrinsic" fn simparam(
 #[stage(analysis)]
 pub extern "intrinsic" fn analysis(kind: Analysis) -> bool;
 
-/// The located event: fires when `e` goes from `<= 0` to `> 0` between two successive solutions, `ttol` and `etol` its
-/// tolerances (§13, §14.9). Placed in an event position only.
-pub extern "intrinsic" module cross(
-    e: f64,
+/// The located event: fires when the potential of the branch from `a` to `b`, `b` left out the reference, goes from `<= 0` to
+/// `> 0` between two successive solutions, `ttol` and `etol` its tolerances (§13, §14.9). `etol` left out is the `ABSTOL` of the
+/// nature of `a`.
+#[stage(continuous)]
+pub extern "intrinsic" fn cross<N: Continuous>(
+    a: N,
+    b: Option<N>,
     #[stage(param)]
     ttol: Option<f64>,
     #[stage(param)]
     etol: Option<f64>,
-) -> Event {}
+) -> Event;
 
 /// The scheduled event: fires when time reaches `t`, a discrete expression (§13 rule 11, §14.9). Placed in an event
 /// position only.
@@ -2842,12 +3053,20 @@ impl<T: EnumWithoutFields, const M: usize> As<UInt<M>> for T {
 impl<T: EnumWithoutFields, const M: usize> As<Int<M>> for T {
     extern "intrinsic" fn cast(self) -> Int<M>;
 }
+
+/// A module whose instance stands for `count` identical copies side by side, their matching nodes joined (§8.5.6): the
+/// simulator multiplies what the instance and everything under it adds to a flow, and the model writes one copy.
+pub trait InstanceMultiplicity {
+    /// The number of copies: finite and positive in a run (`E0105`). It reads the params of the module and `simparam`.
+    fn count(self) -> f64;
+}
 ```
 
 #### 22.8.2 `std::core::solve`
 
 ```rust
-/// The functions that read the solve (§3, §14.4.2): continuous, so never in a definition.
+/// The functions that read the solve (§3, §14.4.2) and the ones over a carrier that read its history (§14 rule 3a): continuous,
+/// so never in a definition.
 pub mod solve {
     /// The potential of the branch from `a` to `b`, `b` left out the reference (§14.1).
     #[stage(continuous)]
@@ -2856,6 +3075,52 @@ pub mod solve {
     /// The flow of the branch from `a` to `b`, `b` left out the reference (§14.1).
     #[stage(continuous)]
     pub extern "intrinsic" fn flow<N: Conservative>(a: N, b: Option<N>) -> f64;
+
+    /// The time derivative of the potential of the branch from `a` to `b`, `b` left out the reference (§14.5). The tolerance
+    /// of the state is the `ABSTOL` of the nature of `a`.
+    #[stage(continuous)]
+    pub extern "intrinsic" fn ddt<N: Continuous>(a: N, b: Option<N>) -> f64;
+
+    /// The potential of the branch as it was `td` ago, `td` at most `max` when `max` is given, its history read between
+    /// accepted points by `order`, `Linear` when left out (§14.6).
+    #[stage(continuous)]
+    pub extern "intrinsic" fn delay<N: Continuous>(
+        a: N,
+        td: f64,
+        max: Option<f64>,
+        #[stage(const)]
+        order: Option<DelayInterpolation>,
+        b: Option<N>,
+    ) -> f64;
+
+    /// The potential of the branch convolved with a kernel over its accepted history: the kernel's second integral `K(lag)`
+    /// in a transient step, its gain `steady` in an equilibrium solve, its frequency response `response(f)` as (real,
+    /// imaginary) in a small-signal sweep; `reltol` and `abstol` bound the compaction of the history (§14.14).
+    #[stage(continuous)]
+    pub extern "intrinsic" fn convolve<N: Continuous, K: Fn(f64) -> f64, R: Fn(f64) -> (f64, f64)>(
+        a: N,
+        #[stage(analysis)]
+        second_integral: K,
+        #[stage(analysis)]
+        steady: f64,
+        #[stage(analysis)]
+        response: R,
+        #[stage(analysis)]
+        reltol: Option<f64>,
+        #[stage(analysis)]
+        abstol: Option<f64>,
+        b: Option<N>,
+    ) -> f64;
+
+    /// The potential of the branch at the last accepted time point (§14.15): `None` where no time point precedes. The result
+    /// is at stage `solve`, so it has no direct dependence on `a` (§8.3.5), and its tangent is 0.
+    #[stage(solve)]
+    pub extern "intrinsic" fn last_accepted<N: Continuous>(a: N, b: Option<N>) -> Option<f64>;
+
+    /// The potential limited per Newton iteration (§14.7, §18): `f(new, old)` bounds the step, `seed` the first value; `b` is the
+    /// second node of a branch.
+    #[stage(continuous)]
+    pub extern "intrinsic" fn limit<N: Continuous, F: Fn(f64, f64) -> f64>(a: N, f: F, seed: Option<f64>, b: Option<N>) -> f64;
 
     /// The time of the solve (§14.4).
     #[stage(solve)]
@@ -2907,28 +3172,9 @@ pub mod analog {
 #### 22.8.4 `std::core::structure`
 
 ```rust
-/// The core modules with state the solver reads (§14.5 to §14.8, §14.14): placed where instances go and an `analog` block reads
-/// them (§8.3.4), never in a `fn`, a closure, a reaction body or a const context.
+/// The core module the solver reads a source from (§14.8): placed where instances go and an `analog` block reads it (§8.3.4),
+/// never in a `fn`, a closure, a reaction body or a const context.
 pub mod structure {
-    /// The time derivative of `x`, `abstol` the tolerance of the state `x` (§14.5).
-    #[stage(continuous)]
-    pub extern "intrinsic" module ddt(x: f64, abstol: Option<f64>) -> f64 {}
-
-    /// `x` as it was `td` ago, `td` at most `max` when `max` is given, its history read between accepted points by `order`,
-    /// `Linear` when left out (§14.6).
-    #[stage(continuous)]
-    pub extern "intrinsic" module delay(
-        x: f64,
-        td: f64,
-        max: Option<f64>,
-        #[stage(const)]
-        order: Option<DelayInterpolation>,
-    ) -> f64 {}
-
-    /// `x` with the Newton step from the last value bounded by `f(new, old)` (§14.7, §18).
-    #[stage(continuous)]
-    pub extern "intrinsic" module limit<F: Fn(f64, f64) -> f64>(x: f64, f: F, seed: Option<f64>) -> f64 {}
-
     /// A noise source of one-sided power spectral density `psd`, grouped in reports under `name` (§14.8).
     #[stage(continuous)]
     pub extern "intrinsic" module noise(
@@ -2936,43 +3182,14 @@ pub mod structure {
         #[stage(const)]
         name: Option<str>,
     ) -> f64 {}
-
-    /// `x` convolved with a kernel over its accepted history: the kernel's second integral `K(lag)` in a transient
-    /// step, its gain `steady` in an equilibrium solve, its frequency response `response(f)` as (real, imaginary) in a
-    /// small-signal sweep; `reltol` and `abstol` bound the compaction of the history (§14.14).
-    #[stage(continuous)]
-    pub extern "intrinsic" module convolve<K: Fn(f64) -> f64, R: Fn(f64) -> (f64, f64)>(
-        x: f64,
-        #[stage(analysis)]
-        second_integral: K,
-        #[stage(analysis)]
-        steady: f64,
-        #[stage(analysis)]
-        response: R,
-        #[stage(analysis)]
-        reltol: Option<f64>,
-        #[stage(analysis)]
-        abstol: Option<f64>,
-    ) -> f64 {}
-
-    /// The value `x` had at the last accepted time point (§14.15): `None` where no time point precedes. The result is at
-    /// stage `solve`, so it has no direct dependence on `x` (§8.3.5), and its tangent is 0.
-    #[stage(solve)]
-    pub extern "intrinsic" module last_accepted(
-        #[stage(linearized)]
-        x: f64,
-    ) -> Option<f64> {}
 }
 ```
 
 #### 22.8.5 `last_accepted`
 
-`last_accepted(x)` is the intrinsic module declared above: `x` at the last accepted time point of a transient, `None` where no time
-point precedes. Its rules are §14.15, stated there once; the solver keeps it as a term of its own kind (ABI §6.1.2, Annex C).
-
-```rust,fragment
-let q = if last_accepted(q).is_some() { last_accepted(q).unwrap() + (v - v_prev) * (c + c_prev) / 2.0 } else { c * v };
-```
+`last_accepted(a)` is the intrinsic function declared in §22.8.2: the potential at the last accepted time point of a transient,
+`None` where no time point precedes. Its rules are §14.15, stated there once; the solver keeps it as a term of its own kind (ABI
+§6.1.2, Annex C).
 
 ### 22.9 Records
 
@@ -3020,8 +3237,8 @@ pub extern "intrinsic" fn emit<F: RecordFields>(
 ```
 
 1. `emit` writes one record to the stream `stream` (§19): a site. Its fields are the named variadic's, written or forwarded (§3.2.15), in the order written.
-2. The stream is a text known at elaboration (§1.2.9): its parameter is declared `#[stage(const)]` (§22.8), and a stream that is not is `E0602` (Appendix B.2.1, row 5). Calling `emit` is the effect *emits* (§3 table), which a call carries through the functions it reaches; where `emit` may not stand it is `E0601` (§19 rule 10).
-3. Every rule of §19 holds for it: where it may stand (rule 10), its field types (rule 11, `RecordValue`), and the reserved streams (rules 4, 14, 15).
+2. The stream is a text known at elaboration (§1.2.9): its parameter is declared `#[stage(const)]` (§22.8), and a stream that is not is `E0602` (Appendix B.2.1, row 5), one that is not identifiers joined by `.` is `E0607` (§19 rule 16). Calling `emit` is the effect *emits* (§3 table), which a call carries through the functions it reaches; where `emit` may not stand it is `E0601` (§19 rule 10).
+3. Every rule of §19 holds for it: where it may stand (rule 10), its field types (rule 11, `RecordValue`), and the reserved streams (rules 4, 14, 15). The streams are global: a name is one stream for the design (§19).
 
 ### 22.10 Arrays, ranges and iterators
 
@@ -3262,9 +3479,6 @@ impl<T> Option<T> {
     /// The payload of a `Some`; panics on `None` (§1 rule 11).
     pub extern "intrinsic" fn unwrap(self) -> T;
 
-    /// The payload of a `Some`; panics on `None` with `msg`.
-    pub extern "intrinsic" fn expect(self, msg: str) -> T;
-
     /// The payload of a `Some`, `d` on `None`; `d` is always evaluated.
     pub fn unwrap_or(self, d: T) -> T {
         match self {
@@ -3310,6 +3524,7 @@ impl<T> Option<T> {
 1. `Option<u8>` is ordered by the derive (`None` below every `Some`); `Option<bool>` is not, because `bool` has no `PartialOrd`. `() == ()` holds.
 2. `Option` carries `RecordValue` and `TableRow` by the structural impls of P1.4 (a record field or a table cell of type `T?` whose `T` has them), not by a rule that names it.
 3. `x as T?` is `(x as T)?`. The POM keeps `T?` as written.
+4. `Option::expect` is no method of the library: a call is `E0161`. `unwrap` stays; a param that must hold a condition says so in a `where` (§8.1.1).
 
 ### 22.12 The methods of the numbers and `bool`
 
@@ -4032,14 +4247,24 @@ impl<const N: usize> Repr for Float<N> {
 3. **What the library is.** Each module is a module like any other: it has an `analog` block, and a `digital` block where the device has events; it is elaborated, planned and run by the ordinary pipeline. The library holds no `extern` module, no intrinsic and no construct a design's own package could not use (§22 rule 3 applies: a design may replace any item).
 4. **The behavior.** A module of `std::spice` computes what the model of the same name computes in ngspice-47: its currents, charges, temperature update and noise, from the same equations, in the same order, with `std::spice::constants`. Where ngspice's source and its manual differ, the source is the reference. The equations are not restated here; the proof is the library's parity matrix against ngspice-47.
 5. **Constants.** `std::spice::constants` holds the ten physical constants whose ngspice-47 digits differ from `std::constants` in the last places (`CHARGE = 1.6021766208e-19`, `BOLTZMANN = 1.38064852e-23`, `PLANCK`, `VACUUM_PERMEABILITY`, `VACUUM_PERMITTIVITY`, the two silicon dioxide constants, `REFERENCE_TEMPERATURE`, `BOLTZMANN_OVER_CHARGE` and `VT0`). The constants that equal the prelude's to the bit (`PI`, `EULER_NUMBER`, `SPEED_OF_LIGHT`, `CELSIUS_TO_KELVIN`) are read from `std::constants`, so no name is in both the prelude and `std::spice::constants`; a model of the library reads these ten and never the prelude's `ELEMENTARY_CHARGE` or `BOLTZMANN_CONSTANT`.
-6. **Names.** A param is named as the first entry of ngspice's table for that quantity, in lower case; a keyword takes a trailing `_` (`as_`). The renames are a closed table: `ic-vds` and `ic-vgs` are `icvds` and `icvgs`, the diode's and the VDMOS's model `m` is `mj`, the MESA's and the HFETs' is `m_knee`, the level-6 MOS model's `ps` is `ps_sat`, the switches' `on` and `off` are `initial`, and a transistor's type keyword is the param `polarity`. Module, port, namespace, enum, variant and function names are full words.
-7. **Modules, not levels.** A device whose `level` or `version` selects a separate parameter table is a module per table; `level` and `version` are not params. A device that accepts two sets of required params is two modules. A list of terminals the device accepts is a module (`DiodeSelfHeating`), because a port is never optional (§8.1.8).
+6. **Names.** A param is named as the first entry of ngspice's table for that quantity, in lower case; a keyword takes a trailing `_` (`as_`). The renames are a closed table: `ic-vds` and `ic-vgs` are `icvds` and `icvgs`, the diode's and the VDMOS's model `m` is `mj`, the MESA's and the HFETs' is `m_knee`, the level-6 MOS model's `ps` is `ps_sat`, the VBIC model's `dtemp` is `dtemp_model` (the instance has a `dtemp` of another meaning), the MESA's model `d` (the depth, which would take the name of its port `d`) is `d_active` *(PARA REVISÃO, pending user review)*, the switches' `on` and `off` are `initial`, and a transistor's type keyword is the param `polarity`. Module, port, namespace, enum, variant and function names are full words.
+7. **Modules, not levels.** A device whose `level` or `version` selects a separate parameter table is a module per table; `level` and `version` are not params, except a `version` that selects among releases sharing one table, which is an enum param of the module (`Bsim3V32`'s `version`, the releases 3.2 to 3.2.4). A device that accepts two sets of required params is two modules. A list of terminals the device accepts is a module (`DiodeSelfHeating`), because a port is never optional (§8.1.8).
 8. **Types and defaults.** A real is `f64`, or `Option<f64>` where ngspice reads whether it was given or computes its default from other params. A count is `u32`; a selector is `i32` with a `where` listing the values the model accepts; a flag is `bool`; a group of exclusive flags is an enum. A `where` is written where ngspice's setup refuses the value. Every param has a `///` text: the meaning, the unit in brackets and, where the name differs, ngspice's.
 9. **Polarity.** The type of a transistor is the param `polarity`, an enum of ngspice's keywords with ngspice's default (`BjtPolarity::Npn`, `MosfetPolarity::Nmos`).
-10. **Temperature.** A device has the params `temp` (`Option<f64>`, degrees Celsius), `dtemp` (`f64 = 0.0`, kelvin) and `tnom` (`f64 = 27.0`, degrees Celsius). `std::spice::temperature::device_kelvin(temp, dtemp)` is the device's temperature in kelvin: `temp + CELSIUS_TO_KELVIN` when `temp` is given, else `temperature().unwrap_or(REFERENCE_TEMPERATURE) + dtemp`. Every model calls it and none reads `temperature()` itself.
-11. **Multiplicity.** The effective multiplicity of a device is its `m` param, else `multiplicity()`, else `DEFAULT_MULTIPLICITY` (§8.5.5); the model scales its currents, charges and noise by it.
-12. **Initial conditions.** `off` starts the Newton iteration with a device's junctions at 0 V and changes the path to the operating point, never the answer. A param `ic…` is `Option<f64>`: given, the branch is held at the value in the operating point of a transient (§16) and released at the first step.
+10. **Temperature.** A device has those of `temp`, `dtemp` that its ngspice model has, and `tnom` where its model has it or reads the circuit's nominal temperature (the option's built-in 27 °C is the default). A device that reads a temperature and has no instance temperature (the Statz MESFET's noise) reads `device_kelvin(None, 0.0)`. A model that reads a temperature calls `device_kelvin` and never `temperature()`. *(PARA REVISÃO, pending user review)* The params are `temp` (`Option<f64>`, degrees Celsius), `dtemp` (`f64 = 0.0`, kelvin) and `tnom` (`f64 = 27.0`, degrees Celsius). `std::spice::temperature::device_kelvin(temp, dtemp)` is the device's temperature in kelvin: `temp + CELSIUS_TO_KELVIN` when `temp` is given, else `temperature().unwrap_or(REFERENCE_TEMPERATURE) + dtemp`. Two models add the offset to a given `temp` too, as ngspice does: VBIC (`vbictemp.c` 39-41), so `Vbic` reads `device_kelvin(temp, dtemp)` plus `dtemp` when `temp` is given; and HICUM, whose instance param is `dt`, ngspice's name (`hicumL2temp.cpp` 129-131), so `Hicum2` reads `device_kelvin(temp, 0.0) + dt`.
+11. **Multiplicity.** The effective multiplicity of a device is its `m` param, else `multiplicity()`, else `DEFAULT_MULTIPLICITY` (§8.5.5): `std::spice::multiplicity::parallel_count(m)`. A device that implements `InstanceMultiplicity` with that count writes one copy, and the simulator applies the copies (§8.5.6); any other scales its currents, charges and noise itself. A device that adopts it reports the quantities of ngspice's instance table for all of its copies, as ngspice does.
+
+    | Device | Adopts `InstanceMultiplicity` | Why |
+    | --- | --- | --- |
+    | `Bjt`, `Capacitor`, `SemiconductorCapacitor`, `VoltageControlledCurrentSource`, `CurrentSource`, `Resistor`, `SemiconductorResistor` | yes | ngspice's code is the parallel rule |
+    | `Diode`, `DiodeSelfHeating`, `GeometricDiode`, `GeometricDiodeSelfHeating` | no | ngspice folds `area * m` into the model: the answers agree but for `gmin` and the Newton path, and rule 4 asks for ngspice's equations in ngspice's order |
+    | `Inductor`, `GeometricInductor` | no | `L / m` with the mutual term unscaled is ngspice's own rule |
+    | `BehavioralVoltageSource`, `BehavioralCurrentSource`, `SensingBehavioralVoltageSource`, `SensingBehavioralCurrentSource` | no | `m` scales the expression, a voltage too, and `reciprocm` divides |
+    | `CurrentControlledCurrentSource` | no | its sensing branch is its own, and the parallel rule would read one copy's share of the control |
+    | `Bsim1`, `Bsim2`, `Bsim3`, `Bsim3SoiDd`, `Bsim3SoiDdBodyContact`, `Bsim3SoiDdBodyContactSelfHeating`, `Bsim3SoiDdBodyNode`, `Bsim3SoiDdBodyNodeSelfHeating`, `Bsim3SoiDdSelfHeating`, `Bsim3SoiFd`, `Bsim3SoiFdBodyContact`, `Bsim3SoiFdBodyContactSelfHeating`, `Bsim3SoiFdBodyNode`, `Bsim3SoiFdBodyNodeSelfHeating`, `Bsim3SoiFdSelfHeating`, `Bsim3SoiPd`, `Bsim3SoiPdBodyContact`, `Bsim3SoiPdBodyContactSelfHeating`, `Bsim3SoiPdBodyNode`, `Bsim3SoiPdBodyNodeSelfHeating`, `Bsim3SoiPdSelfHeating`, `Bsim3V0`, `Bsim3V1`, `Bsim3V32`, `Bsim4`, `Bsim4Soi`, `Bsim4SoiBodyContact`, `Bsim4SoiBodyContactSelfHeating`, `Bsim4SoiBodyNode`, `Bsim4SoiBodyNodeSelfHeating`, `Bsim4SoiSelfHeating`, `Bsim4V5`, `Bsim4V6`, `Bsim4V7`, `Hfet1`, `Hfet2`, `Hicum2`, `Hicum2SelfHeating`, `Hisim2`, `HisimHv1`, `HisimHv1SelfHeating`, `HisimHv1Substrate`, `HisimHv1SubstrateSelfHeating`, `HisimHv2`, `HisimHv2SelfHeating`, `HisimHv2Substrate`, `HisimHv2SubstrateSelfHeating`, `Jfet`, `Jfet2`, `Mesa`, `Mesfet`, `Mos1`, `Mos2`, `Mos3`, `Mos6`, `Mos9`, `Soi3`, `Soi3Body`, `Soi3BodySelfHeating`, `Vbic`, `VbicSelfHeating`, `Vdmos`, `VdmosSelfHeating` | no | the model folds `m` into its own equations and its reported quantities, in ngspice's order (rule 4) *(PARA REVISÃO, spec-closure: each may adopt it when its twins at `m` other than 1 hold)* |
+12. **Initial conditions.** `off` starts the Newton iteration with a device's junctions at 0 V and changes the path to the operating point, never the answer. A param `ic…` is `Option<f64>`, and where ngspice's table has only the vector `ic`, the param is `ic: [Option<f64>; N] = [None, …]` in ngspice's order, a card that gives k values giving the first k: each given value holds its branch at the value in the operating point of a transient (§16), released at the first step.
 13. **Notice.** The files that restate ngspice carry ngspice's notice (`std/spice/NOTICE`), and each module's description names the ngspice files it derives from.
+14. **An expression is a closure param over the control ports.** A device that takes an expression takes a param of closure type, `F: Fn(..) -> f64`, and calls it in its `analog` block with its own ports (§8.4). The behavioural sources are `BehavioralVoltageSource<const V: usize, F: Fn([Electrical; V], BehavioralEnvironment) -> f64>(p, n, controls)` and `BehavioralCurrentSource`, written `BehavioralVoltageSource(y, gnd, [a, b]) { value: |[a, b], _| 2.0 * v(a, b) }`; `BehavioralEnvironment { time, temper, hertz }` carries what ngspice's expression reads besides the controls, as an argument, because a closure may not read `now()` or `temperature()` (`E0323`). `temper` is the run's temperature in degrees Celsius, not the instance's. A device that reads a current owns a sensing branch, a short between two ports, and is a module of its own, `SensingBehavioralVoltageSource` and `SensingBehavioralCurrentSource` with `sense_p` and `sense_n` (rule 7: a port is never optional), whose closure takes `[Electrical; I], [Electrical; I]` and reads `i(sp, sn)`.
 15. **A waveform is a template param.** A thing with state and events is not a closure: the independent sources `VoltageSource` and `CurrentSource` take a template param `waveform: W` with `W: Waveform + Fn() -> f64`, defaulting to `no_waveform`, placed in the `analog` block. `Waveform` is a trait of `std::spice::source` with the constant `GIVEN: bool`, so the source knows whether to fall back to `dc`. The waveform is written `VoltageSource(a, gnd) { waveform: pulse { v1: 0.0, v2: 1.0, tr: 1n, tf: 1n } }`, and a source with no waveform is written `VoltageSource(a, gnd) { dc: Some(1.0) }`; `dc`, `acmag` and `acphase` are params as before.
 
 ### 22.14 Complex numbers

@@ -1,0 +1,7 @@
+* the output curve of a p-channel jfet at vgs = 1 V: the linear region and saturation, with the doping tail b
+V1 g 0 DC 1
+V2 d 0 DC 0
+J1 d g 0 jp
+.model jp pjf (vt0=-2 beta=1e-3 lambda=0.02 b=0.8)
+.dc v2 0 -4 -0.1
+.end

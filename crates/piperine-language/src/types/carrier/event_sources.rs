@@ -1,6 +1,7 @@
-//! [`EventSources`]: which calls place a `cross` or an `at` (Part IV §13 rule 10). One written stands where it is; one in the body of
-//! a `fn` whose result is an `Event` is placed where that `fn` is called, so a call of the `fn` is a placement of it. A call through a
-//! bound runs the function of the instance: the check asks whether any of them places one, and the elaborator judges the one it is
+//! [`EventSources`]: which calls give a `cross` or an `at` (Part IV §13 rule 10). One written stands where it is; one in the body of
+//! a `fn` whose result is an `Event` stands where that `fn` is called. An `at` is an instance, so a call that gives one places it; a
+//! `cross` is a function over a carrier and places nothing (§14 rule 3a). A call through a
+//! bound runs the function of the instance: the check asks whether any of them gives one, and the elaborator judges the one it is
 //! (`elaboration/functions/call_graph.rs`).
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -8,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyWalk, DeclarationId, DeclarationKind, Design, LanguageItem, PomResolution};
 use crate::types::Callee;
 
-/// A reader of the calls of a design that place an event source.
+/// A reader of the calls of a design that give an event source.
 pub(crate) struct EventSources<'a, 'd> {
     /// The design the calls are read in.
     design: &'d Design,
@@ -19,7 +20,7 @@ pub(crate) struct EventSources<'a, 'd> {
 /// What a call reaches.
 enum ReachedCallee {
     /// A `cross` or an `at`.
-    Source,
+    Source(LanguageItem),
     /// A function of the design, by its declaration.
     Function(DeclarationId),
 }
@@ -30,27 +31,26 @@ impl<'a, 'd> EventSources<'a, 'd> {
         EventSources { design, callees }
     }
 
-    /// Whether the call `call` places an event source whatever its instance is: a `cross` or an `at`, or a function whose body reaches
-    /// one.
-    pub(crate) fn places(&self, call: BodyExpressionId) -> bool {
-        self.reaches_source(call, false)
+    /// Whether the call `call` places an `at` whatever its instance is: it is one, or a function whose body reaches one.
+    fn places(&self, call: BodyExpressionId) -> bool {
+        self.reaches_source(call, &[LanguageItem::At], false)
     }
 
-    /// Whether the call `call` places an event source in some instance: as [`Self::places`], a call the instance dispatches standing for
-    /// every function of its name an `impl` or a trait writes.
-    pub(crate) fn may_place(&self, call: BodyExpressionId) -> bool {
-        self.reaches_source(call, true)
+    /// Whether the call `call` gives a `cross` or an `at` in some instance: it is one, or a function whose body reaches one, a call the
+    /// instance dispatches standing for every function of its name an `impl` or a trait writes.
+    pub(crate) fn may_give(&self, call: BodyExpressionId) -> bool {
+        self.reaches_source(call, &[LanguageItem::Cross, LanguageItem::At], true)
     }
 
-    /// Whether `call` reaches an event source, following what an instance dispatches when `dispatched`.
-    fn reaches_source(&self, call: BodyExpressionId, dispatched: bool) -> bool {
+    /// Whether `call` reaches one of `sources`, following what an instance dispatches when `dispatched`.
+    fn reaches_source(&self, call: BodyExpressionId, sources: &[LanguageItem], dispatched: bool) -> bool {
         let mut entered = BTreeSet::new();
         let mut pending = vec![call];
         while let Some(at) = pending.pop() {
             let mut functions = match self.reached(at) {
-                Some(ReachedCallee::Source) => return true,
+                Some(ReachedCallee::Source(item)) if sources.contains(&item) => return true,
                 Some(ReachedCallee::Function(function)) => vec![function],
-                None => Vec::new(),
+                Some(ReachedCallee::Source(_)) | None => Vec::new(),
             };
             if dispatched {
                 functions.extend(self.dispatched_name(at).into_iter().flat_map(|name| self.trait_functions_named(name)));
@@ -95,7 +95,7 @@ impl<'a, 'd> EventSources<'a, 'd> {
             .collect()
     }
 
-    /// The calls written in `root`, itself included, that place an event source; those in a closure stand in the closure.
+    /// The calls written in `root`, itself included, that place an `at`; those in a closure stand in the closure.
     pub(in crate::types) fn placed_in(&self, root: BodyExpressionId) -> Vec<BodyExpressionId> {
         self.outside_closures(root).into_iter().filter(|call| self.places(*call)).collect()
     }
@@ -118,7 +118,7 @@ impl<'a, 'd> EventSources<'a, 'd> {
     /// resolves to. `None` for any other callee, and for an expression that is no call.
     fn reached(&self, call: BodyExpressionId) -> Option<ReachedCallee> {
         match self.callees.get(&call) {
-            Some(Callee::Core(LanguageItem::Cross | LanguageItem::At)) => return Some(ReachedCallee::Source),
+            Some(Callee::Core(item @ (LanguageItem::Cross | LanguageItem::At))) => return Some(ReachedCallee::Source(*item)),
             Some(Callee::Function(function) | Callee::Method(function)) => return Some(ReachedCallee::Function(*function)),
             Some(Callee::Core(_) | Callee::Module(_) | Callee::Bound { .. }) => return None,
             None => {}
@@ -127,7 +127,7 @@ impl<'a, 'd> EventSources<'a, 'd> {
         let BodyExpressionKind::Path(path) = &self.design.expression_node(*callee).kind else { return None };
         let resolution = self.design.path_node(*path).segments.last()?.resolution;
         match (self.design.language_items().core_module(resolution), resolution) {
-            (Some(LanguageItem::Cross | LanguageItem::At), _) => Some(ReachedCallee::Source),
+            (Some(item @ (LanguageItem::Cross | LanguageItem::At)), _) => Some(ReachedCallee::Source(item)),
             (None, PomResolution::Declaration(function)) if matches!(self.design.declaration_data(function).kind, DeclarationKind::Fn(_)) => Some(ReachedCallee::Function(function)),
             _ => None,
         }

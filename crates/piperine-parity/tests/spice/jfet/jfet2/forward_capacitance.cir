@@ -1,0 +1,9 @@
+* the gate charge of Statz above the forward capacitance potential fc vbi with fc = 0.1, the gate forward biased through 100 kOhm from 0.3 V, the drain loaded by 1 kOhm
+VG a 0 DC 0.3 AC 1
+RG a g 100000
+VD b 0 DC 15
+RL b d 1000
+J1 d g 0 mj
+.model mj njf level=2 beta=0.00041 vt0=-3.5 lambda=0.002 rd=200 rs=50 vbi=0.8 fc=0.1 cgs=2e-12 cgd=1e-12 xc=0.2
+.ac dec 10 10k 100meg
+.end

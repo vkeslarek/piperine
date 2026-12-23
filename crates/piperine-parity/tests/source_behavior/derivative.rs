@@ -1,5 +1,5 @@
-//! `ddt` off a whole addend, run from MSL source: a factor of a product with a probe, a result read by an event, with an
-//! `abstol`, and the held state of §11.2's `Bounded`; and `ddx` through the forms of a body, read at the operating point.
+//! `ddt` off a whole addend, run from MSL source: a factor of a product with a probe, a result read by an event, of a
+//! carrier with a tolerance of its own, and the held state of §11.2's `Bounded`; and `ddx` through the forms of a body, read at the operating point.
 //! Each module is written in
 //! `tests/structure/derivative.msl`; every expected value is written from the criterion it cites.
 #![cfg(unix)]
@@ -59,7 +59,7 @@ impl DerivativeReadings {
 
 #[test]
 fn a_derivative_times_a_probe_is_gain_voltage_derivative_over_time() {
-    // AS-07 AC 2: `i +> k * v(c) * ddt(v(a))` into 1 ohm, k = 1 m, v(c) = 2 V. On a 1 kV/s ramp the
+    // AS-07 AC 2: `i +> k * v(c) * ddt(a)` into 1 ohm, k = 1 m, v(c) = 2 V. On a 1 kV/s ramp the
     // current is k * v(c) * dv/dt = 1e-3 * 2 * 1000 = 2 A: v(o) = 2 V at every step after the first
     // (the operating point has no derivative). In AC it is k * v(c) * j w * v(a): |v(o)| =
     // 1e-3 * 2 * 2 pi f for a unit stimulus at `a`.
@@ -84,7 +84,7 @@ fn a_derivative_times_a_probe_is_gain_voltage_derivative_over_time() {
 #[test]
 fn an_event_reads_the_derivative_of_the_step() {
     // AS-07 AC 4 (§14.5.4): on `v(a)` = 1 kV/s * t, `on at(1m) { emit("d", x: dv); }` with
-    // `let dv = ddt(v(a));` records 1000 V/s within 1e-6 relative; on a node at equilibrium (held at
+    // `let dv = ddt(a);` records 1000 V/s within 1e-6 relative; on a node at equilibrium (held at
     // 2 V) the same record is 0.
     let dv = DerivativeReadings::derivative_recorded_at_one_millisecond("EventBench");
     assert!((dv - 1000.0).abs() <= 1e-6 * 1000.0, "dv/dt = {dv}");
@@ -94,8 +94,8 @@ fn an_event_reads_the_derivative_of_the_step() {
 
 #[test]
 fn a_looser_derivative_abstol_takes_fewer_steps() {
-    // AS-07 AC 5: the RC of the twins with `ddt(q, 1e-3)` takes fewer accepted steps than the same RC
-    // with `ddt(q, 1e-18)`: the `abstol` is the state tolerance of that `ddt` term (solver-hygiene V1).
+    // AS-07 AC 5, HIST-01 AC 5: the RC of the twins with a charge whose nature has `ABSTOL` 1e-3 takes fewer accepted
+    // steps than the same RC with 1e-18: the `ABSTOL` is the state tolerance of that `ddt` term (§14.5.2).
     let tight = DerivativeReadings::accepted_steps("RcBench");
     let loose = DerivativeReadings::accepted_steps("LooseRcBench");
     assert!(loose < tight, "1e-3 takes {loose} steps, 1e-18 takes {tight}");
@@ -120,7 +120,7 @@ fn bounded_holds_its_state_at_the_bound() {
 
 #[test]
 fn sm13_ac1_input_ddt_under_whose_condition_arms_read() {
-    // SM-13 AC 1: `ddt(if c { g * v(a) } else { v(a) })` with `g` a body `let` that calls a `fn` or binds an `Option`
+    // SM-13 AC 1: `ddt(q)` of a `q` that holds `if c { g * v(a) } else { v(a) }` with `g` a body `let` that calls a `fn` or binds an `Option`
     // gives the current of the same expression written inline: on a 1 kV/s ramp it is 3e-3 * 1000 = 3 A into 1 ohm,
     // so `v(o)` is 3 V after the first step (the operating point has no derivative).
     let mut inline = Vec::new();
@@ -289,7 +289,7 @@ fn a_function_value_held_by_a_struct_or_an_enum_runs_with_and_without_ddx() {
         ToleranceContract::DC_VOLTAGE.assert(&Point::new("held functions", &format!("v({node})"), Coordinate::Time(0.0)), value, found);
     }
     // a closure that captures, stored in a `fn` field (a struct expression, chosen under `ddx`, a variant, an assignment):
-    // `E0180`, re-pinned from `P0001` when T288 gave the refusal its code
+    // no function pointer (§1.2.11)
     assert_eq!(DerivativeOperatingPoint::refusal_codes(&DerivativeModels::refused_project(), "CapturingFunctionFieldsBench"), ["E0180", "E0180", "E0180", "E0180"]);
 }
 

@@ -12,7 +12,6 @@ use piperine_ir::TypeConstant;
 use crate::elaboration::constants::Bindings;
 use crate::evaluation::{ConstPosition, Evaluator};
 use crate::elaboration::elaborator::Elaboration;
-use crate::refusal::forms::StructureForm;
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, FileId, GenericParamData};
 use crate::types::{ConstTerm, GenericSignature, GenericValue, Length, Obligation, CheckedType};
 use crate::msl::{Diagnostic, Span};
@@ -30,6 +29,20 @@ pub(in crate::elaboration) enum ConcreteValue {
     Function(DeclarationId),
     /// A closure written for an `Fn` bound.
     Closure(BodyExpressionId),
+}
+
+impl ConcreteValue {
+    /// The generic argument `argument` as a concrete one; `None` for a const that is still a parameter.
+    pub(in crate::elaboration) fn of(argument: &GenericValue) -> Option<ConcreteValue> {
+        match argument {
+            GenericValue::Type(ty) => Some(ConcreteValue::Type(ty.clone())),
+            GenericValue::Const(ConstTerm::Value(value)) => Some(ConcreteValue::Const(*value)),
+            GenericValue::Const(ConstTerm::Bool(value)) => Some(ConcreteValue::Bool(*value)),
+            GenericValue::Const(_) => None,
+            GenericValue::Function(function) => Some(ConcreteValue::Function(*function)),
+            GenericValue::Closure(closure) => Some(ConcreteValue::Closure(*closure)),
+        }
+    }
 }
 
 /// A generic function and the concrete argument of each of its parameters: what one IR function is
@@ -100,7 +113,7 @@ impl FunctionLowering<'_, '_, '_> {
             GenericValue::Type(ty) => {
                 let ty = self.state.constants.substitution().apply(ty);
                 if ty.has_param() {
-                    self.refuse(file, span, StructureForm::GenericArgumentThatIsStillParameter);
+                    self.internal_error("a generic argument that the substitution of the instance leaves a parameter");
                     return None;
                 }
                 Some(ConcreteValue::Type(ty))
@@ -123,7 +136,7 @@ impl FunctionLowering<'_, '_, '_> {
                     Ok(Some(TypeConstant::Integer(value))) => Some(ConcreteValue::Const(value)),
                     Ok(Some(TypeConstant::Bool(value))) => Some(ConcreteValue::Bool(value)),
                     Ok(_) => {
-                        self.refuse(file, span, StructureForm::ConstArgumentThatIsNotIntegerOr);
+                        self.report(file, Diagnostic::new("E0180", "a const argument is an integer or a `bool`, and this one is neither (§3.8.3)".to_string(), span, "not a const argument"));
                         None
                     }
                     Err(fault) => {
@@ -141,7 +154,7 @@ impl FunctionLowering<'_, '_, '_> {
             }
             // a float literal's width is settled by the check, so one left open is a term no instance gives
             ConstTerm::Param(_) | ConstTerm::Width(_) | ConstTerm::Inferred(_) => {
-                self.refuse(file, span, StructureForm::ConstArgumentThatIsStillParameter);
+                self.internal_error("a const argument that the substitution of the instance leaves a parameter");
                 None
             }
         }

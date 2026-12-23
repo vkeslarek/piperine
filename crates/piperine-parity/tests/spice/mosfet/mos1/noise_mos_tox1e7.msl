@@ -1,0 +1,14 @@
+//! Twin of `noise_mos_tox1e7.cir`: the e2e fixture noise_mos_tox1e7: the same card with tox = 1e-7 m given.
+mod devices;
+use devices::*;
+use std::spice::mosfet::{Mos1, MosfetPolarity};
+
+module NoiseMosTox1e7() {
+    signal vdd: Electrical;
+    signal g: Electrical;
+    signal d: Electrical;
+    let vsupply = Source { dc: 5.0 }(vdd, gnd);
+    let v1 = Source { dc: 3.0, ac: 1.0 }(g, gnd);
+    let rd = NoisyResistor { r: 6200.0 }(vdd, d);
+    let m1 = Mos1 { polarity: MosfetPolarity::Nmos, w: Some(0.0001), l: Some(1e-06), vto: Some(1.0), kp: Some(2e-05), lambda: 0.0, kf: 1e-26, af: 1.0, tox: Some(1e-07) }(d, g, gnd, gnd);
+}

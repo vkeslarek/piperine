@@ -252,7 +252,7 @@ mod tests {
     struct HoldBody;
 
     impl HoldBody {
-        /// `Hold(p, n)`: `i(p, n) +> limit(v(p, n), |new, old| old)`, with no seed (the limit
+        /// `Hold(p, n)`: `i(p, n) +> limit(p, |new, old| old, b: n)`, with no seed (the limit
         /// fixture `hold.msl`).
         fn hold() -> (Ir, BodyId) {
             let mut b = IrBuilder::new();
@@ -294,7 +294,7 @@ mod tests {
         let top = Devices::alone(&mut b, d, "D", 1, vec![1e-14, 1.0, 0.0]);
         let ir = b.finish(top);
         // re-pinned by T250 (C148): `temperature()` is the `Option<f64>` enum and `unwrap_or` the call of its `std` method
-        // devices.msl:37-39: `let vd = limit(v(a, k), |new, old| pnjlim(new, old, nvt, vcrit), vcrit);`
+        // devices.msl:37-39: `let vd = limit(a, |new, old| pnjlim(new, old, nvt, vcrit), vcrit, b: k);`
         // The site reads its dependency set (a, k: slots 0 and 1; is, n, temperature_ through
         // nvt and vcrit), then LAST, AGE and STATIC (ABI §6.2). `PROPOSED` is v(a, k) with its
         // partials; `LIMITED` is pnjlim(x, old) over plain f64, old by the rules of §18.

@@ -1,0 +1,16 @@
+* a nearly lossless coupled pair (R at the 1e-4 ohm/m floor, G = 0), a pulse into line 1, 50 ohm terminations: the near- and far-end crosstalk on line 2
+V1 s 0 PULSE(0 1 1n 0.2n 0.2n 10n 40n)
+Rs s a1 50
+R2 a2 0 50
+Rl1 b1 0 50
+Rl2 b2 0 50
+P1 a1 a2 0 b1 b2 0 pairmod
+.model pairmod cpl
++R=1e-4 1e-4 1e-4
++L=3e-7 6e-8 3e-7
++G=0 0 0
++C=1e-10 -1e-11 1e-10
++length=0.3
+.options interp
+.tran 0.02n 20n 0 1p
+.end

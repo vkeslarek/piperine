@@ -100,3 +100,15 @@ fn a_comparison_of_an_option_of_a_function_is_refused_by_name() {
         assert!(messages.len() == 1 && messages[0].0 == "E0180" && messages[0].1.contains(wanted) && messages[0].1.contains("Option<fn(u8) -> u8>"), "{source}: {messages:?}");
     }
 }
+
+#[test]
+fn chk01_ac6_model_calls_option_expect_report_e0161_unwrap() {
+    // CHK-01 AC 6: `Option::expect` is no method of the library, a call is `E0161`; `unwrap` stays
+    let refused = CheckedSource::source("", "let o: Option<u8> = Some(3); let r = o.expect(\"a reading\");");
+    let found = CheckedSource::standard_expected_diagnostics(&refused);
+    assert_eq!(CheckedSource::codes(&found), ["E0161"], "{:?}", CheckedSource::messages(&found));
+    assert!(found[0].diagnostic.message.contains("no method `expect`"), "{}", found[0].diagnostic.message);
+    let kept = CheckedSource::source("", "let o: Option<u8> = Some(3); let r = o.unwrap();");
+    let outcome = CheckedSource::standard_outcome(&kept);
+    assert!(outcome.is_empty(), "`unwrap` stays: {outcome:?}");
+}

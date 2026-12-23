@@ -97,6 +97,11 @@ impl ConstEval<'_, '_> {
         }
     }
 
+    /// The text of the entry `held` of the arena of texts: what a `str` in a tree the evaluator gave out is.
+    pub(in crate::elaboration) fn held_text_at(&self, held: u32) -> Arc<str> {
+        self.texts[held as usize].text.clone()
+    }
+
     /// The `str` value of the text `text`, named in a diagnostic as `name`: an entry of the arena of texts, which no scope
     /// truncates, so the value stays good wherever it is copied.
     pub(super) fn text_value(&mut self, name: String, text: Arc<str>) -> TypeConstant {

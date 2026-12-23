@@ -50,6 +50,10 @@ impl AnalogLowering<'_, '_, '_> {
         let value = if SiteUses::holds_a_solver_input(&self.state.builder, value) { self.values().read_once(scope, &mut statements, "ddx_value", value, &origin) } else { value };
         let derivative = self.emit(Expression::Ddx { value, variable }, value_type.clone(), origin.clone());
         self.state.analog.undifferentiated.push(UndifferentiatedCall { derivative, file: scope.values.file, span });
+        let derivative = match variable {
+            Variable::Flow { branch } if scope.analog.branches.get(branch).is_some() => self.against_the_flow_of_one_copy(scope, derivative)?,
+            _ => derivative,
+        };
         let derivative = if reversed { self.emit(Expression::Unary { operator: piperine_ir::UnaryOp::Neg, expression: derivative }, value_type, origin.clone()) } else { derivative };
         let probe_span = self.state.design.expression_node(probe).span;
         let name = self.state.design.file_data(scope.values.file).text.get(probe_span.range()).unwrap_or("probe").to_string();

@@ -122,7 +122,7 @@ fn device_bodies_match_the_ir_goldens() {
     let ir = Elaborator::new(&design).run("Top").unwrap_or_else(|d| panic!("{d:?}"));
     assert!(ir.check().is_empty(), "{:?}", ir.check());
     let (text, observables) = ObservableLines::split(&ir.print_structural());
-    assert_eq!(observables, ObservableLines::diode(), "the named `let`s of the diode");
+    assert_eq!(observables, ObservableLines::devices(), "the charge of the capacitor, the named `let`s of the diode and its charge");
     // a reference to the type arena is compared by the path of its type: the design holds the types of `std` its nets read
     // before the `Option<f64>` of the diode, the hand-built golden only that one (T250, C148)
     let text = ArenaPaths::named(&text);
@@ -163,8 +163,8 @@ fn every_diagnostic_has_code_span_and_path() {
         ("E0317", format!("{leaf}module Top() {{ let r1 = Leaf {{ r: -1.0 }}(); }}"), Some("Top.r1.r")),
         ("E0319", "module Leaf() { r: f64; }\nmodule Top() { let l = Leaf { }(); }".to_string(), Some("Top.l")),
         ("E0341", "module Loop() { let again = Loop { }(); }\nmodule Top() { let l = Loop { }(); }".to_string(), Some("Top.l.again")),
-        // a template outside a placement is a value now (GN-21), so the unsupported pin is another form: a param of an array of function pointers
-        ("P0001", "module Top() { a: [fn(f64) -> f64; 2]; }".to_string(), None),
+        // a template outside a placement is a value now (GN-21), so the unsupported pin is another form: an `extern` module
+        ("P0001", "#[link(\"x.osdi\", model = \"x\")]\nextern \"osdi\" module X(p: Electrical) { }\nmodule Top() { signal a: Electrical; let x = X(a); }".to_string(), None),
         ("E0241", "module M(p: Electrical) { }\nanalog for M { i(p, p) +> 1.0; }\nmodule Top() { signal s: Electrical; let m = M { }(s); }".to_string(), None),
         ("E0415", "module M(p: Electrical, n: Electrical) { }\nanalog for M { i(p, n) +> 1.0; v(p, n) +> 1.0; }\nmodule Top() { signal s: Electrical; let m = M { }(s, gnd); }".to_string(), None),
     ];

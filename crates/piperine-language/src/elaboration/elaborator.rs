@@ -7,9 +7,11 @@ mod diagnose;
 mod emitted;
 mod imports;
 mod intrinsic_reach;
+mod iterations;
 mod naming;
 mod line_table;
 mod origin;
+mod public_items;
 mod queries;
 mod scope;
 mod state;
@@ -31,7 +33,6 @@ use super::constants::{Bindings};
 use super::digital::loops::DriveLoops;
 use super::analog::signal_flow::SignalFlowCheck;
 use super::structure::structural::{BodyKey, BodyVariants, StructuralOverrides};
-use crate::refusal::forms::ValueForm;
 use crate::msl::{Diagnostic};
 use crate::pom::{DeclarationId, DeclarationKind, Design, DesignDiagnostic};
 use crate::types::{Types};
@@ -169,9 +170,9 @@ impl<'d, 't> Elaboration<'d, 't> {
         if self.analog().refuse_value_inputs(top) {
             return Err(std::mem::take(&mut self.state.diagnostics));
         }
-        // A module with a result gets no body: it is hoisted into each body that places it. A module with a value input gets a
-        // body only for a placement that keeps an instance of its own (`hoist.rs`), on request. Its natures are still the IR's
-        // before any body.
+        self.state.structure.top = Some(top);
+        // A module with a result gets no body: its code is lowered in each body that places it (`hoist.rs`). Its natures are still
+        // the IR's before any body.
         let reached: Vec<DeclarationId> = self.state.types.reached().iter().copied().filter(|d| matches!(&self.state.design.declaration_data(*d).kind, DeclarationKind::Module(_))).collect();
         let modules: Vec<DeclarationId> = reached.iter().copied().filter(|d| !matches!(&self.state.design.declaration_data(*d).kind, DeclarationKind::Module(m) if m.return_type.is_some())).collect();
         // a generic module has no body of its own: each instance a placement makes is one (`generic_bodies.rs`)
@@ -185,7 +186,7 @@ impl<'d, 't> Elaboration<'d, 't> {
         self.structure().classify_key_params(&modules, &with_generic);
         // An unkeyed module keeps the id of its place in first-reach order; a keyed module's
         // variants take the ids after them, on request.
-        let unkeyed: Vec<DeclarationId> = modules.iter().copied().filter(|m| self.state.structure.keys.of(*m).is_empty() && !self.is_hoisted(*m)).collect();
+        let unkeyed: Vec<DeclarationId> = modules.iter().copied().filter(|m| self.state.structure.keys.of(*m).is_empty()).collect();
         self.state.structure.body_ids = unkeyed.iter().enumerate().map(|(k, m)| (*m, BodyId(k as u32))).collect();
         self.state.structure.body_variants = BodyVariants::starting_at(unkeyed.len() as u32);
         self.analog().lower_natures(&reached);
@@ -206,7 +207,7 @@ impl<'d, 't> Elaboration<'d, 't> {
         // the last net: an elaboration that placed no top and said nothing is refused by name, never an empty `Err`
         if top_instance.is_none() && self.state.diagnostics.is_empty() {
             let (file, span) = (self.state.design.declaration_data(top).file, self.state.design.declaration_data(top).span);
-            self.refuse_silent_failure(file, span, ValueForm::TopModuleItsElaborationFailedWithoutDiagnostic);
+            self.broken_invariant(file, span, "the elaboration of the top module placed no instance and reported nothing");
         }
         match top_instance {
             Some(instance) if self.state.diagnostics.is_empty() => {

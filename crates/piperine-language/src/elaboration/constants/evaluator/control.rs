@@ -27,6 +27,22 @@ use super::kept_region::KeptRegion;
 use crate::refusal::forms::ValueForm;
 use crate::pom::{BodyArm, BlockNode, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, PatternId, BodyPatternKind, PomResolution, BodyStatementId, BodyStatementKind};
 
+/// The arm that an `if let` or a `match` over a value known at elaboration takes.
+pub(in crate::elaboration) struct TakenArm {
+    /// Its position among the arms, in source order.
+    pub(in crate::elaboration) position: usize,
+    /// What each name its pattern binds holds.
+    pub(in crate::elaboration) names: Vec<(DeclarationId, ArmValue)>,
+}
+
+/// What a name the pattern of a taken arm binds holds.
+pub(in crate::elaboration) enum ArmValue {
+    /// A value of any type but `str`, taken apart.
+    Constant(super::ConstTree),
+    /// The text of a `str`.
+    Text(Arc<str>),
+}
+
 /// The most iterations one loop runs in one evaluation (Q5, §1 rule 11).
 const TRIPS: u64 = 1 << 24;
 
@@ -202,6 +218,84 @@ impl<'d, 't> ConstEval<'d, 't> {
         let value = self.value(expr, bindings);
         self.locals = outer;
         value
+    }
+
+    /// The arm of `arms` that a `match` on `scrutinee` takes over `bindings`: the first whose pattern accepts the value and whose
+    /// guard holds, with what the names its pattern binds hold. `None` when the value or a guard is not known here, or when no arm is
+    /// taken.
+    pub(in crate::elaboration) fn taken_arm(&mut self, scrutinee: BodyExpressionId, arms: &[BodyArm], bindings: &Bindings) -> Option<TakenArm> {
+        let outer = std::mem::take(&mut self.locals);
+        let taken = self.first_arm(scrutinee, arms, bindings);
+        self.locals = outer;
+        taken
+    }
+
+    /// [`ConstEval::taken_arm`], with the locals its own.
+    fn first_arm(&mut self, scrutinee: BodyExpressionId, arms: &[BodyArm], bindings: &Bindings) -> Option<TakenArm> {
+        let subject = self.fold(scrutinee, bindings).ok()?;
+        for (position, arm) in arms.iter().enumerate() {
+            self.locals.clear();
+            match self.arm_may_hold(arm, subject, scrutinee, bindings).ok()? {
+                ArmPresence::Fails => {}
+                ArmPresence::Holds => return Some(TakenArm { position, names: self.arm_names(scrutinee, arm.pattern) }),
+                ArmPresence::Unknown(_) => return None,
+            }
+        }
+        None
+    }
+
+    /// The arm the `if let` whose condition is `pattern` against `scrutinee` takes over `bindings`: its block (position 0) with what
+    /// the names of the pattern hold, or its `else` (position 1). `None` when the value is not known here.
+    pub(in crate::elaboration) fn taken_let(&mut self, pattern: PatternId, scrutinee: BodyExpressionId, bindings: &Bindings) -> Option<TakenArm> {
+        let outer = std::mem::take(&mut self.locals);
+        let matched = self.fold(scrutinee, bindings).and_then(|value| self.matches(pattern, value, scrutinee, bindings));
+        let names = if matched == Ok(true) { self.arm_names(scrutinee, pattern) } else { Vec::new() };
+        self.locals = outer;
+        matched.ok().map(|holds| TakenArm { position: usize::from(!holds), names })
+    }
+
+    /// What the names of the irrefutable `pattern` hold for each element of `iterable`, an array, a range or an iterator (§1.8.9), in order.
+    pub(in crate::elaboration) fn bound_elements(&mut self, pattern: PatternId, iterable: BodyExpressionId, bindings: &Bindings) -> Result<Vec<Vec<(DeclarationId, ArmValue)>>, ConstFault> {
+        let outer = std::mem::take(&mut self.locals);
+        let bound = self.elements_by_name(pattern, iterable, bindings);
+        self.locals = outer;
+        bound
+    }
+
+    /// [`ConstEval::bound_elements`], with the locals its own.
+    fn elements_by_name(&mut self, pattern: PatternId, iterable: BodyExpressionId, bindings: &Bindings) -> Result<Vec<Vec<(DeclarationId, ArmValue)>>, ConstFault> {
+        let sequence = self.fold(iterable, bindings)?;
+        let elements = self.elements_of(iterable, sequence)?;
+        let mut bound = Vec::with_capacity(elements.len());
+        for element in elements {
+            self.locals.clear();
+            self.matches(pattern, element, iterable, bindings)?;
+            bound.push(self.arm_names(iterable, pattern));
+        }
+        Ok(bound)
+    }
+
+    /// The number of elements of `iterable`, an array, a range or an iterator, over `bindings`.
+    pub(in crate::elaboration) fn element_count(&mut self, iterable: BodyExpressionId, bindings: &Bindings) -> Result<u64, ConstFault> {
+        let outer = std::mem::take(&mut self.locals);
+        let count = self.fold(iterable, bindings).and_then(|sequence| self.elements_of(iterable, sequence)).map(|elements| elements.len() as u64);
+        self.locals = outer;
+        count
+    }
+
+    /// What each name `pattern` bound holds, `at` the expression matched. A name that holds a function value has no constant and is
+    /// left out, so a read of it is refused by name.
+    fn arm_names(&self, at: BodyExpressionId, pattern: PatternId) -> Vec<(DeclarationId, ArmValue)> {
+        let names = self.design.pattern_bindings(pattern).into_iter();
+        names
+            .filter_map(|name| {
+                let value = *self.locals.get(&name)?;
+                if self.typed_local(name) == Some(CheckedType::Str) {
+                    return self.held_text(at, value).ok().map(|(_, text)| (name, ArmValue::Text(text)));
+                }
+                (!self.holds_function(value) && !self.holds_text(value)).then(|| (name, ArmValue::Constant(self.export(value))))
+            })
+            .collect()
     }
 
     /// What the locals `statement` assigns hold after it ran as a statement over `bindings`, in a scope of its own: a loop, an
@@ -806,7 +900,7 @@ impl<'d, 't> ConstEval<'d, 't> {
                 // a parameter left out is `Omittable::omitted()` of its type, which the checker named (§3.2.2)
                 None => match self.types.omitted(expr, index).map(|omission| omission.item) {
                     Some(omitted) => ControlArgument { value: self.apply_function(expr, omitted, Vec::new())? },
-                    None => return Err(ConstFault::refused(expr, ValueForm::CallWhoseArgumentsTypeCheckerDidNot)),
+                    None => return Err(ConstFault::Internal { expression: expr, what: "a parameter left out whose default the checker did not name".to_string() }),
                 },
                 // a function value is a value: an argument that holds one (`Y { g: |a| a * 2.0 }`) runs once, as any other
                 Some(arg) => {

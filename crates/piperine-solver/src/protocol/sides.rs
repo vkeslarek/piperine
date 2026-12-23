@@ -239,7 +239,7 @@ pub enum SideAnalysisKind {
 }
 
 /// One thing the sink sees (ABI §4.2, §6.6, §12). The sides fill
-/// `path`, `time` and `kind`; the protocol stamps `analysis`.
+/// `path`, `time`, `microstep` and `kind`; the protocol stamps `analysis`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SideObservation {
     /// Path identifying the observed circuit item.
@@ -248,6 +248,9 @@ pub struct SideObservation {
     pub analysis: SideAnalysisKind,
     /// Observation time in seconds.
     pub time: f64,
+    /// The microstep of the instant at `time` that made the observation; 0 for what the analog side observes, whose
+    /// solve has no microstep.
+    pub microstep: u32,
     /// Observed event and its associated data.
     pub kind: ObservationKind,
 }
@@ -256,7 +259,7 @@ impl SideObservation {
     /// An observation with an empty path at time 0, a `Crossing`: what `SideObservations::reused` gives when it
     /// has no room kept.
     fn empty() -> SideObservation {
-        SideObservation { path: String::new(), analysis: SideAnalysisKind::default(), time: 0.0, kind: ObservationKind::Crossing }
+        SideObservation { path: String::new(), analysis: SideAnalysisKind::default(), time: 0.0, microstep: 0, kind: ObservationKind::Crossing }
     }
 
     /// Takes the vector of the observation's bytes out, emptied with its room kept (an empty one when its kind holds
@@ -264,7 +267,7 @@ impl SideObservation {
     pub fn take_bytes(&mut self) -> Vec<u8> {
         let mut bytes = match std::mem::replace(&mut self.kind, ObservationKind::Crossing) {
             ObservationKind::Change { bytes } | ObservationKind::Commit { bytes, .. } | ObservationKind::Record { bytes, .. } | ObservationKind::Trace { bytes, .. } => bytes,
-            ObservationKind::Crossing => Vec::new(),
+            ObservationKind::Crossing | ObservationKind::Warning { .. } => Vec::new(),
         };
         bytes.clear();
         bytes
@@ -367,6 +370,13 @@ pub enum ObservationKind {
         /// Traced value in the watch's layout.
         bytes: Vec<u8>,
     },
+    /// A warning the run raised (§0.2): the host reads it as a record on `sim`. The observation's path is the instance.
+    Warning {
+        /// The warning's code, `Wppnn`.
+        code: &'static str,
+        /// What happened.
+        message: String,
+    },
 }
 
 /// Where a look-ahead hands each instant it finished: the owner's way to take the observations of an instant
@@ -384,6 +394,13 @@ pub trait DigitalSide {
     /// From initial values at tick `at` (0, or a later start time): zero, commit every `init` and
     /// the host's initial writes, fire `START`, run the discrete functions (ABI Annex D).
     fn start(&mut self, at: Tick) -> Result<()>;
+    /// The next point of a sweep, on the state the point before left: no `init` and no `START`, only what the host
+    /// changed for this point is committed at microstep 0 of `at` (§16.1 rules 1 and 2).
+    fn continue_point(&mut self, at: Tick) -> Result<()>;
+    /// Applies the commits due at microstep 0 of `at` and settles the definitions, with no reaction run, before the
+    /// first equilibrium solve of an operating point (§16 step 2). Returns the analog-read values it changed; the
+    /// `run_instant(at, ..)` that follows goes on with that microstep.
+    fn settle_definitions(&mut self, at: Tick, limit: SideHorizon) -> Result<Vec<DeliveredChange>>;
     /// The tick of the next queued commit, if any.
     fn next_due(&self) -> Option<Tick>;
     /// Runs the due instants strictly before `to`, stopping before a landing (ABI §8.5, Annex D). After each instant that
@@ -510,6 +527,8 @@ pub trait AnalogSide {
     }
     /// Moves the trace records of the attempts since the last drain into `out`.
     fn drain_traces(&mut self, out: &mut Vec<SideObservation>);
+    /// Moves the warnings raised since the last drain into `out`. A side that raises none has nothing to move.
+    fn drain_warnings(&mut self, _out: &mut Vec<SideObservation>) {}
     /// The solution as it stands, indexed as `AnalogReference::index` (empty: the side does not
     /// expose it). The host's step observer reads unknowns through it.
     fn solution(&self) -> &[f64] {

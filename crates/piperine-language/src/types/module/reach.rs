@@ -27,6 +27,16 @@ impl ModuleTyping<'_, '_> {
             self.element_indexes(&place);
             return self.item_type(place.declaration, file, node.span).and_then(|read| read.element_at(place.elements.len()));
         }
+        // a field of a `pub` bundle of a placed child (`c.bus.valid`): the leaf, reached through the child
+        if let Some((bundle, place)) = self.state.design.child_bundle_place(expr).filter(|(_, place)| self.state.design.leaf_owner(place.declaration).is_some()) {
+            let BodyExpressionKind::Field { expression: instance, .. } = self.state.design.expression_node(bundle).kind.clone() else { return None };
+            self.infer_receiver(instance)?;
+            if self.state.design.is_bundle_group(place.declaration) {
+                return self.bundle_as_value(expr);
+            }
+            self.element_indexes(&place);
+            return self.item_type(place.declaration, file, node.span).and_then(|read| read.element_at(place.elements.len()));
+        }
         // a field of a bundle handle (`self.p`): read through the handle (`references.rs`)
         if let Some((_, ty)) = self.bundle_handle_field(expr) {
             return if self.is_bundle_type(&ty) && !self.state.design.is_method_receiver(expr) && !self.state.design.is_field_base(expr) { self.bundle_read(expr) } else { Some(Self::handle_read_type(&ty)) };
@@ -189,22 +199,23 @@ impl ModuleTyping<'_, '_> {
 
     /// The target `inst.name` of a definition or a commit when `item` is a resolved carrier of the child that this module may
     /// drive (§5.2.2: any module that sees a `pub` signal drives it, §22.3): the nature has an `impl Resolve`, the item is no
-    /// `in` port and holds no array. `None` leaves the field to `E0222`: a carrier with one driver is written by its own module.
+    /// `in` port; an array of them is driven element by element. `None` leaves the field to `E0222`: a carrier with one driver is written by its own module.
     pub(in crate::types) fn reached_drive_target(&mut self, place: BodyExpressionId, item: DeclarationId) -> Option<DriveTarget> {
         let (declared, direction) = match self.state.design.declaration_data(item).kind.clone() {
             DeclarationKind::Port(p) => (p.value_type, p.direction),
             DeclarationKind::Signal(s) => (s.value_type, None),
             _ => return None,
         };
-        let Some(CheckedType::Carrier { nature, .. }) = self.carriers().port_type(declared) else { return None };
-        if direction == Some(crate::msl::ast::Direction::In) || !crate::types::analog::nature_rules::NatureRules::of(self.state.design, nature).resolved {
+        let ty = self.carriers().port_type(declared)?;
+        let CheckedType::Carrier { nature, value } = ty.innermost().clone() else { return None };
+        if direction == Some(crate::msl::ast::Direction::In) || !crate::types::analog::nature_rules::NatureRules::of_carrier(self.state.design, nature, &value).resolved {
             return None;
         }
         let BodyExpressionKind::Field { expression: receiver, .. } = self.state.design.expression_node(place).kind.clone() else { return None };
         self.infer_receiver(receiver)?;
         let held = self.carriers().read_type(item, declared)?;
         self.state.result.expressions[place.index()] = Some(held.clone());
-        Some(DriveTarget { carrier: item, held, element: Element::Whole, reached: true })
+        Some(DriveTarget { carrier: item, held, element: Element::Whole, levels: Some(ty.array_levels()), reached: true })
     }
 
     /// The receiver of `inst.name`: an instance named there is the place a member is read from, not
@@ -265,14 +276,21 @@ impl ModuleTyping<'_, '_> {
     fn item_type(&mut self, item: DeclarationId, file: crate::pom::FileId, span: crate::msl::Span) -> Option<CheckedType> {
         match self.state.design.declaration_data(item).kind.clone() {
             DeclarationKind::Port(p) => self.carriers().read_type(item, p.value_type),
-            DeclarationKind::Signal(s) => self.carriers().read_type(item, s.value_type),
+            // one written in generation is the array of its elements, seen from outside its loops (§8.2.23)
+            DeclarationKind::Signal(s) => {
+                let read = self.carriers().read_type(item, s.value_type)?;
+                Some(self.generated_type(self.state.design.leaf_owner(item).unwrap_or(item), read))
+            }
             DeclarationKind::Param(p) => self.expressions().lower_type(p.value_type),
             _ => {
                 let module = self.module_of_let(item)?;
                 self.check_ahead(module);
                 let found = self.state.result.locals.get(&item).cloned();
                 if found.is_none() && !self.state.values.is_poisoned(item) {
-                    self.refuse(file, span, StructureForm::LetOfChildWhoseTypeIsNot);
+                    // the `let` is being typed: the read of it closes a cycle through a child of the same module
+                    let name = self.state.design.declaration_data(item).name.as_ref().map_or("", |name| name.text.as_str()).to_string();
+                    self.coded(file, "E0332", span, format!("the `let` `{name}` reads itself through a child of its own module (§8.2.16)"), "a `let` that reads itself");
+                    self.state.values.poison(item);
                 }
                 found
             }

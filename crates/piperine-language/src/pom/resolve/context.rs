@@ -499,10 +499,32 @@ impl ResolveContext<'_> {
             let node = design.path_node(*path);
             let walked = self.walk(&node.segments, ns, Prefer::Types, &mut Vec::new(), &mut |this, name, prefer, visiting| this.scope_lookup(ns, name, prefer, visiting));
             if let (None, Some(PomResolution::Declaration(target))) = (walked.error, walked.resolution.last()) {
-                impls.entry(*target).or_default().push(id);
+                impls.entry(self.module_behind(*target)).or_default().push(id);
             }
         }
         impls
+    }
+
+    /// `named`, or the module at the end of its chain when it is an alias: an `impl` for an alias is one for its module
+    /// (§8.6.11). The targets are walked where each alias is written; a chain that depends on itself ends at the alias met
+    /// twice.
+    fn module_behind(&self, named: DeclarationId) -> DeclarationId {
+        let mut met = Vec::new();
+        let mut at = named;
+        while let DeclarationKind::Alias(data) = &self.design.declaration_data(at).kind {
+            if met.contains(&at) {
+                break;
+            }
+            met.push(at);
+            let Some(namespace) = self.parent_namespace(at) else { break };
+            let node = self.design.path_node(data.target);
+            let walked = self.walk(&node.segments, namespace, Prefer::Types, &mut Vec::new(), &mut |this, name, prefer, visiting| this.scope_lookup(namespace, name, prefer, visiting));
+            match (walked.error, walked.resolution.last()) {
+                (None, Some(PomResolution::Declaration(target))) => at = *target,
+                _ => break,
+            }
+        }
+        at
     }
 
     /// Write the resolution of every import path and report the ones that do

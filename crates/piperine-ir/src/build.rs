@@ -12,9 +12,9 @@ use crate::real::IrReal;
 use crate::dependencies::DependenciesMemo;
 use crate::model::reading::carrier_uses::CarrierUsesMemo;
 use crate::ids::{AggregateId, WideId, BodyId, ExpressionId, FunctionId, InstanceId, NatureId, IrNetId, NodeId, StatementId, IrTypeId};
-use crate::model::{ObservableIndex, UnlistedObservable, UnlistedPlacement, ParamOrigin, AggregateData, WideData, CarrierWindow, EmptyArray, NodeAlias, NodeArray, 
+use crate::model::{ObservableIndex, UnlistedObservable, UnlistedPlacement, ParamOrigin, AggregateData, WideData, CarrierWindow, ElementNames, EmptyArray, NodeAlias, NodeArray, 
     BodyData, BodyNode, Branch, Carrier, Child, ChildValue, ConvolutionSite, TypeConstant, DelaySite, LastAcceptedSite, Derivative, Drive, Event, NoiseSource, Observable, SessionParameter, TraceSite, PartialDerivative, WholeDerivative, Expression, ExpressionData, FunctionData, GenericInstance, Hoisted, InstanceData, Inflow, Ir, Merge, Reach, FrozenParam,
-    Local, IrNatureData, NetData, NodeData, NodeRef, IrOrigin, BodyParam, IrQuantity, DigitalReaction, ReprForm, IrResolution, AnalogSite, Statement, Stream, Terminal, TypeData, ValueType,
+    Local, IrNatureData, NetData, NodeData, NodeRef, IrOrigin, BodyParam, IrQuantity, DigitalReaction, ReprForm, IrResolution, AnalogSite, Statement, Stream, Terminal, TypeData, TypeNames, ValueType,
 };
 
 /// The parts of a body, in the order a handle lists them.
@@ -237,6 +237,11 @@ impl IrBuilder {
         NatureId(self.natures.len() as u32 - 1)
     }
 
+    /// The `ABSTOL` of the potential of `nature`; `None` for a nature that is not here.
+    pub fn potential_tolerance(&self, nature: NatureId) -> Option<IrReal> {
+        self.natures.get(nature.0 as usize).map(|data| data.potential.abstol)
+    }
+
     /// The nature already added under `name`, if any.
     /// Kept for the IR builders of the test support, which look a nature up by name.
     pub fn find_nature(&self, name: &str) -> Option<NatureId> {
@@ -261,8 +266,10 @@ impl IrBuilder {
             carriers: Vec::new(),
             node_arrays: Vec::new(),
             empty_arrays: Vec::new(),
+            element_names: Vec::new(),
             child_windows: Vec::new(),
             drives: Vec::new(),
+            drive_locals: Vec::new(),
             events: Vec::new(),
             reactions: Vec::new(),
             streams: Vec::new(),
@@ -311,6 +318,12 @@ impl IrBuilder {
         Ok(drives.len() as u32 - 1)
     }
 
+    /// Gives the drives of `body` a table of locals of their own, in place of the body's.
+    pub fn drive_locals(&mut self, body: BodyId, locals: Vec<Local>) -> Result<(), BuildError> {
+        self.body_data(body)?.drive_locals = locals;
+        Ok(())
+    }
+
     /// Adds an event to `body` and returns its index for reactions to reference.
     pub fn event(&mut self, body: BodyId, event: Event) -> Result<u32, BuildError> {
         let events = &mut self.body_data(body)?.events;
@@ -348,6 +361,12 @@ impl IrBuilder {
     /// Records the array `array` of `body` declared with no element: no carrier and no node stand for it.
     pub fn empty_array(&mut self, body: BodyId, array: EmptyArray) -> Result<(), BuildError> {
         self.body_data(body)?.empty_arrays.push(array);
+        Ok(())
+    }
+
+    /// Records how the elements of an array of carriers of `body` are named, when its element `k` is not `name[k]`.
+    pub fn element_names(&mut self, body: BodyId, names: ElementNames) -> Result<(), BuildError> {
+        self.body_data(body)?.element_names.push(names);
         Ok(())
     }
 
@@ -429,8 +448,7 @@ impl IrBuilder {
         Ok(parameters.len() as u32 - 1)
     }
 
-    /// Records that `body` placed a module in an expression whose node or `analog` statements
-    /// joined it: returns its index.
+    /// Records an instance of a module with a result that `body` places, whose items joined it: returns its index.
     pub fn hoisted(&mut self, body: BodyId, hoisted: Hoisted) -> Result<u32, BuildError> {
         let list = &mut self.body_data(body)?.hoisted;
         list.push(hoisted);
@@ -534,6 +552,11 @@ impl IrBuilder {
             instance: None,
         });
         FunctionId(self.functions.len() as u32 - 1)
+    }
+
+    /// `value_type` as the source writes it, a struct or an enum by its name.
+    pub fn written(&self, value_type: &ValueType) -> String {
+        TypeNames::of(&self.types).written(value_type)
     }
 
     /// How many structs and enums the type arena holds: the id the next one takes.

@@ -342,9 +342,13 @@ fn e0112_a_carried_type_needs_repr() {
 }
 
 #[test]
-fn e0350_a_fn_cannot_hold_ddt() {
-    // values~4bd60d1d: "E0350 fn slope(x: f64) -> f64 { ddt(x) }": ddt is an instance with memory
-    let faulty = Faulty::elaborating("values~4bd60d1d", "fn slope(x: f64) -> f64 { ddt(x) }\nmodule Top() { }\nanalog for Top { let y = slope(1.0); }\n", "Top");
-    // re-pinned by T221 and T223 (rows 22 and 24 of T1): the one judge of positions says the placement, in the words of its row
-    assert_eq!(faulty.first("E0350").message, "`ddt` is placed in the body of a `fn`, a method or a closure, which admits no instance (Appendix B.2.1, row 24)");
+fn e0187_a_value_has_no_past_for_ddt_to_read() {
+    // values~39ba3a1d "E0187 fn slope(x: f64) -> f64 { ddt(x) }": a value has no past, and the function that takes the carrier is
+    // legal; core-std~71e1a500: "A value has no history, so an expression in their first place is E0187: give it a signal first."
+    let faulty = Faulty::elaborating("values~39ba3a1d", "fn slope(x: f64) -> f64 { ddt(x) }\nmodule Top() { }\nanalog for Top { let y = slope(1.0); }\n", "Top");
+    let refusal = faulty.first("E0187");
+    assert_eq!(refusal.message, "`ddt` reads the past of a carrier, and this is a value of type `f64`: a value has no past, so it does not satisfy `Continuous` (§5.3.12)");
+    let source = "fn slope<N: Continuous>(a: N) -> f64 { ddt(a) }\nmodule Top() { signal a: Electrical; signal o: Electrical; }\nanalog for Top { v(a) +> 2.0 + now(); v(o) +> 3.0 + slope(a); }\n";
+    let ran = Model::written("slope.msl", source).run(Faulty::operating_point_of("Top")).unwrap_or_else(|failure| panic!("{failure}"));
+    assert_eq!(ran.signal("Top.o"), 3.0, "the derivative is 0 at the operating point");
 }

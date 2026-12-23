@@ -10,7 +10,7 @@
 //! sees it: its flow is read.
 
 use super::AnalogLowering;
-use piperine_ir::{Addend, Branch, BranchKind, BodyNode, TypeConstant, Expression, ExpressionId as LoweredExpr, Inflow, Operator, IrOrigin, QuantityRole, IrReal, Statement, StatementId as LoweredStmt, Terminal, ValueType};
+use piperine_ir::{Addend, Branch, BranchKind, BodyNode, TypeConstant, ExpressionId as LoweredExpr, Inflow, Operator, IrOrigin, QuantityRole, IrReal, Statement, StatementId as LoweredStmt, Terminal, ValueType};
 
 use crate::elaboration::structure::body::NodePlan;
 use crate::elaboration::elaborator::ElaboratorScope;
@@ -38,10 +38,9 @@ impl AnalogLowering<'_, '_, '_> {
             let origin = spec.origin.clone();
             self.state.digital.structure.nodes.push((spec, plan));
             let inside = Terminal::Node(self.state.digital.structure.nodes.len() as u32 - 1);
-            scope.analog.branches.push(Branch { plus: Terminal::Node(port_node), minus: inside, kind: BranchKind::Potential });
-            let branch = scope.analog.branches.len() as u32 - 1;
+            let branch = scope.analog.branches.add(0, Branch { plus: Terminal::Node(port_node), minus: inside, kind: BranchKind::Potential });
             let data = self.state.design.declaration_data(port);
-            scope.analog.contributions.push(ContributionRecord { branch, quantity: QuantityRole::Potential, conditions: Vec::new(), file: data.file, span: data.span });
+            scope.analog.contributions.push(ContributionRecord { branch, quantity: QuantityRole::Potential, conditions: Vec::new(), file: data.file, span: data.span, called_from: None });
             let zero = self.values().constant_expression(TypeConstant::Real(IrReal::new(0.0)), ValueType::F64, origin);
             stmts.push(self.statement(Statement::Contribute { branch, quantity: QuantityRole::Potential, addends: vec![Addend { operator: Operator::Direct, negated: false, value: zero }] }));
             self.state.digital.structure.inflows.push(Inflow { port: port_node, branch });
@@ -51,8 +50,8 @@ impl AnalogLowering<'_, '_, '_> {
         stmts
     }
 
-    /// `p.inflow()` as a value: the flow of the ammeter branch of `p`.
-    pub(in crate::elaboration) fn lower_inflow(&mut self, scope: &ElaboratorScope, receiver: crate::pom::BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
+    /// `p.inflow()` as a value: the flow of the ammeter branch of `p`, into one copy of an instance that stands for several.
+    pub(in crate::elaboration) fn lower_inflow(&mut self, scope: &mut ElaboratorScope, receiver: crate::pom::BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expression_node(receiver).span;
         let branch = match &self.state.design.expression_node(self.peel_parentheses(receiver)).kind {
             BodyExpressionKind::Path(path) if scope.values.frame == 0 => match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
@@ -65,7 +64,7 @@ impl AnalogLowering<'_, '_, '_> {
             self.refuse(scope.values.file, span, ValueForm::InflowOfPortOfModuleThatIs);
             return None;
         };
-        Some(self.emit(Expression::Flow { branch }, ValueType::F64, origin))
+        self.read_branch_flow(scope, 0, branch, origin)
     }
 
     /// The ports of `module` that an `inflow()` the module writes names, in first-read order.

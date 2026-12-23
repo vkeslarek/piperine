@@ -3,7 +3,7 @@
 //! the body variant, and each call of the param in that body runs the function it names (`value/callable_params.rs`).
 //!
 //! What a closure captured is of two kinds. A value known where the closure is bound is part of the function value. A value over the
-//! placer's params that stay settable is the closure's environment: each is a param of the instance after its own and its value inputs,
+//! placer's params that stay settable is the closure's environment: each is a param of the instance after its own and those of the instances above it,
 //! given by the placement as an expression over the placer's params, so a host `set` of a captured param recomputes it as it does any
 //! other param value (§8.1.23).
 
@@ -12,10 +12,11 @@ use std::collections::BTreeMap;
 use piperine_ir::{BodyParam, ChildValue, Expression, ExpressionId as LoweredExpr, TypeConstant, ValueType};
 
 use super::StructureLowering;
+use super::multipliers::{Multiplier, MultiplierSource};
 use crate::elaboration::constants::{Bindings, ConstTree};
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::pom::{BodyExpressionId, DeclarationId, DeclarationKind, FileId, PatternId};
-use crate::refusal::forms::StructureForm;
+use crate::pom::{BodyExpressionId, DeclarationId, DeclarationKind, PatternId};
+use crate::refusal::forms::ValueForm;
 use crate::types::Substitution;
 
 /// What a call of a function value runs.
@@ -160,7 +161,7 @@ impl ClosureEnvironment {
 
 impl StructureLowering<'_, '_, '_> {
     /// The captured values the function values bound in `keys` to the params of `module` add to an instance, in the order of its params
-    /// and of each closure's captures: the params of its body after its own and its value inputs.
+    /// and of each closure's captures: the last params of its body.
     fn environment_entries(&self, module: DeclarationId, keys: &Bindings) -> Vec<EnvironmentEntry> {
         let mut entries = Vec::new();
         for param in self.params_of(module) {
@@ -170,14 +171,15 @@ impl StructureLowering<'_, '_, '_> {
         entries
     }
 
-    /// The index of the first param of an instance of `module` that is a captured value.
-    fn first_environment_param(&self, module: DeclarationId) -> u32 {
-        self.params_of(module).len() as u32
+    /// The index of the first param of an instance of `module` under the instances `multipliers` that is a captured value: its own
+    /// params come first, then those it takes from `multipliers` (`multipliers.rs`).
+    fn first_environment_param<'m>(&self, module: DeclarationId, multipliers: impl Iterator<Item = &'m Multiplier>) -> u32 {
+        (self.params_of(module).len() + multipliers.map(|multiplier| self.handed_params(multiplier.module).len()).sum::<usize>()) as u32
     }
 
     /// The params of the body of `module` that hold what its function values captured, each named in the environment of `scope`.
     pub(super) fn lower_environment_params(&mut self, scope: &mut ElaboratorScope, module: DeclarationId) -> Vec<BodyParam> {
-        let first = self.first_environment_param(module);
+        let first = self.first_environment_param(module, self.inherited_multipliers().iter());
         let mut specs: Vec<BodyParam> = Vec::new();
         for (index, entry) in (first..).zip(self.environment_entries(module, &scope.values.keys)) {
             let Some(value_type) = self.environment_type(&entry) else { continue };
@@ -199,7 +201,7 @@ impl StructureLowering<'_, '_, '_> {
         if value_type.is_none() {
             let node = self.state.design.expression_node(entry.read);
             let (file, span) = (self.state.design.declaration_data(node.owner).file, node.span);
-            self.refuse(file, span, StructureForm::ParamOfTypeThatHasNoValue);
+            self.refuse(file, span, ValueForm::TypeThatHasNoValueInIr);
         }
         value_type
     }
@@ -210,14 +212,14 @@ impl StructureLowering<'_, '_, '_> {
         names.join(".")
     }
 
-    /// What the placement `child` of `module`, its key params bound to `keys`, gives the captured values of the instance: a read of the
+    /// What the placement `child` of `module` under the instances `multipliers`, its key params bound to `keys`, gives the captured values of the instance: a read of the
     /// placer's params is added to `given` as any other param value is; a value the placer's own instance captured comes back, as the
     /// param it gives, the placer's param and the read. `None` after a diagnostic.
-    pub(super) fn lower_given_environment(&mut self, scope: &ElaboratorScope, file: FileId, (module, child): (DeclarationId, u32), keys: &Bindings, given: &mut Vec<(u32, Option<TypeConstant>, BodyExpressionId)>) -> Option<Vec<(u32, u32, BodyExpressionId)>> {
+    pub(super) fn lower_given_environment(&mut self, scope: &mut ElaboratorScope, (module, child): (DeclarationId, u32), multipliers: &[(Multiplier, MultiplierSource)], keys: &Bindings, given: &mut Vec<(u32, Option<TypeConstant>, BodyExpressionId)>) -> Option<Vec<(u32, u32, BodyExpressionId)>> {
         let mut passed = Vec::new();
-        for (index, entry) in (self.first_environment_param(module)..).zip(self.environment_entries(module, keys)) {
+        for (index, entry) in (self.first_environment_param(module, multipliers.iter().map(|(multiplier, _)| multiplier))..).zip(self.environment_entries(module, keys)) {
             match &entry.source {
-                EnvironmentSource::Written => given.push(self.lower_given_value(scope, file, child, (index, entry.read), &Bindings::new().overlaid(&scope.values.unrolled))?),
+                EnvironmentSource::Written => given.push(self.lower_given_value(scope, child, (index, entry.read), &Bindings::new().overlaid(&scope.values.unrolled))?),
                 EnvironmentSource::Passed(key) => {
                     let Some(EnvironmentRead::Param(own, value_type)) = scope.values.environment.get(key).cloned() else {
                         self.internal_error("a function value passed on has no environment in the instance that passes it");

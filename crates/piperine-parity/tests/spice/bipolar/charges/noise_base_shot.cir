@@ -1,0 +1,8 @@
+* the shot noise ib of the base current alone: the base fed through a noiseless 100 kOhm, the collector held, at 1 kHz and 1 MHz
+V1 vin 0 DC 2 AC 1
+R1 vin b 100k noisy=0
+V2 c 0 DC 3
+Q1 c b 0 0 qn
+.model qn NPN (is=1e-16 bf=100 cje=1p tf=1n)
+.noise v(b) V1 lin 2 1k 1Meg
+.end

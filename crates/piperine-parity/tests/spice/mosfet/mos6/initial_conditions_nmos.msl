@@ -1,0 +1,20 @@
+//! Twin of `initial_conditions_nmos.cir`: the gate, drain and bulk held at icvgs 1 V, icvds 1.5 V and icvbs -0.5 V in the operating point of a transient, then released.
+mod devices;
+use devices::*;
+use std::spice::mosfet::{Mos6, MosfetPolarity};
+
+module InitialConditionsNmos() {
+    signal b: Electrical;
+    signal d: Electrical;
+    signal g: Electrical;
+    signal vb: Electrical;
+    signal vdd: Electrical;
+    signal vin: Electrical;
+    let v1 = Source { dc: 2.0 }(vin, gnd);
+    let r1 = Resistor { r: 1000.0 }(vin, g);
+    let v2 = Source { dc: 3.0 }(vdd, gnd);
+    let r2 = Resistor { r: 1000.0 }(vdd, d);
+    let v3 = Source { dc: -1.0 }(vb, gnd);
+    let r3 = Resistor { r: 1000.0 }(vb, b);
+    let m1 = Mos6 { polarity: MosfetPolarity::Nmos, tpg: 1, kc: Some(3.8921e-05), nc: 1.1739, kv: 0.91602, nv: 0.87225, lambda0: Some(0.013333), lambda1: 0.0046901, vto: Some(0.69486), gamma: Some(0.60309), phi: Some(1.0), tox: Some(1.98e-08), ld: 1e-07, nsub: Some(4.9999999e+16), nss: 0.0, cj: Some(0.0004091), mj: 0.307, pb: 1.0, cjsw: Some(3.078e-10), mjsw: 0.01, cgso: 3.93e-10, cgdo: 3.93e-10, l: Some(1e-06), w: Some(5e-06), ad: Some(2e-11), as_: Some(2e-11), pd: 1.8e-05, ps: 1.8e-05, icvds: Some(1.5), icvgs: Some(1.0), icvbs: Some(-0.5) }(d, g, gnd, b);
+}

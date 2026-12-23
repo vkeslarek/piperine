@@ -3,14 +3,16 @@
 //! and compares every quantity under the cell's contract; no number is written here, a bound is the contract's.
 
 use piperine_solver::prelude::{
-    AcSweepAnalysisOptions, AnalogVariable, AnalysisContext, NodeIdentifier, NoiseAnalysisOptions, PoleZeroOptions, Reentry, SensitivityAnalysisOptions, TransferFunctionAnalysisOptions, TransferInput, TransientAnalysisOptions,
+    AcSweepAnalysisOptions, AnalogVariable, AnalysisContext, DcAnalysisResult, NodeIdentifier, NoiseAnalysisOptions, NoiseAnalysisResult, NoiseContribution, PoleZeroOptions, Reentry, SensitivityAnalysisOptions, TransferFunctionAnalysisOptions, TransferInput, TransientAnalysisOptions,
 };
 
 use crate::bench::Bench;
 use crate::contract::{Coordinate, Point, ToleranceContract};
 use crate::golden::{Complex, Golden};
 use crate::ngspice::NgspiceReference;
-use crate::spice::deck::{AnalysisCard, AnalysisKind, Deck};
+use crate::observed_variable::ObservedVariable;
+use crate::spice::deck::{AnalysisCard, AnalysisKind, Deck, DeckTolerances};
+use crate::spice::exceeded_limits::ExceededLimit;
 use crate::spice::harmonics::{HarmonicTable, RandomStatistics};
 use crate::waveform::Waveform;
 
@@ -27,6 +29,23 @@ pub enum Quantity {
     /// a correlated process (`RandomStatistics::assert_correlated_consistent`); no variance, whose error is not that of
     /// independent samples.
     Spectrum(Box<Quantity>),
+    /// `@<instance>[<name>]`: the operating-point variable `name` of an instance of the twin's top module (a named `let` of
+    /// its `analog` block, §11 rule 6), against what ngspice prints for the same instance parameter. `@<instance>[<name>=<twin>]`
+    /// reads the twin's variable `twin` for ngspice's `name`, where the module could not take ngspice's name (a `let p` beside
+    /// the port `p`); a `let` that shadows a param is `<twin>` = `analog.<let>` (§21 rule 5), and one of a device the module
+    /// places is `<placement>.<let>`. A parameter ngspice derives and keeps on the model card is `@<card>[<name>=<instance>:<twin>]`,
+    /// against the instance that takes the card.
+    Variable {
+        /// The instance, as the `.cir` names it.
+        instance: String,
+        /// The operating-point variable as ngspice names it.
+        name: String,
+        /// The operating-point variable as the module names it.
+        twin: String,
+    },
+    /// `limits(<instance>)`: the limits of the safe operating area an instance exceeds at an operating point, ngspice's warnings
+    /// against the records of the module: as many on each side, and each value with its limit.
+    Limits(String),
 }
 
 impl Quantity {
@@ -39,7 +58,14 @@ impl Quantity {
         if let Some(wrapped) = inner("spectrum(") {
             return Quantity::parse(&wrapped).map(|quantity| Quantity::Spectrum(Box::new(quantity)));
         }
-        inner("v(").map(Quantity::Voltage).or_else(|| inner("i(").map(Quantity::Current)).ok_or_else(|| format!("`{text}` is no quantity of this analysis: write `v(<node>)` or `i(<source>)`"))
+        if let Some((instance, name)) = text.strip_prefix('@').and_then(|rest| rest.strip_suffix(']')).and_then(|rest| rest.split_once('[')).filter(|(instance, name)| !instance.is_empty() && !name.is_empty()) {
+            let (oracle, twin) = name.split_once('=').unwrap_or((name, name));
+            return Ok(Quantity::Variable { instance: instance.to_string(), name: oracle.to_string(), twin: twin.to_string() });
+        }
+        if let Some(instance) = inner("limits(") {
+            return Ok(Quantity::Limits(instance));
+        }
+        inner("v(").map(Quantity::Voltage).or_else(|| inner("i(").map(Quantity::Current)).ok_or_else(|| format!("`{text}` is no quantity of this analysis: write `v(<node>)`, `i(<source>)` or `@<instance>[<name>]`"))
     }
 
     /// The vector as ngspice names it, in lower case.
@@ -48,7 +74,27 @@ impl Quantity {
             Quantity::Voltage(node) => format!("v({})", node.to_ascii_lowercase()),
             Quantity::Current(source) => format!("i({})", source.to_ascii_lowercase()),
             Quantity::Statistics(inner) | Quantity::Spectrum(inner) => inner.vector(),
+            Quantity::Limits(instance) => format!("limits({})", instance.to_ascii_lowercase()),
+            Quantity::Variable { instance, name, .. } => format!("@{}[{}]", instance.to_ascii_lowercase(), name.to_ascii_lowercase()),
         }
+    }
+
+    /// The path below the top of the operating-point variable the quantity reads, when it reads one: `m1.gm`.
+    pub fn variable_path(&self) -> Option<String> {
+        match self {
+            Quantity::Variable { instance, twin, .. } => {
+                let (instance, twin) = twin.split_once(':').unwrap_or((instance, twin));
+                Some(format!("{}.{twin}", instance.to_ascii_lowercase()))
+            }
+            Quantity::Statistics(inner) | Quantity::Spectrum(inner) => inner.variable_path(),
+            Quantity::Voltage(_) | Quantity::Current(_) | Quantity::Limits(_) => None,
+        }
+    }
+
+    /// The paths of the operating-point variables the quantities `texts` of a cell read; a text of another form, a noise
+    /// density or a root, reads none.
+    pub fn observed(texts: &[String]) -> Vec<String> {
+        texts.iter().filter_map(|text| Quantity::parse(text).ok()?.variable_path()).collect()
     }
 
     /// The value of the quantity as `node` and `branch` read it from a result: `node` for a potential, `branch` for the
@@ -58,6 +104,7 @@ impl Quantity {
             Quantity::Voltage(name) => node(name),
             Quantity::Current(name) => branch(name),
             Quantity::Statistics(inner) | Quantity::Spectrum(inner) => inner.read(node, branch),
+            Quantity::Variable { .. } | Quantity::Limits(_) => None,
         }
     }
 }
@@ -80,12 +127,15 @@ pub struct CellRun {
     pub input: Option<String>,
     /// The temperature of `.options temp=`, in degrees Celsius, when the deck sets one.
     pub temperature: Option<f64>,
+    /// The tolerances the deck's `.options` states, which the twin is solved with as ngspice is.
+    pub tolerances: DeckTolerances,
 }
 
 impl CellRun {
-    /// The solver's context: the run's temperature, the same the oracle's `.options temp=` sets.
+    /// The solver's context: the run's temperature and tolerances, the same the oracle's `.options` sets.
     pub fn context(&self) -> AnalysisContext {
         let mut context = AnalysisContext::default();
+        self.tolerances.apply(&mut context.tolerances);
         if let Some(celsius) = self.temperature {
             context.tolerances.set_temperature(celsius + 273.15);
         }
@@ -135,6 +185,22 @@ impl CellRun {
         self.quantities.iter().map(|text| Quantity::parse(text)).collect()
     }
 
+    /// The value of `quantity` at the equilibrium `solved`, the last one the circuit accepted.
+    fn equilibrium_value(&mut self, solved: &DcAnalysisResult, quantity: &Quantity) -> Result<f64, String> {
+        match quantity.variable_path() {
+            Some(path) => self.variable(&path)?,
+            None => quantity.read(|node| solved.get_node(&self.bench.node(node)), |source| solved.get_branch(self.bench.source(source))),
+        }
+        .ok_or_else(|| format!("{}: the solve holds no `{}`", self.label, quantity.vector()))
+    }
+
+    /// The operating-point variable `path` names below the top at the last accepted solution: the bytes the solver kept
+    /// (ABI §6.5), an `f64` as the device wrote it.
+    fn variable(&mut self, path: &str) -> Result<Option<f64>, String> {
+        let variable = self.bench.variable(path)?;
+        Ok(self.bench.circuit().bound().analog.var(variable.instance(), variable.name()).and_then(ObservedVariable::value))
+    }
+
     /// The name the oracle's export of the `index`th quantity is written under.
     pub fn export(&self, index: usize) -> String {
         ControlBlock::export_name(&self.label, index)
@@ -160,9 +226,10 @@ impl ControlBlock<'_> {
         let card = self.deck.card();
         let mut lines = Vec::new();
         match self.kind {
-            AnalysisKind::OperatingPoint => lines.extend(self.printed(card.command_line(), self.quantities.iter().map(|text| format!("print {text}")))),
-            AnalysisKind::DirectCurrentSweep | AnalysisKind::SmallSignal => lines.extend(self.run_then(card.command_line(), self.exports(|text| text.to_string()))),
-            AnalysisKind::Transient => lines.extend(self.run_then(card.command_line(), self.exports(|text| text.strip_prefix("statistics(").and_then(|rest| rest.strip_suffix(')')).or_else(|| text.strip_prefix("spectrum(").and_then(|rest| rest.strip_suffix(')'))).unwrap_or(text).to_string()))),
+            AnalysisKind::OperatingPoint => lines.extend(self.printed(card.command_line(), self.point_prints())),
+            AnalysisKind::DirectCurrentSweep => lines.extend(self.saved()?.into_iter().chain(self.run_then(card.command_line(), self.exports(|text| Quantity::parse(text).map_or_else(|_| text.to_string(), |quantity| quantity.vector()))))),
+            AnalysisKind::SmallSignal => lines.extend(self.run_then(card.command_line(), self.exports(|text| text.to_string()))),
+            AnalysisKind::Transient => lines.extend(self.saved()?.into_iter().chain(self.run_then(card.command_line(), self.exports(|text| Quantity::parse(text).map_or_else(|_| text.to_string(), |quantity| quantity.vector()))))),
             AnalysisKind::Noise => lines.extend(self.run_then(card.command_line(), self.noise_exports()?)),
             AnalysisKind::Distortion => lines.extend(self.distortion()?),
             AnalysisKind::TransferFunction => lines.extend(self.printed(card.command_line(), ["print all".to_string()])),
@@ -183,6 +250,24 @@ impl ControlBlock<'_> {
         ["set numdgt=10".to_string(), command].into_iter().chain(prints).collect()
     }
 
+    /// One `print` per quantity of an operating point; the limits of an instance are warnings ngspice prints by itself.
+    fn point_prints(&self) -> Vec<String> {
+        let vectors = self.quantities.iter().filter_map(|text| match Quantity::parse(text) {
+            Ok(Quantity::Limits(_)) => None,
+            Ok(quantity) => Some(quantity.vector()),
+            Err(_) => Some(text.clone()),
+        });
+        vectors.map(|vector| format!("print {vector}")).collect()
+    }
+
+    /// The `save` before a DC sweep or a transient that exports an instance's operating-point variables: ngspice keeps one at
+    /// each point only when a `save` names it; `all` keeps the vectors it keeps by itself. None when the cell reads no variable.
+    fn saved(&self) -> Result<Option<String>, String> {
+        let quantities: Vec<Quantity> = self.quantities.iter().map(|text| Quantity::parse(text)).collect::<Result<_, String>>()?;
+        let saved: Vec<String> = quantities.iter().filter(|quantity| quantity.variable_path().is_some()).map(Quantity::vector).collect();
+        Ok((!saved.is_empty()).then(|| format!("save all {}", saved.join(" "))))
+    }
+
     /// One `wrdata` per quantity, of the vector `vector` names.
     fn exports(&self, vector: impl Fn(&str) -> String) -> Vec<String> {
         self.quantities.iter().enumerate().map(|(index, text)| format!("wrdata {} {}", ControlBlock::export_name(self.label, index), vector(text))).collect()
@@ -200,16 +285,28 @@ impl ControlBlock<'_> {
         Ok(vec!["set numdgt=10".to_string(), format!("set nfreqs={count}"), self.deck.card().command_line(), format!("fourier {fundamental} {vector}")])
     }
 
-    /// The exports of a noise run: the spectra are in the plot `noise1`, the totals in `noise2`.
+    /// The exports of a noise run: the spectra are in the plot `noise1`, the totals in `noise2`; an `onoise_sum(...)` is
+    /// computed in `noise1` from the per-source spectra it names, and an
+    /// `onoise(<instance>.<source>)` is one of them.
     fn noise_exports(&self) -> Result<Vec<String>, String> {
         let mut lines = Vec::new();
         for (index, text) in self.quantities.iter().enumerate() {
+            if let Some(sources) = NoiseSum::sources(text) {
+                let export = ControlBlock::export_name(self.label, index);
+                lines.push("setplot noise1".to_string());
+                lines.push(format!("let {export} = {}", NoiseSum::expression(&sources)));
+                lines.push(format!("wrdata {export} {export}"));
+                continue;
+            }
             let (plot, vector) = match text.as_str() {
-                "onoise" => ("noise1", "onoise_spectrum"),
-                "inoise" => ("noise1", "inoise_spectrum"),
-                "onoise_total" => ("noise2", "onoise_total"),
-                "inoise_total" => ("noise2", "inoise_total"),
-                other => return Err(format!("`{other}` is no quantity of a noise run: `onoise`, `inoise`, `onoise_total`, `inoise_total`")),
+                "onoise" => ("noise1", "onoise_spectrum".to_string()),
+                "inoise" => ("noise1", "inoise_spectrum".to_string()),
+                "onoise_total" => ("noise2", "onoise_total".to_string()),
+                "inoise_total" => ("noise2", "inoise_total".to_string()),
+                other => match NoiseSource::parse(other) {
+                    Some(source) => ("noise1", source.vector()),
+                    None => return Err(format!("`{other}` is no quantity of a noise run: `onoise`, `inoise`, `onoise_total`, `inoise_total`, `onoise(<instance>.<source>)` or `onoise_sum(<vector> ...)`")),
+                },
             };
             lines.push(format!("setplot {plot}"));
             lines.push(format!("wrdata {} {vector}", ControlBlock::export_name(self.label, index)));
@@ -220,6 +317,27 @@ impl ControlBlock<'_> {
     /// The names a sensitivity run prints: a quantity `printed=instance.param` is printed as `printed`.
     fn sensitivity_names(&self) -> Result<Vec<String>, String> {
         self.quantities.iter().map(|text| SensitivityQuantity::parse(text).map(|quantity| quantity.printed)).collect()
+    }
+}
+
+/// A noise quantity `onoise_sum(<vector> ...)`: the root of the sum of the squares of ngspice's per-source output spectra,
+/// the vectors `onoise_<instance><source>` of the plot `noise1` (written when the `.noise` card gives its points per
+/// summary). A device whose ngspice total leaves out sources it computes (`deviations.md` VBIC-1) is held to this closed
+/// form: its own output density, every source in, against the sum of the sources ngspice prints one by one.
+pub struct NoiseSum;
+
+impl NoiseSum {
+    /// The per-source vectors `text` names, when it is an `onoise_sum(...)` quantity of at least one vector.
+    pub fn sources(text: &str) -> Option<Vec<String>> {
+        let inner = text.strip_prefix("onoise_sum(")?.strip_suffix(')')?;
+        let sources: Vec<String> = inner.split_whitespace().map(str::to_string).collect();
+        if sources.is_empty() { None } else { Some(sources) }
+    }
+
+    /// The ngspice expression of the sum: the root of the sum of each spectrum times itself.
+    pub fn expression(sources: &[String]) -> String {
+        let squares: Vec<String> = sources.iter().map(|source| format!("{source} * {source}")).collect();
+        format!("sqrt({})", squares.join(" + "))
     }
 }
 
@@ -254,9 +372,11 @@ impl OperatingPointComparison<'_> {
         let solved = self.run.bench.circuit().dc(context).expect("dc").solve().map_err(|error| format!("{}: the operating point does not solve: {error}", self.run.label))?;
         let mut comparisons = 0;
         for quantity in &quantities {
-            let actual = quantity
-                .read(|node| solved.get_node(&self.run.bench.node(node)), |source| solved.get_branch(self.run.bench.source(source)))
-                .ok_or_else(|| format!("{}: the solve holds no `{}`", self.run.label, quantity.vector()))?;
+            if let Quantity::Limits(instance) = quantity {
+                comparisons += self.compare_limits(instance)?;
+                continue;
+            }
+            let actual = self.run.equilibrium_value(&solved, quantity)?;
             if let Some(golden) = self.run.golden() {
                 let name = quantity.vector();
                 let at = self.run.point(golden, &name, Coordinate::OperatingPoint);
@@ -265,6 +385,24 @@ impl OperatingPointComparison<'_> {
             }
         }
         Ok(comparisons)
+    }
+
+    /// Compares the limits `instance` exceeds, one comparison for their number and two for each: its value and its limit.
+    fn compare_limits(&self, instance: &str) -> Result<usize, String> {
+        let path = self.run.bench.path(&instance.to_ascii_lowercase());
+        let recorded = ExceededLimit::recorded(&self.run.bench.operating_point_records(self.run.context())?, &path);
+        let Some(golden) = self.run.golden() else { return Ok(0) };
+        let printed = ExceededLimit::printed(golden.stdout(), instance).map_err(|refusal| format!("{}: {refusal}", self.run.label))?;
+        if printed.len() != recorded.len() {
+            return Err(format!("{}: ngspice warns of {} limits of `{instance}` and the twin records {}: {printed:?} against {recorded:?}", self.run.label, printed.len(), recorded.len()));
+        }
+        for (index, (printed, recorded)) in printed.iter().zip(&recorded).enumerate() {
+            for (part, expected, actual) in [("value", printed.measured, recorded.measured), ("limit", printed.limit, recorded.limit)] {
+                let name = format!("limits({instance}) {} {part}", index + 1);
+                self.run.contract.assert(&self.run.point(golden, &name, Coordinate::OperatingPoint), expected, actual);
+            }
+        }
+        Ok(1 + 2 * printed.len())
     }
 }
 
@@ -275,31 +413,35 @@ pub struct SweepComparison<'a> {
 }
 
 impl SweepComparison<'_> {
-    /// Compares every quantity at every sweep value; the number of comparisons made.
+    /// Compares every quantity at every sweep value, each value solved once; the number of comparisons made.
     pub fn compare(&mut self) -> Result<usize, String> {
         let quantities = self.run.parsed()?;
         let source = self.run.card.argument(0)?.to_ascii_lowercase();
+        let rows = self.rows(quantities.len())?;
         let mut comparisons = 0;
-        for (index, quantity) in quantities.iter().enumerate() {
-            let rows = self.rows(index)?;
-            for (sweep, wanted) in rows {
-                let actual = self.solve_at(&source, sweep, quantity)?;
-                if let Some(golden) = self.run.golden() {
-                    let name = quantity.vector();
-                    self.run.contract.assert(&self.run.point(golden, &name, Coordinate::Sweep(sweep)), wanted, actual);
-                    comparisons += 1;
-                }
+        let values = self.sweep_values(&rows)?;
+        for (index, sweep) in values.iter().copied().enumerate() {
+            let actual = self.solve_at(&source, sweep, index + 1 < values.len(), &quantities)?;
+            let Some(golden) = self.run.golden() else { continue };
+            for ((quantity, rows), actual) in quantities.iter().zip(&rows).zip(actual) {
+                self.run.contract.assert(&self.run.point(golden, &quantity.vector(), Coordinate::Sweep(sweep)), rows[index].1, actual);
+                comparisons += 1;
             }
         }
         Ok(comparisons)
     }
 
-    /// The oracle's rows for the `index`th quantity; with no oracle the card's own sweep with no reference value.
-    fn rows(&self, index: usize) -> Result<Vec<(f64, f64)>, String> {
-        match self.run.golden() {
-            Some(golden) => Ok(golden.real(&self.run.export(index))),
-            None => self.card_values().map(|values| values.into_iter().map(|value| (value, 0.0)).collect()),
-        }
+    /// The oracle's rows of each of the cell's `count` quantities, the sweep value and ngspice's value there; none with no oracle.
+    fn rows(&self, count: usize) -> Result<Vec<Vec<(f64, f64)>>, String> {
+        let Some(golden) = self.run.golden() else { return Ok(Vec::new()) };
+        let rows: Vec<Vec<(f64, f64)>> = (0..count).map(|index| golden.real(&self.run.export(index))).collect();
+        let same_sweep = |one: &[(f64, f64)], other: &[(f64, f64)]| one.len() == other.len() && one.iter().zip(other).all(|(left, right)| left.0 == right.0);
+        if rows.windows(2).all(|pair| same_sweep(&pair[0], &pair[1])) { Ok(rows) } else { Err(format!("{}: the exports of the quantities are not of one sweep", self.run.label)) }
+    }
+
+    /// The values the twin is solved at: those of the oracle's rows, the card's own with no oracle.
+    fn sweep_values(&self, rows: &[Vec<(f64, f64)>]) -> Result<Vec<f64>, String> {
+        rows.first().map_or_else(|| self.card_values(), |rows| Ok(rows.iter().map(|(sweep, _)| *sweep).collect()))
     }
 
     /// The values the card sweeps through: `start`, `start + step`, ... up to `stop`.
@@ -309,14 +451,13 @@ impl SweepComparison<'_> {
         Ok((0..=count).map(|index| start + step * index as f64).collect())
     }
 
-    /// The twin solved with `source`'s `dc` at `sweep`, reading `quantity`.
-    fn solve_at(&mut self, source: &str, sweep: f64, quantity: &Quantity) -> Result<f64, String> {
+    /// The twin solved with `source`'s `dc` at `sweep`, as a point of a DC sweep and no operating point (§11.1.1: a model may
+    /// report a quantity at `.op` alone, as ngspice does), and the value of each quantity there.
+    fn solve_at(&mut self, source: &str, sweep: f64, more_points: bool, quantities: &[Quantity]) -> Result<Vec<f64>, String> {
         self.run.bench.set(source, "dc", sweep);
         let context = self.run.context();
-        let solved = self.run.bench.circuit().dc(context).expect("dc").solve().map_err(|error| format!("{}: the solve at {sweep} does not solve: {error}", self.run.label))?;
-        quantity
-            .read(|node| solved.get_node(&self.run.bench.node(node)), |name| solved.get_branch(self.run.bench.source(name)))
-            .ok_or_else(|| format!("{}: the solve at {sweep} holds no `{}`", self.run.label, quantity.vector()))
+        let solved = self.run.bench.circuit().dc(context).expect("dc").as_a_sweep_point().followed_by_another_point(more_points).solve().map_err(|error| format!("{}: the solve at {sweep} does not solve: {error}", self.run.label))?;
+        quantities.iter().map(|quantity| self.run.equilibrium_value(&solved, quantity)).collect()
     }
 }
 
@@ -388,22 +529,30 @@ pub struct TransientComparison<'a> {
 }
 
 impl TransientComparison<'_> {
-    /// The options the card writes: the stop time and a step cap of a tenth of the print step, which keeps the
-    /// interpolation error a decade under the contract (half of it for a statistical cell, which has no point contract). No
-    /// step but the last carries a re-entry state: the steps are read once, so a long run holds no circuit state per step.
+    /// The steps, accepted and rejected, a run may take for each one it would take at its largest step throughout.
+    const STEPS_PER_LARGEST: usize = 4;
+
+    /// The options the card writes: the stop time and the largest step. The step is never longer than the one the card states,
+    /// the step the oracle's answer was converged at, nor than a tenth of the print step (half of it for a statistical cell,
+    /// which has no point contract). The budget of steps grows with a run that needs more at its largest step than a default
+    /// one allows. No step but the last carries a re-entry state: the steps are read once, so a long run holds no circuit
+    /// state per step.
     fn options(&self) -> Result<TransientAnalysisOptions, String> {
         let print_step = AnalysisCard::number(self.run.card.argument(0)?)?;
         let stop = AnalysisCard::number(self.run.card.argument(1)?)?;
-        let cap = if self.run.is_statistical() { print_step / 2.0 } else { print_step / 10.0 };
+        let printed = if self.run.is_statistical() { print_step / 2.0 } else { print_step / 10.0 };
+        let cap = self.run.card.largest_step()?.map_or(printed, |stated| stated.min(printed));
         let mut options = TransientAnalysisOptions::new(stop, cap).with_reentry(Reentry::LastStep);
         options.max_time_step = cap;
+        options.max_steps = options.max_steps.max(Self::STEPS_PER_LARGEST * (stop / cap).ceil() as usize);
         Ok(options)
     }
 
     /// The twin's transient, solved with the card's options, read as one waveform per quantity: the steps are read once and not
     /// kept, so a long run holds the values asked for and not every node of every step.
     pub fn solve(&mut self, quantities: &[Quantity]) -> Result<Vec<Waveform>, String> {
-        let options = self.options()?;
+        let mut options = self.options()?;
+        options.record_operating_point_variables = quantities.iter().any(|quantity| quantity.variable_path().is_some());
         let context = self.run.context();
         let result = self.run.bench.circuit().transient(options, context).expect("transient").solve().map_err(|error| format!("{}: the transient does not solve: {error}", self.run.label))?;
         quantities.iter().map(|quantity| self.waveform(quantity, &result)).collect()
@@ -413,8 +562,13 @@ impl TransientComparison<'_> {
     fn waveform(&self, quantity: &Quantity, result: &piperine_solver::prelude::TransientAnalysisResult) -> Result<Waveform, String> {
         let mut times = Vec::new();
         let mut values = Vec::new();
+        let variable = quantity.variable_path().map(|path| self.run.bench.variable(&path)).transpose()?;
         for step in result.iter() {
-            let value = quantity.read(|node| step.get_node(&self.run.bench.node(node)), |source| step.get_branch(self.run.bench.source(source))).ok_or_else(|| format!("{}: no `{}` in a step", self.run.label, quantity.vector()))?;
+            let value = match &variable {
+                Some(variable) => step.operating_point_variable(variable.instance(), variable.name()).and_then(ObservedVariable::value),
+                None => quantity.read(|node| step.get_node(&self.run.bench.node(node)), |source| step.get_branch(self.run.bench.source(source))),
+            };
+            let value = value.ok_or_else(|| format!("{}: no `{}` in a step", self.run.label, quantity.vector()))?;
             times.push(step.time());
             values.push(value);
         }
@@ -439,10 +593,11 @@ impl TransientComparison<'_> {
         Ok(comparisons)
     }
 
-    /// The waveform at each print point against ngspice's value there.
+    /// The waveform at each print point against ngspice's value there, read between the twin's steps to the order of its
+    /// integrator, so that the difference is the two solutions' and not the reading's; the number compared.
     fn compare_points(&self, golden: &Golden, quantity: &Quantity, waveform: &Waveform, rows: &[(f64, f64)]) -> Result<usize, String> {
         for (time, wanted) in rows {
-            let actual = waveform.at(*time).ok_or_else(|| format!("{}: the time {time:e} s lies outside the solver's result", self.run.label))?;
+            let actual = waveform.at_second_order(*time).ok_or_else(|| format!("{}: the time {time:e} s lies outside the solver's result", self.run.label))?;
             self.run.contract.assert(&self.run.point(golden, &quantity.vector(), Coordinate::Time(*time)), *wanted, actual);
         }
         Ok(rows.len())
@@ -520,10 +675,26 @@ impl NoiseComparison<'_> {
                 "onoise" => self.compare_density(golden, name, &export, &result.frequencies, result.out_noise_squared.iter().copied()),
                 "inoise" => self.compare_density(golden, name, &export, &result.frequencies, result.input_noise_squared.clone().ok_or_else(|| format!("{}: the run has no input-referred density", self.run.label))?.into_iter()),
                 "onoise_total" => self.compare_total(golden, name, &export, band, result.output_total),
-                _ => self.compare_total(golden, name, &export, band, result.input_total.ok_or_else(|| format!("{}: the run has no input-referred total", self.run.label))?),
+                text if NoiseSum::sources(text).is_some() => self.compare_density(golden, name, &export, &result.frequencies, result.out_noise_squared.iter().copied()),
+                "inoise_total" => self.compare_total(golden, name, &export, band, result.input_total.ok_or_else(|| format!("{}: the run has no input-referred total", self.run.label))?),
+                other => self.compare_density(golden, name, &export, &result.frequencies, self.source_density(&result, other)?.into_iter()),
             };
         }
         Ok(comparisons)
+    }
+
+    /// The power density of the noise source the quantity `quantity`, `onoise(<instance>.<source>)`, names: every
+    /// contribution of that name of the instance, summed (a module may write one source in the two arms of an `if`). A
+    /// quantity of no other form, or a source the run does not have, fails by name, listing the sources the run has.
+    fn source_density(&self, result: &NoiseAnalysisResult, quantity: &str) -> Result<Vec<f64>, String> {
+        let source = NoiseSource::parse(quantity).ok_or_else(|| format!("{}: `{quantity}` is no quantity of a noise run", self.run.label))?;
+        let element = self.run.bench.path(&source.instance);
+        let named: Vec<&NoiseContribution> = result.contributions().iter().filter(|contribution| contribution.element == element && contribution.source == source.source).collect();
+        if named.is_empty() {
+            let held: Vec<String> = result.contributions().iter().map(|contribution| format!("{}.{}", contribution.element, contribution.source)).collect();
+            return Err(format!("{}: no noise source `{}` of `{element}`; the run has {held:?}", self.run.label, source.source));
+        }
+        Ok((0..result.frequencies.len()).map(|index| named.iter().map(|contribution| contribution.psd[index]).sum()).collect())
     }
 
     /// A density at every frequency: ngspice prints a root of a power, the twin holds the power.
@@ -540,6 +711,29 @@ impl NoiseComparison<'_> {
     fn compare_total(&self, golden: &Golden, name: &str, export: &str, band: Coordinate, actual: f64) -> usize {
         self.run.contract.assert(&self.run.point(golden, name, band), golden.real(export)[0].1, actual);
         1
+    }
+}
+
+/// One noise source of one instance, `onoise(<instance>.<source>)`: its output density, which ngspice writes as
+/// `onoise_<instance>_<source>` in the plot `noise1` when the card asks a summary at every point (its last argument 1).
+struct NoiseSource {
+    /// The instance of the twin's top module.
+    instance: String,
+    /// The source, as both sides name it: `rd`, `rs`, `id`, `1overf`.
+    source: String,
+}
+
+impl NoiseSource {
+    /// The source a quantity `onoise(<instance>.<source>)` names; `None` for any other text.
+    fn parse(text: &str) -> Option<NoiseSource> {
+        let inner = text.strip_prefix("onoise(")?.strip_suffix(')')?;
+        let (instance, source) = inner.split_once('.')?;
+        (!instance.is_empty() && !source.is_empty()).then(|| NoiseSource { instance: instance.to_string(), source: source.to_string() })
+    }
+
+    /// The vector ngspice writes the density under.
+    fn vector(&self) -> String {
+        format!("onoise_{}_{}", self.instance.to_ascii_lowercase(), self.source.to_ascii_lowercase())
     }
 }
 
@@ -593,7 +787,7 @@ impl RootsComparison<'_> {
     pub fn compare(&mut self) -> Result<usize, String> {
         let output = self.run.card.argument(2)?.to_string();
         let input = self.run.input.clone().ok_or_else(|| format!("{}: a pole-zero cell names the stimulus of the twin by `input`", self.run.label))?;
-        let options = PoleZeroOptions { input: TransferInput::Voltage(self.run.bench.source(&input)), output: AnalogVariable::Node(self.run.bench.node(&output)), output_ref: None };
+        let options = PoleZeroOptions { input: self.run.bench.stimulus(&input), output: AnalogVariable::Node(self.run.bench.node(&output)), output_ref: None };
         let context = self.run.context();
         let solver = self.run.bench.circuit().pz(options, context).map_err(|error| format!("{}: the pencil does not extract: {error}", self.run.label))?;
         let mut comparisons = 0;
@@ -666,6 +860,44 @@ mod tests {
         assert_eq!(Quantity::parse("v(MID)").map(|quantity| quantity.vector()), Ok("v(mid)".to_string()));
         assert!(Quantity::parse("mid").expect_err("no brackets").contains("no quantity"));
         assert!(Quantity::parse("v()").is_err());
+        assert_eq!(Quantity::parse("@D1[gd]"), Ok(Quantity::Variable { instance: "D1".into(), name: "gd".into(), twin: "gd".into() }));
+        assert_eq!(Quantity::parse("@R2[p=power]"), Ok(Quantity::Variable { instance: "R2".into(), name: "p".into(), twin: "power".into() }));
+        assert_eq!(Quantity::parse("@R2[p=power]").map(|quantity| quantity.vector()), Ok("@r2[p]".to_string()));
+        assert_eq!(Quantity::parse("@D1[gd]").map(|quantity| quantity.vector()), Ok("@d1[gd]".to_string()));
+        assert!(Quantity::parse("@d1[]").is_err());
+        assert_eq!(Quantity::parse("limits(Q1)"), Ok(Quantity::Limits("Q1".into())));
+    }
+
+    #[test]
+    fn a_sweep_saves_the_operating_point_variables_it_exports_and_nothing_when_it_has_none() {
+        let deck = Deck::parse("* t\n.dc vd 0.5 1.0 0.25\n").expect("a deck");
+        let control = |quantities: &[&str]| CellRun::control(AnalysisKind::DirectCurrentSweep, &deck, "m-c", &quantities.iter().map(|text| text.to_string()).collect::<Vec<String>>());
+        assert_eq!(control(&["i(vd)"]), Ok(vec!["dc vd 0.5 1.0 0.25".to_string(), "wrdata m_c_q0 i(vd)".to_string()]));
+        let with_a_variable = ["save all @m1[qb]", "dc vd 0.5 1.0 0.25", "wrdata m_c_q0 i(vd)", "wrdata m_c_q1 @m1[qb]"];
+        assert_eq!(control(&["i(vd)", "@m1[qb=charge]"]), Ok(with_a_variable.map(str::to_string).to_vec()));
+    }
+
+    #[test]
+    fn an_operating_point_prints_each_vector_and_leaves_the_limits_to_the_warnings() {
+        let deck = Deck::parse("* t\n.op\n").expect("a deck");
+        let texts = ["v(c)", "limits(q1)"].map(str::to_string);
+        assert_eq!(CellRun::control(AnalysisKind::OperatingPoint, &deck, "m-c", &texts), Ok(vec!["set numdgt=10".to_string(), "op".to_string(), "print v(c)".to_string()]));
+    }
+
+    #[test]
+    fn a_transient_saves_the_operating_point_variables_it_exports_and_nothing_when_it_has_none() {
+        let deck = Deck::parse("* t\n.tran 1n 10n\n").expect("a deck");
+        let control = |quantities: &[&str]| CellRun::control(AnalysisKind::Transient, &deck, "m-c", &quantities.iter().map(|text| text.to_string()).collect::<Vec<String>>());
+        assert_eq!(control(&["statistics(v(a))"]), Ok(vec!["tran 1n 10n".to_string(), "wrdata m_c_q0 v(a)".to_string()]));
+        let with_a_variable = ["save all @m1[qgs]", "tran 1n 10n", "wrdata m_c_q0 v(a)", "wrdata m_c_q1 @m1[qgs]"];
+        assert_eq!(control(&["v(a)", "@M1[qgs=charge]"]), Ok(with_a_variable.map(str::to_string).to_vec()));
+    }
+
+    #[test]
+    fn the_variables_a_cell_reads_are_paths_below_the_top_and_other_quantities_read_none() {
+        let texts = ["v(a)", "@M1[is=analog.is]", "onoise", "@m2[vbs=device.vbs]", "i(v1)", "@card[vto=m1:analog.vto]"].map(str::to_string);
+        assert_eq!(Quantity::observed(&texts), ["m1.analog.is", "m2.device.vbs", "m1.analog.vto"]);
+        assert_eq!(Quantity::parse(&texts[5]).map(|quantity| quantity.vector()), Ok("@card[vto]".to_string()));
     }
 
     #[test]

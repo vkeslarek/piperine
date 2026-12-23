@@ -1,0 +1,19 @@
+//! The twins' own sources and resistor: the library's `Resistor` and `VoltageSource` are not placed here until their phase closes.
+/// An ideal resistor.
+pub module Resistor(p: Electrical, n: Electrical) {
+    r: f64 where r > 0.0;
+}
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+
+/// An independent voltage source: a DC value scaled by source stepping, plus a small-signal stimulus.
+pub module Source(p: Electrical, n: Electrical) {
+    dc: f64 = 0.0;
+    ac: f64 = 0.0;
+}
+analog for Source { v(p, n) +> dc * source_scale() + ac_stim(ac); }
+
+/// An ideal thermal resistor: the power through it is the temperature difference over `r` [K/W].
+pub module ThermalResistor(p: Thermal, n: Thermal) {
+    r: f64 where r > 0.0;
+}
+analog for ThermalResistor { pwr(p, n) +> potential(p, n) / r; }

@@ -538,7 +538,9 @@ impl IdCheck<'_> {
             }
             for (i, node) in body.nodes.iter().enumerate() {
                 let listed = body.reaches.iter().any(|r| matches!(r.item, ReachedItem::Node { node, .. } if node as usize == i));
-                if node.role == NodeRole::Reached && !listed {
+                // the port of an operator a child connects to ground is ground: the slot is merged with it and names no node of the child
+                let grounded = || body.merges.iter().any(|merge| [(merge.plus, merge.minus), (merge.minus, merge.plus)].contains(&(Terminal::Ground, Terminal::Node(i as u32))));
+                if node.role == NodeRole::Reached && !listed && !grounded() {
                     self.findings.report(item.clone(), node.origin.clone(), format!("reached node {} names no child node in `reaches`", node.name));
                 }
             }

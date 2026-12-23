@@ -6,7 +6,7 @@
 //! parse-phase row of the spec's error tables and the guard that keeps the
 //! fixtures complete; the last checks the miette graphical rendering.
 
-use piperine_language::msl::Span;
+use piperine_language::msl::{Diagnostic, Severity, Span};
 use piperine_language::msl::parser::{ExpressionGrammar, MAX_DEPTH, SourceParser};
 
 #[test]
@@ -941,7 +941,7 @@ fn signal_outside_a_module_body_is_e0404() {
 #[test]
 fn behavior_statements_in_a_module_body_are_e0404() {
     // POL-14 AC 4: one diagnostic each, over the statement, with a help.
-    for stmt in ["q <- 1;", "i(a) +> 1.0;", "on e { }", "bound_step(1.0);", "q.0 <- 1;"] {
+    for stmt in ["q <- 1;", "i(a) +> 1.0;", "on e { }", "bound_step(1.0);"] {
         let src = format!("module M() {{ {stmt} }}");
         assert_eq!(ParsedFaults::only(&src), ("E0404".into(), stmt.into(), true), "{src}");
     }
@@ -1429,4 +1429,135 @@ fn extern_crate_is_a_removed_form() {
     // `extern "C" fn` and an `extern` block keep their own behaviour.
     assert!(ParsedFaults::faults("extern \"C\" fn f();").is_empty());
     assert_eq!(ParsedFaults::faults("extern \"C\" { fn f(); }").len(), 1);
+}
+
+#[test]
+fn diag03_ac1_give_diagnostic_severity_warning_have_a_warning_code() {
+    let warning = Diagnostic::warning("W0101", "`x` already has the type `u8`", Span::new(0, 1), "a cast to the same type");
+    assert_eq!(warning.severity, Severity::Warning);
+    assert!(warning.is_warning());
+    let digits = warning.code.strip_prefix('W').expect("a warning code starts with `W`");
+    assert!(digits.len() == 4 && digits.chars().all(|c| c.is_ascii_digit()), "{}", warning.code);
+    assert_eq!(miette::Diagnostic::severity(&warning), Some(miette::Severity::Warning));
+
+    let denied = warning.clone().denied();
+    assert_eq!(denied.severity, Severity::Error);
+    assert_eq!((&denied.code, &denied.message), (&warning.code, &warning.message));
+
+    let error = Diagnostic::new("E0180", "mismatched types", Span::new(0, 1), "here");
+    assert_eq!(error.severity, Severity::Error);
+    assert_eq!(miette::Diagnostic::severity(&error), None);
+}
+
+#[test]
+fn diag01_ac1_source_holds_uppercase_radix_prefix_0x_prefixed() {
+    // DIAG-01 AC 1: each form no production derives is one `E0900`
+    for src in [
+        "module M() { p: u8 = 0X1F; }",
+        "module M() { p: u8 = 0x_; }",
+        "module M() { p: str = \"\\u{_41}\"; }",
+        "module M() { let y = (,); }",
+        "module M() { let y = 1..=; }",
+        "module M() { let y = ..=; }",
+        "fn f(x: u8) -> u8 { match x { 1..= => 1, _ => 0 } }",
+        "fn f(s: S) -> u8 { let S { a, .., } = s; a }",
+        "module M(p: flip flip Stream) { }",
+        "analog for M { bound_step(1.0) }",
+        "analog<T, U,> for M<T, U> { }",
+        "module M() { let y = t.01; }",
+        "module M() { let y = t.0x1; }",
+        "module M() { let y = t.1u8; }",
+        "module M() { let y = t.1_0; }",
+        "module M() { let y = t.0.01; }",
+    ] {
+        let found = ParsedFaults::faults(src);
+        assert_eq!(found.len(), 1, "{src}: {found:?}");
+        assert_eq!(found[0].0, "E0900", "{src}: {found:?}");
+    }
+    for src in ["module M() { let y = (); }", "module M() { let y = t.0.1; }", "fn f(s: S) -> u8 { let S { a, .. } = s; a }", "analog for M { if x { bound_step(1.0); } }", "module M(p: flip Stream) { }"] {
+        assert!(ParsedFaults::faults(src).is_empty(), "{src}: {:?}", ParsedFaults::faults(src));
+    }
+}
+
+#[test]
+fn diag01_ac4_q_0_1_written_among_items_module() {
+    // DIAG-01 AC 4 (B.3.3 item 4): a tuple index is no place, so a definition or a commit of one is `E0900`
+    // "expected a place" among the items of a module body too
+    for src in ["module M() { q.0 = 1; }", "module M() { q.0 <- 1; }"] {
+        let found = ParsedFaults::faults(src);
+        assert_eq!(found.len(), 1, "{src}: {found:?}");
+        assert_eq!((found[0].0.as_str(), found[0].1.as_str()), ("E0900", "q.0"), "{src}");
+        assert!(found[0].2.starts_with("expected a place"), "{}", found[0].2);
+    }
+}
+
+#[test]
+fn diag01_ac3_attribute_has_form_row_4_does_not() {
+    // DIAG-01 AC 3 (A.1, the form column): an input the row of the attribute does not state is one `E0904` naming it
+    for (item, attribute) in [
+        ("#[doc(\"x\")]\nfn f() {}", "doc"),
+        ("#[doc]\nfn f() {}", "doc"),
+        ("#[derive = \"Repr\"]\nstruct S { a: u8 }", "derive"),
+        ("#[repr = \"u8\"]\nenum E { A, B }", "repr"),
+    ] {
+        let found = piperine_language_fixtures::checked::CheckedSource::standard_findings(&format!("{item}\nmodule Top() {{ }}\n"));
+        assert_eq!(found.len(), 1, "{item}: {found:?}");
+        assert_eq!(found[0].0, "E0904", "{item}: {found:?}");
+        assert!(found[0].1.contains(&format!("`#[{attribute}]` is written")), "{item}: {found:?}");
+    }
+    let clean = "#[doc = \"x\"]\nfn f() {}\n#[derive(PartialEq)]\nstruct S { a: u8 }\n#[repr(u8)]\nenum E { A, B }\nmodule Top() { }\n";
+    assert_eq!(piperine_language_fixtures::checked::CheckedSource::standard_findings(clean), []);
+}
+
+#[test]
+fn diag04_ac1_primary_span_diagnostic_std_file_print_text() {
+    // DIAG-04 AC 1 (CD-91): a reset that reads a probe makes `idt` select its contribution by it (`E0414`). The primary
+    // span is in `analog.msl`, whose line the report prints, and a second label prints the user's call
+    let source = "module Top(a: Electrical, o: Electrical) {}\nanalog for Top { v(o) +> idt(v(a), 0.0, reset: v(a) > 1.0); }";
+    let design = piperine_language::pom::Design::builder().source("top.msl", source).build();
+    let found = piperine_language::elaboration::Elaborator::new(&design).run("Top").expect_err("E0414");
+    let fault = found.iter().find(|d| d.diagnostic.code == "E0414").unwrap_or_else(|| panic!("{found:?}"));
+    let file = &design.files()[fault.file.index()];
+    assert!(file.name().ends_with("analog.msl"), "{}", file.name());
+    let report = fault.diagnostic.render(file.name(), file.text());
+    assert!(report.contains("potential(y) +> ic.unwrap_or(0.0);"), "{report}");
+    assert!(report.contains("v(o) +> idt(v(a), 0.0, reset: v(a) > 1.0);"), "{report}");
+}
+
+/// Two files of a model, the second holding the function a call of the first reaches, and the `E0704` elaboration says
+/// in it.
+struct FaultInAnotherFile;
+
+impl FaultInAnotherFile {
+    /// A table whose abscissas fall, read by `table_model` (`E0704`, §22.2.15 rule 3).
+    const BAD_TABLE: &'static str = "table_model(x, [(1.0, 0.0), (0.0, 1.0)], \"1\")";
+
+    /// Asserts that elaborating `top` over `helpers` gives one `E0704`, in `helpers.msl`, whose report prints the line of
+    /// the table and the line `call` of the user's file.
+    fn assert_labelled(helpers: &str, top: &str, call: &str) {
+        let design = piperine_language::pom::Design::builder().source("top.msl", top).source("helpers.msl", helpers).build();
+        let found = piperine_language::elaboration::Elaborator::new(&design).run("Top").expect_err("E0704");
+        assert_eq!(found.iter().map(|d| d.diagnostic.code.to_string()).collect::<Vec<_>>(), ["E0704"], "{found:?}");
+        let file = &design.files()[found[0].file.index()];
+        assert!(file.name().ends_with("helpers.msl"), "{}", file.name());
+        let report = found[0].diagnostic.render(file.name(), file.text());
+        assert!(report.contains(FaultInAnotherFile::BAD_TABLE) && report.contains(call), "{report}");
+    }
+}
+
+#[test]
+fn diag04_ac1_an_option_function_of_another_file_labels_the_call() {
+    // DIAG-04 AC 1: a function that takes a `str` is inlined where it is called; one that returns an `Option` too, so a
+    // fault of its body prints its own file and the call
+    let helpers = format!("pub fn bad(x: f64, tag: str) -> Option<f64> {{ Some({}) }}\n", FaultInAnotherFile::BAD_TABLE);
+    let top = "mod helpers;\nuse helpers::bad;\nmodule Top(a: Electrical) {}\nanalog for Top { i(a) +> bad(v(a), \"t\").unwrap_or(0.0); }";
+    FaultInAnotherFile::assert_labelled(&helpers, top, "i(a) +> bad(v(a), \"t\").unwrap_or(0.0);");
+}
+
+#[test]
+fn diag04_ac1_a_function_expanded_for_ddx_labels_the_call() {
+    // DIAG-04 AC 1: `ddx` expands the function it differentiates, and a fault of its body prints its own file and the call
+    let helpers = format!("pub fn bad(x: f64) -> f64 {{ {} }}\n", FaultInAnotherFile::BAD_TABLE);
+    let top = "mod helpers;\nuse helpers::bad;\nmodule Top(a: Electrical) {}\nanalog for Top { i(a) +> ddx(bad(v(a)), v(a)); }";
+    FaultInAnotherFile::assert_labelled(&helpers, top, "i(a) +> ddx(bad(v(a)), v(a));");
 }

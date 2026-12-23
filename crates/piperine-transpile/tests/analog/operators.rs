@@ -23,7 +23,7 @@ use piperine_parity::compile_cache::CompileCache;
 struct Bodies;
 
 impl Bodies {
-    /// `i(a, gnd) +> 0.5 * delay(v(a), td, <maximum>)` as the body `Op`.
+    /// `i(a, gnd) +> 0.5 * delay(a, td, <maximum>)` as the body `Op`.
     fn delayed(maximum: Option<f64>) -> Ir {
         Operators::ir(|b| {
             let site = Operators::delay_site(b, maximum);

@@ -64,9 +64,6 @@ impl<T> Option<T> {
     /// The payload of a `Some`; panics on `None` (§1 rule 11).
     pub extern "intrinsic" fn unwrap(self) -> T;
 
-    /// The payload of a `Some`; panics on `None` with `msg`.
-    pub extern "intrinsic" fn expect(self, msg: str) -> T;
-
     /// The payload of a `Some`, `d` on `None`; `d` is always evaluated.
     pub fn unwrap_or(self, d: T) -> T {
         match self {

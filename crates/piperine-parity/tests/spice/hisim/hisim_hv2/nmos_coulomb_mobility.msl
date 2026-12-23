@@ -1,0 +1,16 @@
+//! Twin of `nmos_coulomb_mobility.cir`: nmos, the Coulomb mobility muecb0, muecb1 and the size terms muephw, muepwp, muephl, mueplp, muephs, muepsp of the phonon mobility, no drain resistance (corsrd 0, cordrift 0), W = 5 um, L = 2 um: id-vgs from -1 V to 3 V at vds = 0.1 V.
+mod devices;
+use devices::*;
+use std::spice::hisim::HisimHv2;
+
+module NmosCoulombMobility() {
+    signal b: Electrical;
+    signal d: Electrical;
+    signal g: Electrical;
+    signal s: Electrical;
+    let vd = Source { dc: 0.1 }(d, gnd);
+    let vg = Source { dc: 0.0 }(g, gnd);
+    let vs = Source { dc: 0.0 }(s, gnd);
+    let vb = Source { dc: 0.0 }(b, gnd);
+    let m1 = HisimHv2 { corsrd: 0, coovlps: Some(0), cordrift: 0, nover: 1e+17, novers: Some(0.0), rs: Some(0.0), rd: 0.01, vfbc: Some(-1.0), nsubc: Some(3e+17), lp: Some(1.5e-08), nsubp: Some(1e+18), scp1: 1.0, sc1: 1.0, muecb0: 300.0, muecb1: 50.0, mueph1: Some(20000.0), muephw: 1.0, muepwp: 1.2, muephl: 0.5, mueplp: 1.2, muephs: 1.0, muepsp: 1.2, muesr1: Some(600000000000000.0), bb: Some(2.0), fn1: 0.0, nsti: 1e+17, qme2: 1.0, dlyov: Some(0.0), rdrvmax: 10000000.0, rdrcx: 0.1, rdrvmaxw: 1.02, rdrvmaxl: 1.02, rdrmuel: 1.02, rdrqover: 300000.0 }(d, g, s, b);
+}

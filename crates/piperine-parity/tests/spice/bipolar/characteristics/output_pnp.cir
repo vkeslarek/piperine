@@ -1,0 +1,7 @@
+* the output curves of a pnp with the Early effect: saturation, the knee and forward active, the collector current against vce
+V1 b 0 DC -0.72
+V2 c 0 DC 0
+Q1 c b 0 0 qm
+.model qm PNP (is=1e-16 bf=80 vaf=30 var=12 ikf=0.03 br=2 rb=30 re=1 rc=8)
+.dc v2 0 -5 -0.1
+.end

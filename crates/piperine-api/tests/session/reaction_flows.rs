@@ -74,7 +74,7 @@ fn a_reaction_reads_the_flow_of_a_branch_that_flows_alone_contribute_to() {
     ReadFlow::assert_reads("i(q) +> v(q);", "i(q, p)", -1.0);
     ReadFlow::assert_reads("i(q) +> 0.25 * v(q); i(q) +> 0.75 * v(q);", "i(q)", 1.0);
     // a charge beside the resistor: the slope of `v(q)`, 1000 V/s, over 0.1 mF adds 0.1 A to what `(p, q)` gives
-    ReadFlow::assert_reads("v(q) +> 1000.0 * now(); i(p, q) +> ddt(1.0e-4 * v(p, q));", "i(p, q)", 1.1);
+    ReadFlow::assert_reads("v(q) +> 1000.0 * now(); i(p, q) +> 1.0e-4 * ddt(p, q);", "i(p, q)", 1.1);
     // a probe chooses the contribution of a flow branch
     ReadFlow::assert_reads("if v(q) > 0.5 { i(q) +> v(q); } else { i(q) +> 2.0 * v(q); }", "i(q)", 1.0);
     // no contribution reaches `(p, gnd)`

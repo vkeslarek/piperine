@@ -4,7 +4,7 @@
 //! `c.changed()` is `Changed(c)`; `c.rise()` and `c.fall()` are `std` methods (`std/values.msl`, §22.1) whose bodies
 //! `c.changed() && ..` are inlined like any method that returns an `Event`.
 //!
-//! `cross(e)` is `Cross(e)` and `at(t)` is `At(t)`. A guard `ev && g₁ && g₂` is split at its
+//! `cross(a, b)` is `Cross(e)`, `e` the potential of the branch its carriers name, and `at(t)` is `At(t)`. A guard `ev && g₁ && g₂` is split at its
 //! top-level `&&` into conjuncts, each lowered on its own: one that reads a probe, `now()` or
 //! `is_static()` is **continuous** and becomes an `if` around the reaction's body (ABI
 //! §7.2: only the discrete part of a guard is a discrete function); the others stay on the event.
@@ -15,8 +15,8 @@
 //! | one disjunct, with continuous conjuncts | one, its body under `if` |
 //! | several disjuncts, one with continuous conjuncts | one, on every disjunct's event, its body under `(fired(e₁) && c₁) \|\| (fired(e₂) && c₂) …` |
 //!
-//! A `ttol` or `etol` of `cross` (positional or by name) is `None`, a constant or a param, lowered
-//! onto the event; one that reads a carrier, a probe or a local is `P0001`.
+//! A `ttol` or `etol` of `cross` is `None`, a constant or a param, lowered onto the event;
+//! one of a later stage is `E0444` (§13 rule 21).
 //!
 //! Continuity is read off the lowered IR (an expression is continuous when it reads a probe, a
 //! branch flow, `time()`, `static()`, `gmin()` or `source_scale()`, directly or through an operand
@@ -58,20 +58,14 @@ impl DigitalLowering<'_, '_, '_> {
                     continue;
                 }
                 // a reaction made by a generation `for` reads its loop variables as the constants of its iteration
-                for (variable, value) in &iteration.values {
-                    scope.values.unrolled.bind(*variable, piperine_ir::TypeConstant::Integer(*value));
-                }
-                scope.digital.ordinals = iteration.ordinals.clone();
+                self.enter_iteration(scope, &iteration);
                 // a site a reaction is the first to read keeps its inputs over the body's locals, not the reaction's
                 self.state.digital.structure.parked_locals = Some(std::mem::take(&mut scope.values.locals));
                 let undifferentiated = std::mem::take(&mut self.state.analog.undifferentiated);
                 self.lower_reaction(scope, child);
                 self.state.analog.undifferentiated = undifferentiated;
                 scope.values.locals = self.state.digital.structure.parked_locals.take().unwrap_or_default();
-                scope.digital.ordinals.clear();
-                for (variable, _) in &iteration.values {
-                    scope.values.unrolled.unbind(*variable);
-                }
+                crate::elaboration::elaborator::Elaboration::leave_iteration(scope, &iteration);
             }
         }
     }
@@ -187,11 +181,11 @@ impl DigitalLowering<'_, '_, '_> {
             Some(LanguageItem::Cross) => {
                 let reported = self.state.diagnostics.len();
                 let slots = self.state.types.binding(placed).map_or_else(Vec::new, <[_]>::to_vec);
-                slots.into_iter().skip(1).all(|tolerance| self.tolerance(scope, tolerance).is_some()) && self.state.diagnostics.len() == reported
+                slots.into_iter().skip(2).all(|tolerance| self.tolerance(scope, tolerance).is_some()) && self.state.diagnostics.len() == reported
             }
             Some(_) => true,
-            // the check lets a call the instance dispatches stand in `analog` when some instance places: this one may place none
-            None if scope.analog.in_analog_block && !self.functions().places_event(placed) => {
+            // the check lets a call the instance dispatches stand in `analog` when some instance gives a source: this one may give none
+            None if scope.analog.in_analog_block && !self.functions().gives_event(placed) => {
                 let span = self.state.design.expression_node(placed).span;
                 let message = "an `Event` value outside an event position, a guard or a reaction body: an event is never carried or stored (§13 rule 8)".to_string();
                 self.report(scope.values.file, crate::msl::Diagnostic::new("E0441", message, span, "an `Event` outside an event position"));
@@ -260,8 +254,12 @@ impl DigitalLowering<'_, '_, '_> {
             Some(Builtin::Changed) if let Some(param) = self.param_of(scope, recv) => Some(vec![Disjunct { source: EventSource::ParamChanged(param), discrete: Vec::new(), continuous: Vec::new(), origin }]),
             Some(Builtin::Changed) if let ElementLookup::Found(element) = self.element_lookup(scope, recv) => {
                 // `on lines[k].changed()`: the event of that element only; `k` folds (QC4)
-                let at = self.folded_element(scope, recv, element)?;
-                Some(vec![Disjunct { source: EventSource::ElementChanged { carrier: element.carrier, element: at }, discrete: Vec::new(), continuous: Vec::new(), origin }])
+                let at = self.folded_element(scope, recv, element, "the element of an event head")?;
+                let source = match element.separate {
+                    Some(_) => EventSource::Changed(element.carrier + at as u32),
+                    None => EventSource::ElementChanged { carrier: element.carrier, element: at },
+                };
+                Some(vec![Disjunct { source, discrete: Vec::new(), continuous: Vec::new(), origin }])
             }
             Some(Builtin::Changed) => {
                 let carrier = self.carrier_of(scope, recv)?;
@@ -290,11 +288,14 @@ impl DigitalLowering<'_, '_, '_> {
             // `settle()`, the event of the settle phase (§13 rules 10, 14, 17)
             _ if self.state.types.core_item(expr) == Some(LanguageItem::Settle) => Some(vec![Disjunct { source: EventSource::Settle, discrete: Vec::new(), continuous: Vec::new(), origin }]),
             _ if self.state.types.core_item(expr) == Some(LanguageItem::Cross) => {
-                // `cross(e, ttol, etol)`: the arguments the checker bound to its ports, positionally or by name (§3.2)
+                // `cross(a, b, ttol, etol)`: the arguments the checker bound to its parameters, by position or by name (§3.2)
                 let slots = self.state.types.binding(expr)?.to_vec();
-                let slot = |port: usize| slots.get(port).copied().flatten();
-                let (watched, ttol, etol) = (slot(0), slot(1), slot(2));
-                let watched = self.event_argument(scope, watched?)?;
+                let [_, _, ttol, etol] = slots[..] else {
+                    self.internal_error("a `cross` was not bound parameter by parameter");
+                    return None;
+                };
+                // what it watches is the potential of the branch, the defining expression of an explicit node (§13 rule 12)
+                let watched = self.without_locals(scope, expr, |this, scope| this.analog().called_branch_potential(scope, expr))?;
                 let ttol = self.tolerance(scope, ttol)?;
                 let etol = self.tolerance(scope, etol)?;
                 Some(vec![Disjunct { source: EventSource::Cross { expression: watched, ttol, etol }, discrete: Vec::new(), continuous: Vec::new(), origin }])
@@ -370,17 +371,22 @@ impl DigitalLowering<'_, '_, '_> {
         false
     }
 
-    /// The argument of `cross` or `at`, which belongs to the event: it may bind no local.
+    /// The argument of `at` or a tolerance of `cross`, which belongs to the event: it may bind no local.
     pub(in crate::elaboration) fn event_argument(&mut self, scope: &mut ElaboratorScope, arg: BodyExpressionId) -> Option<LoweredExpr> {
+        self.without_locals(scope, arg, |this, scope| this.values().lower_expression(scope, arg))
+    }
+
+    /// What `lower` gives of `at`, an expression of an event, which may bind no local. `None` after a diagnostic.
+    fn without_locals(&mut self, scope: &mut ElaboratorScope, at: BodyExpressionId, lower: impl FnOnce(&mut Self, &mut ElaboratorScope) -> Option<LoweredExpr>) -> Option<LoweredExpr> {
         let before = scope.values.locals.len();
         // a `let` of the argument is its source expression at each read; a `match` reads its scrutinee at each test (§13 rule 4)
         let outer = (std::mem::replace(&mut scope.values.inline_lets, true), std::mem::replace(&mut scope.digital.no_locals, true));
-        let lowered = self.values().lower_expression(scope, arg);
+        let lowered = lower(self, scope);
         (scope.values.inline_lets, scope.digital.no_locals) = outer;
         let lowered = lowered?;
         // the event holds no local: neither one its argument binds nor one inside a value a name stands for
         if scope.values.locals.len() > before || self.reads_local(lowered) {
-            let span = self.state.design.expression_node(arg).span;
+            let span = self.state.design.expression_node(at).span;
             self.refuse(scope.values.file, span, AnalogForm::LetInArgumentOfEvent);
             return None;
         }
@@ -453,7 +459,7 @@ impl DigitalLowering<'_, '_, '_> {
             && let Some(PomResolution::Declaration(decl)) = self.state.design.path_node(*path).segments.last().map(|s| s.resolution)
             && let Some(index) = self.structure().frame_carrier(scope.values.frame, decl)
         {
-            return Some(index);
+            return self.whole_array(scope.values.frame, decl, scope.values.file, node.span).map(|()| index);
         }
         self.refuse(scope.values.file, node.span, AnalogForm::ReceiverThatIsNotCarrierOfThis);
         None
@@ -486,6 +492,11 @@ impl DigitalLowering<'_, '_, '_> {
             Builtin::Prev => match self.element_lookup(scope, recv) {
                 ElementLookup::Found(element) => Some(self.element_previous(scope, element, origin)),
                 ElementLookup::Failed => None,
+                // `prev` of a sub-array is `E0211` (§5.1.7): the checker lets no such call through
+                ElementLookup::Part(_) => {
+                    self.internal_error("`prev` of a sub-array of carriers, which the checker refuses");
+                    None
+                }
                 ElementLookup::No => {
                     let carrier = self.carrier_of(scope, recv)?;
                     Some(self.previous(carrier, origin))
@@ -494,7 +505,14 @@ impl DigitalLowering<'_, '_, '_> {
             Builtin::Inflow => self.analog().lower_inflow(scope, recv, origin),
             // `s.others()`: the resolution of every drive but the body's own (§5.2.7)
             Builtin::Others => {
-                let carrier = self.carrier_of(scope, recv)?;
+                let carrier = match self.element_lookup(scope, recv) {
+                    ElementLookup::Found(element) => {
+                        let at = self.folded_element(scope, recv, element, "the element whose `others()` is read")?;
+                        element.carrier + at as u32
+                    }
+                    ElementLookup::Failed => return None,
+                    ElementLookup::Part(_) | ElementLookup::No => self.carrier_of(scope, recv)?,
+                };
                 let value = self.state.digital.structure.carriers[carrier as usize].value_type.clone();
                 self.state.digital.structure.others_read.insert(carrier);
                 Some(self.emit(Expression::Others(carrier), value, origin))

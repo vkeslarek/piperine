@@ -40,6 +40,49 @@ fn the_operating_point_follows_the_call_sequence() {
 }
 
 #[test]
+fn core01_ac2_operating_point_computed_definitions_settle_before_first() {
+    // §16 step 2: the definitions settle after the initial commits and before the first equilibrium solve, and
+    // what they changed that the analog side reads is delivered to it first, so no first solve reads an unsettled
+    // value and no second round corrects it.
+    let log = ScriptedLog::new();
+    let mut d = ScriptedDiscrete::new(&log);
+    let a = ScriptedAnalog::new(&log);
+    d.definitions.push_back(vec![DeliveredChange { slot: AnalogCopySlot(7), bytes: vec![1] }]);
+    let mut p = Protocol::new(d, a, ProtocolOptions::new(1e-12));
+    p.operating_point().unwrap();
+    assert_eq!(
+        ScriptedLog::calls(&log, |c| {
+            matches!(c, Call::Start | Call::SettleDefinitions(_) | Call::Equilibrium | Call::RunInstant { .. } | Call::Deliver(..))
+        }),
+        [
+            Call::Start,
+            Call::SettleDefinitions(0),
+            Call::Deliver(vec![DeliveredChange { slot: AnalogCopySlot(7), bytes: vec![1] }], Restart::None),
+            Call::Equilibrium,
+            Call::RunInstant { at: 0, samples: vec![], limit: ScriptedLog::horizon(0, 0), mode: QUIET },
+            Call::RunInstant { at: 0, samples: vec![], limit: ScriptedLog::horizon(0, 0), mode: SETTLE },
+        ]
+    );
+}
+
+#[test]
+fn core01_ac3_dc_sweep_runs_discrete_side_start_once() {
+    // §16.1 rule 2: the first point of a sweep starts the discrete side; a later one, on the same protocol or on
+    // one told that it continues the sweep, goes on from the state the last left
+    let log = ScriptedLog::new();
+    let mut p = Protocol::new(ScriptedDiscrete::new(&log), ScriptedAnalog::new(&log), ProtocolOptions::new(1e-12));
+    p.operating_point().unwrap();
+    p.operating_point().unwrap();
+    let (d, a) = p.into_sides();
+    let mut third = Protocol::new(d, a, ProtocolOptions::new(1e-12)).continue_sweep();
+    third.operating_point().unwrap();
+    assert_eq!(
+        ScriptedLog::calls(&log, |c| matches!(c, Call::Start | Call::ContinuePoint(_))),
+        [Call::Start, Call::ContinuePoint(0), Call::ContinuePoint(0)]
+    );
+}
+
+#[test]
 fn rounds_beyond_the_bound_are_e0506_naming_the_nets() {
     for bound in [None, Some(3u32)] {
         let log = ScriptedLog::new();
@@ -125,7 +168,7 @@ fn a_settle_commit_of_a_dc_point_lands_at_the_next_point() {
             Call::LandSettleCommits(0),
             settle(0),
             Call::Deliver(vec![DeliveredChange { slot: AnalogCopySlot(4), bytes: vec![1] }], Restart::Integrator),
-            Call::Start,
+            Call::ContinuePoint(0),
             Call::LandSettleCommits(0),
             settle(0),
         ],
@@ -166,7 +209,7 @@ impl OperatingPointSequences {
     /// The calls of the settle commit protocol and of the points, in order.
     fn settle_sequence(log: &Log) -> Vec<Call> {
         ScriptedLog::calls(log, |c| {
-            matches!(c, Call::Start | Call::LandSettleCommits(_) | Call::DropSettleCommits | Call::Deliver(..))
+            matches!(c, Call::Start | Call::ContinuePoint(_) | Call::LandSettleCommits(_) | Call::DropSettleCommits | Call::Deliver(..))
                 || matches!(c, Call::RunInstant { mode, .. } if mode.settle)
         })
     }

@@ -100,10 +100,10 @@ fn an_unreached_function_with_an_error_fails_the_model_check() {
 
 #[test]
 fn an_unplaced_module_calling_ddt_from_a_function_is_e0350() {
-    // GN-08 AC 4: nothing places `Lonely`, and its function places the core module `ddt`
-    let (src, found) = ModelCheck::errors("fn rate(x: f64) -> f64 { ddt(x) }\nmodule Lonely(a: E) { }\nanalog for Lonely { let y = rate(v(a)); }");
+    // GN-08 AC 4: nothing places `Lonely`, and its function places the core module `noise` (the name is kept, older ledgers cite it)
+    let (src, found) = ModelCheck::errors("fn hiss(x: f64) -> f64 { noise(x, None) }\nmodule Lonely(a: E) { }\nanalog for Lonely { let y = hiss(v(a)); }");
     assert_eq!(CheckedSource::codes(&found), ["E0350"]);
-    assert_eq!(ModelCheck::snippets(&src, &found), ["ddt(x)"]);
+    assert_eq!(ModelCheck::snippets(&src, &found), ["noise(x, None)"]);
 }
 
 #[test]

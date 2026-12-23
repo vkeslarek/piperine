@@ -97,10 +97,10 @@ fn a_stage_on_a_trait_declares_in_std_and_only_there() {
 
 #[test]
 fn an_extern_intrinsic_module_places_when_it_is_a_core_module() {
-    // T100 found the declaration parsing and placing it refused (`P0001`). T107 declares `ddt`, `delay`, `limit`, `noise`,
-    // `cross` and `at` so (§8.5.17): a core module places, its arguments bound to its ports; an intrinsic module the
+    // T100 found the declaration parsing and placing it refused (`P0001`). T107 declares `noise` and `at`
+    // so (§8.5.17): a core module places, its arguments bound to its ports; an intrinsic module the
     // simulator gives no body (`Probe` here, no language item) stays `P0001` "`extern` module".
-    let core = StdCrate::declaring("pub use crate::core::*;\npub use crate::core::structure::*;\n", &format!("{TOP}analog for Top {{ let x = ddt(1.0, abstol: 1u); }}")).with_namespace("core", StandardLibrary::file("std/core.msl").expect("the embedded core")).with_traits();
+    let core = StdCrate::declaring("pub use crate::core::*;\npub use crate::core::structure::*;\n", &format!("{TOP}analog for Top {{ let x = noise(1.0, name: \"hiss\"); }}")).with_namespace("core", StandardLibrary::file("std/core.msl").expect("the embedded core")).with_traits();
     assert_eq!(core.findings(), Vec::<(String, String)>::new());
     let declared = StdCrate::declaring(&format!("{NATURE}pub extern \"intrinsic\" module Probe(p: E) {{}}"), "module Top(a: E) {}").with_core();
     assert_eq!(declared.codes(), Vec::<String>::new(), "{:?}", declared.findings());
@@ -583,7 +583,7 @@ struct Receiver {
     spellings: &'static [&'static str],
 }
 
-/// The rows of Appendix H.1 to H.7, the 112 methods a model may call.
+/// The rows of Appendix H.1 to H.7, the 111 methods a model may call.
 pub struct CatalogueRows;
 
 impl CatalogueRows {
@@ -731,10 +731,10 @@ fn no_std_item_is_found_by_its_spelling() {
 
 #[test]
 fn every_method_of_the_appendix_catalogue_is_declared_in_std() {
-    // CC-11 AC 1: each of the 112 rows of H.1 to H.7 is a method of an inherent `impl` in `std` (T112 and T113 declared
+    // CC-11 AC 1: each of the 111 rows of H.1 to H.7 (`Option::expect` left H.4, CHK-01 AC 6) is a method of an inherent `impl` in `std` (T112 and T113 declared
     // them all, so the allowance is empty).
     let rows = CatalogueRows::rows(&CatalogueRows::appendix());
-    assert_eq!(rows.len(), 112, "Appendix H holds 112 method rows: {rows:?}");
+    assert_eq!(rows.len(), 111, "Appendix H holds 111 method rows: {rows:?}");
     LangAllowance::assert_clean(GuardName::METHODS, &CatalogueRows::undeclared(&Design::builder().source("top.msl", "").build(), &rows));
 }
 
@@ -828,9 +828,9 @@ fn a_missing_catalogue_declaration_is_found() {
     let design = Design::builder().std_source("lib.msl", "pub mod prelude;\n").std_source("prelude.msl", "impl f64 { pub fn sqrt(self) -> f64 { self } }").source("top.msl", "").build();
     let rows = CatalogueRows::rows(&CatalogueRows::appendix());
     let undeclared = CatalogueRows::undeclared(&design, &rows);
-    assert_eq!(undeclared.len(), 111);
+    assert_eq!(undeclared.len(), 110);
     let near = Design::builder().std_source("lib.msl", "pub mod prelude;\n").std_source("prelude.msl", "impl f64x { pub fn sqrt(self) -> f64 { self } }\nstruct f64x {}").source("top.msl", "").build();
-    assert_eq!(CatalogueRows::undeclared(&near, &rows).len(), 112, "a receiver is matched whole, not by its prefix");
+    assert_eq!(CatalogueRows::undeclared(&near, &rows).len(), 111, "a receiver is matched whole, not by its prefix");
     assert!(!undeclared.contains(&"H.2::sqrt".to_string()));
     assert!(undeclared.contains(&"H.2::sin".to_string()));
 }

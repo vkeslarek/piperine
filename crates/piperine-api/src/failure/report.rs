@@ -5,9 +5,19 @@
 
 use std::fmt::Write;
 
+use piperine_language::pom::{Design, DesignDiagnostic};
+
 use crate::failure::Failure;
 
 impl Failure {
+    /// One diagnostic of `design` as the language renders it against its file.
+    pub(crate) fn rendered(design: &Design, found: &DesignDiagnostic) -> String {
+        match design.files().get(found.file.index()) {
+            Some(file) => found.diagnostic.render(file.name(), file.text()),
+            None => format!("{}[{}]: {}", if found.diagnostic.is_warning() { "warning" } else { "error" }, found.diagnostic.code, found.diagnostic.message),
+        }
+    }
+
     /// The report a host writes for this failure: the package errors or the language and request
     /// diagnostics in their own order, each as the language renders it (never coloured), then
     /// `error: <the failure's own message>`. A failure with no structured detail (a `NoRun`, a
@@ -23,16 +33,8 @@ impl Failure {
                 }
             }
             Failure::Diagnostics { design, found, .. } => {
-                let files = design.files();
                 for d in found {
-                    match files.get(d.file.index()) {
-                        Some(file) => {
-                            let _ = writeln!(text, "{}", d.diagnostic.render(file.name(), file.text()));
-                        }
-                        None => {
-                            let _ = writeln!(text, "error[{}]: {}", d.diagnostic.code, d.diagnostic.message);
-                        }
-                    }
+                    let _ = writeln!(text, "{}", Failure::rendered(design, d));
                 }
             }
             Failure::Request { diagnostic, file, text: source } => {

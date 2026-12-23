@@ -4,12 +4,13 @@
 //! `E0181`, §5.2.15).
 
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, FileId, GenericArgumentNode, GenericParamData, LanguageItem, NatureKind, PomResolution};
+use crate::pom::{BodyTypeId, DeclarationId, DeclarationKind, Design, BodyExpressionId, FileId, GenericArgumentNode, GenericParamData, LanguageItem, NatureKind, PomResolution};
 
 use crate::types::check::Checker;
 use super::AnalogTyping;
-use crate::types::generics::generics::GenericSignature;
-use crate::types::{ConstTerm, ImplEntry, ImplTarget, Length, CheckedType};
+use crate::types::generics::generics::{GenericSignature, ParameterKind};
+use crate::types::generics::inference::Inference;
+use crate::types::{ConstTerm, GenericValue, ImplEntry, ImplTable, ImplTarget, Length, Substitution, CheckedType};
 
 /// One `impl Resolve<X, V> for N` of a nature: the type of one drive and the type of the value
 /// the drives combine into.
@@ -21,6 +22,29 @@ pub struct ResolveImpl {
     pub driven: CheckedType,
     /// The type `V` of the combined value, the nature's `value`.
     pub value: CheckedType,
+    /// The arguments of the generic parameters of the `impl` (`impl<T: Repr> Resolve<T> for Wire<T>`), in order: each its own
+    /// parameter as the `impl` is written, what the carrier gives it once [`ResolveImpl::at`] has instantiated it.
+    pub arguments: Vec<GenericValue>,
+}
+
+impl ResolveImpl {
+    /// This `impl` for a carrier that holds a `carried`: its parameters are what its `V` meeting `carried` gives them (§4
+    /// rule 8, the `impl` is chosen with the nature's arguments). `None` when it is written for other arguments of the nature.
+    /// The bound of a nature parameter is its own `impl` and is given whole.
+    pub fn at(&self, design: &Design, carried: &CheckedType) -> Option<ResolveImpl> {
+        if !matches!(design.declaration_data(self.implementation).kind, DeclarationKind::Impl(_)) {
+            return Some(self.clone());
+        }
+        if !ImplTable::carries(design, self.implementation, carried) {
+            return None;
+        }
+        let signature = GenericSignature::of(design, self.implementation);
+        let mut inference = Inference::new(&signature);
+        inference.unify(&self.value, carried);
+        let given = inference.found();
+        let arguments = signature.parameters().iter().map(|parameter| given.get(parameter.declaration).cloned()).collect::<Option<Vec<_>>>()?;
+        Some(ResolveImpl { implementation: self.implementation, driven: given.apply(&self.driven), value: given.apply(&self.value), arguments })
+    }
 }
 
 /// The `impl Resolve`s of a design, read through the checker: the one owner of "which `impl`
@@ -35,7 +59,24 @@ impl<'checker, 'design> ResolveImpls<'checker, 'design> {
         ResolveImpls { checker }
     }
 
-    /// The `impl`s of `nature` whose arguments type, in declaration order. The one-argument form
+    /// The `impl`s of `nature` for a carrier of it that holds a `carried`, in declaration order.
+    pub(in crate::types) fn of_carrier(&mut self, nature: DeclarationId, carried: &CheckedType) -> Vec<ResolveImpl> {
+        let design = self.checker.state.design;
+        self.of(nature).iter().filter_map(|written| written.at(design, carried)).collect()
+    }
+
+    /// Whether the arguments a carrier of `nature` that holds a `carried` gives each `impl` written for it satisfy the bounds of
+    /// that `impl`; `E0187` at `at`, the type of the carrier, for each that does not.
+    pub(in crate::types) fn bounds_hold(&mut self, nature: DeclarationId, carried: &CheckedType, at: (FileId, Span)) {
+        for given in self.of_carrier(nature, carried) {
+            let design = self.checker.state.design;
+            let item = design.declaration_data(given.implementation).children.iter().copied().find(|child| matches!(design.declaration_data(*child).kind, DeclarationKind::Fn(_))).unwrap_or(given.implementation);
+            let signature = GenericSignature::of(design, given.implementation);
+            let _reported = self.checker.generics().arguments_satisfy_bounds(&signature, &given.arguments, (item, &Substitution::new()), at.0, at.1);
+        }
+    }
+
+    /// The `impl`s of `nature` as they are written, those whose arguments type, in declaration order. The one-argument form
     /// `impl Resolve<V>` has `X = V` (spec Q4).
     pub(in crate::types) fn of(&mut self, nature: DeclarationId) -> Vec<ResolveImpl> {
         if matches!(self.checker.state.design.declaration_data(nature).kind, DeclarationKind::GenericParam(_)) {
@@ -52,8 +93,8 @@ impl<'checker, 'design> ResolveImpls<'checker, 'design> {
         let Some(arguments) = GenericSignature::resolve_bound(self.checker.state.design, parameter) else { return Vec::new() };
         let types: Option<Vec<CheckedType>> = arguments.iter().map(|argument| self.checker.expressions().lower_type(*argument)).collect();
         match types.as_deref() {
-            Some([value]) => vec![ResolveImpl { implementation: parameter, driven: value.clone(), value: value.clone() }],
-            Some([driven, value]) => vec![ResolveImpl { implementation: parameter, driven: driven.clone(), value: value.clone() }],
+            Some([value]) => vec![ResolveImpl { implementation: parameter, driven: value.clone(), value: value.clone(), arguments: Vec::new() }],
+            Some([driven, value]) => vec![ResolveImpl { implementation: parameter, driven: driven.clone(), value: value.clone(), arguments: Vec::new() }],
             _ => Vec::new(),
         }
     }
@@ -70,9 +111,13 @@ impl<'checker, 'design> ResolveImpls<'checker, 'design> {
             GenericArgumentNode::Type(ty) => self.checker.expressions().lower_type(*ty),
             GenericArgumentNode::Const(_) => None,
         }).collect();
+        let arguments = GenericSignature::of(self.checker.state.design, entry.declaration).parameters().iter().map(|parameter| match parameter.kind {
+            ParameterKind::Const(_) => GenericValue::Const(ConstTerm::Param(parameter.declaration)),
+            _ => GenericValue::Type(CheckedType::Param(parameter.declaration)),
+        }).collect();
         match types?.as_slice() {
-            [value] => Some(ResolveImpl { implementation: entry.declaration, driven: value.clone(), value: value.clone() }),
-            [driven, value] => Some(ResolveImpl { implementation: entry.declaration, driven: driven.clone(), value: value.clone() }),
+            [value] => Some(ResolveImpl { implementation: entry.declaration, driven: value.clone(), value: value.clone(), arguments }),
+            [driven, value] => Some(ResolveImpl { implementation: entry.declaration, driven: driven.clone(), value: value.clone(), arguments }),
             _ => None,
         }
     }
@@ -101,7 +146,8 @@ impl<'checker, 'design> ResolveImpls<'checker, 'design> {
             }
             return;
         };
-        if let Some(value) = self.nature_value(nature)
+        self.check_parameters((file, span), decl, &head, &typed);
+        if let Some(value) = self.nature_value(nature, data.self_value_type)
             && value != typed.value
         {
             self.refuse(file, span, &format!("{head}: `V` is `{}`, and `{nature_name}` holds `{}` (§4 rule 8)", typed.value.name(design), value.name(design)));
@@ -109,15 +155,30 @@ impl<'checker, 'design> ResolveImpls<'checker, 'design> {
         self.check_function(decl, &head, &typed);
     }
 
-    /// The type of the `value` field of `nature`, `None` when it is a type parameter of a generic
-    /// nature (the carrier's type then depends on its arguments).
-    fn nature_value(&mut self, nature: DeclarationId) -> Option<CheckedType> {
+    /// Every generic parameter of the `impl` `decl` is one its `V` fixes, the type the carrier holds: a drive picks the `impl`
+    /// by that type (`ResolveImpl::at`), so any other parameter has no value (`E0203`).
+    fn check_parameters(&mut self, at: (FileId, Span), decl: DeclarationId, head: &str, typed: &ResolveImpl) {
         let design = self.checker.state.design;
-        let value = design.discrete_value(nature)?;
-        if value.parameter.is_some() {
-            return None;
+        let signature = GenericSignature::of(design, decl);
+        let mut inference = Inference::new(&signature);
+        inference.unify(&typed.value, &typed.value);
+        let free: Vec<String> = signature.parameters().iter().filter(|parameter| inference.found().get(parameter.declaration).is_none()).map(|parameter| parameter.name.clone()).collect();
+        for name in free {
+            self.refuse(at.0, at.1, &format!("{head}: the parameter `{name}` is not fixed by `V`, the type the carrier holds (§4 rule 8)"));
         }
-        self.checker.expressions().lower_type(value.written)
+    }
+
+    /// The type the carriers of `nature` hold in the `impl` written for `target`: the nature's one `V`, or, for a nature whose
+    /// `V` is its parameter, the argument `target` writes.
+    fn nature_value(&mut self, nature: DeclarationId, target: BodyTypeId) -> Option<CheckedType> {
+        let value = self.checker.state.design.discrete_value(nature)?;
+        if value.parameter.is_none() {
+            return self.checker.expressions().lower_type(value.written);
+        }
+        match self.checker.expressions().lower_type(target) {
+            Some(CheckedType::Carrier { value, .. }) => Some(*value),
+            _ => None,
+        }
     }
 
     /// The `resolve` of the `impl` `decl`: the only function, `fn resolve<const N: usize>(drives: [X; N]) -> V`.
@@ -173,12 +234,19 @@ impl AnalogTyping<'_, '_> {
     /// holds, mismatching with `code`.
     pub(in crate::types) fn check_drive_value(&mut self, target: &crate::types::carrier::element_target::DriveTarget, value: BodyExpressionId, code: &'static str) {
         let resolved = match self.state.result.carriers.get(&target.carrier).map(CheckedType::innermost) {
-            Some(CheckedType::Carrier { nature, .. }) if super::nature_rules::NatureRules::of(self.state.design, *nature).resolved && target.element == crate::types::carrier::element_target::Element::Whole => Some(*nature),
+            Some(CheckedType::Carrier { nature, value }) if super::nature_rules::NatureRules::of_carrier(self.state.design, *nature, value).resolved => Some((*nature, (**value).clone())),
             _ => None,
         };
-        match resolved {
-            Some(nature) => {
-                if let Some(picked) = crate::types::carrier::resolve_choice::ResolveChoice::new(self).pick(nature, value) {
+        match resolved.map(|(nature, carried)| (nature, carried, target.levels)) {
+            // a part of the value of a drive is typed as the part the place reads, so the drive holds the type the carrier reads
+            Some((nature, carried, None)) => {
+                if let Some(picked) = crate::types::carrier::resolve_choice::ResolveChoice::new(self).pick_carried((nature, &carried), value) {
+                    self.state.result.carrier_drive_impls.entry(target.carrier).or_default().push(picked.implementation);
+                    self.expressions().check_as(value, &target.held, code);
+                }
+            }
+            Some((nature, carried, Some(levels))) => {
+                if let Some(picked) = crate::types::carrier::resolve_choice::ResolveChoice::new(self).pick((nature, &carried), (&target.held, levels), value) {
                     self.state.result.carrier_drive_impls.entry(target.carrier).or_default().push(picked.implementation);
                 }
             }
@@ -188,12 +256,14 @@ impl AnalogTyping<'_, '_> {
 }
 
 impl AnalogTyping<'_, '_> {
-    /// The initial value `init` of the resolved carrier `carrier` is the module's first drive of it, at `(0, 0)`: it
+    /// The initial value `init` of the resolved carrier `carrier`, of the type `ty` (one carrier, or an array of them), is the module's first drive of it, at `(0, 0)`: it
     /// picks the `impl Resolve` its type names like any drive (§5.2.3, §5.2.15).
-    pub(in crate::types) fn resolved_initial(&mut self, carrier: DeclarationId, nature: DeclarationId, init: BodyExpressionId) {
+    pub(in crate::types) fn resolved_initial(&mut self, carrier: DeclarationId, ty: &CheckedType, init: BodyExpressionId) {
+        let CheckedType::Carrier { nature, value } = ty.innermost() else { return };
+        let (held, levels) = (ty.read_value(), ty.array_levels());
         self.state.positions.note(init, 10, "the initial value of a resolved carrier");
         self.within(crate::types::check::TypeCheckContext::Const, |this| {
-            if let Some(picked) = crate::types::carrier::resolve_choice::ResolveChoice::new(this).pick(nature, init) {
+            if let Some(picked) = crate::types::carrier::resolve_choice::ResolveChoice::new(this).pick((*nature, &**value), (&held, levels), init) {
                 this.state.result.carrier_drive_impls.entry(carrier).or_default().push(picked.implementation);
             }
         });
@@ -202,13 +272,17 @@ impl AnalogTyping<'_, '_> {
     /// `E0187` for a resolved carrier this module drives with no initial value whose driven type has no `Default`
     /// (§5.2.12): the drive has a value from `(0, 0)` on. An undelayed definition gives it one.
     pub(in crate::types) fn missing_resolved_initial_value(&mut self, carrier: DeclarationId) {
-        let driven_here = self.state.carriers.drives_whole(carrier);
-        if !driven_here || self.carriers().has_initial(carrier) || self.state.carriers.is_driven_without_delay(carrier) {
+        // each element of an array has a drive of its own: one driven after a delay or by a commit has no value before it
+        let starts_empty = match self.state.result.carriers.get(&carrier) {
+            Some(CheckedType::Array(..)) => self.state.carriers.drives_an_element_later(carrier),
+            _ => self.state.carriers.drives_whole(carrier) && !self.state.carriers.is_driven_without_delay(carrier),
+        };
+        if !starts_empty || self.carriers().has_initial(carrier) {
             return;
         }
         let Some(implementation) = self.state.result.carrier_drive_impls.get(&carrier).and_then(|picked| picked.first().copied()) else { return };
-        let Some(CheckedType::Carrier { nature, .. }) = self.state.result.carriers.get(&carrier).cloned() else { return };
-        let Some(driven) = self.state.result.resolve_tables.get(&nature).and_then(|table| table.iter().find(|candidate| candidate.implementation == implementation)).map(|candidate| candidate.driven.clone()) else { return };
+        let Some(CheckedType::Carrier { nature, value }) = self.state.result.carriers.get(&carrier).map(|ty| ty.innermost().clone()) else { return };
+        let Some(driven) = self.state.result.resolve_tables.get(&nature).and_then(|table| table.iter().find(|candidate| candidate.implementation == implementation)).and_then(|candidate| candidate.at(self.state.design, &value)).map(|candidate| candidate.driven) else { return };
         // a hand-written `Default` is a function the elaborator folds
         self.modules().reach_written_defaults(&driven);
         if self.trait_typing().implements(&driven, crate::types::traits::derives::DerivedTrait::Default) {

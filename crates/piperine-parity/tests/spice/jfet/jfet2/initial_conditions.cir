@@ -1,0 +1,11 @@
+* a transistor started from ic = 4 V, -0.5 V (its drain and gate voltages, the nodes set to the same values) and released: the gate charges through 100 kOhm into cgs and cgd
+V1 vin 0 DC 0
+V2 supply 0 DC 10
+R1 vin g 100000
+R2 supply d 1000
+J1 d g 0 mj ic=4,-0.5
+.model mj njf level=2 beta=0.00041 vt0=-3.5 lambda=0.002 rd=200 rs=50 cgs=1e-11 cgd=1e-11
+.ic v(g)=-0.5 v(d)=4
+.options interp reltol=1e-6 abstol=1e-12 vntol=1e-9 trtol=1
+.tran 0.5n 1u 0 25p
+.end

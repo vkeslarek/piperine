@@ -115,3 +115,55 @@ fn a_generic_alias_gives_its_module_the_arguments_its_target_writes() {
     let found = AliasNames::checked(&wrong);
     assert!(found.iter().any(|(code, message)| code == "E0187" && message.contains("`str` does not satisfy the bound `Repr` of `T` in `Fifo8`")), "{found:?}");
 }
+
+#[test]
+fn call05_ac2_impl_attribute_written_alias_accept_module() {
+    // CALL-05 AC 2 (§8.6.2, §8.6.11): an `impl` and a doc comment written on an alias are accepted as on a module, and the
+    // `impl` is one of the alias's module: its placements satisfy the bound
+    let items = format!(
+        "{}pub trait Tagged {{}}\n/// The big cell.\nalias Big = Cell {{ r: 1k }};\nalias Bigger = Big {{ a: 2.0 }};\nimpl Tagged for Bigger {{}}\nimpl Big {{ fn twice(x: f64) -> f64 {{ 2.0 * x }} }}\nmodule Bank<C: Tagged + Fn()>() {{ cell: C; let first = cell(); }}\n",
+        AliasNames::CELL
+    );
+    let placed = AliasNames::checked(&format!("{items}module Top() {{ let a = Bank {{ cell: Big {{}} }}(); let b = Bank {{ cell: Cell {{ r: 1.0 }} }}(); }}"));
+    assert_eq!(placed, [], "the bound is met through the alias and through the module");
+    let twice = AliasNames::checked(&format!("{items}impl Tagged for Cell {{}}\nmodule Top() {{ let a = Big(); }}"));
+    assert!(twice.iter().map(|(code, _)| code.as_str()).eq(["E0187"]), "the `impl` of the alias and the module's overlap: {twice:?}");
+}
+
+#[test]
+fn call05_ac4_alias_declared_check_block_where_declared_under() {
+    // CALL-05 AC 4 (§8.6.4): the block of an alias is checked where the alias is declared, under the alias's own generics,
+    // though nothing places through it; a param whose type names a module parameter no target writes waits for a placement
+    let good = format!(
+        "{}module Sized<const N: u32>() {{ depth: u32 = 1; }}\nmodule Reg<T: Repr>() {{ reset: T; }}\nalias Deep<const D: u32> = Sized::<1> {{ depth: D }};\nalias Cleared = Reg {{ reset: 0 }};\nmodule Top() {{}}\n",
+        AliasNames::CELL
+    );
+    assert_eq!(AliasNames::checked(&good), []);
+    let bad = format!("{}alias Good = Cell {{ r: 1k }};\nalias Flag = Cell {{ r: true }};\nalias Over = Good {{ a: false }};\nalias Own<const N: u32> = Cell {{ r: N > 0 }};\nmodule Top() {{}}\n", AliasNames::CELL);
+    let codes: Vec<String> = AliasNames::checked(&bad).into_iter().map(|(code, _)| code).collect();
+    assert_eq!(codes, ["E0180", "E0180", "E0180"]);
+    let model = Types::check_model(&AliasNames::design(&bad)).err().unwrap_or_default();
+    assert_eq!(model.iter().map(|d| d.diagnostic.code.to_string()).collect::<Vec<_>>(), ["E0180", "E0180", "E0180"], "the check of the crate holds them too");
+}
+
+#[test]
+fn call05_ac5_target_alias_intrinsic_module_function_type_nature() {
+    // CALL-05 AC 5 (§8.6.2): a core module, a function, a type and a nature are no targets of an alias
+    let design = AliasNames::design("nature Heat;\nfn helper() -> f64 { 1.0 }\nalias D = ddt {};\nalias C = cross;\nalias F = helper;\nalias T = f64;\nalias N = Heat;\n");
+    assert_eq!(AliasNames::at(&design, "E0380"), ["ddt", "cross", "helper", "f64", "Heat"]);
+}
+
+#[test]
+fn an_impl_on_an_alias_is_one_for_the_type_with_the_arguments_it_fixes() {
+    // §8.6.11: `impl Tagged for F8` is `impl Tagged for Fifo<u8>`, so two aliases of one generic module give two `impl`s
+    // that do not overlap, each bound is met by its own arguments alone, and one written for the type itself overlaps
+    let items = "pub trait Tagged {}\nmodule Fifo<T>() { depth: u32 = 1; }\nalias F8 = Fifo::<u8>;\nalias F16 = Fifo::<u16>;\nimpl Tagged for F8 {}\nimpl Tagged for F16 {}\nmodule Bank<C: Tagged + Fn()>() { cell: C; let first = cell(); }\n";
+    let met = AliasNames::checked(&format!("{items}module Top() {{ let a = Bank {{ cell: F8 {{}} }}(); let b = Bank {{ cell: F16 {{}} }}(); }}"));
+    assert_eq!(met, [], "each alias meets the bound with its own arguments");
+    for unmet in ["Bank { cell: Fifo::<u32> {} }()", "Bank { cell: Fifo::<bool> {} }()"] {
+        let found = AliasNames::checked(&format!("{items}module Top() {{ let a = {unmet}; }}"));
+        assert!(found.iter().map(|(code, _)| code.as_str()).eq(["E0187"]), "{unmet}: {found:?}");
+    }
+    let twice = AliasNames::checked(&format!("{items}impl Tagged for Fifo<u8> {{}}\nmodule Top() {{}}"));
+    assert!(twice.iter().map(|(code, _)| code.as_str()).eq(["E0187"]), "`Fifo<u8>` has the `impl` of `F8`: {twice:?}");
+}

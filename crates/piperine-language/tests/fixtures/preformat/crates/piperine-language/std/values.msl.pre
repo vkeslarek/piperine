@@ -1,5 +1,5 @@
 //! Values and `Bit` (§22.1): `cast`, `same`, the engine-implemented pattern
-//! functions, the edges of `Bit`, `init`, `every` and `since`.
+//! functions, the edges of `Bit`, `init`, `every`, `since`, and the fixed-point types `SFix` and `UFix`.
 
 /// The same levels under another type of the same width, or `None` when `B` rejects them.
 pub fn cast<A: Repr, B: Repr>(a: A) -> Option<B> where A::WIDTH == B::WIDTH {
@@ -69,5 +69,97 @@ pub module since<T: Repr>(in s: Bit<T>) -> f64 {
 digital<T> for since<T> {
     on s.changed() {
         t <- now();
+    }
+}
+
+/// A signed fixed-point number of `N` bits whose last `F` bits are the fraction: the value is `raw / 2^F`.
+#[derive(Repr, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
+pub struct SFix<const N: usize, const F: usize> {
+    /// The integer that holds the number: the value times `2^F`.
+    pub raw: Int<N>,
+}
+
+/// An unsigned fixed-point number of `N` bits whose last `F` bits are the fraction: the value is `raw / 2^F`.
+#[derive(Repr, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
+pub struct UFix<const N: usize, const F: usize> {
+    /// The integer that holds the number: the value times `2^F`.
+    pub raw: UInt<N>,
+}
+
+impl<const N: usize, const F: usize> From<f64> for SFix<N, F> {
+    /// The fixed-point number nearest toward zero: `(x * 2^F)` truncated and clamped as `as` does (§1.4.5).
+    fn from(x: f64) -> SFix<N, F> {
+        SFix { raw: (x * 2.0.powi(F as i32)) as Int<N> }
+    }
+}
+
+impl<const N: usize, const F: usize> SFix<N, F> {
+    /// The value as a real: `raw / 2^F`.
+    pub fn to_f64(self) -> f64 {
+        (self.raw as f64) / 2.0.powi(F as i32)
+    }
+}
+
+impl<const N: usize, const F: usize> From<f64> for UFix<N, F> {
+    /// The fixed-point number nearest toward zero: `(x * 2^F)` truncated and clamped as `as` does, at zero below it
+    /// (§1.4.5).
+    fn from(x: f64) -> UFix<N, F> {
+        UFix { raw: (x * 2.0.powi(F as i32)) as UInt<N> }
+    }
+}
+
+impl<const N: usize, const F: usize> UFix<N, F> {
+    /// The value as a real: `raw / 2^F`.
+    pub fn to_f64(self) -> f64 {
+        (self.raw as f64) / 2.0.powi(F as i32)
+    }
+}
+
+impl<const N: usize, const F: usize> Add for SFix<N, F> {
+    /// The sum of the two integers, wrapping as they do.
+    fn add(self, rhs: SFix<N, F>) -> SFix<N, F> {
+        SFix { raw: self.raw + rhs.raw }
+    }
+}
+
+impl<const N: usize, const F: usize> Sub for SFix<N, F> {
+    /// The difference of the two integers, wrapping as they do.
+    fn sub(self, rhs: SFix<N, F>) -> SFix<N, F> {
+        SFix { raw: self.raw - rhs.raw }
+    }
+}
+
+impl<const N: usize, const F: usize> Add for UFix<N, F> {
+    /// The sum of the two integers, wrapping as they do.
+    fn add(self, rhs: UFix<N, F>) -> UFix<N, F> {
+        UFix { raw: self.raw + rhs.raw }
+    }
+}
+
+impl<const N: usize, const F: usize> Sub for UFix<N, F> {
+    /// The difference of the two integers, wrapping as they do.
+    fn sub(self, rhs: UFix<N, F>) -> UFix<N, F> {
+        UFix { raw: self.raw - rhs.raw }
+    }
+}
+
+impl<const N: usize, const F: usize> Neg for SFix<N, F> {
+    /// The negation of the integer, wrapping: the least value is its own negation.
+    fn neg(self) -> SFix<N, F> {
+        SFix { raw: -self.raw }
+    }
+}
+
+impl<const N: usize, const F: usize, const M: usize, const G: usize> Mul<SFix<M, G>, SFix<{ N + M }, { F + G }>> for SFix<N, F> {
+    /// The exact product: each integer is widened to `N + M` bits, which hold it.
+    fn mul(self, rhs: SFix<M, G>) -> SFix<{ N + M }, { F + G }> {
+        SFix { raw: (self.raw as Int<{ N + M }>) * (rhs.raw as Int<{ N + M }>) }
+    }
+}
+
+impl<const N: usize, const F: usize, const M: usize, const G: usize> Mul<UFix<M, G>, UFix<{ N + M }, { F + G }>> for UFix<N, F> {
+    /// The exact product: each integer is widened to `N + M` bits, which hold it.
+    fn mul(self, rhs: UFix<M, G>) -> UFix<{ N + M }, { F + G }> {
+        UFix { raw: (self.raw as UInt<{ N + M }>) * (rhs.raw as UInt<{ N + M }>) }
     }
 }

@@ -512,11 +512,11 @@ fn a_resume_off_the_grid_steps_on_from_its_tick() {
         .collect();
     assert_eq!(at, [4]);
 
-    // A stop at 2.47 (tick 4.94) lies after 2.45 and inside tick 4: no step reaches it.
+    // A stop at 2.2 (tick 4.4, which rounds to 4) lies after 2.1 and inside tick 4: no step reaches it.
     let (log, d, a) = TransientAttempts::sides();
     let mut p = Protocol::new(d, a, ProtocolOptions::new(SPT));
-    p.resume_at_tick(2.45, 4, vec![0.25]);
-    let err = p.transient(2.47).expect_err("a stop inside the resumed tick");
+    p.resume_at_tick(2.1, 4, vec![0.25]);
+    let err = p.transient(2.2).expect_err("a stop inside the resumed tick");
     assert!(err.to_string().contains("no step reaches it"), "{err}");
     assert!(TransientAttempts::attempts(&log).is_empty());
 }
@@ -809,7 +809,7 @@ impl TransientAttempts {
 
     /// The change helper `change`.
     fn change(path: &str, time: f64) -> SideObservation {
-        SideObservation { path: path.into(), analysis: SideAnalysisKind::OperatingPoint, time, kind: ObservationKind::Change { bytes: vec![1] } }
+        SideObservation { path: path.into(), analysis: SideAnalysisKind::OperatingPoint, time, microstep: 0, kind: ObservationKind::Change { bytes: vec![1] } }
     }
 
     /// The attempts helper `attempts`.

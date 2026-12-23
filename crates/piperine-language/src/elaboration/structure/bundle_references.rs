@@ -282,8 +282,8 @@ impl StructureLowering<'_, '_, '_> {
         Some((statements, pair, places))
     }
 
-    /// The node the leaf `place` of a bundle is. `None` after a diagnostic.
-    pub(in crate::elaboration) fn bundle_terminal(&mut self, scope: &ElaboratorScope, place: &BundlePlace) -> Option<Terminal> {
-        self.leaf_node_run(scope, place).and_then(|nodes| nodes.first().copied())
+    /// The node the leaf `place` of a bundle, named at `span`, is. `None` after a diagnostic.
+    pub(in crate::elaboration) fn bundle_terminal(&mut self, scope: &ElaboratorScope, place: &BundlePlace, span: crate::msl::Span) -> Option<Terminal> {
+        self.leaf_node_run(scope, place, span).and_then(|nodes| nodes.first().copied())
     }
 }

@@ -4,4 +4,5 @@ mod digital_only;
 mod files;
 mod grid;
 mod records;
+mod streams;
 mod traces;

@@ -1,0 +1,9 @@
+* the quantities ngspice reports for a level-3 transistor in saturation (vmax and kappa 0) under a reverse body bias, a million n-channel transistors in parallel, so that the capacitances stand far above the floor of the contract: the voltages, the currents, the conductances, the resistances, the capacitances and the charges of the instance
+VD d 0 DC 3
+VG g 0 DC 2.5
+VB b 0 DC -1
+M1 d g 0 b ncard w=10u l=2u m=1000000 ad=20p pd=14u ps=16u as=30p
+.model ncard nmos (level=3 rd=20 rs=30 cj=3e-4 mj=0.4 cjsw=3e-10 mjsw=0.3 pb=0.7 cgso=4e-10 cgdo=3e-10 cgbo=2e-10 is=1e-15 tox=4e-8 nsub=1e16 nss=4e10 u0=600 theta=0.05 eta=0.1 vmax=0 kappa=0 delta=0.4 xj=3e-7 ld=1e-7 wd=5e-8)
+.options reltol=1e-6
+.op
+.end

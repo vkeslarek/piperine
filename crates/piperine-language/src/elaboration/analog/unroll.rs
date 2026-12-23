@@ -2,7 +2,7 @@
 //! (part IV §11 rule 12, part III §8.3.4, part I §3 rule 12).
 //!
 //! * A loop in an `analog` block that holds a contribution, a placement or a site (a `ddt`, a `noise`, a `limit`, a `delay`, a
-//!   `convolve`, a `last_accepted`: the one list of `core_sites.rs`) is its unrolling: the
+//!   `convolve`, a `last_accepted`: the one list of `core_sites.rs`), in its body or in a function it calls, is its unrolling: the
 //!   trip count is folded by `ConstEval` over the params and constants of the frame (and the loop
 //!   variables of the loops around it), and each iteration is the body lowered again with the loop
 //!   variable bound to its constant (`ValueScope::unrolled`). A placement in iteration `k` is a distinct
@@ -28,10 +28,9 @@ use crate::elaboration::digital::records::InlinedCall;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::value::state::{RuntimeExit, UnrolledExit, UnrolledLoop};
 use crate::elaboration::value::ValueLowering;
-use crate::refusal::forms::StructureForm;
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{BodyArm, BlockNode, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyPatternKind, PomResolution, BodyStatementKind};
-use crate::types::Substitution;
+use crate::pom::{BodyArm, BlockNode, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, PomResolution, BodyStatementKind};
+use crate::types::{Callee, Substitution};
 
 /// The most iterations one loop is unrolled into, and the deepest call an expansion follows
 /// (Q5, §1 rule 11).
@@ -94,16 +93,10 @@ impl AnalogLowering<'_, '_, '_> {
             self.not_constant(scope, node.span, "a `for` that is not over a range with both bounds has no constant trip count");
             return Some(false);
         };
-        let variable = match self.state.design.pattern_node(*pat).kind {
-            BodyPatternKind::Identifier { binding, sub: None, .. } => Some(binding),
-            BodyPatternKind::Wild => None,
-            _ => {
-                self.refuse(scope.values.file, node.span, StructureForm::AnalogLoopWhoseVariableIsNotName);
-                return Some(false);
-            }
-        };
+        // the pattern of a `for` is irrefutable (§1.6.11), so over the integers of a range each name in it is the integer
+        let variables = self.state.design.pattern_bindings(*pat);
         let Some((first, end)) = self.trip_range(scope, (lo, hi), inclusive, node.span) else { return Some(false) };
-        Some(self.unroll(scope, out, variable, (first, end), &body))
+        Some(self.unroll(scope, out, &variables, (first, end), &body))
     }
 
     /// Whether `body` contributes, places a module, a core site or an event source (§13 rule 10), or reads an element of an array of
@@ -113,10 +106,11 @@ impl AnalogLowering<'_, '_, '_> {
         if crate::pom::BodyWalk::new(self.state.design).nested_statements(&body.statements).iter().any(|s| matches!(self.state.design.statement_node(*s).kind, BodyStatementKind::Contribution { .. })) {
             return true;
         }
-        if !self.placements_in(body).is_empty() {
+        let inside = self.body_expressions(body);
+        let reach = self.code_reach(&inside);
+        if reach.limits || reach.reads_history || !self.placements_in(body).is_empty() || !self.children_in(body).is_empty() {
             return true;
         }
-        let inside = self.body_expressions(body);
         let node_element = |expr: &BodyExpressionId| match &self.state.design.expression_node(*expr).kind {
             BodyExpressionKind::Index { expression: base, .. } => match &self.state.design.expression_node(*base).kind {
                 BodyExpressionKind::Path(path) => matches!(self.state.design.path_node(*path).segments.last().map(|s| s.resolution), Some(PomResolution::Declaration(decl)) if self.state.types.node_array(decl).is_some()),
@@ -124,7 +118,7 @@ impl AnalogLowering<'_, '_, '_> {
             },
             _ => false,
         };
-        inside.iter().any(|expr| node_element(expr) || CoreSite::of(self.state.types.core_item(*expr)).is_some()) || inside.iter().any(|expr| self.functions().places_event(*expr))
+        inside.iter().any(|expr| node_element(expr) || CoreSite::of(self.state.types.core_item(*expr)).is_some()) || inside.iter().any(|expr| self.functions().gives_event(*expr))
     }
 
     /// The `For` loops over a range that the `analog` blocks of `module` write and that unroll (`adds_structure`, `raises_an_order`): the
@@ -142,7 +136,7 @@ impl AnalogLowering<'_, '_, '_> {
                 for expr in crate::pom::BodyWalk::new(design).statement_own_expressions(statement) {
                     let BodyExpressionKind::For { iter, body, .. } = &design.expression_node(self.peel_parentheses(expr)).kind else { continue };
                     let BodyExpressionKind::Range { low: Some(low), high: Some(high), .. } = design.expression_node(self.peel_parentheses(*iter)).kind else { continue };
-                    if self.adds_structure(body) || self.raises_an_order(body) || self.may_place_events(body) {
+                    if self.adds_structure(body) || self.raises_an_order(body) || self.may_give_events(body) {
                         ranges.push((low, high));
                     }
                 }
@@ -151,16 +145,21 @@ impl AnalogLowering<'_, '_, '_> {
         ranges
     }
 
-    /// Whether `body` places an event source in some instance of the module it stands in, which is not known where the params that fix
+    /// Whether `body` holds an event source in some instance of the module it stands in, which is not known where the params that fix
     /// structure are read off the module.
-    fn may_place_events(&self, body: &BlockNode) -> bool {
+    fn may_give_events(&self, body: &BlockNode) -> bool {
         let events = self.state.types.event_sources();
-        self.body_expressions(body).into_iter().any(|expr| events.may_place(expr))
+        self.body_expressions(body).into_iter().any(|expr| events.may_give(expr))
     }
 
     /// The placements of hoisted modules inside `body`.
     fn placements_in(&self, body: &BlockNode) -> Vec<BodyExpressionId> {
         self.body_expressions(body).into_iter().filter(|e| self.hoisted_callee(*e).is_some()).collect()
+    }
+
+    /// The placements of modules with no result inside `body`, each a child of the body being lowered (`children.rs`).
+    fn children_in(&self, body: &BlockNode) -> Vec<BodyExpressionId> {
+        self.body_expressions(body).into_iter().filter(|e| matches!(self.state.types.callee(*e), Some(Callee::Module(_))) && self.hoisted_callee(*e).is_none()).collect()
     }
 
     /// The placements of hoisted modules that `module` writes inside a loop: hoisted by the
@@ -219,10 +218,10 @@ impl AnalogLowering<'_, '_, '_> {
         self.report(scope.values.file, Diagnostic::new("E0416", message, span, "not a constant trip count"));
     }
 
-    /// The body of a loop lowered once per value of its variable, the statements of every
+    /// The body of a loop lowered once per value of its `variables`, the statements of every
     /// iteration appended to `out`; `false` after a diagnostic. Each iteration hoists its placements
     /// and core sites afresh: the body is a different expression there.
-    fn unroll(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, variable: Option<DeclarationId>, (first, end): (i128, i128), body: &BlockNode) -> bool {
+    fn unroll(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, variables: &[DeclarationId], (first, end): (i128, i128), body: &BlockNode) -> bool {
         let inside = self.body_expressions(body);
         let placements: Vec<BodyExpressionId> = inside.iter().copied().filter(|e| self.hoisted_callee(*e).is_some()).collect();
         let mut ok = true;
@@ -231,15 +230,19 @@ impl AnalogLowering<'_, '_, '_> {
         let opened = out.len();
         let outer_exit = scope.values.unrolled_exit.take();
         let mut earlier_breaks: Vec<RuntimeExit> = Vec::new();
-        for value in first..end {
-            if let Some(variable) = variable {
-                scope.values.unrolled.bind(variable, TypeConstant::Integer(value));
+        for (ordinal, value) in (0u64..).zip(first..end) {
+            scope.values.loop_ordinals.push(ordinal);
+            for variable in variables {
+                scope.values.unrolled.bind(*variable, TypeConstant::Integer(value));
             }
             let frame = &mut self.state.structure.frames[scope.values.frame];
             frame.placements.retain(|key, _| !placements.contains(&key.call));
             frame.failed.retain(|key| !placements.contains(&key.call));
+            frame.block_placements.retain(|call| !inside.contains(call));
             frame.forget_sites_of(&inside);
-            let Some((mut stmts, tail)) = self.values().lower_statements(scope, &body.statements) else {
+            let lowered = self.values().lower_statements(scope, &body.statements);
+            scope.values.loop_ordinals.pop();
+            let Some((mut stmts, tail)) = lowered else {
                 ok = false;
                 break;
             };
@@ -271,8 +274,8 @@ impl AnalogLowering<'_, '_, '_> {
         if let Some(unrolled) = scope.values.unrolled_loops.pop() {
             out.splice(opened..opened, unrolled.opening);
         }
-        if let Some(variable) = variable {
-            scope.values.unrolled.unbind(variable);
+        for variable in variables {
+            scope.values.unrolled.unbind(*variable);
         }
         ok
     }
@@ -318,6 +321,21 @@ impl AnalogLowering<'_, '_, '_> {
         (!scope.values.unrolled.is_empty()).then(|| self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled))
     }
 
+    /// The assignments of `module` to a `let` or to a part of it, each with the `let`.
+    pub(super) fn assignments_of_lets(&self, module: DeclarationId) -> Vec<(DeclarationId, BodyExpressionId)> {
+        self.module_expressions(module).into_iter().filter_map(|expression| self.assigned_root(expression).map(|binding| (binding, expression))).collect()
+    }
+
+    /// The `let` the assignment `expression` writes, whole or a part of it; `None` for any other expression.
+    fn assigned_root(&self, expression: BodyExpressionId) -> Option<DeclarationId> {
+        let BodyExpressionKind::Assign { left, .. } = &self.state.design.expression_node(expression).kind else { return None };
+        let mut at = self.peel_parentheses(*left);
+        while let BodyExpressionKind::Field { expression: base, .. } | BodyExpressionKind::Index { expression: base, .. } = &self.state.design.expression_node(at).kind {
+            at = self.peel_parentheses(*base);
+        }
+        self.declaration_of_path(at)
+    }
+
     // ---- recursion ---------------------------------------------------------------------------
 
     /// `E0126`: the recursion of `function` cannot be expanded; `why` says what stops it.
@@ -338,7 +356,7 @@ impl AnalogLowering<'_, '_, '_> {
         let data = self.state.design.declaration_data(function).clone();
         let DeclarationKind::Fn(f) = &data.kind else { return None };
         let Some(body) = &f.body else {
-            self.refuse(scope.values.file, span, StructureForm::RecursionThroughFunctionWithoutBody);
+            self.internal_error("a function with no body, which is `E0125`, reached the expansion of a recursion");
             return None;
         };
         if !self.can_expand_recursion(scope, function, span) {

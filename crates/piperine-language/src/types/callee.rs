@@ -38,7 +38,7 @@ impl Builtin {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Callee {
     /// A core module or core function of `std/core.msl` (§14), by its language item, which the language-item table says is one
-    /// (`Types::core_item`): the simulator provides the body of a module (`ddt`, `cross`) and the value of a function (`now`).
+    /// (`Types::core_item`): the simulator provides the body of a module (`noise`) and the value of a function (`now`, `cross`).
     /// It is no function and no module of the design: it has no body to lower or instance to place.
     Core(LanguageItem),
     /// A function by its declaration.

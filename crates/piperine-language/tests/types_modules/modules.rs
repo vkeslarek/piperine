@@ -36,12 +36,12 @@ fn params_are_f64_or_bool() {
 
     // An integer, enum or `Option` param is accepted since params-and-io T30
     // (`integer_enum_and_option_params_type_check`); a `str` param is an elaboration value and checks (§8.1.19); an `Event`
-    // param is outside the subset.
+    // is no value type a param may hold (§8.1.15), `E0180`.
     let design = CheckedSource::design_of(&format!("{NATURES}module Top() {{ a: str; }}"));
     Types::check(&design, "Top").expect("a `str` param is an elaboration value");
     for ty in ["Event"] {
         let (src, d) = NatureSource::diagnostics(&format!("module Top() {{ a: {ty}; }}"));
-        assert_eq!(CheckedSource::codes(&d), ["P0001"], "{ty}");
+        assert_eq!(CheckedSource::codes(&d), ["E0180"], "{ty}");
         assert!(CheckedSource::snippet(&src, &d[0]).starts_with(ty.split('<').next().unwrap_or(ty)), "{ty}: {}", CheckedSource::snippet(&src, &d[0]));
     }
 }
@@ -195,15 +195,16 @@ fn pos02_ac3_module_where_reads_const_generics_params_check() {
 #[test]
 fn a_core_primitive_is_checked_where_it_is_written() {
     // §14 "Allowed in": `ac_stim` stands wherever the module computes a run-time value (SM-23), so a reaction alone refuses it.
-    // `ddt` and `limit` are core modules: a placement in a const context is `E0352` (§8.3.4).
+    // `noise` is a core module: a placement in a const context is `E0352` (§8.3.4). `limit` is a function over a carrier, whose
+    // result reads the solve: the default of a param refuses it as it refuses a probe, `E0321` (§14.7.6).
     // the reaction needs a discrete port, so it is written over the standard library
     let reaction = "module Top(in clk: Bit) { }\ndigital for Top { on clk.rise() { let x = ac_stim(1.0); } }";
     let d = CheckedSource::standard_expected_diagnostics(reaction);
     assert_eq!(CheckedSource::codes(&d), ["E0450"], "{reaction}");
     assert_eq!(CheckedSource::snippet(reaction, &d[0]), "ac_stim(1.0)", "{reaction}");
     for (body, text, code) in [
-        ("module Top() { a: f64 = ddt(1.0); }", "ddt(1.0)", "E0352"),
-        ("fn l(n: f64, o: f64) -> f64 { n }\nmodule Top() { a: f64 = limit(1.0, l); }", "limit(1.0, l)", "E0352"),
+        ("module Top() { a: f64 = noise(1.0); }", "noise(1.0)", "E0352"),
+        ("fn l(n: f64, o: f64) -> f64 { n }\nmodule Top(p: E) { a: f64 = limit(p, l); }", "limit(p, l)", "E0321"),
         // re-pinned: the `where` of a param is row 9 of T1, whose code is `E0318`, reported at the whole condition
         ("module Top() { a: f64 = 1.0 where ac_stim(1.0) > 0.0; }", "ac_stim(1.0) > 0.0", "E0318"),
     ] {
@@ -211,11 +212,11 @@ fn a_core_primitive_is_checked_where_it_is_written() {
         assert_eq!(CheckedSource::codes(&d), [code], "{body}");
         assert_eq!(CheckedSource::snippet(&src, &d[0]), text, "{body}");
     }
-    // re-pinned: `ddt` in the `where` of a module is a placement where row 9 of T1 admits none and names no code of its own, so it
+    // re-pinned: `noise` in the `where` of a module is a placement where row 9 of T1 admits none and names no code of its own, so it
     // is the row's `E0304`, at the placement, once
-    let (src, d) = NatureSource::diagnostics("module Top() where ddt(1.0) > 0.0 { }");
+    let (src, d) = NatureSource::diagnostics("module Top() where noise(1.0) > 0.0 { }");
     assert_eq!(CheckedSource::codes(&d), ["E0304"]);
-    assert_eq!(CheckedSource::snippet(&src, &d[0]), "ddt(1.0)");
+    assert_eq!(CheckedSource::snippet(&src, &d[0]), "noise(1.0)");
 
     // A probe is not allowed in a param default either: re-pinned, the default of a param is row 7 of T1 and a probe reads
     // the solve, so it is `E0321`.
@@ -223,10 +224,10 @@ fn a_core_primitive_is_checked_where_it_is_written() {
     assert_eq!(CheckedSource::codes(&d), ["E0321"]);
     assert_eq!(CheckedSource::snippet(&src, &d[0]), "v(a)");
 
-    // Where the table allows them they check: `ddt` and a probe in a module-body `let`.
-    let src = format!("{NATURES}module Top(a: E) {{ let x = ddt(1.0); let y = v(a); }}");
+    // Where the table allows them they check: `noise` and a probe in a module-body `let`.
+    let src = format!("{NATURES}module Top(a: E) {{ let x = noise(1.0); let y = v(a); }}");
     let design = CheckedSource::design_of(&src);
-    Types::check(&design, "Top").expect("ddt and a probe in a module-body let");
+    Types::check(&design, "Top").expect("noise and a probe in a module-body let");
 }
 
 #[test]
@@ -312,10 +313,11 @@ fn a_module_typed_param_takes_a_template() {
 
 #[test]
 fn a_param_block_on_a_placement_through_a_param_is_e0361() {
-    // PI-04 AC 3, §8.4.4: the params belong to the template, so `cell(x) { cs: 2.0 }` is E0361
-    let (src, d) = NatureSource::diagnostics(&format!("{CELLS}module Top(x: E) {{ cell: Cell = Cell {{ cs: 30.0 }}; let c1 = cell(x) {{ cs: 2.0 }}; }}"));
-    assert_eq!(CheckedSource::codes(&d), ["E0361"]);
-    assert!(CheckedSource::snippet(&src, &d[0]).starts_with("cell(x)"), "{}", CheckedSource::snippet(&src, &d[0]));
+    // §8.4.4 (CALL-05 AC 1, P5.5): the code `E0361` of the name is retired, a template applied again binds again: `cell(x) { cs: 2.0 }` is `cell { cs: 2.0 }(x)`
+    let design = CheckedSource::design_of(&format!("{NATURES}{CELLS}module Top(x: E) {{ cell: Cell = Cell {{ cs: 30.0 }}; let c1 = cell(x) {{ cs: 2.0 }}; }}"));
+    if let Err(found) = Types::check(&design, "Top") {
+        panic!("{:?}", CheckedSource::codes(&found));
+    }
 }
 
 #[test]

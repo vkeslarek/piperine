@@ -70,7 +70,7 @@ fn a_function_returning_an_option_is_one_ir_function() {
 }
 
 /// The `Lag` case: a result that reads its own node, hoisted into each body that places it.
-const LAG: &str = "module Lag(x: f64) -> f64 { tau: f64 = 1m; signal y: State; potential(y) }\nanalog for Lag { flow(y) +> tau * ddt(potential(y)) + potential(y) - x; }\n";
+const LAG: &str = "module Lag(x: f64) -> f64 { tau: f64 = 1m; signal y: State; potential(y) }\nanalog for Lag { flow(y) +> tau * ddt(y) + potential(y) - x; }\n";
 
 #[test]
 fn an_analog_loop_that_contributes_or_places_is_unrolled() {
@@ -85,14 +85,14 @@ fn an_analog_loop_that_contributes_or_places_is_unrolled() {
         assert!(text.contains(&format!("(({k}u8 as f64) * probe(a, gnd))")), "iteration {k} reads its own constant:\n{text}");
     }
 
-    // §8.3.4 (CV-02 AC 2): each iteration's placement is a distinct instance, named by the hoisting
-    // rule in unrolled order, and its argument reads that iteration's loop variable.
+    // §8.3.4 (CV-02 AC 2): each iteration's placement is a distinct instance, named by its
+    // position as written and the index of the loop (§21 rule 3), and its argument reads that iteration's loop variable.
     let src = format!("{LAG}module Top() {{ signal a: Electrical; signal o: Electrical; }}\nanalog for Top {{ for k in 0..3u8 {{ i(o) +> Lag(v(a) * (k as f64)); }} }}");
     let ir = SourceElaboration::ir(&src, "Top");
     let top = ir.bodies().find(|b| b.name() == "Top").expect("Top");
     let names: Vec<&str> = top.nodes().iter().map(|n| n.name.as_str()).collect();
-    assert_eq!(names, ["a", "o", "Lag$0.y", "Lag$1.y", "Lag$2.y"], "one node per iteration");
-    assert_eq!(top.hoisted().iter().map(|h| h.name.as_str()).collect::<Vec<_>>(), ["Lag$0", "Lag$1", "Lag$2"]);
+    assert_eq!(names, ["a", "o", "Lag#[0][0].y", "Lag#[0][1].y", "Lag#[0][2].y"], "one node per iteration");
+    assert_eq!(top.hoisted().iter().map(|h| h.name.as_str()).collect::<Vec<_>>(), ["Lag#[0][0]", "Lag#[0][1]", "Lag#[0][2]"]);
     let text = ir.print_structural();
     for k in 0..3 {
         assert!(text.contains(&format!("(probe(a, gnd) * ({k}u8 as f64))")), "instance {k} takes its iteration's argument:\n{text}");
@@ -255,22 +255,22 @@ fn a_panic_in_a_const_evaluation_names_the_expression() {
 #[test]
 fn a_limit_in_a_loop_that_is_not_unrolled_is_e0416_and_in_an_unrolled_loop_is_a_site_each() {
     // §14.7.5a: a site has one result per solve, so a `while` that reads one once per iteration is refused by name
-    let src = "module Top() { signal a: Electrical; signal o: Electrical; }\nanalog for Top { let m = v(a); let n = 0u8; while n < 2 { m = m * 3.0; let d = limit(m * m, |new, old| new); i(o) +> d; n += 1; } }";
+    let src = "module Top() { signal a: Electrical; signal o: Electrical; }\nanalog for Top { let m = v(a); let n = 0u8; while n < 2 { m = m * 3.0; let d = limit(a, |new, old| new); i(o) +> d * m; n += 1; } }";
     let refused = SourceElaboration::run(src, "Top").expect_err("a limit in a while is no site");
     assert_eq!(SourceElaboration::codes(&refused), ["E0416"]);
     // an unrolled `for` is one site per copy
-    let src = "module Top() { signal a: Electrical; signal o: Electrical; }\nanalog for Top { let m = v(a); for j in 0..2u8 { let d = limit(m * m, |new, old| new); i(o) +> d; m = m * 3.0; } }";
+    let src = "module Top() { signal a: Electrical; signal o: Electrical; signal held: [Tracked; 2]; }\nanalog for Top { let m = v(a); for j in 0..2u8 { potential(held[j]) +> m * m; let d = limit(held[j], |new, old| new); i(o) +> d; m = m * 3.0; } }";
     assert!(SourceElaboration::run(src, "Top").is_ok());
 }
 
 #[test]
 fn a_for_with_a_constant_trip_count_that_holds_only_a_limit_unrolls_to_a_site_each() {
     // §14.7.5a: a `limit` is a reason to unroll, as a `delay` is; the `for` holds nothing else, two copies are two sites
-    let src = "module Top() { signal a: Electrical; signal o: Electrical; }\nanalog for Top { let s = 0.0; for j in 0..2 { s = s + limit(v(a) * (j as f64 + 1.0), |new, old| new); } v(o) +> s; }";
+    let src = "module Top() { signal a: Electrical; signal o: Electrical; signal held: [Tracked; 2]; }\nanalog for Top { let s = 0.0; for j in 0..2 { potential(held[j]) +> v(a) * (j as f64 + 1.0); s = s + limit(held[j], |new, old| new); } v(o) +> s; }";
     let printed = format!("{}", SourceElaboration::run(src, "Top").expect("a limit in a constant-trip for unrolls"));
     assert!(printed.contains("limit L0 \"limit0\"") && printed.contains("limit L1 \"limit1\"") && !printed.contains("limit L2"), "{printed}");
     // a `while` that holds only a `limit` has no trip count: `E0416`
-    let src = "module Top() { signal a: Electrical; signal o: Electrical; }\nanalog for Top { let s = 0.0; let n = 0; while n < 2 { s = s + limit(v(a), |new, old| new); n += 1; } v(o) +> s; }";
+    let src = "module Top() { signal a: Electrical; signal o: Electrical; }\nanalog for Top { let s = 0.0; let n = 0; while n < 2 { s = s + limit(a, |new, old| new); n += 1; } v(o) +> s; }";
     let refused = SourceElaboration::run(src, "Top").expect_err("a limit in a while is no site");
     assert_eq!(SourceElaboration::codes(&refused), ["E0416"]);
 }
@@ -289,7 +289,7 @@ fn a_ddx_that_reads_its_own_result_through_a_runtime_loop_is_refused_by_name() {
 fn a_ddt_or_a_noise_in_a_loop_with_no_trip_count_is_e0416_naming_the_site() {
     // §11 rule 12: a `ddt` and a `noise` are sites, so a `while` that holds one has no trip count to unroll by
     // and so has a `loop`, even one that a `break` leaves after its first pass
-    for call in ["ddt(v(a) * 1m)", "noise(1e-16, None)"] {
+    for call in ["ddt(a)", "noise(1e-16, None)"] {
         for looped in [format!("let n = 0; while n < 2 {{ s = s + {call}; n += 1; }}"), format!("loop {{ s = s + {call}; break; }}")] {
             let src = format!("module Top() {{ signal a: Electrical; signal o: Electrical; }}\nanalog for Top {{ let s = 0.0; {looped} v(o) +> s; }}");
             let refused = SourceElaboration::run(&src, "Top").expect_err("a site in a loop with no trip count");
@@ -319,7 +319,7 @@ const FOR_NOT_OVER_A_RANGE_REASON: &str = " must have a constant trip count: a `
 fn a_placement_a_site_and_a_contribution_in_a_loop_with_no_trip_count_are_one_code() {
     // §11 rule 12 is one rule, so its one code: a `while` or a `loop` that holds a placement of a module, a core site (a
     // placement too, §8.3.6) or a contribution is `E0416` with the one message of the rule (`E0351` is retired)
-    for statement in ["let y = Lag(v(a)); s = s + y;", "s = s + ddt(v(a) * 1m);", "i(a) +> 1.0;"] {
+    for statement in ["let y = Lag(v(a)); s = s + y;", "s = s + ddt(a);", "i(a) +> 1.0;"] {
         for looped in [format!("let n = 0; while n < 2 {{ {statement} n += 1; }}"), format!("loop {{ {statement} break; }}")] {
             let src = format!("{LAG}module Top() {{ signal a: Electrical; signal o: Electrical; }}\nanalog for Top {{ let s = 0.0; {looped} v(o) +> s; }}");
             let refused = SourceElaboration::run(&src, "Top").expect_err("a loop with no trip count that makes structure");
@@ -336,8 +336,9 @@ fn a_placement_a_site_and_a_contribution_in_a_loop_with_no_trip_count_are_one_co
 
 #[test]
 fn each_copy_of_an_unrolled_for_makes_its_own_ddt_and_noise_reading_the_loop_variable() {
-    // §11 rule 12 and §14.8.2: each copy is an instance of its own, its input read with the copy's constant `j`
-    let src = "module Top() { signal a: Electrical; signal o: Electrical; }\nanalog for Top { let s = 0.0; for j in 0..2 { s = s + ddt(v(a) * 1m * (j as f64 + 1.0)) + noise(1e-16 * (j as f64 + 1.0), None); } v(o) +> s; }";
+    // §11 rule 12 and §14.8.2: each copy is an instance of its own, its input read with the copy's constant `j`; the values a
+    // `ddt` keeps the past of are the elements of an array of signals, each its own expression (§6 rule 19)
+    let src = "module Top() { signal a: Electrical; signal o: Electrical; signal q: [Charge; 2]; }\nanalog for Top { let s = 0.0; for j in 0..2 { charge(q[j]) +> v(a) * 1m * (j as f64 + 1.0); s = s + ddt(q[j]) + noise(1e-16 * (j as f64 + 1.0), None); } v(o) +> s; }";
     let printed = format!("{}", SourceElaboration::run(src, "Top").unwrap_or_else(|report| panic!("{report:?}")));
     for site in ["d0", "d1", "noise0", "noise1"] {
         assert!(printed.contains(&format!("\"{site}\"")), "{site}: {printed}");
@@ -347,10 +348,11 @@ fn each_copy_of_an_unrolled_for_makes_its_own_ddt_and_noise_reading_the_loop_var
 
 #[test]
 fn each_copy_of_an_unrolled_for_makes_its_own_delay_convolve_and_last_accepted_site() {
-    // §11 rule 12, "one copy per iteration": a site is made per copy over that copy's input, never the first copy's read by both
-    let sites = [("delay(v(a) * (j as f64 + 1.0), 1n)", "delay"), ("convolve(v(a) * (j as f64 + 1.0), |lag| lag, 1.0, |f| (1.0, 0.0))", "convolution"), ("last_accepted(v(a) * (j as f64 + 1.0)).unwrap_or(0.0)", "last_accepted")];
+    // §11 rule 12, "one copy per iteration": a site is made per copy over that copy's input, never the first copy's read by both:
+    // the element each iteration contributes is an explicit node (§6 rule 19), so its past is that of its expression
+    let sites = [("delay(held[j], 1n)", "delay"), ("convolve(held[j], |lag| lag, 1.0, |f| (1.0, 0.0))", "convolution"), ("last_accepted(held[j]).unwrap_or(0.0)", "last_accepted")];
     for (call, site) in sites {
-        let src = format!("module Top() {{ signal a: Electrical; signal o: Electrical; }}\nanalog for Top {{ let s = 0.0; for j in 0..2 {{ s = s + {call}; }} v(o) +> s; }}");
+        let src = format!("module Top() {{ signal a: Electrical; signal o: Electrical; signal held: [Tracked; 2]; }}\nanalog for Top {{ let s = 0.0; for j in 0..2 {{ potential(held[j]) +> v(a) * (j as f64 + 1.0); s = s + {call}; }} v(o) +> s; }}");
         let printed = format!("{}", SourceElaboration::run(&src, "Top").unwrap_or_else(|report| panic!("{site}: {report:?}")));
         // each copy's input is written once: at its site, or in the block where the site reads it from
         for copy in 0..2 {

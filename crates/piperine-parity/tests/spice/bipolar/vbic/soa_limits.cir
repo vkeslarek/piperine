@@ -1,0 +1,10 @@
+* the safe-operating-area limits and the forward bounds of the operating region set on a biased npn
+V1 vcc 0 DC 5
+R1 vcc c 1000
+R2 vcc b 200000
+Q1 c b 0 0 n1
+.model n1 npn (level=4 is=1e-16 ibei=1e-18 iben=5e-15 ibci=2e-17 ibcn=5e-15 rcx=10 rci=60 rbx=10
++ rbi=40 re=2 rs=20 rbp=40 vef=10 ver=4 ikf=0.002 ikr=0.0002 cje=1e-13 cjc=2e-14 tf=1e-11 tr=1e-10
++ vbe_max=0.9 vbc_max=3 vce_max=4 vsub_max=5 vbefwd=0.3 vbcfwd=0.25 vsubfwd=0.3)
+.op
+.end

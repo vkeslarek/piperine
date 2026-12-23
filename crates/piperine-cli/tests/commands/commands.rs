@@ -338,22 +338,18 @@ fn a_run_that_does_not_complete_is_a_fail() {
 
 #[test]
 fn a_dc_run_of_a_design_with_records_is_refused_never_passed() {
-    // CLI-09 AC 10: a DC sweep point has no time to stamp a record with, so a `dc` run of a
-    // design that holds a record stream is refused with `P0010` before anything compiles, and
-    // `test` counts it a failure. `dc_require`'s monitor requires `v(a) <= 0.1` at time 0 over a
-    // divider at 0.5 V: the `op` run shows the check fails, so a PASS of `sweep` would hide it.
+    // CORE-05 AC 3: the records of a `dc` sweep are delivered, one group per point (the name is what the proofs
+    // cite: such a run is still never passed over a failing check). `dc_require`'s monitor requires `v(a) <= 0.1` at
+    // each time point over a divider: `v(a)` is 0.5 V in the `op` run, and 0, 0.25 and 0.5 V at the sweep's points
     let op = PiperineProcess::piperine_shared(&ProjectDirectory::fixture("dc_require"), &["test", "op"]);
     assert_eq!(PiperineProcess::lines_of(&op)[0], "FAIL op (1 of 1 checks failed)", "{}", PiperineProcess::text(&op.stderr));
     let out = PiperineProcess::piperine_shared(&ProjectDirectory::fixture("dc_require"), &["test", "sweep"]);
     assert_eq!(out.status.code(), Some(1));
-    assert_eq!(PiperineProcess::text(&out.stdout), "FAIL sweep (did not run)\n1 runs, 0 passed, 1 failed\n");
-    let err = PiperineProcess::text(&out.stderr);
-    assert!(err.contains("P0010") && err.contains("`dc`") && err.contains("Divider.mon.checks"), "{err}");
-    // `run` refuses it the same way: nothing on standard output, exit 1
+    assert_eq!(PiperineProcess::lines_of(&out)[0], "FAIL sweep (2 of 3 checks failed)", "{}", PiperineProcess::text(&out.stderr));
     let out = PiperineProcess::piperine_shared(&ProjectDirectory::fixture("dc_require"), &["run", "sweep"]);
-    assert_eq!(out.status.code(), Some(1));
-    assert_eq!(PiperineProcess::text(&out.stdout), "");
-    assert!(PiperineProcess::text(&out.stderr).contains("P0010"), "{}", PiperineProcess::text(&out.stderr));
+    assert_eq!(out.status.code(), Some(0), "{}", PiperineProcess::text(&out.stderr));
+    let text = PiperineProcess::text(&out.stdout);
+    assert_eq!(text.lines().filter(|line| line.contains("at_zero")).count(), 2, "the two points that fail print their records: {text}");
 }
 
 #[test]

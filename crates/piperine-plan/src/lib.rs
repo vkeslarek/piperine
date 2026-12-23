@@ -33,6 +33,7 @@ pub use composite::{CompositeLayout, CompositeLeaf};
 pub use derive::{DeriveBinding, DerivePlan, DeriveParamReads};
 pub use error::PlanError;
 pub use fusion::{
+    FrameUnit, MergedFrame, MergedFrames,
     BoundaryInput, BoundaryOutput, BoundarySource, DomainGrouping, DomainMode, DomainReport, FunctionNets, FusedBoundary, FusedDomain, FusedDomainPlan, FusedNet, FusedOrder, FusedSchedule, FusedSite, FusedSites, FusedSlot, FusedState, FusedUnitPins, FusedUnitPlan, FusionCandidates, FusionExclusion, GlobalPin,
     FusionInputs, FusionMode, FusionModeRequest, FusionPlan, FusionReport, InputStability, LiteralDelay, ModeRule, InstanceNets, InstanceStanding, MemberReaction, NetUsage, ReadAspects, ScheduleRun, SlotWriter, StateByte, UnitPinBinding, ValuePin,
 };

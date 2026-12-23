@@ -1,0 +1,17 @@
+//! Twin of `pmos_drift_model_size.cir`: pmos, the size exponents rdrmuelp, rdrvmaxlp, rdrvmaxwp and rdrcar, rdrdl2, rdrvtmp of the drift model (cordrift 1, rdrvmax 3e6) at 150 C, W = 5 um, L = 2 um: id-vds at vgs = 10 V.
+mod devices;
+use devices::*;
+use std::spice::hisim::HisimHv2;
+use std::spice::mosfet::MosfetPolarity;
+
+module PmosDriftModelSize() {
+    signal b: Electrical;
+    signal d: Electrical;
+    signal g: Electrical;
+    signal s: Electrical;
+    let vd = Source { dc: 0.0 }(d, gnd);
+    let vg = Source { dc: -10.0 }(g, gnd);
+    let vs = Source { dc: 0.0 }(s, gnd);
+    let vb = Source { dc: 0.0 }(b, gnd);
+    let m1 = HisimHv2 { polarity: MosfetPolarity::Pmos, coovlps: Some(0), nover: 1e+17, novers: Some(0.0), rs: Some(0.0), vfbc: Some(-1.0), nsubc: Some(3e+17), lp: Some(1.5e-08), nsubp: Some(1e+18), scp1: 1.0, sc1: 1.0, mueph1: Some(9000.0), muesr1: Some(600000000000000.0), bb: Some(1.0), fn1: 0.0, nsti: 1e+17, qme2: 1.0, dlyov: Some(0.0), rdrvmax: 3000000.0, rdrvtmp: 0.5, rdrcar: 5e-08, rdrdl2: 9e-07, rdrvmaxw: 1.0, rdrvmaxwp: 1.3, rdrvmaxl: 1.0, rdrvmaxlp: 1.3, rdrmuel: 1.0, rdrmuelp: 1.3, rdrqover: 0.0 }(d, g, s, b);
+}

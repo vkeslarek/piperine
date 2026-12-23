@@ -1,0 +1,8 @@
+* the quasi-saturation in AC: a device in its triode region whose drift resistance rd + rq vds / (vds + vq) is near 3 Ohm, the drain driven from 20 V through 2 Ohm with the stimulus; ngspice stamps the drain conductance of the operating point as a constant
+V1 vdd 0 DC 20 AC 1
+R1 vdd d 2
+V2 g 0 DC 8
+M1 d g 0 mn
+.model mn vdmos (vto=4 kp=2 rd=0.1 rq=4 vq=5 cgs=1n cgdmax=1n cgdmin=50p cjo=0.5n)
+.ac dec 10 1k 1G
+.end

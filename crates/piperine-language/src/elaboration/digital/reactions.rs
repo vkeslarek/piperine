@@ -4,6 +4,7 @@
 //! commit inside an `if` is a statement of the `if`'s block.
 
 use super::DigitalLowering;
+use super::signal_where::SignalCommit;
 use piperine_ir::{Expression, Statement, StatementId as LoweredStmt, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
@@ -19,6 +20,10 @@ impl DigitalLowering<'_, '_, '_> {
             Some((None, Some(reference))) => return self.lower_commit_through(scope, out, &reference, place, value, after),
             _ => {}
         }
+        // an array of carriers of no element has nothing to commit to
+        if self.is_empty_place(scope, place) {
+            return true;
+        }
         // no element of an empty array exists. Under a condition the commit fails the run that reaches it (§1 rule 11), and a
         // condition that never holds (`if D > 0 { ys[0] <- acc; }` at `D = 0`) leaves it unreached
         if scope.digital.in_reaction && !scope.analog.conditions.is_empty() && self.writes_empty_array(scope, place) {
@@ -26,7 +31,7 @@ impl DigitalLowering<'_, '_, '_> {
             let origin = self.state.locator.origin(scope.values.file, span);
             let text = self.state.builder.text("the element is out of range for an array of 0 carriers (§1 rule 11)");
             let why = self.emit(Expression::Integer(i128::from(text)), ValueType::Text, origin.clone());
-            let fault = self.values().emit_panic(why, &ValueType::Unit, origin);
+            let fault = self.values().emit_panic(why, None, &ValueType::Unit, origin);
             out.push(self.statement(Statement::Expression(fault)));
             return self.values().lower_expression(scope, value).is_some();
         }
@@ -41,8 +46,23 @@ impl DigitalLowering<'_, '_, '_> {
         };
         match (target, value, after) {
             (Some(target), Some(value), Some(after)) => {
-                self.state.digital.structure.committed.insert(target.carrier);
-                out.push(self.statement(Statement::Commit { carrier: target.carrier, value, after, target: target.commit_target() }));
+                self.state.digital.structure.committed.extend(target.written_carriers());
+                if let Some(count) = target.separate {
+                    let origin = self.expression_origin(place);
+                    self.commit_separate(scope, out, (&target, count), (value, after), &origin);
+                    return true;
+                }
+                if let Some(run) = &target.run {
+                    let origin = self.expression_origin(place);
+                    self.commit_run(scope, out, (&target, run), (value, after), &origin);
+                    return true;
+                }
+                // an array takes no `where` (§5.1.11), so only the commit of one carrier is guarded
+                let at = self.expression_origin(place);
+                let span = self.state.design.expression_node(place).span;
+                let commit = SignalCommit { carrier: target.carrier, value, after, target: target.commit_target() };
+                let Some(statement) = self.guarded_commit(scope, commit, (span, &at)) else { return false };
+                out.push(statement);
                 true
             }
             _ => false,

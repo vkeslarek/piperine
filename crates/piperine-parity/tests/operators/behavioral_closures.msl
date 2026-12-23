@@ -1,0 +1,62 @@
+//! The behavioural sources of `std::spice` with a closure for their law (SM-19): a sensing source of each kind, whose law
+//! reads the flow of the branch the source owns, and a voltage source over two controls.
+
+use std::spice::source::{BehavioralVoltageSource, SensingBehavioralCurrentSource, SensingBehavioralVoltageSource};
+
+/// Ideal resistor.
+module Resistor(p: Electrical, n: Electrical) {
+    r: f64 where r > 0.0;
+}
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+
+/// A potential held at `volts`.
+module Level(p: Electrical) { volts: f64 = 0.0; }
+analog for Level { v(p, gnd) +> volts; }
+
+/// A potential held at `volts` with a unit AC stimulus on top.
+module AcLevel(p: Electrical) { volts: f64 = 0.0; }
+analog for AcLevel { v(p, gnd) +> volts + ac_stim(1.0); }
+
+/// 1 V over 1 kohm: 1 mA through the branch `(vin, mid)` the source owns, so `2000.0 * i(sp, sn)` is 2 V.
+module SensingVoltageBench() {
+    signal vin: Electrical;
+    signal mid: Electrical;
+    signal y: Electrical;
+    let held = Level { volts: 1.0 }(vin);
+    let load = Resistor { r: 1k }(mid, gnd);
+    let source = SensingBehavioralVoltageSource(y, gnd, [], [vin], [mid]) { value: |[], [sp], [sn], _| 2000.0 * i(sp, sn) };
+    let output = Resistor { r: 1k }(y, gnd);
+}
+
+/// The voltage bench with a unit AC stimulus on its level.
+module SensingVoltageAcBench() {
+    signal vin: Electrical;
+    signal mid: Electrical;
+    signal y: Electrical;
+    let held = AcLevel { volts: 0.0 }(vin);
+    let load = Resistor { r: 1k }(mid, gnd);
+    let source = SensingBehavioralVoltageSource(y, gnd, [], [vin], [mid]) { value: |[], [sp], [sn], _| 2000.0 * i(sp, sn) };
+    let output = Resistor { r: 1k }(y, gnd);
+}
+
+/// The current form: `2.0 * i(sp, sn)` is 2 mA driven into `y`, 2 V over 1 kohm.
+module SensingCurrentBench() {
+    signal vin: Electrical;
+    signal mid: Electrical;
+    signal y: Electrical;
+    let held = Level { volts: 1.0 }(vin);
+    let load = Resistor { r: 1k }(mid, gnd);
+    let source = SensingBehavioralCurrentSource(gnd, y, [], [vin], [mid]) { value: |[], [sp], [sn], _| 2.0 * i(sp, sn) };
+    let output = Resistor { r: 1k }(y, gnd);
+}
+
+/// 3 V and 1 V on the two controls: `2.0 * v(a, b)` is 4 V.
+module TwoControlsBench() {
+    signal a: Electrical;
+    signal b: Electrical;
+    signal y: Electrical;
+    let high = Level { volts: 3.0 }(a);
+    let low = Level { volts: 1.0 }(b);
+    let source = BehavioralVoltageSource(y, gnd, [a, b]) { value: |[a, b], _| 2.0 * v(a, b) };
+    let output = Resistor { r: 1k }(y, gnd);
+}

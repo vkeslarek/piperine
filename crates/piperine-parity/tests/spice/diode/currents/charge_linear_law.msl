@@ -1,0 +1,12 @@
+//! Twin of `charge_linear_law.cir`: the linear temperature law of the capacitances (tlevc, cta, ctp, tphp) at 70 C.
+use std::spice::diode::Diode;
+use std::spice::passive::Resistor;
+use std::spice::source::VoltageSource;
+
+module ChargeLinearLaw() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let v1 = VoltageSource(vin, gnd) { dc: Some(-1.0) };
+    let r1 = Resistor(vin, r#out) { r: 1k };
+    let d1 = Diode(r#out, gnd) { pj: 2.0, cjo: 3n, cjp: 1n, tlevc: 1, cta: 2m, ctp: 3m, tphp: 1m };
+}

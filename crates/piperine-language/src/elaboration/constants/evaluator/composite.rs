@@ -147,6 +147,16 @@ impl ConstEval<'_, '_> {
         }
     }
 
+    /// The tree of the value of `expr` over `bindings`, a `str` in it an entry of this evaluator's texts (`held_text_at`): the value of a
+    /// position that is fixed at elaboration. A value that holds a function value has none.
+    pub(in crate::elaboration) fn elaboration_tree(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<ConstTree, ConstFault> {
+        let value = self.fold(expr, bindings)?;
+        if self.holds_function(value) {
+            return Err(ConstFault::without_row(expr, "this form in a const expression"));
+        }
+        Ok(self.export(value))
+    }
+
     /// The tree of the value of `expr` over `bindings`; a value that holds a function value or a `str` has none.
     pub fn tree(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<ConstTree, ConstFault> {
         let value = self.fold(expr, bindings)?;

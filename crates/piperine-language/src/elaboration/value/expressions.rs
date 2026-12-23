@@ -10,15 +10,15 @@ use crate::elaboration::analog::AnalogLowering;
 use super::ValueLowering;
 use piperine_ir::{BinaryOp, TypeConstant, Expression, ExpressionId as LoweredExpr, Local, MathFn, ValueMethod as IrMethod, IrOrigin, Statement, StatementId as LoweredStmt, UnaryOp, ValueType};
 
-use crate::elaboration::digital::elements::DigitalElementPart;
 use crate::elaboration::digital::records::InlinedCall;
 use crate::elaboration::digital::references::ReferenceSelection;
 use super::compound::EnumLayout;
 use crate::elaboration::constants::Bindings;
+use crate::elaboration::structure::choices::ReducedArm;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::functions::instances::ConcreteValue;
 use crate::elaboration::structure::callables::EnvironmentKey;
-use crate::refusal::forms::{AnalogForm, StructureForm, ValueForm};
+use crate::refusal::forms::{AnalogForm, ValueForm};
 use crate::elaboration::constants::OperatorImplementation;
 use crate::refusal::RefusedForm;
 use crate::msl::Span;
@@ -268,10 +268,20 @@ impl ValueLowering<'_, '_, '_> {
             BodyExpressionKind::Unary { op, expression: operand } => self.lower_unary(scope, *op, *operand, ty, origin),
             BodyExpressionKind::Binary { op: op @ (BinaryOperator::Eq | BinaryOperator::Ne | BinaryOperator::LessThan | BinaryOperator::LessEqual | BinaryOperator::GreaterThan | BinaryOperator::GreaterEqual), left: lhs, right: rhs } if matches!(self.typed(*lhs), Some(CheckedType::Str)) && self.digital().is_text_known(scope, *lhs) && self.digital().is_text_known(scope, *rhs) => self.digital().lower_text_comparison(scope, *op, *lhs, *rhs, origin),
             BodyExpressionKind::Binary { op, left: lhs, right: rhs } => self.lower_binary(scope, *op, *lhs, *rhs, ty, origin),
-            BodyExpressionKind::If { condition: cond, then, else_ } if matches!(self.state.design.expression_node(*cond).kind, BodyExpressionKind::Let { .. }) => self.lower_if_let(scope, *cond, then, *else_, ty, origin),
+            // an `if let` over a value known at elaboration whose arm makes structure: the arm it takes (`choices.rs`)
+            BodyExpressionKind::If { condition: cond, then, else_ } if matches!(self.state.design.expression_node(*cond).kind, BodyExpressionKind::Let { .. }) => match self.structure().reduced_arm_of(scope, expr) {
+                Some(arm) => {
+                    let holds = arm.position == 0;
+                    let outside = arm.enter(scope);
+                    let lowered = self.lower_folded_if(scope, expr, holds, &then.statements, *else_, origin);
+                    outside.restore(scope);
+                    lowered
+                }
+                None => self.lower_if_let(scope, *cond, then, *else_, ty, origin),
+            },
             // A condition that reads only key params and constants is folded: only the arm it
             // selects is lowered (`structural.rs`, §11 rule 3).
-            BodyExpressionKind::If { condition: cond, then, else_ } if let Some(holds) = self.analog().folded_decision(scope, *cond).or_else(|| self.structure().reduced_arm_of(scope, expr).map(|taken| taken == 0)) => self.lower_folded_if(scope, expr, holds, &then.statements, *else_, origin),
+            BodyExpressionKind::If { condition: cond, then, else_ } if let Some(holds) = self.analog().folded_decision(scope, *cond).or_else(|| self.structure().reduced_arm_of(scope, expr).map(|taken| taken.position == 0)) => self.lower_folded_if(scope, expr, holds, &then.statements, *else_, origin),
             BodyExpressionKind::If { condition: cond, then, else_ } => self.lower_if(scope, expr, *cond, &then.statements, *else_, ty, origin),
             BodyExpressionKind::Block(block) => self.lower_block(scope, file, &block.statements, node.span),
             BodyExpressionKind::Assign { .. } => self.lower_assignment_expression(scope, expr, origin),
@@ -291,7 +301,13 @@ impl ValueLowering<'_, '_, '_> {
             BodyExpressionKind::MethodCall { receiver: recv, arguments: args, method: method_name, .. } => self.lower_method_expression(scope, expr, *recv, args, &method_name.text, ty, origin),
             BodyExpressionKind::Cast { expression: operand, .. } => self.lower_cast(scope, expr, *operand, ty, origin),
             // A scrutinee over the key params folds: only the arm it selects is lowered (`structural.rs`).
-            BodyExpressionKind::Match { scrutinee, arms } if let Some(selected) = self.analog().folded_selection(scope, *scrutinee, arms).or_else(|| self.structure().reduced_arm_of(scope, expr)) => self.lower_expression(scope, arms[selected].body),
+            BodyExpressionKind::Match { scrutinee, arms } if let Some(selected) = self.analog().folded_selection(scope, *scrutinee, arms).map(ReducedArm::at).or_else(|| self.structure().reduced_arm_of(scope, expr)) => {
+                let body = arms[selected.position].body;
+                let outside = selected.enter(scope);
+                let lowered = self.lower_expression(scope, body);
+                outside.restore(scope);
+                lowered
+            }
             BodyExpressionKind::Match { scrutinee, arms } => self.lower_decided_match(scope, *scrutinee, arms, ty, origin),
             BodyExpressionKind::Closure { params, body, .. } => self.lower_closure(scope, expr, params, *body, origin),
             other => {
@@ -316,6 +332,21 @@ impl ValueLowering<'_, '_, '_> {
             });
         }
         // a method of a module type (`fet.gain()`, `N: Mosfet`) runs at elaboration on the template the param holds (§3.1.4, §8.4.5)
+        if let Some(called) = self.lower_receiver_method(scope, expr, origin) {
+            return Some(called);
+        }
+        // a part of a param that holds a template or a `str` beside it (`p.1` of `(str, f64)`): the param is a value of the elaboration, so
+        // its part is one (`structure/templates.rs`)
+        if self.is_part_of_held_param(expr) {
+            let bindings = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
+            return Some(match self.structure().fold_param_value(expr, &bindings) {
+                Ok(value) => Some(self.constant_expression(value, ty.clone(), origin.clone())),
+                Err(fault) => {
+                    self.const_fault(&fault, "a part of a param fixed at elaboration");
+                    None
+                }
+            });
+        }
         if self.is_template_method(expr) {
             let bindings = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
             return Some(match self.state.constants.value(expr, &bindings) {
@@ -420,10 +451,7 @@ impl ValueLowering<'_, '_, '_> {
                 let (receiver, args) = (receiver?, lowered.into_iter().collect::<Option<Vec<_>>>()?);
                 return Some(self.emit(Expression::Method { method, receiver, arguments: args }, ty, origin));
             }
-            CalleeMethod::Unwrap | CalleeMethod::Expect => {
-                let args: Vec<BodyExpressionId> = args.iter().map(|a| a.value).collect();
-                return self.lower_unwrap(scope, method, recv, &args, ty, origin);
-            }
+            CalleeMethod::Unwrap => return self.lower_unwrap(scope, recv, ty, origin),
             // the rows whose result is a `T?` (`checked_*`, `then`, `then_some`, `first`, `last`, `get`)
             _ => {
                 let args: Vec<BodyExpressionId> = args.iter().map(|a| a.value).collect();
@@ -436,11 +464,15 @@ impl ValueLowering<'_, '_, '_> {
 
     /// A field read: of a struct or tuple value, of one element of an array of bundles, or of a node of a bundle.
     fn lower_field_expression(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, recv: BodyExpressionId, name: &str, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+        // `self.m` in the `count` of an `InstanceMultiplicity`: the param of the instance, a value of the run (`multipliers.rs`)
+        if let Some(instance) = self.analog().instance_receiver(scope, recv) {
+            return self.structure().lower_receiver_param(scope, instance, (expr, name), ty, origin);
+        }
         if matches!(self.typed(recv), Some(CheckedType::Struct(_) | CheckedType::Tuple(_))) && self.structure().bundle_leaf(scope, expr).is_none() {
             return self.lower_field_value(scope, recv, name, ty, origin);
         }
         // a field of an element of an array of bundles (`ps[k].b`) is one element of its leaf (struct of arrays, `elements.rs`)
-        if self.structure().bundle_leaf(scope, expr).is_some_and(|place| !place.elements.is_empty()) {
+        if self.structure().is_bundle_element_field(scope, expr) {
             return self.structure().lower_bundle_element(scope, expr, origin);
         }
         self.structure().lower_field(scope, expr, ty, origin)
@@ -509,13 +541,21 @@ impl ValueLowering<'_, '_, '_> {
     fn lower_param_path(&mut self, scope: &mut ElaboratorScope, decl: DeclarationId, expr: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expression_node(expr).span;
         match (scope.values.params.get(&decl), self.state.structure.frames.get(scope.values.frame).and_then(|f| f.params.get(&decl)).copied()) {
-            (Some(index), _) if scope.values.frame == 0 => Some(self.emit(Expression::Param(*index), ty, origin)),
+            (Some(index), _) if scope.values.frame == 0 => {
+                let read = scope.values.param_locals.get(index).map_or(Expression::Param(*index), |local| Expression::Local(*local));
+                Some(self.emit(read, ty, origin))
+            }
             // A param of a hoisted module is the constant its placement bound (`hoist.rs`).
             (_, Some(value)) => Some(self.constant_expression(value, ty, origin)),
             // a param of a reach frame whose given value does not fold is read in place (`reach/placement_params.rs`)
             _ if scope.values.frame != 0 && self.state.structure.frames.get(scope.values.frame).is_some_and(|frame| frame.deferred_params.contains_key(&decl)) => self.structure().lower_deferred_param(scope, decl),
+            // a placement of the frame that leaves the param out (`reach/fields.rs`)
+            _ if scope.values.frame != 0 => {
+                self.structure().report_unbound_param(scope, scope.values.frame, decl, span);
+                None
+            }
             _ => {
-                self.refuse(scope.values.file, span, ValueForm::ParamOfAnotherModule);
+                self.internal_error("a param of another module read by its name");
                 None
             }
         }
@@ -523,17 +563,30 @@ impl ValueLowering<'_, '_, '_> {
 
     /// A read of a port or a signal: an element of the carrier a generation made, the carrier itself, the expression a
     /// hoisted module's caller gave it, or the empty array.
-    fn lower_carrier_path(&mut self, scope: &mut ElaboratorScope, decl: DeclarationId, expr: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+    pub(in crate::elaboration) fn lower_carrier_path(&mut self, scope: &mut ElaboratorScope, decl: DeclarationId, expr: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expression_node(expr).span;
+        // the signal's own name in its `where` is the value being committed (§5.1.11)
+        if let Some((signal, value)) = scope.values.committed_value
+            && signal == decl
+        {
+            return Some(value);
+        }
         // a carrier declared inside generation, read inside its loops, is the iteration's element (§8.2.23)
         if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Signal(_)) && !self.digital().generated_carrier_levels(scope, expr).is_empty() {
             return match self.digital().element_lookup(scope, expr) {
                 crate::elaboration::digital::elements::ElementLookup::Found(element) => Some(self.digital().carrier_element_read(scope, element, origin)),
+                crate::elaboration::digital::elements::ElementLookup::Part(run) => Some(self.digital().run_read(scope, &run, &origin)),
                 _ => None,
             };
         }
-        match (self.structure().frame_carrier(scope.values.frame, decl), self.structure().input_of(scope, decl)) {
-            (Some(index), _) if scope.analog.in_analog_block && self.state.digital.structure.carriers[index as usize].count.is_some() => Some(self.digital().elements_of_array(scope, index, DigitalElementPart::Value, origin)),
+        let separate = self.digital().separate_array(scope.values.frame, decl);
+        let carrier = if separate.is_none() { self.structure().frame_carrier(scope.values.frame, decl) } else { None };
+        self.digital().whole_array(scope.values.frame, decl, scope.values.file, span)?;
+        if let Some((base, shape)) = separate {
+            return Some(self.digital().whole_read(scope, base, shape, &origin));
+        }
+        match (carrier, self.structure().input_of(scope, decl)) {
+            (Some(index), _) if self.state.digital.structure.carriers[index as usize].count.is_some() => self.digital().whole_array_read(scope, decl, index, origin),
             (Some(index), _) => Some(self.digital().carrier_read(index, origin)),
             // one that reads a local of the block: the local its placement bound (`analog/placement_inputs.rs`)
             (None, Some(Some(_))) if let Some(local) = self.analog().placed_input(scope, decl) => Some(self.emit(Expression::Local(local), ty, origin)),
@@ -613,7 +666,7 @@ impl ValueLowering<'_, '_, '_> {
         Some(self.lower_expression(scope, bound))
     }
 
-    /// A function or a closure that holds `ac_stim` or `bound_step`, or writes a record no closure can write, used where a value is read.
+    /// A function or a closure that holds `ac_stim`, `bound_step` or a function over a carrier, or writes a record no closure can write, used where a value is read.
     pub(in crate::elaboration) fn refuse_site_value(&mut self, scope: &ElaboratorScope, span: crate::msl::Span) -> Option<LoweredExpr> {
         self.refuse(scope.values.file, span, AnalogForm::SiteFunctionUsedAsValue);
         None
@@ -727,7 +780,8 @@ impl ValueLowering<'_, '_, '_> {
             // A module with a result is hoisted: its result is read where the placement stands.
             (_, Some(Callee::Module(_)) | None) if self.structure().result_callee(expr).is_some() => self.structure().lower_result(scope, expr),
             (_, Some(Callee::Module(_))) => {
-                self.refuse(scope.values.file, span, ValueForm::PlacementUsedAsValue);
+                // the checker reports the ones it types; the module a template gives is known here only
+                self.report(scope.values.file, crate::msl::Diagnostic::new("E0333", "a module without a result is not a value (§8.2.14)".to_string(), span, "an instance without a result used as a value"));
                 None
             }
             // A method of the project is typed (generics T25) and lowered by its own task (T35).
@@ -749,7 +803,7 @@ impl ValueLowering<'_, '_, '_> {
                 self.lower_expression_call(scope, callee, args, origin)
             }
             (_, None) => {
-                self.refuse(scope.values.file, span, ValueForm::CallTypeCheckerDidNotResolve);
+                self.broken_invariant(scope.values.file, span, "a call the checker did not resolve");
                 None
             }
         }
@@ -759,7 +813,7 @@ impl ValueLowering<'_, '_, '_> {
     /// (§3.2). `None` after a diagnostic.
     pub(in crate::elaboration) fn lower_arguments(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId) -> Option<Vec<LoweredExpr>> {
         let Some(binding) = self.state.types.binding(expr).map(<[_]>::to_vec) else {
-            self.elaboration.refuse(scope.values.file, self.state.design.expression_node(expr).span, ValueForm::CallWhoseArgumentsTypeCheckerDidNot);
+            self.elaboration.broken_invariant(scope.values.file, self.state.design.expression_node(expr).span, "a call whose arguments the checker did not bind");
             return None;
         };
         self.lower_slots(scope, expr, &binding)
@@ -926,11 +980,9 @@ impl ValueLowering<'_, '_, '_> {
         let (i, count) = position;
         let mut ok = true;
         match &node.kind {
-            // A module with neither a result nor a value input placed inside a behavior block has no instance to be yet (`GAPS.md` L95)
-            BodyStatementKind::Let { initial_value: Some(placed), .. } | BodyStatementKind::Expression { expression: placed, .. } if self.places_module_that_is_not_hoisted_in_block(scope, *placed) => {
-                let span = self.state.design.expression_node(*placed).span;
-                self.refuse(file, span, StructureForm::PlacementInsideBlockOfModuleThatIsNotHoisted);
-                ok = false;
+            // A module with no result placed inside an `analog` block is an instance, and no statement (§8.3.4, §10 rule 9)
+            BodyStatementKind::Let { initial_value: Some(placed), .. } | BodyStatementKind::Expression { expression: placed, .. } if self.structure().places_in_block(scope, *placed) => {
+                ok &= self.structure().place_in_block(scope, *placed);
             }
             BodyStatementKind::Let { pattern: pat, initial_value: Some(init), else_: None, .. } => ok &= self.lower_let(scope, out, *pat, *init, file, node.span),
             // `let x;`: a local first assigned later (§1.7.5, `control.rs`).
@@ -962,17 +1014,6 @@ impl ValueLowering<'_, '_, '_> {
             }
         }
         ok
-    }
-
-    /// Whether `expression`, written as a statement or bound by a `let` of an `analog` block, places a module that is not hoisted
-    /// (neither a result nor a value input): §8.3.4 and §10 rule 9 make it an anonymous instance, which the instance tree, built
-    /// from the placements of a module body, does not hold yet (`GAPS.md` L95).
-    fn places_module_that_is_not_hoisted_in_block(&self, scope: &ElaboratorScope, expression: BodyExpressionId) -> bool {
-        if !scope.analog.in_analog_block {
-            return false;
-        }
-        let peeled = self.peel_parentheses(expression);
-        matches!(self.state.design.expression_node(peeled).kind, BodyExpressionKind::Call { .. }) && matches!(self.state.types.callee(peeled), Some(Callee::Module(_))) && self.hoisted_callee(peeled).is_none()
     }
 
     /// `let pat = init;`: a name or a tuple (one local per component). `false` after a diagnostic.

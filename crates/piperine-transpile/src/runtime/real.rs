@@ -5,7 +5,33 @@
 
 use core::ops::{Add, Div, Mul, Neg, Rem, Sub};
 
+use super::control::Panic;
 use super::numbers::arithmetic::NativeFloats;
+
+/// `clamp` of a plain `f32` or `f64` (H.2): NaN stays NaN; crossed bounds, or a NaN bound, are the model's panic.
+/// Plain code calls this by its path, since Rust's own `clamp` of a float panics with no diagnostic code.
+pub trait PlainClamp: Sized {
+    /// `self` held in `lo..=hi`.
+    fn clamped(self, lo: Self, hi: Self) -> Self;
+}
+
+impl PlainClamp for f32 {
+    fn clamped(self, lo: f32, hi: f32) -> f32 {
+        if !(lo <= hi) {
+            Panic::raise(format!("E0105: `clamp` with a lower bound {lo:?} above the upper bound {hi:?}, or a NaN bound"));
+        }
+        f32::clamp(self, lo, hi)
+    }
+}
+
+impl PlainClamp for f64 {
+    fn clamped(self, lo: f64, hi: f64) -> f64 {
+        if !(lo <= hi) {
+            Panic::raise(format!("E0105: `clamp` with a lower bound {lo:?} above the upper bound {hi:?}, or a NaN bound"));
+        }
+        f64::clamp(self, lo, hi)
+    }
+}
 
 /// A number analog code computes with: a plain `f64`, or a value with its tangent. It owns no
 /// borrow (`'static`), so a function value over it is an `Rc<dyn Fn(R) -> R>` a function can return.
@@ -30,8 +56,8 @@ pub trait RuntimeReal:
     fn min(self, other: Self) -> Self;
     /// The larger of the two; the tangent is that of the one chosen, `self` on a tie.
     fn max(self, other: Self) -> Self;
-    /// `self` held in `lo..=hi`, as `self.max(lo).min(hi)`; panics when `lo > hi` or a bound is NaN,
-    /// as Rust's `clamp` does. The tangent is that of the bound
+    /// `self` held in `lo..=hi`, as `self.max(lo).min(hi)`, NaN staying NaN; `lo > hi` or a NaN bound is the
+    /// model's panic (`E0105`), raised with the runtime's message. The tangent is that of the bound
     /// when the value is held at it, and of `self` inside.
     fn clamp(self, lo: Self, hi: Self) -> Self;
     /// The largest integer not above the value; its tangent is zero.
@@ -147,13 +173,7 @@ impl RuntimeReal for f64 {
     }
 
     fn clamp(self, lo: f64, hi: f64) -> f64 {
-        // as Rust's `clamp` and H.2: a crossed pair of bounds, or a NaN bound, panics
-        if !(lo <= hi) {
-            panic!("`clamp` with a lower bound {lo:?} above the upper bound {hi:?}, or a NaN bound");
-        }
-        // H.1 rule 3 and H.2 rule 4: `lo` below, `hi` above, the value otherwise (a NaN value stays NaN), the routine elaboration
-        // calls too (Appendix C.2.4)
-        f64::clamp(self, lo, hi)
+        PlainClamp::clamped(self, lo, hi)
     }
 
     fn floor(self) -> f64 {
@@ -332,11 +352,12 @@ impl<const N: usize> RealDual<N> {
         RealDual { value, derivatives }
     }
 
-    /// `f(v)` with derivative `scale · d`.
+    /// `f(v)` with derivative `scale · d`, an entry whose tangent is zero contributing nothing: `sqrt(0)` of a constant has
+    /// the infinite slope `scale` and still the derivative zero.
     fn chain(self, v: f64, scale: f64) -> RealDual<N> {
         let mut d = self.derivatives;
         for x in &mut d {
-            *x = scale * *x;
+            *x = if *x == 0.0 { 0.0 } else { scale * *x };
         }
         RealDual { value: v, derivatives: d }
     }
@@ -412,7 +433,7 @@ impl<const N: usize> RuntimeReal for RealDual<N> {
 
     fn clamp(self, lo: RealDual<N>, hi: RealDual<N>) -> RealDual<N> {
         if !(lo.value <= hi.value) {
-            panic!("`clamp` with a lower bound {:?} above the upper bound {:?}, or a NaN bound", lo.value, hi.value);
+            Panic::raise(format!("E0105: `clamp` with a lower bound {:?} above the upper bound {:?}, or a NaN bound", lo.value, hi.value));
         }
         // H.1 rule 3 and H.2 rule 4, with the tangent of the side taken: `dlo` below, `dhi` above, `dx` inside (a NaN value stays)
         if self.value < lo.value {
@@ -765,7 +786,7 @@ mod tests {
         assert_eq!((f.value, f.derivatives), (2.0, [0.0; 3]));
         // the plain real is the standard library's
         for v in SamplePoints::points() {
-            assert_eq!(RuntimeReal::clamp(v, -1.0, 2.0).to_bits(), v.max(-1.0).min(2.0).to_bits());
+            assert_eq!(RuntimeReal::clamp(v, -1.0, 2.0).to_bits(), f64::clamp(v, -1.0, 2.0).to_bits());
             assert_eq!(RuntimeReal::floor(v).to_bits(), v.floor().to_bits());
             assert_eq!(RuntimeReal::min(v, 1.0).to_bits(), v.min(1.0).to_bits());
             assert_eq!(RuntimeReal::max(v, 1.0).to_bits(), v.max(1.0).to_bits());
@@ -1018,5 +1039,15 @@ mod tests {
         assert_eq!(RuntimeReal::div_euclid(-7.5f64, 2.0), -4.0);
         assert_eq!(RuntimeReal::div_euclid(7.5f64, -2.0), -3.0);
         assert!(RuntimeReal::div_euclid(1.0f64, 0.0).is_nan());
+    }
+
+    /// A constant reaches a function at a point of infinite slope without a derivative: `sqrt(0)` of a param is `0` with every
+    /// partial zero, not NaN; the read itself keeps the infinite one.
+    #[test]
+    fn a_constant_at_an_infinite_slope_has_no_derivative() {
+        let of_constant = RealDual::<2>::constant(0.0).sqrt();
+        assert_eq!((of_constant.value, of_constant.derivatives), (0.0, [0.0, 0.0]));
+        let of_read = RealDual::<2>::seeded(0.0, 0).sqrt();
+        assert_eq!((of_read.value, of_read.derivatives), (0.0, [f64::INFINITY, 0.0]));
     }
 }

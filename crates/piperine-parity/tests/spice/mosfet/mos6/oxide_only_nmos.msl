@@ -1,0 +1,14 @@
+//! Twin of `oxide_only_nmos.cir`: tox given and nsub left out: kc derived from u0 and the oxide, vto, gamma and phi as given.
+mod devices;
+use devices::*;
+use std::spice::mosfet::{Mos6, MosfetPolarity};
+
+module OxideOnlyNmos() {
+    signal d: Electrical;
+    signal g: Electrical;
+    signal b: Electrical;
+    let v1 = Source { dc: 0.0 }(d, gnd);
+    let vb = Source { dc: -1.0 }(b, gnd);
+    let v2 = Source { dc: 3.0 }(g, gnd);
+    let m1 = Mos6 { polarity: MosfetPolarity::Nmos, tpg: 1, nc: 1.1739, kv: 0.91602, nv: 0.87225, lambda0: Some(0.013333), lambda1: 0.0046901, vto: Some(0.69486), gamma: Some(0.60309), phi: Some(1.0), tox: Some(1.98e-08), ld: 1e-07, nss: 0.0, cj: Some(0.0004091), mj: 0.307, pb: 1.0, cjsw: Some(3.078e-10), mjsw: 0.01, cgso: 3.93e-10, cgdo: 3.93e-10, l: Some(1e-06), w: Some(5e-06) }(d, g, gnd, b);
+}

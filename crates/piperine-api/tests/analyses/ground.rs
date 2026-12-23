@@ -10,7 +10,7 @@ use piperine_parity::sinks::Ignore;
 
 /// The modules the sources below place.
 const DEVICES: &str = "pub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\n\
-                       pub module Capacitor(p: Electrical, n: Electrical) { c: f64 = 1n; }\nanalog for Capacitor { i(p, n) +> ddt(c * v(p, n)); }\n\
+                       pub module Capacitor(p: Electrical, n: Electrical) { signal q: Charge; c: f64 = 1n; }\nanalog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }\n\
                        pub module Resistor(p: Electrical, n: Electrical) { r: f64 = 1k; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\n";
 
 /// A source run as an operating point of `Top`.

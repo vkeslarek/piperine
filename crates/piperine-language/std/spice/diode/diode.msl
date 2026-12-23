@@ -1,13 +1,17 @@
-// Derived from ngspice-47: src/spicelib/devices/dio/dioload.c, src/spicelib/devices/dio/diosetup.c, src/spicelib/devices/dio/diotemp.c.
+// Derived from ngspice-47: src/spicelib/devices/dio/dioask.c, src/spicelib/devices/dio/dioload.c, src/spicelib/devices/dio/dionoise.c, src/spicelib/devices/dio/diosetup.c, src/spicelib/devices/dio/diosoachk.c, src/spicelib/devices/dio/diotemp.c.
 // Copyright 1985 - 2018, Regents of the University of California and others. Modified BSD licence; see `std/spice/NOTICE`.
 
-//! The junction diodes of ngspice (`D`): the DC current of a diode by its area and perimeter, with the temperature update of
-//! its quantities. The functions of this file restate `dioload.c` region by region; the temperature laws are those of
-//! `std::spice::junction`.
+//! The junction diodes of ngspice (`D`): a diode by its area and perimeter (level 1), a diode by its geometry (level 3),
+//! and each of them with the thermal terminal of self-heating. The four modules share their equations through the functions
+//! of this file: the temperature update of `diotemp.c` into `DiodeTemperature`, the DC current of `dioload.c` region by
+//! region, the depletion, diffusion and soft-recovery charges, the noise of `dionoise.c`, the operating-point variables of
+//! `dioask.c` and the safe-operating-area records of `diosoachk.c`.
 
-use std::spice::junction::{band_gap_energy, critical_voltage, linear_potential, matched_breakdown_voltage, potential_at_temperature, saturation_factor_band_gap, saturation_factor_linear, thermal_voltage};
+use std::spice::constants::{BOLTZMANN, CHARGE, SILICON_DIOXIDE_PERMITTIVITY};
 
-use std::spice::temperature::device_kelvin;
+use std::spice::junction::{band_gap_energy, capacitance_at_temperature, critical_voltage, depletion_charge, limitlog, linear_capacitance, linear_potential, matched_breakdown_voltage, potential_at_temperature, saturation_factor_band_gap, saturation_factor_linear, thermal_voltage};
+
+use std::spice::temperature::{device_kelvin, StoredHeat};
 
 /// The least saturation current and the least knee current ngspice takes (`CKTepsmin`, 1e-28).
 const MINIMUM_CURRENT: f64 = 1e-28;
@@ -172,11 +176,474 @@ fn junction_limit(
     }
 }
 
+
+/// The least magnitude ngspice takes the logarithm of in a noise density (`N_MINLOG` of `noisedef.h`).
+const NOISE_FLOOR: f64 = 1e-38;
+
+/// One ångström in metres: the unit of the oxide thicknesses `xom` and `xoi` (`diompar.c`, "Angstrom -> m").
+const ANGSTROM: f64 = 1e-10;
+
+/// The nominal temperature of a diode whose `tnom` is left out [°C]: the run's nominal temperature when no option sets it.
+const DEFAULT_NOMINAL_TEMPERATURE: f64 = 27.0;
+
+/// The limit of a temperature step of a self-heating diode, kelvin (`DEVlimitlog(delTemp, .., 100, ..)` of `dioload.c`).
+const TEMPERATURE_STEP_LIMIT: f64 = 100.0;
+
+/// The params of a diode's model card that its temperature update, its currents and its charges read: the one list the four
+/// diode modules hand to the functions they share. Each field is the param of the same name.
+struct DiodeCard {
+    /// Saturation current of the bottom junction [A].
+    is: f64,
+    /// Saturation current of the sidewall per unit of `pj` [A].
+    jsw: f64,
+    /// Emission coefficient of the bottom junction.
+    n: f64,
+    /// Emission coefficient of the sidewall, when it has its own characteristic.
+    ns: Option<f64>,
+    /// Junction potential of the bottom junction [V].
+    vj: f64,
+    /// Grading coefficient of the bottom junction.
+    mj: f64,
+    /// First-order temperature coefficient of `mj` [1/K].
+    tm1: f64,
+    /// Second-order temperature coefficient of `mj` [1/K²].
+    tm2: f64,
+    /// Forward knee current of the bottom junction per unit of area [A].
+    ikf: Option<f64>,
+    /// Reverse knee current of the bottom junction per unit of area [A].
+    ikr: Option<f64>,
+    /// Forward knee current of the sidewall per unit of perimeter [A].
+    ikp: Option<f64>,
+    /// Emission coefficient in breakdown.
+    nbv: Option<f64>,
+    /// Temperature law of the currents.
+    tlev: i32,
+    /// Temperature law of the capacitances and potentials.
+    tlevc: i32,
+    /// Activation energy [eV].
+    eg: Option<f64>,
+    /// First band-gap correction factor [eV/K].
+    gap1: f64,
+    /// Second band-gap correction factor [K].
+    gap2: f64,
+    /// Exponent of the saturation current with temperature.
+    xti: f64,
+    /// Temperature coefficient of `vj` [V/K].
+    tpb: f64,
+    /// Tunnelling saturation current of the bottom junction per unit of area [A].
+    jtun: f64,
+    /// Tunnelling saturation current of the sidewall per unit of perimeter [A].
+    jtunsw: f64,
+    /// Tunnelling emission coefficient.
+    ntun: f64,
+    /// Exponent of the tunnelling current with temperature.
+    xtitun: f64,
+    /// Correction of the activation energy for the tunnelling current.
+    keg: f64,
+    /// Reverse breakdown voltage [V].
+    bv: Option<f64>,
+    /// Temperature coefficient of `bv` [1/K].
+    tcv: f64,
+    /// Saturation current of the recombination current per unit of area [A].
+    isr: f64,
+    /// Emission coefficient of the recombination current.
+    nr: f64,
+    /// Ohmic resistance of the bottom junction [Ω].
+    rs: f64,
+    /// Ohmic resistance of the sidewall [Ω].
+    rsw: Option<f64>,
+    /// First-order temperature coefficient of `rs` and `rsw` [1/K].
+    trs: f64,
+    /// Second-order temperature coefficient of `rs` and `rsw` [1/K²].
+    trs2: f64,
+    /// Transit time [s].
+    tt: f64,
+    /// First-order temperature coefficient of `tt` [1/K].
+    ttt1: f64,
+    /// Second-order temperature coefficient of `tt` [1/K²].
+    ttt2: f64,
+    /// Zero-bias capacitance of the bottom junction per unit of area [F].
+    cjo: f64,
+    /// Zero-bias capacitance of the sidewall per unit of perimeter [F].
+    cjp: f64,
+    /// Junction potential of the sidewall [V].
+    php: f64,
+    /// Grading coefficient of the sidewall.
+    mjsw: f64,
+    /// Temperature coefficient of `cjo` [1/K].
+    cta: f64,
+    /// Temperature coefficient of `cjp` [1/K].
+    ctp: f64,
+    /// Temperature coefficient of `php` [V/K].
+    tphp: f64,
+    /// Forward-bias depletion-capacitance coefficient of the bottom junction.
+    fc: f64,
+    /// Forward-bias depletion-capacitance coefficient of the sidewall.
+    fcs: f64,
+    /// Soft reverse-recovery parameter [V].
+    vp: f64,
+    /// Temperature at which the parameters hold [°C].
+    tnom: f64,
+}
+
+/// The quantities of a diode at its temperature: what `DIOtempUpdate` of `diotemp.c` computes, with the thermal voltages of
+/// `dioload.c`. Each field is named after ngspice's.
+struct DiodeTemperature {
+    /// The device's temperature [K] (`Temp`).
+    kelvin: f64,
+    /// The thermal voltage at the device's temperature [V] (`vt`).
+    thermal: f64,
+    /// The emission voltage of the bottom junction [V] (`vte`).
+    vte: f64,
+    /// The emission voltage of the sidewall [V] (`vtesw`): at the temperature of the instance, without the rise of
+    /// self-heating, as `dioload.c` computes it before `DIOtempUpdate`.
+    vtesw: f64,
+    /// The emission voltage in breakdown [V] (`vtebrk`).
+    vtebrk: f64,
+    /// The emission voltage of the recombination current [V] (`vterec`): at the temperature of the instance, as `vtesw`.
+    vterec: f64,
+    /// The emission voltage of the tunnelling current [V] (`vtetun`).
+    vtetun: f64,
+    /// The grading coefficient of the bottom junction (`DIOtGradingCoeff`).
+    grading: f64,
+    /// The junction potential of the bottom junction [V] (`DIOtJctPot`).
+    junction_potential: f64,
+    /// The saturation current of the bottom junction [A] (`DIOtSatCur`).
+    csat: f64,
+    /// The saturation current of the sidewall [A] (`DIOtSatSWCur`).
+    csatsw: f64,
+    /// The saturation current of the recombination current [A] (`DIOtRecSatCur`).
+    csatrec: f64,
+    /// The tunnelling saturation current of the bottom junction [A] (`DIOtTunSatCur`).
+    csattun: f64,
+    /// The tunnelling saturation current of the sidewall [A] (`DIOtTunSatSWCur`).
+    csattunsw: f64,
+    /// The critical voltage of the bottom junction [V] (`DIOtVcrit`).
+    critical: f64,
+    /// The critical voltage of the sidewall [V] (`DIOtVcritSW`); 0 when the sidewall has no saturation current.
+    critical_sidewall: f64,
+    /// The breakdown voltage matched to `ibv` [V] (`DIOtBrkdwnV`); 0 when `bv` is not given.
+    breakdown: f64,
+    /// The series conductance of the bottom junction [S] (`DIOtConductance`).
+    conductance: f64,
+    /// The series conductance of the sidewall [S] (`DIOtConductanceSW`).
+    conductance_sidewall: f64,
+    /// The forward knee current of the bottom junction [A]; 0 is no knee.
+    forward_knee_current: f64,
+    /// The reverse knee current of the bottom junction [A]; 0 is no knee.
+    reverse_knee_current: f64,
+    /// The forward knee current of the sidewall [A]; 0 is no knee.
+    sidewall_knee_current: f64,
+    /// The zero-bias capacitance of the bottom junction [F] (`DIOtJctCap`).
+    junction_capacitance: f64,
+    /// The junction potential of the sidewall [V] (`DIOtJctSWPot`).
+    sidewall_potential: f64,
+    /// The zero-bias capacitance of the sidewall [F] (`DIOtJctSWCap`).
+    sidewall_capacitance: f64,
+    /// The constant of the linearized bottom charge (`DIOtF1`), which ngspice also adds to the sidewall's.
+    bottom_offset: f64,
+    /// The transit time [s] (`DIOtTransitTime`).
+    transit_time: f64,
+}
+
+/// A quadratic temperature factor, `1 + first ΔT + second ΔT²`.
+fn quadratic_factor(first: f64, second: f64, delta: f64) -> f64 {
+    1.0 + first * delta + second * delta * delta
+}
+
+/// The knee current of a junction: the given value times its scale when it is at least `CKTepsmin`, else 0, no knee
+/// (`diosetup.c`: "IKF too small - model effect disabled").
+fn knee_current(given: Option<f64>, scale: f64) -> f64 {
+    if given.unwrap_or(0.0) >= MINIMUM_CURRENT {
+        given.unwrap_or(0.0) * scale
+    } else {
+        0.0
+    }
+}
+
+/// The quantities of a diode at `kelvin`, in the order of `DIOtempUpdate` (`diotemp.c`): the grading coefficient, the band
+/// gap, the potentials and capacitances by the law `tlevc` selects, the saturation currents by the law `tlev` selects, the
+/// critical voltages, the breakdown voltage matched to `matched_current` (`ibv` times its scale), the transit time and the
+/// series conductances. `ambient` is the temperature of the instance without a self-heating rise (the temperature of
+/// `vtesw` and `vterec` in `dioload.c`); `scale` is the area times the multiplier and `sidewall_scale` the perimeter times it.
+/// From ngspice-47 `src/spicelib/devices/dio/diotemp.c`, `src/spicelib/devices/dio/dioload.c`.
+fn diode_temperature(card: DiodeCard, kelvin: f64, ambient: f64, scale: f64, sidewall_scale: f64, matched_current: f64) -> DiodeTemperature {
+    let nominal = card.tnom + CELSIUS_TO_KELVIN;
+    let delta = kelvin - nominal;
+    let thermal = thermal_voltage(kelvin);
+    let sidewall_emission = card.ns.unwrap_or(1.0);
+    let vte = card.n * thermal;
+    let vtebrk = card.nbv.unwrap_or(card.n) * thermal;
+    let grading = card.mj * quadratic_factor(card.tm1, card.tm2, delta);
+    let activation = card.eg.unwrap_or(
+        if card.tlev == 2 {
+            1.16
+        } else {
+            1.11
+        },
+    );
+    let gap = if card.tlev < 2 {
+        band_gap_energy(1.16, 7.02e-4, 1108.0, kelvin)
+    } else {
+        band_gap_energy(activation, card.gap1, card.gap2, kelvin)
+    };
+    let gap_nominal = if card.tlev < 2 {
+        band_gap_energy(1.16, 7.02e-4, 1108.0, nominal)
+    } else {
+        band_gap_energy(activation, card.gap1, card.gap2, nominal)
+    };
+    let junction_potential = if card.tlevc == 0 {
+        potential_at_temperature(card.vj, nominal, kelvin, gap_nominal, gap)
+    } else {
+        linear_potential(card.vj, card.tpb, kelvin)
+    };
+    let junction_capacitance = if card.tlevc == 0 {
+        capacitance_at_temperature(card.cjo * scale, grading, card.vj, nominal, kelvin, gap_nominal, gap)
+    } else {
+        linear_capacitance(card.cjo * scale, card.cta, kelvin)
+    };
+    let sidewall_potential = if card.tlevc == 0 {
+        potential_at_temperature(card.php, nominal, kelvin, gap_nominal, gap)
+    } else {
+        linear_potential(card.php, card.tphp, kelvin)
+    };
+    let sidewall_capacitance = if card.tlevc == 0 {
+        capacitance_at_temperature(card.cjp * sidewall_scale, card.mjsw, card.php, nominal, kelvin, gap_nominal, gap)
+    } else {
+        linear_capacitance(card.cjp * sidewall_scale, card.ctp, kelvin)
+    };
+    let csat = temperature_saturation(card.is.max(MINIMUM_CURRENT), scale, kelvin, nominal, card.tlev, activation, gap_nominal, gap, card.n, card.xti);
+    let csatsw = temperature_saturation(card.jsw, sidewall_scale, kelvin, nominal, card.tlev, activation, gap_nominal, gap, sidewall_emission, card.xti);
+    let csattun = temperature_saturation(card.jtun, scale, kelvin, nominal, card.tlev, card.keg * activation, card.keg * gap_nominal, card.keg * gap, card.ntun, card.xtitun);
+    let csattunsw = temperature_saturation(card.jtunsw, sidewall_scale, kelvin, nominal, card.tlev, card.keg * activation, card.keg * gap_nominal, card.keg * gap, card.ntun, card.xtitun);
+    let csatrec = temperature_saturation(card.isr, scale, kelvin, nominal, card.tlev, activation, gap_nominal, gap, card.nr, card.xti);
+    let xfc = (1.0 - card.fc).ln();
+    let bottom_offset = junction_potential * (1.0 - ((1.0 - grading) * xfc).exp()) / (1.0 - grading);
+    let separate = card.rsw.is_some();
+    let critical = critical_voltage(
+        vte,
+        if separate {
+            csat
+        } else {
+            csat + csatsw
+        },
+    );
+    // no sidewall current, no critical voltage: `ln(0)` would seed the sidewall's limit at infinity (a card with `rsw` and no `jsw`)
+    let critical_sidewall = if csatsw > 0.0 {
+        critical_voltage(sidewall_emission * thermal, csatsw)
+    } else {
+        0.0
+    };
+    let breakdown_temperature = if card.tlev == 0 {
+        card.bv.unwrap_or(0.0) - card.tcv * delta
+    } else {
+        card.bv.unwrap_or(0.0) * (1.0 - card.tcv * delta)
+    };
+    let breakdown = if card.bv.is_some() {
+        matched_breakdown_voltage(breakdown_temperature, matched_current, csat + csatsw, thermal, card.nbv.unwrap_or(card.n))
+    } else {
+        0.0
+    };
+    let transit_time = card.tt * quadratic_factor(card.ttt1, card.ttt2, delta);
+    let resistance_factor = quadratic_factor(card.trs, card.trs2, delta);
+    let conductance = series_conductance(card, kelvin, scale);
+    let conductance_sidewall = if separate && card.rsw.unwrap_or(0.0) > 0.0 {
+        (1.0 / card.rsw.unwrap_or(1.0)) * sidewall_scale / resistance_factor
+    } else {
+        0.0
+    };
+    DiodeTemperature {
+        kelvin: kelvin,
+        thermal: thermal,
+        vte: vte,
+        vtesw: sidewall_emission * thermal_voltage(ambient),
+        vtebrk: vtebrk,
+        vterec: card.nr * thermal_voltage(ambient),
+        vtetun: card.ntun * thermal,
+        grading: grading,
+        junction_potential: junction_potential,
+        csat: csat,
+        csatsw: csatsw,
+        csatrec: csatrec,
+        csattun: csattun,
+        csattunsw: csattunsw,
+        critical: critical,
+        critical_sidewall: critical_sidewall,
+        breakdown: breakdown,
+        conductance: conductance,
+        conductance_sidewall: conductance_sidewall,
+        forward_knee_current: knee_current(card.ikf, scale),
+        reverse_knee_current: knee_current(card.ikr, scale),
+        sidewall_knee_current: knee_current(card.ikp, sidewall_scale),
+        junction_capacitance: junction_capacitance,
+        sidewall_potential: sidewall_potential,
+        sidewall_capacitance: sidewall_capacitance,
+        bottom_offset: bottom_offset,
+        transit_time: transit_time,
+    }
+}
+
+/// The DC current of the bottom junction at `vd`, by region as `dioload.c` writes it: forward with the recombination
+/// current, reverse and breakdown each with the recombination current at `-3 vte`, then the tunnelling current and the knee
+/// of the region. The junction shunt `gmin` is not in it.
+/// From ngspice-47 `src/spicelib/devices/dio/dioload.c`.
+fn bottom_dc_current(vd: f64, card: DiodeCard, state: DiodeTemperature) -> f64 {
+    let has_breakdown = card.bv.is_some();
+    let edge = if card.isr != 0.0 {
+        recombination_edge(state.csatrec, state.vte, state.vterec, state.junction_potential, state.grading)
+    } else {
+        0.0
+    };
+    let base = if vd >= -3.0 * state.vte {
+        forward_current(vd, state.csat, state.vte) + if card.isr != 0.0 {
+            recombination_forward(vd, state.csatrec, state.vterec, state.junction_potential, state.grading)
+        } else {
+            0.0
+        }
+    } else if !has_breakdown || vd >= -state.breakdown {
+        reverse_current(vd, state.csat, state.vte) + edge
+    } else {
+        breakdown_current(vd, state.csat, state.breakdown, state.vtebrk) + edge
+    };
+    let tunnelled = if card.jtun != 0.0 {
+        base + tunnel_current(vd, state.csattun, state.vtetun)
+    } else {
+        base
+    };
+    if vd >= -3.0 * state.vte {
+        forward_knee(tunnelled, state.forward_knee_current)
+    } else {
+        reverse_knee(tunnelled, state.reverse_knee_current)
+    }
+}
+
+/// The DC current of the sidewall: `vdsw` is the voltage of its own junction when `rsw` is given and `vd` otherwise. With
+/// its own characteristic (`ns` given) it follows the regions of its own emission voltage; without, the regions of the
+/// bottom junction at `vd`. Then the tunnelling current of the sidewall, at `vd`, and its knee. The shunt `gmin` is not in it.
+/// From ngspice-47 `src/spicelib/devices/dio/dioload.c`.
+fn sidewall_dc_current(vd: f64, vdsw: f64, card: DiodeCard, state: DiodeTemperature) -> f64 {
+    let base = if card.jsw != 0.0 {
+        sidewall_current(vd, vdsw, state.csatsw, state.vte, state.vtesw, state.vtebrk, card.ns.is_some(), card.rsw.is_some(), card.bv.is_some(), state.breakdown)
+    } else {
+        0.0
+    };
+    let tunnelled = if card.jtunsw != 0.0 {
+        base + tunnel_current(vd, state.csattunsw, state.vtetun)
+    } else {
+        base
+    };
+    forward_knee(tunnelled, state.sidewall_knee_current)
+}
+
+/// The depletion charge of the sidewall as `dioload.c` writes it: below `fcs · php` the charge of `depletion_charge`; above
+/// it, the linearization whose constant term is the zero-bias capacitance times the `F1` of the bottom junction
+/// (`czeroSW*here->DIOtF1`), which ngspice uses for the sidewall too.
+/// From ngspice-47 `src/spicelib/devices/dio/dioload.c`.
+fn sidewall_depletion_charge(voltage: f64, capacitance: f64, potential: f64, grading: f64, coefficient: f64, bottom_offset: f64) -> f64 {
+    let boundary = coefficient * potential;
+    if voltage < boundary {
+        depletion_charge(voltage, capacitance, potential, grading, coefficient)
+    } else {
+        let xfcs = (1.0 - coefficient).ln();
+        let f2 = ((1.0 + grading) * xfcs).exp();
+        let f3 = 1.0 - coefficient * (1.0 + grading);
+        capacitance * bottom_offset + (capacitance / f2) * (f3 * (voltage - boundary) + (grading / (potential + potential)) * (voltage * voltage - boundary * boundary))
+    }
+}
+
+/// The charge of the junction branch from the anode behind `rs` to the cathode (`DIOcapCharge` of `dioload.c`): the
+/// depletion charge of the bottom junction, the sidewall's when the sidewall is not a separate diode (or always, with soft
+/// recovery), the charge of `metal_poly` farads at `vd`, and the diffusion charge `tt · current` when the diode has no soft
+/// recovery. `vdsw` is the sidewall's voltage, `vd` when it has no node of its own.
+/// From ngspice-47 `src/spicelib/devices/dio/dioload.c`.
+fn junction_charge(vd: f64, vdsw: f64, current: f64, card: DiodeCard, state: DiodeTemperature, metal_poly: f64) -> f64 {
+    let bottom = depletion_charge(vd, state.junction_capacitance, state.junction_potential, state.grading, card.fc);
+    let sidewall = sidewall_depletion_charge(vdsw, state.sidewall_capacitance, state.sidewall_potential, card.mjsw, card.fcs, state.bottom_offset);
+    let recovery = soft_recovery(card);
+    if recovery {
+        bottom + sidewall + metal_poly * vd
+    } else if card.rsw.is_some() {
+        state.transit_time * current + bottom + metal_poly * vd
+    } else {
+        state.transit_time * current + bottom + sidewall + metal_poly * vd
+    }
+}
+
+/// The charge of the separate sidewall diode (`DIOcapChargeSW`): its depletion charge when `rsw` is given and the diode has
+/// no soft recovery, else 0.
+/// From ngspice-47 `src/spicelib/devices/dio/dioload.c`.
+fn separate_sidewall_charge(vdsw: f64, card: DiodeCard, state: DiodeTemperature) -> f64 {
+    if card.rsw.is_some() && !soft_recovery(card) {
+        sidewall_depletion_charge(vdsw, state.sidewall_capacitance, state.sidewall_potential, card.mjsw, card.fcs, state.bottom_offset)
+    } else {
+        0.0
+    }
+}
+
+/// Whether the diode has the soft reverse recovery of `dioload.c`: `vp` and `tt` both non-zero, which gives it the node `qp`.
+/// From ngspice-47 `src/spicelib/devices/dio/diosetup.c`.
+fn soft_recovery(card: DiodeCard) -> bool {
+    card.vp != 0.0 && card.tt != 0.0
+}
+
+/// The thermal noise density of a conductance, `4 k T g` (`THERMNOISE` of `nevalsrc.c`) [A²/Hz].
+fn thermal_density(kelvin: f64, conductance: f64) -> f64 {
+    4.0 * BOLTZMANN * kelvin * conductance
+}
+
+/// The shot noise density of a current, `2 q |i|` (`SHOTNOISE` of `nevalsrc.c`) [A²/Hz].
+fn shot_density(current: f64) -> f64 {
+    2.0 * CHARGE * current.abs()
+}
+
+/// The flicker coefficient of a diode junction (`dionoise.c`): `kf · max(|i / m|, N_MINLOG)^af · m`, the density at 1 Hz of a
+/// `1/f` source.
+fn flicker_coefficient(current: f64, multiplier: f64, kf: f64, af: f64) -> f64 {
+    kf * (current / multiplier).abs().max(NOISE_FLOOR).powf(af) * multiplier
+}
+
+/// The power of `diosoachk.c` and of the operating-point variable `p` of `dioask.c`: `i v + i² / g` with the junction's
+/// current, its voltage and the series conductance. Without a series resistance (`g` 0) the second term is 0: ngspice
+/// divides by the zero conductance there (`diosoachk.c` lines 72-75, `dioask.c` lines 104-107) and prints `inf`: deviation
+/// DIO-1 of `deviations.md`.
+fn dissipated_power(current: f64, voltage: f64, conductance: f64) -> f64 {
+    if conductance > 0.0 {
+        current * voltage + current * current / conductance
+    } else {
+        current * voltage
+    }
+}
+
+/// The power limit `pd_max` derated above the nominal temperature (`diosoachk.c`): `pd_max` up to `nominal`, then less
+/// `(temperature - nominal) / rth0`, never below 0. Both temperatures are as ngspice compares them: the instance's
+/// temperature in kelvin, or the rise of the thermal terminal, against `tnom` in kelvin.
+fn derated_power(limit: f64, temperature: f64, nominal: f64, resistance: f64) -> f64 {
+    if temperature < nominal {
+        limit
+    } else {
+        (limit - (temperature - nominal) / resistance).max(0.0)
+    }
+}
+
+/// The series conductance of the bottom junction at `kelvin` (`DIOtConductance` of `diotemp.c`): `area · m / rs` over the
+/// quadratic factor of `trs` and `trs2`, and 0 without a series resistance.
+fn series_conductance(card: DiodeCard, kelvin: f64, scale: f64) -> f64 {
+    let delta = kelvin - (card.tnom + CELSIUS_TO_KELVIN);
+    if card.rs > 0.0 {
+        (1.0 / card.rs) * scale / quadratic_factor(card.trs, card.trs2, delta)
+    } else {
+        0.0
+    }
+}
+
 /// A junction diode by its area and perimeter (ngspice level 1): the DC current of the bottom junction and of the
-/// sidewall, with recombination, tunnelling, the high-injection knees, breakdown matched to `ibv`, the series resistances
-/// with their internal nodes, and the temperature update of `diotemp.c`. `rs` above zero gives an internal anode node; `rsw`
-/// given gives the sidewall its own junction behind a second node.
-/// From ngspice-47 `src/spicelib/devices/dio/dioload.c, src/spicelib/devices/dio/diosetup.c, src/spicelib/devices/dio/diotemp.c`; see `std/spice/NOTICE`.
+/// sidewall, with recombination, tunnelling, the high-injection knees and breakdown matched to `ibv`; the depletion charges
+/// of both junctions and the diffusion charge `tt · id`, or with `vp` the soft reverse recovery through the node `qp`; the
+/// series resistances with their internal nodes; the shot, thermal and flicker noise of each junction (`rs`, `id`,
+/// `1overf`, and `rsw`, `idsw`, `1overfsw` for a separate sidewall); the temperature update of `diotemp.c`. `rs` above zero
+/// gives an internal anode node; `rsw` given gives the sidewall its own junction behind a second node. The operating-point
+/// variables are ngspice's: `vd`, `id`, `gd`, `cd`, `charge`, `capcur`, `p` and `cond`.
+/// From ngspice-47 `src/spicelib/devices/dio/dioask.c, src/spicelib/devices/dio/dioload.c, src/spicelib/devices/dio/dionoise.c, src/spicelib/devices/dio/diosetup.c, src/spicelib/devices/dio/diosoachk.c, src/spicelib/devices/dio/diotemp.c`; see `std/spice/NOTICE`.
 pub module Diode(a: Electrical, k: Electrical) {
     /// Initially off: the first iterate of the junction is 0 V and not the critical voltage.
     off: bool = false;
@@ -190,14 +657,15 @@ pub module Diode(a: Electrical, k: Electrical) {
     m: Option<f64>;
     /// Area factor.
     area: f64 = 1.0 where area > 0.0;
-    /// Perimeter factor, with `jsw`, `ikp`.
+    /// Perimeter factor, with `jsw`, `cjp`, `ikp` (ngspice: `pj`, `perim`).
     pj: f64 = 0.0;
     /// Saturation current of the bottom junction [A] (ngspice: `is`, `js`); floored at 1e-28.
     is: f64 = 1e-14;
     /// Saturation current of the sidewall per unit of `pj` [A] (ngspice: `jsw`, `isw`); zero is no sidewall term.
     jsw: f64 = 0.0;
-    /// Temperature at which the parameters hold [°C] (ngspice: `tnom`, `tref`).
-    tnom: f64 = 27.0;
+    /// Temperature at which the parameters hold [°C] (ngspice: `tnom`, `tref`); left out, 27 °C, the run's nominal
+    /// temperature when no option sets it. Given, it also lets `pd_max` be derated when `rth0` is given (`diosoachk.c`).
+    tnom: Option<f64>;
     /// Ohmic resistance of the bottom junction [Ω]; zero is no internal node.
     rs: f64 = 0.0 where rs >= 0.0;
     /// Ohmic resistance of the sidewall [Ω]; given, the sidewall is a separate diode behind its own node.
@@ -210,6 +678,14 @@ pub module Diode(a: Electrical, k: Electrical) {
     n: f64 = 1.0 where n > 0.0;
     /// Emission coefficient of the sidewall: given, the sidewall has a characteristic of its own.
     ns: Option<f64> where ns.is_none() || ns.unwrap_or(1.0) > 0.0;
+    /// Transit time [s].
+    tt: f64 = 0.0;
+    /// First-order temperature coefficient of `tt` [1/K].
+    ttt1: f64 = 0.0;
+    /// Second-order temperature coefficient of `tt` [1/K²].
+    ttt2: f64 = 0.0;
+    /// Zero-bias capacitance of the bottom junction per unit of `area` [F] (ngspice: `cjo`, `cj0`, `cj`).
+    cjo: f64 = 0.0 where cjo >= 0.0;
     /// Junction potential of the bottom junction [V] (ngspice: `vj`, `pb`).
     vj: f64 = 1.0;
     /// Grading coefficient of the bottom junction (ngspice: model `m`, `mj`).
@@ -218,6 +694,12 @@ pub module Diode(a: Electrical, k: Electrical) {
     tm1: f64 = 0.0;
     /// Second-order temperature coefficient of `mj` [1/K²].
     tm2: f64 = 0.0;
+    /// Zero-bias capacitance of the sidewall per unit of `pj` [F] (ngspice: `cjp`, `cjsw`).
+    cjp: f64 = 0.0 where cjp >= 0.0;
+    /// Junction potential of the sidewall [V] (ngspice: `php`, `vjsw`).
+    php: f64 = 1.0;
+    /// Grading coefficient of the sidewall.
+    mjsw: f64 = 0.33;
     /// Forward knee current of the bottom junction per unit of `area` [A] (ngspice: `ikf`, `ik`); below 1e-28 no knee.
     ikf: Option<f64>;
     /// Reverse knee current of the bottom junction per unit of `area` [A]; below 1e-28 no knee.
@@ -229,7 +711,7 @@ pub module Diode(a: Electrical, k: Electrical) {
     /// Temperature law of the currents: 0 and 1 the SPICE law, 2 the band-gap law with `eg`, `gap1`, `gap2`; also the form of
     /// the breakdown coefficient `tcv`.
     tlev: i32 = 0 where tlev >= 0 && tlev <= 2;
-    /// Temperature law of the capacitances and potentials: 0 the SPICE law, 1 the linear law with `tpb`.
+    /// Temperature law of the capacitances and potentials: 0 the SPICE law, 1 the linear law with `cta`, `ctp`, `tpb`, `tphp`.
     tlevc: i32 = 0 where tlevc >= 0 && tlevc <= 1;
     /// Activation energy [eV]; left out, 1.11 eV, or 1.16 eV when `tlev` is 2.
     eg: Option<f64>;
@@ -239,8 +721,14 @@ pub module Diode(a: Electrical, k: Electrical) {
     gap2: f64 = 1108.0;
     /// Exponent of the saturation current with temperature.
     xti: f64 = 3.0;
+    /// Temperature coefficient of `cjo` [1/K] (ngspice: `cta`, `ctc`; `tlevc` 1).
+    cta: f64 = 0.0;
+    /// Temperature coefficient of `cjp` [1/K] (`tlevc` 1).
+    ctp: f64 = 0.0;
     /// Temperature coefficient of `vj` [V/K] (ngspice: `tpb`, `tvj`; `tlevc` 1).
     tpb: f64 = 0.0;
+    /// Temperature coefficient of `php` [V/K] (`tlevc` 1).
+    tphp: f64 = 0.0;
     /// Tunnelling saturation current of the bottom junction per unit of `area` [A]; zero is no tunnelling.
     jtun: f64 = 0.0;
     /// Tunnelling saturation current of the sidewall per unit of `pj` [A].
@@ -251,9 +739,17 @@ pub module Diode(a: Electrical, k: Electrical) {
     xtitun: f64 = 3.0;
     /// Correction of the activation energy for the tunnelling current.
     keg: f64 = 1.0;
+    /// Flicker-noise coefficient.
+    kf: f64 = 0.0;
+    /// Flicker-noise exponent of the current.
+    af: f64 = 1.0;
+    /// Forward-bias depletion-capacitance coefficient of the bottom junction.
+    fc: f64 = 0.5 where fc < 1.0;
+    /// Forward-bias depletion-capacitance coefficient of the sidewall.
+    fcs: f64 = 0.5 where fcs < 1.0;
     /// Reverse breakdown voltage [V] (ngspice: `bv`, `vb`, `vrb`, `var`); left out, no breakdown.
     bv: Option<f64>;
-    /// Current at the breakdown voltage [A] (ngspice: `ibv`, `ib`).
+    /// Current at the breakdown voltage [A] (ngspice: `ibv`, `ib`); not scaled by `area` at level 1.
     ibv: f64 = 1e-3;
     /// Temperature coefficient of `bv` [1/K] (ngspice: `tcv`, `tbv1`).
     tcv: f64 = 0.0;
@@ -261,270 +757,1340 @@ pub module Diode(a: Electrical, k: Electrical) {
     isr: f64 = 0.0;
     /// Emission coefficient of the recombination current.
     nr: f64 = 2.0 where nr > 0.0;
-    /// The anode behind the series resistance of the bottom junction.
+    /// Soft reverse-recovery parameter [V]; non-zero with a non-zero `tt`, the diode has the node `qp`.
+    vp: f64 = 0.0;
+    /// Safe-operating-area limit of the forward voltage `v(a, k)` [V]; given, a warning record is written when it is exceeded
+    /// and no result changes.
+    fv_max: Option<f64>;
+    /// Safe-operating-area limit of the reverse voltage `-v(a, k)` [V]; as `fv_max`.
+    bv_max: Option<f64>;
+    /// Safe-operating-area limit of the junction current [A]; as `fv_max`. The current is the flow of the junction branch
+    /// the solver holds, its capacitive current included (`diosoachk.c` reads `DIOcurrent`); with soft recovery it also
+    /// holds the `qp` term `(1 - vp) / tt · d(tt vqp)/dt`, which ngspice's `DIOcurrent` does not (deviation DIO-4 of
+    /// `deviations.md`).
+    id_max: Option<f64>;
+    /// Safe-operating-area limit of the temperature [°C]; with the thermal terminal, `rth0`, `pd_max` and `tnom` all given,
+    /// a warning record is written when the rise `v(tj)` exceeds it: ngspice compares the rise in kelvin with this limit in
+    /// degrees Celsius (`diosoachk.c`), and so does the module.
+    te_max: Option<f64>;
+    /// Safe-operating-area limit of the dissipated power `|id · vd + id² / gspr|` [W], with the current of `id_max`; as
+    /// `fv_max`. With `rth0` and `tnom` given it is derated above `tnom` by `(T - tnom) / rth0`, `T` the instance's
+    /// temperature, or with the thermal terminal and `te_max` given the rise `v(tj)` (`diosoachk.c`).
+    pd_max: Option<f64>;
+    /// Thermal resistance [K/W]; on a diode without the thermal terminal it only derates `pd_max` (`diosoachk.c`).
+    rth0: Option<f64> where rth0.is_none() || rth0.unwrap_or(1.0) > 0.0;
+    /// The anode behind the series resistance of the bottom junction (ngspice: `internal`).
     signal ai: Electrical;
-    /// The anode behind the series resistance of the sidewall.
+    /// The anode behind the series resistance of the sidewall (ngspice: `internal_sw`).
     signal asw: Electrical;
-}
-
-analog for Diode {
+    /// The charge node of the soft reverse recovery (ngspice: `qp`), with `vp` and `tt` non-zero.
+    signal qp: Electrical;
+    /// The charge of the junction, kept for its rate.
+    signal stored_charge: Charge;
+    /// The charge of the soft reverse recovery, kept for its rate.
+    signal recovery_charge: Charge;
+    /// The charge of a sidewall with a diode of its own, zero without `rsw`, kept for its rate.
+    signal sidewall_charge: Charge;
     let multiplier = m.or(multiplicity()).unwrap_or(DEFAULT_MULTIPLICITY);
     let scale = area * multiplier;
     let sidewall_scale = pj * multiplier;
-    let kelvin = device_kelvin(temp, dtemp);
-    let nominal = tnom + CELSIUS_TO_KELVIN;
-    let delta = kelvin - nominal;
-    let thermal = thermal_voltage(kelvin);
-    let sidewall_emission = ns.unwrap_or(1.0);
-    let vte = n * thermal;
-    let vtesw = sidewall_emission * thermal;
-    let vtebrk = nbv.unwrap_or(n) * thermal;
-    let vterec = nr * thermal;
-    let vtetun = ntun * thermal;
-    let activation = eg.unwrap_or(
-        if tlev == 2 {
-            1.16
-        } else {
-            1.11
-        },
-    );
-    let gap_nominal = if tlev < 2 {
-        band_gap_energy(1.16, 7.02e-4, 1108.0, nominal)
-    } else {
-        band_gap_energy(activation, gap1, gap2, nominal)
+    let breakdown_scale = ibv * multiplier;
+    let metal_poly = 0.0;
+    let card = DiodeCard {
+        is: is,
+        jsw: jsw,
+        n: n,
+        ns: ns,
+        vj: vj,
+        mj: mj,
+        tm1: tm1,
+        tm2: tm2,
+        ikf: ikf,
+        ikr: ikr,
+        ikp: ikp,
+        nbv: nbv,
+        tlev: tlev,
+        tlevc: tlevc,
+        eg: eg,
+        gap1: gap1,
+        gap2: gap2,
+        xti: xti,
+        tpb: tpb,
+        jtun: jtun,
+        jtunsw: jtunsw,
+        ntun: ntun,
+        xtitun: xtitun,
+        keg: keg,
+        bv: bv,
+        tcv: tcv,
+        isr: isr,
+        nr: nr,
+        rs: rs,
+        rsw: rsw,
+        trs: trs,
+        trs2: trs2,
+        tt: tt,
+        ttt1: ttt1,
+        ttt2: ttt2,
+        cjo: cjo,
+        cjp: cjp,
+        php: php,
+        mjsw: mjsw,
+        cta: cta,
+        ctp: ctp,
+        tphp: tphp,
+        fc: fc,
+        fcs: fcs,
+        vp: vp,
+        tnom: tnom.unwrap_or(DEFAULT_NOMINAL_TEMPERATURE),
     };
-    let gap = if tlev < 2 {
-        band_gap_energy(1.16, 7.02e-4, 1108.0, kelvin)
-    } else {
-        band_gap_energy(activation, gap1, gap2, kelvin)
-    };
-    let junction_potential = if tlevc == 0 {
-        potential_at_temperature(vj, nominal, kelvin, gap_nominal, gap)
-    } else {
-        linear_potential(vj, tpb, kelvin)
-    };
-    let grading = mj * (1.0 + tm1 * delta + tm2 * delta * delta);
-    let csat = temperature_saturation(
-        is.max(MINIMUM_CURRENT),
-        scale,
-        kelvin,
-        nominal,
-        tlev,
-        activation,
-        gap_nominal,
-        gap,
-        n,
-        xti,
-    );
-    let csatsw = temperature_saturation(
-        jsw,
-        sidewall_scale,
-        kelvin,
-        nominal,
-        tlev,
-        activation,
-        gap_nominal,
-        gap,
-        sidewall_emission,
-        xti,
-    );
-    let csatrec = temperature_saturation(isr, scale, kelvin, nominal, tlev, activation, gap_nominal, gap, nr, xti);
-    let csattun = temperature_saturation(
-        jtun,
-        scale,
-        kelvin,
-        nominal,
-        tlev,
-        keg * activation,
-        keg * gap_nominal,
-        keg * gap,
-        ntun,
-        xtitun,
-    );
-    let csattunsw = temperature_saturation(
-        jtunsw,
-        sidewall_scale,
-        kelvin,
-        nominal,
-        tlev,
-        keg * activation,
-        keg * gap_nominal,
-        keg * gap,
-        ntun,
-        xtitun,
-    );
+}
+
+analog for Diode {
+    let ambient = device_kelvin(temp, dtemp);
+    let state = diode_temperature(card, ambient, ambient, scale, sidewall_scale, breakdown_scale);
     let separate = rsw.is_some();
-    let has_breakdown = bv.is_some();
-    let critical = critical_voltage(
-        vte,
-        if separate {
-            csat
-        } else {
-            csat + csatsw
-        },
-    );
-    // no sidewall current, no critical voltage: `ln(0)` would seed the sidewall's limit at infinity (a card with `rsw` and no `jsw`)
-    let critical_sidewall = if csatsw > 0.0 {
-        critical_voltage(vtesw, csatsw)
-    } else {
-        0.0
-    };
-    let breakdown_temperature = if tlev == 0 {
-        bv.unwrap_or(0.0) - tcv * delta
-    } else {
-        bv.unwrap_or(0.0) * (1.0 - tcv * delta)
-    };
-    let breakdown = if has_breakdown {
-        matched_breakdown_voltage(
-            breakdown_temperature,
-            ibv * multiplier,
-            csat + csatsw,
-            thermal,
-            nbv.unwrap_or(n),
-        )
-    } else {
-        0.0
-    };
-    let resistance_factor = 1.0 + trs * delta + trs2 * delta * delta;
-    let conductance = if rs > 0.0 {
-        (1.0 / rs) * scale / resistance_factor
-    } else {
-        0.0
-    };
-    let conductance_sidewall = if separate && rsw.unwrap_or(0.0) > 0.0 {
-        (1.0 / rsw.unwrap_or(1.0)) * sidewall_scale / resistance_factor
-    } else {
-        0.0
-    };
-    let forward_knee_current = if ikf.unwrap_or(0.0) >= MINIMUM_CURRENT {
-        ikf.unwrap_or(0.0) * scale
-    } else {
-        0.0
-    };
-    let reverse_knee_current = if ikr.unwrap_or(0.0) >= MINIMUM_CURRENT {
-        ikr.unwrap_or(0.0) * scale
-    } else {
-        0.0
-    };
-    let sidewall_knee_current = if ikp.unwrap_or(0.0) >= MINIMUM_CURRENT {
-        ikp.unwrap_or(0.0) * sidewall_scale
-    } else {
-        0.0
-    };
+    let recovery = soft_recovery(card);
     let seed = if off {
         0.0
     } else {
-        critical
+        state.critical
     };
     let seed_sidewall = if off {
         0.0
     } else {
-        critical_sidewall
+        state.critical_sidewall
     };
-
-    if rs > 0.0 {
-        i(a, ai) +> v(a, ai) * conductance;
+    let vd = limit(ai, |new, old| junction_limit(new, old, state.vte, state.vtebrk, state.critical, bv.is_some(), state.breakdown), seed, b: k);
+    let vdsw = if separate {
+        limit(asw, |new, old| junction_limit(new, old, state.vtesw, state.vtebrk, state.critical_sidewall, bv.is_some(), state.breakdown), seed_sidewall, b: k)
     } else {
-        v(a, ai) +> 0.0;
-    }
-
-    let vd = limit(
-        v(ai, k),
-        |new, old| junction_limit(new, old, vte, vtebrk, critical, has_breakdown, breakdown),
-        seed,
-    );
-    let edge = if isr != 0.0 {
-        recombination_edge(csatrec, vte, vterec, junction_potential, grading)
+        vd
+    };
+    let bottom = bottom_dc_current(vd, card, state);
+    let sidewall = sidewall_dc_current(vd, vdsw, card, state);
+    let current = if separate {
+        bottom + gmin() * vd
+    } else {
+        bottom + sidewall + gmin() * vd
+    };
+    let current_sidewall = sidewall + gmin() * vdsw;
+    let junction = junction_charge(vd, vdsw, current, card, state, metal_poly);
+    charge(stored_charge) +> junction;
+    let capcur = ddt(stored_charge);
+    charge(recovery_charge) +> state.transit_time * v(qp, gnd);
+    let recovery_rate = if recovery {
+        ddt(recovery_charge)
     } else {
         0.0
     };
-    let bottom_base = if vd >= -3.0 * vte {
-        forward_current(vd, csat, vte) + if isr != 0.0 {
-            recombination_forward(vd, csatrec, vterec, junction_potential, grading)
-        } else {
-            0.0
-        }
-    } else if !has_breakdown || vd >= -breakdown {
-        reverse_current(vd, csat, vte) + edge
+    let recovery_current = if recovery {
+        (1.0 - vp) / state.transit_time * recovery_rate
     } else {
-        breakdown_current(vd, csat, breakdown, vtebrk) + edge
-    };
-    let bottom_tunnel = if jtun != 0.0 {
-        bottom_base + tunnel_current(vd, csattun, vtetun)
-    } else {
-        bottom_base
-    };
-    let bottom = if vd >= -3.0 * vte {
-        forward_knee(bottom_tunnel, forward_knee_current)
-    } else {
-        reverse_knee(bottom_tunnel, reverse_knee_current)
+        0.0
     };
 
-    if rsw.is_some() {
-        i(a, asw) +> v(a, asw) * conductance_sidewall;
-        let vdsw = limit(
-            v(asw, k),
-            |new, old| junction_limit(new, old, vtesw, vtebrk, critical_sidewall, has_breakdown, breakdown),
-            seed_sidewall,
-        );
-        let sidewall_base = if jsw != 0.0 {
-            sidewall_current(
-                vd,
-                vdsw,
-                csatsw,
-                vte,
-                vtesw,
-                vtebrk,
-                ns.is_some(),
-                true,
-                has_breakdown,
-                breakdown,
-            )
-        } else {
-            0.0
-        };
-        let sidewall_tunnel = if jtunsw != 0.0 {
-            sidewall_base + tunnel_current(vd, csattunsw, vtetun)
-        } else {
-            sidewall_base
-        };
-        let sidewall = forward_knee(sidewall_tunnel, sidewall_knee_current);
-        i(asw, k) +> sidewall + gmin() * vdsw;
-        let current = bottom + gmin() * vd;
-        if ic.is_some() && analysis(Analysis::Transient) && is_static() {
-            v(ai, k) +> ic.unwrap();
-        } else {
-            i(ai, k) +> current;
-        }
+    if rs > 0.0 {
+        i(a, ai) +> v(a, ai) * state.conductance + white_noise(thermal_density(ambient, state.conductance), "rs");
+    } else {
+        v(a, ai) +> 0.0;
+    }
+    charge(sidewall_charge) +> if separate {
+        separate_sidewall_charge(vdsw, card, state)
+    } else {
+        0.0
+    };
+    if separate {
+        i(a, asw) +> v(a, asw) * state.conductance_sidewall + white_noise(thermal_density(ambient, state.conductance_sidewall), "rsw");
+        i(asw, k) +> current_sidewall + ddt(sidewall_charge) + white_noise(shot_density(current_sidewall), "idsw") + flicker_noise(flicker_coefficient(current_sidewall, multiplier, kf, af), 1.0, "1overfsw");
     } else {
         v(a, asw) +> 0.0;
-        let sidewall_base = if jsw != 0.0 {
-            sidewall_current(
-                vd,
-                0.0,
-                csatsw,
-                vte,
-                vtesw,
-                vtebrk,
-                ns.is_some(),
-                false,
-                has_breakdown,
-                breakdown,
-            )
+    }
+    if ic.is_some() && analysis(Analysis::Transient) && is_static() {
+        v(ai, k) +> ic.unwrap();
+    } else {
+        i(ai, k) +> current + capcur + recovery_current + white_noise(shot_density(current), "id") + flicker_noise(flicker_coefficient(current, multiplier, kf, af), 1.0, "1overf");
+    }
+    if recovery {
+        i(qp, gnd) +> v(qp, gnd) / vp + recovery_rate - state.transit_time / vp * current;
+    } else {
+        v(qp, gnd) +> 0.0;
+    }
+    let id = current + capcur + recovery_current;
+    let gd = ddx(current, v(ai, k));
+    // with soft recovery the junction charge holds the separate sidewall's depletion charge, which reads `v(asw, k)`
+    // (`dioload.c` line 572 adds its capacitance to `DIOcap`)
+    let cd = ddx(junction, v(ai, k)) + if recovery && separate {
+        ddx(junction, v(asw, k))
+    } else {
+        0.0
+    } + if recovery {
+        state.transit_time * gd
+    } else {
+        0.0
+    };
+    let charge = junction + if recovery {
+        (1.0 - vp) * v(qp, gnd)
+    } else {
+        0.0
+    };
+    let p = dissipated_power(current + capcur, vd, state.conductance);
+    let cond = if rs > 0.0 {
+        1.0 / rs
+    } else {
+        0.0
+    };
+}
+
+digital for Diode {
+    on settle() {
+        let voltage = v(a, k);
+        if fv_max.is_some() && voltage > fv_max.unwrap() {
+            emit("diode_forward_voltage", voltage: voltage, limit: fv_max.unwrap());
+        }
+        if bv_max.is_some() && -voltage > bv_max.unwrap() {
+            emit("diode_reverse_voltage", voltage: voltage, limit: bv_max.unwrap());
+        }
+        let junction_voltage = v(ai, k);
+        let current = i(ai, k);
+        if id_max.is_some() && current.abs() > id_max.unwrap().abs() {
+            emit("diode_current", current: current.abs(), voltage: voltage, limit: id_max.unwrap());
+        }
+        let kelvin = device_kelvin(temp, dtemp);
+        let power = dissipated_power(current, junction_voltage, series_conductance(card, kelvin, scale)).abs();
+        if pd_max.is_some() {
+            let limit = if rth0.is_some() && tnom.is_some() {
+                derated_power(pd_max.unwrap(), kelvin, tnom.unwrap() + CELSIUS_TO_KELVIN, rth0.unwrap())
+            } else {
+                pd_max.unwrap()
+            };
+            if power > limit {
+                emit("diode_power", power: power, voltage: voltage, temperature: kelvin - CELSIUS_TO_KELVIN, limit: limit);
+            }
+        }
+    }
+}
+
+/// A junction diode by its geometry (ngspice level 3): as `Diode`, with the area and the perimeter drawn from `w`, `l` and
+/// `xw` when both are given, the breakdown current per unit of area, and the capacitances of the metal and polysilicon
+/// plates over their oxides added to the junction's charge. ngspice multiplies the drawn area by `m` and the saturation
+/// current by `m` again; the module does the same.
+/// From ngspice-47 `src/spicelib/devices/dio/dioask.c, src/spicelib/devices/dio/dioload.c, src/spicelib/devices/dio/dionoise.c, src/spicelib/devices/dio/diosetup.c, src/spicelib/devices/dio/diosoachk.c, src/spicelib/devices/dio/diotemp.c`; see `std/spice/NOTICE`.
+pub module GeometricDiode(a: Electrical, k: Electrical) {
+    /// Initially off: the first iterate of the junction is 0 V and not the critical voltage.
+    off: bool = false;
+    /// Temperature of this instance [°C].
+    temp: Option<f64>;
+    /// Added to the run's temperature when `temp` is not given [K].
+    dtemp: f64 = 0.0;
+    /// Initial voltage of the junction [V]: given, the junction is held at it in the operating point of a transient.
+    ic: Option<f64>;
+    /// Parallel multiplier.
+    m: Option<f64>;
+    /// Area factor; left out, 1. Replaced by the drawn area when `w` and `l` are both given.
+    area: Option<f64> where area.is_none() || area.unwrap_or(1.0) > 0.0;
+    /// Perimeter factor, with `jsw`, `cjp`, `ikp` (ngspice: `pj`, `perim`); left out, 0. Replaced by the drawn perimeter when
+    /// `w` and `l` are both given.
+    pj: Option<f64>;
+    /// Width of the junction [m]; with `l`, the area is `(w + xw)(l + xw) m` and the perimeter `(2(w + xw) + 2(l + xw)) m`.
+    w: Option<f64>;
+    /// Length of the junction [m].
+    l: Option<f64>;
+    /// Length of the metal capacitor [m].
+    lm: f64 = 0.0;
+    /// Length of the polysilicon capacitor [m].
+    lp: f64 = 0.0;
+    /// Width of the metal capacitor [m].
+    wm: f64 = 0.0;
+    /// Width of the polysilicon capacitor [m].
+    wp: f64 = 0.0;
+    /// Thickness of the oxide under the metal [Å], as ngspice reads it (`diompar.c` scales a given value by 1e-10). The
+    /// default is ngspice's: its setup stores `1e4` in metres unscaled ("10k Angstrom"), which is 1e14 Å.
+    xom: f64 = 1e14 where xom > 0.0;
+    /// Thickness of the oxide under the polysilicon [Å]; the default as `xom`'s.
+    xoi: f64 = 1e14 where xoi > 0.0;
+    /// Mask offset of the metal [m].
+    xm: f64 = 0.0;
+    /// Mask offset of the polysilicon [m].
+    xp: f64 = 0.0;
+    /// Mask offset of the junction [m].
+    xw: f64 = 0.0;
+    /// Saturation current of the bottom junction [A] (ngspice: `is`, `js`); floored at 1e-28.
+    is: f64 = 1e-14;
+    /// Saturation current of the sidewall per unit of `pj` [A] (ngspice: `jsw`, `isw`); zero is no sidewall term.
+    jsw: f64 = 0.0;
+    /// Temperature at which the parameters hold [°C] (ngspice: `tnom`, `tref`); left out, 27 °C, the run's nominal
+    /// temperature when no option sets it. Given, it also lets `pd_max` be derated when `rth0` is given (`diosoachk.c`).
+    tnom: Option<f64>;
+    /// Ohmic resistance of the bottom junction [Ω]; zero is no internal node.
+    rs: f64 = 0.0 where rs >= 0.0;
+    /// Ohmic resistance of the sidewall [Ω]; given, the sidewall is a separate diode behind its own node.
+    rsw: Option<f64> where rsw.is_none() || (rsw.unwrap_or(1.0) >= 0.0);
+    /// First-order temperature coefficient of `rs` and `rsw` [1/K] (ngspice: `trs`, `trs1`).
+    trs: f64 = 0.0;
+    /// Second-order temperature coefficient of `rs` and `rsw` [1/K²].
+    trs2: f64 = 0.0;
+    /// Emission coefficient of the bottom junction.
+    n: f64 = 1.0 where n > 0.0;
+    /// Emission coefficient of the sidewall: given, the sidewall has a characteristic of its own.
+    ns: Option<f64> where ns.is_none() || ns.unwrap_or(1.0) > 0.0;
+    /// Transit time [s].
+    tt: f64 = 0.0;
+    /// First-order temperature coefficient of `tt` [1/K].
+    ttt1: f64 = 0.0;
+    /// Second-order temperature coefficient of `tt` [1/K²].
+    ttt2: f64 = 0.0;
+    /// Zero-bias capacitance of the bottom junction per unit of `area` [F] (ngspice: `cjo`, `cj0`, `cj`).
+    cjo: f64 = 0.0 where cjo >= 0.0;
+    /// Junction potential of the bottom junction [V] (ngspice: `vj`, `pb`).
+    vj: f64 = 1.0;
+    /// Grading coefficient of the bottom junction (ngspice: model `m`, `mj`).
+    mj: f64 = 0.5;
+    /// First-order temperature coefficient of `mj` [1/K].
+    tm1: f64 = 0.0;
+    /// Second-order temperature coefficient of `mj` [1/K²].
+    tm2: f64 = 0.0;
+    /// Zero-bias capacitance of the sidewall per unit of `pj` [F] (ngspice: `cjp`, `cjsw`).
+    cjp: f64 = 0.0 where cjp >= 0.0;
+    /// Junction potential of the sidewall [V] (ngspice: `php`, `vjsw`).
+    php: f64 = 1.0;
+    /// Grading coefficient of the sidewall.
+    mjsw: f64 = 0.33;
+    /// Forward knee current of the bottom junction per unit of `area` [A] (ngspice: `ikf`, `ik`); below 1e-28 no knee.
+    ikf: Option<f64>;
+    /// Reverse knee current of the bottom junction per unit of `area` [A]; below 1e-28 no knee.
+    ikr: Option<f64>;
+    /// Forward knee current of the sidewall per unit of `pj` [A]; below 1e-28 no knee.
+    ikp: Option<f64>;
+    /// Emission coefficient in breakdown; left out, `n`.
+    nbv: Option<f64> where nbv.is_none() || nbv.unwrap_or(1.0) > 0.0;
+    /// Temperature law of the currents: 0 and 1 the SPICE law, 2 the band-gap law with `eg`, `gap1`, `gap2`; also the form of
+    /// the breakdown coefficient `tcv`.
+    tlev: i32 = 0 where tlev >= 0 && tlev <= 2;
+    /// Temperature law of the capacitances and potentials: 0 the SPICE law, 1 the linear law with `cta`, `ctp`, `tpb`, `tphp`.
+    tlevc: i32 = 0 where tlevc >= 0 && tlevc <= 1;
+    /// Activation energy [eV]; left out, 1.11 eV, or 1.16 eV when `tlev` is 2.
+    eg: Option<f64>;
+    /// First band-gap correction factor [eV/K] (`tlev` 2).
+    gap1: f64 = 7.02e-4;
+    /// Second band-gap correction factor [K] (`tlev` 2).
+    gap2: f64 = 1108.0;
+    /// Exponent of the saturation current with temperature.
+    xti: f64 = 3.0;
+    /// Temperature coefficient of `cjo` [1/K] (ngspice: `cta`, `ctc`; `tlevc` 1).
+    cta: f64 = 0.0;
+    /// Temperature coefficient of `cjp` [1/K] (`tlevc` 1).
+    ctp: f64 = 0.0;
+    /// Temperature coefficient of `vj` [V/K] (ngspice: `tpb`, `tvj`; `tlevc` 1).
+    tpb: f64 = 0.0;
+    /// Temperature coefficient of `php` [V/K] (`tlevc` 1).
+    tphp: f64 = 0.0;
+    /// Tunnelling saturation current of the bottom junction per unit of `area` [A]; zero is no tunnelling.
+    jtun: f64 = 0.0;
+    /// Tunnelling saturation current of the sidewall per unit of `pj` [A].
+    jtunsw: f64 = 0.0;
+    /// Tunnelling emission coefficient (ngspice: `ntun`, `nz`).
+    ntun: f64 = 30.0 where ntun > 0.0;
+    /// Exponent of the tunnelling current with temperature.
+    xtitun: f64 = 3.0;
+    /// Correction of the activation energy for the tunnelling current.
+    keg: f64 = 1.0;
+    /// Flicker-noise coefficient.
+    kf: f64 = 0.0;
+    /// Flicker-noise exponent of the current.
+    af: f64 = 1.0;
+    /// Forward-bias depletion-capacitance coefficient of the bottom junction.
+    fc: f64 = 0.5 where fc < 1.0;
+    /// Forward-bias depletion-capacitance coefficient of the sidewall.
+    fcs: f64 = 0.5 where fcs < 1.0;
+    /// Reverse breakdown voltage [V] (ngspice: `bv`, `vb`, `vrb`, `var`); left out, no breakdown.
+    bv: Option<f64>;
+    /// Current at the breakdown voltage [A] (ngspice: `ibv`, `ib`); per unit of `area` at level 3.
+    ibv: f64 = 1e-3;
+    /// Temperature coefficient of `bv` [1/K] (ngspice: `tcv`, `tbv1`).
+    tcv: f64 = 0.0;
+    /// Saturation current of the recombination current per unit of `area` [A]; zero is no recombination current.
+    isr: f64 = 0.0;
+    /// Emission coefficient of the recombination current.
+    nr: f64 = 2.0 where nr > 0.0;
+    /// Soft reverse-recovery parameter [V]; non-zero with a non-zero `tt`, the diode has the node `qp`.
+    vp: f64 = 0.0;
+    /// Safe-operating-area limit of the forward voltage `v(a, k)` [V]; given, a warning record is written when it is exceeded
+    /// and no result changes.
+    fv_max: Option<f64>;
+    /// Safe-operating-area limit of the reverse voltage `-v(a, k)` [V]; as `fv_max`.
+    bv_max: Option<f64>;
+    /// Safe-operating-area limit of the junction current [A]; as `fv_max`. The current is the flow of the junction branch
+    /// the solver holds, its capacitive current included (`diosoachk.c` reads `DIOcurrent`); with soft recovery it also
+    /// holds the `qp` term `(1 - vp) / tt · d(tt vqp)/dt`, which ngspice's `DIOcurrent` does not (deviation DIO-4 of
+    /// `deviations.md`).
+    id_max: Option<f64>;
+    /// Safe-operating-area limit of the temperature [°C]; with the thermal terminal, `rth0`, `pd_max` and `tnom` all given,
+    /// a warning record is written when the rise `v(tj)` exceeds it: ngspice compares the rise in kelvin with this limit in
+    /// degrees Celsius (`diosoachk.c`), and so does the module.
+    te_max: Option<f64>;
+    /// Safe-operating-area limit of the dissipated power `|id · vd + id² / gspr|` [W], with the current of `id_max`; as
+    /// `fv_max`. With `rth0` and `tnom` given it is derated above `tnom` by `(T - tnom) / rth0`, `T` the instance's
+    /// temperature, or with the thermal terminal and `te_max` given the rise `v(tj)` (`diosoachk.c`).
+    pd_max: Option<f64>;
+    /// Thermal resistance [K/W]; on a diode without the thermal terminal it only derates `pd_max` (`diosoachk.c`).
+    rth0: Option<f64> where rth0.is_none() || rth0.unwrap_or(1.0) > 0.0;
+    /// The anode behind the series resistance of the bottom junction (ngspice: `internal`).
+    signal ai: Electrical;
+    /// The anode behind the series resistance of the sidewall (ngspice: `internal_sw`).
+    signal asw: Electrical;
+    /// The charge node of the soft reverse recovery (ngspice: `qp`), with `vp` and `tt` non-zero.
+    signal qp: Electrical;
+    /// The charge of the junction, kept for its rate.
+    signal stored_charge: Charge;
+    /// The charge of the soft reverse recovery, kept for its rate.
+    signal recovery_charge: Charge;
+    /// The charge of a sidewall with a diode of its own, zero without `rsw`, kept for its rate.
+    signal sidewall_charge: Charge;
+    let multiplier = m.or(multiplicity()).unwrap_or(DEFAULT_MULTIPLICITY);
+    let drawn = w.is_some() && l.is_some();
+    let effective_area = if drawn {
+        (w.unwrap_or(0.0) + xw) * (l.unwrap_or(0.0) + xw) * multiplier
+    } else {
+        area.unwrap_or(1.0)
+    };
+    let effective_perimeter = if drawn {
+        (2.0 * (w.unwrap_or(0.0) + xw) + 2.0 * (l.unwrap_or(0.0) + xw)) * multiplier
+    } else {
+        pj.unwrap_or(0.0)
+    };
+    let scale = effective_area * multiplier;
+    let sidewall_scale = effective_perimeter * multiplier;
+    let breakdown_scale = ibv * effective_area * multiplier;
+    let metal_poly = SILICON_DIOXIDE_PERMITTIVITY / (xom * ANGSTROM) * multiplier * (wm + xm) * (lm + xm) + SILICON_DIOXIDE_PERMITTIVITY / (xoi * ANGSTROM) * multiplier * (wp + xp) * (lp + xp);
+    let card = DiodeCard {
+        is: is,
+        jsw: jsw,
+        n: n,
+        ns: ns,
+        vj: vj,
+        mj: mj,
+        tm1: tm1,
+        tm2: tm2,
+        ikf: ikf,
+        ikr: ikr,
+        ikp: ikp,
+        nbv: nbv,
+        tlev: tlev,
+        tlevc: tlevc,
+        eg: eg,
+        gap1: gap1,
+        gap2: gap2,
+        xti: xti,
+        tpb: tpb,
+        jtun: jtun,
+        jtunsw: jtunsw,
+        ntun: ntun,
+        xtitun: xtitun,
+        keg: keg,
+        bv: bv,
+        tcv: tcv,
+        isr: isr,
+        nr: nr,
+        rs: rs,
+        rsw: rsw,
+        trs: trs,
+        trs2: trs2,
+        tt: tt,
+        ttt1: ttt1,
+        ttt2: ttt2,
+        cjo: cjo,
+        cjp: cjp,
+        php: php,
+        mjsw: mjsw,
+        cta: cta,
+        ctp: ctp,
+        tphp: tphp,
+        fc: fc,
+        fcs: fcs,
+        vp: vp,
+        tnom: tnom.unwrap_or(DEFAULT_NOMINAL_TEMPERATURE),
+    };
+}
+
+analog for GeometricDiode {
+    let ambient = device_kelvin(temp, dtemp);
+    let state = diode_temperature(card, ambient, ambient, scale, sidewall_scale, breakdown_scale);
+    let separate = rsw.is_some();
+    let recovery = soft_recovery(card);
+    let seed = if off {
+        0.0
+    } else {
+        state.critical
+    };
+    let seed_sidewall = if off {
+        0.0
+    } else {
+        state.critical_sidewall
+    };
+    let vd = limit(ai, |new, old| junction_limit(new, old, state.vte, state.vtebrk, state.critical, bv.is_some(), state.breakdown), seed, b: k);
+    let vdsw = if separate {
+        limit(asw, |new, old| junction_limit(new, old, state.vtesw, state.vtebrk, state.critical_sidewall, bv.is_some(), state.breakdown), seed_sidewall, b: k)
+    } else {
+        vd
+    };
+    let bottom = bottom_dc_current(vd, card, state);
+    let sidewall = sidewall_dc_current(vd, vdsw, card, state);
+    let current = if separate {
+        bottom + gmin() * vd
+    } else {
+        bottom + sidewall + gmin() * vd
+    };
+    let current_sidewall = sidewall + gmin() * vdsw;
+    let junction = junction_charge(vd, vdsw, current, card, state, metal_poly);
+    charge(stored_charge) +> junction;
+    let capcur = ddt(stored_charge);
+    charge(recovery_charge) +> state.transit_time * v(qp, gnd);
+    let recovery_rate = if recovery {
+        ddt(recovery_charge)
+    } else {
+        0.0
+    };
+    let recovery_current = if recovery {
+        (1.0 - vp) / state.transit_time * recovery_rate
+    } else {
+        0.0
+    };
+
+    if rs > 0.0 {
+        i(a, ai) +> v(a, ai) * state.conductance + white_noise(thermal_density(ambient, state.conductance), "rs");
+    } else {
+        v(a, ai) +> 0.0;
+    }
+    charge(sidewall_charge) +> if separate {
+        separate_sidewall_charge(vdsw, card, state)
+    } else {
+        0.0
+    };
+    if separate {
+        i(a, asw) +> v(a, asw) * state.conductance_sidewall + white_noise(thermal_density(ambient, state.conductance_sidewall), "rsw");
+        i(asw, k) +> current_sidewall + ddt(sidewall_charge) + white_noise(shot_density(current_sidewall), "idsw") + flicker_noise(flicker_coefficient(current_sidewall, multiplier, kf, af), 1.0, "1overfsw");
+    } else {
+        v(a, asw) +> 0.0;
+    }
+    if ic.is_some() && analysis(Analysis::Transient) && is_static() {
+        v(ai, k) +> ic.unwrap();
+    } else {
+        i(ai, k) +> current + capcur + recovery_current + white_noise(shot_density(current), "id") + flicker_noise(flicker_coefficient(current, multiplier, kf, af), 1.0, "1overf");
+    }
+    if recovery {
+        i(qp, gnd) +> v(qp, gnd) / vp + recovery_rate - state.transit_time / vp * current;
+    } else {
+        v(qp, gnd) +> 0.0;
+    }
+    let id = current + capcur + recovery_current;
+    let gd = ddx(current, v(ai, k));
+    // with soft recovery the junction charge holds the separate sidewall's depletion charge, which reads `v(asw, k)`
+    // (`dioload.c` line 572 adds its capacitance to `DIOcap`)
+    let cd = ddx(junction, v(ai, k)) + if recovery && separate {
+        ddx(junction, v(asw, k))
+    } else {
+        0.0
+    } + if recovery {
+        state.transit_time * gd
+    } else {
+        0.0
+    };
+    let charge = junction + if recovery {
+        (1.0 - vp) * v(qp, gnd)
+    } else {
+        0.0
+    };
+    let p = dissipated_power(current + capcur, vd, state.conductance);
+    let cond = if rs > 0.0 {
+        1.0 / rs
+    } else {
+        0.0
+    };
+}
+
+digital for GeometricDiode {
+    on settle() {
+        let voltage = v(a, k);
+        if fv_max.is_some() && voltage > fv_max.unwrap() {
+            emit("diode_forward_voltage", voltage: voltage, limit: fv_max.unwrap());
+        }
+        if bv_max.is_some() && -voltage > bv_max.unwrap() {
+            emit("diode_reverse_voltage", voltage: voltage, limit: bv_max.unwrap());
+        }
+        let junction_voltage = v(ai, k);
+        let current = i(ai, k);
+        if id_max.is_some() && current.abs() > id_max.unwrap().abs() {
+            emit("diode_current", current: current.abs(), voltage: voltage, limit: id_max.unwrap());
+        }
+        let kelvin = device_kelvin(temp, dtemp);
+        let power = dissipated_power(current, junction_voltage, series_conductance(card, kelvin, scale)).abs();
+        if pd_max.is_some() {
+            let limit = if rth0.is_some() && tnom.is_some() {
+                derated_power(pd_max.unwrap(), kelvin, tnom.unwrap() + CELSIUS_TO_KELVIN, rth0.unwrap())
+            } else {
+                pd_max.unwrap()
+            };
+            if power > limit {
+                emit("diode_power", power: power, voltage: voltage, temperature: kelvin - CELSIUS_TO_KELVIN, limit: limit);
+            }
+        }
+    }
+}
+
+/// A `Diode` with the thermal terminal `tj` (ngspice's third terminal with the flag `thermal`): given `rth0`, the junction
+/// temperature is the instance's plus `potential(tj)`, limited per iteration as `DEVlimitlog` does, every quantity of the
+/// temperature update follows it, and the dissipated power `vd · id + vrs² gspr` (with the sidewall's) flows into `tj`
+/// against `rth0` and `cth0`. The noise stays at the instance's temperature, as in `dionoise.c`.
+/// From ngspice-47 `src/spicelib/devices/dio/dioask.c, src/spicelib/devices/dio/dioload.c, src/spicelib/devices/dio/dionoise.c, src/spicelib/devices/dio/diosetup.c, src/spicelib/devices/dio/diosoachk.c, src/spicelib/devices/dio/diotemp.c`; see `std/spice/NOTICE`.
+pub module DiodeSelfHeating(a: Electrical, k: Electrical, tj: Thermal) {
+    /// Initially off: the first iterate of the junction is 0 V and not the critical voltage.
+    off: bool = false;
+    /// Temperature of this instance [°C].
+    temp: Option<f64>;
+    /// Added to the run's temperature when `temp` is not given [K].
+    dtemp: f64 = 0.0;
+    /// Initial voltage of the junction [V]: given, the junction is held at it in the operating point of a transient.
+    ic: Option<f64>;
+    /// Parallel multiplier.
+    m: Option<f64>;
+    /// Area factor.
+    area: f64 = 1.0 where area > 0.0;
+    /// Perimeter factor, with `jsw`, `cjp`, `ikp` (ngspice: `pj`, `perim`).
+    pj: f64 = 0.0;
+    /// Saturation current of the bottom junction [A] (ngspice: `is`, `js`); floored at 1e-28.
+    is: f64 = 1e-14;
+    /// Saturation current of the sidewall per unit of `pj` [A] (ngspice: `jsw`, `isw`); zero is no sidewall term.
+    jsw: f64 = 0.0;
+    /// Temperature at which the parameters hold [°C] (ngspice: `tnom`, `tref`); left out, 27 °C, the run's nominal
+    /// temperature when no option sets it. Given, it also lets `pd_max` be derated when `rth0` is given (`diosoachk.c`).
+    tnom: Option<f64>;
+    /// Ohmic resistance of the bottom junction [Ω]; zero is no internal node.
+    rs: f64 = 0.0 where rs >= 0.0;
+    /// Ohmic resistance of the sidewall [Ω]; given, the sidewall is a separate diode behind its own node.
+    rsw: Option<f64> where rsw.is_none() || (rsw.unwrap_or(1.0) >= 0.0);
+    /// First-order temperature coefficient of `rs` and `rsw` [1/K] (ngspice: `trs`, `trs1`).
+    trs: f64 = 0.0;
+    /// Second-order temperature coefficient of `rs` and `rsw` [1/K²].
+    trs2: f64 = 0.0;
+    /// Emission coefficient of the bottom junction.
+    n: f64 = 1.0 where n > 0.0;
+    /// Emission coefficient of the sidewall: given, the sidewall has a characteristic of its own.
+    ns: Option<f64> where ns.is_none() || ns.unwrap_or(1.0) > 0.0;
+    /// Transit time [s].
+    tt: f64 = 0.0;
+    /// First-order temperature coefficient of `tt` [1/K].
+    ttt1: f64 = 0.0;
+    /// Second-order temperature coefficient of `tt` [1/K²].
+    ttt2: f64 = 0.0;
+    /// Zero-bias capacitance of the bottom junction per unit of `area` [F] (ngspice: `cjo`, `cj0`, `cj`).
+    cjo: f64 = 0.0 where cjo >= 0.0;
+    /// Junction potential of the bottom junction [V] (ngspice: `vj`, `pb`).
+    vj: f64 = 1.0;
+    /// Grading coefficient of the bottom junction (ngspice: model `m`, `mj`).
+    mj: f64 = 0.5;
+    /// First-order temperature coefficient of `mj` [1/K].
+    tm1: f64 = 0.0;
+    /// Second-order temperature coefficient of `mj` [1/K²].
+    tm2: f64 = 0.0;
+    /// Zero-bias capacitance of the sidewall per unit of `pj` [F] (ngspice: `cjp`, `cjsw`).
+    cjp: f64 = 0.0 where cjp >= 0.0;
+    /// Junction potential of the sidewall [V] (ngspice: `php`, `vjsw`).
+    php: f64 = 1.0;
+    /// Grading coefficient of the sidewall.
+    mjsw: f64 = 0.33;
+    /// Forward knee current of the bottom junction per unit of `area` [A] (ngspice: `ikf`, `ik`); below 1e-28 no knee.
+    ikf: Option<f64>;
+    /// Reverse knee current of the bottom junction per unit of `area` [A]; below 1e-28 no knee.
+    ikr: Option<f64>;
+    /// Forward knee current of the sidewall per unit of `pj` [A]; below 1e-28 no knee.
+    ikp: Option<f64>;
+    /// Emission coefficient in breakdown; left out, `n`.
+    nbv: Option<f64> where nbv.is_none() || nbv.unwrap_or(1.0) > 0.0;
+    /// Temperature law of the currents: 0 and 1 the SPICE law, 2 the band-gap law with `eg`, `gap1`, `gap2`; also the form of
+    /// the breakdown coefficient `tcv`.
+    tlev: i32 = 0 where tlev >= 0 && tlev <= 2;
+    /// Temperature law of the capacitances and potentials: 0 the SPICE law, 1 the linear law with `cta`, `ctp`, `tpb`, `tphp`.
+    tlevc: i32 = 0 where tlevc >= 0 && tlevc <= 1;
+    /// Activation energy [eV]; left out, 1.11 eV, or 1.16 eV when `tlev` is 2.
+    eg: Option<f64>;
+    /// First band-gap correction factor [eV/K] (`tlev` 2).
+    gap1: f64 = 7.02e-4;
+    /// Second band-gap correction factor [K] (`tlev` 2).
+    gap2: f64 = 1108.0;
+    /// Exponent of the saturation current with temperature.
+    xti: f64 = 3.0;
+    /// Temperature coefficient of `cjo` [1/K] (ngspice: `cta`, `ctc`; `tlevc` 1).
+    cta: f64 = 0.0;
+    /// Temperature coefficient of `cjp` [1/K] (`tlevc` 1).
+    ctp: f64 = 0.0;
+    /// Temperature coefficient of `vj` [V/K] (ngspice: `tpb`, `tvj`; `tlevc` 1).
+    tpb: f64 = 0.0;
+    /// Temperature coefficient of `php` [V/K] (`tlevc` 1).
+    tphp: f64 = 0.0;
+    /// Tunnelling saturation current of the bottom junction per unit of `area` [A]; zero is no tunnelling.
+    jtun: f64 = 0.0;
+    /// Tunnelling saturation current of the sidewall per unit of `pj` [A].
+    jtunsw: f64 = 0.0;
+    /// Tunnelling emission coefficient (ngspice: `ntun`, `nz`).
+    ntun: f64 = 30.0 where ntun > 0.0;
+    /// Exponent of the tunnelling current with temperature.
+    xtitun: f64 = 3.0;
+    /// Correction of the activation energy for the tunnelling current.
+    keg: f64 = 1.0;
+    /// Flicker-noise coefficient.
+    kf: f64 = 0.0;
+    /// Flicker-noise exponent of the current.
+    af: f64 = 1.0;
+    /// Forward-bias depletion-capacitance coefficient of the bottom junction.
+    fc: f64 = 0.5 where fc < 1.0;
+    /// Forward-bias depletion-capacitance coefficient of the sidewall.
+    fcs: f64 = 0.5 where fcs < 1.0;
+    /// Reverse breakdown voltage [V] (ngspice: `bv`, `vb`, `vrb`, `var`); left out, no breakdown.
+    bv: Option<f64>;
+    /// Current at the breakdown voltage [A] (ngspice: `ibv`, `ib`); not scaled by `area` at level 1.
+    ibv: f64 = 1e-3;
+    /// Temperature coefficient of `bv` [1/K] (ngspice: `tcv`, `tbv1`).
+    tcv: f64 = 0.0;
+    /// Saturation current of the recombination current per unit of `area` [A]; zero is no recombination current.
+    isr: f64 = 0.0;
+    /// Emission coefficient of the recombination current.
+    nr: f64 = 2.0 where nr > 0.0;
+    /// Soft reverse-recovery parameter [V]; non-zero with a non-zero `tt`, the diode has the node `qp`.
+    vp: f64 = 0.0;
+    /// Safe-operating-area limit of the forward voltage `v(a, k)` [V]; given, a warning record is written when it is exceeded
+    /// and no result changes.
+    fv_max: Option<f64>;
+    /// Safe-operating-area limit of the reverse voltage `-v(a, k)` [V]; as `fv_max`.
+    bv_max: Option<f64>;
+    /// Safe-operating-area limit of the junction current [A]; as `fv_max`. The current is the flow of the junction branch
+    /// the solver holds, its capacitive current included (`diosoachk.c` reads `DIOcurrent`); with soft recovery it also
+    /// holds the `qp` term `(1 - vp) / tt · d(tt vqp)/dt`, which ngspice's `DIOcurrent` does not (deviation DIO-4 of
+    /// `deviations.md`).
+    id_max: Option<f64>;
+    /// Safe-operating-area limit of the temperature [°C]; with the thermal terminal, `rth0`, `pd_max` and `tnom` all given,
+    /// a warning record is written when the rise `v(tj)` exceeds it: ngspice compares the rise in kelvin with this limit in
+    /// degrees Celsius (`diosoachk.c`), and so does the module.
+    te_max: Option<f64>;
+    /// Safe-operating-area limit of the dissipated power `|id · vd + id² / gspr|` [W], with the current of `id_max`; as
+    /// `fv_max`. With `rth0` and `tnom` given it is derated above `tnom` by `(T - tnom) / rth0`, `T` the instance's
+    /// temperature, or with the thermal terminal and `te_max` given the rise `v(tj)` (`diosoachk.c`).
+    pd_max: Option<f64>;
+    /// Thermal resistance [K/W]; left out, the diode has no self-heating and its terminal `tj` is held at zero rise, where
+    /// ngspice leaves it unloaded (deviation DIO-5 of `deviations.md`).
+    rth0: Option<f64> where rth0.is_none() || rth0.unwrap_or(1.0) > 0.0;
+    /// Thermal capacitance [J/K].
+    cth0: f64 = 1e-5 where cth0 >= 0.0;
+    /// The anode behind the series resistance of the bottom junction (ngspice: `internal`).
+    signal ai: Electrical;
+    /// The anode behind the series resistance of the sidewall (ngspice: `internal_sw`).
+    signal asw: Electrical;
+    /// The charge node of the soft reverse recovery (ngspice: `qp`), with `vp` and `tt` non-zero.
+    signal qp: Electrical;
+    /// The charge of the junction, kept for its rate.
+    signal stored_charge: Charge;
+    /// The charge of the soft reverse recovery, kept for its rate.
+    signal recovery_charge: Charge;
+    /// The charge of a sidewall with a diode of its own, zero without `rsw`, kept for its rate.
+    signal sidewall_charge: Charge;
+    /// The heat of the thermal capacitance, kept for its rate.
+    signal stored_heat: StoredHeat;
+    let multiplier = m.or(multiplicity()).unwrap_or(DEFAULT_MULTIPLICITY);
+    let scale = area * multiplier;
+    let sidewall_scale = pj * multiplier;
+    let breakdown_scale = ibv * multiplier;
+    let metal_poly = 0.0;
+    let card = DiodeCard {
+        is: is,
+        jsw: jsw,
+        n: n,
+        ns: ns,
+        vj: vj,
+        mj: mj,
+        tm1: tm1,
+        tm2: tm2,
+        ikf: ikf,
+        ikr: ikr,
+        ikp: ikp,
+        nbv: nbv,
+        tlev: tlev,
+        tlevc: tlevc,
+        eg: eg,
+        gap1: gap1,
+        gap2: gap2,
+        xti: xti,
+        tpb: tpb,
+        jtun: jtun,
+        jtunsw: jtunsw,
+        ntun: ntun,
+        xtitun: xtitun,
+        keg: keg,
+        bv: bv,
+        tcv: tcv,
+        isr: isr,
+        nr: nr,
+        rs: rs,
+        rsw: rsw,
+        trs: trs,
+        trs2: trs2,
+        tt: tt,
+        ttt1: ttt1,
+        ttt2: ttt2,
+        cjo: cjo,
+        cjp: cjp,
+        php: php,
+        mjsw: mjsw,
+        cta: cta,
+        ctp: ctp,
+        tphp: tphp,
+        fc: fc,
+        fcs: fcs,
+        vp: vp,
+        tnom: tnom.unwrap_or(DEFAULT_NOMINAL_TEMPERATURE),
+    };
+}
+
+analog for DiodeSelfHeating {
+    let ambient = device_kelvin(temp, dtemp);
+    let heating = rth0.is_some();
+    let rise = if heating {
+        limit(tj, |new, old| limitlog(new, old, TEMPERATURE_STEP_LIMIT), 0.0)
+    } else {
+        0.0
+    };
+    let state = diode_temperature(card, ambient + rise, ambient, scale, sidewall_scale, breakdown_scale);
+    let separate = rsw.is_some();
+    let recovery = soft_recovery(card);
+    let seed = if off {
+        0.0
+    } else {
+        state.critical
+    };
+    let seed_sidewall = if off {
+        0.0
+    } else {
+        state.critical_sidewall
+    };
+    let vd = limit(ai, |new, old| junction_limit(new, old, state.vte, state.vtebrk, state.critical, bv.is_some(), state.breakdown), seed, b: k);
+    let vdsw = if separate {
+        limit(asw, |new, old| junction_limit(new, old, state.vtesw, state.vtebrk, state.critical_sidewall, bv.is_some(), state.breakdown), seed_sidewall, b: k)
+    } else {
+        vd
+    };
+    let bottom = bottom_dc_current(vd, card, state);
+    let sidewall = sidewall_dc_current(vd, vdsw, card, state);
+    let current = if separate {
+        bottom + gmin() * vd
+    } else {
+        bottom + sidewall + gmin() * vd
+    };
+    let current_sidewall = sidewall + gmin() * vdsw;
+    let junction = junction_charge(vd, vdsw, current, card, state, metal_poly);
+    charge(stored_charge) +> junction;
+    let capcur = ddt(stored_charge);
+    charge(recovery_charge) +> state.transit_time * v(qp, gnd);
+    let recovery_rate = if recovery {
+        ddt(recovery_charge)
+    } else {
+        0.0
+    };
+    let recovery_current = if recovery {
+        (1.0 - vp) / state.transit_time * recovery_rate
+    } else {
+        0.0
+    };
+
+    if rs > 0.0 {
+        i(a, ai) +> v(a, ai) * state.conductance + white_noise(thermal_density(ambient, state.conductance), "rs");
+    } else {
+        v(a, ai) +> 0.0;
+    }
+    charge(sidewall_charge) +> if separate {
+        separate_sidewall_charge(vdsw, card, state)
+    } else {
+        0.0
+    };
+    if separate {
+        i(a, asw) +> v(a, asw) * state.conductance_sidewall + white_noise(thermal_density(ambient, state.conductance_sidewall), "rsw");
+        i(asw, k) +> current_sidewall + ddt(sidewall_charge) + white_noise(shot_density(current_sidewall), "idsw") + flicker_noise(flicker_coefficient(current_sidewall, multiplier, kf, af), 1.0, "1overfsw");
+    } else {
+        v(a, asw) +> 0.0;
+    }
+    if ic.is_some() && analysis(Analysis::Transient) && is_static() {
+        v(ai, k) +> ic.unwrap();
+    } else {
+        i(ai, k) +> current + capcur + recovery_current + white_noise(shot_density(current), "id") + flicker_noise(flicker_coefficient(current, multiplier, kf, af), 1.0, "1overf");
+    }
+    if recovery {
+        i(qp, gnd) +> v(qp, gnd) / vp + recovery_rate - state.transit_time / vp * current;
+    } else {
+        v(qp, gnd) +> 0.0;
+    }
+    potential(stored_heat) +> cth0 * potential(tj, gnd);
+    if heating {
+        let vrs = v(a, ai);
+        let vrssw = v(a, asw);
+        let dissipated = vd * (current + capcur) + vrs * vrs * state.conductance + if separate {
+            vdsw * (current_sidewall + ddt(sidewall_charge)) + vrssw * vrssw * state.conductance_sidewall
         } else {
             0.0
         };
-        let sidewall_tunnel = if jtunsw != 0.0 {
-            sidewall_base + tunnel_current(vd, csattunsw, vtetun)
+        flow(tj, gnd) +> potential(tj, gnd) / rth0.unwrap_or(1.0) + ddt(stored_heat) - dissipated;
+    } else {
+        potential(tj, gnd) +> 0.0;
+    }
+    let id = current + capcur + recovery_current;
+    let gd = ddx(current, v(ai, k));
+    // with soft recovery the junction charge holds the separate sidewall's depletion charge, which reads `v(asw, k)`
+    // (`dioload.c` line 572 adds its capacitance to `DIOcap`)
+    let cd = ddx(junction, v(ai, k)) + if recovery && separate {
+        ddx(junction, v(asw, k))
+    } else {
+        0.0
+    } + if recovery {
+        state.transit_time * gd
+    } else {
+        0.0
+    };
+    let charge = junction + if recovery {
+        (1.0 - vp) * v(qp, gnd)
+    } else {
+        0.0
+    };
+    let p = dissipated_power(current + capcur, vd, state.conductance);
+    let cond = if rs > 0.0 {
+        1.0 / rs
+    } else {
+        0.0
+    };
+}
+
+digital for DiodeSelfHeating {
+    on settle() {
+        let voltage = v(a, k);
+        if fv_max.is_some() && voltage > fv_max.unwrap() {
+            emit("diode_forward_voltage", voltage: voltage, limit: fv_max.unwrap());
+        }
+        if bv_max.is_some() && -voltage > bv_max.unwrap() {
+            emit("diode_reverse_voltage", voltage: voltage, limit: bv_max.unwrap());
+        }
+        let junction_voltage = v(ai, k);
+        let current = i(ai, k);
+        if id_max.is_some() && current.abs() > id_max.unwrap().abs() {
+            emit("diode_current", current: current.abs(), voltage: voltage, limit: id_max.unwrap());
+        }
+        let rise = if rth0.is_some() {
+            potential(tj, gnd)
         } else {
-            sidewall_base
+            0.0
         };
-        let sidewall = forward_knee(sidewall_tunnel, sidewall_knee_current);
-        let current = bottom + sidewall + gmin() * vd;
-        if ic.is_some() && analysis(Analysis::Transient) && is_static() {
-            v(ai, k) +> ic.unwrap();
+        let power = dissipated_power(current, junction_voltage, series_conductance(card, device_kelvin(temp, dtemp) + rise, scale)).abs();
+        let derating = rth0.is_some() && pd_max.is_some() && te_max.is_some() && tnom.is_some();
+        if derating {
+            let limit = derated_power(pd_max.unwrap(), rise, tnom.unwrap() + CELSIUS_TO_KELVIN, rth0.unwrap());
+            if power > limit {
+                emit("diode_power", power: power, voltage: voltage, temperature: rise, limit: limit);
+            }
+            if rise > te_max.unwrap() {
+                emit("diode_temperature", temperature: rise, voltage: voltage, limit: te_max.unwrap());
+            }
+        } else if pd_max.is_some() && power > pd_max.unwrap() {
+            emit("diode_power", power: power, voltage: voltage, limit: pd_max.unwrap());
+        }
+    }
+}
+
+/// A `GeometricDiode` with the thermal terminal `tj`: the geometry of `GeometricDiode` and the self-heating of
+/// `DiodeSelfHeating`.
+/// From ngspice-47 `src/spicelib/devices/dio/dioask.c, src/spicelib/devices/dio/dioload.c, src/spicelib/devices/dio/dionoise.c, src/spicelib/devices/dio/diosetup.c, src/spicelib/devices/dio/diosoachk.c, src/spicelib/devices/dio/diotemp.c`; see `std/spice/NOTICE`.
+pub module GeometricDiodeSelfHeating(a: Electrical, k: Electrical, tj: Thermal) {
+    /// Initially off: the first iterate of the junction is 0 V and not the critical voltage.
+    off: bool = false;
+    /// Temperature of this instance [°C].
+    temp: Option<f64>;
+    /// Added to the run's temperature when `temp` is not given [K].
+    dtemp: f64 = 0.0;
+    /// Initial voltage of the junction [V]: given, the junction is held at it in the operating point of a transient.
+    ic: Option<f64>;
+    /// Parallel multiplier.
+    m: Option<f64>;
+    /// Area factor; left out, 1. Replaced by the drawn area when `w` and `l` are both given.
+    area: Option<f64> where area.is_none() || area.unwrap_or(1.0) > 0.0;
+    /// Perimeter factor, with `jsw`, `cjp`, `ikp` (ngspice: `pj`, `perim`); left out, 0. Replaced by the drawn perimeter when
+    /// `w` and `l` are both given.
+    pj: Option<f64>;
+    /// Width of the junction [m]; with `l`, the area is `(w + xw)(l + xw) m` and the perimeter `(2(w + xw) + 2(l + xw)) m`.
+    w: Option<f64>;
+    /// Length of the junction [m].
+    l: Option<f64>;
+    /// Length of the metal capacitor [m].
+    lm: f64 = 0.0;
+    /// Length of the polysilicon capacitor [m].
+    lp: f64 = 0.0;
+    /// Width of the metal capacitor [m].
+    wm: f64 = 0.0;
+    /// Width of the polysilicon capacitor [m].
+    wp: f64 = 0.0;
+    /// Thickness of the oxide under the metal [Å], as ngspice reads it (`diompar.c` scales a given value by 1e-10). The
+    /// default is ngspice's: its setup stores `1e4` in metres unscaled ("10k Angstrom"), which is 1e14 Å.
+    xom: f64 = 1e14 where xom > 0.0;
+    /// Thickness of the oxide under the polysilicon [Å]; the default as `xom`'s.
+    xoi: f64 = 1e14 where xoi > 0.0;
+    /// Mask offset of the metal [m].
+    xm: f64 = 0.0;
+    /// Mask offset of the polysilicon [m].
+    xp: f64 = 0.0;
+    /// Mask offset of the junction [m].
+    xw: f64 = 0.0;
+    /// Saturation current of the bottom junction [A] (ngspice: `is`, `js`); floored at 1e-28.
+    is: f64 = 1e-14;
+    /// Saturation current of the sidewall per unit of `pj` [A] (ngspice: `jsw`, `isw`); zero is no sidewall term.
+    jsw: f64 = 0.0;
+    /// Temperature at which the parameters hold [°C] (ngspice: `tnom`, `tref`); left out, 27 °C, the run's nominal
+    /// temperature when no option sets it. Given, it also lets `pd_max` be derated when `rth0` is given (`diosoachk.c`).
+    tnom: Option<f64>;
+    /// Ohmic resistance of the bottom junction [Ω]; zero is no internal node.
+    rs: f64 = 0.0 where rs >= 0.0;
+    /// Ohmic resistance of the sidewall [Ω]; given, the sidewall is a separate diode behind its own node.
+    rsw: Option<f64> where rsw.is_none() || (rsw.unwrap_or(1.0) >= 0.0);
+    /// First-order temperature coefficient of `rs` and `rsw` [1/K] (ngspice: `trs`, `trs1`).
+    trs: f64 = 0.0;
+    /// Second-order temperature coefficient of `rs` and `rsw` [1/K²].
+    trs2: f64 = 0.0;
+    /// Emission coefficient of the bottom junction.
+    n: f64 = 1.0 where n > 0.0;
+    /// Emission coefficient of the sidewall: given, the sidewall has a characteristic of its own.
+    ns: Option<f64> where ns.is_none() || ns.unwrap_or(1.0) > 0.0;
+    /// Transit time [s].
+    tt: f64 = 0.0;
+    /// First-order temperature coefficient of `tt` [1/K].
+    ttt1: f64 = 0.0;
+    /// Second-order temperature coefficient of `tt` [1/K²].
+    ttt2: f64 = 0.0;
+    /// Zero-bias capacitance of the bottom junction per unit of `area` [F] (ngspice: `cjo`, `cj0`, `cj`).
+    cjo: f64 = 0.0 where cjo >= 0.0;
+    /// Junction potential of the bottom junction [V] (ngspice: `vj`, `pb`).
+    vj: f64 = 1.0;
+    /// Grading coefficient of the bottom junction (ngspice: model `m`, `mj`).
+    mj: f64 = 0.5;
+    /// First-order temperature coefficient of `mj` [1/K].
+    tm1: f64 = 0.0;
+    /// Second-order temperature coefficient of `mj` [1/K²].
+    tm2: f64 = 0.0;
+    /// Zero-bias capacitance of the sidewall per unit of `pj` [F] (ngspice: `cjp`, `cjsw`).
+    cjp: f64 = 0.0 where cjp >= 0.0;
+    /// Junction potential of the sidewall [V] (ngspice: `php`, `vjsw`).
+    php: f64 = 1.0;
+    /// Grading coefficient of the sidewall.
+    mjsw: f64 = 0.33;
+    /// Forward knee current of the bottom junction per unit of `area` [A] (ngspice: `ikf`, `ik`); below 1e-28 no knee.
+    ikf: Option<f64>;
+    /// Reverse knee current of the bottom junction per unit of `area` [A]; below 1e-28 no knee.
+    ikr: Option<f64>;
+    /// Forward knee current of the sidewall per unit of `pj` [A]; below 1e-28 no knee.
+    ikp: Option<f64>;
+    /// Emission coefficient in breakdown; left out, `n`.
+    nbv: Option<f64> where nbv.is_none() || nbv.unwrap_or(1.0) > 0.0;
+    /// Temperature law of the currents: 0 and 1 the SPICE law, 2 the band-gap law with `eg`, `gap1`, `gap2`; also the form of
+    /// the breakdown coefficient `tcv`.
+    tlev: i32 = 0 where tlev >= 0 && tlev <= 2;
+    /// Temperature law of the capacitances and potentials: 0 the SPICE law, 1 the linear law with `cta`, `ctp`, `tpb`, `tphp`.
+    tlevc: i32 = 0 where tlevc >= 0 && tlevc <= 1;
+    /// Activation energy [eV]; left out, 1.11 eV, or 1.16 eV when `tlev` is 2.
+    eg: Option<f64>;
+    /// First band-gap correction factor [eV/K] (`tlev` 2).
+    gap1: f64 = 7.02e-4;
+    /// Second band-gap correction factor [K] (`tlev` 2).
+    gap2: f64 = 1108.0;
+    /// Exponent of the saturation current with temperature.
+    xti: f64 = 3.0;
+    /// Temperature coefficient of `cjo` [1/K] (ngspice: `cta`, `ctc`; `tlevc` 1).
+    cta: f64 = 0.0;
+    /// Temperature coefficient of `cjp` [1/K] (`tlevc` 1).
+    ctp: f64 = 0.0;
+    /// Temperature coefficient of `vj` [V/K] (ngspice: `tpb`, `tvj`; `tlevc` 1).
+    tpb: f64 = 0.0;
+    /// Temperature coefficient of `php` [V/K] (`tlevc` 1).
+    tphp: f64 = 0.0;
+    /// Tunnelling saturation current of the bottom junction per unit of `area` [A]; zero is no tunnelling.
+    jtun: f64 = 0.0;
+    /// Tunnelling saturation current of the sidewall per unit of `pj` [A].
+    jtunsw: f64 = 0.0;
+    /// Tunnelling emission coefficient (ngspice: `ntun`, `nz`).
+    ntun: f64 = 30.0 where ntun > 0.0;
+    /// Exponent of the tunnelling current with temperature.
+    xtitun: f64 = 3.0;
+    /// Correction of the activation energy for the tunnelling current.
+    keg: f64 = 1.0;
+    /// Flicker-noise coefficient.
+    kf: f64 = 0.0;
+    /// Flicker-noise exponent of the current.
+    af: f64 = 1.0;
+    /// Forward-bias depletion-capacitance coefficient of the bottom junction.
+    fc: f64 = 0.5 where fc < 1.0;
+    /// Forward-bias depletion-capacitance coefficient of the sidewall.
+    fcs: f64 = 0.5 where fcs < 1.0;
+    /// Reverse breakdown voltage [V] (ngspice: `bv`, `vb`, `vrb`, `var`); left out, no breakdown.
+    bv: Option<f64>;
+    /// Current at the breakdown voltage [A] (ngspice: `ibv`, `ib`); per unit of `area` at level 3.
+    ibv: f64 = 1e-3;
+    /// Temperature coefficient of `bv` [1/K] (ngspice: `tcv`, `tbv1`).
+    tcv: f64 = 0.0;
+    /// Saturation current of the recombination current per unit of `area` [A]; zero is no recombination current.
+    isr: f64 = 0.0;
+    /// Emission coefficient of the recombination current.
+    nr: f64 = 2.0 where nr > 0.0;
+    /// Soft reverse-recovery parameter [V]; non-zero with a non-zero `tt`, the diode has the node `qp`.
+    vp: f64 = 0.0;
+    /// Safe-operating-area limit of the forward voltage `v(a, k)` [V]; given, a warning record is written when it is exceeded
+    /// and no result changes.
+    fv_max: Option<f64>;
+    /// Safe-operating-area limit of the reverse voltage `-v(a, k)` [V]; as `fv_max`.
+    bv_max: Option<f64>;
+    /// Safe-operating-area limit of the junction current [A]; as `fv_max`. The current is the flow of the junction branch
+    /// the solver holds, its capacitive current included (`diosoachk.c` reads `DIOcurrent`); with soft recovery it also
+    /// holds the `qp` term `(1 - vp) / tt · d(tt vqp)/dt`, which ngspice's `DIOcurrent` does not (deviation DIO-4 of
+    /// `deviations.md`).
+    id_max: Option<f64>;
+    /// Safe-operating-area limit of the temperature [°C]; with the thermal terminal, `rth0`, `pd_max` and `tnom` all given,
+    /// a warning record is written when the rise `v(tj)` exceeds it: ngspice compares the rise in kelvin with this limit in
+    /// degrees Celsius (`diosoachk.c`), and so does the module.
+    te_max: Option<f64>;
+    /// Safe-operating-area limit of the dissipated power `|id · vd + id² / gspr|` [W], with the current of `id_max`; as
+    /// `fv_max`. With `rth0` and `tnom` given it is derated above `tnom` by `(T - tnom) / rth0`, `T` the instance's
+    /// temperature, or with the thermal terminal and `te_max` given the rise `v(tj)` (`diosoachk.c`).
+    pd_max: Option<f64>;
+    /// Thermal resistance [K/W]; left out, the diode has no self-heating and its terminal `tj` is held at zero rise, where
+    /// ngspice leaves it unloaded (deviation DIO-5 of `deviations.md`).
+    rth0: Option<f64> where rth0.is_none() || rth0.unwrap_or(1.0) > 0.0;
+    /// Thermal capacitance [J/K].
+    cth0: f64 = 1e-5 where cth0 >= 0.0;
+    /// The anode behind the series resistance of the bottom junction (ngspice: `internal`).
+    signal ai: Electrical;
+    /// The anode behind the series resistance of the sidewall (ngspice: `internal_sw`).
+    signal asw: Electrical;
+    /// The charge node of the soft reverse recovery (ngspice: `qp`), with `vp` and `tt` non-zero.
+    signal qp: Electrical;
+    /// The charge of the junction, kept for its rate.
+    signal stored_charge: Charge;
+    /// The charge of the soft reverse recovery, kept for its rate.
+    signal recovery_charge: Charge;
+    /// The charge of a sidewall with a diode of its own, zero without `rsw`, kept for its rate.
+    signal sidewall_charge: Charge;
+    /// The heat of the thermal capacitance, kept for its rate.
+    signal stored_heat: StoredHeat;
+    let multiplier = m.or(multiplicity()).unwrap_or(DEFAULT_MULTIPLICITY);
+    let drawn = w.is_some() && l.is_some();
+    let effective_area = if drawn {
+        (w.unwrap_or(0.0) + xw) * (l.unwrap_or(0.0) + xw) * multiplier
+    } else {
+        area.unwrap_or(1.0)
+    };
+    let effective_perimeter = if drawn {
+        (2.0 * (w.unwrap_or(0.0) + xw) + 2.0 * (l.unwrap_or(0.0) + xw)) * multiplier
+    } else {
+        pj.unwrap_or(0.0)
+    };
+    let scale = effective_area * multiplier;
+    let sidewall_scale = effective_perimeter * multiplier;
+    let breakdown_scale = ibv * effective_area * multiplier;
+    let metal_poly = SILICON_DIOXIDE_PERMITTIVITY / (xom * ANGSTROM) * multiplier * (wm + xm) * (lm + xm) + SILICON_DIOXIDE_PERMITTIVITY / (xoi * ANGSTROM) * multiplier * (wp + xp) * (lp + xp);
+    let card = DiodeCard {
+        is: is,
+        jsw: jsw,
+        n: n,
+        ns: ns,
+        vj: vj,
+        mj: mj,
+        tm1: tm1,
+        tm2: tm2,
+        ikf: ikf,
+        ikr: ikr,
+        ikp: ikp,
+        nbv: nbv,
+        tlev: tlev,
+        tlevc: tlevc,
+        eg: eg,
+        gap1: gap1,
+        gap2: gap2,
+        xti: xti,
+        tpb: tpb,
+        jtun: jtun,
+        jtunsw: jtunsw,
+        ntun: ntun,
+        xtitun: xtitun,
+        keg: keg,
+        bv: bv,
+        tcv: tcv,
+        isr: isr,
+        nr: nr,
+        rs: rs,
+        rsw: rsw,
+        trs: trs,
+        trs2: trs2,
+        tt: tt,
+        ttt1: ttt1,
+        ttt2: ttt2,
+        cjo: cjo,
+        cjp: cjp,
+        php: php,
+        mjsw: mjsw,
+        cta: cta,
+        ctp: ctp,
+        tphp: tphp,
+        fc: fc,
+        fcs: fcs,
+        vp: vp,
+        tnom: tnom.unwrap_or(DEFAULT_NOMINAL_TEMPERATURE),
+    };
+}
+
+analog for GeometricDiodeSelfHeating {
+    let ambient = device_kelvin(temp, dtemp);
+    let heating = rth0.is_some();
+    let rise = if heating {
+        limit(tj, |new, old| limitlog(new, old, TEMPERATURE_STEP_LIMIT), 0.0)
+    } else {
+        0.0
+    };
+    let state = diode_temperature(card, ambient + rise, ambient, scale, sidewall_scale, breakdown_scale);
+    let separate = rsw.is_some();
+    let recovery = soft_recovery(card);
+    let seed = if off {
+        0.0
+    } else {
+        state.critical
+    };
+    let seed_sidewall = if off {
+        0.0
+    } else {
+        state.critical_sidewall
+    };
+    let vd = limit(ai, |new, old| junction_limit(new, old, state.vte, state.vtebrk, state.critical, bv.is_some(), state.breakdown), seed, b: k);
+    let vdsw = if separate {
+        limit(asw, |new, old| junction_limit(new, old, state.vtesw, state.vtebrk, state.critical_sidewall, bv.is_some(), state.breakdown), seed_sidewall, b: k)
+    } else {
+        vd
+    };
+    let bottom = bottom_dc_current(vd, card, state);
+    let sidewall = sidewall_dc_current(vd, vdsw, card, state);
+    let current = if separate {
+        bottom + gmin() * vd
+    } else {
+        bottom + sidewall + gmin() * vd
+    };
+    let current_sidewall = sidewall + gmin() * vdsw;
+    let junction = junction_charge(vd, vdsw, current, card, state, metal_poly);
+    charge(stored_charge) +> junction;
+    let capcur = ddt(stored_charge);
+    charge(recovery_charge) +> state.transit_time * v(qp, gnd);
+    let recovery_rate = if recovery {
+        ddt(recovery_charge)
+    } else {
+        0.0
+    };
+    let recovery_current = if recovery {
+        (1.0 - vp) / state.transit_time * recovery_rate
+    } else {
+        0.0
+    };
+
+    if rs > 0.0 {
+        i(a, ai) +> v(a, ai) * state.conductance + white_noise(thermal_density(ambient, state.conductance), "rs");
+    } else {
+        v(a, ai) +> 0.0;
+    }
+    charge(sidewall_charge) +> if separate {
+        separate_sidewall_charge(vdsw, card, state)
+    } else {
+        0.0
+    };
+    if separate {
+        i(a, asw) +> v(a, asw) * state.conductance_sidewall + white_noise(thermal_density(ambient, state.conductance_sidewall), "rsw");
+        i(asw, k) +> current_sidewall + ddt(sidewall_charge) + white_noise(shot_density(current_sidewall), "idsw") + flicker_noise(flicker_coefficient(current_sidewall, multiplier, kf, af), 1.0, "1overfsw");
+    } else {
+        v(a, asw) +> 0.0;
+    }
+    if ic.is_some() && analysis(Analysis::Transient) && is_static() {
+        v(ai, k) +> ic.unwrap();
+    } else {
+        i(ai, k) +> current + capcur + recovery_current + white_noise(shot_density(current), "id") + flicker_noise(flicker_coefficient(current, multiplier, kf, af), 1.0, "1overf");
+    }
+    if recovery {
+        i(qp, gnd) +> v(qp, gnd) / vp + recovery_rate - state.transit_time / vp * current;
+    } else {
+        v(qp, gnd) +> 0.0;
+    }
+    potential(stored_heat) +> cth0 * potential(tj, gnd);
+    if heating {
+        let vrs = v(a, ai);
+        let vrssw = v(a, asw);
+        let dissipated = vd * (current + capcur) + vrs * vrs * state.conductance + if separate {
+            vdsw * (current_sidewall + ddt(sidewall_charge)) + vrssw * vrssw * state.conductance_sidewall
         } else {
-            i(ai, k) +> current;
+            0.0
+        };
+        flow(tj, gnd) +> potential(tj, gnd) / rth0.unwrap_or(1.0) + ddt(stored_heat) - dissipated;
+    } else {
+        potential(tj, gnd) +> 0.0;
+    }
+    let id = current + capcur + recovery_current;
+    let gd = ddx(current, v(ai, k));
+    // with soft recovery the junction charge holds the separate sidewall's depletion charge, which reads `v(asw, k)`
+    // (`dioload.c` line 572 adds its capacitance to `DIOcap`)
+    let cd = ddx(junction, v(ai, k)) + if recovery && separate {
+        ddx(junction, v(asw, k))
+    } else {
+        0.0
+    } + if recovery {
+        state.transit_time * gd
+    } else {
+        0.0
+    };
+    let charge = junction + if recovery {
+        (1.0 - vp) * v(qp, gnd)
+    } else {
+        0.0
+    };
+    let p = dissipated_power(current + capcur, vd, state.conductance);
+    let cond = if rs > 0.0 {
+        1.0 / rs
+    } else {
+        0.0
+    };
+}
+
+digital for GeometricDiodeSelfHeating {
+    on settle() {
+        let voltage = v(a, k);
+        if fv_max.is_some() && voltage > fv_max.unwrap() {
+            emit("diode_forward_voltage", voltage: voltage, limit: fv_max.unwrap());
+        }
+        if bv_max.is_some() && -voltage > bv_max.unwrap() {
+            emit("diode_reverse_voltage", voltage: voltage, limit: bv_max.unwrap());
+        }
+        let junction_voltage = v(ai, k);
+        let current = i(ai, k);
+        if id_max.is_some() && current.abs() > id_max.unwrap().abs() {
+            emit("diode_current", current: current.abs(), voltage: voltage, limit: id_max.unwrap());
+        }
+        let rise = if rth0.is_some() {
+            potential(tj, gnd)
+        } else {
+            0.0
+        };
+        let power = dissipated_power(current, junction_voltage, series_conductance(card, device_kelvin(temp, dtemp) + rise, scale)).abs();
+        let derating = rth0.is_some() && pd_max.is_some() && te_max.is_some() && tnom.is_some();
+        if derating {
+            let limit = derated_power(pd_max.unwrap(), rise, tnom.unwrap() + CELSIUS_TO_KELVIN, rth0.unwrap());
+            if power > limit {
+                emit("diode_power", power: power, voltage: voltage, temperature: rise, limit: limit);
+            }
+            if rise > te_max.unwrap() {
+                emit("diode_temperature", temperature: rise, voltage: voltage, limit: te_max.unwrap());
+            }
+        } else if pd_max.is_some() && power > pd_max.unwrap() {
+            emit("diode_power", power: power, voltage: voltage, limit: pd_max.unwrap());
         }
     }
 }

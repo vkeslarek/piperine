@@ -3,6 +3,7 @@
 use piperine_analog_solver::device::{SolveEnvironment, AssemblySnapshot, JumpPosition, Rising};
 use piperine_analog_solver::netlist::AnalogReference;
 use crate::analyses::dc::DcSolver;
+use crate::analyses::held_nodes::HeldNodes;
 use piperine_analog_solver::math::circular_array::CircularArrayBuffer2;
 use piperine_analog_solver::math::integration::{TrBdf2, TrBdf2Phase};
 use piperine_analog_solver::math::initial_value::InitialValue;
@@ -10,7 +11,8 @@ use crate::protocol::ProposalBound;
 use crate::prelude::TransientStep;
 use std::collections::HashMap;
 
-use super::{Keep, TransientAnalysisOptions, TransientSolver, UicClamp};
+use super::{Keep, StopTick, TransientAnalysisOptions, TransientSolver};
+use piperine_digital_solver::tick::TickResolution;
 use super::step_control::{StepControlRejection, StepKind, StepPrediction, TimeLoop};
 
 /// What the protocol's analog side of a circuit of devices carries between
@@ -99,7 +101,6 @@ pub(super) struct AcceptUndo {
     pub(super) time_loop: TimeLoop,
     pub(super) prev_time_step: f64,
     pub(super) last_read_jump: bool,
-    pub(super) uic_hold: bool,
     pub(super) steps: usize,
     pub(super) cap: f64,
     pub(super) retaken: Option<f64>,
@@ -189,23 +190,14 @@ impl TransientSolver<'_> {
     }
 
     /// One equilibrium round of the transient's operating point: the DC plan
-    /// with the hold clamps, started from each pin's `init` (the first round)
+    /// with the circuit's nodes held, started from each pin's `init` (the first round)
     /// or from the last round's solution; then the assembly accepts it.
     pub(crate) fn device_op_round(
         &mut self,
         run: &mut DeviceRun,
     ) -> crate::circuit::result::Result<(ndarray::Array1<f64>, SolveEnvironment)> {
-        let uic_clamps: Vec<UicClamp> = self
-            .initial_seeds()
-            .into_iter()
-            .filter_map(|(plus, minus, ic)| plus.map(|plus| UicClamp { plus, minus, initial_condition: ic }))
-            .collect();
         let guess: Vec<InitialValue<AnalogReference, f64>> = match &run.op {
-            None => uic_clamps
-                .iter()
-                .filter(|c| c.minus.is_none())
-                .map(|c| InitialValue { reference: c.plus.clone(), value: c.initial_condition })
-                .collect(),
+            None => self.held_values(),
             Some(x) => self.system.circuit.netlist().initial_values(&self.values_of(x)),
         };
         let x = {
@@ -215,15 +207,14 @@ impl TransientSolver<'_> {
             // The operating point iterates with the transient's own plan (its Newton strategy and
             // homotopies); the plan comes back whatever the solve returned.
             let plan = std::mem::take(&mut self.plan);
-            let mut dc = DcSolver::new(self.system.circuit, context)?.with_plan(plan);
-            dc.system.uic_clamps = uic_clamps.clone();
+            let held = HeldNodes::new(self.system.circuit.abi.holds.clone());
+            let mut dc = DcSolver::holding(self.system.circuit, context, held)?.with_plan(plan);
             dc.system.time = self.options.start_time;
             dc.apply_initial_conditions(guess);
             let solved = dc.equilibrium(true);
             self.plan = dc.into_plan();
             solved?
         };
-        self.system.uic_clamps = uic_clamps;
         run.op = Some(x.clone());
         let amb = SolveEnvironment { time: self.options.start_time, is_static: true, ..self.system.ambient() };
         Ok((x, amb))
@@ -243,15 +234,14 @@ impl TransientSolver<'_> {
     /// After the operating point: its solution seeds the history rows as
     /// `compute_initial_conditions` does, and the start is recorded.
     pub(crate) fn device_begin(&mut self, run: &mut DeviceRun) -> crate::circuit::result::Result<()> {
-        self.system.uic_hold = false;
         if let Some(x) = run.op.take() {
             let iv_dc = self.system.circuit.netlist().initial_values(&self.values_of(&x));
-            let device_ic = self.device_initial_conditions(&iv_dc);
+            let held = self.held_values();
             self.push_initial(iv_dc.clone())?;
             self.push_initial(iv_dc)?;
-            if !device_ic.is_empty() {
-                self.push_initial(device_ic.clone())?;
-                self.push_initial(device_ic)?;
+            if !held.is_empty() {
+                self.push_initial(held.clone())?;
+                self.push_initial(held)?;
             }
             if !self.initial_conditions.is_empty() {
                 self.push_initial(self.initial_conditions.clone())?;
@@ -284,7 +274,6 @@ impl TransientSolver<'_> {
         step: &TransientStep,
         state: &crate::circuit::result::ReentryState,
     ) -> crate::circuit::result::Result<Vec<f64>> {
-        self.system.uic_hold = false;
         self.device_bound().analog.restore(&state.assembly);
         // The captured step's own solution: the Newton history, the time loop and the step
         // controller continue from where the continuous run stood. A shooting analysis
@@ -488,14 +477,15 @@ impl TransientSolver<'_> {
         Ok(())
     }
 
-    /// The time of the step toward `to`: `to` itself on a landing; the stop when `to` is within a tick of it; else the
+    /// The time of the step toward `to`: the stop when `to` is the stop's tick, a landing there included (§15: an
+    /// instant due on that tick reads the solution at the stop itself); `to` itself on any other landing; else the
     /// controller's own proposal when it lies within a tick of `to`.
     fn target_time(run: &DeviceRun, to: f64, landing: bool) -> f64 {
-        let stop = run.time_loop.stop;
-        if landing {
+        let last = StopTick::new(run.time_loop.stop_instant, TickResolution { seconds_per_tick: run.sample_point });
+        if last.reaches(to, last.seconds()) {
+            run.time_loop.stop
+        } else if landing {
             to
-        } else if (stop - to).abs() < run.sample_point {
-            stop
         } else if run.locates {
             // A design with a `CROSS` watch steps on the tick grid: a located crossing lands
             // on a tick (§15 T4). No parity oracle has one, so the deviation below stays theirs.
@@ -517,7 +507,6 @@ impl TransientSolver<'_> {
             time_loop: run.time_loop.clone(),
             prev_time_step: self.system.prev_time_step,
             last_read_jump: self.system.last_read_jump,
-            uic_hold: self.system.uic_hold,
             steps: run.steps.len(),
             cap: run.cap,
             retaken: run.retaken,
@@ -532,7 +521,6 @@ impl TransientSolver<'_> {
         st.steps_at_max_step += usize::from(dt_actual + run.sample_point >= self.options.max_time_step);
         st.floor_accepts += usize::from(over_error_at_floor);
         st.last_step_accepted = true;
-        self.system.uic_hold = false;
         st.min_time_step_seen = st.min_time_step_seen.min(dt_actual);
         st.max_time_step_seen = st.max_time_step_seen.max(dt_actual);
         let x = self.solver.current_guess().map(|g| g.to_vec()).unwrap_or_default();
@@ -575,7 +563,6 @@ impl TransientSolver<'_> {
         run.time_loop = undo.time_loop;
         self.system.prev_time_step = undo.prev_time_step;
         self.system.last_read_jump = undo.last_read_jump;
-        self.system.uic_hold = undo.uic_hold;
         run.steps.truncate(undo.steps);
         run.cap = undo.cap;
         run.retaken = undo.retaken;
@@ -712,6 +699,11 @@ impl DeviceRun {
             .with_unknowns(run.unknowns.clone())
     }
 
+    /// The stop of the run, on its own clock.
+    pub(crate) fn stop(&self) -> f64 {
+        self.time_loop.stop
+    }
+
     /// What cut the proposal the last `device_propose` returned.
     pub(crate) fn proposal_bound(&self) -> ProposalBound {
         self.bound
@@ -750,6 +742,7 @@ impl DeviceRun {
         self.time_loop.current_time -= moved;
         self.time_loop.origin = origin.time;
         self.time_loop.stop = origin.stop;
+        self.time_loop.stop_instant = origin.stop;
         self.proposed -= moved;
         self.attempted -= moved;
         let moved_ticks = (moved / self.sample_point).round();

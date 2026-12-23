@@ -1,0 +1,16 @@
+//! Twin of `nmos_qa_dcsw_cosym_vg5_tm50.cir`: nmos, tests/hisimhv1 dcSw_cosym: I(d) over V(d) from 0.1 to 30.1 V at V(b) = 0.0, V(g) = 5.0, V(s) = 0.0, -50 C; W = 50 um, L = 20 um; cosym = 1, rd = 0.1.
+mod devices;
+use devices::*;
+use std::spice::hisim::HisimHv1;
+
+module NmosQaDcswCosymVg5Tm50() {
+    signal b: Electrical;
+    signal d: Electrical;
+    signal g: Electrical;
+    signal s: Electrical;
+    let vd = Source { dc: 0.0 }(d, gnd);
+    let vg = Source { dc: 5.0 }(g, gnd);
+    let vs = Source { dc: 0.0 }(s, gnd);
+    let vb = Source { dc: 0.0 }(b, gnd);
+    let m1 = HisimHv1 { l: 2e-05, w: 5e-05, coovlps: Some(0), cosym: 1, tox: 7e-09, rdslp1: 0.0, nover: 1e+17, novers: Some(0.0), xqy2: 2.0, rs: Some(0.0), rd: 0.1, nsubc: 3e+17, lp: 1.5e-08, mueph1: Some(20000.0), muesr1: 600000000000000.0, bb: Some(2.0), fn1: 0.0, npext: 5e+17, clm1: 0.05, qme2: 1.0, glksd2: 1000.0, glksd3: -1000.0 }(d, g, s, b);
+}

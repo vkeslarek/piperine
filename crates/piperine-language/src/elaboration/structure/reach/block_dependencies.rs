@@ -39,7 +39,7 @@ pub(in crate::elaboration) struct BlockDependencies {
 
 impl BlockDependencies {
     /// The table of the block `statements`.
-    fn of(design: &Design, statements: &[BodyStatementId]) -> Self {
+    pub(in crate::elaboration) fn of(design: &Design, statements: &[BodyStatementId]) -> Self {
         let mut builder = TableBuilder { design, table: BlockDependencies::default() };
         for statement in statements {
             builder.add(*statement, None, false);

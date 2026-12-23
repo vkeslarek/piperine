@@ -48,10 +48,10 @@ const HEAD: &str = "module Top(in clk: Bit, in en: Bit, in k: Bit<f64>, p: Elect
 
 #[test]
 fn event_expressions_are_typed() {
-    // DIG-05 AC 1: `c.changed()`, `c.rise()`, `c.fall()`, `cross(e)`, `at(t)`, `a || b` and
+    // DIG-05 AC 1: `c.changed()`, `c.rise()`, `c.fall()`, `cross(a)`, `at(t)`, `a || b` and
     // `ev && guard` are an `Event`, in a body `let` and as the head of an `on`; a guard reads
     // anything a reaction reads, a probe included.
-    let src = "module Top(in clk: Bit, in en: Bit, in k: Bit<f64>, p: Electrical) {\n    let a = clk.changed();\n    let b = clk.rise();\n    let c = clk.fall();\n    let d = cross(v(p) - 0.5);\n    let e = at(1u + k * 2.0);\n    let f = clk.rise() || clk.fall();\n    let g = clk.rise() && en;\n    let h = (clk.rise() || en.changed()) && v(p) > 0.2;\n}";
+    let src = "module Top(in clk: Bit, in en: Bit, in k: Bit<f64>, p: Electrical) {\n    let a = clk.changed();\n    let b = clk.rise();\n    let c = clk.fall();\n    let d = cross(p);\n    let e = at(1u + k * 2.0);\n    let f = clk.rise() || clk.fall();\n    let g = clk.rise() && en;\n    let h = (clk.rise() || en.changed()) && v(p) > 0.2;\n}";
     let design = CheckedSource::standard_design_of(src);
     let types = CheckedSource::checked(&design, src);
     for name in ["a", "b", "c", "d", "e", "f", "g", "h"] {
@@ -66,10 +66,10 @@ fn event_expressions_are_typed() {
     assert!(builtins_of("rise").into_iter().chain(builtins_of("fall")).all(|b| b.is_none()));
 
     // As the heads of reactions, a guard of any `bool` included.
-    let src = ReactionSource::with_heads(&["clk.rise()", "cross(v(p) - 0.5)", "at(1.0)", "clk.rise() || en.fall()", "clk.rise() && en && v(p) > 0.0"]);
+    let src = ReactionSource::with_heads(&["clk.rise()", "cross(p)", "at(1.0)", "clk.rise() || en.fall()", "clk.rise() && en && v(p) > 0.0"]);
     let design = CheckedSource::standard_design_of(&src);
     let types = CheckedSource::checked(&design, &src);
-    for head in ["clk.rise()", "cross(v(p) - 0.5)", "at(1.0)", "clk.rise() || en.fall()", "clk.rise() && en && v(p) > 0.0"] {
+    for head in ["clk.rise()", "cross(p)", "at(1.0)", "clk.rise() || en.fall()", "clk.rise() && en && v(p) > 0.0"] {
         let found = CheckedSource::expressions_reading(&design, &types, &src, head);
         assert!(!found.is_empty() && found.iter().all(|e| types.value_type(*e) == Some(&CheckedType::Event)), "{head}: {found:?}");
     }
@@ -88,7 +88,7 @@ fn event_expressions_are_typed() {
     // (A tolerance given to `cross` types since `msl-fixes` T7, see
     // `cross_takes_ttol_and_etol_by_position_and_by_name`.)
     // No tolerance, or tolerances that are `None`, is the event the `Cross` node has.
-    let src = ReactionSource::with_heads(&["cross(v(p))", "cross(v(p), None, None)"]);
+    let src = ReactionSource::with_heads(&["cross(p)", "cross(p, None, None, None)"]);
     CheckedSource::checked(&CheckedSource::standard_design_of(&src), &src);
 }
 
@@ -219,16 +219,19 @@ fn a_continuous_at_is_e0442() {
 
 #[test]
 fn cross_or_at_as_a_value_outside_analog_is_e0441() {
-    // §13 rules 8 and 10: `cross` and `at` are placed where a module is, `analog` included; the `Event` they give is judged
-    // where it stands, so as a definition or an argument it is `E0441`. A reaction body and a `fn` are `E0350` (asserted
-    // below). Re-pinned by T280 (ELAB-06 AC 4), which retired `E0443`.
-    for placed in ["let x = cross(v(p));", "let x = at(1.0);"] {
+    // §13 rules 8, 10 and 22: `at` is placed where a module is, `analog` included, and `cross` places nothing; the `Event` they
+    // give is judged where it stands, so as a definition or an argument it is `E0441`, and a `cross` read as a `bool` in an
+    // `analog` block or in a `fn` that gives none is what `clk.rise()` is there. Re-pinned by T280 (ELAB-06 AC 4), which retired
+    // `E0443`, and by T498.
+    for placed in ["let x = cross(p);", "let x = at(1.0);"] {
         let src = format!("module Top(p: Electrical) {{ }}\nanalog for Top {{ {placed} }}");
         assert_eq!(CheckedSource::standard_findings(&src), [], "{placed}");
     }
-    let cases: [(&str, &str); 2] = [
-        ("module Top(p: Electrical, out q: Bit) { q = cross(v(p)); }", "cross(v(p))"),
-        ("fn f(x: f64) -> bool { true }\nmodule Top(p: Electrical) { let a = f(cross(v(p))); }", "cross(v(p))"),
+    let cases: [(&str, &str); 4] = [
+        ("module Top(p: Electrical, out q: Bit) { q = cross(p); }", "cross(p)"),
+        ("module Top(p: Electrical) { }\nanalog for Top { if cross(p) { i(p) +> 1.0; } }", "cross(p)"),
+        ("module Top(p: Electrical) { }\nanalog for Top { let hit = true && cross(p); }", "cross(p)"),
+        ("fn f(x: f64) -> bool { true }\nmodule Top(p: Electrical) { let a = f(cross(p)); }", "cross(p)"),
     ];
     for (src, at) in cases {
         let d = CheckedSource::standard_expected_diagnostics(src);
@@ -247,7 +250,7 @@ fn a_reaction_body_is_typed() {
     // and `now()`. The reactions of `Dpwm`, `Pid`, `RefRamp`, `Adc` and `SetpointReg` of the buck
     // are the positive cases, read as written.
     CheckedSource::assert_standard_top_clean(&BuckReactions::dpwm(), "Dpwm");
-    let pid = format!("{}\n{}", BuckReactions::buck_module("control.msl", "Pid"), "module Top() { }");
+    let pid = format!("{}\n{}", BuckReactions::buck_module(BuckSource::INTEGER_CONTROL, "Pid"), "module Top() { }");
     let design = CheckedSource::standard_design_of(&pid);
     let types = Types::check(&design, "Pid").unwrap_or_else(|d| panic!("Pid: {:?}", d.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>()));
     let got: Vec<Option<&CheckedType>> = ["e", "p", "u", "windup", "d"].iter().map(|n| types.local(CheckedSource::binding(&design, n))).collect();
@@ -350,13 +353,13 @@ fn a_definition_and_a_commit_are_e0221() {
 #[test]
 fn a_placement_in_a_reaction_is_e0350() {
     // DIG-05 AC 10 (§8.3.4): a module placed in a reaction body, in a `fn` or in a closure is
-    // `E0350`, at the placement; a core module (`ddt`, `limit`) in a reaction body is too. `cross`
-    // and `at` in a reaction body are `E0350` too (Appendix B.2.1, rows 22 and 24: `E0443` is retired, T221 and T280).
+    // `E0350`, at the placement; a core module (`noise`) in a reaction body is too, and so is
+    // `at` (Appendix B.2.1, rows 22 and 24: `E0443` is retired, T221 and T280). `cross` is a function over a carrier: it places
+    // nothing, and a reaction reads it as it reads `clk.rise()` (§13 rules 2 and 22).
     let items = "module Child() { }\nmodule Top(in clk: Bit, p: Electrical) { }\n";
     for (body, at, code) in [
         ("let c = Child();", "Child()", "E0350"),
-        ("let d = ddt(v(p));", "ddt(v(p))", "E0350"),
-        ("let e = cross(v(p));", "cross(v(p))", "E0350"),
+        ("let d = noise(1.0);", "noise(1.0)", "E0350"),
         ("let t = at(1.0);", "at(1.0)", "E0350"),
     ] {
         let src = format!("{items}digital for Top {{ on clk.rise() {{ {body} }} }}");
@@ -364,9 +367,12 @@ fn a_placement_in_a_reaction_is_e0350() {
         assert_eq!(CheckedSource::codes(&d), [code], "{body}: {:?}", d.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
         assert_eq!(CheckedSource::snippet(&src, &d[0]), at, "{body}");
     }
+    for body in ["let e = cross(p); if e { }", "if cross(p) { }", "let hit = !cross(p);"] {
+        CheckedSource::assert_standard_top_clean(&format!("{items}digital for Top {{ on clk.rise() {{ {body} }} }}"), "Top");
+    }
     for src in [
         "module Child() { }\nfn place() -> f64 { let c = Child(); 1.0 }\nmodule Top() { let x = place(); }",
-        "module Child() { }\nmodule Top(p: Electrical) { }\nanalog for Top { let x = limit(v(p), |new, old| { let c = Child(); new }); }",
+        "module Child() { }\nmodule Top(p: Electrical) { }\nanalog for Top { let x = limit(p, |new, old| { let c = Child(); new }); }",
     ] {
         let d = CheckedSource::standard_expected_diagnostics(src);
         assert_eq!(CheckedSource::codes(&d), ["E0350"], "{src}");
@@ -376,22 +382,29 @@ fn a_placement_in_a_reaction_is_e0350() {
 
 #[test]
 fn a_call_of_a_function_that_places_an_event_source_in_a_reaction_is_e0350() {
-    // §13 rule 10: a `fn` whose result is an `Event` places its `cross` where it is called, and a reaction body admits no placement: at
-    // the call, through another `fn`, as an operand and in a condition; a `cross` that is an operand is no other. A `fn` that places
-    // none is read as the `bool` of its event (rule 2), and a head and an `analog` block admit the placement.
-    let items = "fn crossed(x: f64) -> Event { cross(x) }\nfn through(x: f64) -> Event { crossed(x) }\nfn risen(c: Bit, e: Bit) -> Event { c.rise() && e }\nmodule Top(in clk: Bit, in en: Bit, p: Electrical, out q: Bit = false) { }\n";
+    // §13 rule 10: a `fn` whose result is an `Event` places its `at` where it is called, and a reaction body admits no placement: at
+    // the call, through another `fn`, as an operand and in a condition; an `at` that is an operand is no other. A `fn` that gives a
+    // `cross` places nothing and is read as the `bool` of its event (rule 2), as one of an edge is, and a head and an `analog` block
+    // admit both.
+    let items = "fn timed(x: Electrical) -> Event { at(1u) }\nfn through(x: Electrical) -> Event { timed(x) }\nfn crossed(x: Electrical) -> Event { cross(x) }\nfn risen(c: Bit, e: Bit) -> Event { c.rise() && e }\nmodule Top(in clk: Bit, in en: Bit, p: Electrical, out q: Bit = false) { }\n";
     for (body, at) in [
-        ("q <- crossed(v(p));", "crossed(v(p))"),
-        ("let c = through(v(p)); q <- c;", "through(v(p))"),
-        ("if clk.rise() || crossed(v(p)) { q <- true; }", "crossed(v(p))"),
-        ("if clk.rise() || cross(v(p)) { q <- true; }", "cross(v(p))"),
+        ("q <- timed(p);", "timed(p)"),
+        ("let c = through(p); q <- c;", "through(p)"),
+        ("if clk.rise() || timed(p) { q <- true; }", "timed(p)"),
+        ("if clk.rise() || at(1u) { q <- true; }", "at(1u)"),
     ] {
         let src = format!("{items}digital for Top {{ on clk.rise() {{ {body} }} }}");
         let d = CheckedSource::standard_expected_diagnostics(&src);
         assert_eq!(CheckedSource::codes(&d), ["E0350"], "{body}: {:?}", d.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
         assert_eq!(CheckedSource::snippet(&src, &d[0]), at, "{body}");
     }
-    for body in ["digital for Top { on clk.rise() { q <- risen(clk, en); } }", "digital for Top { on through(v(p)) { q <- true; } }", "analog for Top { let c = through(v(p)); crossed(v(p)); }"] {
+    for body in [
+        "digital for Top { on clk.rise() { q <- risen(clk, en); } }",
+        "digital for Top { on clk.rise() { q <- crossed(p); } }",
+        "digital for Top { on clk.rise() { if clk.rise() || cross(p) { q <- true; } } }",
+        "digital for Top { on through(p) { q <- true; } }",
+        "analog for Top { let c = through(p); crossed(p); }",
+    ] {
         CheckedSource::assert_standard_top_clean(&format!("{items}{body}"), "Top");
     }
 }
@@ -448,8 +461,8 @@ fn a_repeated_field_is_e0604_and_an_event_field_is_a_bool() {
 
 #[test]
 fn a_field_type_conflict_is_e0605() {
-    // DIG-05 AC 13 (§19 rule 12): one field with two types on one stream of a module is `E0605`, also through a function the module calls. Two modules
-    // are two instances and write two streams.
+    // DIG-05 AC 13 (§19 rule 12): one field with two types on one stream is `E0605`, also through a function the module calls. The stream is one for
+    // the design, so two modules that write it are held to one type too (re-pinned: STRM-01 AC 2)
     for (src, at) in [
         ("module Top(in clk: Bit) { }\ndigital for Top { on clk.rise() { emit(\"conv\", x: 1.0); emit(\"conv\", x: true); } }", "true"),
         ("fn note(v: f64) { emit(\"conv\", x: v); }\nmodule Top(in clk: Bit) { }\ndigital for Top { on clk.rise() { note(1.0); emit(\"conv\", x: true); } }", "true"),
@@ -459,7 +472,8 @@ fn a_field_type_conflict_is_e0605() {
         assert_eq!(CheckedSource::snippet(src, &d[0]), at, "{src}");
     }
     let src = "module A(in clk: Bit) { }\ndigital for A { on clk.rise() { emit(\"conv\", x: 1.0); } }\nmodule Top(in clk: Bit) { let a = A(clk); }\ndigital for Top { on clk.rise() { emit(\"conv\", x: true); } }";
-    CheckedSource::assert_standard_top_clean(src, "Top");
+    let d = CheckedSource::standard_expected_diagnostics(src);
+    assert_eq!(CheckedSource::codes(&d), ["E0605"], "{src}: {:?}", d.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
     // The writers of the reserved streams, with every field they take, are fine.
     let src = "module Top(in clk: Bit) { }\ndigital for Top { on clk.rise() { check(\"cover\", \"hit\", pass: true, margin: 0.5); finish(failed: false, msg: \"done\"); } }";
     CheckedSource::assert_standard_top_clean(src, "Top");
@@ -525,14 +539,14 @@ fn an_emit_reached_from_analog_through_a_fn_checks() {
 
 #[test]
 fn cross_takes_ttol_and_etol_by_position_and_by_name() {
-    // FIX-12 AC 1: `cross(e, ttol, etol)` with either tolerance left out, positionally or by
+    // FIX-12 AC 1: `cross(a, b, ttol, etol)` with either tolerance left out, positionally or by
     // name (§3.2), is an `Event`; the binding of each call keeps its tolerance in its slot.
     let heads = [
-        ("cross(v(p), 1p)", [Some("v(p)"), Some("1p"), None]),
-        ("cross(v(p), etol: 1u)", [Some("v(p)"), None, Some("1u")]),
-        ("cross(v(p), 1p, 1u)", [Some("v(p)"), Some("1p"), Some("1u")]),
-        ("cross(v(p), etol: 1u, ttol: 1p)", [Some("v(p)"), Some("1p"), Some("1u")]),
-        ("cross(v(p), None, Some(1u))", [Some("v(p)"), Some("None"), Some("Some(1u)")]),
+        ("cross(p, ttol: 1p)", [Some("p"), None, Some("1p"), None]),
+        ("cross(p, etol: 1u)", [Some("p"), None, None, Some("1u")]),
+        ("cross(p, None, 1p, 1u)", [Some("p"), Some("None"), Some("1p"), Some("1u")]),
+        ("cross(p, etol: 1u, ttol: 1p)", [Some("p"), None, Some("1p"), Some("1u")]),
+        ("cross(p, None, None, Some(1u))", [Some("p"), Some("None"), Some("None"), Some("Some(1u)")]),
     ];
     for (head, wanted) in heads {
         let src = ReactionSource::with_heads(&[head]);
@@ -543,11 +557,10 @@ fn cross_takes_ttol_and_etol_by_position_and_by_name() {
         let bound: Vec<Option<&str>> = types.binding(call).unwrap_or_else(|| panic!("no binding for `{head}`")).iter().map(|s| s.map(|e| &src[design.expression_node(e).span.range()])).collect();
         assert_eq!(bound, wanted, "{head}");
     }
-    // A name that is no parameter, one bound twice, `e` by name, and a count the declaration cannot take (the plain
-    // mismatch of a core module's own count). Since code-clarity T107 the names are `cross`'s declared ports, so a name
-    // is judged where any module's named argument is, at resolution (`E0140` there), the count by the checker of a design
+    // A name that is no parameter, one bound twice, `e` by name, and a count the declaration cannot take. The
+    // names are `cross`'s declared parameters, so a name is judged where any function's named argument is, at resolution (`E0140` there), the count by the checker of a design
     // that resolves.
-    for (head, code) in [("cross(v(p), atol: 1u)", "E0140"), ("cross(v(p), 1p, ttol: 2p)", "E0140"), ("cross(v(p), e: 1.0)", "E0140"), ("cross(v(p), 1p, 1u, 2u)", "E0141"), ("cross()", "E0141")] {
+    for (head, code) in [("cross(p, atol: 1u)", "E0140"), ("cross(p, None, 1p, ttol: 2p)", "E0140"), ("cross(p, e: 1.0)", "E0140"), ("cross(p, None, 1p, 1u, 2u)", "E0141"), ("cross()", "E0141")] {
         let src = ReactionSource::with_heads(&[head]);
         let design = Design::builder().source("top.msl", &src).build();
         let codes: Vec<String> = match design.diagnostics() {
@@ -697,7 +710,7 @@ fn a_function_returning_event_is_the_result_of_a_module() {
 #[test]
 fn a_generic_function_returning_event_is_an_event_at_each_nature() {
     // UE-04 AC 1, §3.8: `crossed<N>` returns an `Event` whatever nature its argument has
-    let src = "fn crossed<N: Continuous>(a: N) -> Event { cross(potential(a)) }\nmodule Top(a: Electrical, t: Thermal, out q: Bit = false) { }\ndigital for Top { on crossed(a) { q <- true; } on crossed(t) { q <- false; } }";
+    let src = "fn crossed<N: Continuous>(a: N) -> Event { cross(a) }\nmodule Top(a: Electrical, t: Thermal, out q: Bit = false) { }\ndigital for Top { on crossed(a) { q <- true; } on crossed(t) { q <- false; } }";
     let design = CheckedSource::standard_design_of(src);
     let types = CheckedSource::checked(&design, src);
     for call in ["crossed(a)", "crossed(t)"] {

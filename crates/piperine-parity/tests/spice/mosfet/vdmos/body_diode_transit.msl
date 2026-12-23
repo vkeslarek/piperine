@@ -1,0 +1,15 @@
+//! Twin of `body_diode_transit.cir`: the reverse recovery of the body diode by its transit-time charge alone (tt, no vp): forward at -2 V through 10 Ohm, switched to 10 V at 500 ns.
+mod devices;
+use devices::*;
+use std::spice::mosfet::Vdmos;
+use std::spice::source::{VoltageSource, pulse};
+
+module BodyDiodeTransit() {
+    signal vin: Electrical;
+    signal d: Electrical;
+    signal g: Electrical;
+    let v1 = VoltageSource(vin, gnd) { waveform: pulse { v1: -2.0, v2: 10.0, td: 500n, tr: 10n, tf: 10n, pw: Some(1u), per: Some(2u) } };
+    let r1 = Resistor { r: 10.0 }(vin, d);
+    let v2 = Source { dc: 0.0 }(g, gnd);
+    let m1 = Vdmos { vto: Some(4.0), kp: Some(25.0), is: 2.5p, n: 1.1, rb: 0.01, cjo: 0.5n, tt: 100n }(d, g, gnd);
+}

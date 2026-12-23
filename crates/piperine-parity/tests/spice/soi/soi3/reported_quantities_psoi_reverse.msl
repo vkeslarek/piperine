@@ -1,0 +1,32 @@
+//! Twin of `reported_quantities_psoi_reverse.cir`: three parallel psoi with their bodies floating (the psoi card of the same oxides and doping, u0 200, vto -0.6, m 3) in reverse mode at 75 °C, the drain 1 V above the source and the gate at -1.5 V: the values ngspice reports of the instance (soi3ask.c).
+mod devices;
+use devices::*;
+use std::spice::soi::{Soi3, Soi3Polarity};
+
+/// The card of the twin (`.model PS`).
+alias Ps = Soi3 {
+    polarity: Soi3Polarity::Psoi,
+    tof: 1e-08,
+    tob: 4e-07,
+    tb: 2e-07,
+    nsub: Some(1e+17),
+    u0: Some(200.0),
+    vto: Some(-0.6),
+    theta: 0.05,
+    lambda: Some(2e-08),
+    rd: Some(10.0),
+    rs: Some(10.0),
+    js: 1e-10,
+};
+
+module ReportedQuantitiesPsoiReverse() {
+    signal d: Electrical;
+    signal g: Electrical;
+    signal gb: Electrical;
+    signal s: Electrical;
+    let vd = Source { dc: 1.0 }(d, gnd);
+    let vg = Source { dc: -1.5 }(g, gnd);
+    let vs = Source { dc: 0.0 }(s, gnd);
+    let vgb = Source { dc: 0.0 }(gb, gnd);
+    let m1 = Ps { l: Some(1e-06), w: Some(1e-05), m: Some(3.0) }(d, g, s, gb);
+}

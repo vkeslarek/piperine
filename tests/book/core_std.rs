@@ -251,11 +251,11 @@ fn the_convolve_low_pass_follows_its_ramp_and_its_rc_response() {
 
 #[test]
 fn a_varying_convolve_is_e0458_and_a_late_kernel_looks_back_its_lag() {
-    // core-std~54d7bc1d: "E0458 convolve(x, |lag| lag + now(), 1.0, r)", and core-std~8a52b690: "A closure that reads
+    // core-std~54d7bc1d: "E0458 convolve(a, |lag| lag + now(), 1.0, r)", and core-std~8a52b690: "A closure that reads
     // now(), or a steady that reads a voltage, is error E0458. convolve adds no time point of its own: a kernel that is
     // zero until a lag T looks back exactly T": each refused at its argument; `K(lag) = max(lag - T, 0)` with `T` 0.25 ms
     // on the ramp `1000 * now()` reads 0.75 V at 1 ms, the ramp as it was 0.25 ms before
-    let design = |kernel: &str, steady: &str| format!("module Top() {{ signal a: Electrical; signal b: Electrical; let y = convolve(v(a), {kernel}, {steady}, |f| (1.0, 0.0)); }}\nanalog for Top {{ v(a) +> 1000.0 * now(); v(b) +> y; }}\n");
+    let design = |kernel: &str, steady: &str| format!("module Top() {{ signal a: Electrical; signal b: Electrical; let y = convolve(a, {kernel}, {steady}, |f| (1.0, 0.0)); }}\nanalog for Top {{ v(a) +> 1000.0 * now(); v(b) +> y; }}\n");
     let timed = Faulty::elaborating("core-std~54d7bc1d", &design("|lag| lag + now()", "1.0"), "Top");
     // re-pinned by T227: the checker's position judge says it (row 19, by the content stage), its message naming the position,
     // the stage admitted, the stage read and what is read, in place of the elaborator's message naming the input and the module

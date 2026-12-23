@@ -1,0 +1,17 @@
+//! Twin of `gate_charge_tran.cir`: a gate pulsed from below pinch-off to 0 V through 1 kOhm: Statz's gate charge stepped between accepted points, in the linear region and in saturation.
+mod devices;
+use devices::*;
+use std::spice::mesfet::{Mesfet, MesfetPolarity};
+use std::spice::source::{VoltageSource, pulse};
+
+module GateChargeTran() {
+    signal vin: Electrical;
+    signal g: Electrical;
+    signal vdd: Electrical;
+    signal d: Electrical;
+    let v1 = VoltageSource(vin, gnd) { waveform: pulse { v1: -1.5, v2: 0.0, td: 1n, tr: 2n, tf: 2n, pw: Some(10n), per: Some(30n) } };
+    let r1 = Resistor { r: 1000.0 }(vin, g);
+    let v2 = Source { dc: 3.0 }(vdd, gnd);
+    let r2 = Resistor { r: 1000.0 }(vdd, d);
+    let z1 = Mesfet { polarity: MesfetPolarity::Nmf, vt0: -1.3, alpha: 3.0, beta: 1.4e-3, lambda: 0.03, rd: 10.0, rs: 10.0, cgs: 1e-12, cgd: 0.5e-12, pb: 0.8 }(d, g, gnd);
+}

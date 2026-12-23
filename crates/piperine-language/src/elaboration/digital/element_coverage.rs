@@ -8,6 +8,7 @@
 use super::DigitalLowering;
 use piperine_ir::{CarrierWindow, Drive};
 
+use super::carrier_arrays::ArrayShape;
 use crate::msl::Diagnostic;
 use crate::pom::DeclarationId;
 use crate::types::{ElementCoverage, CheckedType};
@@ -17,10 +18,6 @@ impl DigitalLowering<'_, '_, '_> {
     /// element no undelayed definition and no `out` port of a child names, with no initial value, is `E0187` naming
     /// it; an initial value over elements every `out` port holds is `E0223`.
     pub(in crate::elaboration) fn judge_element_coverage(&mut self, module: DeclarationId, instance: &str) {
-        // an item refused inside generation is the one diagnostic: it names elements the refusal dropped, no cascade
-        if !self.state.structure.generated.refused.is_empty() {
-            return;
-        }
         // the carriers declared inside generation are the body's too, one array each (§8.2.23)
         let mut children = self.state.design.declaration_data(module).children.clone();
         children.extend(self.state.structure.generated.elaborated());
@@ -33,29 +30,42 @@ impl DigitalLowering<'_, '_, '_> {
             if !missing && !handed && !defined {
                 continue;
             }
+            // the drives of a resolved carrier are judged by its drive type (§5.2.12): only the initial value under them is left
+            if let Some((base, shape)) = self.separate_array(0, decl) {
+                if defined {
+                    self.judge_defined_resolved_array(decl, base.carrier..base.carrier + shape.count() as u32, instance);
+                }
+                continue;
+            }
             // a scalar carrier is one element: a drive written inside generation is judged here as well
             let (Some(carrier), Some(array)) = (self.state.structure.frames[0].carriers.get(&decl).copied(), self.state.constants.typed_carrier(decl)) else { continue };
-            let Some(shape) = self.shape_in(&array, 0) else { continue };
+            let Some(shape) = self.shape_in(&array, 0, decl) else { continue };
             let total = shape.count();
             if missing {
-                self.judge_missing_initial_value(decl, carrier, &array, total, instance);
+                self.judge_missing_initial_value(decl, carrier, (&array, &shape), instance);
             }
-            if handed {
-                self.judge_handed_initial_value(decl, carrier, total, instance);
-            }
-            if defined {
+            // an operator's elements are defined as what its port holds (`hoist.rs`): the drive is the instance's, so one code tells it
+            let held_by_instances = handed && self.judge_handed_initial_value(decl, carrier, total, instance);
+            if defined && !held_by_instances {
                 self.judge_defined_initial_value(decl, carrier, total, instance);
             }
         }
     }
 
-    /// `E0187` naming the elements of the array `decl` (carrier `carrier` of the body, `total` elements) that no driver names.
-    fn judge_missing_initial_value(&mut self, decl: DeclarationId, carrier: u32, array: &CheckedType, total: u64, instance: &str) {
-        let mut coverage = self.handed_coverage(carrier, total);
+    /// `E0187` naming the elements of the array `decl` (carrier `carrier` of the body, of the type `array` and the shape `shape`)
+    /// that no driver names.
+    fn judge_missing_initial_value(&mut self, decl: DeclarationId, carrier: u32, (array, shape): (&CheckedType, &ArrayShape), instance: &str) {
+        let mut coverage = self.handed_coverage(carrier, shape.count());
         self.cover_definitions(&mut coverage, carrier);
         let data = self.state.design.declaration_data(decl).clone();
         let name = data.name.as_ref().map_or("", |n| n.text.as_str()).to_string();
-        let Some(unnamed) = coverage.unnamed(&self.state.design.element_naming(decl)) else { return };
+        let naming = self.state.design.element_naming(decl);
+        // an element of an array with a gap is named by its iteration, not by where it is stored (§8.2.7)
+        let unnamed = match shape.has_gap() {
+            true => coverage.unnamed_elements(&naming, |stored| shape.subscripts(stored)),
+            false => coverage.unnamed(&naming),
+        };
+        let Some(unnamed) = unnamed else { return };
         let CheckedType::Carrier { value, .. } = array.innermost() else { return };
         let found = value.name(self.state.design);
         let message = format!("`{unnamed}` in `{instance}` has no initial value and its type `{found}` does not implement `Default`: a carrier has a value from (0, 0) on (§3.3.4)");
@@ -63,25 +73,41 @@ impl DigitalLowering<'_, '_, '_> {
         self.report(data.file, Diagnostic::new("E0187", message, data.span, "no initial value").with_help(help));
     }
 
-    /// `E0223` for the array `decl` when `out` ports of children hold every one of its `total` elements.
-    fn judge_handed_initial_value(&mut self, decl: DeclarationId, carrier: u32, total: u64, instance: &str) {
+    /// `E0223` for the array `decl` when `out` ports of children hold every one of its `total` elements. Whether it reported.
+    fn judge_handed_initial_value(&mut self, decl: DeclarationId, carrier: u32, total: u64, instance: &str) -> bool {
         if !self.handed_coverage(carrier, total).is_complete() {
-            return;
+            return false;
         }
         let data = self.state.design.declaration_data(decl).clone();
         let name = data.name.as_ref().map_or("", |n| n.text.as_str()).to_string();
         let message = format!("`{name}` has an initial value and every element is handed to an `out` port in `{instance}`: the instance holds the drive, so the declaring module may give none (§5.2.6)");
         self.report(data.file, Diagnostic::new("E0223", message, data.span, "initial value without the drive"));
+        true
     }
 
     /// `E0338` for the array `decl` when undelayed definitions name every one of its `total` elements: the initial value
     /// would apply to none (§8.2.21). With an element left, the initial value is that element's.
     fn judge_defined_initial_value(&mut self, decl: DeclarationId, carrier: u32, total: u64, instance: &str) {
         let mut coverage = ElementCoverage::counted(total);
-        self.cover_definitions(&mut coverage, carrier);
-        if !coverage.is_complete() {
-            return;
+        // a definition of a field leaves the others to the initial value (`field_definitions.rs`)
+        for drive in self.state.digital.structure.drives.iter().filter(|drive| drive.carrier == carrier && drive.after.is_none() && drive.path.is_empty()) {
+            Self::cover_drive(&mut coverage, drive);
         }
+        if coverage.is_complete() {
+            self.initial_value_under_definitions(decl, instance);
+        }
+    }
+
+    /// `E0338` for the array `decl` of resolved carriers, the carriers `carriers`, when an undelayed definition names each.
+    fn judge_defined_resolved_array(&mut self, decl: DeclarationId, carriers: std::ops::Range<u32>, instance: &str) {
+        let defined: std::collections::BTreeSet<u32> = self.state.digital.structure.drives.iter().filter(|drive| drive.after.is_none() && drive.path.is_empty()).map(|drive| drive.carrier).collect();
+        if carriers.clone().all(|carrier| defined.contains(&carrier)) {
+            self.initial_value_under_definitions(decl, instance);
+        }
+    }
+
+    /// The report of an initial value of `decl` that no element of it takes.
+    pub(super) fn initial_value_under_definitions(&mut self, decl: DeclarationId, instance: &str) {
         let data = self.state.design.declaration_data(decl).clone();
         let name = data.name.as_ref().map_or("", |n| n.text.as_str()).to_string();
         let message = format!("`{name}` has an initial value and an undelayed definition of every element in `{instance}`: the definitions would replace it in the microstep that commits them (§8.2.21)");

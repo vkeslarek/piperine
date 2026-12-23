@@ -1,0 +1,36 @@
+//! Twin of `ac_linear.cir`: the charges of an nsoi with its body floating (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10) in the linear region, the drain fed from 0.1 V through 10 kOhm and the gate from 1.5 V through 100 kOhm.
+mod devices;
+use devices::*;
+use std::spice::soi::{Soi3, Soi3Polarity};
+
+/// The card of the twin (`.model NS`).
+alias Ns = Soi3 {
+    polarity: Soi3Polarity::Nsoi,
+    tof: 1e-08,
+    tob: 4e-07,
+    tb: 2e-07,
+    nsub: Some(1e+17),
+    u0: Some(500.0),
+    vto: Some(0.6),
+    theta: 0.05,
+    lambda: Some(2e-08),
+    rd: Some(10.0),
+    rs: Some(10.0),
+    js: 1e-10,
+};
+
+module AcLinear() {
+    signal d: Electrical;
+    signal dd: Electrical;
+    signal g: Electrical;
+    signal gb: Electrical;
+    signal s: Electrical;
+    signal vgate: Electrical;
+    let vin = Source { dc: 1.5, ac: 1.0 }(vgate, gnd);
+    let rg = Resistor { r: 100000.0 }(vgate, g);
+    let vdd = Source { dc: 0.1 }(dd, gnd);
+    let rd = Resistor { r: 10000.0 }(dd, d);
+    let vs = Source { dc: 0.0 }(s, gnd);
+    let vgb = Source { dc: 0.0 }(gb, gnd);
+    let m1 = Ns { l: Some(1e-06), w: Some(1e-05) }(d, g, s, gb);
+}

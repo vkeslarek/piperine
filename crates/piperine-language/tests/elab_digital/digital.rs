@@ -119,6 +119,11 @@ impl EdgeSource {
     fn edges(digital: &str) -> String {
         format!("module M(a: Electrical, in c: Bit, in d: Bit<u8>, out q: Bit = false) {{ }}\ndigital for M {{ {digital} }}\nmodule Top() {{ signal n: Electrical; signal c: Bit = false; signal d: Bit<u8> = 0; signal q: Bit; let m = M(n, c, d, q); }}")
     }
+
+    /// The design of [`Self::edges`] whose module `M` holds `v(a) - 0.5` on the signal `over`.
+    fn edges_over_half(digital: &str) -> String {
+        Self::edges(digital).replace("q: Bit = false) { }\n", "q: Bit = false) { signal over: Tracked; }\nanalog for M { potential(over) +> v(a) - 0.5; }\n")
+    }
 }
 
 /// The designs and tops the invariant tests run over.
@@ -153,7 +158,7 @@ fn carriers_follow_ports_then_signals() {
     );
     // `Pid` whole: its five ports, then its three signals, each folded initial value of the
     // carried type (`integ: Bit<i32> = 0`, `e_prev: Bit<i16> = 0`).
-    let ir = SourceElaboration::ir(&BuckSource::item("control.msl", "pub module Pid("), "Pid");
+    let ir = SourceElaboration::ir(&BuckSource::item(BuckSource::INTEGER_CONTROL, "pub module Pid("), "Pid");
     let read = Read { ir: &ir };
     assert_eq!(
         read.carriers("Pid"),
@@ -343,7 +348,7 @@ fn changed_rise_fall_and_cross_lower_to_events() {
     let values = std::fs::read_to_string(format!("{}/std/values.msl", env!("CARGO_MANIFEST_DIR"))).expect("std/values.msl");
     assert!(values.contains("self.changed() && !self.prev() && self"), "the stdlib `rise` is the oracle");
     assert!(values.contains("self.changed() && self.prev() && !self"), "the stdlib `fall` is the oracle");
-    let src = EdgeSource::edges("on c.changed() { q <- true; }\non c.rise() { q <- true; }\non c.fall() { q <- false; }\non cross(v(a) - 0.5) { q <- true; }\non d.changed() && d.prev() == 3 { q <- true; }");
+    let src = EdgeSource::edges_over_half("on c.changed() { q <- true; }\non c.rise() { q <- true; }\non c.fall() { q <- false; }\non cross(over) { q <- true; }\non d.changed() && d.prev() == 3 { q <- true; }");
     let ir = SourceElaboration::ir(&src, "Top");
     let read = Read { ir: &ir };
     let m = read.body("M");
@@ -424,7 +429,7 @@ fn an_or_head_is_one_reaction_or_one_per_disjunct() {
     let src = "module M(a: Electrical, in x: Bit, in y: Bit, out q: Bit = false) { }\n\
                digital for M {\n\
                  on x.rise() || y.rise() { q <- true; }\n\
-                 on cross(v(a)) || (x.changed() && v(a) > 0.0) { q <- false; }\n\
+                 on cross(a) || (x.changed() && v(a) > 0.0) { q <- false; }\n\
                }\n\
                module Top() { signal n: Electrical; signal x: Bit = false; signal y: Bit = false; signal q: Bit; let m = M(n, x, y, q); }";
     let ir = SourceElaboration::ir(src, "Top");
@@ -451,7 +456,7 @@ fn a_split_head_over_an_emitting_body_is_one_reaction() {
     // FIX-13 AC 3 (§13): two disjuncts over a body that emits a record are one reaction on both
     // events: it runs once per microstep, so it writes one record when both fire.
     let src = "module M(a: Electrical, in x: Bit, out q: Bit = false) { }\n\
-               digital for M { on cross(v(a)) || (x.changed() && v(a) > 0.0) { emit(\"log\", n: 1.0); } }\n\
+               digital for M { on cross(a) || (x.changed() && v(a) > 0.0) { emit(\"log\", n: 1.0); } }\n\
                module Top() { signal n: Electrical; signal x: Bit = false; signal q: Bit; let m = M(n, x, q); }";
     let ir = SourceElaboration::ir(src, "Top");
     let m = Read { ir: &ir }.body("M");
@@ -552,7 +557,7 @@ fn a_reaction_body_lowers_in_source_order() {
     // `Pid` (control.msl), statement by statement: the hand transcription of `ir-rust` T29. Its one listed difference,
     // `DUTY_MAX as i32` folded to `2880i32` (DIG-08 AC 2), is gone: a reaction asks no known value, so the cast of the
     // constant is lowered as written, `(2880u12 as i32)` as the transcription has it (P3.3, EVAL-03 AC 4).
-    let src = format!("{}\n{}", BuckSource::spec(), BuckSource::module_with_digital("control.msl", "Pid"));
+    let src = format!("{}\n{}", BuckSource::spec(), BuckSource::module_with_digital(BuckSource::INTEGER_CONTROL, "Pid"));
     let ir = SourceElaboration::ir(&src, "Pid");
     // `Pid` reads `run`, `reference` and `meas` directly (explicit-unknowns T24, T31): the fixture, the earlier
     // transcription, is read without its flag (`golden`) and joins `windup` with `&&` and `||`
@@ -719,15 +724,16 @@ fn the_core_goldens_are_unchanged() {
 
 #[test]
 fn cross_tolerances_lower_to_the_event() {
-    // FIX-12 AC 1 and 2: `cross(e, 1p)`, `cross(e, etol: 1u)`, `cross(e, 1p, 1u)` and a param
+    // FIX-12 AC 1 and 2: `cross(a, ttol: 1p)`, `cross(a, etol: 1u)`, `cross(a, None, 1p, 1u)` and a param
     // tolerance lower onto the event; a tolerance left out stays absent (the solver's default).
-    let src = "module M(a: Electrical, out q: Bit = false) { tt: f64 = 2p; }\n\
+    let src = "module M(a: Electrical, out q: Bit = false) { signal over: Tracked; tt: f64 = 2p; }\n\
+               analog for M { potential(over) +> v(a) - 0.5; }\n\
                digital for M {\n\
-                 on cross(v(a) - 0.5) { q <- true; }\n\
-                 on cross(v(a) - 0.5, 1p) { q <- true; }\n\
-                 on cross(v(a) - 0.5, etol: 1u) { q <- true; }\n\
-                 on cross(v(a) - 0.5, 1p, 1u) { q <- true; }\n\
-                 on cross(v(a) - 0.5, tt, None) { q <- true; }\n\
+                 on cross(over) { q <- true; }\n\
+                 on cross(over, ttol: 1p) { q <- true; }\n\
+                 on cross(over, etol: 1u) { q <- true; }\n\
+                 on cross(over, None, 1p, 1u) { q <- true; }\n\
+                 on cross(over, None, tt, None) { q <- true; }\n\
                }\n\
                module Top() { signal n: Electrical; signal q: Bit; let m = M(n, q); }";
     let ir = SourceElaboration::ir(src, "Top");
@@ -743,9 +749,9 @@ fn cross_tolerances_lower_to_the_event() {
         .collect();
     let (p, u) = (Expression::Real(IrReal::new(1e-12)), Expression::Real(IrReal::new(1e-6)));
     assert_eq!(tolerances[0], (None, None), "left out: no tolerance");
-    assert_eq!(tolerances[1], (Some(&p), None), "positional ttol");
+    assert_eq!(tolerances[1], (Some(&p), None), "named ttol");
     assert_eq!(tolerances[2], (None, Some(&u)), "named etol");
-    assert_eq!(tolerances[3], (Some(&p), Some(&u)), "both");
+    assert_eq!(tolerances[3], (Some(&p), Some(&u)), "both, by position after `b`");
     assert!(matches!(tolerances[4], (Some(Expression::Param(_)), None)), "a param, with None: {:?}", tolerances[4]);
 }
 
@@ -757,16 +763,18 @@ fn a_cross_tolerance_that_is_not_constant_is_p0001() {
     // `ttol` (asserted below; nothing refuses the `let` inside the tolerance)
     for tolerance in ["v(a)", "c"] {
         let src = format!(
-            "module M(a: Electrical, in c: Bit<f64>, out q: Bit = false) {{ }}\n\
-             digital for M {{ on cross(v(a) - 0.5, {tolerance}) {{ q <- true; }} }}\n\
+            "module M(a: Electrical, in c: Bit<f64>, out q: Bit = false) {{ signal over: Tracked; }}\n\
+             analog for M {{ potential(over) +> v(a) - 0.5; }}\n\
+             digital for M {{ on cross(over, ttol: {tolerance}) {{ q <- true; }} }}\n\
              module Top() {{ signal n: Electrical; signal c: Bit<f64> = 0.0; signal q: Bit; let m = M(n, c, q); }}"
         );
         let err = SourceElaboration::run(&src, "Top").expect_err(tolerance);
         assert_eq!(SourceElaboration::codes(&err), ["E0444"], "{tolerance}");
         assert!(err[0].diagnostic.message.contains("the `ttol` or `etol` of a `cross` admits at most `param`"), "{tolerance}: {}", err[0].diagnostic.message);
     }
-    let block = "module M(a: Electrical, out q: Bit = false) { }\n\
-                 digital for M { on cross(v(a) - 0.5, { let t = 1p; t }) { q <- true; } }\n\
+    let block = "module M(a: Electrical, out q: Bit = false) { signal over: Tracked; }\n\
+                 analog for M { potential(over) +> v(a) - 0.5; }\n\
+                 digital for M { on cross(over, ttol: { let t = 1p; t }) { q <- true; } }\n\
                  module Top() { signal n: Electrical; signal q: Bit; let m = M(n, q); }";
     let ir = SourceElaboration::ir(block, "Top");
     use piperine_ir::{EventSource, Expression, IrReal};
@@ -898,24 +906,24 @@ fn a_generic_event_function_runs_for_the_nature_it_is_called_at() {
     // §3.8 with §13 rule 7 (UE-04 AC 1): `crossed<N>` is the `cross` of the potential of its argument, whose nature each
     // call instantiates: the same function is the electrical crossing for an `Electrical` node and the thermal one for a
     // `Thermal` node
-    let function = "fn crossed<N: Continuous>(a: N) -> Event { cross(potential(a)) }\n";
+    let function = "fn crossed<N: Continuous>(a: N) -> Event { cross(a) }\n";
     let design = |head: &str| {
         let module = "module M(a: Electrical, t: Thermal, out q: Bit = false) { }\n";
         let top = "module Top() { signal n: Electrical; signal h: Thermal; signal q: Bit; let m = M(n, h, q); }";
         SourceElaboration::ir(&format!("{function}{module}digital for M {{ on {head} {{ q <- true; }} }}\n{top}"), "Top").print_structural()
     };
-    assert_eq!(design("crossed(a)"), design("cross(v(a))"), "an electrical node");
-    assert_eq!(design("crossed(t)"), design("cross(temp(t))"), "a thermal node");
+    assert_eq!(design("crossed(a)"), design("cross(a)"), "an electrical node");
+    assert_eq!(design("crossed(t)"), design("cross(t)"), "a thermal node");
     assert_ne!(design("crossed(a)"), design("crossed(t)"), "two instances of one function");
 }
 
 #[test]
 fn an_event_function_as_the_result_of_a_module_is_its_event_in_the_module_frame() {
     // §13 (UE-04 AC 1): `module Ready(..) -> Event { handshake(c, e) }` placed in a head is the event of its body, over the
-    // module's own ports (`Ready$0.c`, `Ready$0.e`)
+    // module's own ports (`Ready#[0].c`, `Ready#[0].e`)
     let functions = "fn handshake(c: Bit, e: Bit) -> Event { c.rise() && e }\nmodule Ready(in c: Bit, in e: Bit) -> Event { handshake(c, e) }\n";
     let printed = Head::reaction(functions, "Ready(clk, en)");
-    assert!(printed.contains("event E0 changed Ready$0.c guard (((!Ready$0.c.prev()) && Ready$0.c) && Ready$0.e)"), "{printed}");
+    assert!(printed.contains("event E0 changed Ready#[0].c guard (((!Ready#[0].c.prev()) && Ready#[0].c) && Ready#[0].e)"), "{printed}");
 }
 
 #[test]

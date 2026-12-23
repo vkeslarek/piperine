@@ -1,0 +1,8 @@
+* the subthreshold region at 75 C: the gate swept from 2 V to 5 V at a drain of 1 V, with subshift, ksubthres and its two temperature coefficients
+V1 d 0 DC 1
+V2 g 0 DC 2
+M1 d g 0 mn
+.model mn vdmos (vto=4 kp=25 subshift=0.1 ksubthres=0.15 tksubthres1=2e-3 tksubthres2=1e-5 tcvth=-3e-3)
+.options temp=75
+.dc v2 2 5 0.05
+.end

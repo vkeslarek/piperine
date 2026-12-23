@@ -1,0 +1,588 @@
+# The parity matrix of the MOS transistor of level 1 (design §6.2): the library's Mos1 against ngspice-47. Phase A of T69:
+# the smoke twins, the derived parameters and the drain current in each region, in reverse mode and at three body biases.
+
+[[cell]]
+condition = "an n-channel level-1 transistor with its drain and source resistances, in saturation through a load"
+analysis = "op"
+case = "smoke_nmos"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a p-channel level-1 transistor of multiplier 2, its drain and source resistances from the sheet resistance and its bulk junctions from the current density and the areas, in saturation through a load"
+analysis = "op"
+case = "smoke_pmos"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the threshold, transconductance, body coefficient and surface potential of an n-channel transistor derived from tox, nsub, nss, tpg and u0: the transfer curve in saturation"
+analysis = "dc"
+case = "derived_nmos"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the threshold, transconductance, body coefficient and surface potential of a p-channel transistor derived from tox, nsub, nss, a gate of the substrate's type (tpg=-1) and u0: the transfer curve in saturation"
+analysis = "dc"
+case = "derived_pmos"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the derived threshold of an n-channel transistor with an aluminium gate (tpg=0), its surface potential given: the transfer curve in saturation"
+analysis = "dc"
+case = "derived_aluminium"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the transconductance of an n-channel transistor derived from tox with the default u0, its threshold given, with a lateral diffusion: the transfer curve in saturation"
+analysis = "dc"
+case = "derived_transconductance"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the drain current in cutoff and in the linear region: the transfer curve of an n-channel transistor at vds = 0.1 V"
+analysis = "dc"
+case = "transfer_linear_nmos"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the drain current at a body bias: the transfer curve of an n-channel transistor in saturation at vds = 3 V and vbs = 0 V"
+analysis = "dc"
+case = "body_bias_zero"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the drain current at a body bias: the transfer curve of an n-channel transistor in saturation at vds = 3 V and vbs = -2 V, the bulk junction in reverse"
+analysis = "dc"
+case = "body_bias_reverse"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the drain current at a body bias: the transfer curve of an n-channel transistor in saturation at vds = 3 V and vbs = 0.3 V, the bulk junction forward biased below its turn-on, where the body effect takes its linear branch"
+analysis = "dc"
+case = "body_bias_forward"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the drain current in the linear region and in saturation: the output curve of an n-channel transistor at vgs = 2 V"
+analysis = "dc"
+case = "output_nmos"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the drain current in the linear region and in saturation: the output curve of a p-channel transistor at vgs = -2 V"
+analysis = "dc"
+case = "output_pmos"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the drain current in reverse mode: an n-channel transistor at vgs = 2 V with its bulk at -3 V, the drain swept below the source, where drain and source interchange"
+analysis = "dc"
+case = "reverse_nmos"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the drain current in reverse mode: a p-channel transistor at vgs = -2 V with its bulk at 3 V, the drain swept above the source"
+analysis = "dc"
+case = "reverse_pmos"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for a level-1 transistor in the linear region: the voltages, the threshold, vdsat, the critical voltages and the resistances, with the vto, gamma and phi the card derives from tox, nsub and nss"
+analysis = "op"
+case = "reported_linear"
+quantities = ["@ncard[vto=m1:analog.vto]", "@ncard[gamma=m1:analog.gamma]", "@ncard[phi=m1:analog.phi]", "@m1[vgs]", "@m1[vds]", "@m1[vbs]", "@m1[vbd]", "@m1[von]", "@m1[vdsat]", "@m1[sourcevcrit]", "@m1[drainvcrit]", "@m1[rs=analog.rs]", "@m1[rd=analog.rd]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for a level-1 transistor in the linear region: the currents, the conductances and the power, with the derived kp"
+analysis = "op"
+case = "reported_linear"
+quantities = ["@ncard[kp=m1:analog.kp]", "@m1[id]", "@m1[is=analog.is]", "@m1[ib]", "@m1[ibd]", "@m1[ibs]", "@m1[gm]", "@m1[gds]", "@m1[gmb]", "@m1[gbd]", "@m1[gbs]", "@m1[sourceconductance]", "@m1[drainconductance]", "@m1[p]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for a level-1 transistor in the linear region: the capacitances and the charges, of a million in parallel"
+analysis = "op"
+case = "reported_linear"
+quantities = ["@m1[cgs]", "@m1[cgd]", "@m1[cgb]", "@m1[cbd=analog.cbd]", "@m1[cbs=analog.cbs]", "@m1[cbd0]", "@m1[cbdsw0]", "@m1[cbs0]", "@m1[cbssw0]", "@m1[qgs]", "@m1[qgd]", "@m1[qgb]", "@m1[qbd]", "@m1[qbs]"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the quantities ngspice reports for a level-1 transistor in the reverse mode: the voltages, the threshold, vdsat, the critical voltages and the resistances, with the vto, gamma and phi the card derives from tox, nsub and nss"
+analysis = "op"
+case = "reported_reverse"
+quantities = ["@pcard[vto=m1:analog.vto]", "@pcard[gamma=m1:analog.gamma]", "@pcard[phi=m1:analog.phi]", "@m1[vgs]", "@m1[vds]", "@m1[vbs]", "@m1[vbd]", "@m1[von]", "@m1[vdsat]", "@m1[sourcevcrit]", "@m1[drainvcrit]", "@m1[rs=analog.rs]", "@m1[rd=analog.rd]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for a level-1 transistor in the reverse mode: the currents, the conductances and the power, with the derived kp"
+analysis = "op"
+case = "reported_reverse"
+quantities = ["@pcard[kp=m1:analog.kp]", "@m1[id]", "@m1[is=analog.is]", "@m1[ib]", "@m1[ibd]", "@m1[ibs]", "@m1[gm]", "@m1[gds]", "@m1[gmb]", "@m1[gbd]", "@m1[gbs]", "@m1[sourceconductance]", "@m1[drainconductance]", "@m1[p]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for a level-1 transistor in the reverse mode: the capacitances and the charges, of a million in parallel"
+analysis = "op"
+case = "reported_reverse"
+quantities = ["@m1[cgs]", "@m1[cgd]", "@m1[cgb]", "@m1[cbd=analog.cbd]", "@m1[cbs=analog.cbs]", "@m1[cbd0]", "@m1[cbdsw0]", "@m1[cbs0]", "@m1[cbssw0]", "@m1[qgs]", "@m1[qgd]", "@m1[qgb]", "@m1[qbd]", "@m1[qbs]"]
+contract = "AC_MAGNITUDE"
+
+# Phase B of T74: the rest of the matrix of design §6.2.
+
+[[cell]]
+condition = "the transfer curve of an n-channel transistor at the low drain voltage vds = 0.1 V and vbs = -2 V: cutoff and the linear region"
+analysis = "dc"
+case = "transfer_low_reverse_bias"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the transfer curve of an n-channel transistor at the low drain voltage vds = 0.1 V and vbs = 0.3 V, the linear branch of the body effect: cutoff and the linear region"
+analysis = "dc"
+case = "transfer_low_forward_bias"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the output curves of four n-channel transistors at vgs = 1, 2, 3 and 4 V and vbs = 0 V, each read through its own ammeter: the linear region and saturation"
+analysis = "dc"
+case = "output_family_zero_bias"
+quantities = ["i(vm1)", "i(vm2)", "i(vm3)", "i(vm4)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the output curves of four n-channel transistors at vgs = 1, 2, 3 and 4 V and vbs = -1.5 V, each read through its own ammeter: the linear region and saturation"
+analysis = "dc"
+case = "output_family_reverse_bias"
+quantities = ["i(vm1)", "i(vm2)", "i(vm3)", "i(vm4)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the output curves of four n-channel transistors at vgs = 1, 2, 3 and 4 V and vbs = 0.3 V, each read through its own ammeter: the linear region and saturation"
+analysis = "dc"
+case = "output_family_forward_bias"
+quantities = ["i(vm1)", "i(vm2)", "i(vm3)", "i(vm4)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the transfer curve of a p-channel transistor with its bulk at 1 V and vds = -0.1 V: cutoff and the linear region"
+analysis = "dc"
+case = "transfer_pmos_low"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the transfer curve of a p-channel transistor with its bulk at 1 V and vds = -3 V: cutoff and saturation"
+analysis = "dc"
+case = "transfer_pmos_high"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the e2e fixture nmos_fixed: an n-channel transistor at a fixed gate bias through a 100 kOhm load, tox given as 0 (no oxide capacitance, kp given)"
+analysis = "op"
+case = "nmos_fixed"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the e2e fixture nmos_id_vds: the output curve at vgs = 3 V with rd = rs = 100 Ohm"
+analysis = "dc"
+case = "nmos_id_vds"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the e2e fixture nmos_id_vgs: the transfer curve at vds = 2 V with the bulk at -1 V"
+analysis = "dc"
+case = "nmos_id_vgs"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the e2e fixture nmos_load: a diode-connected n-channel transistor under a 10 kOhm load"
+analysis = "op"
+case = "nmos_load"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the bulk-source and bulk-drain junctions forward biased up to 0.75 V by the saturation current is, the transistor in cutoff"
+analysis = "dc"
+case = "junction_forward_is"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the bulk junctions forward biased by the current density js over the drain and source areas, the drain junction larger"
+analysis = "dc"
+case = "junction_forward_js"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the bulk junctions reverse biased down to -5 V: the saturation current and gmin"
+analysis = "dc"
+case = "junction_reverse"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the depletion capacitances of the bulk junctions by area and perimeter, the source junction forward biased above fc pb (its linearized charge) and the drain junction reversed, the bulk driven through 10 kOhm: the magnitude"
+analysis = "ac"
+case = "junction_capacitance_area"
+quantities = ["v(b)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the depletion capacitances of the bulk junctions by area and perimeter, the source junction forward biased above fc pb (its linearized charge) and the drain junction reversed, the bulk driven through 10 kOhm: the phase"
+analysis = "ac"
+case = "junction_capacitance_area"
+quantities = ["v(b)"]
+contract = "AC_PHASE"
+
+[[cell]]
+condition = "the zero-bias junction capacitances cbd and cbs given in place of cj, with the sidewall of cjsw, both junctions reversed, the bulk driven through 10 kOhm: the magnitude"
+analysis = "ac"
+case = "junction_capacitance_given"
+quantities = ["v(b)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the zero-bias junction capacitances cbd and cbs given in place of cj, with the sidewall of cjsw, both junctions reversed, the bulk driven through 10 kOhm: the phase"
+analysis = "ac"
+case = "junction_capacitance_given"
+quantities = ["v(b)"]
+contract = "AC_PHASE"
+
+[[cell]]
+condition = "the overlap and Meyer capacitances of an n-channel transistor in AC, the gate driven through 100 kOhm and the drain through 10 kOhm, the gate below the threshold by more than phi: the gate-bulk capacitance cox: the magnitude"
+analysis = "ac"
+case = "gate_ac_accumulation"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the overlap and Meyer capacitances of an n-channel transistor in AC, the gate driven through 100 kOhm and the drain through 10 kOhm, the gate below the threshold by more than phi: the gate-bulk capacitance cox: the phase"
+analysis = "ac"
+case = "gate_ac_accumulation"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_PHASE"
+
+[[cell]]
+condition = "the overlap and Meyer capacitances of an n-channel transistor in AC, the gate driven through 100 kOhm and the drain through 10 kOhm, the gate between vto - phi and vto: the depletion branch of the three capacitances: the magnitude"
+analysis = "ac"
+case = "gate_ac_depletion"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the overlap and Meyer capacitances of an n-channel transistor in AC, the gate driven through 100 kOhm and the drain through 10 kOhm, the gate between vto - phi and vto: the depletion branch of the three capacitances: the phase"
+analysis = "ac"
+case = "gate_ac_depletion"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_PHASE"
+
+[[cell]]
+condition = "the overlap and Meyer capacitances of an n-channel transistor in AC, the gate driven through 100 kOhm and the drain through 10 kOhm, saturation: two thirds of cox to the source: the magnitude"
+analysis = "ac"
+case = "gate_ac_saturation"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the overlap and Meyer capacitances of an n-channel transistor in AC, the gate driven through 100 kOhm and the drain through 10 kOhm, saturation: two thirds of cox to the source: the phase"
+analysis = "ac"
+case = "gate_ac_saturation"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_PHASE"
+
+[[cell]]
+condition = "the overlap and Meyer capacitances of an n-channel transistor in AC, the gate driven through 100 kOhm and the drain through 10 kOhm, the linear region: cox shared between source and drain: the magnitude"
+analysis = "ac"
+case = "gate_ac_linear"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the overlap and Meyer capacitances of an n-channel transistor in AC, the gate driven through 100 kOhm and the drain through 10 kOhm, the linear region: cox shared between source and drain: the phase"
+analysis = "ac"
+case = "gate_ac_linear"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_PHASE"
+
+[[cell]]
+condition = "the overlap and Meyer capacitances of an n-channel transistor in AC, the gate driven through 100 kOhm and the drain through 10 kOhm, the reverse mode: the Meyer capacitances of the source and the drain interchanged: the magnitude"
+analysis = "ac"
+case = "gate_ac_reverse"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the overlap and Meyer capacitances of an n-channel transistor in AC, the gate driven through 100 kOhm and the drain through 10 kOhm, the reverse mode: the Meyer capacitances of the source and the drain interchanged: the phase"
+analysis = "ac"
+case = "gate_ac_reverse"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_PHASE"
+
+[[cell]]
+condition = "a CMOS inverter driven by a pulse through 1 kOhm: the Meyer and junction charges in transient"
+analysis = "tran"
+case = "inverter"
+quantities = ["v(out)", "v(g)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "a three-stage CMOS ring oscillator started by a 5 ns pulse through 100 kOhm into its first node: the first oscillations"
+analysis = "tran"
+case = "ring_oscillator"
+quantities = ["v(n1)", "v(n2)", "v(n3)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "the noise of an n-channel transistor in saturation with nlev=0: the thermal noise of rd and rs, the channel noise and the flicker noise with kf and af"
+analysis = "noise"
+case = "noise_nlev0"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the noise of an n-channel transistor in saturation with nlev=1: the thermal noise of rd and rs, the channel noise and the flicker noise with kf and af"
+analysis = "noise"
+case = "noise_nlev1"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the noise of an n-channel transistor in saturation with nlev=2: the thermal noise of rd and rs, the channel noise and the flicker noise with kf and af"
+analysis = "noise"
+case = "noise_nlev2"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the noise of an n-channel transistor in saturation with nlev=3: the thermal noise of rd and rs, the channel noise and the flicker noise with kf and af, gdsnoi = 1.5"
+analysis = "noise"
+case = "noise_nlev3"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the channel noise of nlev=3 in the linear region, where it reads the saturation voltage"
+analysis = "noise"
+case = "noise_nlev3_linear"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the e2e fixture noise_mos_linear: the channel noise in the linear region, the transconductance beta vds"
+analysis = "noise"
+case = "noise_mos_linear"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the e2e fixture noise_mos_cox0: the flicker noise with no tox, ngspice's assumed oxide of 1e-7 m"
+analysis = "noise"
+case = "noise_mos_cox0"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the e2e fixture noise_mos_tox1e7: the same card with tox = 1e-7 m given"
+analysis = "noise"
+case = "noise_mos_tox1e7"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "at -40 C: the transfer curve in saturation, the threshold, transconductance and surface potential at temperature, and the bulk junction current"
+analysis = "dc"
+case = "temperature_cold"
+quantities = ["i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "at 100 C: the transfer curve in saturation, the threshold, transconductance and surface potential at temperature, and the bulk junction current"
+analysis = "dc"
+case = "temperature_hot"
+quantities = ["i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "at 100 C with tnom = 50 C: the transfer curve in saturation, the threshold, transconductance and surface potential at temperature, and the bulk junction current"
+analysis = "dc"
+case = "temperature_tnom"
+quantities = ["i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "at 100 C with tnom = 50 C: the process-derived parameters brought to temperature"
+analysis = "dc"
+case = "temperature_derived_hot"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the instance temperature: one transistor at temp = 60 C, one at dtemp = 30 K, each read through its own drain source"
+analysis = "op"
+case = "instance_temperature"
+quantities = ["i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the n-channel transistor of smoke_nmos started off: the same operating point by another Newton path"
+analysis = "op"
+case = "smoke_nmos_off"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the e2e fixture uic_mos with rd = rs = 10 Ohm and the gate behind 1 kOhm: a 100 nF drain capacitor discharged through the channel, icvds = 2 V and icvgs = 5 V held at the terminals in the operating point and released (ngspice: the same node voltages by .ic with uic)"
+analysis = "tran"
+case = "uic_mos"
+quantities = ["v(out)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "icvds, icvgs and icvbs held in the operating point of a transient and released: the gate charges through 100 kOhm, the bulk through 100 kOhm into the junction capacitance (ngspice: ic with uic and the nodes set by .ic)"
+analysis = "tran"
+case = "initial_conditions_bulk"
+quantities = ["v(g)", "v(d)", "v(b)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "subthreshold conduction"
+analysis = "dc"
+reason = "the level-1 model has no subthreshold current: mos1load.c sets cdrain to 0 at vgst <= 0, so the row is the cutoff of transfer_linear_nmos, transfer_low_reverse_bias, transfer_low_forward_bias and transfer_pmos_low, where both sides read zero"
+
+[[cell]]
+condition = "the quantities ngspice reports for a level-1 transistor in saturation under a reverse body bias: the voltages, the threshold, vdsat, the critical voltages and the resistances"
+analysis = "op"
+case = "reported_saturation"
+quantities = ["@m1[vgs]", "@m1[vds]", "@m1[vbs]", "@m1[vbd]", "@m1[von]", "@m1[vdsat]", "@m1[sourcevcrit]", "@m1[drainvcrit]", "@m1[rs=analog.rs]", "@m1[rd=analog.rd]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for a level-1 transistor in saturation under a reverse body bias: the currents, the conductances and the power"
+analysis = "op"
+case = "reported_saturation"
+quantities = ["@m1[id]", "@m1[is=analog.is]", "@m1[ib]", "@m1[ibd]", "@m1[ibs]", "@m1[gm]", "@m1[gds]", "@m1[gmb]", "@m1[gbd]", "@m1[gbs]", "@m1[sourceconductance]", "@m1[drainconductance]", "@m1[p]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for a level-1 transistor in saturation under a reverse body bias: the capacitances and the charges, of a million in parallel"
+analysis = "op"
+case = "reported_saturation"
+quantities = ["@m1[cgs]", "@m1[cgd]", "@m1[cgb]", "@m1[cbd=analog.cbd]", "@m1[cbs=analog.cbs]", "@m1[cbd0]", "@m1[cbdsw0]", "@m1[cbs0]", "@m1[cbssw0]", "@m1[qgs]", "@m1[qgd]", "@m1[qgb]", "@m1[qbd]", "@m1[qbs]"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the quantities ngspice reports for a level-1 transistor whose bulk-source junction conducts: the voltages, the threshold, vdsat, the critical voltages and the resistances"
+analysis = "op"
+case = "reported_source_junction"
+quantities = ["@m1[vgs]", "@m1[vds]", "@m1[vbs]", "@m1[vbd]", "@m1[von]", "@m1[vdsat]", "@m1[sourcevcrit]", "@m1[drainvcrit]", "@m1[rs=analog.rs]", "@m1[rd=analog.rd]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for a level-1 transistor whose bulk-source junction conducts: the currents, the conductances and the power (without gm, gds and the bulk transconductance)"
+analysis = "op"
+case = "reported_source_junction"
+quantities = ["@m1[id]", "@m1[is=analog.is]", "@m1[ib]", "@m1[ibd]", "@m1[ibs]", "@m1[gbd]", "@m1[gbs]", "@m1[sourceconductance]", "@m1[drainconductance]", "@m1[p]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for a level-1 transistor whose bulk-source junction conducts: the capacitances and the charges, of a million in parallel"
+analysis = "op"
+case = "reported_source_junction"
+quantities = ["@m1[cgs]", "@m1[cgd]", "@m1[cgb]", "@m1[cbd=analog.cbd]", "@m1[cbs=analog.cbs]", "@m1[cbd0]", "@m1[cbdsw0]", "@m1[cbs0]", "@m1[cbssw0]", "@m1[qgs]", "@m1[qgd]", "@m1[qgb]", "@m1[qbd]", "@m1[qbs]"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the quantities ngspice reports for a level-1 transistor whose bulk-drain junction conducts in the reverse mode: the voltages, the threshold, vdsat, the critical voltages and the resistances"
+analysis = "op"
+case = "reported_drain_junction"
+quantities = ["@m1[vgs]", "@m1[vds]", "@m1[vbs]", "@m1[vbd]", "@m1[von]", "@m1[vdsat]", "@m1[sourcevcrit]", "@m1[drainvcrit]", "@m1[rs=analog.rs]", "@m1[rd=analog.rd]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for a level-1 transistor whose bulk-drain junction conducts in the reverse mode: the currents, the conductances and the power (without gm, gds and the bulk transconductance)"
+analysis = "op"
+case = "reported_drain_junction"
+quantities = ["@m1[id]", "@m1[is=analog.is]", "@m1[ib]", "@m1[ibd]", "@m1[ibs]", "@m1[gbd]", "@m1[gbs]", "@m1[sourceconductance]", "@m1[drainconductance]", "@m1[p]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for a level-1 transistor whose bulk-drain junction conducts in the reverse mode: the capacitances and the charges, of a million in parallel"
+analysis = "op"
+case = "reported_drain_junction"
+quantities = ["@m1[cgs]", "@m1[cgd]", "@m1[cgb]", "@m1[cbd=analog.cbd]", "@m1[cbs=analog.cbs]", "@m1[cbd0]", "@m1[cbdsw0]", "@m1[cbs0]", "@m1[cbssw0]", "@m1[qgs]", "@m1[qgd]", "@m1[qgb]", "@m1[qbd]", "@m1[qbs]"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the reported gmb under a forward body bias"
+analysis = "op"
+reason = "with the bulk-source junction of the mode forward biased, ngspice-47's own number is not the slope of the current it computes (deviations.md MOS1-1: measured gmb 175.915 S against the slope 138.324 S), while the library reports the derivative of its current; the cells above hold them in every other region, read by the case reported_source_junction without gmb"
+
+[[cell]]
+condition = "a p-channel transistor with icvds = -3 V, icvgs = -1 V and icvbs = 1 V held in the operating point of a transient and released: each hold is the node difference the param names, unsigned by the polarity (mos1load.c sets the device frame to type * icV); the gate charges through 100 kOhm, the bulk through 100 kOhm into the junction capacitance (ngspice: ic with uic and the nodes set by .ic)"
+analysis = "tran"
+case = "initial_conditions_pmos"
+quantities = ["v(g)", "v(d)", "v(b)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "the e2e fixture uic_mos without rd and rs, the gate on the ideal 5 V source: a 100 nF drain capacitor discharged through the channel, icvds = 2 V held in the operating point and released (ngspice: the same drain voltage by .ic with uic); icvgs is left out, since its hold beside the ideal source would be a loop of potentials"
+analysis = "tran"
+case = "uic_ideal_gate"
+quantities = ["v(out)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "nlev=4, outside the values ngspice documents: the channel noise of the channel-charge form (mos1noi.c tests nlev < 3) and the flicker density left at its unit gain (mos1noi.c, no case of the switch), kf and af unread"
+analysis = "noise"
+case = "noise_nlev4"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "nlev=-1, outside the values ngspice documents: the channel noise of the transconductance form (mos1noi.c tests nlev < 3) and the flicker density left at its unit gain (mos1noi.c, no case of the switch), kf and af unread"
+analysis = "noise"
+case = "noise_nlev_minus1"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the threshold of an n-channel transistor derived from tox, nsub, nss, u0 and a gate type tpg=2, outside the values ngspice documents: mos1temp.c computes fermig = type * tpg * egfet1 / 2 for any non-zero tpg; the transfer curve in saturation"
+analysis = "dc"
+case = "derived_gate_type_two"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "a common-source stage of multiplier m=3 with its gate pulsed through 1 kOhm: the Meyer charges, the three overlaps and the junction charges of cj and cjsw scaled by m in transient"
+analysis = "tran"
+case = "multiplier_transient"
+quantities = ["v(out)", "v(g)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "the noise of an n-channel transistor of multiplier m=2 in saturation with nlev=0: the thermal noise of rd and rs, the channel noise and the flicker noise of the drain current per device (mos1noi.c divides the current by m and scales the density by m)"
+analysis = "noise"
+case = "multiplier_noise"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"

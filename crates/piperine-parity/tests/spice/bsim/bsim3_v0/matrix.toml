@@ -1,0 +1,492 @@
+# The parity matrix of BSIM3 version 3.0 (design §6.2): the library's Bsim3V0 against ngspice-47 (level 8, version 3.0).
+
+[[cell]]
+condition = "the transfer curve of a long wide device from subthreshold to strong inversion, at a body bias"
+analysis = "dc"
+case = "transfer_long_wide"
+quantities = ["i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the output curves of a long wide device through the linear region, saturation and the output resistance"
+analysis = "dc"
+case = "output_long_wide"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the transfer curve of a long narrow device from subthreshold to strong inversion, at a body bias"
+analysis = "dc"
+case = "transfer_long_narrow"
+quantities = ["i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the output curves of a long narrow device through the linear region, saturation and the output resistance"
+analysis = "dc"
+case = "output_long_narrow"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the transfer curve of a short wide device from subthreshold to strong inversion, at a body bias"
+analysis = "dc"
+case = "transfer_short_wide"
+quantities = ["i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the output curves of a short wide device through the linear region, saturation and the output resistance"
+analysis = "dc"
+case = "output_short_wide"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the transfer curve of a short narrow device from subthreshold to strong inversion, at a body bias"
+analysis = "dc"
+case = "transfer_short_narrow"
+quantities = ["i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the output curves of a short narrow device through the linear region, saturation and the output resistance"
+analysis = "dc"
+case = "output_short_narrow"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the transfer curve at -40 degrees, the parameters measured at a tnom of 25 degrees"
+analysis = "dc"
+case = "transfer_cold"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the transfer curve at 125 degrees, the parameters measured at a tnom of 25 degrees"
+analysis = "dc"
+case = "transfer_hot"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the output curve at 125 degrees: the saturation velocity, the mobility and the resistance at temperature"
+analysis = "dc"
+case = "output_hot"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the output curve through zero into the reverse mode, the drain below the source, with the series resistances"
+analysis = "dc"
+case = "output_reverse"
+quantities = ["i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the body bias from reverse to forward: the effective body voltage, the junctions and their shunt"
+analysis = "dc"
+case = "body_sweep"
+quantities = ["i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the substrate current of impact ionization at a high drain voltage"
+analysis = "dc"
+case = "substrate_current"
+quantities = ["i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "a pmos: the transfer curve with the defaults of its polarity"
+analysis = "dc"
+case = "pmos_transfer"
+quantities = ["i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "a pmos: the output curves"
+analysis = "dc"
+case = "pmos_output"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "mobmod 2: the mobility degraded by the effective gate voltage alone"
+analysis = "dc"
+case = "mobility_model_2"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "mobmod 3: the body term multiplies the field term, uc in 1/V"
+analysis = "dc"
+case = "mobility_model_3"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "binunit 2: the length and width dependences per metre"
+analysis = "dc"
+case = "metre_bins"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the body coefficients from gamma1, gamma2 and vbx, the doping from gamma1, the gate doping and the threshold from phi"
+analysis = "dc"
+case = "body_from_gamma"
+quantities = ["i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the body coefficients from the doping profile nch, nsub, xt and vbm, vbx computed and vbm positive"
+analysis = "dc"
+case = "body_from_profile"
+quantities = ["i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "k2 given without k1: k1 takes 0.53"
+analysis = "dc"
+case = "k2_alone"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "two devices in parallel by m, started off, at an operating point through a load"
+analysis = "op"
+case = "multiplier_off"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "no series resistance (the default sheet value): the drain and source nodes are the terminals; the areas at zero take the least saturation current"
+analysis = "dc"
+case = "no_series_resistance"
+quantities = ["i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "capmod 1, the 40/60 partition (xpart 0), a common-source stage in saturation"
+analysis = "ac"
+case = "ac_capmod1_xpart_040"
+quantities = ["v(d)", "v(g)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "capmod 1 in the linear region, the 0/100 partition"
+analysis = "ac"
+case = "ac_capmod1_linear"
+quantities = ["v(d)", "v(g)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "capmod 0, the smooth charge model with the 50/50 partition"
+analysis = "ac"
+case = "ac_capmod0_xpart_half"
+quantities = ["v(d)", "v(g)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "capmod 2, the smooth charge model with the 0/100 partition, depletion below the flat band"
+analysis = "ac"
+case = "ac_capmod2_xpart_one"
+quantities = ["v(d)", "v(g)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "capmod 2, the 40/60 partition"
+analysis = "ac"
+case = "ac_capmod2_xpart_040"
+quantities = ["v(d)", "v(g)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "a negative xpart: no intrinsic charge, the overlap and junction charges alone"
+analysis = "ac"
+case = "ac_no_channel_charge"
+quantities = ["v(d)", "v(g)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the reverse mode: the stage's drain below its source, the charges swapped"
+analysis = "ac"
+case = "ac_reverse"
+quantities = ["v(d)", "v(g)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the non-quasi-static charge node, nqsmod 1 on the instance"
+analysis = "ac"
+case = "ac_nqs"
+quantities = ["v(d)", "v(g)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the overlap capacitances and the fringe left out, the gate at -0.5 V: computed from dlc, cgdl, cgsl and tox; dwc left out"
+analysis = "ac"
+case = "ac_overlap_defaults"
+quantities = ["v(d)", "v(g)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the charges at 125 degrees"
+analysis = "ac"
+case = "ac_hot"
+quantities = ["v(d)", "v(g)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "noimod 1: the flicker noise of kf, af and ef and the thermal noise of gm + gds, with the resistances' noise"
+analysis = "noise"
+case = "noise_spice"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "noimod 2 in strong inversion: the oxide trap densities and the channel thermal noise of the inversion charge"
+analysis = "noise"
+case = "noise_bsim_strong"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "noimod 2 near threshold: the weak-inversion density combined with the strong one"
+analysis = "noise"
+case = "noise_bsim_weak"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "noimod 2 for a pmos: the oxide trap densities of its polarity"
+analysis = "noise"
+case = "noise_pmos"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the dopings given per cubic metre: nch above 1e20, ngate above 1e23 and their length, width and cross-term dependences, each scaled by 1e-6 on its own value, with the poly depletion of the gate"
+analysis = "dc"
+case = "doping_per_cubic_metre"
+quantities = ["i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the mobility and its length, width and cross-term dependences given in cm^2/(V s): each above 1, so multiplied by 1e-4 on its own value"
+analysis = "dc"
+case = "mobility_in_square_centimetres"
+quantities = ["i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the bulk junctions at zero bias: the drain driven in AC through 10 kOhm, the source to ground through 10 kOhm, bulk at 0 V, the gate at -1.5 V (without a channel charge, whose split between drain and source has no value at vds = 0), rsh at zero, so the junction capacitances are czb + czbsw"
+analysis = "ac"
+case = "ac_zero_bias"
+quantities = ["v(d)", "v(s)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the substrate current at a reverse body bias of 3 V: ngspice converges to Isub + Gbb (Vbs - Vbseff) (b3v0ld.c 1008) and the module contributes that converged term; here Vbs - Vbseff is 4.3e-4 V, so the term is about half the contract and substrate_body_clamp is the cell that sees it"
+analysis = "dc"
+case = "substrate_reverse_body"
+quantities = ["i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the substrate current with the body near the clamp vbsc of the effective body voltage: k2 = 0.2 puts vbsc at -3 V (b3v0temp.c 566-576), the body swept from -3.4 V to 0; ngspice converges to Isub + Gbb (Vbs - Vbseff) (b3v0ld.c 1008), whose second term is 96 times the contract at -3 V and 2554 times at -3.4 V in i(vb)"
+analysis = "dc"
+case = "substrate_body_clamp"
+quantities = ["i(vd)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "a transient from initial voltages that are not the operating point: the instance ic holds the drain, gate and bulk in the operating point of the transient (uic, the same node voltages by .ic), released through the load, gate and bulk resistances into 1 pF on each node"
+analysis = "tran"
+case = "initial_conditions"
+quantities = ["v(d)", "v(g)", "v(b)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "a transient from two initial voltages: ic gives the drain and the gate, held in the operating point of the transient; the bulk is not held and starts at its operating point"
+analysis = "tran"
+case = "initial_conditions_two"
+quantities = ["v(d)", "v(g)", "v(b)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "k1 given without k2: k2 takes -0.0186, its length and width dependences dropped"
+analysis = "dc"
+case = "k1_alone"
+quantities = ["i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "k2 positive: the body voltage the effective body voltage saturates at is 0.9 (phi - (k1 / 2 k2)^2), held between -30 V and -3 V, swept below it"
+analysis = "dc"
+case = "k2_positive"
+quantities = ["i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the overlap capacitances, the fringe and dlc left out: cgso and cgdo are 0.6 xj cox, the charge length reduction is lint"
+analysis = "ac"
+case = "ac_overlap_from_junction_depth"
+quantities = ["v(d)", "v(g)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "mobmod 3 with uc and uc1 left out: -0.0465 and -0.056 1/V, at 125 degrees so the temperature coefficient counts"
+analysis = "dc"
+case = "mobility_model_3_defaults"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "a pmos with vth0 and u0 left out: the threshold and the mobility of its polarity"
+analysis = "dc"
+case = "pmos_defaults"
+quantities = ["i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "noimod 1 with a multiplier of 2: the thermal and flicker densities of the parallel devices"
+analysis = "noise"
+case = "noise_spice_multiplier"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "noimod 2 near threshold with a multiplier of 2: the oxide trap and weak-inversion densities of the parallel devices"
+analysis = "noise"
+case = "noise_bsim_multiplier"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "a latch of two cross-coupled devices with equal loads, the first started off: ngspice-47 gives v(d1) 3.000 V, v(d2) 0.2364 V with off on the first device, the mirror with off on the second, and the balanced point 1.452 V, 1.452 V with no off or both off"
+analysis = "op"
+reason = "off is path-only (spec 22.13 rule 12: it changes the path to the operating point, never the answer): the latch has three valid operating points, 837 times the DC_VOLTAGE bound apart, and which one a solver reaches from a seed of zero is its Newton path (ngspice's MODEINITJCT and MODEINITFIX, b3v0ld.c 141-160), not a value of the model; a correct module may land on another and a pass would prove a path. The cell multiplier_off sets off where the answer has one operating point and holds that off changes nothing there"
+
+[[cell]]
+condition = "the quantities ngspice reports for an n-channel transistor in saturation, a million in parallel: the voltages"
+analysis = "op"
+case = "reported_saturation"
+quantities = ["@m1[vbs]", "@m1[vgs]", "@m1[vds]", "@m1[vth]", "@m1[vdsat]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for an n-channel transistor in saturation, a million in parallel: the currents and the conductances"
+analysis = "op"
+case = "reported_saturation"
+quantities = ["@m1[id]", "@m1[ibd]", "@m1[ibs]", "@m1[gm]", "@m1[gds]", "@m1[gmbs]", "@m1[gbd]", "@m1[gbs]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for a p-channel transistor in the linear region, a million in parallel: the voltages"
+analysis = "op"
+case = "reported_linear"
+quantities = ["@m1[vbs]", "@m1[vgs]", "@m1[vds]", "@m1[vth]", "@m1[vdsat]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for a p-channel transistor in the linear region, a million in parallel: the currents and the conductances"
+analysis = "op"
+case = "reported_linear"
+quantities = ["@m1[id]", "@m1[ibd]", "@m1[ibs]", "@m1[gm]", "@m1[gds]", "@m1[gmbs]", "@m1[gbd]", "@m1[gbs]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for an n-channel transistor in the reverse mode, a million in parallel: the voltages"
+analysis = "op"
+case = "reported_reverse"
+quantities = ["@m1[vbs]", "@m1[vgs]", "@m1[vds]", "@m1[vth]", "@m1[vdsat]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for an n-channel transistor in the reverse mode, a million in parallel: the currents and the conductances"
+analysis = "op"
+case = "reported_reverse"
+quantities = ["@m1[id]", "@m1[ibd]", "@m1[ibs]", "@m1[gm]", "@m1[gds]", "@m1[gmbs]", "@m1[gbd]", "@m1[gbs]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for an n-channel transistor with a forward body, a million in parallel: the voltages"
+analysis = "op"
+case = "reported_forward_body"
+quantities = ["@m1[vbs]", "@m1[vgs]", "@m1[vds]", "@m1[vth]", "@m1[vdsat]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for an n-channel transistor with a forward body, a million in parallel: the currents and the conductances"
+analysis = "op"
+case = "reported_forward_body"
+quantities = ["@m1[id]", "@m1[ibd]", "@m1[ibs]", "@m1[gm]", "@m1[gds]", "@m1[gmbs]", "@m1[gbd]", "@m1[gbs]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the reported gbs and gbd of a junction above 0.5 V"
+analysis = "op"
+reason = "b3v0ld.c 323-327 holds the junction current at its value at 0.5 V and reports the slope of the exponential there: @m1[gbs] 1038 S where @m1[ibs] does not move with the body voltage (deviations.md BSIM3V0-2); the library reports the derivative of its current"
+
+[[cell]]
+condition = "the charges and capacitances b3v0ask.c computes (qb, qg, qd, cgg to cbsb, capbd, capbs)"
+analysis = "op"
+reason = "the table of b3v0.c gives them no name, so @m1[cgg] and @m1[qb] are not available in ngspice-47; the AC cells hold them through the response"
+
+[[cell]]
+condition = "coverage by effect: the transfer curve of the short narrow device at 125 degrees with the length, width and cross-term dependences raised (5, 30 and 50 times the base card) and the series resistance, body-bias and narrow-width terms raised, so that each moves the current"
+analysis = "dc"
+case = "coverage_hot_transfer"
+quantities = ["i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "coverage by effect: the transfer curve of coverage_hot_transfer with the length, width and cross-term dependences of at, cit and dwb raised (lat and pat 31000, wat 40000, lcit 1.2e-5, wcit 3e-5, pcit 1e-5, ldwb 5e-9, wdwb 1.5e-8, pdwb 5e-9) and at and ub1 far from their defaults (5000, -2e-18), so that taking each away moves the current at least 9 times the bound"
+analysis = "dc"
+case = "coverage_hot_transfer_bins"
+quantities = ["i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "coverage by effect: the subthreshold swing of the short narrow device with cdscb and cdscd raised and the length, width and cross-term dependences of cdsc, cdscb, cdscd and dvt2 at 10, 30 and 10 percent of their base"
+analysis = "dc"
+case = "coverage_subthreshold_swing"
+quantities = ["i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "coverage by effect: the output curve of the short narrow device to 4 V with the substrate current, the substrate-induced body effect, pvag, delta and the non-saturation factor raised, each with its length, width and cross-term dependences"
+analysis = "dc"
+case = "coverage_output"
+quantities = ["i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "coverage by effect: the smooth charge model on a short narrow device with the bias-dependent overlap, the fringe and the CV length terms raised, each with its length, width and cross-term dependences"
+analysis = "ac"
+case = "coverage_charges"
+quantities = ["v(d)", "v(g)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "coverage by effect: the non-quasi-static charge node on a short narrow device with the length, width and cross-term dependences of elm at 10, 30 and 10 percent of it"
+analysis = "ac"
+case = "coverage_charge_node"
+quantities = ["v(d)", "v(g)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "coverage by effect: the body coefficients from gamma1, gamma2 and vbx on a short narrow device at a body bias of -2 V, with their length, width and cross-term dependences at 10, 30 and 10 percent of them"
+analysis = "dc"
+case = "coverage_body_from_gamma"
+quantities = ["i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the length dependences ldvt0w, ldvt1w and ldvt2w of the narrow-width short-channel terms on the transfer curve of a short narrow device at a body bias, against an ngspice card whose dvt0w, dvt1w and dvt2w carry them (each times Inv_L = 1e-6 / Leff = 2, Leff = l = 0.5 um with lint, ll, lw and lwl 0), since ngspice-47 cannot store the three (ledger BSIM3V0-1)"
+analysis = "dc"
+case = "narrow_length_terms"
+quantities = ["i(v2)", "i(v3)"]
+contract = "DC_CURRENT"

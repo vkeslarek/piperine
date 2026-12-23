@@ -267,6 +267,8 @@ impl ExpressionTyping<'_, '_> {
         match self.repr_width(decl) {
             None => Some(u128::BITS - largest.leading_zeros()),
             Some(Some(width)) => Some(width),
+            // a `repr` with no parentheses is reported for its form by the attribute check
+            Some(None) if !self.repr_attribute(decl).is_some_and(|attr| matches!(attr.input, AttributeInputNode::List(_))) => None,
             Some(None) => {
                 let message = "`#[repr(..)]` takes `uN` with `N` from 1 to 128 (A.1, §2): this argument is not a listed form of the attribute".to_string();
                 self.coded(file, "E0904", span, message, "an attribute form A.1 does not list");
@@ -275,10 +277,15 @@ impl ExpressionTyping<'_, '_> {
         }
     }
 
+    /// The `#[repr]` attribute of `decl`, whatever its input.
+    fn repr_attribute(&self, decl: DeclarationId) -> Option<&crate::pom::AttributeNode> {
+        self.state.design.declaration_data(decl).meta.attributes.iter().find(|a| matches!(self.state.design.path_node(a.path).segments.as_slice(), [only] if only.name.text == crate::msl::words::AttributeWord::REPR))
+    }
+
     /// The `N` of `#[repr(uN)]` on `decl`: `None` without the attribute, `Some(None)` for another
     /// argument.
     pub(in crate::types) fn repr_width(&self, decl: DeclarationId) -> Option<Option<u32>> {
-        let attr = self.state.design.declaration_data(decl).meta.attributes.iter().find(|a| matches!(self.state.design.path_node(a.path).segments.as_slice(), [only] if only.name.text == crate::msl::words::AttributeWord::REPR))?;
+        let attr = self.repr_attribute(decl)?;
         let AttributeInputNode::List(args) = &attr.input else { return Some(None) };
         let [AttributeArgumentNode::Path(path)] = args.as_slice() else { return Some(None) };
         let word = self.state.design.path_node(*path).segments.last().map(|s| s.name.text.clone()).unwrap_or_default();

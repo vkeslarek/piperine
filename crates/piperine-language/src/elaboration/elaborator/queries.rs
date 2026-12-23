@@ -149,18 +149,6 @@ impl<'d, 't> Elaboration<'d, 't> {
         }
     }
 
-    /// The `impl Resolve` of `nature` the first drive of the resolved carrier `decl` picked. A carrier of a nature parameter
-    /// bound by `Resolve<X, StandardValue>` picked the bound (the checker saw no concrete nature): the instance's nature answers with its
-    /// `impl` whose drive type is `X`. `None` when no drive picked one.
-    pub(in crate::elaboration) fn concrete_implementation(&self, decl: DeclarationId, nature: DeclarationId) -> Option<DeclarationId> {
-        let picked = self.state.types.carrier_drive_impls(decl).first().copied()?;
-        if !matches!(self.state.design.declaration_data(picked).kind, DeclarationKind::GenericParam(_)) {
-            return Some(picked);
-        }
-        let driven = &self.state.types.resolve_impls(picked).first()?.driven;
-        self.state.types.resolve_impls(nature).iter().find(|candidate| candidate.driven == *driven).map(|candidate| candidate.implementation)
-    }
-
     /// The values the params a frame's initial values may read take: the body's key params for the body's
     /// own module (frame 0, `body_keys`), the constants the placement bound for a hoisted module.
     pub(in crate::elaboration) fn frame_bindings(&self, frame: usize) -> Bindings {
@@ -190,11 +178,10 @@ impl<'d, 't> Elaboration<'d, 't> {
         self.generation_loops(decl).iter().map_while(|generation| ordinals.iter().find(|(held, _)| held == generation).map(|(_, ordinal)| u64::from(*ordinal))).collect()
     }
 
-    /// The module `call` places when that module is hoisted: one with a result or with a value input, unless the placement keeps
-    /// an instance of its own (`PlacementWithInstance`). A call through a param of a generic type bounded by `Fn(..)` (`s(5.0)`
-    /// with `s: C`) places the module of the template the param holds in the frame being lowered.
+    /// The module `call` places when its instance is an operator of the body: a module with a result. A call through a param of a
+    /// generic type bounded by `Fn(..)` (`s(5.0)` with `s: C`) places the module of the template the param holds in the frame being lowered.
     pub(in crate::elaboration) fn hoisted_callee(&self, call: BodyExpressionId) -> Option<DeclarationId> {
-        self.placed_module(call, self.state.constants.frame_params()).filter(|m| self.is_hoisted(*m) && !crate::elaboration::structure::hoist::PlacementWithInstance::new(self.state.design, self.state.types).keeps_instance(call, *m))
+        self.placed_module(call, self.state.constants.frame_params()).filter(|m| self.is_hoisted(*m))
     }
 
     /// The value a module-body `let` binding stands for: the whole value of an identifier
@@ -251,12 +238,10 @@ impl<'d, 't> Elaboration<'d, 't> {
         self.state.constants.callable(held)
     }
 
-    /// Whether a placement of `module` may be hoisted into the body that places it (Appendix C.1.1): it
-    /// declares a result or takes a value input. Every other module keeps its own body; so does a placement of a module with a
-    /// value input that keeps an instance (`hoist.rs`).
+    /// Whether a placement of `module` is an operator, its code lowered in the body that places it (Appendix C.1.1): the
+    /// module declares a result. Every other module has a body of its own.
     pub(in crate::elaboration) fn is_hoisted(&self, module: DeclarationId) -> bool {
-        let data = self.state.design.declaration_data(module);
-        matches!(&data.kind, DeclarationKind::Module(m) if m.return_type.is_some()) || data.children.iter().any(|c| self.is_value_input(*c))
+        matches!(&self.state.design.declaration_data(module).kind, DeclarationKind::Module(data) if data.return_type.is_some())
     }
 
     /// Whether `param` is declared with a module type, with a type parameter bounded by `Fn(..)` or with a function type: its value is a
@@ -270,9 +255,33 @@ impl<'d, 't> Elaboration<'d, 't> {
         (named || matches!(self.state.types.written(declared.value_type), Some(CheckedType::Fn(..)))) && self.template_array_length(param).is_none()
     }
 
-    /// Whether `decl` is a port of a value type: a value input.
-    pub(in crate::elaboration) fn is_value_input(&self, decl: DeclarationId) -> bool {
-        crate::elaboration::structure::structural::StructuralParamReads::new(self.state.design, self.state.types).is_value_input(decl)
+    /// Whether `param` is declared with a type that holds a template or a `str` in a part ([`Self::is_held_type`]): it is structural,
+    /// and its value is a tree of the elaboration (`structure/templates.rs`).
+    pub(in crate::elaboration) fn is_held_param(&self, param: DeclarationId) -> bool {
+        matches!(&self.state.design.declaration_data(param).kind, DeclarationKind::Param(declared) if self.typed_written(declared.value_type).is_some_and(|ty| self.is_held_type(&ty)))
+    }
+
+    /// Whether `expr` reads such a param ([`Self::is_held_param`]), a field or an element of one at any depth, or calls a method on one.
+    pub(in crate::elaboration) fn is_part_of_held_param(&self, expr: BodyExpressionId) -> bool {
+        match &self.state.design.expression_node(expr).kind {
+            BodyExpressionKind::Parenthesized(inner) => self.is_part_of_held_param(*inner),
+            BodyExpressionKind::Field { expression, .. } | BodyExpressionKind::Index { expression, .. } => self.is_part_of_held_param(*expression),
+            BodyExpressionKind::MethodCall { receiver, .. } => self.typed(*receiver).is_some_and(|ty| self.is_held_type(&ty)) && self.is_part_of_held_param(*receiver),
+            BodyExpressionKind::Path(path) => matches!(self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution), Some(PomResolution::Declaration(decl)) if self.is_held_param(decl)),
+            _ => false,
+        }
+    }
+
+    /// Whether a value of the composite type `ty` holds a template or a `str` in a part, so it has no form in the IR (P2.1). An array of
+    /// templates alone does have one: the array of their numbers.
+    pub(in crate::elaboration) fn is_held_type(&self, ty: &crate::types::CheckedType) -> bool {
+        let numbers = matches!(ty, crate::types::CheckedType::Array(element, _) if matches!(**element, crate::types::CheckedType::Module(_)));
+        !numbers && ty.is_composite() && crate::evaluation::ElaborationTypes::new(self.state.types).holds(ty)
+    }
+
+    /// Whether `decl` is a port of a value type: an operand of an operator (§8.3.1).
+    pub(in crate::elaboration) fn is_operand(&self, decl: DeclarationId) -> bool {
+        crate::elaboration::structure::structural::StructuralParamReads::new(self.state.design, self.state.types).is_operand(decl)
     }
 
     /// The length of the array of templates `param` is declared as, `None` for a param of any other type.

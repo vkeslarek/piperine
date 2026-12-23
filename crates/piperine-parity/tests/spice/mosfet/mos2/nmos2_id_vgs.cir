@@ -1,0 +1,7 @@
+* NMOS level 2 Id-Vgs sweep at a drain of 3 V, the body effect from nsub and the subthreshold of nfs (tests/e2e/twins/nmos2_id_vgs.cir)
+VD d 0 DC 3.0
+VG g 0 DC 0.0
+M1 d g 0 0 nmod l=2e-06 w=1e-05
+.model nmod NMOS (level=2 vto=1.0 kp=2e-05 nsub=1000000000000000.0 nfs=100000000000.0 lambda=0.02 rd=100.0 rs=100.0)
+.dc vg 0.0 5.0 0.2
+.end

@@ -18,18 +18,18 @@ analog for Resistor { i(p, n) +> v(p, n) / r; }
 /// A capacitor whose charge steps as ngspice's Meyer charge does.
 module AveragedCapacitor(p: Electrical, n: Electrical, s: Electrical) {
     c: f64 = 1n;
-    let volts = v(p, n);
-    let charge = match (last_accepted(charge), last_accepted(volts)) {
-        (Some(q0), Some(v0)) => q0 + (volts - v0) * (c + c) / 2.0,
-        _ => c * volts,
-    };
-    let seen = match last_accepted(volts) {
+    signal q: Charge;
+    let seen = match last_accepted(p, n) {
         Some(_) => 1.0,
         None => 0.0,
     };
 }
 analog for AveragedCapacitor {
-    i(p, n) +> ddt(charge);
+    charge(q) +> match last_accepted(q) {
+        Some(q0) => q0 + (v(p, n) - last_accepted(p, n).unwrap_or(v(p, n))) * (c + c) / 2.0,
+        None => c * v(p, n),
+    };
+    i(p, n) +> ddt(q);
     v(s, gnd) +> seen;
 }
 

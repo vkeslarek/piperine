@@ -1,0 +1,12 @@
+//! Twin of `nmos2_id_vds.cir`: NMOS level 2 Id-Vds sweep at a gate of 3 V with rd and rs of 100 Ohm (tests/e2e/twins/nmos2_id_vds.cir).
+mod devices;
+use devices::*;
+use std::spice::mosfet::Mos2;
+
+module Nmos2IdVds() {
+    signal d: Electrical;
+    signal g: Electrical;
+    let vd = Source { dc: 0.0 }(d, gnd);
+    let vg = Source { dc: 3.0 }(g, gnd);
+    let m1 = Mos2 { l: Some(2e-06), w: Some(1e-05), vto: Some(1.0), kp: Some(2e-05), lambda: 0.02, rd: Some(100.0), rs: Some(100.0) }(d, g, gnd, gnd);
+}

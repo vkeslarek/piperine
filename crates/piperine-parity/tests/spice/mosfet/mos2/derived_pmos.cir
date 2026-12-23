@@ -1,0 +1,7 @@
+* a p-channel transistor whose vto, kp, gamma and phi are derived from tox, nsub, nss and u0
+V1 d 0 DC -3.0
+V2 g 0 DC 0.0
+M1 d g 0 0 mp w=2e-05 l=4e-06
+.model mp PMOS (level=2 tox=5e-08 nsub=1e16 u0=250.0 nss=10000000000.0 tpg=1)
+.dc v2 2.0 -4.0 -0.1
+.end

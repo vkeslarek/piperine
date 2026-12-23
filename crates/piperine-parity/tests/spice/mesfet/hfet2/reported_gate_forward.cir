@@ -1,0 +1,8 @@
+* the quantities ngspice reports for an n-channel level-6 HFET whose gate conducts, m 3
+VD d 0 DC 0.8
+VG g 0 DC 0.8
+Z1 d g 0 ncard l=1e-6 w=10e-6 m=3
+.model ncard nhfet (level=6 rd=10 rs=10 js=10 n=1.5 lambda=0.17)
+.options reltol=1e-6
+.op
+.end

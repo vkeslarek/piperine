@@ -11,8 +11,12 @@ impl ObservableLines {
         (rest.join("\n") + "\n", observables.into_iter().map(str::to_string).collect())
     }
 
-    /// The `let`s of the `analog` block of the diode of `devices.msl`, listed once each, in source order.
-    pub fn diode() -> Vec<String> {
-        ["nvt", "vcrit", "vd", "id"].iter().map(|name| format!("  observable \"{name}\" Analog = {name}")).collect()
+    /// The variables of the five devices of `devices.msl`, body by body in name order: the charge of the capacitor, then the `let`s
+    /// of the `analog` block of the diode, listed once each in source order, and its charge.
+    pub fn devices() -> Vec<String> {
+        let mut lines = vec!["  observable \"q\" Signal = (c * probe(p, n))".to_string()];
+        lines.extend(["nvt", "vcrit", "vd", "id"].iter().map(|name| format!("  observable \"{name}\" Analog = {name}")));
+        lines.push("  observable \"q\" Signal = (cj0 * vd)".to_string());
+        lines
     }
 }

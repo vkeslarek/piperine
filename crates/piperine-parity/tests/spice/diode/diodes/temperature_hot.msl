@@ -1,0 +1,12 @@
+//! Twin of `temperature_hot.cir`: the SPICE law of the currents at 125 C, tlev 1.
+use std::spice::diode::Diode;
+use std::spice::passive::Resistor;
+use std::spice::source::VoltageSource;
+
+module TemperatureHot() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let v1 = VoltageSource(vin, gnd) { dc: Some(1.0) };
+    let r1 = Resistor(vin, r#out) { r: 100.0 };
+    let d1 = Diode(r#out, gnd) { tlev: 1, bv: Some(8.0), tcv: 2m };
+}

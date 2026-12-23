@@ -529,6 +529,7 @@ fn origin() -> Point { Point { x: 0.0, y: 0.0 } }
 | `E0180` | an expression whose type is not the type its position requires, or operands whose types an operator does not accept ([§1.5](#15-expressions)); an argument that does not unify with its parameter and has no `Lift` impl (§3.2.3); a result type with no `Try` impl for `?` (§1.5.15) | elaboration |
 | `E0181` | a type that cannot be inferred: a local, a closure parameter or a generic argument that its body does not fix (§1.4.4), `_` in the signature of an item (§1.2.12), or `None` or `[]` fixed only by a later use (§1.4.4), or a float literal a `let` or a pattern settled at `f64` that a later use requires as another float type (§1.4.2); two impls of `Lift` that accept one argument (§3.2.3); two or more `impl`s that take an open float literal at a method, a bound or a trait path (§1.4.2), or an open integer literal that none of them alone takes as `i32` (§1.4.9); two impls of one operator trait with different `Rhs` that both take the operands (§1.5); a trait's constant read through the trait, `Tr::NAME`, which names no type for `Self` (§3.7.1); a trait's associated function called through the trait, `Tr::f(..)`, where the position expects no type to be `Self` (§3.7.9) | elaboration |
 | `E0182` | an `as` with no `As` impl for the pair, that is no row of §1.4.5 | elaboration |
+| `W0101` | warning: `x as T` with `x` of type `T`; the result is `x` (§1.4.5, the last row of its table) | elaboration |
 | `E0183` | a variable read before it was assigned ([§1.7.5](#17-statements-and-blocks)); an assignment to something that is not a place ([§1.5.12](#15-expressions)) | elaboration |
 
 **Examples**
@@ -1043,12 +1044,12 @@ that position.
 | reads `temperature()`, `simparam(..)`, `analysis(..)`, `multiplicity()` | `analysis` | `analysis` positions and later |
 | reads a discrete carrier, `prev()`, `others()` | `discrete` | `discrete` positions and later |
 | reads `now()`, `freq()`, `gmin()`, `source_scale()`, `is_static()`, `last_accepted(..)` | `solve` | `solve` positions and later |
-| probes (`v(a)`, `i(a, b)`), `inflow()`, calls `ddt`, `delay`, `limit`, `noise`, `convolve` | `continuous` | `continuous` positions and later |
+| probes (`v(a)`, `i(a, b)`), `inflow()`, calls `ddt`, `delay`, `limit`, `cross`, `noise`, `convolve` | `continuous` | `continuous` positions and later |
 | returns `Event` ([§13](part_iv_behavior.md#13-events)) | the content stage of its event ([§13](part_iv_behavior.md#13-events)) | where an event stands; as `bool` in a guard or a reaction body |
 | calls `emit` | adds the effect *emits*, which the call carries | a reaction body and `analog` (`E0601` elsewhere) |
 
 - **§3 rule 0.** The "Callable where T1 admits" of the table is T1. A call whose stage exceeds its position has the code of that
-  position, whether it is written there or reached through a function, a `let` or a value input, and the message names the chain: a
+  position, whether it is written there or reached through a function, a `let` or an operand, and the message names the chain: a
   solve-reading function in a definition is `E0336`; in a param default, a bound param value or an array length it is
   `E0321`/`E0323` or `E0188`. `E0122` is retired.
 - **§3 rule 1.** Inside `analog`, calls are differentiated through
@@ -1060,8 +1061,10 @@ that position.
   captures by value. Its stage is that of its body.
 - **§3 rule 4.** Something with state is a module with a result
   ([§8.3](part_iii_structure.md#83-instances-inside-expressions)), never a function. A
-  function cannot call one: `fn f(x: f64) -> f64 { ddt(x) }` is an error. Write
-  `module f(x: f64) -> f64 { ddt(x) }`.
+  function cannot call one: `fn f(x: f64) -> f64 { noise(x) }` is an error. Write
+  `module f(x: f64) -> f64 { noise(x) }`. The past of a carrier is no state of a function: the carrier keeps it, so a function
+  reads it over a carrier it is given ([§14](part_iv_behavior.md#14-core-primitives) rule 3a), as in
+  `fn rate<N: Continuous>(a: N) -> f64 { ddt(a) }`.
 - **§3 rule 5.** A function may call `emit`: output never feeds back into the simulation.
 - **§3 rule 6.** A function body contains no `signal`, no definition, no `<-`, no `+>` and no `on`; a closure inside a function
   follows the same rule. `ddx`, `ac_stim` and `bound_step` stand in a function body, which
@@ -1124,7 +1127,7 @@ that position.
 **Dynamic semantics**
 
 - **§3 rule 13.** A call evaluates its arguments left to right, then the body.
-  A value input of a module is not an argument in this sense: it is a `let`
+  An operand of a module is not an argument in this sense: it is the placer's expression, read where the instance reads it
   ([§8.3.1](part_iii_structure.md#83-instances-inside-expressions)).
 - **§3 rule 14.** A function has the same meaning in every analysis. What differs between
   analyses is what the probes and the environment it reads return
@@ -1361,9 +1364,9 @@ A field name written twice in one call is `E0604`, and a field whose type does n
 **Examples**
 
 ```rust,fragment
-cross(e)                    // rising, simulator tolerances
-cross(e, 1p)                // with ttol
-cross(e, etol: 1u)          // skips ttol
+cross(over)                 // rising, simulator tolerances
+cross(over, ttol: 1p)       // with ttol: a second positional argument is the second node of a branch
+cross(p, n, etol: 1u)       // the branch from p to n, ttol skipped
 idt(x)                      // an integrator, no initial condition, no reset
 idt(x, 1.0, reset: rst)
 ```
@@ -1393,16 +1396,20 @@ the error of the rule that applies (`E0161`, `E0180`, `E0187`).
   the two forms of absence never mix inside one value.
 - **§3.3.4 A carrier, a drive and a param start with a value.** The value is the initial value
   written, or `Default::default()` of the type
-  ([Appendix H.8](appendix_h_library.md#h8-traits)). A type that does not
-  implement `Default` requires the initial value, and its absence is `E0187` naming the
-  carrier and the trait. The value is given once, by the carrier's driver
-  ([§5.2.3](part_ii_carriers.md#52-drives)): `E0187` is for a driver that gives none, never for a
-  carrier an undelayed definition drives (its first evaluation, §8.2.29, is its first value) nor
-  for a signal whose `out` port in a child holds the initial value. An array of carriers is `K`
-  carriers and the rule holds per element: an element no undelayed definition and no `out` port
-  names has neither value nor initial value, and `E0187` names it (`b[1..4]`). A length that is a generic argument or a param is known per instance, so the elements are judged there, and `E0187` names the instance (`b[1..4]` in `M::<4>`); so are elements named through a generation index. `Option<T>`, `Logic<N>`, `()`, and a tuple, an array or a struct whose
-  parts all implement `Default`, implement it; **`bool`, `UInt<N>`, `Int<N>`, `Float<N>` and
-  `str` do not implement `Default`.** In this the language differs from Rust on purpose: a
+  ([Appendix H.8](appendix_h_library.md#h8-traits)). The ownership table of
+  [§8.2.10](part_iii_structure.md#82-the-body) states who drives what and what `= expr` means per
+  declaration; this rule states the default. A type that does not implement `Default` requires
+  the initial value, and its absence is `E0187` naming the carrier and the trait, except for what
+  the table excepts: a carrier an undelayed definition drives (its first evaluation, §8.2.29, is
+  its first value), a signal whose `out` port in a child holds the initial value, and a param
+  whose type implements `Omittable`, which is `Omittable::omitted()` (`None` for `T?`). An array
+  of carriers is `K` carriers and the rule holds per element: an element no undelayed definition
+  and no `out` port names has neither value nor initial value, and `E0187` names it (`b[1..4]`).
+  A length that is a generic argument or a param is known per instance, so the elements are
+  judged there, and `E0187` names the instance (`b[1..4]` in `M::<4>`); so are elements named
+  through a generation index. `Option<T>`, `Logic<N>`, `()`, and a tuple, an array or a struct
+  whose parts all implement `Default`, implement it; **`bool`, `UInt<N>`, `Int<N>`, `Float<N>`
+  and `str` do not implement `Default`.** In this the language differs from Rust on purpose: a
   register with no reset value has no meaning that a number can express, so the source says
   which one it has.
 - **§3.3.5 Control takes a `bool`.** The condition of an `if` or a `while`, a guard, and an
@@ -1663,8 +1670,8 @@ A **package** is a directory with a manifest. It holds one crate.
 - **§3.6.4** A package name and a dependency name are identifiers (A.1) that are no keyword of
   the language and not `std`. The package name is the crate's name. A single root file that is no package names its crate
   by its file stem, each character that is no letter, digit or `_` replaced by `_` and a `_`
-  before a leading digit; a stem that is then a keyword or `std` is `E0171`, and the crate is
-  named with a `_` appended.
+  before a leading digit; a stem that is then a keyword or `std` names the crate `<stem>_`
+  (`module.msl` is the crate `module_`), with no error.
 - **§3.6.5** A version is `MAJOR.MINOR.PATCH`, three decimal integers.
 - **§3.6.6** A **dependency** is an entry of `[dependencies]`; its key is the dependency name.
   It has exactly one source: `path` or `git`.
@@ -1730,7 +1737,7 @@ Requirement table (a requirement admits the versions that keep its leftmost non-
 | Code | Condition | Phase |
 | --- | --- | --- |
 | `E0170` | a package directory without `Piperine.toml`, or a manifest that is not UTF-8 or not valid TOML | package |
-| `E0171` | a manifest entry rules 3 to 9 do not allow: an unknown table or key, a missing `name` or `version`, a value of the wrong type, a name that breaks rule 4, a version or requirement of another form, a dependency without exactly one source, a `branch`, `tag` or `rev` beside another or beside `path`, a `rev` that is not 7 to 40 hexadecimal digits, a root file stem that rule 4 forbids | package |
+| `E0171` | a manifest entry rules 3 to 9 do not allow: an unknown table or key, a missing `name` or `version`, a value of the wrong type, a name that breaks rule 4, a version or requirement of another form, a dependency without exactly one source, a `branch`, `tag` or `rev` beside another or beside `path`, a `rev` that is not 7 to 40 hexadecimal digits | package |
 | `E0172` | a dependency that cannot be located: a `path` with no manifest, a repository that cannot be fetched, a reference the repository does not hold | package |
 | `E0173` | a located package that is not the one asked for: another name, or a version that does not satisfy `version` | package |
 | `E0174` | a cycle among the dependencies | package |
@@ -1852,7 +1859,7 @@ impl_item      ::= attrs 'pub'? ( fn_decl | const_item )
 | Code | Condition | Phase |
 | --- | --- | --- |
 | `E0164` | two candidates of one rank in the lookup of a method on a value (§3.7.8), or of a constant read or an associated function called through a type or a type parameter (§3.7.1, §3.7.9): two `impl`s of one trait for a named type, two bounds (or two supertrait clauses) that give one trait other arguments | elaboration |
-| `E0187` | an `impl Tr for T` that leaves out an item without a default, defines an item the trait does not have, or gives an item another signature; a type that does not implement a supertrait; two `impl`s that overlap (§3.7.6); an `impl` in a crate that §3.7.7 does not allow; `self` outside an `impl` or a trait, or not first; a generic argument that does not satisfy its bound, or a wrong number of generic arguments ([§3.8](#38-generics-and-bounds)); a generic parameter list in which a parameter without a default follows one with a default, or a const parameter is neither an integer nor `bool` (§3.8.3, §3.8.4); a `pub` on an item of an `impl Tr for T`; a carrier, a drive or a param with no initial value whose type does not implement `Default` (§3.3.4), `#[derive(Default)]` on a type with a field that does not, and `T::default()` on a type that does not (Appendix H.8 rule 4) | elaboration |
+| `E0187` | an `impl Tr for T` that leaves out an item without a default, defines an item the trait does not have, or gives an item another signature; a type that does not implement a supertrait; two `impl`s that overlap (§3.7.6); an `impl` in a crate that §3.7.7 does not allow; `self` outside an `impl` or a trait, or not first; a generic argument that does not satisfy its bound, or a wrong number of generic arguments ([§3.8](#38-generics-and-bounds)); a generic parameter list in which a parameter without a default follows one with a default, or a const parameter is neither an integer nor `bool` (§3.8.3, §3.8.4); a `pub` on an item of an `impl Tr for T`; a carrier, a drive or a param with no initial value whose type does not implement `Default` (§3.3.4), `#[derive(Default)]` on a type with a field that does not, and `T::default()` on a type that does not (Appendix H.8 rule 4); an operand of a module of a type that is no value type (§8.1.4) | elaboration |
 
 **Examples**
 

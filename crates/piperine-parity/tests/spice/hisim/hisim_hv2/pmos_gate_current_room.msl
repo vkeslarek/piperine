@@ -1,0 +1,17 @@
+//! Twin of `pmos_gate_current_room.cir`: pmos, the gate currents (coiigs 1) with gleak1-7, glpart1, glksd1-3, glkb1-3, egig, igtemp2-3, fn1-3, fvbs moved: vgs to 10 V at vds = 0.1 V, W = 100 um, L = 8 um; the binned coefficients of fn2 set as on the binned card.
+mod devices;
+use devices::*;
+use std::spice::hisim::HisimHv2;
+use std::spice::mosfet::MosfetPolarity;
+
+module PmosGateCurrentRoom() {
+    signal b: Electrical;
+    signal d: Electrical;
+    signal g: Electrical;
+    signal s: Electrical;
+    let vd = Source { dc: -0.1 }(d, gnd);
+    let vg = Source { dc: 0.0 }(g, gnd);
+    let vs = Source { dc: 0.0 }(s, gnd);
+    let vb = Source { dc: 0.0 }(b, gnd);
+    let m1 = HisimHv2 { polarity: MosfetPolarity::Pmos, l: 8e-06, w: 0.0001, coiigs: 1, coovlps: Some(0), nover: 1e+17, novers: Some(0.0), rs: Some(0.0), vfbc: Some(-1.0), nsubc: Some(3e+17), lp: Some(1.5e-08), nsubp: Some(1e+18), scp1: 1.0, sc1: 1.0, mueph1: Some(9000.0), muesr1: Some(600000000000000.0), bb: Some(1.0), fn1: 55.0, fn2: 0.000187, fn3: 0.01, fvbs: 0.0132, nsti: 1e+17, qme2: 1.0, gleak1: 55.0, gleak2: 11000000.0, gleak3: 0.066, gleak4: 4.4, gleak5: 8250.0, gleak6: 0.275, gleak7: 1.1e-06, glpart1: 0.55, glksd1: 1.1e-15, glksd2: 1100.0, glksd3: -1100.0, glkb1: 5.5e-16, glkb2: 1.1, glkb3: 0.1, egig: 0.01, igtemp2: 0.01, igtemp3: 0.01, dlyov: Some(0.0), rdrvmax: 10000000.0, rdrqover: 0.0, lfn2: 8.5e-05, wfn2: 0.00085, pfn2: 0.00425 }(d, g, s, b);
+}

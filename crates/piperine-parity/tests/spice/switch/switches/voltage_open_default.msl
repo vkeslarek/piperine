@@ -1,0 +1,14 @@
+//! Twin of `voltage_open_default.cir`: an open switch whose roff is left out, 1 / gmin.
+use std::spice::passive::Resistor;
+use std::spice::source::VoltageSource;
+use std::spice::switch::VoltageControlledSwitch;
+
+module VoltageOpenDefault() {
+    signal c: Electrical;
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let v1 = VoltageSource(c, gnd) { dc: Some(0.0) };
+    let v2 = VoltageSource(vin, gnd) { dc: Some(5.0) };
+    let r1 = Resistor(vin, r#out) { r: 1k };
+    let s1 = VoltageControlledSwitch(r#out, gnd, c, gnd) { vt: 1.0 };
+}

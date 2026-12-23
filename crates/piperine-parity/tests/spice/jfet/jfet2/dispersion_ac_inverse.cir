@@ -1,0 +1,9 @@
+* the frequency dispersion of the drain feedback (taug) and of the thermal reduction (taud) in inverse mode: the drain grounded, the source at 12 V, the gate driven through 100 kOhm; rd = rs and cgs = cgd, so the transistor with drain and source swapped is its mirror
+VG a 0 DC -1 AC 1
+RG a g 100000
+VD b 0 DC 15
+RL b s 1000
+J1 0 g s mj
+.model mj njf level=2 beta=0.00041 vt0=-3.5 lambda=0.002 rd=100 rs=100 p=2.5 q=2.2 delta=1 lfgam=0.02 lfg1=0.003 lfg2=0.0002 hfeta=0.05 hfe1=0.002 hfe2=0.003 hfgam=0.03 hfg1=0.002 hfg2=0.0005 taug=5e-08 taud=2e-07 cgs=1e-12 cgd=1e-12
+.ac dec 10 10k 100meg
+.end

@@ -115,7 +115,7 @@ impl PartialsProbe<'_> {
         Ok((out, jacobian))
     }
 
-    /// ABI §8: the first limit the function writes whose value differs from its proposed value in `out`, if any.
+    /// ABI §6.2: the first limit the function writes whose value differs from its proposed value in `out`, if any.
     fn active_limit(&self, specification: &FunctionSpecification<'_>, out: &[Vec<u8>]) -> Option<u32> {
         let writes = &specification.writes;
         writes.iter().enumerate().filter(|(_, proposed)| proposed.write.aspect() == Aspect::LimitProposed).find_map(|(proposed_at, proposed)| {

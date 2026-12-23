@@ -1,0 +1,14 @@
+//! Twin of `nmos_fixed.cir`: the e2e fixture nmos_fixed: an n-channel transistor at a fixed gate bias through a 100 kOhm load, tox given as 0 (no oxide capacitance, kp given).
+mod devices;
+use devices::*;
+use std::spice::mosfet::{Mos1, MosfetPolarity};
+
+module NmosFixed() {
+    signal vdd: Electrical;
+    signal g: Electrical;
+    signal d: Electrical;
+    let vsupply = Source { dc: 10.0 }(vdd, gnd);
+    let vg = Source { dc: 2.0 }(g, gnd);
+    let rd = Resistor { r: 100000.0 }(vdd, d);
+    let m1 = Mos1 { polarity: MosfetPolarity::Nmos, w: Some(1e-05), l: Some(2e-06), vto: Some(1.0), kp: Some(2e-05), lambda: 0.0, tox: Some(0.0) }(d, g, gnd, gnd);
+}

@@ -1,6 +1,7 @@
 //! Lowering of analog code (§14): [`AnalogLowering`] and the state it keeps.
 
 mod blocks;
+pub(super) mod branches;
 mod branch_flows;
 mod flow_order;
 mod contribute;
@@ -8,13 +9,17 @@ pub(super) mod core_sites;
 mod convolutions;
 mod delays;
 mod derivatives;
+pub(super) mod explicit_elements;
+pub(super) mod explicit_nodes;
 pub(super) mod expansion;
+pub(super) mod histories;
 pub(super) mod host_sources;
 mod inflow;
 pub(super) mod intrinsic_reach;
 mod last_accepted;
 mod loop_passes;
 mod loop_rule;
+mod multiplicity;
 mod nature;
 pub(super) mod node_choice;
 pub(crate) mod probe_choices;

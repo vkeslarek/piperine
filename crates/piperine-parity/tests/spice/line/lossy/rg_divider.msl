@@ -1,0 +1,14 @@
+//! Twin of `rg_divider.cir`: an RG line: the resistive two-port at its operating point.
+mod devices;
+use devices::*;
+use std::spice::line::LossyTransmissionLine;
+
+module RgDivider() {
+    signal s: Electrical;
+    signal a: Electrical;
+    signal b: Electrical;
+    let v1 = Source { dc: 1.0 }(s, gnd);
+    let rs = Resistor { r: 10.0 }(s, a);
+    let o1 = LossyTransmissionLine { r: 5.0, g: 1e-3, len: 10.0 }(a, gnd, b, gnd);
+    let rl = Resistor { r: 1k }(b, gnd);
+}

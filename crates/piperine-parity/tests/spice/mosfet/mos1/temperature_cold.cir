@@ -1,0 +1,9 @@
+* at -40 C: the transfer curve in saturation, the threshold, transconductance and surface potential at temperature, and the bulk junction current
+V1 g 0 DC 0.0
+V2 d 0 DC 3.0
+V3 b 0 DC 0.3
+M1 d g 0 b nm1 w=1e-05 l=2e-06 ad=1e-10 as=1e-10
+.model nm1 nmos (level=1 vto=0.7 kp=4e-05 gamma=0.45 phi=0.6 lambda=0.03 tox=2e-08 is=1e-12 js=0.0001)
+.options temp=-40
+.dc v1 0.0 3.0 0.05
+.end

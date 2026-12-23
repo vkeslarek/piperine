@@ -11,7 +11,7 @@ crossing.
 
 **Error codes.** This part owns `E08xx`. Their phase is *host* (§0.3): they are reported to
 the host program, not written to a stream, and the analysis continues. Two exceptions: `E0811` is
-of the *elaboration* phase (the top has a value input, which no run can start from), and `E0810`
+of the *elaboration* phase (the top is an operator, whose operands no run can drive), and `E0810`
 refuses the analysis (a run needs a host source for every node port of the top, rule 1).
 
 ---
@@ -28,14 +28,24 @@ language: no model construct refers to it.
 
 Session options this specification refers to:
 
-| Option | Read by | Default |
+| Option (run key) | Read by | Default |
 | --- | --- | --- |
 | time resolution | §15 T1 | 1 fs |
-| `reltol`, `trtol`, the default `ttol` | §17.1, §17.2, §17.3 | Appendix C.2 |
+| `reltol`, `trtol` | §17.1, §17.2 | Appendix C.2 |
+| crossing time tolerance (`ttol`): the `ttol` of a `cross` that gives none | §17.3 rule 2 | 1 ps, Appendix C.2 |
+| minimum transient step (`dt_min`) | §17.2 | Appendix C.2.1 |
 | bounds on microsteps per time and rounds per operating point | §15 I7, §16 step 4 | Appendix C.2 |
 | nodesets, by path | §16 step 3, §18 | none |
 | analysis temperature | `temperature()` (§14) | none: the model reads `None` and chooses; the recommended fallback is `AMBIENT_TEMPERATURE` (300.15 K, 27 degrees C), `temperature().unwrap_or(AMBIENT_TEMPERATURE)` |
 | which params are varied, their distributions, which are excluded from gradients | §23.1.5, §23.2 | none |
+
+An option has a **run key**, the name it has in the `[run]` table of the manifest (Part I,
+§3.6), on the command line and in the host library's request: `reltol`, `abstol`, `vntol`,
+`trtol`, `temp`, `resolution`, `maxrounds`, `maxmicro`, `nodeset`, `max_steps`, `ttol` and
+`dt_min`. `ttol` gives the session's crossing time tolerance, the one a `cross` that writes no
+`ttol` has (§14.9; the `ttol` a `cross` writes is a `param` value and wins), and `dt_min` gives
+the smallest step the transient takes (§17.2, the step floor of Appendix C.2.1). A value that
+is not finite and positive is refused by the host before the run, naming the key.
 
 These are not model text (§8.1.3).
 
@@ -63,21 +73,34 @@ param by path. A **host drive** writes one of the drives the host holds (rule 1)
    source**: a potential source between the port and `gnd` that holds a DC value, an optional
    AC stimulus (magnitude and phase) and a piecewise-linear waveform whose corners are
    strictly increasing in time. A run needs a host source for every node port of the top
-   (`E0810`). A value input of the top has no host source and is refused at elaboration
-   (`E0811`).
+   (`E0810`). A top that is a module with a result has operands with no host source and is refused at elaboration
+   (`E0811`); a top with no result has none (`E0324`).
 2. The host **MAY** wait for any event of the model, read any carrier and probe any node
    (§21). Reading never changes the result, except that a probe at a scheduled time makes it
    a time point (§17.2.6).
 3. A **`force`** overrides a carrier until its **`release`**. It is outside model semantics
-   and recorded on `log` (§19 rule 2).
+   and recorded on `sim` (§19 rule 2).
 4. Made before the run, a host drive is an initial value like the model's own, and a `set`
    binds the param without a change (§16 step 2). Made during the run, either happens at a
    scheduled time: a drive is a commit that enters that instant at step 2 of §15; a `set`
    is a host commit due at `(t, 0)`, collected at step 2 of §15 (§15.2).
 5. Monte Carlo is a host loop. It assigns a distribution to any param by path, draws per
    instance or globally, and sets the values before elaboration.
-6. A `set` is checked against the param's `where` (§8.1.1). A `set` that fails is
-   refused (`E0802`) and changes nothing.
+6. A `set` is checked against every `where` it reaches: the `where` of the param, the `where`
+   of every param that reads it, and the `where` of the module whose params it reads (§8.1.1),
+   for a scalar and for each leaf of a composite alike, immediate or scheduled. A `set` that
+   makes any of them false is refused (`E0802`) and changes nothing: the value, what derives
+   from it and the `where`s are as before. One condition has one code: a `where` a host `set`
+   makes false is `E0802` in every path, and `E0317` is a `where` false at elaboration, or for
+   the params a run starts with. After a `set` of a param that a signal's `where` reads, the
+   first commit of the analysis is checked like any commit (`E0231`, §5.1.11). The params
+   written together are one `set` and are judged together: the `--param` entries of one command
+   line, the params of one run of the manifest, the params one host call gives, and every param
+   derived or forwarded from them. Every value is put in place, then each `where` they reach is
+   judged once over the final values; a false one writes none of them, and the refusal names the
+   `where` and the entries that reach it. So `low = 5` and `high = 10` given together hold
+   `low < high` in either order, whatever held before. Two `set` calls are two writes, each
+   judged by itself (**PARA REVISAO**).
 7. A `set` of a structural param during a run is refused (`E0803`); the host re-elaborates
    (§8.1.2). So is a `set` of a param of an elaboration-value type (§8.1.19), at any time: such
    a param is fixed at elaboration, the metadata lists it as not settable, and the host that
@@ -87,7 +110,12 @@ param by path. A **host drive** writes one of the drives the host holds (rule 1)
 8. A `set` of a non-structural param during a run follows §9 rule 4.
 9. A top-level `in` port starts as §3.3.4 says: its `= value`, else the value the host gave it
    before the analysis, else `Default::default()` of its type. When none of the three exists
-   the analysis is refused with `E0187` naming the port.
+   the analysis is refused with `E0187` naming the port. This is the order of the `in` row of
+   the ownership table (§8.2.10): the `= value` of an `in` port is the value it has when no
+   instance connects it, which is the case of the top alone; a connection at a placement
+   discards it. The host's drive of a port that has an `= value` is a write over that start
+   (rule 4), so the port holds the host's value from the first instant on. A port the host
+   never wrote and nothing starts holds no unknown: it is `E0187` (Part VII, G.72).
 10. At time 0, a reset held low by the host and one held low by `= false` inside the design
     are the same thing (rule 4; §13 rule 6).
 11. Between two analyses, a host `set` or drive follows §16.4: at a transient's last instant
@@ -139,7 +167,7 @@ param by path. A **host drive** writes one of the drives the host holds (rule 1)
 > `Top.v[2]`) prints that leaf alone. A composite param is set by the path of one leaf
 > (`Top.f.num[2]`, `Top.p.x`, `Top.t.0`), before the run; a scheduled
 > write of a leaf is refused with `E0806`; the `where` of the param is checked on the whole value
-> after the write and a false one is `E0317`, a path that names no leaf `E0801`.
+> after the write and a false one is `E0802` (rule 6), a path that names no leaf `E0801`.
 
 > **Resolution.** A cell of a table is a value of its type, and a host that cannot read one fails
 > with the cause: a row with no cell for a column, a plain value in a column of composite values,
@@ -184,7 +212,7 @@ Nodesets and Monte Carlo distributions are given by path in the same way:
 | `E0805` | A subscription to a stream after the run has started (§21). | host |
 | `E0806` | A host action scheduled for a time already past or later than the end of the analysis, or a scheduled write of a leaf of a composite param. | host |
 | `E0810` | A run starts with a node port of the top that has no host source (rule 1). | host |
-| `E0811` | The top module has a value input, which the host cannot drive as a source (rule 1). | elaboration |
+| `E0811` | The top module is a module with a result, whose operands the host cannot drive as a source (rule 1). | elaboration |
 
 ### 23.2 Optimization
 
@@ -293,7 +321,7 @@ event times and records are those of the run without gradients.
 
 | Code | Condition | Phase |
 | --- | --- | --- |
-| `E0807` | No gradient: a grazing crossing. The diagnostic names the `cross` instance and `t*`. | host |
+| `E0807` | No gradient: a grazing crossing. The diagnostic names the `cross` and `t*`. | host |
 | `E0808` | No gradient: an event appears or disappears as the param moves. The diagnostic names the event. | host |
 | `E0809` | A gradient is requested with respect to a param that has none (rule 6), or that the session excludes. | host |
 

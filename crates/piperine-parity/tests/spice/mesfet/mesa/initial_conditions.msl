@@ -1,0 +1,16 @@
+//! Twin of `initial_conditions.cir`: the gate and drain held at icvgs -1 V and icvds 1 V in the operating point of a transient, then released.
+mod devices;
+use devices::*;
+use std::spice::mesfet::{Mesa, MesaLevel, MesfetPolarity};
+
+module InitialConditions() {
+    signal vin: Electrical;
+    signal g: Electrical;
+    signal vdd: Electrical;
+    signal d: Electrical;
+    let v1 = Source { dc: -0.5 }(vin, gnd);
+    let r1 = Resistor { r: 10000.0 }(vin, g);
+    let v2 = Source { dc: 2.0 }(vdd, gnd);
+    let r2 = Resistor { r: 1000.0 }(vdd, d);
+    let z1 = Mesa { polarity: MesfetPolarity::Nmf, level: MesaLevel::Level2, l: 1e-06, w: 2e-05, icvds: Some(1.0), icvgs: Some(-1.0) }(d, g, gnd);
+}

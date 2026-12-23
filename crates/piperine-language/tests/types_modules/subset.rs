@@ -33,8 +33,8 @@ const ROWS: &[Row] = &[
     // `bundle` left this table when resolved-nets-bundles T6 typed it (`types_bundles`).
     // a bare template left this table when generics T84 typed it as a value (`types_templates::a_template_is_a_value_of_its_modules_type`).
     // a placement through a template value left this table when generics T86 typed it (`types_templates::a_placement_through_a_template_or_a_function_types_as_its_module`).
-    // a tuple input left this row with T517 (CALL-06 AC 2: any value type is an operand); a module is no value type; one in the port list of a module with no result is `E0324` (T475), so the row is a module with a result.
-    Row { construct: "value input of an unsupported type", source: "module Cell() { }\nmodule Top(x: Cell) -> f64 { 1.0 }", names: "value input port" },
+    // a tuple input left this row with T517 (CALL-06 AC 2: any value type is an operand); a module is no value type; one in the port list of a module with no result is `E0324` (T475), and in one with a result
+    // `E0187` (T343: `elab_digital::digital_forms`), so the row left this table.
     Row { construct: "extern module", source: "#[link(\"x.osdi\", model = \"x\")]\nextern \"osdi\" module X(a: E) { }\nmodule Top(a: E) { let x = X(a); }", names: "`extern` module" },
     // `delay`, `noise` and `simparam` left this table when analog-operators T23 typed them (`types_analog_operators`); the elaborator refuses each with `P0001` until its lowering task.
     // `ddx` left this table when analog-operators T22 typed it (`types_analog_operators`); the elaborator refuses it with `P0001` until T32.
@@ -101,12 +101,12 @@ fn unreached_items_are_not_reported() {
 }
 
 /// Constructs that only resolve against the real standard library: `Repr`, a trait of `std`, written as a type is refused
-/// as any trait is.
+/// as any trait is, with `E0189`, the code of a trait used as a type (it was `P0001`).
 const STD_ROWS: &[Row] = &[
     // `others()` on a one-driver carrier left this table when resolved-nets T3 typed it (`types_natures::others_on_a_one_driver_carrier_is_e0224`).
     // `element definition` left this table when composite-values T76 typed it (`types_carrier_arrays`).
     // `a resolved nature` left this table when resolved-nets T16 typed it (`types_natures::an_impl_resolve_makes_a_discrete_nature_resolved`); the elaborator still refuses it by name (`elab_unlowered`) until T18.
-    Row { construct: "Repr", source: "module Top() { }\nanalog for Top { let x: Repr = 1.0; }", names: "`trait` item used as a type" },
+    Row { construct: "Repr", source: "module Top() { }\nanalog for Top { let x: Repr = 1.0; }", names: "`Repr` is a trait, not a type" },
 ];
 
 #[test]
@@ -117,7 +117,7 @@ fn std_types_outside_the_subset_are_p0001() {
         assert!(design.diagnostics().is_empty(), "{}: the source must parse and resolve: {:?}\n{src}", row.construct, PomSource::codes(&design));
         let d = Types::check(&design, "Top").expect_err(row.construct);
         assert_eq!(d.len(), 1, "{}: {:?}", row.construct, d.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
-        assert_eq!(d[0].diagnostic.code, "P0001", "{}: {}", row.construct, d[0].diagnostic.message);
+        assert_eq!(d[0].diagnostic.code, "E0189", "{}: {}", row.construct, d[0].diagnostic.message);
         assert!(d[0].diagnostic.message.contains(row.names), "{}: {}", row.construct, d[0].diagnostic.message);
     }
 }

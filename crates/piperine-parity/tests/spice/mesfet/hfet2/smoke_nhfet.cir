@@ -1,0 +1,9 @@
+* an nhfet of level 6 biased through resistors, with the drain and source resistances and their internal nodes
+V1 vdd 0 DC 1.5
+R1 vdd d 1000
+V2 gg 0 DC 0.4
+R2 gg g 1000
+Z1 d g 0 hm l=1e-6 w=10e-6
+.model hm nhfet level=6 vt0=0.13 lambda=0.17 rdi=0 rsi=0 m=2.57 vs=1.5e5 mu=0.385 eta=1.32 sigma0=0.04 vsigma=0.1 vsigmat=0.3 nmax=6e15 rd=10 rs=10 js=10 n=1.5
+.op
+.end

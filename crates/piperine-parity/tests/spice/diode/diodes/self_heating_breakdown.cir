@@ -1,0 +1,7 @@
+* self-heating in breakdown: the breakdown voltage matched again at the junction temperature
+V1 vin 0 DC -14
+R1 vin out 100
+D1 out 0 tj dm thermal
+.model dm D is=1e-14 bv=10 ibv=1m tcv=1m rth0=300
+.op
+.end

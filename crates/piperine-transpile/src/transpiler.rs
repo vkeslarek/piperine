@@ -46,8 +46,9 @@ pub struct Transpiler {
 impl Transpiler {
     /// Accepts an `Ir` whose `check()` is empty, by `Ir::check`; otherwise returns
     /// `Error::Rejected` with the entries. A body runs when it has an `analog` block, a node
-    /// with an initial potential, a digital form or an operating-point variable (§21 rule 5: a body `let` of a body
-    /// with none of the others is written by its own `operating_point` function).
+    /// with an initial potential, a digital form, an operating-point variable (§21 rule 5: a body `let` of a body
+    /// with none of the others is written by its own `operating_point` function) or a param with a `where`, which
+    /// its device judges at every value the param takes, read by no other function or not (§23.1 rule 6).
     pub fn new(ir: Arc<Ir>) -> Result<Transpiler, TranspileError> {
         let entries = ir.check();
         if !entries.is_empty() {
@@ -57,7 +58,8 @@ impl Transpiler {
         let mut plans = Vec::new();
         for body in ir.bodies() {
             let observed = !BodyPlan::carried_observables(body).is_empty();
-            let runs = body.analog().is_some() || body.nodes().iter().any(|n| n.initial_value.is_some()) || Transpiler::has_digital_form(body) || observed;
+            let checked = body.params().iter().any(|param| param.check.is_some());
+            let runs = body.analog().is_some() || body.nodes().iter().any(|n| n.initial_value.is_some()) || Transpiler::has_digital_form(body) || observed || checked;
             if !runs {
                 plans.push(None);
                 continue;

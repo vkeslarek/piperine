@@ -1,6 +1,6 @@
 //! Scope: the type rows of `convolve` (Part IV §14.14): its value inputs, its two closures and its optional
 //! tolerances type as the declaration in `std/core.msl` says; a closure of another shape, or a value of another
-//! type, is the checker's plain mismatch at the argument; a `fn` is no place for it (`E0350`, as for `delay`). The kernel
+//! type, is the checker's plain mismatch at the argument; what it convolves is a carrier (`E0187` for an `f64`). The kernel
 //! inputs and the tolerances (row 19) and a `delay`'s `max` (row 15) are judged by their content stage (P2.6).
 
 use piperine_language_fixtures::checked::CheckedSource;
@@ -17,9 +17,9 @@ impl ConvolveSource {
         format!("{HEAD}module Top(a: E, b: E) {{ tau: f64 = 1m; }}\nanalog for Top {{ {body} }}")
     }
 
-    /// The call `convolve(v(a), <kernel>, <steady>, <response><rest>)`.
+    /// The call `convolve(a, <kernel>, <steady>, <response><rest>)`.
     fn call(kernel: &str, steady: &str, response: &str, rest: &str) -> String {
-        format!("let y: f64 = convolve(v(a), {kernel}, {steady}, {response}{rest});")
+        format!("let y: f64 = convolve(a, {kernel}, {steady}, {response}{rest});")
     }
 }
 
@@ -38,13 +38,12 @@ fn convolve_types_as_an_f64_with_its_tolerances_left_out_given_or_none() {
 
 #[test]
 fn a_kernel_or_a_response_of_another_shape_or_a_value_of_another_type_is_a_mismatch() {
-    // `second_integral` is `Fn(f64) -> f64`, `response` is `Fn(f64) -> (f64, f64)`, `x` and `steady` are `f64`:
+    // `second_integral` is `Fn(f64) -> f64`, `response` is `Fn(f64) -> (f64, f64)`, `steady` is an `f64`:
     // anything else is the checker's mismatch `E0180`, reported at the argument (or at the closure's result)
     let cases = [
         (ConvolveSource::call("|lag| (lag, lag)", "1.0", RESPONSE, ""), "(lag, lag)"),
         (ConvolveSource::call(KERNEL, "1.0", "|f| f", ""), "f"),
         (ConvolveSource::call(KERNEL, "true", RESPONSE, ""), "true"),
-        (format!("let y = convolve(true, {KERNEL}, 1.0, {RESPONSE});"), "true"),
     ];
     for (body, at) in cases {
         let src = ConvolveSource::source(&body);
@@ -55,11 +54,14 @@ fn a_kernel_or_a_response_of_another_shape_or_a_value_of_another_type_is_a_misma
 }
 
 #[test]
-fn convolve_in_a_fn_is_e0350() {
-    // `convolve` is a core module: placed where instances go, never in a `fn` (§14.14.3, §8.3.4)
-    let src = format!("{HEAD}fn f(x: f64) -> f64 {{ convolve(x, |lag| lag, 1.0, |f| (1.0, 0.0)) }}\nmodule Top(a: E, b: E) {{ }}\nanalog for Top {{ let y = f(1.0); }}");
-    let codes = CheckedSource::codes(&CheckedSource::diagnostics(&src));
-    assert!(codes.iter().any(|c| c == "E0350"), "{codes:?}");
+fn convolve_of_an_f64_is_e0187_and_a_fn_that_receives_a_carrier_calls_it() {
+    // §14.14.1, §14 rule 3a: `convolve` reads the history of a carrier; a value has none, and the function places nothing
+    let of_a_value = format!("{HEAD}fn f(x: f64) -> f64 {{ convolve(x, |lag| lag, 1.0, |f| (1.0, 0.0)) }}\nmodule Top(a: E, b: E) {{ }}\nanalog for Top {{ let y = f(1.0); }}");
+    let found = CheckedSource::diagnostics(&of_a_value);
+    assert_eq!(CheckedSource::codes(&found), ["E0187"], "{found:?}");
+    assert_eq!(CheckedSource::snippet(&of_a_value, &found[0]), "x");
+    let of_a_carrier = format!("{HEAD}fn f(x: E) -> f64 {{ convolve(x, |lag| lag, 1.0, |f| (1.0, 0.0)) }}\nmodule Top(a: E, b: E) {{ }}\nanalog for Top {{ let y = f(a); }}");
+    assert_eq!(CheckedSource::codes(&CheckedSource::diagnostics(&of_a_carrier)), Vec::<String>::new());
 }
 
 #[test]
@@ -97,21 +99,21 @@ struct AnalysisInputSource;
 impl AnalysisInputSource {
     /// The functions a value may call: one of constants, one of the temperature and one that reads the solve.
     const ITEMS: &'static str = "fn span() -> f64 { let r = 1m; r * 2.0 }\nfn warm() -> f64 { temperature().unwrap_or(300.0) * 1e-12 }\nfn clock() -> f64 { now() * 1e-3 }\n\
-        module Lag(x: f64, m: f64) -> f64 { delay(x, x * 1n, m) }\nmodule Kernel(x: f64, t: f64) -> f64 { convolve(x, |lag| lag, 1.0, |f| (1.0, 0.0), t, None) }\n";
+        module Lag(x: Electrical, m: f64) -> f64 { delay(x, v(x) * 1n, m) }\nmodule Kernel(x: Electrical, t: f64) -> f64 { convolve(x, |lag| lag, 1.0, |f| (1.0, 0.0), t, None) }\n";
 
     /// The design `M` placed once in `Top`, whose `analog` block is `body`.
     fn design(body: &str) -> String {
         format!("{HEAD}{}module M(a: E, o: E) {{ tau: f64 = 1m; }}\nanalog for M {{ {body} }}\nmodule Top() {{ signal a: E; signal o: E; let m = M {{ }}(a, o); }}", Self::ITEMS)
     }
 
-    /// `v(o) +> convolve(v(a), <kernel>, 1.0, <response>, <reltol>, <abstol>)`.
+    /// `v(o) +> convolve(a, <kernel>, 1.0, <response>, <reltol>, <abstol>)`.
     fn tolerances(reltol: &str, abstol: &str) -> String {
-        Self::design(&format!("v(o) +> convolve(v(a), {KERNEL}, 1.0, {RESPONSE}, {reltol}, {abstol});"))
+        Self::design(&format!("v(o) +> convolve(a, {KERNEL}, 1.0, {RESPONSE}, {reltol}, {abstol});"))
     }
 
-    /// `v(o) +> delay(v(a), 1n, <max>)`.
+    /// `v(o) +> delay(a, 1n, <max>)`.
     fn delay_max(max: &str) -> String {
-        Self::design(&format!("v(o) +> delay(v(a), v(a) * 1n, {max});"))
+        Self::design(&format!("v(o) +> delay(a, v(a) * 1n, {max});"))
     }
 }
 
@@ -154,8 +156,8 @@ fn elab05_ac2_tolerance_convolve_max_delay_constant_during_analysis() {
     // row the callee reads the input at (`input_positions.rs`), so the message is the judge's, naming the input and that
     // position, where the lowering once judged the substituted form and named the caller's module
     for (placement, code, what) in [
-        ("Lag(v(a), v(a) * 1e-3)", "E0452", "the argument of the value input `m`, read as the `max` of a `delay` in the callee"),
-        ("Kernel(v(a), v(a) * 1e-3)", "E0458", "the argument of the value input `t`, read as an input of `convolve` fixed once per analysis in the callee"),
+        ("Lag(a, v(a) * 1e-3)", "E0452", "the argument of the value input `m`, read as the `max` of a `delay` in the callee"),
+        ("Kernel(a, v(a) * 1e-3)", "E0458", "the argument of the value input `t`, read as an input of `convolve` fixed once per analysis in the callee"),
     ] {
         let src = AnalysisInputSource::design(&format!("v(o) +> y;")).replace("module M(a: E, o: E) { tau: f64 = 1m; }", &format!("module M(a: E, o: E) {{ tau: f64 = 1m; let y = {placement}; }}"));
         let err = SourceElaboration::run(&src, "Top").map(|_| ()).expect_err(placement);
@@ -172,7 +174,7 @@ fn elab05_ac3_lag_k_v_given_second_integral_convolve() {
     // ELAB-05 AC 3 (§14.14.1, P2.6): `|lag| k * v(a)` given as the `second_integral` is `E0458`: the closure's content stage is
     // that of the probe it reads, `continuous`, later than the `analysis` row 19 admits; its own stage, a closure read, is
     // `const`, so only the content stage sees it
-    let src = AnalysisInputSource::design(&format!("let k = tau * 2.0; v(o) +> convolve(v(a), |lag| k * v(a), 1.0, {RESPONSE});"));
+    let src = AnalysisInputSource::design(&format!("let k = tau * 2.0; v(o) +> convolve(a, |lag| k * v(a), 1.0, {RESPONSE});"));
     let found = CheckedSource::diagnostics(&src);
     assert_eq!(CheckedSource::codes(&found), ["E0458"], "{:?}", CheckedSource::messages(&found));
     assert_eq!(CheckedSource::snippet(&src, &found[0]), "|lag| k * v(a)");
@@ -181,10 +183,10 @@ fn elab05_ac3_lag_k_v_given_second_integral_convolve() {
     // a `linearized` read written in the closure is its content too: the body of a closure admits what its call site admits
     // (row 24, SM-23), so the excess is row 19's `E0458` at the argument, said once (re-pinned from `E0450`, user-approved
     // 2026-12-22)
-    let linearized = AnalysisInputSource::design(&format!("v(o) +> convolve(v(a), |lag| lag * ddx(v(a), v(a)), 1.0, {RESPONSE});"));
+    let linearized = AnalysisInputSource::design(&format!("v(o) +> convolve(a, |lag| lag * ddx(v(a), v(a)), 1.0, {RESPONSE});"));
     let found = CheckedSource::diagnostics(&linearized);
     assert_eq!(CheckedSource::codes(&found), ["E0458"], "{:?}", CheckedSource::messages(&found));
     assert_eq!(CheckedSource::snippet(&linearized, &found[0]), "|lag| lag * ddx(v(a), v(a))");
     // over `k` and its own argument alone the kernel is constant during the analysis
-    CheckedSource::assert_clean(&AnalysisInputSource::design(&format!("let k = tau * 2.0; v(o) +> convolve(v(a), |lag| k * lag, 1.0, {RESPONSE});")));
+    CheckedSource::assert_clean(&AnalysisInputSource::design(&format!("let k = tau * 2.0; v(o) +> convolve(a, |lag| k * lag, 1.0, {RESPONSE});")));
 }

@@ -386,6 +386,11 @@ impl EveryDevice {
         ]
     }
 
+    /// The devices of `solver_devices::protocol_host`.
+    fn solver_devices_protocol_host() -> Vec<ListedDevice> {
+        vec![ListedDevice::of_implemented::<solver_devices::protocol_host::KnownFlagDevice>(solver_devices::protocol_host::KnownFlagDevice::module(), Check::Generic)]
+    }
+
     /// The devices of `solver_devices::protocol_real`.
     fn solver_devices_protocol_real() -> Vec<ListedDevice> {
         vec![
@@ -478,6 +483,7 @@ impl EveryDevice {
         every.extend(EveryDevice::solver_devices_parity_baseline());
         every.extend(EveryDevice::solver_devices_probe_selection());
         every.extend(EveryDevice::solver_devices_protocol_crossings());
+        every.extend(EveryDevice::solver_devices_protocol_host());
         every.extend(EveryDevice::solver_devices_protocol_real());
         every.extend(EveryDevice::solver_devices_protocol_transient());
         every.extend(EveryDevice::solver_devices_pz_device_fault());

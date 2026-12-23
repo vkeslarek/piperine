@@ -1,0 +1,95 @@
+// Derived from ngspice-47: src/spicelib/devices/bsim1/b1ld.c, src/spicelib/devices/bsim1/b1moscap.c, src/spicelib/devices/bsim2/b2ld.c, src/spicelib/devices/bsim2/b2moscap.c.
+// Copyright 1985 - 2018, Regents of the University of California and others. Modified BSD licence; see `std/spice/NOTICE`.
+
+//! What the loads of BSIM1 and BSIM2 share, line for line (`b1ld.c` and `b2ld.c` differ only in their prefix there): the
+//! bulk junctions at the thermal voltage of 27 °C, their depletion charges, and the terminal charges with the overlaps
+//! (`B1mosCap`, `B2mosCap`).
+
+use std::spice::constants::VT0;
+
+/// The least saturation current of a bulk junction, A (`b1ld.c`: `1.0e-15` when `js` times the area is less).
+pub const LEAST_SATURATION_CURRENT: f64 = 1.0e-15;
+
+/// The least built-in potential of a junction, V (`b1temp.c`, `b2temp.c`: `pb` and `pbsw` below 0.1 become 0.1).
+pub const LEAST_JUNCTION_POTENTIAL: f64 = 0.1;
+
+/// The terminal charges of an oriented transistor: gate, bulk, the drain side and the source side, in the frame of the
+/// polarity (`qgate`, `qbulk`, `qdrn`, `qsrc` of `b1ld.c`).
+pub struct TerminalCharges {
+    /// The gate charge [C].
+    pub gate: f64,
+    /// The bulk charge [C].
+    pub bulk: f64,
+    /// The charge of the drain [C].
+    pub drain: f64,
+    /// The charge of the source [C].
+    pub source: f64,
+}
+
+/// The saturation current of a bulk junction of area `area`: `js area`, at least 1e-15 A (`b1ld.c`).
+pub fn bulk_saturation_current(density: f64, area: f64) -> f64 {
+    let current = area * density;
+    if current < LEAST_SATURATION_CURRENT {
+        LEAST_SATURATION_CURRENT
+    } else {
+        current
+    }
+}
+
+/// The critical voltage of the limiting of a bulk junction, `vt0 ln(vt0 / (sqrt(2) is))` at 27 °C (`b1ld.c`).
+pub fn bulk_critical_voltage(saturation: f64) -> f64 {
+    VT0 * (VT0 / (2.0_f64.sqrt() * saturation)).ln()
+}
+
+/// The current of a bulk junction at `voltage` with the shunt `gmin`: linear, `(is / vt0 + gmin) v`, at or below 0, the
+/// exponential `is (e^(v / vt0) - 1) + gmin v` above (`b1ld.c`).
+pub fn bulk_current(voltage: f64, saturation: f64, gmin: f64) -> f64 {
+    if voltage <= 0.0 {
+        (saturation / VT0 + gmin) * voltage
+    } else {
+        saturation * ((voltage / VT0).exp() - 1.0) + gmin * voltage
+    }
+}
+
+/// The depletion charge of a bulk junction at `voltage` (`b1ld.c`, "Source Bulk Junction"): its bottom part of zero-bias
+/// capacitance `bottom`, potential `potential`, grading `grading`, and its sidewall part of `side`, `side_potential`,
+/// `side_grading`; below 0 the depletion form, at or above 0 its second-order continuation.
+pub fn bulk_charge(voltage: f64, bottom: f64, side: f64, potential: f64, side_potential: f64, grading: f64, side_grading: f64) -> f64 {
+    if voltage < 0.0 {
+        let argument = 1.0 - voltage / potential;
+        let side_argument = 1.0 - voltage / side_potential;
+        let factor = (-grading * argument.ln()).exp();
+        let side_factor = (-side_grading * side_argument.ln()).exp();
+        potential * bottom * (1.0 - argument * factor) / (1.0 - grading) + side_potential * side * (1.0 - side_argument * side_factor) / (1.0 - side_grading)
+    } else {
+        voltage * (bottom + side) + voltage * voltage * (bottom * grading * 0.5 / potential + side * side_grading * 0.5 / side_potential)
+    }
+}
+
+/// The terminal charges with the overlaps (`B1mosCap` of `b1moscap.c`), of the side that acts as the drain (`near`) and
+/// the side that acts as the source (`far`): the intrinsic charges `gate`, `bulk`, `near_charge` of the evaluation plus
+/// `near_overlap v_gate_near`, `far_overlap v_gate_far`, `bulk_overlap v_gate_bulk` on the gate, less their share on the
+/// bulk and the near side; the far side's charge closes the sum.
+pub fn overlap_charges(gate: f64, bulk: f64, near_charge: f64, gate_near: f64, gate_far: f64, gate_bulk: f64, near_overlap: f64, far_overlap: f64, bulk_overlap: f64) -> (f64, f64, f64, f64) {
+    let near_part = near_overlap * gate_near;
+    let far_part = far_overlap * gate_far;
+    let bulk_part = bulk_overlap * gate_bulk;
+    let total_gate = gate + near_part + far_part + bulk_part;
+    let total_bulk = bulk - bulk_part;
+    let total_near = near_charge - near_part;
+    (total_gate, total_bulk, total_near, -(total_gate + total_bulk + total_near))
+}
+
+/// The terminal charges of a transistor in the frame of its polarity, from the intrinsic charges of its evaluation in
+/// the mode `forward` (`b1ld.c`, `line755`): forward, the evaluation's third charge is the drain's and `B1mosCap` is
+/// called with the gate-drain voltage first; reversed, it is the source's and the call takes the gate-source voltage
+/// first.
+pub fn oriented_charges(forward: bool, gate: f64, bulk: f64, channel: f64, gate_source: f64, gate_drain: f64, gate_bulk: f64, source_overlap: f64, drain_overlap: f64, bulk_overlap: f64) -> TerminalCharges {
+    if forward {
+        let (total_gate, total_bulk, drain, source) = overlap_charges(gate, bulk, channel, gate_drain, gate_source, gate_bulk, drain_overlap, source_overlap, bulk_overlap);
+        TerminalCharges { gate: total_gate, bulk: total_bulk, drain: drain, source: source }
+    } else {
+        let (total_gate, total_bulk, source, drain) = overlap_charges(gate, bulk, channel, gate_source, gate_drain, gate_bulk, source_overlap, drain_overlap, bulk_overlap);
+        TerminalCharges { gate: total_gate, bulk: total_bulk, drain: drain, source: source }
+    }
+}

@@ -74,7 +74,7 @@ module Lag(x: f64) -> f64 {
     signal y: State;
     potential(y)
 }
-analog for Lag { flow(y) +> tau * ddt(potential(y)) + potential(y) - x; }
+analog for Lag { flow(y) +> tau * ddt(y) + potential(y) - x; }
 
 module LagBench() {
     signal inp: Electrical;
@@ -109,6 +109,7 @@ analog for UntakenBench {
 }
 
 module NamedBench() {
+    signal over: Tracked;
     signal inp: Electrical;
     signal o: Electrical;
     signal crossed: Bit = false;
@@ -116,8 +117,8 @@ module NamedBench() {
     let load = Resistor { r: 1k }(o, gnd);
     let l = Lag(v(inp));
 }
-analog for NamedBench { v(o) +> l; }
-digital for NamedBench { on above(l - 0.5) { crossed <- true; } }
+analog for NamedBench { v(o) +> l; potential(over) +> l - 0.5; }
+digital for NamedBench { on above(over) { crossed <- true; } }
 
 // -- AS-10 and AS-04 AC 2 to 4: the local `Integ` and feedback through it
 
@@ -129,7 +130,7 @@ module Integ(x: f64, ic: Option<f64>, reset: Option<bool>) -> f64 {
 }
 analog for Integ {
     let hold = reset.unwrap_or(false) || (ic.is_some() && is_static());
-    if hold { potential(y) +> ic.unwrap_or(0.0); } else { flow(y) +> ddt(potential(y)) - x; }
+    if hold { potential(y) +> ic.unwrap_or(0.0); } else { flow(y) +> ddt(y) - x; }
 }
 
 module FeedbackBench() {

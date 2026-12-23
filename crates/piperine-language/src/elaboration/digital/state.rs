@@ -19,6 +19,8 @@ use crate::pom::{DeclarationId, BodyExpressionId};
 pub(in crate::elaboration) struct DigitalTables {
     /// The carriers, drives, events and reactions of the body being lowered.
     pub(in crate::elaboration) structure: Structure,
+    /// The type each stream field was given over the whole design (`stream_fields.rs`).
+    pub(in crate::elaboration) stream_fields: super::stream_fields::StreamFieldTypes,
     /// The resolved nets of the placed tree and their resolver bodies (`resolvers.rs`).
     pub(in crate::elaboration) resolvers: ResolverBodies,
     /// The recursion that emits whose functions are being lowered (`recorded_calls.rs`).

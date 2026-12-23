@@ -293,6 +293,32 @@ impl Design {
         }
     }
 
+    /// What the chain `expr` names of a `pub` bundle port or signal of a placed child (`c.bus.valid`, `c.lanes[1].a`, §8.2.8), with
+    /// the field access that names the bundle itself (`c.bus`): a leaf or a group, and its element indexes. `None` for any other
+    /// expression.
+    pub(crate) fn child_bundle_place(&self, expr: BodyExpressionId) -> Option<(BodyExpressionId, BundlePlace)> {
+        let mut steps = Vec::new();
+        let mut at = expr;
+        loop {
+            match &self.expression_node(at).kind {
+                BodyExpressionKind::Parenthesized(inner) => at = *inner,
+                BodyExpressionKind::Field { resolution: PomResolution::Declaration(item), .. } if !steps.is_empty() && self.is_bundle_owner(*item) => {
+                    steps.reverse();
+                    return self.walk_chain(BundlePlace { declaration: *item, elements: Vec::new() }, steps).map(|place| (at, place));
+                }
+                BodyExpressionKind::Field { expression: receiver, name, .. } => {
+                    steps.push(ChainStep::Field(name.text.clone()));
+                    at = *receiver;
+                }
+                BodyExpressionKind::Index { expression: base, index } => {
+                    steps.push(ChainStep::Index(*index));
+                    at = *base;
+                }
+                _ => return None,
+            }
+        }
+    }
+
     /// The place the steps of a chain reach from `start`, a bundle port, signal or group (`None` for any other start).
     fn walk_chain(&self, start: BundlePlace, steps: Vec<ChainStep>) -> Option<BundlePlace> {
         if !self.is_bundle_owner(start.declaration) && !self.is_bundle_group(start.declaration) {

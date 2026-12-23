@@ -1,0 +1,8 @@
+* an n-channel transistor with ver = 1: ngspice-47 reads ver nowhere, so the answer is the one of smoke_njf
+V1 vdd 0 DC 10
+R1 vdd d 2000
+V2 g 0 DC -1
+J1 d g 0 mj
+.model mj njf level=2 beta=0.00041 vt0=-3.5 lambda=0.002 rd=200 rs=50 ver=1
+.op
+.end

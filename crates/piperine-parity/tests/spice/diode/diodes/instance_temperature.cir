@@ -1,0 +1,7 @@
+* an instance temperature of 60 C
+V1 vin 0 DC 1
+R1 vin out 100
+D1 out 0 dm temp=60
+.model dm D is=1e-14 trs=0.01 trs2=1e-4 rs=10
+.op
+.end

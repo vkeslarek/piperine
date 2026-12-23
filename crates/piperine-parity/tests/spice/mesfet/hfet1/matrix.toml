@@ -1,0 +1,249 @@
+# The parity matrix of the HFET of level 5 (design §6.2): the library's Hfet1 against ngspice-47.
+
+[[cell]]
+condition = "the output curves of an nhfet from the inverse mode to saturation, no gate leakage"
+analysis = "dc"
+case = "output_nhfet"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the transfer curve of an nhfet from below pinch-off to gate conduction: the channel and the leakage of the gate junctions"
+analysis = "dc"
+case = "transfer_nhfet"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "a gate switched through a resistor with a resistive load: the gate-source, gate-drain and drain-source charges behind rg, ri and rf"
+analysis = "tran"
+case = "charges_switching"
+quantities = ["v(g)", "v(d)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "an nhfet biased through resistors, with the five resistances and their internal nodes"
+analysis = "op"
+case = "smoke_nhfet"
+quantities = ["v(d)", "v(g)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a phfet biased through resistors, with the defaults of its polarity and the five resistances"
+analysis = "op"
+case = "smoke_phfet"
+quantities = ["v(d)", "v(g)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the output curves of a phfet from the inverse mode to saturation, with rdi, rsi and the shape params"
+analysis = "dc"
+case = "output_phfet"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the transfer curve of a phfet from below pinch-off to gate conduction, with the gate junctions and their recombination current"
+analysis = "dc"
+case = "transfer_phfet"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the small-signal response of an nhfet in saturation: the gate capacitances and the conductances"
+analysis = "ac"
+case = "ac_nhfet"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the small-signal phase of an nhfet in saturation"
+analysis = "ac"
+case = "ac_nhfet"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_PHASE"
+
+[[cell]]
+condition = "a phfet gate switched through a resistor with a resistive load: the charges with the capacitance params"
+analysis = "tran"
+case = "switching_phfet"
+quantities = ["v(g)", "v(d)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "the transfer curve of an nhfet at a run temperature of -20 C, with the temperature coefficients"
+analysis = "dc"
+case = "temperature_cold"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the transfer curve of an nhfet at a run temperature of 85 C, with the temperature coefficients"
+analysis = "dc"
+case = "temperature_hot"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the transfer curve of an nhfet at an instance temperature of 60 C"
+analysis = "dc"
+case = "instance_temperature"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the transfer curve of an nhfet 20 K above the run (dtemp)"
+analysis = "dc"
+case = "temperature_rise"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the transfer curve with the thermionic gate currents of gatemod 1, the electron temperature and the correction of the drain current (a1, a2, cm3, mv1)"
+analysis = "dc"
+case = "thermionic_gate"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the transfer curve with the second layer of the channel (eta2, d2, vt2)"
+analysis = "dc"
+case = "two_layers"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "an nhfet of multiplier 2, started off, biased through resistors"
+analysis = "op"
+case = "multiplier_off"
+quantities = ["v(d)", "v(g)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "an nhfet started from icvds and icvgs with uic and released"
+analysis = "tran"
+case = "initial_conditions"
+quantities = ["v(g)", "v(d)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "ngspice's tests/hfet/id_vgs.cir"
+analysis = "dc"
+case = "deck_id_vgs"
+quantities = ["i(vds)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "ngspice's tests/hfet/inverter.cir: two DCFL inverters in a chain driven by a step of 0.2 ns (the deck's 5 ps leave ngspice's first-order charges 12 bounds off at a step of 5 fs)"
+analysis = "tran"
+case = "deck_inverter"
+quantities = ["v(mid)", "v(output)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "the small-signal output conductance raised with the frequency around fgds (kappa, delf, fgds, tf; hfetacl.c 44-47)"
+analysis = "ac"
+case = "ac_output_conductance"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the small-signal phase with the output conductance raised around fgds"
+analysis = "ac"
+case = "ac_output_conductance"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_PHASE"
+
+[[cell]]
+condition = "the transfer curve of an nhfet at a nominal temperature of 50 C (.options tnom, read by hfettemp.c 71-73) and a run of 27 C, with the temperature coefficients"
+analysis = "dc"
+case = "temperature_tnom"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for an n-channel level-5 HFET in saturation, m 3: the voltages"
+analysis = "op"
+case = "reported_saturation"
+quantities = ["@z1[vgs]", "@z1[vgd]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for an n-channel level-5 HFET in saturation, m 3: the currents, the conductances and the power (without ggd and ggs)"
+analysis = "op"
+case = "reported_saturation"
+quantities = ["@z1[cg]", "@z1[cd]", "@z1[cs]", "@z1[cgd]", "@z1[gm]", "@z1[gds]", "@z1[p=analog.p]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for an n-channel level-5 HFET in the linear region, m 3: the voltages"
+analysis = "op"
+case = "reported_linear"
+quantities = ["@z1[vgs]", "@z1[vgd]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for an n-channel level-5 HFET in the linear region, m 3: the currents, the conductances and the power (without ggd and ggs)"
+analysis = "op"
+case = "reported_linear"
+quantities = ["@z1[cg]", "@z1[cd]", "@z1[cs]", "@z1[cgd]", "@z1[gm]", "@z1[gds]", "@z1[p=analog.p]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for a p-channel level-5 HFET in the inverse mode, m 3: the voltages"
+analysis = "op"
+case = "reported_reverse"
+quantities = ["@z1[vgs]", "@z1[vgd]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for a p-channel level-5 HFET in the inverse mode, m 3: the currents, the conductances and the power (without ggd and ggs and gm)"
+analysis = "op"
+case = "reported_reverse"
+quantities = ["@z1[cg]", "@z1[cd]", "@z1[cs]", "@z1[cgd]", "@z1[gds]", "@z1[p=analog.p]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for an n-channel level-5 HFET whose gate conducts, m 3: the voltages"
+analysis = "op"
+case = "reported_gate_forward"
+quantities = ["@z1[vgs]", "@z1[vgd]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for an n-channel level-5 HFET whose gate conducts, m 3: the currents, the conductances and the power (without ggd and ggs)"
+analysis = "op"
+case = "reported_gate_forward"
+quantities = ["@z1[cg]", "@z1[cd]", "@z1[cs]", "@z1[cgd]", "@z1[gm]", "@z1[gds]", "@z1[p=analog.p]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for an n-channel level-5 HFET with the thermionic gate currents of gatemod 1, m 3: the currents, the conductances and the power"
+analysis = "op"
+case = "reported_thermionic_gate"
+quantities = ["@z1[cg]", "@z1[cd]", "@z1[cs]", "@z1[cgd]", "@z1[gm]", "@z1[gds]", "@z1[ggs]", "@z1[ggd]", "@z1[p=analog.p]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the gate charges and the charge currents ngspice reports for a level-5 HFET while its gate rises through the threshold, 1e+13 in parallel over seconds so that they stand far above the floor of the contract"
+analysis = "tran"
+case = "reported_charges"
+quantities = ["@z1[qgs]", "@z1[qgd]", "@z1[cqgs]", "@z1[cqgd]"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "the reported ggs and ggd of gatemod 0"
+analysis = "op"
+reason = "the two gate currents of gatemod 0 are the estimate of `leak` (hfetload.c 484-526) linearized once, and the conductance beside it is that of the two diodes in series at the estimate, not the slope of the current (deviations.md HFET-1: ggs 2.4986e-5 S against 2.4262e-5 S by central differences of @z1[cg]), while the library reports the derivative of its current; the case reported_thermionic_gate holds ggs and ggd of the other gate model"
+
+[[cell]]
+condition = "the reported gm in the inverse mode"
+analysis = "op"
+reason = "ngspice-47 turns the sign of the current in the inverse mode and not that of its slope over the gate voltage (deviations.md HFET-2: @z1[gm] 9.599e-4 S where the slope of its own @z1[cd] is -9.599e-4 S), while the library reports the derivative of its current; gds, whose slope keeps its sign, is held by the case reported_reverse"
+
+[[cell]]
+condition = "a phfet started from icvds = -1 V and icvgs = -0.2 V (the nodes set to the same values) with uic and released: the node differences held are the ic values themselves (hfetload.c 109-110 sets the device frame to type * ic)"
+analysis = "tran"
+case = "initial_conditions_phfet"
+quantities = ["v(g)", "v(d)"]
+contract = "TRAN_VOLTAGE"

@@ -1521,9 +1521,8 @@ fn a_str_a_method_returns_is_the_text_of_the_fault_and_of_the_record() {
     let items = "enum Band { Low, High }\nimpl Band { fn name(self) -> str { match self { Band::Low => \"below\", Band::High => \"above\" } } }\n\
                  fn which(x: f64) -> Band { if x < 0.0 { Band::Low } else { Band::High } }\n\
                  fn fails(x: f64) -> f64 { if x > -1.0 { panic(which(x).name()) } else { x } }\n\
-                 fn expects(x: f64) -> f64 { let none: Option<f64> = None; if x > -1.0 { none.expect(which(x).name()) } else { x } }\n\
                  fn read(x: f64) -> f64 { (if which(x).name() == \"above\" { 1.0 } else { 2.0 }) + (if which(x).name() < \"b\" { 10.0 } else { 20.0 }) }";
-    for (call, text) in [("fails(1.0)", "above"), ("fails(-0.5)", "below"), ("expects(1.0)", "above"), ("expects(-0.5)", "below")] {
+    for (call, text) in [("fails(1.0)", "above"), ("fails(-0.5)", "below")] {
         BoundDispatchDesign::assert_run_fails_naming(&format!("{items}\n{}", BoundDispatchDesign::driving("", ("1.0", call))), "op", text);
         let reaction = format!("{items}\nmodule Top() {{}}\ndigital for Top {{ on at(1u) {{ emit(\"r\", g: {call}); }} }}\n");
         BoundDispatchDesign::assert_run_fails_naming(&reaction, "transient", text);
@@ -1563,6 +1562,15 @@ fn a_panic_in_an_analog_body_with_no_contribution_fails_the_run() {
     let design = "module Body(p: Electrical, n: Electrical) {}\nanalog for Body { if v(p, n) > -1.0 { panic(\"nothing contributed\"); } }\n\
                   module Top() {\n    signal b: Electrical;\n    let b1 = Body(b, gnd);\n    let r = Body2(b, gnd);\n}\nmodule Body2(p: Electrical, n: Electrical) {}\nanalog for Body2 { v(p, n) +> 1.0; }\n";
     BoundDispatchDesign::assert_run_fails_naming(design, "op", "nothing contributed");
+}
+
+#[test]
+fn an_analog_body_faults_by_the_voltage_its_pins_hold() {
+    // the contribution is linear in v(a), 1 V at the answer: the guard is judged there, not at 0 V
+    let design = "module Guarded(p: Electrical) {}\nanalog for Guarded { if v(p, gnd) > 0.5 { panic(\"above the limit\"); } i(p, gnd) +> v(p, gnd) / 1k; }\n\
+                  pub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\n\
+                  module Top() {\n    signal a: Electrical;\n    let v1 = Vsource(a, gnd);\n    let g = Guarded(a);\n}\n";
+    BoundDispatchDesign::assert_run_fails_naming(design, "op", "above the limit");
 }
 
 /// A generic function is a value where the function type expected of it, or the first call of the `let` holding it, gives its

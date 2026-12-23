@@ -16,6 +16,7 @@ use crate::elaboration::analog::AnalogLowering;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::structure::bundle_references::{BoundBundle, BundleName};
 use crate::elaboration::structure::callables::CallableBody;
+use crate::elaboration::structure::multipliers::InstanceReceiver;
 use crate::pom::{BodyClosureParam, BodyExpressionId, BodyExpressionKind, BodyPatternKind, DeclarationId, DeclarationKind, FileId, PatternId, PomResolution};
 use crate::refusal::forms::ValueForm;
 use crate::types::{CheckedType, Substitution};
@@ -107,6 +108,13 @@ pub(in crate::elaboration) enum InlinedArgument {
         /// What it is read among.
         environment: Rc<CapturedNames>,
     },
+    /// The instance a `count` is of, given to a method of its module: the parameter stands for the same instance.
+    Instance {
+        /// The parameter.
+        parameter: DeclarationId,
+        /// The instance.
+        instance: InstanceReceiver,
+    },
     /// A value, held by a local.
     Value {
         /// The parameter.
@@ -127,6 +135,7 @@ impl InlinedArgument {
             | InlinedArgument::Text { parameter, .. }
             | InlinedArgument::Callable { parameter, .. }
             | InlinedArgument::Intrinsic { parameter, .. }
+            | InlinedArgument::Instance { parameter, .. }
             | InlinedArgument::Value { parameter, .. } => *parameter,
         }
     }
@@ -145,6 +154,7 @@ impl InlinedArgument {
         scope.values.callable_environments.remove(&parameter);
         scope.analog.values.remove(&parameter);
         scope.values.unrolled.unbind(parameter);
+        scope.values.receivers.remove(&parameter);
         match self {
             InlinedArgument::Handle { parameter, target } => {
                 scope.digital.handles.insert(parameter, target);
@@ -165,6 +175,9 @@ impl InlinedArgument {
                 scope.digital.emitting.insert(parameter, callable);
             }
             InlinedArgument::Intrinsic { parameter, source, environment } => AnalogLowering::name_callable(scope, parameter, source, environment),
+            InlinedArgument::Instance { parameter, instance } => {
+                scope.values.receivers.insert(parameter, instance);
+            }
             InlinedArgument::Value { parameter, local } => {
                 scope.values.local_index.insert(parameter, local);
             }
@@ -417,9 +430,12 @@ impl DigitalLowering<'_, '_, '_> {
     }
 
     /// The parameter `parameter`, of the type `taken`, of the inlined body named `body_name` with the argument `argument`: a function
-    /// value that emits or reaches an analog intrinsic stands for itself, a handle for its target, a `str` for its text, a range or an iterator for the chain written;
+    /// value that emits or reaches an analog intrinsic, and the instance of a `count`, stand for themselves, a handle for its target, a `str` for its text, a range or an iterator for the chain written;
     /// any other is held by a local, whose `let` is appended to `out`. `None` after a diagnostic.
     pub(super) fn inlined_argument(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, body_name: &str, (parameter, taken): (DeclarationId, Option<CheckedType>), argument: BodyExpressionId) -> Option<InlinedArgument> {
+        if let Some(instance) = self.analog().instance_receiver(scope, argument) {
+            return Some(InlinedArgument::Instance { parameter, instance });
+        }
         if let Some(callable) = self.emitting_callable(scope, out, argument) {
             return Some(InlinedArgument::Callable { parameter, callable });
         }

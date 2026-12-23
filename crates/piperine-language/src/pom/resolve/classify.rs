@@ -8,7 +8,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::super::body::{BodyArgument, BodyExpressionKind, BodyFieldInitializer, BodyPatternKind, BodyStatementKind, BodyTypeKind};
-use super::super::declaration::{DeclarationKind, FnParamData, GenericParamData, Name};
+use super::super::declaration::{BindingOrigin, DeclarationKind, FnParamData, GenerationData, GenericParamData, Name};
 use super::super::Design;
 use super::super::ids::{DeclarationId, BodyExpressionId, FileId, PatternId, PathId, BodyTypeId};
 use super::super::language_items::LanguageItem;
@@ -86,7 +86,12 @@ impl Design {
     /// What the path of a type names, under arrays and `flip`.
     pub(crate) fn type_resolution(&self, ty: BodyTypeId) -> PomResolution {
         match &self.type_node(self.peel_type(ty)).kind {
-            BodyTypeKind::Path(p) => self.path_node(*p).segments.last().map_or(PomResolution::Unresolved, |s| s.resolution),
+            BodyTypeKind::Path(p) => match self.path_node(*p).segments.last().map_or(PomResolution::Unresolved, |s| s.resolution) {
+                // an alias stands in a type position only as the head of an `impl` (§8.6.11), where it is its module: the walk
+                // is derived here, the path stays linked to the alias
+                PomResolution::Declaration(alias) if matches!(self.declaration_data(alias).kind, DeclarationKind::Alias(_)) => PomResolution::Declaration(self.alias_module(alias).unwrap_or(alias)),
+                resolution => resolution,
+            },
             _ => PomResolution::Unresolved,
         }
     }
@@ -158,6 +163,11 @@ impl Design {
     /// [`Design::is_resolved_nature`] while resolution still writes the self types: the impls found by a scan.
     pub(crate) fn is_resolved_nature_while_resolving(&self, nature: DeclarationId) -> bool {
         self.implements_resolve(self.impls_while_resolving(nature))
+    }
+
+    /// The `impl Resolve<X, V> for ..` blocks of `nature`, whatever arguments of it each is written for.
+    pub(crate) fn resolve_impls_of(&self, nature: DeclarationId) -> Vec<DeclarationId> {
+        self.impls_of(nature).into_iter().filter(|implementation| self.capability_count(std::slice::from_ref(implementation), LanguageItem::Resolve) > 0).collect()
     }
 
     /// Whether one of `impls` is an `impl Resolve<X, V> for ..` block.
@@ -363,9 +373,12 @@ impl<'design> Classifier<'design> {
     /// Classify every struct expression; the answers by expression, for the call pass.
     fn struct_expressions(&self, bundles: &BTreeSet<DeclarationId>, out: &mut Classified) -> BTreeMap<BodyExpressionId, StructClass> {
         let mut classes = BTreeMap::new();
+        // the expressions whose head names a value that may hold a template (`t { p: v }`, a template applied again,
+        // P5.5): their module is known once the template the value holds is classified
+        let mut applied: Vec<(BodyExpressionId, DeclarationId)> = Vec::new();
         for i in 0..self.design.expression_count() {
             let expr = BodyExpressionId(i as u32);
-            let BodyExpressionKind::Struct { path, fields, .. } = &self.design.expression_node(expr).kind else { continue };
+            let BodyExpressionKind::Struct { path, .. } = &self.design.expression_node(expr).kind else { continue };
             let res = self.design.path_node(*path).segments.last().map_or(PomResolution::Unresolved, |s| s.resolution);
             let PomResolution::Declaration(written) = res else {
                 out.structs.push(StructFacts { expression: expr, class: StructClass::Unclassified, fields: Vec::new() });
@@ -374,36 +387,64 @@ impl<'design> Classifier<'design> {
             // `Alias { .. }` is a template of the alias's module (§8.6.9): its fields name the module's params
             let target = match &self.design.declaration_data(written).kind {
                 DeclarationKind::Alias(_) => self.design.alias_module(written).unwrap_or(written),
+                DeclarationKind::Binding(_) | DeclarationKind::Param(_) | DeclarationKind::Const(_) => {
+                    applied.push((expr, written));
+                    continue;
+                }
                 _ => written,
             };
-            let (class, want): (StructClass, fn(&DeclarationKind) -> bool) = match &self.design.declaration_data(target).kind {
-                DeclarationKind::Module(_) => (StructClass::Template(target), Self::is_param),
-                DeclarationKind::Struct(_) if bundles.contains(&target) => (StructClass::BundleLiteral, Self::is_field),
-                DeclarationKind::Struct(_) | DeclarationKind::Variant(_) => (StructClass::StructLiteral, Self::is_field),
-                _ => (StructClass::Unclassified, Self::is_field),
-            };
-            let from = self.design.expression_node(expr).owner;
-            let mut named: Vec<(usize, PomResolution)> = Vec::new();
-            let mut seen: Vec<&str> = Vec::new();
-            for (k, f) in fields.iter().enumerate() {
-                let found = self.child_named(target, &f.name.text, want);
-                let repeated = seen.contains(&f.name.text.as_str());
-                seen.push(&f.name.text);
-                match (found, class) {
-                    (Some(_), StructClass::Template(_)) if repeated => out.diagnostics.push(self.repeated_binding("E0320", "param", &f.name, from)),
-                    (Some(_), StructClass::BundleLiteral) if repeated => out.diagnostics.push(self.repeated_binding("E0263", "field", &f.name, from)),
-                    (Some(d), _) => named.push((k, PomResolution::Declaration(d))),
-                    (None, StructClass::Template(_)) => out.diagnostics.push(self.missing_binding("E0320", target, "param", &f.name, from)),
-                    (None, StructClass::BundleLiteral) => out.diagnostics.push(self.missing_binding("E0263", target, "field", &f.name, from)),
-                    (None, StructClass::Unclassified) => {}
-                    // A field a struct literal names that the type lacks (§1.3.3).
-                    (None, _) => out.diagnostics.push(self.missing_binding("E0186", target, "field", &f.name, from)),
-                }
+            self.struct_fields(expr, target, bundles, &mut classes, out);
+        }
+        // one applied template may be applied again, in any order of the text: until a pass classifies none
+        loop {
+            let waiting = applied.len();
+            applied.retain(|(expr, value)| {
+                let Some(module) = self.declaration_template(*value, &classes, 0) else { return true };
+                self.struct_fields(*expr, module, bundles, &mut classes, out);
+                false
+            });
+            if applied.len() == waiting {
+                break;
             }
-            classes.insert(expr, class);
-            out.structs.push(StructFacts { expression: expr, class, fields: named });
+        }
+        // a value that holds no template: the expression is no template
+        for (expr, value) in applied {
+            self.struct_fields(expr, value, bundles, &mut classes, out);
         }
         classes
+    }
+
+
+    /// The class of the struct expression `expr` whose head is `target`, and what each of its fields names: a param of a module,
+    /// a field of a struct, variant or bundle.
+    fn struct_fields(&self, expr: BodyExpressionId, target: DeclarationId, bundles: &BTreeSet<DeclarationId>, classes: &mut BTreeMap<BodyExpressionId, StructClass>, out: &mut Classified) {
+        let BodyExpressionKind::Struct { fields, .. } = &self.design.expression_node(expr).kind else { return };
+        let (class, want): (StructClass, fn(&DeclarationKind) -> bool) = match &self.design.declaration_data(target).kind {
+            DeclarationKind::Module(_) => (StructClass::Template(target), Self::is_param),
+            DeclarationKind::Struct(_) if bundles.contains(&target) => (StructClass::BundleLiteral, Self::is_field),
+            DeclarationKind::Struct(_) | DeclarationKind::Variant(_) => (StructClass::StructLiteral, Self::is_field),
+            _ => (StructClass::Unclassified, Self::is_field),
+        };
+        let from = self.design.expression_node(expr).owner;
+        let mut named: Vec<(usize, PomResolution)> = Vec::new();
+        let mut seen: Vec<&str> = Vec::new();
+        for (k, f) in fields.iter().enumerate() {
+            let found = self.child_named(target, &f.name.text, want);
+            let repeated = seen.contains(&f.name.text.as_str());
+            seen.push(&f.name.text);
+            match (found, class) {
+                (Some(_), StructClass::Template(_)) if repeated => out.diagnostics.push(self.repeated_binding("E0320", "param", &f.name, from)),
+                (Some(_), StructClass::BundleLiteral) if repeated => out.diagnostics.push(self.repeated_binding("E0263", "field", &f.name, from)),
+                (Some(d), _) => named.push((k, PomResolution::Declaration(d))),
+                (None, StructClass::Template(_)) => out.diagnostics.push(self.missing_binding("E0320", target, "param", &f.name, from)),
+                (None, StructClass::BundleLiteral) => out.diagnostics.push(self.missing_binding("E0263", target, "field", &f.name, from)),
+                (None, StructClass::Unclassified) => {}
+                // A field a struct literal names that the type lacks (§1.3.3).
+                (None, _) => out.diagnostics.push(self.missing_binding("E0186", target, "field", &f.name, from)),
+            }
+        }
+        classes.insert(expr, class);
+        out.structs.push(StructFacts { expression: expr, class, fields: named });
     }
 
 
@@ -455,7 +496,8 @@ impl<'design> Classifier<'design> {
     /// or template binding): an instance when the value is a template.
     fn through_value(&self, value: DeclarationId, templates: &BTreeMap<BodyExpressionId, StructClass>) -> CallClass {
         if let DeclarationKind::Binding(_) = &self.design.declaration_data(value).kind {
-            // A body `let` whose value is a template: written in place, or held by another holder (§8.4.1, §8.4.4).
+            // A body `let` whose value is a template: written in place, or held by another holder (§8.4.1, §8.4.4); or an element of the
+            // array of templates a generation `for` runs over.
             let template = self.let_template(value, templates, 0);
             return match template {
                 Some(m) => CallClass::Instance { module: Some(m), via: Some(value) },
@@ -474,12 +516,25 @@ impl<'design> Classifier<'design> {
     }
 
 
-    /// The module of the template the body `let` name `binding` is bound to, `None` for any other `let` (a placement names an
-    /// instance, not a template). A chain of `let`s deeper than 64 names none.
+    /// The module of the template the body `let` name `binding` is bound to, or of each element the name of a generation `for` is;
+    /// `None` for any other `let` (a placement names an instance, not a template). A chain of `let`s deeper than 64 names none.
     fn let_template(&self, binding: DeclarationId, templates: &BTreeMap<BodyExpressionId, StructClass>, depth: usize) -> Option<DeclarationId> {
-        let parent = self.design.declaration_data(binding).parent?;
-        let DeclarationKind::Let(data) = &self.design.declaration_data(parent).kind else { return None };
-        self.template_module(data.value, templates, depth + 1)
+        let (source, levels) = self.bound_source(binding)?;
+        self.element_template(source, levels + 1, templates, depth + 1)
+    }
+
+    /// What the name `binding` of a module body is bound to, and at how many levels of it: the value of a `let` at none, an element
+    /// of what a generation `for` runs over at one. `None` for a name inside a pattern of a `for`, and for one of a block.
+    fn bound_source(&self, binding: DeclarationId) -> Option<(BodyExpressionId, usize)> {
+        let declared = self.design.declaration_data(binding);
+        let DeclarationKind::Binding(named) = &declared.kind else { return None };
+        match &self.design.declaration_data(declared.parent?).kind {
+            DeclarationKind::Let(data) if named.origin == BindingOrigin::BodyLet => Some((data.value, 0)),
+            DeclarationKind::Generation(GenerationData::For { pattern, iter, .. }) => {
+                matches!(self.design.pattern_node(*pattern).kind, BodyPatternKind::Identifier { binding: named, sub: None, .. } if named == binding).then_some((*iter, 1))
+            }
+            _ => None,
+        }
     }
 
 
@@ -497,17 +552,7 @@ impl<'design> Classifier<'design> {
                 _ => None,
             },
             BodyExpressionKind::Path(_) => match self.path_resolution(expr) {
-                PomResolution::Declaration(d) => match &self.design.declaration_data(d).kind {
-                    DeclarationKind::Module(_) => Some(d),
-                    // an alias's bare name is the template `Alias {}` of its module (§8.6.9)
-                    DeclarationKind::Alias(_) => self.design.alias_module(d),
-                    DeclarationKind::Binding(_) => self.let_template(d, templates, depth),
-                    DeclarationKind::Param(_) | DeclarationKind::Port(_) | DeclarationKind::Const(_) => match self.design.type_resolution(self.design.declared_type(d)?) {
-                        PomResolution::Declaration(m) if matches!(self.design.declaration_data(m).kind, DeclarationKind::Module(_)) => Some(m),
-                        _ => None,
-                    },
-                    _ => None,
-                },
+                PomResolution::Declaration(d) => self.declaration_template(d, templates, depth),
                 _ => None,
             },
             BodyExpressionKind::Call { callee, .. } => match self.path_resolution(*callee) {
@@ -532,43 +577,86 @@ impl<'design> Classifier<'design> {
             }
             BodyExpressionKind::Block(block) => self.block_template(block, templates, depth + 1),
             // one element of an array of templates of one module (§8.4.1, GAPS L88)
-            BodyExpressionKind::Index { expression: array, .. } => self.array_template(*array, templates, depth + 1),
+            BodyExpressionKind::Index { expression: array, .. } => self.array_template(*array, 1, templates, depth + 1),
             _ => None,
         }
     }
 
 
-    /// The module every element of the array `expr` is a template of: an array written out, a repeated element, a `let` or a `const`
-    /// holding one, or a name declared with the array type `[M; N]` of a module `M`; `None` for any other expression or elements
-    /// of two modules.
-    fn array_template(&self, expr: BodyExpressionId, templates: &BTreeMap<BodyExpressionId, StructClass>, depth: usize) -> Option<DeclarationId> {
+    /// The module of the template a read of the declaration `named` gives: a module's or an alias's bare name, a `let`, a
+    /// `const`, a param or a port of module type; `None` for any other declaration.
+    fn declaration_template(&self, named: DeclarationId, templates: &BTreeMap<BodyExpressionId, StructClass>, depth: usize) -> Option<DeclarationId> {
         if depth > 64 {
             return None;
         }
-        let element_type = |ty: BodyTypeId| match self.design.type_node(ty).kind {
-            BodyTypeKind::Array { element: elem, .. } => match self.design.type_resolution(elem) {
+        match &self.design.declaration_data(named).kind {
+            DeclarationKind::Module(_) => Some(named),
+            // an alias's bare name is the template `Alias {}` of its module (§8.6.9)
+            DeclarationKind::Alias(_) => self.design.alias_module(named),
+            DeclarationKind::Binding(_) => self.let_template(named, templates, depth),
+            DeclarationKind::Param(_) | DeclarationKind::Port(_) | DeclarationKind::Const(_) => match self.design.type_resolution(self.design.declared_type(named)?) {
                 PomResolution::Declaration(m) if matches!(self.design.declaration_data(m).kind, DeclarationKind::Module(_)) => Some(m),
                 _ => None,
             },
             _ => None,
-        };
+        }
+    }
+
+
+    /// The module of the elements of the type `ty` indexed at `levels` levels, `[M; N]` of a module `M` at one; `None` for any other
+    /// type.
+    fn array_type_template(&self, ty: BodyTypeId, levels: usize) -> Option<DeclarationId> {
+        let mut element = ty;
+        for _ in 0..levels {
+            let BodyTypeKind::Array { element: inner, .. } = self.design.type_node(element).kind else { return None };
+            element = inner;
+        }
+        match self.design.type_resolution(element) {
+            PomResolution::Declaration(m) if matches!(self.design.declaration_data(m).kind, DeclarationKind::Module(_)) => Some(m),
+            _ => None,
+        }
+    }
+
+    /// The module of the template `item`, an element of an array indexed at `levels` levels, is or holds at the levels below; `item`
+    /// itself at one.
+    fn element_template(&self, item: BodyExpressionId, levels: usize, templates: &BTreeMap<BodyExpressionId, StructClass>, depth: usize) -> Option<DeclarationId> {
+        match levels {
+            1 => self.template_module(item, templates, depth),
+            _ => self.array_template(item, levels - 1, templates, depth),
+        }
+    }
+
+    /// The module every element of the array `expr`, indexed at `levels` levels, is a template of: an array written out, a repeated
+    /// element, a `let` or a `const` holding one, the result of a function, or a name declared with the array type `[M; N]` of a
+    /// module `M`; `None` for any other expression or elements of two modules.
+    fn array_template(&self, expr: BodyExpressionId, levels: usize, templates: &BTreeMap<BodyExpressionId, StructClass>, depth: usize) -> Option<DeclarationId> {
+        if depth > 64 {
+            return None;
+        }
         match &self.design.expression_node(expr).kind {
-            BodyExpressionKind::Parenthesized(inner) => self.array_template(*inner, templates, depth),
+            BodyExpressionKind::Parenthesized(inner) => self.array_template(*inner, levels, templates, depth),
+            BodyExpressionKind::Index { expression: array, .. } => self.array_template(*array, levels + 1, templates, depth + 1),
             BodyExpressionKind::Array(items) => {
-                let mut modules = items.iter().map(|item| self.template_module(*item, templates, depth + 1));
+                let mut modules = items.iter().map(|item| self.element_template(*item, levels, templates, depth + 1));
                 let chosen = modules.next()??;
                 modules.all(|module| module == Some(chosen)).then_some(chosen)
             }
-            BodyExpressionKind::ArrayRepeat { element: elem, .. } => self.template_module(*elem, templates, depth + 1),
+            BodyExpressionKind::ArrayRepeat { element: elem, .. } => self.element_template(*elem, levels, templates, depth + 1),
+            BodyExpressionKind::Call { callee, .. } => match self.path_resolution(*callee) {
+                PomResolution::Declaration(function) => match &self.design.declaration_data(function).kind {
+                    DeclarationKind::Fn(data) => self.array_type_template(data.return_type?, levels),
+                    _ => None,
+                },
+                _ => None,
+            },
             BodyExpressionKind::Path(_) => match self.path_resolution(expr) {
                 PomResolution::Declaration(d) => match &self.design.declaration_data(d).kind {
                     DeclarationKind::Binding(_) => {
-                        let parent = self.design.declaration_data(d).parent?;
-                        let DeclarationKind::Let(data) = &self.design.declaration_data(parent).kind else { return None };
-                        self.array_template(data.value, templates, depth + 1)
+                        let (source, outside) = self.bound_source(d)?;
+                        self.array_template(source, levels + outside, templates, depth + 1)
                     }
-                    DeclarationKind::Const(data) => data.value.and_then(|value| self.array_template(value, templates, depth + 1)).or_else(|| element_type(data.value_type)),
-                    DeclarationKind::Param(_) | DeclarationKind::Port(_) => element_type(self.design.declared_type(d)?),
+                    DeclarationKind::Const(data) => data.value.and_then(|value| self.array_template(value, levels, templates, depth + 1)).or_else(|| self.array_type_template(data.value_type, levels)),
+                    DeclarationKind::Param(_) | DeclarationKind::Port(_) => self.array_type_template(self.design.declared_type(d)?, levels),
                     _ => None,
                 },
                 _ => None,
@@ -599,7 +687,7 @@ impl<'design> Classifier<'design> {
                         Some(module) => (CallClass::Instance { module: Some(module), via: None }, Some(module)),
                         None => (CallClass::Function, None),
                     },
-                    // an `extern "intrinsic"` module (`ddt`, `cross`): the simulator provides its body, so the placement
+                    // an `extern "intrinsic"` module (`noise`, `cross`): the simulator provides its body, so the placement
                     // places no module of the design; its ports name the arguments
                     DeclarationKind::Module(m) if m.is_intrinsic() => (CallClass::Instance { module: None, via: None }, Some(d)),
                     DeclarationKind::Module(_) => (CallClass::Instance { module: Some(d), via: None }, Some(d)),

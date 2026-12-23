@@ -1,0 +1,296 @@
+# The parity matrix of the Parker-Skellern transistor (design §6.2): the library's Jfet2 against ngspice-47. Phase A of T57
+# and T59: the smoke twins of both polarities, the output curves on the grid of ngspice's `tests/jfet/jfet_vds-vgs.cir`
+# (whose deck is level 1: the grid is taken, the card is a level 2 one), and the gate charge in AC and transient.
+
+[[cell]]
+condition = "an n-channel transistor in saturation with its drain loaded by 2 kOhm"
+analysis = "op"
+case = "smoke_njf"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a p-channel transistor in saturation with its drain loaded by 2 kOhm"
+analysis = "op"
+case = "smoke_pjf"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the output curve at a gate voltage of -3 V on the grid of the jfet_vds-vgs deck"
+analysis = "dc"
+case = "output_gate_minus_three"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the output curve at a gate voltage of -2 V on the grid of the jfet_vds-vgs deck"
+analysis = "dc"
+case = "output_gate_minus_two"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the output curve at a gate voltage of -1 V on the grid of the jfet_vds-vgs deck"
+analysis = "dc"
+case = "output_gate_minus_one"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the output curve at a gate voltage of 0 V on the grid of the jfet_vds-vgs deck"
+analysis = "dc"
+case = "output_gate_zero"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the gate and drain-source capacitances in the ohmic region at a gate voltage of -2 V"
+analysis = "ac"
+case = "capacitance_ohmic_gate_minus_two"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the gate and drain-source capacitances in the ohmic region at a gate voltage of -1 V"
+analysis = "ac"
+case = "capacitance_ohmic_gate_minus_one"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the gate and drain-source capacitances in saturation at a gate voltage of -2 V"
+analysis = "ac"
+case = "capacitance_saturation_gate_minus_two"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the gate and drain-source capacitances in saturation at a gate voltage of -1 V"
+analysis = "ac"
+case = "capacitance_saturation_gate_minus_one"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the gate charge of Statz stepped by its path integral between accepted points, the gate pulsed through 10 kOhm"
+analysis = "tran"
+case = "gate_charge_transient"
+quantities = ["v(g)", "v(d)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for an n-channel Parker-Skellern JFET (level 2) in saturation, area 2.5 and m 3: the voltages and the trapped drain feedback"
+analysis = "op"
+case = "reported_saturation"
+quantities = ["@j1[vgs]", "@j1[vgd]", "@j1[vtrap]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for an n-channel Parker-Skellern JFET (level 2) in saturation, area 2.5 and m 3: the currents, the conductances and the power, with the averaged power"
+analysis = "op"
+case = "reported_saturation"
+quantities = ["@j1[ig]", "@j1[id]", "@j1[is=analog.is]", "@j1[igd]", "@j1[gm]", "@j1[gds]", "@j1[ggs]", "@j1[ggd]", "@j1[p=analog.p]", "@j1[vpave]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for an n-channel Parker-Skellern JFET (level 2) in the linear region, area 2.5 and m 3: the voltages and the trapped drain feedback"
+analysis = "op"
+case = "reported_linear"
+quantities = ["@j1[vgs]", "@j1[vgd]", "@j1[vtrap]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for an n-channel Parker-Skellern JFET (level 2) in the linear region, area 2.5 and m 3: the currents, the conductances and the power, with the averaged power"
+analysis = "op"
+case = "reported_linear"
+quantities = ["@j1[ig]", "@j1[id]", "@j1[is=analog.is]", "@j1[igd]", "@j1[gm]", "@j1[gds]", "@j1[ggs]", "@j1[ggd]", "@j1[p=analog.p]", "@j1[vpave]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for a p-channel Parker-Skellern JFET (level 2) in the inverse mode, its gate-drain junction conducting, area 2.5 and m 3: the voltages and the trapped drain feedback"
+analysis = "op"
+case = "reported_reverse"
+quantities = ["@j1[vgs]", "@j1[vgd]", "@j1[vtrap]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for a p-channel Parker-Skellern JFET (level 2) in the inverse mode, its gate-drain junction conducting, area 2.5 and m 3: the currents, the conductances and the power, with the averaged power"
+analysis = "op"
+case = "reported_reverse"
+quantities = ["@j1[ig]", "@j1[id]", "@j1[is=analog.is]", "@j1[igd]", "@j1[gm]", "@j1[gds]", "@j1[ggs]", "@j1[ggd]", "@j1[p=analog.p]", "@j1[vpave]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for an n-channel Parker-Skellern JFET (level 2) whose gate-source junction conducts, area 2.5 and m 3: the voltages and the trapped drain feedback"
+analysis = "op"
+case = "reported_gate_forward"
+quantities = ["@j1[vgs]", "@j1[vgd]", "@j1[vtrap]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for an n-channel Parker-Skellern JFET (level 2) whose gate-source junction conducts, area 2.5 and m 3: the currents, the conductances and the power, with the averaged power"
+analysis = "op"
+case = "reported_gate_forward"
+quantities = ["@j1[ig]", "@j1[id]", "@j1[is=analog.is]", "@j1[igd]", "@j1[gm]", "@j1[gds]", "@j1[ggs]", "@j1[ggd]", "@j1[p=analog.p]", "@j1[vpave]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the gate charges and the charge currents ngspice reports for a Parker-Skellern JFET (level 2) while its gate rises through the threshold, with capacitances of farads over seconds so that they stand far above the floor of the contract"
+analysis = "tran"
+case = "reported_charges"
+quantities = ["@j1[qgs]", "@j1[qgd]", "@j1[cqgs]", "@j1[cqgd]"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "the transfer curve of an n-channel transistor at a drain of 10 V, the gate swept through pinch-off, the subthreshold region (vst, mvst) and saturation"
+analysis = "dc"
+case = "transfer_njf"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the ohmic region of an n-channel transistor at a gate of -1 V, the drain swept over its first volt"
+analysis = "dc"
+case = "ohmic_njf"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the inverse mode of an n-channel transistor: the drain swept below the source at a gate of -2.5 V, the gate-drain junction reverse biased"
+analysis = "dc"
+case = "reverse_njf"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the transfer curve of a p-channel transistor at a drain of -10 V, the gate swept through pinch-off, the subthreshold region (vst, mvst) and saturation"
+analysis = "dc"
+case = "transfer_pjf"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the ohmic region of a p-channel transistor at a gate of 1 V, the drain swept over its first volt"
+analysis = "dc"
+case = "ohmic_pjf"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the inverse mode of a p-channel transistor: the drain swept above the source at a gate of 2.5 V, the gate-drain junction reverse biased"
+analysis = "dc"
+case = "reverse_pjf"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the gate junction in forward conduction, the gate swept from 0 to 0.8 V at a drain of 5 V: the gate and the drain current"
+analysis = "dc"
+case = "gate_forward"
+quantities = ["i(vg)", "i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the frequency dispersion of the drain feedback (taug with hfeta, hfe1, hfe2, hfgam, hfg1, hfg2, lfgam, lfg1, lfg2) and of the thermal reduction (taud, delta), with p = 2.5, in saturation: the gate driven through 100 kOhm, the drain loaded by 1 kOhm"
+analysis = "ac"
+case = "dispersion_ac"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the frequency dispersion of the drain feedback (taug) and of the thermal reduction (taud), the phase: the dispersion is mostly imaginary"
+analysis = "ac"
+case = "dispersion_ac"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_PHASE"
+
+[[cell]]
+condition = "the frequency dispersion in inverse mode: the module swaps the gate voltages of the trap and the power as PSids does; ngspice's PSacload reads them unswapped with the mode-folded gm and gds (jfet2load.c 202-206, jfet2acld.c 50-53), a recorded deviation"
+analysis = "ac"
+reason = "recorded deviation of ngspice-47, not of the library (AC_MAGNITUDE of the case dispersion_ac_inverse, kept as written): jfet2load.c 202-206 fold gm and gds for the inverse mode, but jfet2acld.c 50-53 pass PSacload the unswapped vgs and vgd; against ngspice with the device's drain and source swapped (an exact mirror: rd = rs, cgs = cgd, acgam = 0) the stock magnitude differs by up to 1.30 percent on v(g) at 100 MHz and 0.98 percent on v(s) at 25 MHz (phase 0.0065 and 0.0109 rad); the module swaps as PSids does; ledger JFET2-1 in .specs/features/spice-models/deviations.md, the measurements in oracle.md"
+
+[[cell]]
+condition = "the trapped gate voltages (taug) and the averaged power (taud) relaxing after a gate pulse, with the drain feedback and thermal parameters of dispersion_ac: the gate driven through 1 kOhm, the drain loaded by 1 kOhm"
+analysis = "tran"
+case = "dispersion_transient"
+quantities = ["v(d)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "the noise of an n-channel transistor in saturation: the channel noise of 2/3 gm, the flicker noise with kf and af, the thermal noise of rd and rs"
+analysis = "noise"
+case = "noise"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "at -40 C: the gate saturation current and the gate potential at the temperature, the gate forward biased through 100 kOhm from 1 V and the drain loaded by 2 kOhm"
+analysis = "op"
+case = "temperature_cold"
+quantities = ["v(g)", "v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "at 125 C: the gate saturation current and the gate potential at the temperature, the gate forward biased through 100 kOhm from 1 V and the drain loaded by 2 kOhm"
+analysis = "op"
+case = "temperature_hot"
+quantities = ["v(g)", "v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "at 100 C with tnom = 50 C: the gate saturation current and the gate potential at the temperature, the gate forward biased through 100 kOhm from 1 V and the drain loaded by 2 kOhm"
+analysis = "op"
+case = "temperature_nominal"
+quantities = ["v(g)", "v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "two n-channel transistors in one circuit, one at temp = 60 C and one 30 K above the run with dtemp, their gates forward biased through 100 kOhm from 1 V"
+analysis = "op"
+case = "instance_temperature"
+quantities = ["v(g)", "v(d)", "v(e)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "an n-channel transistor with area = 2 and m = 3, started off: off changes the path to the operating point, never the answer"
+analysis = "op"
+case = "off_area_multiplier"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "an n-channel transistor with ver = 1: ngspice-47 reads ver nowhere, so the answer is the one of smoke_njf"
+analysis = "op"
+case = "version"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the gate charge of Statz above the forward capacitance potential fc vbi with fc = 0.1, the gate forward biased through 100 kOhm from 0.3 V, the drain loaded by 1 kOhm"
+analysis = "ac"
+case = "forward_capacitance"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "a transistor started from ic = 4 V, -0.5 V (its drain and gate voltages, the nodes set to the same values) and released: the gate charges through 100 kOhm into cgs and cgd"
+analysis = "tran"
+case = "initial_conditions"
+quantities = ["v(g)", "v(d)"]
+contract = "TRAN_VOLTAGE"
+
+
+[[cell]]
+condition = "the initial conditions icvds and icvgs of a p-channel transistor held in the operating point of a transient and released: the held node differences are the params themselves, unsigned (ngspice: ic with uic and the nodes set by .ic)"
+analysis = "tran"
+case = "initial_conditions_pjf"
+quantities = ["v(g)", "v(d)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "fc = 0.98 above the clamp, taken as 0.95 as jfet2temp.c does: the forward capacitance potential of the Statz charge with the gate forward biased"
+analysis = "ac"
+case = "capacitance_fc_clamped"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"

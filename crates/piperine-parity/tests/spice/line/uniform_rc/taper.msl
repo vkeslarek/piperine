@@ -1,0 +1,12 @@
+//! Twin of `taper.cir`: a steep taper k = 2 (urc_taper), in AC.
+use std::spice::line::UniformRcLine;
+use std::spice::passive::Resistor;
+use std::spice::source::VoltageSource;
+
+module Taper() {
+    signal input: Electrical;
+    signal r#out: Electrical;
+    let v1 = VoltageSource(input, gnd) { dc: Some(0.0), acmag: Some(1.0) };
+    let u1 = UniformRcLine(input, r#out, gnd) { l: 1m, n: Some(5), k: 2.0, rperl: 1e6, cperl: 1e-5 };
+    let rload = Resistor(r#out, gnd) { r: 1k };
+}

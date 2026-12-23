@@ -1,0 +1,12 @@
+//! Twin of `temperature_nominal.cir`: at 27 C: the transfer curve at vds = 2 V with tvto, tlambda, teta0, teta1, tmu, xtm0, xtm1, xtm2, ks, vsg and rtc1, rtc2 on rd, rs, rg, rdi, rsi.
+mod devices;
+use devices::*;
+use std::spice::mesfet::{Mesa, MesaLevel, MesfetPolarity};
+
+module TemperatureNominal() {
+    signal d: Electrical;
+    signal g: Electrical;
+    let v1 = Source { dc: 2.0 }(d, gnd);
+    let v2 = Source { dc: 0.0 }(g, gnd);
+    let z1 = Mesa { polarity: MesfetPolarity::Nmf, level: MesaLevel::Level2, tvto: 0.001, tlambda: Some(1000.0), teta0: Some(2000.0), teta1: 10.0, tmu: 290.0, xtm0: 1.2, mu1: 0.5, mu2: 0.8, xtm1: 0.5, xtm2: 0.8, ks: 0.05, vsg: 0.5, rd: 31.0, rs: 31.0, rg: 100.0, rdi: 3.0, rsi: 3.0, rtc1: 0.003, rtc2: 1e-05, l: 1e-06, w: 2e-05 }(d, g, gnd);
+}

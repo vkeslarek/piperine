@@ -28,6 +28,10 @@ pub struct RequestOptions {
     /// The budget of attempts a transient may make before it fails; the solver's 2,000,000 when
     /// not given.
     pub max_steps: Option<u32>,
+    /// Crossing time tolerance in seconds: the `ttol` of a `cross` that writes none (§17.3 rule 2).
+    pub ttol: Option<f64>,
+    /// Smallest step of a transient in seconds (Appendix C.2.1).
+    pub dt_min: Option<f64>,
     /// The node values that seed the first Newton iterate of an operating point: a path and a
     /// value each, in the order given.
     pub nodeset: Vec<(String, f64)>,

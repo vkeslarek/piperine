@@ -1,0 +1,14 @@
+//! Twin of `smoke_nmos.cir`: an n-channel level-1 transistor with its drain and source resistances, in saturation through a load.
+mod devices;
+use devices::*;
+use std::spice::mosfet::{Mos1, MosfetPolarity};
+
+module SmokeNmos() {
+    signal g: Electrical;
+    signal vdd: Electrical;
+    signal d: Electrical;
+    let v1 = Source { dc: 2.0 }(g, gnd);
+    let v2 = Source { dc: 5.0 }(vdd, gnd);
+    let r1 = Resistor { r: 10000.0 }(vdd, d);
+    let m1 = Mos1 { polarity: MosfetPolarity::Nmos, w: Some(20e-6), l: Some(4e-6), vto: Some(0.8), kp: Some(5e-5), gamma: Some(0.4), phi: Some(0.65), lambda: 0.02, rd: Some(20.0), rs: Some(10.0) }(d, g, gnd, gnd);
+}

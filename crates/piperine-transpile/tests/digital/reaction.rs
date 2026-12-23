@@ -12,12 +12,13 @@ use piperine_abi::raw::{List, RawCommitSite, RawDeviceType, RawRead, RawShape, a
 use piperine_abi::shape::index::FunctionIndex;
 use piperine_abi::shape::frame_lengths::FrameLengths;
 use piperine_abi::shape::view::ShapeView;
-use piperine_ir::{BinaryOp, BodyId, CarrierRole, Drive, ValueEnvironment, Event, EventSource, Expression, Ir, IrBuilder, MathFn, IrOrigin, ValueType};
-use piperine_plan::{PlanMode, Modules, PlanSource};
+use piperine_ir::{BinaryOp, BodyId, Carrier, CarrierRole, Drive, ValueEnvironment, Event, EventSource, Expression, Ir, IrBuilder, MathFn, IrOrigin, TypeConstant, ValueType};
+use piperine_plan::{PlanMode, Modules, PlanNetlist, PlanSource};
 use piperine_transpile::{Compiled, Transpiler};
 
 use crate::pin_bytes::PinBytes;
 use piperine_ir_fixtures::digital;
+use piperine_ir_fixtures::mixed_design::TopDesign;
 use piperine_ir_fixtures::single_body;
 
 use single_body::Alone;
@@ -500,4 +501,56 @@ fn a_settle_event_function_fires_on_the_settle_pin_and_its_guard() {
     assert_eq!(fire(1, false), 0, "the settle phase, the guard is false");
     assert_eq!(fire(0, true), 0, "an ordinary microstep: SETTLE did not fire");
     assert_eq!(fire(0, false), 0);
+}
+
+/// The design of `core01_ac1`: one body, placed once, whose two reactions on `clk.changed()` both commit `q`,
+/// the first through its second statement and the second through its first.
+struct SourceOrderDesign;
+
+impl SourceOrderDesign {
+    /// ```text
+    /// module Order(out clk: Bit = false, out other: Bit<u8>, out q: Bit<u8>) {}
+    /// digital for Order {
+    ///     on clk.changed() { other <- 1; q <- 1; }
+    ///     on clk.changed() { q <- 2; }
+    /// }
+    /// ```
+    fn ir() -> Ir {
+        let origin = IrOrigin { file: F.to_string(), line: 1, column: 1 };
+        let mut w = TopDesign::new();
+        let body = w.builder.body(Buck::spec("Order", F, 1));
+        let types = [("clk", ValueType::Bool, Some(TypeConstant::Bool(false))), ("other", ValueAliases::unsigned(8), None), ("q", ValueAliases::unsigned(8), None)];
+        for (name, ty, init) in &types {
+            w.builder
+                .carrier(body, Carrier { name: (*name).into(), value_type: ty.clone(), role: CarrierRole::Out, initial_value: init.clone(), origin: origin.clone(), count: None })
+                .expect("a body this builder handed out");
+        }
+        let changed = w.builder.event(body, Event { source: EventSource::Changed(0), guard: None, origin: origin.clone() }).expect("a body this builder handed out");
+        let mut x = DigitalExpressionBuilder::new(&mut w.builder, F, 3, 9);
+        let one = x.integer(1, ValueAliases::unsigned(8));
+        let other = x.commit(1, one, None);
+        let first = x.commit(2, one, None);
+        x.at(4, 9);
+        let two = x.integer(2, ValueAliases::unsigned(8));
+        let second = x.commit(2, two, None);
+        Buck::reaction(&mut w.builder, body, vec![changed], vec![other, first], vec![], F, 3);
+        Buck::reaction(&mut w.builder, body, vec![changed], vec![second], vec![], F, 4);
+        w.place("order", body, vec![], &types.map(|(name, ty, _)| (name, ty)));
+        w.finish()
+    }
+}
+
+#[test]
+fn core01_ac1_two_reactions_commit_one_signal_one_instant() {
+    use piperine_digital_solver::engine::{EngineHorizon, EngineMode};
+    use piperine_digital_solver::tick::DigitalTick;
+    let ir = Arc::new(SourceOrderDesign::ir());
+    let compiled = Transpiler::new(ir.clone()).unwrap_or_else(|e| panic!("{e}")).compile(&CompileCache::shared().settings()).unwrap_or_else(|e| panic!("{e}"));
+    let mut circuit = PlanNetlist::new(&ir).circuit(&compiled).unwrap_or_else(|e| panic!("{e}"));
+    let bound = circuit.bound_mut();
+    let net = *bound.names.nets.get("net:Top.q").unwrap_or_else(|| panic!("no net `Top.q`"));
+    bound.digital.start().unwrap_or_else(|e| panic!("{e:?}"));
+    bound.digital.run_instant(DigitalTick(0), &[], EngineHorizon::uniform(DigitalTick(0)), EngineMode::default()).unwrap_or_else(|e| panic!("{e:?}"));
+    // both reactions run at (0, 0) and commit at (0, 1); the last one in source order wins, whatever its site index
+    assert_eq!(bound.digital.read(net), [2], "q holds the value of the second reaction");
 }

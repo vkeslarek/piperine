@@ -1,0 +1,7 @@
+* area and perimeter with a sidewall of its own characteristic and its knee
+V1 vin 0 DC 3
+R1 vin out 100
+D1 out 0 dm area=3 pj=2
+.model dm D is=1e-14 jsw=1e-14 ns=1.2 ikp=1m
+.op
+.end

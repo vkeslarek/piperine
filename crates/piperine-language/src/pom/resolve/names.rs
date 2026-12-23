@@ -152,12 +152,8 @@ impl Names<'_, '_> {
             DeclarationKind::Impl(i) => {
                 let implemented = i.trait_.map(|t| self.path(t, Prefer::Types));
                 let self_res = match &design.type_node(i.self_value_type).kind {
-                    // the type an `impl` is written for is a type position: an alias there is `E0382` (§8.6.11, §8.6.14)
-                    BodyTypeKind::Path(p) => {
-                        let named = self.path(*p, Prefer::Types);
-                        self.no_alias_as_type(*p, named);
-                        named
-                    }
+                    // an alias heads an `impl` as its module does (§8.6.11); in every other type position it is `E0382`
+                    BodyTypeKind::Path(p) => self.path(*p, Prefer::Types),
                     _ => {
                         self.value_type(i.self_value_type);
                         PomResolution::Unresolved
@@ -210,6 +206,7 @@ impl Names<'_, '_> {
             DeclarationKind::Signal(s) => {
                 self.value_type(s.value_type);
                 self.optional_expression(s.initial_value);
+                self.optional_expression(s.where_);
             }
             DeclarationKind::Let(l) => {
                 self.pattern(l.pattern);
@@ -263,7 +260,10 @@ impl Names<'_, '_> {
         let kind = match target {
             PomResolution::Unresolved => return,
             PomResolution::Declaration(d) => match &design.declaration_data(d).kind {
-                DeclarationKind::Module(_) | DeclarationKind::Alias(_) => return,
+                DeclarationKind::Module(module) if !module.is_intrinsic() => return,
+                DeclarationKind::Alias(_) => return,
+                // a core module is no target (§8.6.2): its body is the simulator's and it has no params a block binds
+                DeclarationKind::Module(_) => "core module".to_string(),
                 other => crate::refusal::RefusedForm::declaration_name(other).to_string(),
             },
             _ => "built-in name".to_string(),

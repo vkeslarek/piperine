@@ -26,6 +26,8 @@ impl ElaboratorScope {
         sub.values.keys = scope.values.keys.clone();
         sub.values.frame = scope.values.frame;
         sub.values.unrolled = scope.values.unrolled.clone();
+        sub.values.loop_ordinals = scope.values.loop_ordinals.clone();
+        sub.values.committed_value = scope.values.committed_value;
         sub.values.environment = scope.values.environment.clone();
         sub.values.callables = scope.values.callables.clone();
         sub.values.callable_environments = scope.values.callable_environments.clone();

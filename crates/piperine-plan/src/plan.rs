@@ -29,7 +29,7 @@ use piperine_abi::raw::{RawShape, SESSION_DEFAULT, ShapeField, GROUND, ShapeLayo
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
 use piperine_abi::shape::specification::{ContinuousPinSpecification, DelayInterpolation, DiscretePinSpecification, FunctionSpecification, Linkage, Read, SmallSignalSourceKind, SmallSignalSourceSpecification, TermEnd, TermOperator, TermSpecification, Write};
 use piperine_abi::shape::index::{TermIndex, WritePosition};
-use piperine_ir::{ValueAnalysisKind, Body, Branch, BranchKind, Dependencies, ValueEnvironment, Operator, IrOrigin, Statement, DependencyTarget as Query, Terminal};
+use piperine_ir::{ValueAnalysisKind, Body, EventSource, Branch, BranchKind, Dependencies, ValueEnvironment, Operator, IrOrigin, IrReal, Statement, DependencyTarget as Query, Terminal};
 
 mod authored;
 mod builder;
@@ -452,6 +452,8 @@ struct PlanReceived {
     ddt: bool,
     origin: Option<IrOrigin>,
     ddt_origin: Option<IrOrigin>,
+    /// The tolerance of the sum of its `ddt` addends: the smallest they give; `None` once one takes the session's.
+    ddt_abstol: Option<IrReal>,
 }
 
 /// The pin indices of a body's shape.
@@ -506,7 +508,10 @@ pub struct PlanPins {
     /// The private `abstol` pin `d<k>.abstol` of each derivative site that gives one, after the
     /// tolerance pins; `None` for a site with the default tolerance.
     pub derivative_abstols: Vec<Option<u32>>,
-    /// The private `F64` pin `delay<k>.max` of each delay site, after the derivative abstol pins.
+    /// The private pin `b<k>.charge.abstol` of each branch whose `ddt` addends give a tolerance, after the derivative abstol
+    /// pins; `None` for a branch with the default tolerance. Its initial value is the tolerance: nothing writes it.
+    pub charge_abstols: Vec<Option<u32>>,
+    /// The private `F64` pin `delay<k>.max` of each delay site, after the branch tolerance pins.
     pub delay_maxima: Vec<u32>,
     /// The output pin `convolution<k>.value` of each convolution site, after the delay output pins.
     pub convolutions: Vec<u32>,
@@ -646,6 +651,11 @@ impl PlanPins {
     /// The `abstol` pin of derivative site `k`; `SESSION_DEFAULT` when it has none.
     pub fn derivative_abstol(&self, k: u32) -> u32 {
         self.derivative_abstols.get(k as usize).copied().flatten().unwrap_or(SESSION_DEFAULT)
+    }
+
+    /// The tolerance pin of the `ddt` addends of branch `b`; `SESSION_DEFAULT` when they give none.
+    pub fn charge_abstol(&self, b: u32) -> u32 {
+        self.charge_abstols.get(b as usize).copied().flatten().unwrap_or(SESSION_DEFAULT)
     }
 
     /// The `ttol` pin of `cross` event `k`; `GROUND` when it has none.
@@ -807,7 +817,11 @@ impl BodyPlan {
             all.union(set);
         }
         // and the statements that can fault, which run whatever reads them
-        all.union(&ReadSet::target(body, Query::Fault));
+        let faults = ReadSet::target(body, Query::Fault);
+        all.union(&faults);
+        // a term affine in the pins is computed with every pin read as 0, where a statement that faults by what a pin holds would
+        // answer for a point the circuit is not at: such a body is evaluated at the iterate alone
+        let faults_by_pins = faults.0.iter().any(|source| source.is_pin());
         let mut writes: Vec<(PlanTarget, Option<&ReadSet>)> = terms.iter().zip(&sets).map(|(t, set)| (PlanTarget::Term(*t), Some(set))).collect();
         writes.extend((0..times.len() as u32).map(|k| (PlanTarget::DelayTime(k), None)));
         writes.extend((0..traced.len() as u32).map(|k| (PlanTarget::Trace(k), None)));
@@ -815,6 +829,7 @@ impl BodyPlan {
         plan.affine = terms
             .iter()
             .map(|t| match t {
+                _ if faults_by_pins => false,
                 PlanTerm::Flow(b) => body.is_affine(*b),
                 // which kind a switch branch's equation takes is decided per solve (§11 rule 2)
                 PlanTerm::Eq(b) => body.branches()[*b as usize].kind != BranchKind::Switch && body.is_affine(*b),
@@ -1021,7 +1036,15 @@ impl BodyPlan {
                 match a.operator {
                     Operator::Direct => r.direct = true,
                     Operator::Ddt => {
-                        r.ddt |= !switch || contribution.conditions.is_empty();
+                        if !switch || contribution.conditions.is_empty() {
+                            let whole = body.whole_derivatives().iter().find(|w| w.value == a.value).and_then(|w| w.abstol);
+                            r.ddt_abstol = match (r.ddt, r.ddt_abstol, whole) {
+                                (false, _, whole) => whole,
+                                (true, Some(held), Some(whole)) => Some(if whole.get() < held.get() { whole } else { held }),
+                                (true, ..) => None,
+                            };
+                            r.ddt = true;
+                        }
                         if r.ddt && r.ddt_origin.is_none() {
                             r.ddt_origin = body.whole_derivatives().iter().find(|w| w.value == a.value).map(|w| w.origin.clone());
                         }
@@ -1078,9 +1101,10 @@ impl BodyPlan {
         Self::queries(body).iter().any(|q| body.dependencies(*q).environment.contains(&ValueEnvironment::TemperatureGiven))
     }
 
-    /// The analysis kinds some target of the body reads, in `ValueAnalysisKind` order.
+    /// The analysis kinds some target of the body reads, and `Transient` for a body with an `at`, in `ValueAnalysisKind`
+    /// order.
     fn reads_analysis(body: Body<'_>) -> Vec<ValueAnalysisKind> {
-        let kinds: BTreeSet<ValueAnalysisKind> = Self::queries(body)
+        let mut kinds: BTreeSet<ValueAnalysisKind> = Self::queries(body)
             .iter()
             .flat_map(|q| body.dependencies(*q).environment)
             .filter_map(|e| match e {
@@ -1088,6 +1112,10 @@ impl BodyPlan {
                 _ => None,
             })
             .collect();
+        // an `at` is armed in a transient alone (§16.1 rule 3), so its arming reaction reads whether one is running
+        if body.events().iter().any(|e| matches!(e.source, EventSource::At(_))) {
+            kinds.insert(ValueAnalysisKind::Transient);
+        }
         kinds.into_iter().collect()
     }
 

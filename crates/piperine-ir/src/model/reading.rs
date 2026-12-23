@@ -9,9 +9,9 @@ pub use crate::build::fault_free::FaultFree;
 use crate::real::IrReal;
 use crate::ids::{BodyId, ExpressionId, FunctionId, InstanceId, NatureId, IrNetId, NodeId, StatementId, IrTypeId, AggregateId, WideId};
 use crate::model::{ParamOrigin, UnlistedObservable, 
-    CarrierWindow, EmptyArray, NodeArray,
+    CarrierWindow, ElementNames, EmptyArray, NodeArray,
     BodyData, BodyNode, Branch, Carrier, CarrierRole, Child, ChildValue, ConvolutionSite, TypeConstant, DelaySite, LastAcceptedSite, Derivative, Drive, NoiseSource, Observable, SessionParameter, TraceSite, PartialDerivative, WholeDerivative, EmitField, Event, Expression, FunctionData, GenericInstance, Hoisted, InstanceData, FrozenParam, Inflow, Ir, Local, Merge, Reach,
-    IrNatureData, NetData, NodeData, NodeRef, NodeRole, IrOrigin, BodyParam, IrQuantity, DigitalReaction, IrResolution, AnalogSite, Statement, Stream, ReprForm, TypeData, ModelTypeKind, ValueType, AggregateData, WideData,
+    IrNatureData, TypeNames, NetData, NodeData, NodeRef, NodeRole, IrOrigin, BodyParam, IrQuantity, DigitalReaction, IrResolution, AnalogSite, Statement, Stream, ReprForm, TypeData, ModelTypeKind, ValueType, AggregateData, WideData,
 };
 use crate::contributions::{IrContribution, Contributions};
 use crate::statements::Statements;
@@ -104,18 +104,9 @@ impl Ir {
         }
     }
 
-    /// `value_type` as the source writes it: `f64`, `u8`, `Gains` for a struct (its bare name), `[f64; 3]`,
-    /// `(u8, bool)`, `Option<u8>`. A type the source cannot write is spelt as `Display` spells it.
+    /// `value_type` as the source writes it (`TypeNames::written`).
     pub fn written(&self, value_type: &ValueType) -> String {
-        match value_type {
-            ValueType::Tuple(parts) => {
-                let parts: Vec<String> = parts.iter().map(|part| self.written(part)).collect();
-                if parts.len() == 1 { format!("({},)", parts[0]) } else { format!("({})", parts.join(", ")) }
-            }
-            ValueType::Array(element, length) => format!("[{}; {length}]", self.written(element)),
-            ValueType::Struct(id) | ValueType::Enum(id) => self.types[id.index()].name.clone(),
-            other => other.to_string(),
-        }
+        TypeNames::of(&self.types).written(value_type)
     }
 
     /// Whether a value of `value_type` is a whole of parts a param or a pin holds as bytes: a tuple, an array, a struct, an `Option`
@@ -225,15 +216,16 @@ impl Ir {
 
     /// Decodes one record the solver delivered: `pin` is its path (`<instance path>.<stream>`,
     /// ABI §4.2) and `reaction`/`statement` the site the record carries. Gives the instance
-    /// that made it and the stream and text fields of its `emit`; `None` when no instance has
+    /// whose body made it (the placer of an operator, `Body::stream_instance`) and the stream and text fields of its `emit`; `None` when no instance has
     /// that path, the statement is no emit, or the emit writes another stream. The one decoder a
     /// host needs: it reads nothing but the record, so it holds whatever order the records of
     /// one microstep arrive in.
     pub fn record_at(&self, pin: &str, reaction: u32, statement: u32) -> Option<(InstanceHandle<'_>, RecordSite<'_>)> {
-        let (path, stream) = pin.rsplit_once('.')?;
-        let instance = self.instance_at(path)?;
-        let site = instance.body().record_site(reaction, statement)?;
-        (site.stream == stream).then_some((instance, site))
+        pin.rmatch_indices('.').find_map(|(dot, _)| {
+            let instance = self.instance_at(&pin[..dot])?;
+            let site = instance.body().record_site(reaction, statement)?;
+            (site.stream == &pin[dot + 1..]).then_some((instance, site))
+        })
     }
 
     /// The node with this path, or nothing. The path of a node a merge removed (a fixed
@@ -375,7 +367,7 @@ impl<'a> Body<'a> {
         Contributions::new(self.ir).of(self.analog().unwrap_or_default())
     }
 
-    /// The modules placed in an expression whose nodes or `analog` statements joined this body.
+    /// The instances of modules with a result this body places, whose items joined it (`operators.rs`), in the order it placed them.
     pub fn hoisted(&self) -> &'a [Hoisted] {
         &self.data().hoisted
     }
@@ -525,6 +517,11 @@ impl<'a> Body<'a> {
         &self.data().empty_arrays
     }
 
+    /// How the elements of the array of carriers `name` are named, when its element `k` is not `name[k]`.
+    pub fn element_names(&self, name: &str) -> Option<&'a ElementNames> {
+        self.data().element_names.iter().find(|names| names.name == name)
+    }
+
     /// The arrays of nodes: each names consecutive entries of the body's nodes.
     pub fn node_arrays(&self) -> &'a [NodeArray] {
         &self.data().node_arrays
@@ -539,6 +536,12 @@ impl<'a> Body<'a> {
     /// The definitions of carriers, in source order.
     pub fn drives(&self) -> &'a [Drive] {
         &self.data().drives
+    }
+
+    /// The table of locals the value and the delay of a drive index: the drives' own, or the body's when no drive binds
+    /// a local.
+    pub fn drive_locals(&self) -> &'a [Local] {
+        self.data().locals_of_drives()
     }
 
     /// The events the reactions wait on, by index.
@@ -556,6 +559,14 @@ impl<'a> Body<'a> {
         &self.data().streams
     }
 
+    /// The instance whose code writes the stream named `stream` and the name it writes: the name in the body of an operator the body
+    /// places, `None` for the body's own.
+    pub fn stream_instance(&self, stream: &'a str) -> (Option<&'a str>, &'a str) {
+        let written = |hoisted: &'a Hoisted| Some((hoisted.name.as_str(), stream.strip_prefix(hoisted.name.as_str())?.strip_prefix('.')?));
+        let innermost = self.hoisted().iter().filter_map(written).max_by_key(|(operator, _)| operator.len());
+        innermost.map_or((None, stream), |(operator, name)| (Some(operator), name))
+    }
+
     /// The commits, emits and traces reachable from reaction `reaction`, in traversal order,
     /// nested ones included. A reaction out of range has none.
     pub fn reaction_statements(&self, reaction: u32) -> Vec<StatementId> {
@@ -563,6 +574,21 @@ impl<'a> Body<'a> {
             Some(r) => Statements::of(self.ir, &r.statements),
             None => Vec::new(),
         }
+    }
+
+    /// Every `emit` of the body, with the stream it writes (its index in `streams`) and its fields in source order: those of the
+    /// reactions, then those of the `analog` block.
+    pub fn emit_sites(&self) -> Vec<(u32, &'a [EmitField])> {
+        let reactions = self.data().reactions.iter().flat_map(|reaction| Statements::of(self.ir, &reaction.statements));
+        let analog = self.data().analog.iter().flat_map(|statements| Statements::of(self.ir, statements));
+        reactions
+            .chain(analog)
+            .filter_map(|id| match &self.ir.statements[id.index()] {
+                Statement::Emit { stream, fields } => Some((*stream, fields.as_slice())),
+                Statement::Trace { site, fields } => self.data().traces.get(*site as usize).map(|trace| (trace.stream, fields.as_slice())),
+                _ => None,
+            })
+            .collect()
     }
 
     /// Where a record delivered by the solver came from: the stream and the text fields of the

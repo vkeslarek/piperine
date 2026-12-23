@@ -1,0 +1,16 @@
+//! Twin of `nmos_gidl_idvd.cir`: nmos, GIDL (cogidl 1) with gidl1-5 moved: vds to 20 V at vgs = 0 V, drain and bulk currents; the binned coefficients of gidl1, gidl2 set as on the binned card.
+mod devices;
+use devices::*;
+use std::spice::hisim::HisimHv1;
+
+module NmosGidlIdvd() {
+    signal b: Electrical;
+    signal d: Electrical;
+    signal g: Electrical;
+    signal s: Electrical;
+    let vd = Source { dc: 0.0 }(d, gnd);
+    let vg = Source { dc: 0.0 }(g, gnd);
+    let vs = Source { dc: 0.0 }(s, gnd);
+    let vb = Source { dc: 0.0 }(b, gnd);
+    let m1 = HisimHv1 { l: 5e-06, w: 5e-05, cogidl: 1, coovlps: Some(0), tox: 7e-09, rdslp1: 0.0, nover: 1e+17, novers: Some(0.0), xqy2: 2.0, rs: Some(0.0), rd: 0.01, nsubc: 3e+17, lp: 1.5e-08, mueph1: Some(20000.0), muesr1: 600000000000000.0, bb: Some(2.0), fn1: 0.0, npext: 5e+17, clm1: 0.05, qme2: 1.0, gidl1: 2.2, gidl2: 33000000.0, gidl3: 0.99, gidl4: 0.1, gidl5: 0.22, glksd2: 1000.0, glksd3: -1000.0, lgidl1: 1.0, lgidl2: 15000000.0, wgidl1: 10.0, wgidl2: 150000000.0, pgidl1: 50.0, pgidl2: 750000000.0 }(d, g, s, b);
+}

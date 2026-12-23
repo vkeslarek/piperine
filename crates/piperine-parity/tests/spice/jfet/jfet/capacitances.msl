@@ -1,0 +1,16 @@
+//! Twin of `capacitances.cir`: the gate capacitances of an n-channel jfet, the gate-source junction forward biased above fc pb (its linearized charge) and the gate-drain junction reverse biased, driven through 100 kOhm.
+mod devices;
+use devices::*;
+use std::spice::jfet::Jfet;
+
+module Capacitances() {
+    signal vin: Electrical;
+    signal supply: Electrical;
+    signal g: Electrical;
+    signal d: Electrical;
+    let v1 = Source { dc: 0.25, ac: 1.0 }(vin, gnd);
+    let v2 = Source { dc: 10.0 }(supply, gnd);
+    let r1 = Resistor { r: 100000.0 }(vin, g);
+    let r2 = Resistor { r: 2000.0 }(supply, d);
+    let j1 = Jfet { vt0: -2.0, beta: 2e-4, lambda: 0.02, b: 0.9, cgs: 10e-12, cgd: 5e-12, pb: 0.6, fc: 0.3 }(d, g, gnd);
+}

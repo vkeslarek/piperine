@@ -252,7 +252,7 @@ fn a_cross_over_a_maybe_unknown_carrier_builds() {
 
 #[test]
 fn absdelta_fires_every_two_tenths_of_a_volt() {
-    // FIX-05 AC 2: `v(a)` = 1 V/µs · t; `absdelta(v(a), 0.2)` writes `hit` at 0 (`init()`) and at
+    // FIX-05 AC 2: `v(a)` = 1 V/µs · t; `absdelta(a, 0.2)` writes `hit` at 0 (`init()`) and at
     // 0.2, 0.4, 0.6 and 0.8 µs, each within the solver's default `ttol` (1 ps, `SeenSink` docs of
     // `TransientAnalysisOptions::ttol`) of the exact time.
     let times = FixesReadings::record_times("absdelta.msl", "AbsdeltaBench", 0.9e-6, 0.05e-6);
@@ -264,21 +264,19 @@ fn absdelta_fires_every_two_tenths_of_a_volt() {
 }
 
 #[test]
-fn a_cross_over_a_nan_of_known_values_fails_the_solve() {
-    // FIX-05 (Q2 amends ABI §9.5 for an unknown value only): only an unknown value is NaN to the solver; `ln` of a negative
-    // number, from known inputs, is a defect and fails the transient loud, naming the watch.
-    let built = BuiltDesign::of(&FixesModels::project("cross_nan.msl"), "NanBench");
-    let circuit = built.compiled.circuit().unwrap_or_else(|e| panic!("{e}"));
-    let mut options = piperine_solver::prelude::TransientAnalysisOptions::new(0.5e-6, 0.1e-6);
-    options.max_time_step = 0.1e-6;
-    let mut solver = piperine_solver::prelude::Solver::new(circuit).with_tran_opts(options).build();
-    let err = solver.tran().and_then(|mut t| t.solve()).err().expect("the run fails").to_string();
-    assert!(err.contains("not finite") && err.contains("ABI §9.5"), "{err}");
+fn a_cross_over_a_nan_of_known_values_warns_and_the_run_goes_on() {
+    // DIAG-03 AC 4 (§17.3, ABI §9.5): `ln` of a negative number at every solution is no failure: the crossing never fires,
+    // the transient completes, and each accepted solution raises `W0501` under the instance.
+    let seen = BuiltDesign::of(&FixesModels::project("cross_nan.msl"), "NanBench").run(0.5e-6, 0.1e-6);
+    let warnings: Vec<_> = seen.all().iter().filter(|o| matches!(o.kind, ObservationKind::Warning { .. })).cloned().collect();
+    assert!(!warnings.is_empty(), "the run warns");
+    assert!(warnings.iter().all(|o| o.path == "NanBench.w" && matches!(o.kind, ObservationKind::Warning { code: "W0501", .. })), "{warnings:?}");
+    assert!(NetChanges::transient(&seen, "NanBench.hit").is_empty(), "the crossing never fires");
 }
 
 #[test]
 fn cross_with_tolerances_runs() {
-    // FIX-12 AC 1: `cross(e, 1p)`, `cross(e, etol: 1u)` and `cross(e, 1p, 1u)` type-check, build
+    // FIX-12 AC 1: `cross(a, ttol: 1p)`, `cross(a, etol: 1u)` and `cross(a, None, 1p, 1u)` type-check, build
     // and run: each fires once, at the 0.5 V of a 1 V/µs ramp (0.5 µs), within the solver's default
     // `ttol` (1 ps).
     let seen = BuiltDesign::of(&FixesModels::project("cross_tol.msl"), "SpellingsBench").run(0.8e-6, 0.05e-6);
@@ -329,7 +327,7 @@ fn a_cross_ttol_that_is_not_positive_is_e0510() {
 
 #[test]
 fn above_with_an_emit_writes_one_record_at_its_crossing() {
-    // FIX-13 AC 1: `on above(v(a) - 0.5) { emit("hit", x: 1); }` on a 1 V/µs ramp to 1 µs writes
+    // FIX-13 AC 1: `on above(over) { emit("hit", x: 1); }` with `over` 0.5 V below a 1 V/µs ramp to 1 µs writes
     // exactly one record, within the default `ttol` (1 ps) of 0.5 µs.
     let times = FixesReadings::record_times("fired.msl", "RampBench", 1e-6, 0.05e-6);
     assert_eq!(times.len(), 1, "one record: {times:?}");

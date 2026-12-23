@@ -20,6 +20,11 @@ impl Panic {
     pub fn raise(message: String) -> ! {
         resume_unwind(Box::new(message))
     }
+
+    /// [`Panic::raise`] where a value of type `T` stands: no value is made, and the call says which type the position has.
+    pub fn raise_as<T>(message: String) -> T {
+        Self::raise(message)
+    }
 }
 
 /// The iteration count of one loop in one evaluation, bounded by Q5 (b).

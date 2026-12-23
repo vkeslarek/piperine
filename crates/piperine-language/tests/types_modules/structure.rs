@@ -34,9 +34,9 @@ fn a_cycle_with_a_direct_dependence_at_every_result_is_e0353() {
     // module's result always depends directly).
     for (body, cycle) in [
         ("let y = twice(y);", "y -> twice -> y"),
-        ("let y = ddt(y);", "y -> a core module -> y"),
+        ("let y = noise(y, None);", "y -> a core primitive -> y"),
         ("let y = twice(1.0 + twice(y));", "y -> twice -> twice -> y"),
-        ("let y = ddt(twice(y));", "y -> a core module -> twice -> y"),
+        ("let y = noise(twice(y), None);", "y -> a core primitive -> twice -> y"),
     ] {
         let src = format!("{TWICE}module Top() {{ {body} }}");
         let found = CheckedSource::standard_expected_diagnostics(&src);
