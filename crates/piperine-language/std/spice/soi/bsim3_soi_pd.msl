@@ -2745,7 +2745,7 @@ analog for Bsim3SoiPdDevice {
     } else {
         iendif * (exp_vbd - 1.0) * ehlid_factor
     };
-    let ic = if jbjt == 0.0 || bjtoff == 1 || vds_mode == 0.0 {
+    let collector_current = if jbjt == 0.0 || bjtoff == 1 || vds_mode == 0.0 {
         0.0
     } else {
         arfabjt * ien * (exp_vbs - exp_vbd) * second_order_factor(vbs_mode, vbd_mode, vearly, ehlis, ehlid)
@@ -2832,7 +2832,7 @@ analog for Bsim3SoiPdDevice {
     let iii = if alpha0_size <= 0.0 {
         0.0
     } else {
-        ionization_ratio(alpha0_size, beta0_size, beta1_size, beta2_size, vdiff) * (ids_channel + fbjtii_size * ic)
+        ionization_ratio(alpha0_size, beta0_size, beta1_size, beta2_size, vdiff) * (ids_channel + fbjtii_size * collector_current)
     };
 
     // b3soipdld.c 2644-2676: the current of the body resistance (bodyMod 1)
@@ -2852,8 +2852,8 @@ analog for Bsim3SoiPdDevice {
     };
 
     // b3soipdld.c 2679-2747: the currents of the mode's drain and body
-    let cdrain = ids_channel + ic;
-    let cd = ids_channel + ic - ibd + iii + idgidl;
+    let cdrain = ids_channel + collector_current;
+    let cd = ids_channel + collector_current - ibd + iii + idgidl;
     let cb = ibs + ibd + ibp - iii - idgidl - isgidl - igb;
     let source_current = cdrain + ibs - isgidl;
 
@@ -3253,7 +3253,7 @@ analog for Bsim3SoiPdDevice {
     };
     potential(debug_vbs) +> debug_scale * vbs_mode;
     potential(debug_ids) +> debug_scale * (ids_channel.abs() + 1e-14);
-    potential(debug_ic) +> debug_scale * (ic.abs() + 1e-14);
+    potential(debug_ic) +> debug_scale * (collector_current.abs() + 1e-14);
     potential(debug_ibs) +> debug_scale * (ibs.abs() + 1e-14);
     potential(debug_ibd) +> debug_scale * (ibd.abs() + 1e-14);
     potential(debug_iii) +> debug_scale * (iii.abs() + 1e-14);

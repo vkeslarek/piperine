@@ -2989,7 +2989,7 @@ analog for Bsim3SoiDdDevice {
     } else {
         (1.0 - bjta) * bipolar_scale * exp_vbd1
     };
-    let ic = ibjt - ibs3 + ibd3;
+    let collector_current = ibjt - ibs3 + ibd3;
     // b3soiddld.c 2442-2460: the tunnelling currents
     let ibs4 = if jtun == 0.0 {
         0.0
@@ -3014,9 +3014,9 @@ analog for Bsim3SoiDdDevice {
 
     // b3soiddld.c 2566-2627, 3999-4024: the terminal currents of the mode (here->B3SOIDDcd, cjd, cjs, cbody); the
     // drain-side and source-side currents change places in reverse mode
-    let cd = ids_m + ic - ibd + iii + idgidl;
+    let cd = ids_m + collector_current - ibd + iii + idgidl;
     let drain_side = cd + min_isub / 2.0;
-    let source_side = -(ids_m + ic) - ibs + isgidl + min_isub / 2.0;
+    let source_side = -(ids_m + collector_current) - ibs + isgidl + min_isub / 2.0;
     let drain_current = if normal {
         drain_side
     } else {
@@ -3160,11 +3160,11 @@ analog for Bsim3SoiDdDevice {
     // b3soiddld.c 3634-3646 (state0), b3soiddask.c 119-130, 143-157, 226-231: the reported quantities
     let gm_raw = type_sign * ddx(ids_m, v(g));
     let gds_raw = type_sign * if normal {
-        ddx(ids_m + ic, v(drain))
+        ddx(ids_m + collector_current, v(drain))
     } else {
-        ddx(ids_m + ic, v(source))
+        ddx(ids_m + collector_current, v(source))
     };
-    let gmbs_raw = type_sign * ddx(ids_m + ic, v(body_node));
+    let gmbs_raw = type_sign * ddx(ids_m + collector_current, v(body_node));
     let gm = multiplier * gm_raw;
     let gds = multiplier * gds_raw;
     let gmbs = multiplier * gmbs_raw;
@@ -3334,7 +3334,7 @@ analog for Bsim3SoiDdDevice {
     if observed {
         v(debug_vbs) +> vbsdio / multiplier;
         v(debug_ids) +> ids_m / multiplier;
-        v(debug_ic) +> ic / multiplier;
+        v(debug_ic) +> collector_current / multiplier;
         v(debug_ibs) +> ibs / multiplier;
         v(debug_ibd) +> ibd / multiplier;
         v(debug_iii) +> iii / multiplier;
@@ -3373,7 +3373,7 @@ analog for Bsim3SoiDdDevice {
         v(debug_dum1) +> (ibs3 + ibd4) / multiplier;
         v(debug_dum2) +> ibs1 / multiplier;
         v(debug_dum3) +> ibjt / multiplier;
-        v(debug_dum4) +> ic / multiplier;
+        v(debug_dum4) +> collector_current / multiplier;
         v(debug_dum5) +> 0.0;
     } else {
         v(debug_vbs) +> 0.0;

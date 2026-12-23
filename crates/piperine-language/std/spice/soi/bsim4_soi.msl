@@ -4887,7 +4887,7 @@ analog for Bsim4SoiDevice {
     // b4soild.c 4363-4935: the body-source and body-drain junction currents (not with soimod 2)
     let ibs_mode = 0.0;
     let ibd_mode = 0.0;
-    let ic = 0.0;
+    let collector_current = 0.0;
     let itun = 0.0;
     // the effective diffusion currents of the junction charges (Ibsdif, Ibddif), zero without the bipolar terms
     let ibsdif = 0.0;
@@ -4978,7 +4978,7 @@ analog for Bsim4SoiDevice {
                     1.0 / t2
                 };
                 t0 = binned_arfabjt * ien_source;
-                ic = t0 * (exp_vbs_nvtm - exp_vbd_nvtm) * e2nd_factor;
+                collector_current = t0 * (exp_vbs_nvtm - exp_vbd_nvtm) * e2nd_factor;
             }
         }
         // b4soild.c 4801-4874: the tunnelling current (Ibs4, Ibd4)
@@ -5202,7 +5202,7 @@ analog for Bsim4SoiDevice {
             iii = if binned_alpha0 <= 0.0 {
                 0.0
             } else {
-                ratio * (ids_segment + binned_fbjtii * ic)
+                ratio * (ids_segment + binned_fbjtii * collector_current)
             };
         } else {
             // b4soild.c 5883-5995: the ionization of the channel and the avalanche of the bipolar collector
@@ -5217,7 +5217,7 @@ analog for Bsim4SoiDevice {
                 -binned_abjtii * t1.powf(t2)
             };
             t4 = clamped_exponential(t3);
-            let iii_bjt = t0 * ic * t1 * t4;
+            let iii_bjt = t0 * collector_current * t1 * t4;
             iii = ids_mosfet + iii_bjt;
         }
         // b4soild.c 6013-6033: the current through the body resistance to the contact (bodyMod 1)
@@ -5261,7 +5261,7 @@ analog for Bsim4SoiDevice {
 
     // b4soild.c 6060-6062, 6358-6436: the currents of one finger scaled by the fingers nf (the body contact current
     // Ibp and the gate to body-contact current Ig_agbcp2 are not)
-    let cdrain = (ids_segment + ic) * nf;
+    let cdrain = (ids_segment + collector_current) * nf;
     let junction_mode_drain = (ibd_mode - iii - igidl_mode) * nf;
     let junction_mode_source = (ibs_mode - igisl_mode) * nf;
     let ionization_into_body = (iii + igidl_mode) * nf;
