@@ -68,14 +68,14 @@ the crate `piperine-interp` was removed by the feature `interpreter-removal` (T3
 | `piperine-mcu-fixtures` | 0 | 0 | 6 | 0 | 0 | 0 |
 | `piperine-numbers` | 2 | 35 | 0 | 0 | 2466 | 174 |
 | `piperine-numbers-fixtures` | 0 | 0 | 0 | 0 | 0 | 0 |
-| `piperine-parity` | 12 | 1052 | 87 | 0 | 25443 | 472 |
+| `piperine-parity` | 12 | 1052 | 87 | 0 | 26835 | 472 |
 | `piperine-plan` | 2 | 140 | 7 | 0 | 5803 | 0 |
 | `piperine-project` | 1 | 54 | 0 | 0 | 1372 | 0 |
 | `piperine-repository-guards` | 9 | 137 | 93 | 1 | 4175 | 27 |
 | `piperine-solver` | 7 | 329 | 41 | 1 | 10821 | 1 |
 | `piperine-transpile` | 6 | 238 | 90 | 1 | 13959 | 60 |
 | `piperine-python` | 0 | 0 | 5 | 0 | 0 | 0 |
-| **total** | **84** | **6139** | **746** | **5** | **190143** | **1377** |
+| **total** | **84** | **6139** | **746** | **5** | **191535** | **1377** |
 
 ## Difference
 
