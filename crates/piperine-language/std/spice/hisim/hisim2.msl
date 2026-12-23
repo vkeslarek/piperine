@@ -5419,11 +5419,12 @@ where
     signal body: Electrical;
     /// The source-side body node of the body resistance network (`corbnet = 1`).
     signal sbody: Electrical;
-    /// The NQS inversion charge outside a transient (`conqs = 1`): its potential is `NQS_CHARGE_SCALE` times the
-    /// charge, relaxed with the time constant `tau` (hsm2acld.c lines 124-190).
+    /// The NQS inversion charge (`conqs = 1`): its potential is `NQS_CHARGE_SCALE` times the charge. Outside a transient
+    /// the charge is relaxed with the time constant `tau` (hsm2acld.c lines 124-190); in one the node holds the charge
+    /// of the step, so that the next step reads it at the last accepted point (ngspice's state `qi_nqs`).
     signal inversion_relaxation: Electrical;
-    /// The NQS bulk charge outside a transient (`conqs = 1`): its potential is `NQS_CHARGE_SCALE` times the charge,
-    /// relaxed with the time constant `taub` (hsm2acld.c lines 124-190).
+    /// The NQS bulk charge (`conqs = 1`): its potential is `NQS_CHARGE_SCALE` times the charge, relaxed outside a
+    /// transient with the time constant `taub` (hsm2acld.c lines 124-190) and held in one (ngspice's state `qb_nqs`).
     signal bulk_relaxation: Electrical;
 }
 
@@ -5998,15 +5999,23 @@ analog for Hisim2 {
     let ivgs = if normal_mode { vgs } else { vgd };
     let ivbs = if normal_mode { vbs } else { vbd };
     // the NQS history of hsm2eval.c PART-5 (lines 7008-7098): the NQS charges of the last accepted point and the time
-    // step. ngspice relaxes the first step from its MODEINITTRAN copy of the operating point's charges, which is what
+    // step. The charges stand on the nodes `inversion_relaxation` and `bulk_relaxation`, so their past is read there (a
+    // `let` of an `analog` block cannot read itself, §14.15.3). ngspice relaxes the first step from its MODEINITTRAN copy
+    // of the operating point's charges, which is what
     // the operating point leaves here: there the NQS charges are the quasi-static ones.
     let nqs_step = match last_accepted(now()) {
         Some(time) => Some(now() - time),
         None => None,
     };
     let evaluation = evaluate(device, ivbs, ivds, ivgs, normal_mode, multiplier, false, NqsHistory {
-        inversion: last_accepted(inversion_nqs),
-        bulk: last_accepted(bulk_nqs),
+        inversion: match last_accepted(v(inversion_relaxation)) {
+            Some(stored) => Some(stored / NQS_CHARGE_SCALE),
+            None => None,
+        },
+        bulk: match last_accepted(v(bulk_relaxation)) {
+            Some(stored) => Some(stored / NQS_CHARGE_SCALE),
+            None => None,
+        },
         step: nqs_step,
     });
     // the NQS charges ngspice keeps as its states `qi_nqs` and `qb_nqs` (hsm2eval.c lines 7841-7842)
@@ -6039,11 +6048,15 @@ analog for Hisim2 {
     // the charges of the nodes (hsm2ld.c lines 742-744 and 955-972; hsm2acld.c lines 124-190, 256-281 and 362-414):
     // in reverse mode the drain takes the mode's source charge. With conqs outside a transient the intrinsic charges
     // are the relaxations `inversion_relaxation` and `bulk_relaxation` (hsm2acld.c: Qi / (1 + j w tau), Qb / (1 + j w
-    // taub)) and the overlap and lateral-field charges join them only with coadov = 1.
+    // taub)) and the overlap and lateral-field charges join them only with coadov = 1. In a transient with conqs the two
+    // nodes hold the charges of the step.
     let nqs_small_signal = conqs != 0 && !analysis(Analysis::Transient);
     if nqs_small_signal {
         i(inversion_relaxation) +> v(inversion_relaxation) - NQS_CHARGE_SCALE * charge_outputs.inversion + charge_outputs.tau * ddt(v(inversion_relaxation));
         i(bulk_relaxation) +> v(bulk_relaxation) - NQS_CHARGE_SCALE * charge_outputs.bulk + charge_outputs.taub * ddt(v(bulk_relaxation));
+    } else if conqs != 0 {
+        v(inversion_relaxation) +> NQS_CHARGE_SCALE * inversion_nqs;
+        v(bulk_relaxation) +> NQS_CHARGE_SCALE * bulk_nqs;
     } else {
         v(inversion_relaxation) +> 0.0;
         v(bulk_relaxation) +> 0.0;
