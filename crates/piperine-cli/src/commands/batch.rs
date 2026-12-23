@@ -7,7 +7,6 @@
 use std::collections::BTreeSet;
 use std::fs::File;
 use std::io::{self, Write};
-use std::num::NonZeroUsize;
 use std::path::Path;
 
 use piperine_api::{
@@ -137,17 +136,7 @@ impl BatchCommand<'_> {
             }
             Batch::Optimize(optimize) | Batch::YieldOptimize { optimize, .. } => return Ok(BatchLines::search_header(run, analysis, top, optimize.vary.len())),
         };
-        Ok(BatchLines::header(run, analysis, top, &what, self.at_once(design)))
-    }
-
-    /// How many points run at once, as `BatchOptions::jobs` says: the number asked, else one for a design whose sessions
-    /// share state, else one for each core.
-    fn at_once(&self, design: &CompiledDesign) -> usize {
-        match self.spec.jobs {
-            Some(jobs) => jobs,
-            None if design.shares_state_between_sessions() => 1,
-            None => std::thread::available_parallelism().map_or(1, NonZeroUsize::get),
-        }
+        Ok(BatchLines::header(run, analysis, top, &what, BatchOptions { jobs: self.spec.jobs, cancel: None }.points_at_once(design, self.spec)))
     }
 
     /// `<count> <noun>`, the noun in the plural but for one.

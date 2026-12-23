@@ -396,6 +396,7 @@ Batch	-	exception	the three methods of a project are the kinds of batch
 Batch::of	-	exception	the three methods of a project are the kinds of batch
 Batch::run	-	exception	the three methods of a project are the kinds of batch
 BatchReport	-	exception	each method returns its own report
+BatchOptions::points_at_once	-	exception	the header of the command line reads it; Python names the number with `jobs=`
 BatchOptions	-	exception	keywords: `jobs=` and `cancel=`
 BatchSink	-	exception	a callable: `on_point=`
 Unwatched	-	exception	a callable: no `on_point=` observes nothing

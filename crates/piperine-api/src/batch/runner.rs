@@ -31,6 +31,23 @@ pub(crate) struct BatchRunner<'a> {
     options: &'a BatchOptions,
 }
 
+impl BatchOptions {
+    /// How many points of a batch of `spec` run at once on `design`: the number these options name, else the one the request
+    /// names, else 1 for a design whose sessions share state, else one for each core.
+    pub fn points_at_once(&self, design: &CompiledDesign, spec: &RunSpec) -> usize {
+        BatchOptions::count(self.jobs.or(spec.jobs), design.shares_state_between_sessions())
+    }
+
+    /// How many points run at once when `given` were asked, for a design whose sessions share state or not.
+    fn count(given: Option<usize>, shares_state: bool) -> usize {
+        match given {
+            Some(jobs) => jobs,
+            None if shares_state => 1,
+            None => std::thread::available_parallelism().map_or(1, NonZeroUsize::get),
+        }
+    }
+}
+
 impl<'a> BatchRunner<'a> {
     /// The runner of `spec` on `design`.
     pub(crate) fn new(design: &'a CompiledDesign, spec: &'a RunSpec, options: &'a BatchOptions) -> BatchRunner<'a> {
@@ -39,7 +56,7 @@ impl<'a> BatchRunner<'a> {
 
     /// How many points run at once: the number given, else 1 for a design whose sessions share state, else one for each core.
     pub(crate) fn jobs(&self) -> usize {
-        BatchRunner::count(self.given_jobs(), self.design.shares_state_between_sessions())
+        self.options.points_at_once(self.design, self.spec)
     }
 
     /// Runs every point and hands each outcome to `deliver` in the order of `points`; `Failure::Cancelled` when the token is
@@ -57,15 +74,6 @@ impl<'a> BatchRunner<'a> {
     /// The number of threads the options name, else the one the request names.
     fn given_jobs(&self) -> Option<usize> {
         self.options.jobs.or(self.spec.jobs)
-    }
-
-    /// How many points run at once when `given` were asked, for a design whose sessions share state or not.
-    fn count(given: Option<usize>, shares_state: bool) -> usize {
-        match given {
-            Some(jobs) => jobs,
-            None if shares_state => 1,
-            None => std::thread::available_parallelism().map_or(1, NonZeroUsize::get),
-        }
     }
 
     /// Whether the points of `design` run one at a time in this batch, whatever the points beside them: the sessions of the
@@ -420,10 +428,10 @@ mod tests {
     #[test]
     fn a_design_that_shares_state_runs_one_point_at_a_time() {
         let cores = std::thread::available_parallelism().map_or(1, NonZeroUsize::get);
-        assert_eq!(BatchRunner::count(None, true), 1);
-        assert_eq!(BatchRunner::count(Some(4), true), 4);
-        assert_eq!(BatchRunner::count(None, false), cores);
-        assert_eq!(BatchRunner::count(Some(4), false), 4);
+        assert_eq!(BatchOptions::count(None, true), 1);
+        assert_eq!(BatchOptions::count(Some(4), true), 4);
+        assert_eq!(BatchOptions::count(None, false), cores);
+        assert_eq!(BatchOptions::count(Some(4), false), 4);
     }
 
     #[test]
