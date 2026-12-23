@@ -4,7 +4,7 @@
 use piperine_analog_solver::error::{AnalogError, Result, SolverDomain};
 
 use super::super::sides::{AnalogSide, DigitalSide, DigitalWaits, DigitalWatch, HostCrossing, Tick};
-use super::{Ended, Protocol};
+use super::{Ended, PauseReason, Protocol};
 
 /// What a host waits for in one `Protocol::advance_until`. Each wait has an index; of the ones that fire at one
 /// microstep the lowest is reported.
@@ -29,11 +29,19 @@ pub(super) struct HostRun {
     pause: Option<Tick>,
     /// Whether a net or a crossing is waited for, which can fire at any instant.
     watches: bool,
-    /// The waits an instant that is reported whole has fired.
+    /// The waits an operating point fired: reported once, after it settled.
     pub(super) fired: Vec<u32>,
+    /// An operating point has settled and nothing ran after it.
+    settled: bool,
 }
 
 impl HostRun {
+    /// The operating point at `tick` has settled: the waits for its time have come, too.
+    pub(super) fn settled(&mut self, tick: Tick) {
+        self.fired.extend(self.times_at(tick));
+        self.settled = true;
+    }
+
     /// The index of each wait for the time of `tick`.
     pub(super) fn times_at(&self, tick: Tick) -> Vec<u32> {
         self.times.iter().filter(|(_, at)| *at == tick).map(|(index, _)| *index).collect()
@@ -60,11 +68,12 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
     /// pauses for its host. A time that has passed is refused, and the last call's waits stay: a wait for a time comes
     /// after the instant the run is at (at it, before the operating point ran), and the stop not before it.
     pub fn wait_for(&mut self, waits: &ProtocolWaits) -> Result<()> {
-        let first = if self.started { self.now_tick + 1 } else { self.now_tick };
+        let instant = self.step.as_ref().map_or(self.now_tick, |progress| progress.step.tick);
+        let first = if self.started || self.step.is_some() { instant + 1 } else { instant };
         if let Some((_, time)) = waits.times.iter().find(|(_, time)| self.tick(*time) < first) {
             return Err(self.time_passed("the time waited for", *time));
         }
-        if let Some(stop) = waits.stop.filter(|stop| self.tick(*stop) < self.now_tick) {
+        if let Some(stop) = waits.stop.filter(|stop| self.tick(*stop) < instant) {
             return Err(self.time_passed("the stop", stop));
         }
         let times: Vec<(u32, Tick)> = waits.times.iter().map(|(index, time)| (*index, self.tick(*time))).collect();
@@ -80,18 +89,33 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
         Ok(())
     }
 
+    /// The pause right after an operating point: the first of the waits it fired, else a cancel that came during it.
+    fn pause_after_operating_point(&mut self) -> Result<Option<Ended>> {
+        let host = self.host.get_or_insert_default();
+        let fired = std::mem::take(&mut host.fired);
+        let settled = std::mem::take(&mut host.settled);
+        if let Some(first) = fired.into_iter().min() {
+            return Ok(Some(self.paused(PauseReason::Wait(first))));
+        }
+        if settled && self.finished.is_none() { self.refuse_cancelled(self.now) } else { Ok(None) }
+    }
+
     /// The refusal of `what`, the time `time`, which the run has passed.
     fn time_passed(&self, what: &str, time: f64) -> AnalogError {
-        AnalogError::simple(SolverDomain::Transient, format!("{what}, {time:e} s, is not after the instant the run is at, t = {:e} s", self.now))
+        AnalogError::simple(SolverDomain::Transient, format!("{what}, {time:e} s, lies before what is left of the run, which is past t = {:e} s", self.now))
     }
 
     /// Runs the transient to `stop`, the stop of the run, from where it is: a paused step goes on first, and no
-    /// accepted step is taken again. It ends sooner, as `Ended::Paused`, at the first of what `wait_for` was given.
+    /// accepted step is taken again. It ends sooner, as `Ended::Paused`, at the first of what `wait_for` was given or
+    /// when the host cancels it. The settle commits held at the stop are kept (§15 S6): they land at the first time
+    /// point of a later call, or `end_sweep` drops them when the run is over for good.
     pub fn advance_until(&mut self, stop: f64) -> Result<Ended> {
+        if let Some(ended) = self.pause_after_operating_point()? {
+            return Ok(ended);
+        }
         if let Some(finished) = self.finished {
             return Ok(Ended::Finish(finished));
         }
-        self.host.get_or_insert_default();
         self.in_transient = true;
         let ended = self.transient_loop(self.tick(stop));
         self.in_transient = false;

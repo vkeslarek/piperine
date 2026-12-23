@@ -1,6 +1,10 @@
 //! A run that pauses for its host, over scripted sides: a pause inside each stage of an instant, at time 0, at the
 //! stop, at a cancel, and the calls both sides get (feature `host-iii`).
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use piperine_analog_solver::error::AnalogError;
 use piperine_device_fixtures::scripted::{Call, Log, ScriptedAnalog, ScriptedDiscrete, ScriptedLog};
 use piperine_solver::protocol::{
     AcceptedSolution, AnalogCopySlot, DeliveredChange, DigitalWaits, DigitalWatch, DigitalWatchCondition, Ended, EventNetId, HostPlace, HostStop, InstantMode, InstantOutcome,
@@ -159,4 +163,126 @@ fn the_calls_to_both_sides_are_those_of_an_unpaused_run() {
         assert_eq!(solves(&log), solves(&whole), "a pause in instant {place}");
         assert_eq!(protocol.statistics(), &statistics);
     }
+}
+
+/// A run of plain steps.
+struct PlainRun;
+
+impl PlainRun {
+    /// Scripted sides whose analog side proposes `proposals`.
+    fn sides(proposals: &[f64]) -> (Log, ScriptedDiscrete, ScriptedAnalog) {
+        let log = ScriptedLog::new();
+        let (discrete, mut analog) = (ScriptedDiscrete::new(&log), ScriptedAnalog::new(&log));
+        analog.proposals.extend(proposals);
+        (log, discrete, analog)
+    }
+
+    /// A pause at `tick` for `reason`, after microstep 0.
+    fn paused(tick: Tick, reason: PauseReason) -> Ended {
+        Ended::Paused(PausedAt { time: tick as f64 * SPT, tick, microstep: 0, reason })
+    }
+
+    /// The instant each `RunInstant` of the log ran, and how.
+    fn instants(log: &Log) -> Vec<(Tick, InstantMode)> {
+        let runs = log.borrow();
+        runs.iter().filter_map(|call| if let Call::RunInstant { at, mode, .. } = call { Some((*at, *mode)) } else { None }).collect()
+    }
+}
+
+#[test]
+fn a_wait_at_time_zero_is_reported_after_the_operating_point() {
+    let (log, mut discrete, analog) = PlainRun::sides(&[]);
+    // the wait fires in the first round, which changes what the analog side reads: a second round follows
+    let stopped = Some(HostStop { fired: vec![3], microstep: 0 });
+    discrete.instants.push_back(InstantOutcome { boundary: vec![FourInstants::change(1)], host_stop: stopped, ..InstantOutcome::default() });
+    let mut protocol = Protocol::new(discrete, analog, ProtocolOptions::new(SPT));
+    protocol.wait_for(&FourInstants::waits()).unwrap();
+    assert_eq!(protocol.operating_point().unwrap(), Ended::StopTime);
+    assert_eq!(protocol.advance_until(2.0).unwrap(), PlainRun::paused(0, PauseReason::Wait(3)));
+    let rounds = InstantMode { is_static: true, settle: false };
+    let settle = InstantMode { is_static: true, settle: true };
+    // round 1 in two parts, round 2, the settle phase; no step before the pause
+    assert_eq!(PlainRun::instants(&log), [(0, rounds), (0, rounds), (0, rounds), (0, settle)]);
+    assert_eq!(ScriptedLog::calls(&log, |call| matches!(call, Call::Equilibrium)).len(), 2);
+    assert!(ScriptedLog::calls(&log, |call| matches!(call, Call::Attempt { .. })).is_empty());
+    // it is reported once
+    assert_eq!(protocol.advance_until(2.0).unwrap(), Ended::StopTime);
+}
+
+#[test]
+fn the_first_given_wait_is_reported() {
+    // two watches fire in one microstep, the later given one first
+    let (_, mut discrete, analog) = PlainRun::sides(&[1.0]);
+    discrete.instants.push_back(InstantOutcome { host_stop: Some(HostStop { fired: vec![4, 1], microstep: 0 }), ..InstantOutcome::default() });
+    let mut protocol = Protocol::new(discrete, analog, ProtocolOptions::new(SPT));
+    protocol.wait_for(&FourInstants::waits()).unwrap();
+    assert_eq!(protocol.advance_until(2.0).unwrap(), PlainRun::paused(2, PauseReason::Wait(1)));
+
+    // a crossing the step made and a time due at its end are reported with the watch of microstep 0
+    let (log, mut discrete, mut analog) = PlainRun::sides(&[1.0]);
+    discrete.instants.push_back(InstantOutcome { host_stop: Some(HostStop { fired: vec![4], microstep: 0 }), ..InstantOutcome::default() });
+    analog.accepts.push_back(AcceptedSolution { host_crossings: vec![2], ..AcceptedSolution::default() });
+    let mut protocol = Protocol::new(discrete, analog, ProtocolOptions::new(SPT));
+    protocol.wait_for(&ProtocolWaits { times: vec![(0, 1.0)], ..ProtocolWaits::default() }).unwrap();
+    assert_eq!(protocol.advance_until(2.0).unwrap(), PlainRun::paused(2, PauseReason::Wait(0)));
+    assert_eq!(ScriptedLog::calls(&log, |call| matches!(call, Call::StopFirstMicrostep(_))), [Call::StopFirstMicrostep(2)]);
+
+    // a time that has passed is refused
+    assert!(protocol.wait_for(&ProtocolWaits { times: vec![(0, 0.0)], ..ProtocolWaits::default() }).is_err());
+    assert!(protocol.wait_for(&ProtocolWaits { stop: Some(-1.0), ..ProtocolWaits::default() }).is_err());
+}
+
+#[test]
+fn settle_commits_wait_for_the_first_point_after_the_stop() {
+    let (log, mut discrete, analog) = PlainRun::sides(&[1.0, 2.0]);
+    let held = FourInstants::change(7);
+    discrete.instants.push_back(InstantOutcome { settle_boundary: vec![held.clone()], ..InstantOutcome::default() });
+    let mut protocol = Protocol::new(discrete, analog, ProtocolOptions::new(SPT));
+    protocol.wait_for(&ProtocolWaits::default()).unwrap();
+    assert_eq!(protocol.advance_until(1.0).unwrap(), Ended::StopTime);
+    assert_eq!(protocol.advance_until(2.0).unwrap(), Ended::StopTime);
+    assert_eq!(
+        ScriptedLog::calls(&log, |call| {
+            matches!(call, Call::Attempt { .. } | Call::LandSettleCommits(_) | Call::DropSettleCommits | Call::Deliver(..))
+        }),
+        [
+            Call::Attempt { to: 1.0, landing: false },
+            Call::LandSettleCommits(2),
+            Call::Deliver(vec![held], Restart::Integrator),
+            // the step that arrives at the first time point after the old stop reads the commit
+            Call::Attempt { to: 2.0, landing: true },
+            Call::LandSettleCommits(4),
+        ]
+    );
+}
+
+#[test]
+fn a_stop_pauses_after_the_whole_instant() {
+    // the analog side would step past the stop at 1 s
+    let (log, discrete, analog) = PlainRun::sides(&[2.0, 2.0]);
+    let mut protocol = Protocol::new(discrete, analog, ProtocolOptions::new(SPT));
+    protocol.wait_for(&ProtocolWaits { stop: Some(1.0), ..ProtocolWaits::default() }).unwrap();
+    assert_eq!(protocol.advance_until(2.0).unwrap(), PlainRun::paused(2, PauseReason::Stop));
+    let whole = InstantMode { is_static: false, settle: true };
+    assert_eq!(PlainRun::instants(&log), [(2, whole)], "the instant of the stop is run with its settle phase");
+    protocol.wait_for(&ProtocolWaits::default()).unwrap();
+    assert_eq!(protocol.advance_until(2.0).unwrap(), Ended::StopTime);
+    assert_eq!(PlainRun::instants(&log), [(2, whole), (4, whole)], "going on does not run it again");
+}
+
+#[test]
+fn a_cancel_pauses_a_live_run() {
+    let flag = Arc::new(AtomicBool::new(true));
+    let (_, discrete, analog) = PlainRun::sides(&[1.0, 2.0]);
+    let mut protocol = Protocol::new(discrete, analog, ProtocolOptions::new(SPT)).with_cancel(Arc::clone(&flag));
+    protocol.wait_for(&ProtocolWaits::default()).unwrap();
+    assert_eq!(protocol.advance_until(2.0).unwrap(), PlainRun::paused(2, PauseReason::Cancelled));
+    flag.store(false, Ordering::Relaxed);
+    assert_eq!(protocol.advance_until(2.0).unwrap(), Ended::StopTime);
+
+    // a run no host pauses still fails
+    flag.store(true, Ordering::Relaxed);
+    let (_, discrete, analog) = PlainRun::sides(&[1.0, 2.0]);
+    let mut protocol = Protocol::new(discrete, analog, ProtocolOptions::new(SPT)).with_cancel(flag);
+    assert!(matches!(protocol.transient(2.0), Err(AnalogError::Cancelled { time }) if time == 1.0));
 }
