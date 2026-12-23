@@ -1081,6 +1081,119 @@ quantities = ["i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "the reported quantities of b3ask.c (id, ibs, ibd, vth, vdsat, gm, gds, gmbs, gbd, gbs, qg, qd, qb, cqg, cqd, cqb, cgg to cbs, capbd, capbs) against ngspice's @m1[...] after a plain .op"
+condition = "the quantities ngspice reports for an n-channel transistor in saturation, a million in parallel: the voltages"
 analysis = "op"
-reason = "needs SC3 of tasks.md: the host reads no operating-point variable of an instance (E0801) and the walker compares node voltages and source currents. ngspice-47 reports every one after a plain .op, the charges and capacitances included: dcop.c 87 loads once more with MODEINITSMSIG, which b3ld.c 177-179 counts for ChargeComputationNeeded (measured, the default card, w = 1e-05 m, l = 1e-06 m, ad = as = 2e-11 m^2, pd = ps = 24e-6 m, at vgs 3 V, vds 3.3 V, vbs 0: cgg 1.904363e-14, cgs -1.50223e-14, qg 6.732178e-14, capbd 1.223786e-14 F), so once SC3 lands this is a twin cell at .op; meanwhile the DC cells hold the currents, the AC cells the conductances and capacitances through the response"
+case = "reported_saturation"
+quantities = ["@m1[vbs]", "@m1[vgs]", "@m1[vds]", "@m1[vth]", "@m1[vdsat]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for an n-channel transistor in saturation, a million in parallel: the currents and the conductances"
+analysis = "op"
+case = "reported_saturation"
+quantities = ["@m1[id]", "@m1[ibd]", "@m1[ibs]", "@m1[gm]", "@m1[gds]", "@m1[gmbs]", "@m1[gbd]", "@m1[gbs]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for an n-channel transistor in saturation, a million in parallel: the charges and the capacitances"
+analysis = "op"
+case = "reported_saturation"
+quantities = ["@m1[qg]", "@m1[qd]", "@m1[qb]", "@m1[cgg]", "@m1[cgd]", "@m1[cgs]", "@m1[cdg]", "@m1[cdd]", "@m1[cds]", "@m1[cbg]", "@m1[cbd]", "@m1[cbs]", "@m1[capbd]", "@m1[capbs]"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the quantities ngspice reports for a p-channel transistor in the linear region, a million in parallel: the voltages"
+analysis = "op"
+case = "reported_linear"
+quantities = ["@m1[vbs]", "@m1[vgs]", "@m1[vds]", "@m1[vth]", "@m1[vdsat]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for a p-channel transistor in the linear region, a million in parallel: the currents and the conductances"
+analysis = "op"
+case = "reported_linear"
+quantities = ["@m1[id]", "@m1[ibd]", "@m1[ibs]", "@m1[gm]", "@m1[gds]", "@m1[gmbs]", "@m1[gbd]", "@m1[gbs]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for a p-channel transistor in the linear region, a million in parallel: the charges and the capacitances"
+analysis = "op"
+case = "reported_linear"
+quantities = ["@m1[qg]", "@m1[qd]", "@m1[qb]", "@m1[cgg]", "@m1[cgd]", "@m1[cgs]", "@m1[cdg]", "@m1[cdd]", "@m1[cds]", "@m1[cbg]", "@m1[cbd]", "@m1[cbs]", "@m1[capbd]", "@m1[capbs]"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the quantities ngspice reports for an n-channel transistor in the reverse mode, a million in parallel: the voltages"
+analysis = "op"
+case = "reported_reverse"
+quantities = ["@m1[vbs]", "@m1[vgs]", "@m1[vds]", "@m1[vth]", "@m1[vdsat]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for an n-channel transistor in the reverse mode, a million in parallel: the currents and the conductances"
+analysis = "op"
+case = "reported_reverse"
+quantities = ["@m1[id]", "@m1[ibd]", "@m1[ibs]", "@m1[gm]", "@m1[gds]", "@m1[gmbs]", "@m1[gbd]", "@m1[gbs]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for an n-channel transistor in the reverse mode, a million in parallel: the charges and the capacitances"
+analysis = "op"
+case = "reported_reverse"
+quantities = ["@m1[qg]", "@m1[qd]", "@m1[qb]", "@m1[cgg]", "@m1[cgd]", "@m1[cgs]", "@m1[cdg]", "@m1[cdd]", "@m1[cds]", "@m1[cbg]", "@m1[cbd]", "@m1[cbs]", "@m1[capbd]", "@m1[capbs]"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the quantities ngspice reports for an n-channel transistor with a forward body, a million in parallel: the voltages"
+analysis = "op"
+case = "reported_forward_body"
+quantities = ["@m1[vbs]", "@m1[vgs]", "@m1[vds]", "@m1[vth]", "@m1[vdsat]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for an n-channel transistor with a forward body, a million in parallel: the currents and the conductances"
+analysis = "op"
+case = "reported_forward_body"
+quantities = ["@m1[id]", "@m1[ibd]", "@m1[ibs]", "@m1[gm]", "@m1[gds]", "@m1[gmbs]", "@m1[gbd]", "@m1[gbs]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for an n-channel transistor with a forward body, a million in parallel: the charges and the capacitances"
+analysis = "op"
+case = "reported_forward_body"
+quantities = ["@m1[qg]", "@m1[qd]", "@m1[qb]", "@m1[cgg]", "@m1[cgd]", "@m1[cgs]", "@m1[cdg]", "@m1[cdd]", "@m1[cds]", "@m1[cbg]", "@m1[cbd]", "@m1[cbs]", "@m1[capbd]", "@m1[capbs]"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the quantities ngspice reports for a p-channel transistor in the linear region with the charge-thickness model (capmod 3), a million in parallel: the voltages"
+analysis = "op"
+case = "reported_charge_thickness"
+quantities = ["@m1[vbs]", "@m1[vgs]", "@m1[vds]", "@m1[vth]", "@m1[vdsat]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the quantities ngspice reports for a p-channel transistor in the linear region with the charge-thickness model (capmod 3), a million in parallel: the currents and the conductances"
+analysis = "op"
+case = "reported_charge_thickness"
+quantities = ["@m1[id]", "@m1[ibd]", "@m1[ibs]", "@m1[gm]", "@m1[gds]", "@m1[gmbs]", "@m1[gbd]", "@m1[gbs]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the quantities ngspice reports for a p-channel transistor in the linear region with the charge-thickness model (capmod 3), a million in parallel: the charges and the capacitances"
+analysis = "op"
+case = "reported_charge_thickness"
+quantities = ["@m1[qg]", "@m1[qd]", "@m1[qb]", "@m1[cgg]", "@m1[cgd]", "@m1[cgs]", "@m1[cdg]", "@m1[cdd]", "@m1[cds]", "@m1[cbg]", "@m1[cbd]", "@m1[cbs]", "@m1[capbd]", "@m1[capbs]"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the charges qg, qd, qb and their currents cqg, cqd, cqb ngspice reports in a transient, with so many transistors in parallel that the charges are coulombs over seconds and stand far above the floor of the contract"
+analysis = "tran"
+case = "reported_charges"
+quantities = ["@m1[qg]", "@m1[qd]", "@m1[qb]", "@m1[cqg]", "@m1[cqd]", "@m1[cqb]"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "the reported cgs, cds and cbs of capmod 3 in saturation"
+analysis = "op"
+reason = "b3ld.c 2119 writes dT0_dVb * (1.0 - T5) + T5 * dT1_dVb where T4 - T5 is the factor (as in the line above it for Vg), so the body derivative of VdseffCV is wrong when VdsatCV is under Vds, and with it cgs, cds and cbs, which close the sum: @m1[cbs] 3.811e-10 F against 3.833e-10 F by central differences of @m1[qb] at vds 0.98 V, vgs 2 V, vbs 0.4 V (deviations.md BSIM3-4); the library reports the derivative of its charge, and the reported_* cells hold the three with capmod 2 and, in the linear region, with capmod 3"
+
