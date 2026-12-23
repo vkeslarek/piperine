@@ -13,12 +13,19 @@
 //! would be lowered once per path. Each such `let` has one local reserved in the body's table ([`LetSlot`]); the root
 //! binds it in a block around its value, so it is lowered and evaluated once there (§8.2: one evaluation of the value
 //! gives every read of the `let` the same value). A `let` that can fault stays in place, as above.
+//!
+//! A `let` of an `analog` block is read in a value that stands alone (a `ddx` value, a `ddt` state, a noise density) as
+//! its source, so a chain of them would be lowered once per path too. Such a value binds each `let` of a chain it reads
+//! twice or more in the same block, by a local it adds to the body's table. A block `let` is evaluated where it is written,
+//! so one that can fault is bound as well.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
 use piperine_ir::{Expression, ExpressionId as LoweredExpr, IrOrigin, Local, Statement, StatementId as LoweredStmt, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
+use crate::elaboration::value::environment::BoundEnvironment;
 use crate::elaboration::value::ValueLowering;
 use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyStatementId, DeclarationId, DeclarationKind, PomResolution};
 
@@ -40,6 +47,8 @@ pub(in crate::elaboration) struct NamedValues {
     pending: Vec<LoweredStmt>,
     /// The root value being lowered, when the scope is lowering one.
     root: Option<ValueRoot>,
+    /// How many locals the roots of the scope added to bind block `let`s.
+    block_bound: usize,
 }
 
 /// The bindings of one root value.
@@ -55,6 +64,43 @@ struct ValueRoot {
     reading: Vec<Vec<u32>>,
     /// How many reads of reserved locals the root has made.
     slot_reads: u32,
+    /// The block `let`s of a chain the value reads twice or more: each is bound by the root's block.
+    shared: BTreeSet<DeclarationId>,
+    /// The block `let`s bound so far, each with what it was lowered from.
+    held: BTreeMap<DeclarationId, Vec<BlockLet>>,
+}
+
+/// A `let` of an `analog` block that a root binds.
+#[derive(Clone)]
+struct BlockLet {
+    /// The environment the source was lowered in: another iteration of a loop gives the name another.
+    environment: Option<Rc<BoundEnvironment>>,
+    /// The source.
+    source: BodyExpressionId,
+    /// The local that holds it.
+    local: u32,
+    /// The value bound.
+    value: LoweredExpr,
+}
+
+impl BlockLet {
+    /// Whether this binding holds `source` as lowered in `environment`.
+    fn holds(&self, source: BodyExpressionId, environment: Option<&Rc<BoundEnvironment>>) -> bool {
+        let same = match (&self.environment, environment) {
+            (Some(held), Some(read)) => Rc::ptr_eq(held, read),
+            (held, read) => held.is_none() && read.is_none(),
+        };
+        same && self.source == source
+    }
+}
+
+/// What a value bound at the top of a root may do there.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Hoisting {
+    /// It is evaluated where no read of it is: it raises no fault (a module-body `let`).
+    Faultless,
+    /// It is evaluated where it is written whether or not it is read (a block `let`): it may fault.
+    Written,
 }
 
 /// The `let` statement a root made for a reserved local, which every other root that needs the local places too.
@@ -116,6 +162,11 @@ impl NamedValues {
     /// The `let` statements to place before the top-level statement just lowered.
     pub(in crate::elaboration) fn take_pending(&mut self) -> Vec<LoweredStmt> {
         std::mem::take(&mut self.pending)
+    }
+
+    /// How many locals the roots of the scope added to bind block `let`s.
+    pub(in crate::elaboration) fn block_bound(&self) -> usize {
+        self.block_bound
     }
 
     /// Every body `let` bound so far, with the local that holds it.
@@ -229,12 +280,89 @@ impl ValueLowering<'_, '_, '_> {
     /// The root value `lower` lowers: itself, in a block that binds the `let`s of a chain it reads. Inside another root,
     /// that one's block binds them.
     pub(in crate::elaboration) fn lower_rooted(&mut self, scope: &mut ElaboratorScope, origin: IrOrigin, lower: impl FnOnce(&mut Self, &mut ElaboratorScope) -> Option<LoweredExpr>) -> Option<LoweredExpr> {
+        self.lower_sharing(scope, origin, BTreeSet::new(), lower)
+    }
+
+    /// The value `value` lowered in `scope`, which stands alone, as a root that binds the chains of block `let`s it reads.
+    pub(in crate::elaboration) fn lower_standalone_value(&mut self, scope: &mut ElaboratorScope, origin: IrOrigin, value: BodyExpressionId) -> Option<LoweredExpr> {
+        let shared = self.shared_block_lets(scope, value);
+        self.lower_sharing(scope, origin, shared, |values, scope| values.lower_expression(scope, value))
+    }
+
+    /// The block `let`s `value` reads twice or more, the reads of each `let` it reads counted once, whose source reads a
+    /// `let`: a chain, which would be lowered once per path.
+    fn shared_block_lets(&self, scope: &ElaboratorScope, value: BodyExpressionId) -> BTreeSet<DeclarationId> {
+        let walk = crate::pom::BodyWalk::new(self.state.design);
+        let mut reads: BTreeMap<DeclarationId, u32> = BTreeMap::new();
+        let mut chains = BTreeSet::new();
+        let mut waiting = vec![(None, value)];
+        while let Some((reader, expression)) = waiting.pop() {
+            let mut inside = vec![expression];
+            walk.descendants_depth_first(expression, &mut inside);
+            for node in inside {
+                let BodyExpressionKind::Path(path) = &self.state.design.expression_node(node).kind else { continue };
+                let Some(PomResolution::Declaration(decl)) = self.state.design.path_node(*path).segments.last().map(|s| s.resolution) else { continue };
+                let Some(source) = scope.values.let_sources.get(&decl) else { continue };
+                chains.extend(reader);
+                let count = reads.entry(decl).or_insert(0);
+                *count += 1;
+                if *count == 1 {
+                    waiting.push((Some(decl), *source));
+                }
+            }
+        }
+        chains.retain(|binding| reads.get(binding).is_some_and(|count| *count >= 2));
+        chains
+    }
+
+    /// A read of the block `let` `binding` in a value that stands alone: its source lowered in its environment, or the local
+    /// the root bound it to when it is one of a chain.
+    pub(in crate::elaboration) fn read_let_source(&mut self, scope: &mut ElaboratorScope, binding: DeclarationId, origin: IrOrigin) -> Option<LoweredExpr> {
+        let source = scope.values.let_sources[&binding];
+        let environment = scope.values.let_environment.get(&binding).cloned();
+        let shares = scope.values.named.root.as_ref().is_some_and(|root| root.shared.contains(&binding) && !root.in_place.contains(&binding));
+        if shares
+            && let Some(held) = scope.values.named.root.as_ref().and_then(|root| root.held.get(&binding)?.iter().find(|held| held.holds(source, environment.as_ref())).cloned())
+        {
+            return Some(self.slot_read(scope, held.local, held.value, origin));
+        }
+        let outer = shares.then(|| std::mem::take(&mut scope.values.pending));
+        let entered = scope.enter_environment_of(binding);
+        let lowered = crate::stack::Stack::deep(|| self.lower_expression(scope, source));
+        scope.restore_environment(entered);
+        let Some(outer) = outer else { return lowered };
+        let temporaries = std::mem::replace(&mut scope.values.pending, outer);
+        let lowered = lowered?;
+        let mut readable: BTreeSet<u32> = scope.values.named.bound.values().copied().collect();
+        readable.extend(scope.values.named.root.iter().flat_map(|root| root.bound.iter().copied()));
+        if !temporaries.is_empty() || !self.evaluates_at_the_top(lowered, &readable, Hoisting::Written) {
+            scope.values.pending.extend(temporaries);
+            if let Some(root) = scope.values.named.root.as_mut() {
+                root.in_place.insert(binding);
+            }
+            return Some(lowered);
+        }
+        let name = self.state.design.declaration_data(binding).name.as_ref().map_or_else(String::new, |n| n.text.clone());
+        let local = scope.values.locals.len() as u32;
+        scope.values.locals.push(Local { name, value_type: self.type_of(lowered), mutable: false });
+        let statement = self.statement(Statement::Let { local, initial_value: lowered });
+        if let Some(root) = scope.values.named.root.as_mut() {
+            root.statements.push(statement);
+            root.bound.insert(local);
+            root.held.entry(binding).or_default().push(BlockLet { environment, source, local, value: lowered });
+        }
+        Some(self.slot_read(scope, local, lowered, origin))
+    }
+
+    /// [`Self::lower_rooted`] for a root that binds the block `let`s `shared`.
+    fn lower_sharing(&mut self, scope: &mut ElaboratorScope, origin: IrOrigin, shared: BTreeSet<DeclarationId>, lower: impl FnOnce(&mut Self, &mut ElaboratorScope) -> Option<LoweredExpr>) -> Option<LoweredExpr> {
         if scope.values.named.root.is_some() {
             return lower(self, scope);
         }
-        scope.values.named.root = Some(ValueRoot::default());
+        scope.values.named.root = Some(ValueRoot { shared, ..ValueRoot::default() });
         let lowered = lower(self, scope);
         let root = scope.values.named.root.take().unwrap_or_default();
+        scope.values.named.block_bound += root.held.values().map(Vec::len).sum::<usize>();
         let lowered = lowered?;
         if root.statements.is_empty() {
             return Some(lowered);
@@ -277,7 +405,7 @@ impl ValueLowering<'_, '_, '_> {
         let lowered = lowered?;
         let bound = scope.values.named.root.as_ref().map(|root| root.bound.clone()).unwrap_or_default();
         let readable: BTreeSet<u32> = bound.iter().copied().chain(scope.values.named.bound.values().copied()).collect();
-        if !temporaries.is_empty() || !self.evaluates_anywhere(lowered, &readable) {
+        if !temporaries.is_empty() || !self.evaluates_at_the_top(lowered, &readable, Hoisting::Faultless) {
             scope.values.pending.extend(temporaries);
             if let Some(root) = scope.values.named.root.as_mut() {
                 root.in_place.insert(binding);
@@ -359,7 +487,7 @@ impl ValueLowering<'_, '_, '_> {
         let chain = self.state.digital.structure.let_slots.contains_key(&binding);
         let continuous = self.continuous(lowered);
         let unbindable = continuous && (!chain || self.reads_flow(lowered));
-        if !temporaries.is_empty() || unbindable || !self.evaluates_anywhere(lowered, &bound) {
+        if !temporaries.is_empty() || unbindable || !self.evaluates_at_the_top(lowered, &bound, Hoisting::Faultless) {
             scope.values.pending.extend(temporaries);
             scope.values.named.in_place.insert(binding);
             return Some(lowered);
@@ -423,9 +551,10 @@ impl ValueLowering<'_, '_, '_> {
         })
     }
 
-    /// Whether the lowered `expr` may be evaluated where none of its reads is: it raises no fault, holds no site and no
-    /// statement, and reads no local but the bound ones (`bound`). A form not named here is taken to fault.
-    fn evaluates_anywhere(&self, expr: LoweredExpr, bound: &BTreeSet<u32>) -> bool {
+    /// Whether the lowered `expr` may be evaluated at the top of a root: it holds no statement, reads no local but the
+    /// bound ones (`bound`) and, unless `hoisting` says it is evaluated there anyway, raises no fault. A form not named
+    /// here is taken to fault or to hold a site.
+    fn evaluates_at_the_top(&self, expr: LoweredExpr, bound: &BTreeSet<u32>, hoisting: Hoisting) -> bool {
         crate::stack::Stack::deep(|| {
             let Some(kind) = self.state.builder.expression_kind(expr) else { return false };
             let own = match kind {
@@ -436,15 +565,17 @@ impl ValueLowering<'_, '_, '_> {
                 Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::IsVariant { .. } | Expression::Unwrap { .. } | Expression::Length(_) => true,
                 Expression::Binary { .. } | Expression::Method { .. } => true,
                 Expression::Block { statements, .. } => statements.is_empty(),
-                Expression::Cast { .. } => self.type_of(expr) == ValueType::F64,
+                Expression::Cast { .. } => hoisting == Hoisting::Written || self.type_of(expr) == ValueType::F64,
+                Expression::Call { .. } | Expression::Index { .. } | Expression::VariantField { .. } => hoisting == Hoisting::Written,
+                Expression::Derivative(_) | Expression::Delay(_) | Expression::Noise(_) | Expression::Convolution(_) | Expression::LastAccepted(_) => hoisting == Hoisting::Written,
                 _ => false,
             };
             let left = match kind {
                 Expression::Binary { left, .. } => Some(self.type_of(*left)),
                 _ => None,
             };
-            let own = own && !kind.can_fault_itself(&self.type_of(expr), left.as_ref());
-            own && kind.operands().into_iter().all(|operand| self.evaluates_anywhere(operand, bound))
+            let own = own && (hoisting == Hoisting::Written || !kind.can_fault_itself(&self.type_of(expr), left.as_ref()));
+            own && kind.operands().into_iter().all(|operand| self.evaluates_at_the_top(operand, bound, hoisting))
         })
     }
 }

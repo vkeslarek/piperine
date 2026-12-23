@@ -598,11 +598,7 @@ impl ValueLowering<'_, '_, '_> {
             None if scope.reads_lets_as_values() && scope.analog.differentiated && !scope.analog.at_solution && scope.analog.limit_results.contains_key(&decl) => self.analog().bound_limit_result(scope, decl),
             None if scope.reads_lets_as_values() && scope.values.pattern_values.contains_key(&decl) => scope.values.pattern_values.get(&decl).copied(),
             None if (scope.reads_lets_as_values() || scope.values.inline_lets || self.holds_function_in_a_module_body(decl)) && scope.values.let_sources.contains_key(&decl) => {
-                let source = scope.values.let_sources[&decl];
-                let entered = scope.enter_environment_of(decl);
-                let lowered = self.lower_expression(scope, source);
-                scope.restore_environment(entered);
-                lowered
+                self.read_let_source(scope, decl, origin)
             }
             None => {
                 self.refuse(scope.values.file, span, ValueForm::NameWithNoValueHere);

@@ -900,7 +900,7 @@ fn a_chain_of_module_body_lets_is_read_once_per_name() {
     // T759: a drive, a `ddt` state and a closure bind each name of the chain once in the value that reads it, and the
     // operating-point variables of the chain place the same statements: the design is linear in the chain, at most 16
     // expressions a link
-    let drive = LetChain::top("signal y: f64; y = a40;", "");
+    let drive = LetChain::top("signal y: Bit<f64>; y = a40;", "");
     let state = LetChain::top("", "i(a, gnd) +> v(a) * ddt(a40 * v(a)) * 1.0e-12;");
     let closure = LetChain::top("", "let scaled = |x: f64| x * a40; i(a, gnd) +> scaled(v(a));");
     // the same chain over a probe, read by the `analog` block itself
@@ -922,5 +922,19 @@ fn a_chain_of_module_body_lets_is_evaluated_once_per_name() {
         let top = ir.bodies().find(|body| body.name() == "Top").expect("a body Top");
         let names: Vec<&str> = top.children().iter().map(|child| child.name.as_str()).collect();
         assert_eq!(names, children, "{expected}");
+    }
+}
+
+#[test]
+fn a_chain_of_analog_lets_is_lowered_once_in_each_value_that_stands_alone() {
+    // T761: a `ddx` value, a `ddt` state and a noise density read an `analog` `let` as its source; each binds the names of
+    // a chain once, so the design is linear in the chain, at most 64 expressions a link (each path of this chain apart
+    // would be 2^40 of them)
+    let links: Vec<String> = (1..=LetChain::LINKS).map(|link| format!("let x{link} = (x{previous} + x{previous}) * 0.5;", previous = link - 1)).collect();
+    for contribution in ["i(a, gnd) +> ddx(x40 * x40, v(a));", "i(a, gnd) +> ddt(x40) * 1.0e-12;", "i(a, gnd) +> noise(x40 * x40, \"chain\");"] {
+        let source = format!("module Top() {{ signal a: Electrical; }}\nanalog for Top {{ let x0 = v(a); {} {contribution} }}", links.join(" "));
+        let ir = SourceElaboration::ir(&source, "Top");
+        let expressions = ir.expressions().count();
+        assert!(expressions <= 64 * LetChain::LINKS, "{expressions} expressions for {contribution}");
     }
 }

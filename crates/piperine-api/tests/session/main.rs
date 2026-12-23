@@ -10,6 +10,7 @@ mod deferred_where;
 mod event_arguments;
 mod fusion;
 mod guarded_limits;
+mod let_chains;
 mod metadata;
 mod natures;
 mod option_unwrap;

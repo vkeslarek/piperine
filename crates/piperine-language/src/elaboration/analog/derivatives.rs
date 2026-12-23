@@ -109,17 +109,21 @@ impl AnalogLowering<'_, '_, '_> {
         let [state, rest @ ..] = args else { return None };
         let mut standalone = Self::standalone_scope(scope);
         standalone.analog.value_input = true;
+        // the locals the state binds (the chains of `let`s it reads) take the ids after the table's own
+        standalone.values.locals = scope.values.locals.clone();
         let (state, read_at) = (*state, self.expression_origin(*state));
-        let state = self.values().lower_rooted(&mut standalone, read_at, |values, standalone| values.lower_expression(standalone, state))?;
+        let state = self.values().lower_standalone_value(&mut standalone, read_at, state)?;
         let abstol = match rest {
             [tolerance] => Some(self.values().lower_payload(&mut standalone, *tolerance)?),
             _ => None,
         };
         scope.adopt_standalone(&mut standalone);
-        if !standalone.values.locals.is_empty() {
+        // a local that no block of the state binds has nowhere to stand
+        if standalone.values.locals.len() != scope.values.locals.len() + standalone.values.named.block_bound() {
             self.refuse(scope.values.file, span, AnalogForm::ClosureOrOptionBindingInsideDdtState);
             return None;
         }
+        scope.values.locals = standalone.values.locals;
         let site = self.state.digital.structure.derivatives.len() as u32;
         self.state.digital.structure.derivatives.push(Derivative { name: format!("d{site}"), state, abstol, origin: origin.clone() });
         self.state.structure.frames[scope.values.frame].derivatives.insert(call, site);
