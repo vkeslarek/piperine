@@ -95,6 +95,11 @@ pub struct TransientAnalysisOptions {
     /// observer does not see them (the orbit of a periodic steady state) turns it on.
     pub record_operating_point_variables: bool,
 
+    /// Flow terms whose flow each kept [`TransientStep`](crate::prelude::TransientStep) carries
+    /// (`TransientStep::term_value`), for a host that reads the kept steps and not a step observer. Empty by default,
+    /// and then nothing more is evaluated. A term the circuit does not have fails the setup naming it.
+    pub record_terms: Vec<crate::circuit::result::FlowTerm>,
+
     /// Per-device observable requests for selective recording.
     /// Empty by default (no selective recording — the prior all-or-nothing
     /// behavior stays controlled by `record_device_state`). When non-empty,
@@ -161,6 +166,7 @@ impl TransientAnalysisOptions {
             start_time: 0.0,
             record_device_state: false,
             record_operating_point_variables: false,
+            record_terms: Vec::new(),
             probe_selection: crate::circuit::introspect::ProbeSelection::new(),
             ttol: 1e-12,
             keep: Keep::Every,

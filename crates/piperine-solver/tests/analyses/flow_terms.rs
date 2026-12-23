@@ -1,18 +1,68 @@
 //! The flow of a term of an instance, read where every other quantity of an analysis is read: its phasor at each
-//! frequency of an `ac` sweep and its sensitivity at the operating point. Every expected value is a closed form written beside its assertion.
+//! frequency of an `ac` sweep, its sensitivity at the operating point, and its value at each accepted step of a
+//! transient and of a periodic orbit. Every expected value is a closed form written beside its assertion.
+
+use std::cell::RefCell;
+use std::rc::Rc;
 
 use num_complex::Complex64;
 
 use piperine_device_fixtures::analog::FixtureModules;
 use piperine_device_fixtures::circuit;
 use piperine_device_fixtures::circuits::CircuitBuilding;
+use piperine_device_fixtures::solver_devices::truncation::StepSource;
 use piperine_solver::device_authoring::{BindPort, ParamValue};
-use piperine_solver::prelude::{AcSweepAnalysisOptions, AnalysisContext, CircuitBuilder, CircuitInstance, FlowTerm, NodeIdentifier, SensitivityAnalysisOptions, SensitivityResult};
+use piperine_solver::prelude::{
+    AcSweepAnalysisOptions, AnalysisContext, CircuitBuilder, CircuitInstance, FlowTerm, Keep, NodeIdentifier, PssAnalysisOptions, SensitivityAnalysisOptions,
+    SensitivityResult, Solver, StepObserver, StepView, TransientAnalysisOptions, TransientStep,
+};
 
 /// The resistance of every `r1` of this file, ohms.
 const RESISTANCE: f64 = 1.0e3;
 /// The capacitance that gives `RESISTANCE` a pole at 100 kHz, farads.
 const CAPACITANCE: f64 = 1.5915494309189535e-9;
+
+/// A driven low pass, and where its two nodes are read.
+struct DrivenLowPass {
+    /// The circuit.
+    circuit: CircuitInstance,
+    /// `vin` and `vout`, as a kept step names them.
+    nodes: [NodeIdentifier; 2],
+    /// `vin` and `vout`, as a step view indexes them.
+    unknowns: [usize; 2],
+}
+
+/// What an observer of the low pass read at one step.
+struct FlowRow {
+    /// The voltage across `r1`.
+    across: f64,
+    /// The flow of `r1`'s term.
+    resistor: Option<f64>,
+    /// The flow of `c1`'s term.
+    capacitor: Option<f64>,
+    /// The flow of a term `r1` does not have.
+    missing: Option<f64>,
+}
+
+/// Reads the terms of the low pass at each step.
+struct FlowReader {
+    /// The indices of `vin` and `vout`.
+    unknowns: [usize; 2],
+    /// The rows read, shared with the test.
+    rows: Rc<RefCell<Vec<FlowRow>>>,
+}
+
+impl StepObserver for FlowReader {
+    fn step(&mut self, step: &StepView<'_>) {
+        let potential = |at: usize| step.unknown(self.unknowns[at]).expect("an unknown of the circuit");
+        self.rows.borrow_mut().push(FlowRow {
+            across: potential(0) - potential(1),
+            resistor: step.term_value("r1", "i"),
+            capacitor: step.term_value("c1", "q"),
+            missing: step.term_value("r1", "nothing"),
+        });
+    }
+}
 
 /// The circuits of this file and the terms read from them.
 struct FlowCircuits;
@@ -59,6 +109,40 @@ impl FlowCircuits {
         let mut circuit = Self::divider();
         let options = SensitivityAnalysisOptions::new(Vec::new(), Self::divider_params()).with_terms(vec![Self::term(instance, term)]);
         circuit.sensitivity(options, AnalysisContext::default())?.solve()
+    }
+
+    /// `r1` from `vin` to `vout` and `c1` from `vout` to ground, driven by `v1`: a 1 V step at 1 us when `stepped`,
+    /// else a 1 V sine of 1 kHz with a capacitor of 1 uF. With the identifiers of `vin` and `vout` and their indices.
+    fn driven(stepped: bool) -> DrivenLowPass {
+        let mut builder = CircuitBuilder::new("driven_low_pass");
+        let gnd = builder.ground();
+        let (vin, vout) = (builder.node("vin"), builder.node("vout"));
+        let ends = [BindPort::Node(vin.clone()), BindPort::Node(gnd.clone())];
+        if stepped {
+            builder.device(StepSource::module(), "v1", &[("at", ParamValue::Real(1.0e-6)), ("width", ParamValue::Real(1.0e-8))], &ends);
+        } else {
+            builder.device(circuit::SineSource::module(), "v1", &[("amp", ParamValue::Real(1.0)), ("freq", ParamValue::Real(1.0e3))], &ends);
+        }
+        CircuitBuilding::add_resistor(&mut builder, "r1", RESISTANCE, &vin, &vout);
+        CircuitBuilding::add_capacitor(&mut builder, "c1", if stepped { CAPACITANCE } else { 1.0e-6 }, &vout, &gnd);
+        let circuit = builder.build().expect("build");
+        DrivenLowPass {
+            circuit,
+            nodes: [CircuitBuilding::node_id(&vin), CircuitBuilding::node_id(&vout)],
+            unknowns: [vin.index().expect("an unknown"), vout.index().expect("an unknown")],
+        }
+    }
+
+    /// A transient of the stepped circuit to 10 us that records `terms`.
+    fn step_options(terms: Vec<FlowTerm>) -> TransientAnalysisOptions {
+        let mut options = TransientAnalysisOptions::new(1.0e-5, 1.0e-8);
+        options.record_terms = terms;
+        options
+    }
+
+    /// The current of `r1` read from the potentials of a kept step.
+    fn resistor_current(step: &TransientStep, nodes: &[NodeIdentifier; 2]) -> f64 {
+        (step.get_node(&nodes[0]).expect("vin") - step.get_node(&nodes[1]).expect("vout")) / RESISTANCE
     }
 
     /// A sweep of three points a hundredfold apart, from 1 kHz to 10 MHz.
@@ -151,4 +235,84 @@ fn a_capacitor_carries_no_current_at_an_operating_point() {
 fn a_term_the_circuit_does_not_have_fails_the_sensitivity_by_name() {
     let error = FlowCircuits::divider_sensitivity("r2", "nothing").expect_err("no such term");
     assert!(error.to_string().contains("`nothing`"), "{error}");
+}
+
+#[test]
+fn a_step_shows_the_flow_of_a_resistor() {
+    let r1 = FlowCircuits::term("r1", "i");
+    let DrivenLowPass { circuit, nodes, unknowns } = FlowCircuits::driven(true);
+    let rows = Rc::new(RefCell::new(Vec::new()));
+    let mut solver = Solver::new(circuit)
+        .with_tran_opts(FlowCircuits::step_options(vec![r1.clone()]))
+        .with_step_observer(Box::new(FlowReader { unknowns, rows: Rc::clone(&rows) }));
+    let result = solver.tran().expect("tran").solve().expect("solve");
+    let rows = rows.borrow();
+    assert_eq!(rows.len(), result.len(), "one row per kept step, the start included");
+    let mut largest = 0.0_f64;
+    for (row, step) in rows.iter().zip(result.iter()) {
+        let time = step.time();
+        let observed = row.resistor.expect("the observer reads the term");
+        assert!((observed - row.across / RESISTANCE).abs() <= 1.0e-12, "{observed} at {time:e} s");
+        let kept = step.term_value(&r1).expect("the term was recorded");
+        assert!((kept - FlowCircuits::resistor_current(step, &nodes)).abs() <= 1.0e-12, "{kept} at {time:e} s");
+        // One loop: the companion current of the capacitor is the resistor's, never its charge.
+        let charging = row.capacitor.expect("the observer reads the term");
+        assert!((charging - observed).abs() <= 1.0e-9, "{charging} against {observed} at {time:e} s");
+        assert_eq!(row.missing, None);
+        largest = largest.max(observed.abs());
+    }
+    // The step puts nearly its whole 1 V across 1 kohm: the comparison above is not one of zeros.
+    assert!(largest > 9.0e-4, "the largest current is {largest}");
+}
+
+#[test]
+fn a_term_not_recorded_reads_none_and_one_the_circuit_does_not_have_is_refused() {
+    let mut low_pass = FlowCircuits::driven(true);
+    let options = FlowCircuits::step_options(Vec::new());
+    let result = low_pass.circuit.transient(options, AnalysisContext::default()).expect("tran").solve().expect("solve");
+    assert!(result.iter().all(|step| step.term_value(&FlowCircuits::term("r1", "i")).is_none()));
+    let options = FlowCircuits::step_options(vec![FlowCircuits::term("r1", "nothing")]);
+    let error = low_pass.circuit.transient(options, AnalysisContext::default()).err().expect("no such term");
+    assert!(error.to_string().contains("`nothing`"), "{error}");
+}
+
+#[test]
+fn recording_terms_moves_no_step() {
+    let run = |terms: Vec<FlowTerm>| -> Vec<(u64, [u64; 2])> {
+        let mut low_pass = FlowCircuits::driven(true);
+        let result = low_pass.circuit.transient(FlowCircuits::step_options(terms), AnalysisContext::default()).expect("tran").solve().expect("solve");
+        let bits = |step: &TransientStep, node: &NodeIdentifier| step.get_node(node).expect("a node").to_bits();
+        result.iter().map(|step| (step.time().to_bits(), [bits(step, &low_pass.nodes[0]), bits(step, &low_pass.nodes[1])])).collect()
+    };
+    assert_eq!(run(vec![FlowCircuits::term("r1", "i"), FlowCircuits::term("c1", "q")]), run(Vec::new()));
+}
+
+#[test]
+fn the_one_step_kept_carries_the_recorded_terms() {
+    let mut low_pass = FlowCircuits::driven(true);
+    let r1 = FlowCircuits::term("r1", "i");
+    let options = FlowCircuits::step_options(vec![r1.clone()]).with_keep(Keep::Last);
+    let result = low_pass.circuit.transient(options, AnalysisContext::default()).expect("tran").solve().expect("solve");
+    let last = result.final_step().expect("one step");
+    let kept = last.term_value(&r1).expect("the term was recorded");
+    assert!((kept - FlowCircuits::resistor_current(last, &low_pass.nodes)).abs() <= 1.0e-12, "{kept}");
+}
+
+#[test]
+fn every_step_of_an_orbit_carries_the_recorded_terms() {
+    let mut low_pass = FlowCircuits::driven(false);
+    let (r1, c1) = (FlowCircuits::term("r1", "i"), FlowCircuits::term("c1", "q"));
+    let mut options = PssAnalysisOptions::new(1.0e-3);
+    options.record_terms = vec![r1.clone(), c1.clone()];
+    // The first step's companion current is the last step's, one period later: the orbit closes to the shooting
+    // tolerance, in volts across `r1`.
+    let closure = 2.0 * options.shoot_tolerance / RESISTANCE;
+    let result = low_pass.circuit.pss(options, AnalysisContext::default()).expect("pss").solve().expect("orbit");
+    assert!(result.trace.len() > 10, "{} steps", result.trace.len());
+    for step in result.trace.iter() {
+        let current = step.term_value(&r1).expect("the term was recorded");
+        assert!((current - FlowCircuits::resistor_current(step, &low_pass.nodes)).abs() <= 1.0e-12, "{current} at {:e} s", step.time());
+        let charging = step.term_value(&c1).expect("the term was recorded");
+        assert!((charging - current).abs() <= closure, "{charging} against {current} at {:e} s", step.time());
+    }
 }

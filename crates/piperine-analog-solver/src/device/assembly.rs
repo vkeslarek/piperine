@@ -562,6 +562,12 @@ impl Assembly {
         }
     }
 
+    /// Whether term `term` of instance `instance` is a `DDT` term, whose flow is a companion current; `false` for an
+    /// unknown name.
+    pub fn is_companion_current(&self, instance: &str, term: &str) -> bool {
+        self.term_index(instance, term).is_ok_and(|(index, at)| self.plan.instances[index].terms[at].operator == TermOperator::TimeDerivative)
+    }
+
     /// The `(t, x)` samples a `CONVOLUTION` term of instance `path` keeps after compaction, oldest
     /// first; `None` for an unknown instance or a term that is no convolution.
     pub fn convolution_history(&self, path: &str, name: &str) -> Option<&[(f64, f64)]> {

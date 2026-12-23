@@ -167,6 +167,16 @@ impl TransientAnalysisResult {
         self.values.push(step)
     }
 
+    /// Gives the first step the flows its last step has of `terms`: over a closed orbit the two are one point, and
+    /// the integration behind the last has formed the companion currents its start could not.
+    pub(crate) fn close_terms(&mut self, terms: &[FlowTerm]) {
+        let Some(last) = self.values.last() else { return };
+        let flows: Vec<(FlowTerm, f64)> = terms.iter().filter_map(|term| Some((term.clone(), last.term_value(term)?))).collect();
+        if let Some(first) = self.values.first_mut() {
+            first.term_values.extend(flows);
+        }
+    }
+
     /// The number of recorded steps.
     pub fn len(&self) -> usize {
         self.values.len()
@@ -219,6 +229,8 @@ pub struct TransientStep {
     /// Opt-in: the bytes of each operating-point variable at this step, by instance path and name
     /// (`TransientAnalysisOptions::record_operating_point_variables`).
     operating_point_variables: HashMap<(String, String), Vec<u8>>,
+    /// Opt-in: the flow of each term the run records (`TransientAnalysisOptions::record_terms`).
+    term_values: HashMap<FlowTerm, f64>,
     /// Every digital net's bytes at this step (after its instant ran), with
     /// the nets' names: lets a transient trace read sequential logic over
     /// time, which an operating point cannot express.
@@ -403,6 +415,7 @@ impl TransientStep {
             values,
             device_state: HashMap::new(),
             operating_point_variables: HashMap::new(),
+            term_values: HashMap::new(),
             digital: None,
             reentry: None,
         }
@@ -464,6 +477,17 @@ impl TransientStep {
     /// record them or the instance keeps no such variable.
     pub fn operating_point_variable(&self, instance: &str, name: &str) -> Option<&[u8]> {
         self.operating_point_variables.get(&(instance.to_string(), name.to_string())).map(Vec::as_slice)
+    }
+
+    /// Attach the flows of the terms the run records.
+    pub fn with_term_values(mut self, term_values: HashMap<FlowTerm, f64>) -> Self {
+        self.term_values = term_values;
+        self
+    }
+
+    /// The flow of a term at this step; `None` when the run did not record it.
+    pub fn term_value(&self, term: &FlowTerm) -> Option<f64> {
+        self.term_values.get(term).copied()
     }
 
     /// Attach the per-step device runtime banks (label → (state, vars)).

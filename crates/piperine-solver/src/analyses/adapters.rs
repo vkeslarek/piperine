@@ -640,6 +640,10 @@ impl AnalogSide for TransientSide<'_, '_> {
         self.tran.device_variable(instance, name)
     }
 
+    fn term_value(&self, instance: &str, term: &str) -> Option<f64> {
+        self.tran.device_flow(instance, term)
+    }
+
     fn step_time(&self) -> Option<f64> {
         self.has_unknowns().then(|| self.run.accepted_time())
     }
