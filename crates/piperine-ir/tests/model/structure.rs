@@ -504,13 +504,15 @@ fn a_limit_under_a_condition_needs_enabled() {
 }
 
 #[test]
-fn a_top_level_limit_has_no_enabled() {
-    // `i(a, gnd) +> limit(..)` at the top of the block, on a site that claims an `enabled`.
+fn a_top_level_limit_may_have_an_enabled() {
+    // the elaborator writes the `limit` of an arm at the top of the block, where the shadows of the arm stand, enabled by the
+    // condition of the arm: `let l = limit(..);` read outside every condition
     let ir = Switching::ir_with_sites(BranchKind::Flow, |b| {
         let (read, enabled) = (Switching::limit_read(b), Switching::carrier_high(b));
         Written { analog: vec![Operators::contribute(b, read)], limits: vec![Switching::named("lim", Some(enabled))], ..Written::default() }
     });
-    assert!(Switching::names(&ir.check(), "limit site 0 has an `enabled` but is read outside every condition"), "{:?}", ir.check());
+    assert_eq!(ir.check(), vec![], "{ir}");
+    assert_eq!(ir.bodies().next().expect("a body").carrier_reads(DependencyTarget::Limit(0)), vec![0], "the site reads what enables it");
 }
 
 #[test]

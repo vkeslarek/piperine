@@ -1,5 +1,5 @@
-//! Symbolic differentiation (§14.2.3): [`Differentiation::of`] builds the tangent `∂e/∂v` of an expression as
-//! ordinary IR expressions next to `e`, so the transpiler learns no new form. The tangent has the shape of the value
+//! Symbolic differentiation (§14.2.3): [`Differentiation::of_block`] puts the tangent `∂e/∂v`, ordinary IR expressions, in place of
+//! each [`Expression::Ddx`] of a body, so the transpiler learns no new form. The tangent has the shape of the value
 //! (`shape`): an `f64` for an `f64`, a value of the same type for a struct, a tuple, an array, an enum or an `Option` that
 //! holds one, nothing for a type with no `f64` part.
 //!
@@ -22,8 +22,6 @@
 //!   statement, in place, once per variable however many `ddx` name it; a `ddx` of what holds a `ddx` is resolved by another
 //!   walk, which takes the tangent of the tangent statements. An expression evaluated on its own is
 //!   [`Differentiation::of_value`];
-//! * [`Differentiation::of_after`] writes the same tangent statements after the prefix of the block, once per leaf: the
-//!   road of a caller that does not hold its `ddx` as [`Expression::Ddx`];
 //! * a composite written out is the same form over the tangents of its parts, and a part read from a composite is that
 //!   part of the composite's tangent (`shape`);
 //! * a function value has the tangent of its environment, a function of its own type (`shape`): a closure's is the closure
@@ -108,98 +106,17 @@ impl std::error::Error for NotDifferentiable {}
 pub struct Differentiation<'b> {
     builder: &'b mut IrBuilder,
     variable: Variable,
-    /// `Some` while a function body or the statement prefix of the `analog` block is differentiated: its locals are
-    /// readable then.
+    /// `Some` while a function body or the `analog` block is differentiated: its locals are readable then.
     frame: Option<TangentFrame>,
-    /// The locals of the `analog` block: the body's, then those the tangent statements added.
-    block_locals: Vec<Local>,
-    /// How many of `block_locals` the body had before any tangent statement was written.
-    body_locals: usize,
-    /// The expression whose derivative stands for the derivative of a `limit` node: the argument of the `limit` written
-    /// where no local is readable (a `limit` is transparent to the derivative). A node not listed uses its own argument.
-    limit_arguments: BTreeMap<ExpressionId, ExpressionId>,
     /// Where a tangent had to be written that cannot be: that of a value that may hold a value of its own type.
     unwritable: Option<IrOrigin>,
 }
 
 impl<'b> Differentiation<'b> {
-    /// A differentiation against `variable` using the supplied builder, over the locals of body `body` when the builder
-    /// holds it (`with_locals` gives them when it does not yet).
-    pub fn new(builder: &'b mut IrBuilder, body: BodyId, variable: Variable) -> Self {
-        let block_locals = builder.body_locals(body);
-        Differentiation { builder, variable, frame: None, block_locals: block_locals.clone(), body_locals: block_locals.len(), limit_arguments: BTreeMap::new(), unwritable: None }
-    }
-
-    /// This differentiation, over the locals `locals` of the `analog` block, which the builder does not hold yet.
-    pub fn with_locals(mut self, locals: Vec<Local>) -> Self {
-        self.body_locals = locals.len();
-        self.block_locals = locals;
-        self
-    }
-
-    /// The locals the tangent statements bound, which follow the body's: the body that holds the expressions
-    /// built here declares them after its own.
-    pub fn added_locals(&self) -> &[Local] {
-        &self.block_locals[self.body_locals..]
-    }
-
-    /// This differentiation, differentiating `arguments[node]` where it meets the `limit` node `node`: the argument of a
-    /// `limit` that reads a local is written again where no local is readable.
-    pub fn with_limit_arguments(mut self, arguments: BTreeMap<ExpressionId, ExpressionId>) -> Self {
-        self.limit_arguments = arguments;
-        self
-    }
-
-    /// `∂expression/∂variable` as an expression of the same builder: an `f64` for an `f64`, a value of the expression's
-    /// own type for a composite that holds an `f64` (`shape`), the literal `0.0` for a value with no `f64` part.
-    pub fn of(&mut self, expression: ExpressionId) -> Result<ExpressionId, NotDifferentiable> {
-        self.of_after(&[], expression)
-    }
-
-    /// `∂expression/∂variable` where `expression` is read after the statements `prefix` of the `analog` block, the unit
-    /// of differentiation (§14.2.3): the tangent statements of the prefix, written beside it as the tangent of a function
-    /// body is, and the tangent as the value of the block they make (the tangent alone when no statement is needed).
-    /// A local the prefix does not bind is a value the leaf does not move. The statements bind the locals
-    /// [`Differentiation::added_locals`] lists.
-    pub fn of_after(&mut self, prefix: &[StatementId], expression: ExpressionId) -> Result<ExpressionId, NotDifferentiable> {
-        let origin = self.origin_of(expression);
-        if !self.carries(&self.type_of(expression)) {
-            return Ok(self.zero(&origin));
-        }
-        let frame = TangentFrame::of_block(self.builder, self.block_locals.clone(), prefix, expression);
-        let outer = self.frame.replace(frame);
-        let result = self.block_value(prefix, expression);
-        let frame = std::mem::replace(&mut self.frame, outer);
-        if let (Ok(_), Some(frame)) = (&result, frame) {
-            self.block_locals = frame.locals;
-        }
-        self.written(result)
-    }
-
     /// Whether a value of `value_type` has a tangent: it holds an `f64` part, in a field, an element or the payload of an `Option`
     /// (§14.2.3).
     pub fn has_tangent(builder: &IrBuilder, value_type: &ValueType) -> bool {
         TangentShape::carries(builder, value_type)
-    }
-
-    /// `∂expression/∂variable` where `expression` reads the locals of a loop that stays a loop: `tangents` gives the local that
-    /// holds the tangent of each of them (a mutable local the loop's own statements keep, `tangent(e)` written beside each
-    /// assignment `m = e`). A local not listed is a value the leaf does not move. The statements the tangent needs bind the
-    /// locals [`Differentiation::added_locals`] lists.
-    pub fn of_held(&mut self, tangents: &BTreeMap<u32, u32>, expression: ExpressionId) -> Result<ExpressionId, NotDifferentiable> {
-        let origin = self.origin_of(expression);
-        if !self.carries(&self.type_of(expression)) {
-            return Ok(self.zero(&origin));
-        }
-        let mut frame = TangentFrame::of_block(self.builder, self.block_locals.clone(), &[], expression);
-        frame.tangent_of.extend(tangents.iter().map(|(local, tangent)| (*local, *tangent)));
-        let outer = self.frame.replace(frame);
-        let result = self.block_value(&[], expression);
-        let frame = std::mem::replace(&mut self.frame, outer);
-        if let (Ok(_), Some(frame)) = (&result, frame) {
-            self.block_locals = frame.locals;
-        }
-        self.written(result)
     }
 
     /// `result`, unless a tangent it needed could not be written: [`Differentiation::RECURSIVE_CAPTURE`].
@@ -231,7 +148,7 @@ impl<'b> Differentiation<'b> {
                 Variable::Flow { branch: wanted } if wanted == branch => Tangent::Of(self.one(&origin)),
                 _ => Tangent::Zero,
             }),
-            Expression::Limit { unlimited: x, .. } => self.tangent(self.limit_arguments.get(&expression).copied().unwrap_or(x)),
+            Expression::Limit { unlimited: x, .. } => self.tangent(x),
             Expression::Local(local) => self.local(local, &origin),
             Expression::Ddx { value, variable } => self.derivative_tangent(expression, value, variable, &value_type, &origin),
             // inside a function, a `break`, a `continue` or a `return` is written as a statement before it is read:
@@ -240,7 +157,8 @@ impl<'b> Differentiation<'b> {
             // a panic gives no value: what stands for it has no tangent
             Expression::Panic { .. } => Ok(Tangent::Zero),
             Expression::If { condition, then, otherwise } => self.choice(condition, then, otherwise, &value_type, &origin),
-            Expression::Call { function, arguments } => self.call(function, &arguments, &origin),
+            // a call that moves was bound with its tangent (`flat_call`): one that stands is constant
+            Expression::Call { .. } => Ok(Tangent::Zero),
             Expression::Dispatch { value, arms } => self.dispatched(value, arms, &value_type, &origin),
             Expression::CallValue { callee, arguments } => self.value_call(callee, &arguments, &value_type, &origin),
             // a named function captures nothing: its tangent, a function of its own type, gives 0 (`shape`)

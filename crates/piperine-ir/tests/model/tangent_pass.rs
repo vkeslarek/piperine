@@ -103,6 +103,13 @@ impl TangentPass {
         Machine::new(&self.ir, point).locals_after(&self.code.statements, self.code.locals.len())
     }
 
+    /// How many times each function of `names` runs in the block at `v(a) = x`.
+    pub(crate) fn calls<const N: usize>(&self, x: f64, names: [&str; N]) -> [usize; N] {
+        let machine = Machine::new(&self.ir, Bench::at(x));
+        machine.locals_after(&self.code.statements, self.code.locals.len());
+        names.map(|name| machine.calls_of(name))
+    }
+
     /// How many choices the block holds.
     pub(crate) fn choices(&self) -> usize {
         self.ir.expressions().filter(|expression| matches!(expression, Expression::If { .. })).count()

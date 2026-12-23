@@ -100,14 +100,11 @@ impl Differentiation<'_> {
         self.frame_mut(&Self::no_origin())
     }
 
-    /// Another read of the value of `expression`, which the residual reads too. Where trees are written it is an expression
+    /// Another read of the value of `expression`, which the residual reads too: an expression
     /// of its own: a copy of the read of a local or of a leaf, which is all a rule reads twice (`flat` bound the rest), and the local
-    /// that holds the value for the expression being bound. A frame of the prefix kind shares the expression itself.
+    /// that holds the value for the expression being bound.
     pub(crate) fn again(&mut self, expression: ExpressionId) -> ExpressionId {
         let Some(frame) = &self.frame else { return expression };
-        if !frame.trees {
-            return expression;
-        }
         let origin = self.origin_of(expression);
         if let Some((_, local)) = frame.root.filter(|(root, _)| *root == expression) {
             let value_type = self.type_of(expression);
@@ -125,15 +122,7 @@ impl Differentiation<'_> {
 
     /// `statements`, the statements of a block the call of a function value repeats (`dispatch`).
     pub(crate) fn statements_again(&mut self, statements: &[StatementId], origin: &IrOrigin) -> Result<Vec<StatementId>, NotDifferentiable> {
-        if !self.writes_trees() {
-            return Ok(statements.to_vec());
-        }
         statements.iter().map(|statement| self.copied_statement(*statement, origin)).collect()
-    }
-
-    /// Whether the frame writes trees at the ids given (`flat`), not new expressions that share them (`flatten`).
-    pub(crate) fn writes_trees(&self) -> bool {
-        self.frame.as_ref().is_some_and(|frame| frame.trees)
     }
 
     /// The tangent of a read of `local`, which holds none in a local: 0 for one whose tangent was found 0 or that the code does not
@@ -146,7 +135,7 @@ impl Differentiation<'_> {
             let variable = self.variable;
             return Ok(Tangent::Of(self.add_expression(Expression::Ddx { value, variable }, value_type, origin)));
         }
-        if frame.trees && frame.is_bound(local) && !frame.written_tangents.known.contains(&local) {
+        if frame.is_bound(local) && !frame.written_tangents.known.contains(&local) {
             return Err(NotDifferentiable { form: Self::TANGENT_NOT_WRITTEN, origin: origin.clone(), pass: None });
         }
         Ok(Tangent::Zero)

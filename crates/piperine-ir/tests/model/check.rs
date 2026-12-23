@@ -641,3 +641,28 @@ fn a_table_expression_is_built_checked_and_printed() {
         assert!(broken.iter().any(|entry| entry.what.contains("strictly increasing")), "{bad:?}: {broken:?}");
     }
 }
+
+#[test]
+fn an_expression_with_two_parents_is_refused() {
+    // `x + x` over one read of `x`: a value used twice is a local, and each read of it an expression of its own
+    let sum = |shared: bool| {
+        Shape::ir(1, |b| {
+            let probe = Shape::expression_builder(b).probe(Terminal::Node(0), Terminal::Node(1));
+            let bind = b.statement(Statement::Let { local: 0, initial_value: probe });
+            let left = Shape::expression_builder(b).local(0);
+            let right = if shared { left } else { Shape::expression_builder(b).local(0) };
+            (vec![bind], Shape::expression_builder(b).binary(BinaryOp::Add, left, right))
+        })
+    };
+    assert_eq!(sum(false).check(), vec![]);
+    let broken = sum(true).check();
+    assert_eq!(broken.len(), 1, "{broken:?}");
+    assert!(broken[0].what.contains("has two parents: a value used twice is a local"), "{}", broken[0].what);
+    // a statement of the block written twice stands in two places
+    let twice = Shape::ir(1, |b| {
+        let probe = Shape::expression_builder(b).probe(Terminal::Node(0), Terminal::Node(1));
+        let bind = b.statement(Statement::Let { local: 0, initial_value: probe });
+        (vec![bind, bind], Shape::expression_builder(b).local(0))
+    });
+    assert!(twice.check().iter().any(|found| found.what.contains("stands in two places")), "{:?}", twice.check());
+}

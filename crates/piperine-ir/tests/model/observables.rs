@@ -2,7 +2,7 @@
 //! binding, and an `analog` `let` that shadows a param, a port, a signal or a body `let`
 //! is listed under `analog.<name>` alone (D-14). Each test builds a body by hand and reads its table.
 
-use piperine_ir::{BodyId, BodySpec, BodyNode, BodyParam, Ir, IrBuilder, IrOrigin, Expression, Observable, ObservableScope, NodeRole, ValueType};
+use piperine_ir::{BodyId, BodySpec, BodyNode, BodyParam, Ir, IrBuilder, IrOrigin, Expression, Observable, ObservableScope, NodeRole, Local, Statement, ValueType};
 use piperine_ir_fixtures::devices::Devices;
 
 /// One body `Shape(p)` with a param `gain`, a port `p`, and the means to list `let`s.
@@ -20,11 +20,16 @@ impl Shape {
 
     /// A body with a param `gain` and a port `p`.
     fn new() -> Shape {
+        Shape::over(vec![])
+    }
+
+    /// The body with the locals `locals`.
+    fn over(locals: Vec<Local>) -> Shape {
         let mut builder = IrBuilder::new();
         let electrical = Devices::electrical(&mut builder);
         let params = vec![BodyParam { name: "gain".into(), value_type: ValueType::F64, default: None, check: None, check_label: None, structural: false, origin: Self::origin() }];
         let nodes = vec![BodyNode { name: "p".into(), nature: electrical, role: NodeRole::Port, initial_value: None, origin: Self::origin() }];
-        let body = builder.body(BodySpec { name: "Shape".into(), origin: Self::origin(), params, nodes, branches: vec![], limits: vec![], stimuli: vec![], locals: vec![], analog: None, children: vec![] });
+        let body = builder.body(BodySpec { name: "Shape".into(), origin: Self::origin(), params, nodes, branches: vec![], limits: vec![], stimuli: vec![], locals, analog: None, children: vec![] });
         Shape { builder, body }
     }
 
@@ -99,6 +104,31 @@ fn an_observable_reads_what_its_expression_reads() {
     let ir: Ir = shape.builder.finish(top);
     let body = ir.bodies().next().expect("body");
     assert_eq!(body.dependencies(piperine_ir::DependencyTarget::Observable(0)).params, vec![0]);
+}
+
+#[test]
+fn the_statements_of_the_observation_bind_what_two_observables_read() {
+    // T777: `let half = gain * 0.5;` that two operating-point variables read runs once, after the `analog` block, and is no statement of it
+    let mut shape = Shape::over(vec![Local { name: "half".into(), value_type: ValueType::F64, mutable: false }]);
+    let gain = shape.builder.expression(Expression::Param(0), ValueType::F64, Shape::origin());
+    let one_half = shape.real(0.5);
+    let half = shape.builder.expression(Expression::Binary { operator: piperine_ir::BinaryOp::Mul, left: gain, right: one_half }, ValueType::F64, Shape::origin());
+    let bind = shape.builder.statement(Statement::Let { local: 0, initial_value: half });
+    shape.builder.observation(shape.body, vec![bind]).expect("body in range");
+    for name in ["half", "again"] {
+        let expression = shape.builder.expression(Expression::Local(0), ValueType::F64, Shape::origin());
+        let observable = Observable { name: name.into(), scope: ObservableScope::Body, expression, origin: Shape::origin(), observed: false, shadowed: false };
+        assert!(shape.builder.observable(shape.body, observable).expect("body in range"));
+    }
+    let top = Devices::alone(&mut shape.builder, shape.body, "Shape", 1, vec![]);
+    let ir: Ir = shape.builder.finish(top);
+    assert_eq!(ir.check(), vec![], "{ir}");
+    let body = ir.bodies().next().expect("body");
+    assert_eq!((body.analog(), body.observation()), (None, &[bind][..]));
+    for index in [0, 1] {
+        assert_eq!(body.dependencies(piperine_ir::DependencyTarget::Observable(index)).params, vec![0]);
+    }
+    assert!(ir.to_string().contains("observation"), "{ir}");
 }
 
 #[test]
