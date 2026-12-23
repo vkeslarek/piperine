@@ -10,6 +10,8 @@
 //! ABI. A record is never paired with a commit by order. A record with no site has every
 //! value field of its stream and no text field.
 
+mod host_force;
+
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -274,8 +276,8 @@ impl Streams {
         self.kept.as_ref().is_some_and(|kept| self.traces.values().any(|(instance, _, stream)| kept.contains(&format!("{instance}.{stream}"))))
     }
 
-    /// The record `o` holds; `None` when `o` is no record. A record of a pin no stream has, of a
-    /// site that is no `emit` of that stream, or of bytes that are not its layout's size is a
+    /// The record `o` holds; `None` when `o` is no record. A force and a release of the host are records of `sim`.
+    /// A record of a pin no stream has, of a site that is no `emit` of that stream, or of bytes that are not its layout's size is a
     /// `Failure`, never a guessed or truncated record.
     pub fn decode(&self, o: &SideObservation) -> Option<Result<Record, Failure>> {
         let mut record = Record::empty();
@@ -287,6 +289,13 @@ impl Streams {
     pub(crate) fn decode_into(&self, o: &SideObservation, record: &mut Record) -> Option<Result<(), Failure>> {
         if let ObservationKind::Trace { iteration, bytes } = &o.kind {
             return self.trace(o, *iteration, bytes).map(|decoded| decoded.map(|trace| *record = trace));
+        }
+        // what the host forces and releases is recorded whatever streams the run names (§19 rule 15)
+        if let ObservationKind::Force { bytes } = &o.kind {
+            return Some(self.force_record(o, bytes).map(|forced| *record = forced));
+        }
+        if let ObservationKind::Release = &o.kind {
+            return Some(self.release_record(o).map(|released| *record = released));
         }
         let ObservationKind::Record { site, bytes } = &o.kind else { return None };
         if self.kept.as_ref().is_some_and(|kept| !kept.contains(&o.path)) {
