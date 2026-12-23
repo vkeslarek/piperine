@@ -85,3 +85,32 @@ pub struct UFix<const N: usize, const F: usize> {
     /// The integer that holds the number: the value times `2^F`.
     pub raw: UInt<N>,
 }
+
+impl<const N: usize, const F: usize> From<f64> for SFix<N, F> {
+    /// The fixed-point number nearest toward zero: `(x * 2^F)` truncated and clamped as `as` does (§1.4.5).
+    fn from(x: f64) -> SFix<N, F> {
+        SFix { raw: (x * 2.0.powi(F as i32)) as Int<N> }
+    }
+}
+
+impl<const N: usize, const F: usize> SFix<N, F> {
+    /// The value as a real: `raw / 2^F`.
+    pub fn to_f64(self) -> f64 {
+        (self.raw as f64) / 2.0.powi(F as i32)
+    }
+}
+
+impl<const N: usize, const F: usize> From<f64> for UFix<N, F> {
+    /// The fixed-point number nearest toward zero: `(x * 2^F)` truncated and clamped as `as` does, at zero below it
+    /// (§1.4.5).
+    fn from(x: f64) -> UFix<N, F> {
+        UFix { raw: (x * 2.0.powi(F as i32)) as UInt<N> }
+    }
+}
+
+impl<const N: usize, const F: usize> UFix<N, F> {
+    /// The value as a real: `raw / 2^F`.
+    pub fn to_f64(self) -> f64 {
+        (self.raw as f64) / 2.0.powi(F as i32)
+    }
+}

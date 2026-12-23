@@ -704,9 +704,39 @@ pub struct UFix<const N: usize, const F: usize> {
     /// The integer that holds the number: the value times `2^F`.
     pub raw: UInt<N>,
 }
+
+impl<const N: usize, const F: usize> From<f64> for SFix<N, F> {
+    /// The fixed-point number nearest toward zero: `(x * 2^F)` truncated and clamped as `as` does (§1.4.5).
+    fn from(x: f64) -> SFix<N, F> {
+        SFix { raw: (x * 2.0.powi(F as i32)) as Int<N> }
+    }
+}
+
+impl<const N: usize, const F: usize> SFix<N, F> {
+    /// The value as a real: `raw / 2^F`.
+    pub fn to_f64(self) -> f64 {
+        (self.raw as f64) / 2.0.powi(F as i32)
+    }
+}
+
+impl<const N: usize, const F: usize> From<f64> for UFix<N, F> {
+    /// The fixed-point number nearest toward zero: `(x * 2^F)` truncated and clamped as `as` does, at zero below it
+    /// (§1.4.5).
+    fn from(x: f64) -> UFix<N, F> {
+        UFix { raw: (x * 2.0.powi(F as i32)) as UInt<N> }
+    }
+}
+
+impl<const N: usize, const F: usize> UFix<N, F> {
+    /// The value as a real: `raw / 2^F`.
+    pub fn to_f64(self) -> f64 {
+        (self.raw as f64) / 2.0.powi(F as i32)
+    }
+}
 ```
 
 1. `SFix` holds an `Int<N>` and `UFix` a `UInt<N>`; each derives `Repr`, the comparisons, `Hash`, `Debug` and `Default`, so it is a value type a carrier, a signal and a port take. Comparisons compare the integers, so only two values of equal `N` and `F` compare.
+2. `SFix::<16, 4>::from(2.5)` holds the bits of the `Int<16>` 40, and `to_f64()` gives 2.5. `From<f64>` truncates toward zero and clamps at the bounds of the integer, at zero for `UFix`.
 
 ---
 

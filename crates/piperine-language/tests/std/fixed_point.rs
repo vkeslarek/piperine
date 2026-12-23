@@ -50,3 +50,18 @@ fn fix01_ac1_declare_sfix_const_n_usize_const_f() {
     // `#[derive(Repr)]`: the levels of the value are those of its integer
     assert_eq!(FixedParam::integer("usize", "SFix::<12, 4>::WIDTH as usize"), 12);
 }
+
+#[test]
+fn fix01_ac2_sfix_16_4_2_5_evaluated_value() {
+    // FIX-01 AC 2: 2.5 * 2^4 = 40, and 40 / 2^4 = 2.5
+    assert_eq!(FixedParam::integer("i16", "SFix::<16, 4>::from(2.5).raw"), 40);
+    assert_eq!(FixedParam::real("SFix::<16, 4>::from(2.5).to_f64()"), 2.5);
+    // toward zero: 2.53 * 16 = 40.48 and -2.53 * 16 = -40.48
+    assert_eq!(FixedParam::real("SFix::<16, 4>::from(2.53).to_f64()"), 2.5);
+    assert_eq!(FixedParam::real("SFix::<16, 4>::from(-2.53).to_f64()"), -2.5);
+    // clamped at the bounds of the integer (§1.4.5): `Int<8>` ends at 127 and -128, `UInt<8>` at 0 and 255
+    assert_eq!(FixedParam::integer("i8", "SFix::<8, 4>::from(100.0).raw"), 127);
+    assert_eq!(FixedParam::integer("i8", "SFix::<8, 4>::from(-100.0).raw"), -128);
+    assert_eq!(FixedParam::integer("u8", "UFix::<8, 4>::from(-1.0).raw"), 0);
+    assert_eq!(FixedParam::real("UFix::<8, 4>::from(100.0).to_f64()"), 15.9375);
+}
