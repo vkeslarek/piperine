@@ -78,7 +78,7 @@ impl PomSource {
     /// The same, over a standard library of the library traits, `Option`, the methods of Appendix H and the core primitives
     /// and the carriers (`std/traits.msl`, `std/option.msl`, `std/numbers.msl`, `std/sequences.msl`, `std/core.msl` and
     /// `std/carriers.msl`, re-exported by the prelude): a source that calls `now()`, `temperature()`, `potential(a, b)`,
-    /// `ddx` or another core function of §14, places `ddt`, `cross` or another core module, reads `settle`, names
+    /// `ddx` or another core function of §14, reads `ddt` or another function over a carrier, places `noise` or another core module, reads `settle`, names
     /// `Analysis`, or writes a nature over the quantities of `std` and reads it with `v` or `i`.
     pub fn with_core(src: &str) -> Design {
         PomSource::core_library(Design::builder(), "").source("top.msl", src).build()

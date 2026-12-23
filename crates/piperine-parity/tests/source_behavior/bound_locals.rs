@@ -297,8 +297,8 @@ fn every_site_in_a_for_with_a_constant_trip_count_is_one_site_per_copy() {
 
 #[test]
 fn each_copy_of_a_ddt_in_an_unrolled_for_reads_the_loop_variable_as_its_constant() {
-    // §11 rule 12: a `ddt` is a site, so the `for` unrolls and each copy's input reads its own `j`. Under the ramp `v(a)` = 1 + 1000 t,
-    // `ddt(1m * v(a) * (j + 1))` is `j + 1`: two copies give 1 + 2 = 3, three copies through `let k = j + 1` give 1 + 2 + 3 = 6, and two
+    // §11 rule 12: a `ddt` reads the element `q[j]`, so each iteration reads the charge of its own `j`. Under the ramp `v(a)` = 1 + 1000 t,
+    // the derivative of `1m * v(a) * (j + 1)` is `j + 1`: two copies give 1 + 2 = 3, three copies through `let k = j + 1` give 1 + 2 + 3 = 6, and two
     // copies over a local the loop assigns (`k = 1`, then `k = k + 1` after each `ddt`) read what each iteration left in it, 1 + 2 = 3
     for (top, wanted) in [("BenchDdtOfLoopVariable", 3.0), ("BenchDdtOfLetOfLoopVariable", 6.0), ("BenchDdtOfAssignedLocalInFor", 3.0)] {
         let at = Point::new(top, "v(o)", Coordinate::Time(10e-3));

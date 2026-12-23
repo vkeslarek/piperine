@@ -128,7 +128,7 @@ fn the_checker_and_the_key_params_agree_on_what_is_structural() {
                module Top(s: Electrical, o: Electrical) {\n\
                pm: Option<f64> = Some(1u); mc: bool = true; pv: f64 = 2.0; k: bool = true; w: f64 = 1n; idle: f64 = 0.5;\n\
                }\n\
-               analog for Top { v(o) +> delay(v(s), 1n, if mc { pm } else { None }) + delay(v(s), 1n, Some(pv * 1n)) + delay(v(s), 1n, mk(k, w)) + delay(v(s), 1n, pm.map(|x| x * w)); }";
+               analog for Top { v(o) +> delay(s, 1n, if mc { pm } else { None }) + delay(s, 1n, Some(pv * 1n)) + delay(s, 1n, mk(k, w)) + delay(s, 1n, pm.map(|x| x * w)); }";
     let expected = [true, true, false, true, false, false].to_vec();
     assert_eq!(StructuralSource::checker_and_keys(max, &["pm", "mc", "pv", "k", "w", "idle"]), (expected.clone(), expected), "the checker and the keys agree on the `max`");
 }
@@ -138,7 +138,7 @@ fn a_max_that_compares_an_option_whole_is_decided_by_the_param_it_compares() {
     // v6a-check round 5, R5-1 (§8.1.2, row 15 †): a param the probe leaves unknown is never read as a value, so comparing it
     // whole (`==`, `!=`, `>` against `None` or `Some(1u)`) needs it, and it decides whether the `max` is given: structural, and
     // folded per instance. Before, an unknown compared as a composite gave a definite `false`, which settled the tag without it
-    let top = |pm: &str, max: &str| format!("module Top(a: Electrical, o: Electrical) {{ pm: Option<f64> = {pm}; }}\nanalog for Top {{ v(o) +> delay(v(a), v(a) * 1n, {max}); }}");
+    let top = |pm: &str, max: &str| format!("module Top(a: Electrical, o: Electrical) {{ pm: Option<f64> = {pm}; }}\nanalog for Top {{ v(o) +> delay(a, v(a) * 1n, {max}); }}");
     let none_first = "if pm == None { None } else { Some(1u) }";
     assert_eq!(StructuralSource::is_structural(&top("None", none_first), &["pm"]), [true], "`pm` decides the `max`");
     assert_eq!(StructuralSource::elaboration_codes(&top("None", none_first)), ["E0452"], "`pm = None` leaves the `max` out, and the `td` reads the run");
@@ -155,7 +155,7 @@ fn a_value_input_read_below_the_top_of_a_max_stands_for_the_callers_argument() {
     // `if m.is_some() { m } else { None }`) is what its caller gives: elaboration settles the caller's argument in the caller's
     // frame and the probe reads `m` as an `Option` of that tag, and the checker reads the caller's argument, so a param the
     // caller reads to decide it is structural there, and `false` is `E0452`
-    let lag = |max: &str| format!("module Lag(x: Electrical, t: f64, m: Option<f64>) -> f64 {{ delay(v(x), t, {max}) }}");
+    let lag = |max: &str| format!("module Lag(x: Electrical, t: f64, m: Option<f64>) -> f64 {{ delay(x, t, {max}) }}");
     let top = |max: &str, k: &str, given: &str| format!("{}\nmodule Top(a: Electrical, o: Electrical) {{ k: bool = {k}; w: f64 = 1n; idle: f64 = 0.5; }}\nanalog for Top {{ v(o) +> Lag(a, v(a) * 1n, {given}); }}", lag(max));
     for max in ["m.or(None)", "if m.is_some() { m } else { None }"] {
         assert_eq!(StructuralSource::elaboration_codes(&top(max, "true", "Some(1u)")), Vec::<String>::new(), "{max}");

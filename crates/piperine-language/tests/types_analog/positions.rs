@@ -483,8 +483,8 @@ mod delay_row {
     fn a_delay_td_written_with_a_none_max_is_e0452() {
         // row 15: `None` written as the `max` is the same as leaving it out
         let top = |call: &str| format!("module Top(a: Electrical, o: Electrical) {{ }}\nanalog for Top {{ v(o, gnd) +> {call}; }}");
-        PositionSource::assert_refused(&top("delay(v(a, gnd), v(a, gnd) * 1n, None)"), "E0452", "v(a, gnd) * 1n", &["v"]);
-        PositionSource::assert_refused(&top("delay(v(a, gnd), v(a, gnd) * 1n, (None))"), "E0452", "v(a, gnd) * 1n", &["v"]);
+        PositionSource::assert_refused(&top("delay(a, v(a, gnd) * 1n, None, b: gnd)"), "E0452", "v(a, gnd) * 1n", &["v"]);
+        PositionSource::assert_refused(&top("delay(a, v(a, gnd) * 1n, (None), b: gnd)"), "E0452", "v(a, gnd) * 1n", &["v"]);
     }
 
     #[test]
@@ -493,10 +493,10 @@ mod delay_row {
         // reached through a `let` or a function; with a `max` the `td` is free, and an `analysis` read is allowed
         let items = "fn clock() -> f64 { now() }\n";
         let top = |call: &str| format!("{items}module Top(a: Electrical, o: Electrical) {{ }}\nanalog for Top {{ v(o, gnd) +> {call}; }}");
-        PositionSource::assert_refused(&top("delay(v(a, gnd), v(a, gnd) * 1n)"), "E0452", "v(a, gnd) * 1n", &["v"]);
-        PositionSource::assert_refused(&top("delay(v(a, gnd), clock())"), "E0452", "clock()", &["clock", "now"]);
-        CheckedSource::assert_standard_top_clean(&top("delay(v(a, gnd), v(a, gnd) * 1n, 1m)"), "Top");
-        CheckedSource::assert_standard_top_clean(&top("delay(v(a, gnd), temperature().unwrap_or(1.0) * 1p)"), "Top");
+        PositionSource::assert_refused(&top("delay(a, v(a, gnd) * 1n, b: gnd)"), "E0452", "v(a, gnd) * 1n", &["v"]);
+        PositionSource::assert_refused(&top("delay(a, clock(), b: gnd)"), "E0452", "clock()", &["clock", "now"]);
+        CheckedSource::assert_standard_top_clean(&top("delay(a, v(a, gnd) * 1n, 1m, b: gnd)"), "Top");
+        CheckedSource::assert_standard_top_clean(&top("delay(a, temperature().unwrap_or(1.0) * 1p, b: gnd)"), "Top");
     }
 }
 
@@ -543,16 +543,16 @@ mod continuous_rows {
     #[test]
     fn pos04_ac1_body_let_argument_value_input_result_expression() {
         // POS-04 AC 1, as SM-23 amends it (user-approved 2026-12-22): row 20 admits `linearized`, so `ac_stim` in a body `let`,
-        // in the argument of an operand, in a result expression, in an input of a core module and in the input of
-        // `last_accepted` is legal, as in the `analog` block; a reaction body (row 22) is `E0450`, written there or reached
+        // in the argument of an operand, in a result expression, in an input of a core module and in the contribution to the
+        // signal `ddt` or `last_accepted` reads is legal, as in the `analog` block; a reaction body (row 22) is `E0450`, written there or reached
         // through a body `let`
         for body in [
             "module Top() { let x = ac_stim(1.0); }",
-            "module Top() { let x = ddt(ac_stim(1.0), None); }",
+            "module Top() { signal s: Tracked; let x = ddt(s); }\nanalog for Top { potential(s) +> ac_stim(1.0); }",
             "module twice(x: f64) -> f64 { x * 2.0 }\nmodule Top() { let y = twice(ac_stim(1.0)); }",
             "module good() -> f64 { ac_stim(1.0) }\nmodule Top() { let y = good(); }",
-            "module Top(p: Electrical) { let y = last_accepted(ac_stim(1.0)); }",
-            "module Top(p: Electrical) { }\nanalog for Top { let y = last_accepted(ac_stim(1.0)); }",
+            "module Top(p: Electrical) { let y = noise(ac_stim(1.0)); }",
+            "module Top(p: Electrical) { signal s: Tracked; }\nanalog for Top { potential(s) +> ac_stim(1.0); let y = last_accepted(s); }",
             "module Top(p: Electrical) { }\nanalog for Top { let x = ac_stim(1.0); }",
         ] {
             CheckedSource::assert_standard_top_clean(body, "Top");
@@ -566,13 +566,13 @@ mod continuous_rows {
         // POS-04 AC 2, rows 22 and 24: a module placed in a reaction body, or in the body of a `fn`, a method or a closure, an
         // event source (`cross`, `at`) included, is `E0350`, at the placement, written there or through a `let`
         let items = "module Child() { }\nmodule Top(in clk: Bit, p: Electrical) { }\n";
-        for (body, at) in [("let c = Child();", "Child()"), ("let d = ddt(v(p));", "ddt(v(p))"), ("let e = cross(v(p));", "cross(v(p))"), ("let t = at(1.0);", "at(1.0)")] {
+        for (body, at) in [("let c = Child();", "Child()"), ("let e = cross(v(p));", "cross(v(p))"), ("let t = at(1.0);", "at(1.0)")] {
             PositionSource::assert_refused(&format!("{items}digital for Top {{ on clk.rise() {{ {body} }} }}"), "E0350", at, &[]);
         }
         for (src, at) in [
             ("module Child() { }\nfn place() -> f64 { let c = Child(); 1.0 }\nmodule Top() { let x = place(); }", "Child()"),
             ("fn g() -> bool { let e = at(1.0); true }\nmodule Top() { let a = g(); }", "at(1.0)"),
-            ("fn f(x: f64) -> f64 { ddt(x) }\nmodule Top() { let y = f(1.0); }", "ddt(x)"),
+            ("fn f(x: f64) -> f64 { noise(x, None) }\nmodule Top() { let y = f(1.0); }", "noise(x, None)"),
             ("module Child() { }\nmodule Top(p: Electrical) { }\nanalog for Top { let x = limit(v(p), |new, old| { let c = Child(); new }); }", "Child()"),
         ] {
             PositionSource::assert_refused(src, "E0350", at, &[]);
@@ -675,14 +675,14 @@ mod linearized_forms {
     #[test]
     fn stage06_ac2_ddx_ac_stim_bound_step_written_statement() {
         // STAGE-06 AC 2, as SM-23 amends it: the same forms are legal in a statement of an `analog` block (as a statement, the
-        // value of a `let`, the right side of a contribution, an input of `noise`, `delay`, `white_noise` and `last_accepted`),
+        // value of a `let`, the right side of a contribution, an input of `noise` and `white_noise`, the contribution to a signal `delay` and `last_accepted` read),
         // in a body `let`, in the argument of an operand, in the input of a core module placed in the body and in the body of
         // a `fn` called from the `analog` block or from a body `let` (rows 20, 23 and 24 of B.2.1)
         for (form, _) in FORMS {
             let value = if form.starts_with("bound_step") { "{ bound_step(1.0); 1.0 }" } else { form };
-            let analog = format!("let x = {value}; v(p) +> {value}; let n = noise({value}); let d = delay({value}, 1n, 2n); let w = white_noise({value}); let l = last_accepted({value});");
-            CheckedSource::assert_standard_top_clean(&format!("module Top(p: Electrical) {{ }}\nanalog for Top {{ {analog} }}"), "Top");
-            let body = format!("module twice(x: f64) -> f64 {{ x * 2.0 }}\nfn f(p: Electrical) -> f64 {{ {value} }}\nmodule Top(p: Electrical) {{ let x = {value}; let y = twice({value}); let d = delay({value}, 1n, 2n); let l = last_accepted({value}); let z = f(p); }}\nanalog for Top {{ v(p) +> x + y + d + f(p) + z; }}");
+            let analog = format!("let x = {value}; v(p) +> {value}; let n = noise({value}); potential(s) +> {value}; let d = delay(s, 1n, 2n); let w = white_noise({value}); let l = last_accepted(s);");
+            CheckedSource::assert_standard_top_clean(&format!("module Top(p: Electrical) {{ signal s: Tracked; }}\nanalog for Top {{ {analog} }}"), "Top");
+            let body = format!("module twice(x: f64) -> f64 {{ x * 2.0 }}\nfn f(p: Electrical) -> f64 {{ {value} }}\nmodule Top(p: Electrical) {{ signal s: Tracked; let x = {value}; let y = twice({value}); let d = delay(s, 1n, 2n); let l = last_accepted(s); let z = f(p); }}\nanalog for Top {{ potential(s) +> {value}; v(p) +> x + y + d + f(p) + z; }}");
             CheckedSource::assert_standard_top_clean(&body, "Top");
         }
         CheckedSource::assert_standard_top_clean("module Top(p: Electrical) { }\nanalog for Top { bound_step(1.0); }", "Top");
@@ -811,7 +811,7 @@ mod one_fault_once {
         let held = "fn later() -> f64 { now() }\nmodule Top() { let o = Some(later); q: f64 = if let Some(g) = o { g() } else { 0.0 }; }";
         assert_eq!(FaultSource::codes_of(held), ["E0321"], "{held}");
         // a `let` that does probe is the same one fault, said by its position with the chain through the `let`
-        let probed = "module Top() { signal a: Electrical; let g = ddt(v(a)); q: f64 = g; }";
+        let probed = "module Top() { signal a: Electrical; let g = ddt(a); q: f64 = g; }";
         let found = FaultSource::diagnostics_of(probed);
         assert_eq!(found.iter().map(|(code, snippet, _)| (code.as_str(), snippet.as_str())).collect::<Vec<_>>(), [("E0321", "g")], "{found:?}");
         assert!(found[0].2.contains("`g`") && found[0].2.contains("`ddt`"), "{}", found[0].2);
@@ -821,7 +821,7 @@ mod one_fault_once {
     fn a_value_input_default_is_said_once() {
         // T655 (merge-5 verification, later item 4): a default written on a value input is one fault (`E0311`); the `E0452` that a
         // `td` would add beside it, through a `max` the default gives, is derived from it and not said
-        let lag = "module Lag(x: Electrical, t: f64, m: Option<f64> = Some(1u)) -> f64 { delay(v(x), t, m) }\n";
+        let lag = "module Lag(x: Electrical, t: f64, m: Option<f64> = Some(1u)) -> f64 { delay(x, t, m) }\n";
         let src = format!("{lag}module Top(a: Electrical, o: Electrical) {{ }}\nanalog for Top {{ v(o) +> Lag(a, v(a) * 1n); }}");
         let found = FaultSource::diagnostics_of(&src);
         assert_eq!(found.iter().map(|(code, _, _)| code.as_str()).collect::<Vec<_>>(), ["E0311"], "{found:?}");
@@ -894,13 +894,12 @@ mod function_value_positions {
         let src = reaction("ac_stim(1.0) + { let z = ac_stim(2.0); 0.0 }");
         assert_eq!(CheckedSource::codes(&CheckedSource::standard_expected_diagnostics(&src)), ["E0450"], "{src}");
         // the discriminating case (v6a-check, finding 1): the closure is never called, row 24 says nothing of its body, and the
-        // `delay` written in it is its own fault beside the one the outer `td` says
-        let src = "module Top(a: Electrical, o: Electrical) { }\nanalog for Top { v(o) +> delay(v(a), v(a) * 1n + { let g = |y: f64| delay(y, v(a) * 2n); 0.0 }); }";
+        // `td` of the `delay` written in it is its own fault beside the one the outer `td` says
+        let src = "module Top(a: Electrical, o: Electrical) { }\nanalog for Top { v(o) +> delay(a, v(a) * 1n + { let g = |y: Electrical| delay(y, v(a) * 2n); 0.0 }); }";
         let found = CheckedSource::standard_expected_diagnostics(src);
         let said: Vec<(String, String)> = found.iter().map(|found| (found.diagnostic.code.to_string(), CheckedSource::snippet(src, found).to_string())).collect();
         assert_eq!(said, [
-            ("E0452".to_string(), "v(a) * 1n + { let g = |y: f64| delay(y, v(a) * 2n); 0.0 }".to_string()),
-            ("E0350".to_string(), "delay(y, v(a) * 2n)".to_string()),
+            ("E0452".to_string(), "v(a) * 1n + { let g = |y: Electrical| delay(y, v(a) * 2n); 0.0 }".to_string()),
             ("E0452".to_string(), "v(a) * 2n".to_string()),
         ], "{:?}", CheckedSource::messages(&found));
         // and a local `const` inside a closure inside a `const`
@@ -1077,7 +1076,7 @@ mod input_positions {
         // row 15: the stage of a local is the join of its values and of the conditions that reach their assignments, so `lt`
         // assigned under a probe is `continuous`: the check reports it at the position and no ill-formed IR is built
         let top = |condition: &str, delayed: &str| format!("module Top(a: Electrical, o: Electrical) {{ k: bool = true; }}\nanalog for Top {{ let lt = 1n; if {condition} {{ lt = 2n; }} v(o) +> {delayed}; }}\n");
-        for delayed in ["delay(v(a), 1n, Some(lt))", "delay(v(a), lt)"] {
+        for delayed in ["delay(a, 1n, Some(lt))", "delay(a, lt)"] {
             PositionSource::assert_refused(&top("v(a) > 0.0", delayed), "E0452", "lt", &[]);
             CheckedSource::assert_standard_top_clean(&top("k", delayed), "Top");
         }
@@ -1175,7 +1174,7 @@ mod input_positions {
     fn a_delay_bound_through_a_value_input_is_e0452_at_the_argument() {
         // row 15 (§14.6.2): the `td` of a `delay` with no `max`, and its `max`, read through a value input: a probe or the solve
         // given there is `E0452` at the argument, in the checker; a param or a function of params stands there
-        for lag in ["module Lag(x: Electrical, t: f64) -> f64 { delay(v(x), t) }", "module Lag(x: Electrical, t: f64) -> f64 { delay(v(x), 1n, sc(t)) }"] {
+        for lag in ["module Lag(x: Electrical, t: f64) -> f64 { delay(x, t) }", "module Lag(x: Electrical, t: f64) -> f64 { delay(x, 1n, sc(t)) }"] {
             CallerSource::assert_refused(&CallerSource::analog(lag, "Lag(a, v(a) * 1n)"), "E0452", "v(a) * 1n", "t", 15, &["v"]);
             CallerSource::assert_refused(&CallerSource::analog(lag, "Lag(a, now())"), "E0452", "now()", "t", 15, &["now"]);
             CheckedSource::assert_standard_top_clean(&CallerSource::analog(lag, "Lag(a, sc(tau))"), "Top");
@@ -1187,7 +1186,7 @@ mod input_positions {
         // row 15 (§14.6.2): the `td` of a callee's `delay` is limited exactly where its `max` is left out or `None`, so a `max`
         // that is a value input makes the caller's `td` argument a position only for a caller that gives it `None`: directly, left
         // out, forwarded through a module that passes its own `max` on, or through one that gives `None` itself
-        let lag = "module Lag(x: Electrical, t: f64, m: Option<f64>) -> f64 { delay(v(x), t, m) }";
+        let lag = "module Lag(x: Electrical, t: f64, m: Option<f64>) -> f64 { delay(x, t, m) }";
         CallerSource::assert_refused(&CallerSource::analog(lag, "Lag(a, v(a) * 1n, None)"), "E0452", "v(a) * 1n", "t", 15, &["v"]);
         CallerSource::assert_refused(&CallerSource::analog(lag, "Lag(a, v(a) * 1n)"), "E0452", "v(a) * 1n", "t", 15, &["v"]);
         let passed_on = format!("{lag}\nmodule Out(x: Electrical, t: f64, m: Option<f64>) -> f64 {{ Lag(x, t, m) }}");
@@ -1198,7 +1197,7 @@ mod input_positions {
         CallerSource::assert_refused(&CallerSource::analog(lag, "Lag(a, v(a) * 1n, (None))"), "E0452", "v(a) * 1n", "t", 15, &["v"]);
         let parenthesized_pass = format!("{lag}\nmodule Out(x: Electrical, t: f64, m: Option<f64>) -> f64 {{ Lag(x, t, (m)) }}");
         CallerSource::assert_refused(&CallerSource::analog(&parenthesized_pass, "Out(a, v(a) * 1n, None)"), "E0452", "v(a) * 1n", "t", 15, &["v"]);
-        let parenthesized_max = "module Lag(x: Electrical, t: f64, m: Option<f64>) -> f64 { delay(v(x), t, (m)) }";
+        let parenthesized_max = "module Lag(x: Electrical, t: f64, m: Option<f64>) -> f64 { delay(x, t, (m)) }";
         CallerSource::assert_refused(&CallerSource::analog(parenthesized_max, "Lag(a, v(a) * 1n, None)"), "E0452", "v(a) * 1n", "t", 15, &["v"]);
         CheckedSource::assert_standard_top_clean(&CallerSource::analog(parenthesized_max, "Lag(a, v(a) * 1n, Some(1u))"), "Top");
         CheckedSource::assert_standard_top_clean(&CallerSource::analog(&parenthesized_pass, "Out(a, v(a) * 1n, (Some(1u)))"), "Top");
@@ -1272,7 +1271,7 @@ mod input_positions {
         // reaches a probe with a `max` of `None` is `E0452` at the argument, one with a `Some` is clean, and the `td` is never left
         // as a conditional position that no caller settles
         let items = "const NO_MAX: Option<f64> = None;\nconst SOME_MAX: Option<f64> = Some(1u);\nfn no_max() -> Option<f64> { None }\nfn some_max() -> Option<f64> { Some(1u) }\n";
-        let lag = "module Lag(x: Electrical, t: f64, m: Option<f64>) -> f64 { delay(v(x), t, m) }";
+        let lag = "module Lag(x: Electrical, t: f64, m: Option<f64>) -> f64 { delay(x, t, m) }";
         let top = |setup: &str, max: &str| format!("{items}{lag}\nmodule Top(a: Electrical, o: Electrical) {{ {setup} }}\nanalog for Top {{ v(o) +> Lag(a, v(a) * 1n, {max}); }}\n");
         for (setup, none, some) in [
             ("pn: Option<f64> = None; ps: Option<f64> = Some(1u);", "pn", "ps"),
@@ -1300,7 +1299,7 @@ mod input_positions {
         // like any optional value: it builds, and the `td` is free beside it
         use piperine_language_fixtures::elaboration::SourceElaboration;
         for (setup, max) in [("let m = Some(1u);", "{ m }"), ("", "{ Some(1u) }"), ("m: Option<f64> = Some(1u);", "{ m }")] {
-            let src = format!("module Top(a: Electrical, o: Electrical) {{ {setup} }}\nanalog for Top {{ v(o) +> delay(v(a), v(a) * 1n, {max}); }}\n");
+            let src = format!("module Top(a: Electrical, o: Electrical) {{ {setup} }}\nanalog for Top {{ v(o) +> delay(a, v(a) * 1n, {max}); }}\n");
             CheckedSource::assert_standard_top_clean(&src, "Top");
             let found = SourceElaboration::run(&src, "Top").err().map(|found| found.iter().map(|d| (d.diagnostic.code.to_string(), CheckedSource::snippet(&src, d).to_string())).collect::<Vec<_>>());
             assert_eq!(found, None, "{src}");
@@ -1313,7 +1312,7 @@ mod input_positions {
         // one leaves it out. A hoisted placement through a template written in parentheses binds its block (`(Lag { pm: None })(..)`
         // lowered the default before), so the binding is the value built; one that binds `None` gives the `td` of the callee a
         // position, `E0452` at the argument; a module placed in a body is read the same way
-        let hoisted = "module Lag(x: Electrical, t: f64) -> f64 { pm: Option<f64> = Some(1u); delay(v(x), t, pm) }\nmodule Top(a: Electrical, o: Electrical) { }\n";
+        let hoisted = "module Lag(x: Electrical, t: f64) -> f64 { pm: Option<f64> = Some(1u); delay(x, t, pm) }\nmodule Top(a: Electrical, o: Electrical) { }\n";
         let analog = |placement: &str, td: &str| format!("{hoisted}analog for Top {{ v(o) +> {placement}(a, {td}); }}");
         assert_eq!(CallerSource::delay_sites(&analog("(Lag { pm: None })", "1n")), Ok(vec!["delay0(probe(a, gnd), 1e-9)".to_string()]));
         assert_eq!(CallerSource::delay_sites(&analog("(Lag { pm: Some(2u) })", "1n")), Ok(vec!["delay0(probe(a, gnd), 1e-9, 2e-6)".to_string()]));
@@ -1322,10 +1321,10 @@ mod input_positions {
         CheckedSource::assert_standard_top_clean(&analog("(Lag { pm: Some(2u) })", "v(a) * 1n"), "Top");
         CheckedSource::assert_standard_top_clean(&analog("Lag", "v(a) * 1n"), "Top");
         // L1: any param a parenthesized template binds is the value built, not its default
-        let gain = "module Delayed(x: Electrical) -> f64 { lag: f64 = 1n; delay(v(x), lag) }\nmodule Top(a: Electrical, o: Electrical) { }\nanalog for Top { v(o) +> (Delayed { lag: 5n })(a); }";
+        let gain = "module Delayed(x: Electrical) -> f64 { lag: f64 = 1n; delay(x, lag) }\nmodule Top(a: Electrical, o: Electrical) { }\nanalog for Top { v(o) +> (Delayed { lag: 5n })(a); }";
         assert_eq!(CallerSource::delay_sites(gain), Ok(vec!["delay0(probe(a, gnd), 5e-9)".to_string()]));
         // a module placed in a body, its `analog` block reading the param
-        let body = "module Lag(a: Electrical, o: Electrical) { pm: Option<f64> = Some(1u); }\nanalog for Lag { v(o) +> delay(v(a), v(a) * 1n, pm); }\n";
+        let body = "module Lag(a: Electrical, o: Electrical) { pm: Option<f64> = Some(1u); }\nanalog for Lag { v(o) +> delay(a, v(a) * 1n, pm); }\n";
         let top = |binding: &str| format!("{body}module Top(a: Electrical, o: Electrical) {{ let i = Lag{binding}(a, o); }}");
         PositionSource::assert_refused(&top(" { pm: None }"), "E0452", "v(a) * 1n", &["v"]);
         CheckedSource::assert_standard_top_clean(&top(" { pm: Some(2u) }"), "Top");
@@ -1336,7 +1335,7 @@ mod input_positions {
     fn a_max_that_every_placement_gives_is_not_the_default() {
         // T650 (v6a-check finding 3, c): a param whose default is `None` but that every placement binds to `Some(..)` holds
         // `Some` in each instance, so a `td` that reads a probe is free; a placement that leaves it out holds the default
-        let body = "module Lag(a: Electrical, o: Electrical) { pm: Option<f64> = None; }\nanalog for Lag { v(o) +> delay(v(a), v(a) * 1n, pm); }\n";
+        let body = "module Lag(a: Electrical, o: Electrical) { pm: Option<f64> = None; }\nanalog for Lag { v(o) +> delay(a, v(a) * 1n, pm); }\n";
         let top = |placements: &str| format!("{body}module Top(a: Electrical, o: Electrical) {{ {placements} }}");
         CheckedSource::assert_standard_top_clean(&top("let i = Lag { pm: Some(1u) }(a, o);"), "Top");
         CheckedSource::assert_standard_top_clean(&top("let i = Lag { pm: Some(1u) }(a, o); let j = Lag { pm: Some(2u) }(a, o);"), "Top");
@@ -1354,7 +1353,7 @@ mod input_positions {
         // through `or`, which leave the `td` free, and through an `if` or a `match` over a param, which elaborate to the value
         // the param holds (no `P0001` of an expression with no value type); one that is `None` in every reading is refused at the `td`, and one the check cannot settle is decided per instance
         // (`a_max_the_check_cannot_settle_is_decided_per_instance`)
-        let free = |max: &str| format!("fn id(m: Option<f64>) -> Option<f64> {{ m }}\nmodule Top(a: Electrical, o: Electrical) {{ k: bool = true; n: usize = 1; }}\nanalog for Top {{ v(o) +> delay(v(a), v(a) * 1n, {max}); }}");
+        let free = |max: &str| format!("fn id(m: Option<f64>) -> Option<f64> {{ m }}\nmodule Top(a: Electrical, o: Electrical) {{ k: bool = true; n: usize = 1; }}\nanalog for Top {{ v(o) +> delay(a, v(a) * 1n, {max}); }}");
         for max in ["id(Some(1u))", "Some(1u).or(None)", "None::<f64>.or(Some(1u))", "Some(1u).or(None).or(None)", "match Some(1u) { Some(v) => Some(v), None => None }", "if let Some(v) = Some(1u) { Some(v) } else { None }"] {
             CheckedSource::assert_standard_top_clean(&free(max), "Top");
         }
@@ -1362,7 +1361,7 @@ mod input_positions {
             let found = CheckedSource::standard_expected_diagnostics(&free(max));
             assert_eq!(CheckedSource::codes(&found), ["E0452"], "{max}: {:?}", CheckedSource::messages(&found));
         }
-        let constant = |max: &str| format!("module Top(a: Electrical, o: Electrical) {{ k: bool = true; n: usize = 1; }}\nanalog for Top {{ v(o) +> delay(v(a), 1n, {max}); }}");
+        let constant = |max: &str| format!("module Top(a: Electrical, o: Electrical) {{ k: bool = true; n: usize = 1; }}\nanalog for Top {{ v(o) +> delay(a, 1n, {max}); }}");
         for (max, expected) in [("if k { Some(1u) } else { None }", "delay0(probe(a, gnd), 1e-9, 1e-6)"), ("match n { 1 => Some(1u), _ => Some(2u) }", "delay0(probe(a, gnd), 1e-9, 1e-6)"), ("if !k { Some(1u) } else { None }", "delay0(probe(a, gnd), 1e-9)")] {
             assert_eq!(CallerSource::delay_sites(&constant(max)), Ok(vec![expected.to_string()]), "{max}");
         }
@@ -1374,7 +1373,7 @@ mod input_positions {
         // whether a `max` is there is a value of the instance. The check refuses a `td` later than `analysis` only where the `max` is
         // `None` in every reading; elaboration folds the rest per instance, and says `E0452` at the `td` where an instance holds `None`
         // (never the `P0004` of an ill-formed IR)
-        let top = |max: &str| format!("fn pick(b: bool) -> Option<f64> {{ if b {{ Some(1u) }} else {{ None }} }}\nmodule Top(a: Electrical, o: Electrical) {{ k: bool = true; n: usize = 1; pm: Option<f64> = Some(1u); }}\nanalog for Top {{ v(o) +> delay(v(a), v(a) * 1n, {max}); }}");
+        let top = |max: &str| format!("fn pick(b: bool) -> Option<f64> {{ if b {{ Some(1u) }} else {{ None }} }}\nmodule Top(a: Electrical, o: Electrical) {{ k: bool = true; n: usize = 1; pm: Option<f64> = Some(1u); }}\nanalog for Top {{ v(o) +> delay(a, v(a) * 1n, {max}); }}");
         let with = "delay0(probe(a, gnd), (probe(a, gnd) * 1e-9), 1e-6)".to_string();
         for max in ["if k { Some(1u) } else { None }", "match n { 1 => Some(1u), _ => None }", "pick(true)", "pick(k)", "pm"] {
             CheckedSource::assert_standard_top_clean(&top(max), "Top");
@@ -1386,12 +1385,12 @@ mod input_positions {
         assert_eq!(CallerSource::delay_sites_with(&top("match n { 1 => Some(1u), _ => None }"), &[("Top.n", "2")]), Err(vec!["E0452".to_string()]));
         assert_eq!(CallerSource::delay_sites_with(&top("pick(k)"), &[("Top.k", "false")]), Err(vec!["E0452".to_string()]));
         // one instance with `k = false` among instances with `k = true` is refused for that instance only
-        let cell = |first: &str, second: &str| format!("module Cell(a: Electrical, o: Electrical) {{ k: bool = true; }}\nanalog for Cell {{ v(o) +> delay(v(a), v(a) * 1n, if k {{ Some(1u) }} else {{ None }}); }}\nmodule Top(a: Electrical, o: Electrical) {{ let x = Cell {{ k: {first} }}(a, o); let y = Cell {{ k: {second} }}(a, o); }}");
+        let cell = |first: &str, second: &str| format!("module Cell(a: Electrical, o: Electrical) {{ k: bool = true; }}\nanalog for Cell {{ v(o) +> delay(a, v(a) * 1n, if k {{ Some(1u) }} else {{ None }}); }}\nmodule Top(a: Electrical, o: Electrical) {{ let x = Cell {{ k: {first} }}(a, o); let y = Cell {{ k: {second} }}(a, o); }}");
         CheckedSource::assert_standard_top_clean(&cell("true", "false"), "Top");
         assert!(CallerSource::delay_sites(&cell("true", "true")).is_ok());
         assert_eq!(CallerSource::delay_sites(&cell("true", "false")), Err(vec!["E0452".to_string()]));
         // through a value input: the hoisted callee's `td` is the caller's argument
-        let lag = |binding: &str| format!("module Lag(x: Electrical, t: f64) -> f64 {{ pm: Option<f64> = Some(1u); delay(v(x), t, pm) }}\nmodule Top(a: Electrical, o: Electrical) {{ }}\nanalog for Top {{ v(o) +> (Lag {binding})(a, v(a) * 1n); }}");
+        let lag = |binding: &str| format!("module Lag(x: Electrical, t: f64) -> f64 {{ pm: Option<f64> = Some(1u); delay(x, t, pm) }}\nmodule Top(a: Electrical, o: Electrical) {{ }}\nanalog for Top {{ v(o) +> (Lag {binding})(a, v(a) * 1n); }}");
         assert_eq!(CallerSource::delay_sites(&lag("{ pm: Some(2u) }")), Ok(vec!["delay0(probe(a, gnd), (probe(a, gnd) * 1e-9), 2e-6)".to_string()]));
     }
 
@@ -1400,7 +1399,7 @@ mod input_positions {
         // T650 (v6a-check round 3, R3-1; §8.1.2): whether the `max` is given is decided at elaboration, so a param the caller reads
         // to decide the argument it gives the value input `m` is structural in the caller, and elaboration folds it per instance:
         // `k = true` lowers the `max`, `k = false` (written, or bound by the host) is `E0452` at the `td`, never `P0001`
-        let lag = "module Lag(x: Electrical, t: f64, m: Option<f64>) -> f64 { delay(v(x), t, m) }";
+        let lag = "module Lag(x: Electrical, t: f64, m: Option<f64>) -> f64 { delay(x, t, m) }";
         let top = |k: &str| format!("{lag}\nmodule Top(a: Electrical, o: Electrical) {{ k: bool = {k}; }}\nanalog for Top {{ v(o) +> Lag(a, v(a) * 1n, if k {{ Some(1u) }} else {{ None }}); }}");
         CheckedSource::assert_standard_top_clean(&top("true"), "Top");
         assert_eq!(CallerSource::delay_sites(&top("true")), Ok(vec!["delay0(probe(a, gnd), (probe(a, gnd) * 1e-9), 1e-6)".to_string()]));
@@ -1418,7 +1417,7 @@ mod input_positions {
         // v6a-check round 4, R4-1 (§8.1.2): the evaluator reads a `let` of an `analog` block through its value and the values
         // assigned to it, as it reads one of the module body: `k = true` lowers the `max`, `k = false` (written, or bound by the
         // host) is `E0452` at the `td`
-        let top = |k: &str, body: &str| format!("module Top(a: Electrical, o: Electrical) {{ k: bool = {k}; }}\nanalog for Top {{ {body} v(o) +> delay(v(a), v(a) * 1n, lm); }}");
+        let top = |k: &str, body: &str| format!("module Top(a: Electrical, o: Electrical) {{ k: bool = {k}; }}\nanalog for Top {{ {body} v(o) +> delay(a, v(a) * 1n, lm); }}");
         let held = "let lm = if k { Some(1u) } else { None };";
         CheckedSource::assert_standard_top_clean(&top("true", held), "Top");
         assert_eq!(CallerSource::delay_sites(&top("true", held)).map(|sites| sites.len()), Ok(1));
@@ -1432,7 +1431,7 @@ mod input_positions {
         // some path, every arm past an unknown explored, not only the arm the defaults pick: `j` decides where `k` is `false`,
         // so the host binding `Top.k = false` leaves the `max` to `j` (given `2u` when `j = true`, `E0452` when `false`, the
         // `td` reading the run); the same one module down, `j2` of `Lag` deciding where its caller gives `None`
-        let top = |k: &str, j: &str, max: &str| format!("module Top(a: Electrical, o: Electrical) {{ k: bool = {k}; j: bool = {j}; w: f64 = 1.0; }}\nanalog for Top {{ v(o) +> delay(v(a), v(a) * 1n, {max}); }}");
+        let top = |k: &str, j: &str, max: &str| format!("module Top(a: Electrical, o: Electrical) {{ k: bool = {k}; j: bool = {j}; w: f64 = 1.0; }}\nanalog for Top {{ v(o) +> delay(a, v(a) * 1n, {max}); }}");
         // the given `max` is the value the instance's params give, the arm `j` takes: `2e-6`, never the `1e-6` of the arm of `k`
         let gives_two = Ok(vec!["delay0(probe(a, gnd), (probe(a, gnd) * 1e-9), 2e-6)".to_string()]);
         for max in ["if k { Some(1u) } else if j { Some(2u) } else { None }", "if k || j { Some(2u) } else { None }"] {
@@ -1443,7 +1442,7 @@ mod input_positions {
         // `b || w > 0.0`: `w` decides on the path where `b` is `false`
         let either = format!("fn either(b: bool, w: f64) -> Option<f64> {{ if b || w > 0.0 {{ Some(1u) }} else {{ None }} }}\n{}", top("true", "true", "either(k, w)"));
         assert_eq!(CallerSource::structural(&either, &["k", "j", "w"]), [true, false, true]);
-        let lag = "module Lag(x: Electrical, t: f64, m: Option<f64>) -> f64 { j2: bool = true; delay(v(x), t, if m.is_some() { m } else if j2 { Some(2u) } else { None }) }";
+        let lag = "module Lag(x: Electrical, t: f64, m: Option<f64>) -> f64 { j2: bool = true; delay(x, t, if m.is_some() { m } else if j2 { Some(2u) } else { None }) }";
         let down = |template: &str| format!("{lag}\nmodule Top(a: Electrical, o: Electrical) {{ k: bool = true; }}\nanalog for Top {{ v(o) +> {template}(a, v(a) * 1n, if k {{ Some(1u) }} else {{ None }}); }}");
         assert_eq!(CallerSource::structural(&down("Lag"), &["k", "j2"]), [true, true]);
         assert_eq!(CallerSource::delay_sites_with(&down("Lag"), &[("Top.k", "false")]), gives_two);
@@ -1456,7 +1455,7 @@ mod input_positions {
         // that decide, so a param only a later arm's test (`(_, true)` over `j`) or a guard (`x > w`, `2 if j`) reads is
         // structural, and each instance folds its arm: `(k, j)` with `k = false` takes the arm of `j`, `pm = Some(3.0)` passes
         // the guard and `Some(1u)` does not (`E0452`, the `td` reading the run), and `Top.n = 2` takes the guarded arm
-        let top = |params: &str, max: &str| format!("module Top(a: Electrical, o: Electrical) {{ {params} }}\nanalog for Top {{ v(o) +> delay(v(a), v(a) * 1n, {max}); }}");
+        let top = |params: &str, max: &str| format!("module Top(a: Electrical, o: Electrical) {{ {params} }}\nanalog for Top {{ v(o) +> delay(a, v(a) * 1n, {max}); }}");
         let site = |max: &str| Ok(vec![format!("delay0(probe(a, gnd), (probe(a, gnd) * 1e-9), {max})")]);
         let pair = top("k: bool = true; j: bool = true;", "match (k, j) { (true, _) => Some(1u), (_, true) => Some(2u), _ => None }");
         assert_eq!(CallerSource::structural(&pair, &["k", "j"]), [true, true]);
@@ -1477,11 +1476,11 @@ mod input_positions {
         // a tuple pattern is read through the part it binds, so `if a1 { .. }` with `k = true` is clean and given, and with
         // `k = false` left out over a constant `td`; a local whose values differ by the flow is the `P0001` of a form the probe
         // does not follow, by its name, never `E0452`
-        let held = |k: &str| format!("module Top(a: Electrical, o: Electrical) {{ k: bool = {k}; }}\nanalog for Top {{ let (a1, b1) = (k, 1); v(o) +> delay(v(a), 1n, if a1 {{ Some(1u) }} else {{ None }}); }}");
+        let held = |k: &str| format!("module Top(a: Electrical, o: Electrical) {{ k: bool = {k}; }}\nanalog for Top {{ let (a1, b1) = (k, 1); v(o) +> delay(a, 1n, if a1 {{ Some(1u) }} else {{ None }}); }}");
         CheckedSource::assert_standard_top_clean(&held("true"), "Top");
         assert_eq!(CallerSource::delay_sites(&held("true")), Ok(vec!["delay0(probe(a, gnd), 1e-9, 1e-6)".to_string()]));
         assert_eq!(CallerSource::delay_sites(&held("false")).map(|sites| sites.len()), Ok(1));
-        let flow = "module Top(a: Electrical, o: Electrical) { k: bool = true; }\nanalog for Top { let lm = Some(1u); if k { lm = None; } v(o) +> delay(v(a), 1n, lm); }";
+        let flow = "module Top(a: Electrical, o: Electrical) { k: bool = true; }\nanalog for Top { let lm = Some(1u); if k { lm = None; } v(o) +> delay(a, 1n, lm); }";
         use piperine_language_fixtures::elaboration::SourceElaboration;
         let found = SourceElaboration::run(flow, "Top").err().unwrap_or_default();
         assert!(found.iter().all(|found| found.diagnostic.code == "P0001"), "{found:?}");
@@ -1495,8 +1494,8 @@ mod input_positions {
         // written at the `delay` or given through a value input. A `max` whose value alone reads the run is legal (row 15)
         use piperine_language_fixtures::elaboration::SourceElaboration;
         let unsettled = "if temperature().is_some() { Some(1u) } else { None }";
-        let direct = format!("module Top(a: Electrical, o: Electrical) {{ }}\nanalog for Top {{ v(o) +> delay(v(a), 1n, {unsettled}); }}");
-        let forwarded = format!("module Lag(x: Electrical, t: f64, m: Option<f64>) -> f64 {{ delay(v(x), t, m) }}\nmodule Top(a: Electrical, o: Electrical) {{ }}\nanalog for Top {{ v(o) +> Lag(a, 1n, {unsettled}); }}");
+        let direct = format!("module Top(a: Electrical, o: Electrical) {{ }}\nanalog for Top {{ v(o) +> delay(a, 1n, {unsettled}); }}");
+        let forwarded = format!("module Lag(x: Electrical, t: f64, m: Option<f64>) -> f64 {{ delay(x, t, m) }}\nmodule Top(a: Electrical, o: Electrical) {{ }}\nanalog for Top {{ v(o) +> Lag(a, 1n, {unsettled}); }}");
         for src in [direct, forwarded] {
             CheckedSource::assert_standard_top_clean(&src, "Top");
             let found = SourceElaboration::run(&src, "Top").err().unwrap_or_default();
@@ -1504,7 +1503,7 @@ mod input_positions {
             assert_eq!(said, [("E0452".to_string(), "1n".to_string())], "{src}");
             assert!(found[0].diagnostic.message.contains("whether the `max` of this `delay` is given is not settled before the run"), "{}", found[0].diagnostic.message);
         }
-        let valued = "module Top(a: Electrical, o: Electrical) { }\nanalog for Top { v(o) +> delay(v(a), v(a) * 1n, Some(temperature().unwrap_or(300.0) * 1n)); }";
+        let valued = "module Top(a: Electrical, o: Electrical) { }\nanalog for Top { v(o) +> delay(a, v(a) * 1n, Some(temperature().unwrap_or(300.0) * 1n)); }";
         CheckedSource::assert_standard_top_clean(valued, "Top");
         assert_eq!(CallerSource::delay_sites(valued).map(|sites| sites.len()), Ok(1));
     }
@@ -1514,8 +1513,8 @@ mod input_positions {
         // row 19 (§14.14): a tolerance of `convolve` and a kernel closure that read a value input: a probe given there is `E0458`
         // at the argument; the temperature and a param stand there
         for kernel in [
-            "module Kernel(x: Electrical, t: f64) -> f64 { convolve(v(x), |lag| lag, 1.0, |f| (1.0, 0.0), t, None) }",
-            "module Kernel(x: Electrical, t: f64) -> f64 { convolve(v(x), |lag| t * lag, 1.0, |f| (1.0, 0.0)) }",
+            "module Kernel(x: Electrical, t: f64) -> f64 { convolve(x, |lag| lag, 1.0, |f| (1.0, 0.0), t, None) }",
+            "module Kernel(x: Electrical, t: f64) -> f64 { convolve(x, |lag| t * lag, 1.0, |f| (1.0, 0.0)) }",
         ] {
             CallerSource::assert_refused(&CallerSource::analog(kernel, "Kernel(a, v(a) * 1e-3)"), "E0458", "v(a) * 1e-3", "t", 19, &["v"]);
             CheckedSource::assert_standard_top_clean(&CallerSource::analog(kernel, "Kernel(a, tau * temperature().unwrap_or(300.0))"), "Top");

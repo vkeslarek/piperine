@@ -21,7 +21,7 @@ struct Parts;
 
 impl Parts {
     /// The resistor, the capacitor, the source and the RC section of the ladder listing.
-    const TEXT: &'static str = "module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\nmodule Capacitor(p: Electrical, n: Electrical) { signal q: Charge; c: f64 where c > 0.0; }\nanalog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(charge(q)); }\nmodule Vdc(p: Electrical) { dc: f64 = 1.0; }\nanalog for Vdc { v(p) +> dc; }\nmodule RcSection(a: Electrical, b: Electrical) {\n    r: f64 = 1k where r > 0.0;\n    c: f64 = 1n where c > 0.0;\n    let r1 = Resistor(a, b) { r: r };\n    let c1 = Capacitor(b, gnd) { c: c };\n}\n";
+    const TEXT: &'static str = "module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\nmodule Capacitor(p: Electrical, n: Electrical) { signal q: Charge; c: f64 where c > 0.0; }\nanalog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }\nmodule Vdc(p: Electrical) { dc: f64 = 1.0; }\nanalog for Vdc { v(p) +> dc; }\nmodule RcSection(a: Electrical, b: Electrical) {\n    r: f64 = 1k where r > 0.0;\n    c: f64 = 1n where c > 0.0;\n    let r1 = Resistor(a, b) { r: r };\n    let c1 = Capacitor(b, gnd) { c: c };\n}\n";
 
     /// The ladder of three sections written out section by section, the design the generic `Ladder`
     /// of the listing stands for while generic modules are refused.
@@ -197,7 +197,7 @@ fn the_switched_capacitor_integrator_is_a_netlist_that_runs() {
     // modules#9 (run): the RSwitch, the ideal op-amp, the two-phase clock and the integrator that is only
     // structure, placed in a top with the clock as an `in` port. `Capacitor` is chapter 1's, written first
     let chapter = Chapter::read();
-    let capacitor = "module Capacitor(p: Electrical, n: Electrical) { signal q: Charge; c: f64 where c > 0.0; }\nanalog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(charge(q)); }\n";
+    let capacitor = "module Capacitor(p: Electrical, n: Electrical) { signal q: Charge; c: f64 where c > 0.0; }\nanalog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }\n";
     let after = "module Top(in clk: Bit = false) { signal a: Electrical; signal b: Electrical; let s = ScIntegrator(a, b, clk); }\n";
     let ran = chapter.wrapped("sc.msl", capacitor, "modules#9", after).run(Commands::of_top()).unwrap_or_else(|failure| panic!("{failure}"));
     assert_eq!(ran.table.rows.len(), 3, "the clock and the two analog nodes");
@@ -215,7 +215,7 @@ fn the_memory_bank_of_bundle_cells_runs() {
     // of row 0 follows its bit line, one of row 1 sits between the bit line and ground through two `rleak` (half of it)
     let chapter = Chapter::read();
     let top = format!("module Top() {{\n    signal wl: [Bit; 64] = [false; 64];\n    signal bl: [Electrical; 32];\n    {}\n}}\nanalog for Top {{ for k in 0..32 {{ i(bl[k], gnd) +> (v(bl[k]) - 1.0) / 1k; }} }}\ndigital for Top {{ on at(0n) {{ wl[0] <- true; }} }}\n", chapter.text("modules#11"));
-    let cell = "analog for Dram1T1C {\n    i(c.bl, sn) +> v(c.bl, sn) / (if c.wl { ron } else { rleak });\n    i(sn, gnd) +> v(sn) / rleak + cs * ddt(v(sn));\n}\n";
+    let cell = "analog for Dram1T1C {\n    i(c.bl, sn) +> v(c.bl, sn) / (if c.wl { ron } else { rleak });\n    i(sn, gnd) +> v(sn) / rleak + cs * ddt(sn);\n}\n";
     let overrides = RequestOverrides { print: ["Top.bl[0]", "Top.bl[31]", "Top.bank.cells[0][0].sn", "Top.bank.cells[0][31].sn", "Top.bank.cells[1][0].sn", "Top.bank.cells[63][31].sn"].map(String::from).to_vec(), ..Commands::of_top() };
     let ran = chapter.wrapped("bank.msl", "", "modules#10", &format!("{cell}{top}")).run(overrides).unwrap_or_else(|failure| panic!("{failure}"));
     for line in ["Top.bl[0]", "Top.bl[31]"] {

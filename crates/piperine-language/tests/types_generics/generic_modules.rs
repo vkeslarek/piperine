@@ -107,7 +107,7 @@ fn a_generic_placement_feeds_back_through_its_unknown() {
     // GN-16 AC 2 (§8.3.5): `let y = idt((x - y) / tau)` reads its own result, legal because `idt`'s result reads only its
     // node; a generic placement is pushed on `placing` like any other, so the feedback rule runs (no `E0332`)
     let items = "module Integ<S: Conservative>(x: f64) -> f64 { signal n: S; potential(n) }\n\
-                 analog<S> for Integ<S> { flow(n) +> ddt(potential(n)) - x; }\n";
+                 analog<S> for Integ<S> { flow(n) +> ddt(n) - x; }\n";
     let clean = format!("{items}module Lowpass(o: Electrical) {{ input: f64; let y = Integ::<Electrical>(input - y); }}\n");
     let found = GenericModuleCheck::pairs(&clean);
     assert!(found.iter().all(|(code, _)| code != "E0332"), "{found:?}");
@@ -133,7 +133,7 @@ fn a_behavior_block_binds_its_modules_generic_names() {
     // GN-13 AC 2 (§8): inside `analog<S> for idt<S>` and `digital<T> for Setup<T>` the module's names are in scope with the
     // module's types: `signal y: S` is a node of the nature parameter, `Bit<T>` a carrier of the type parameter
     let analog = "module Integ<S: Conservative>(x: f64) -> f64 { signal y: S; potential(y) }\n\
-                  analog<S> for Integ<S> { flow(y) +> ddt(potential(y)) - x; }\n";
+                  analog<S> for Integ<S> { flow(y) +> ddt(y) - x; }\n";
     assert_eq!(GenericModuleCheck::pairs(analog), vec![], "the nature parameter is read inside the block");
     let digital = "module Latch<T: Repr + Default>(in clk: Bit, in d: Bit<T>) { signal q: Bit<T>; }\n\
                    digital<T> for Latch<T> { on clk.rise() { q <- d; } }\n";

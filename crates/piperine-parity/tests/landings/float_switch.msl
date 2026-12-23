@@ -24,7 +24,7 @@ module Tank(in pumping: Bit, out full: Bit = false) {
 
 analog for Tank {
     charge(q) +> 1m * v(lvl);
-    i(lvl) +> ddt(charge(q)) - 25u + if pumping { 80u } else { 0.0 };
+    i(lvl) +> ddt(q) - 25u + if pumping { 80u } else { 0.0 };
     potential(below_low) +> 0.88 - v(lvl);
     potential(above_high) +> v(lvl) - 0.9;
 }

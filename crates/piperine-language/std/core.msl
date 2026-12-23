@@ -185,7 +185,8 @@ pub extern "intrinsic" fn settle() -> Event;
 /// returns, so its result is any `T` the position expects.
 pub extern "intrinsic" fn panic<T>(msg: str) -> T;
 
-/// The functions that read the solve (§3, §14.4.2): continuous, so never in a definition.
+/// The functions that read the solve (§3, §14.4.2) and the ones over a carrier that read its history (§14 rule 3a): continuous,
+/// so never in a definition.
 pub mod solve {
     /// The potential of the branch from `a` to `b`, `b` left out the reference (§14.1).
     #[stage(continuous)]
@@ -194,6 +195,47 @@ pub mod solve {
     /// The flow of the branch from `a` to `b`, `b` left out the reference (§14.1).
     #[stage(continuous)]
     pub extern "intrinsic" fn flow<N: Conservative>(a: N, b: Option<N>) -> f64;
+
+    /// The time derivative of the potential of the branch from `a` to `b`, `b` left out the reference (§14.5). The tolerance
+    /// of the state is the `ABSTOL` of the nature of `a`.
+    #[stage(continuous)]
+    pub extern "intrinsic" fn ddt<N: Continuous>(a: N, b: Option<N>) -> f64;
+
+    /// The potential of the branch as it was `td` ago, `td` at most `max` when `max` is given, its history read between
+    /// accepted points by `order`, `Linear` when left out (§14.6).
+    #[stage(continuous)]
+    pub extern "intrinsic" fn delay<N: Continuous>(
+        a: N,
+        td: f64,
+        max: Option<f64>,
+        #[stage(const)]
+        order: Option<DelayInterpolation>,
+        b: Option<N>,
+    ) -> f64;
+
+    /// The potential of the branch convolved with a kernel over its accepted history: the kernel's second integral `K(lag)`
+    /// in a transient step, its gain `steady` in an equilibrium solve, its frequency response `response(f)` as (real,
+    /// imaginary) in a small-signal sweep; `reltol` and `abstol` bound the compaction of the history (§14.14).
+    #[stage(continuous)]
+    pub extern "intrinsic" fn convolve<N: Continuous, K: Fn(f64) -> f64, R: Fn(f64) -> (f64, f64)>(
+        a: N,
+        #[stage(analysis)]
+        second_integral: K,
+        #[stage(analysis)]
+        steady: f64,
+        #[stage(analysis)]
+        response: R,
+        #[stage(analysis)]
+        reltol: Option<f64>,
+        #[stage(analysis)]
+        abstol: Option<f64>,
+        b: Option<N>,
+    ) -> f64;
+
+    /// The potential of the branch at the last accepted time point (§14.15): `None` where no time point precedes. The result
+    /// is at stage `solve`, so it has no direct dependence on `a` (§8.3.5), and its tangent is 0.
+    #[stage(solve)]
+    pub extern "intrinsic" fn last_accepted<N: Continuous>(a: N, b: Option<N>) -> Option<f64>;
 
     /// The time of the solve (§14.4).
     #[stage(solve)]
@@ -237,24 +279,9 @@ pub mod analog {
     pub extern "intrinsic" fn bound_step(dt: f64);
 }
 
-/// The core modules with state the solver reads (§14.5 to §14.8, §14.14): placed where instances go and an `analog` block reads
+/// The core modules with state the solver reads (§14.7, §14.8): placed where instances go and an `analog` block reads
 /// them (§8.3.4), never in a `fn`, a closure, a reaction body or a const context.
 pub mod structure {
-    /// The time derivative of `x`, `abstol` the tolerance of the state `x` (§14.5).
-    #[stage(continuous)]
-    pub extern "intrinsic" module ddt(x: f64, abstol: Option<f64>) -> f64 {}
-
-    /// `x` as it was `td` ago, `td` at most `max` when `max` is given, its history read between accepted points by `order`,
-    /// `Linear` when left out (§14.6).
-    #[stage(continuous)]
-    pub extern "intrinsic" module delay(
-        x: f64,
-        td: f64,
-        max: Option<f64>,
-        #[stage(const)]
-        order: Option<DelayInterpolation>,
-    ) -> f64 {}
-
     /// `x` with the Newton step from the last value bounded by `f(new, old)` (§14.7, §18).
     #[stage(continuous)]
     pub extern "intrinsic" module limit<F: Fn(f64, f64) -> f64>(x: f64, f: F, seed: Option<f64>) -> f64 {}
@@ -266,32 +293,6 @@ pub mod structure {
         #[stage(const)]
         name: Option<str>,
     ) -> f64 {}
-
-    /// `x` convolved with a kernel over its accepted history: the kernel's second integral `K(lag)` in a transient
-    /// step, its gain `steady` in an equilibrium solve, its frequency response `response(f)` as (real, imaginary) in a
-    /// small-signal sweep; `reltol` and `abstol` bound the compaction of the history (§14.14).
-    #[stage(continuous)]
-    pub extern "intrinsic" module convolve<K: Fn(f64) -> f64, R: Fn(f64) -> (f64, f64)>(
-        x: f64,
-        #[stage(analysis)]
-        second_integral: K,
-        #[stage(analysis)]
-        steady: f64,
-        #[stage(analysis)]
-        response: R,
-        #[stage(analysis)]
-        reltol: Option<f64>,
-        #[stage(analysis)]
-        abstol: Option<f64>,
-    ) -> f64 {}
-
-    /// The value `x` had at the last accepted time point (§14.15): `None` where no time point precedes. The result is at
-    /// stage `solve`, so it has no direct dependence on `x` (§8.3.5), and its tangent is 0.
-    #[stage(solve)]
-    pub extern "intrinsic" module last_accepted(
-        #[stage(linearized)]
-        x: f64,
-    ) -> Option<f64> {}
 }
 
 /// `x as UInt<M>` for `x: UInt<N>` (an integer type to an integer type, §1.4.5).

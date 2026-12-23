@@ -13,7 +13,7 @@ they apply: drives, events, the operating point and `(0, ·)`, transient instant
 | Model | Defined in | Declaration assumed here |
 | --- | --- | --- |
 | `Resistor` | §8 | `module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; tc1: f64 = 0.0; tnom: f64 = 300.15 where tnom > 0.0; }` |
-| `Capacitor` | §11 | `module Capacitor(p: Electrical, n: Electrical) { c: f64; }` with a `signal q: Charge;` and `charge(q) +> c * v(p, n); i(p, n) +> ddt(charge(q));` |
+| `Capacitor` | §11 | `module Capacitor(p: Electrical, n: Electrical) { c: f64; }` with a `signal q: Charge;` and `charge(q) +> c * v(p, n); i(p, n) +> ddt(q);` |
 | `Switch` | §11 | `module Switch(a: Electrical, b: Electrical, in ctl: Bit) {}` |
 | `idtmod`, `above`, `transition`, `normal` | §22.1, §22.2 | as written there |
 
@@ -239,7 +239,7 @@ analog for DeltaSigma1 {
         -vref
     };
     charge(q) +> c * v(x);
-    i(x) +> ddt(charge(q)) - (v(vin) - fb) / r;
+    i(x) +> ddt(q) - (v(vin) - fb) / r;
 }
 
 digital for DeltaSigma1 {

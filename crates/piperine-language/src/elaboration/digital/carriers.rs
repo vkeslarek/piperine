@@ -15,6 +15,7 @@ use piperine_ir::{AggregateData, BodyId, BodyNode, Carrier, CarrierRole, ChildVa
 use crate::elaboration::structure::body::NodePlan;
 use crate::elaboration::constants::Bindings;
 use crate::elaboration::analog::core_sites::CoreSite;
+use crate::elaboration::analog::histories::{CarrierHistories, HistoryBranch};
 use crate::refusal::forms::{DigitalForm, ValueForm};
 use crate::pom::{DeclarationId, DeclarationKind, Direction, BodyExpressionId};
 use crate::types::{Length, Nominal, CheckedType};
@@ -58,6 +59,8 @@ pub(in crate::elaboration) struct Structure {
     pub(super) streams: Vec<Stream>,
     /// The derivative sites of the body, in the order their `Expr::Derivative` reads number them.
     pub(in crate::elaboration) derivatives: Vec<Derivative>,
+    /// The derivative and last-accepted site of each branch, which every read of the branch's past in the body shares (`histories.rs`).
+    pub(in crate::elaboration) histories: CarrierHistories,
     /// The `ddx` calls of the body, in source order (`partial.rs`).
     pub(in crate::elaboration) partial_derivatives: Vec<piperine_ir::PartialDerivative>,
     /// The `ddt`s of the body that are whole addends of a contribution, in source order (`contribute.rs`).
@@ -132,18 +135,12 @@ pub(in crate::elaboration) struct CarrierFrame {
     pub(in crate::elaboration) placements: BTreeMap<crate::elaboration::structure::hoist::PlacementKey, usize>,
     /// The placements whose hoisting failed, already reported.
     pub(in crate::elaboration) failed: BTreeSet<crate::elaboration::structure::hoist::PlacementKey>,
-    /// The derivative site of each `ddt` call read in the frame (`derivatives.rs`): one call, one site, in each copy of an unrolled
-    /// loop's body (`CarrierFrame::forget_sites_of`).
-    pub(in crate::elaboration) derivatives: BTreeMap<BodyExpressionId, u32>,
-    /// The delay site of each `delay` call read in the frame (`delays.rs`): one call, one site, in each copy of an unrolled loop's
-    /// body.
-    pub(in crate::elaboration) delays: BTreeMap<BodyExpressionId, u32>,
-    /// The convolution site of each `convolve` call read in the frame (`convolutions.rs`): one call, one site, in each copy of an
-    /// unrolled loop's body.
-    pub(in crate::elaboration) convolutions: BTreeMap<BodyExpressionId, u32>,
-    /// The last-accepted site of each `last_accepted` call read in the frame (`last_accepted.rs`): one call, one site, in each copy
-    /// of an unrolled loop's body.
-    pub(in crate::elaboration) last_accepted: BTreeMap<BodyExpressionId, u32>,
+    /// The delay site of each `delay` call and branch read in the frame (`delays.rs`): one call, one site, in each copy of an
+    /// unrolled loop's body (`CarrierFrame::forget_sites_of`).
+    pub(in crate::elaboration) delays: BTreeMap<(BodyExpressionId, HistoryBranch), u32>,
+    /// The convolution site of each `convolve` call and branch read in the frame (`convolutions.rs`): one call, one site, in each
+    /// copy of an unrolled loop's body.
+    pub(in crate::elaboration) convolutions: BTreeMap<(BodyExpressionId, HistoryBranch), u32>,
     /// The noise source of each `noise` call read in the frame (`noise.rs`): one call, one source, in each copy of an unrolled
     /// loop's body.
     pub(in crate::elaboration) noise_sources: BTreeMap<BodyExpressionId, u32>,
@@ -174,32 +171,24 @@ impl CarrierFrame {
     }
 
     /// Starts a new copy of an unrolled loop's body whose expressions are `inside`: each core site a call of the body made in
-    /// the copy before (every [`CoreSite`] that keeps a table here) is forgotten, so the copy makes its own, over its own input
-    /// (§11 rule 12, "one copy per iteration"). A call read again in the same copy still reads its site.
+    /// the copy before (every [`CoreSite`] a call has for itself) is forgotten, so the copy makes its own, over its own input
+    /// (§11 rule 12, "one copy per iteration"). A call read again in the same copy still reads its site. The sites of a `ddt` and a
+    /// `last_accepted` are their branch's (`CarrierHistories`), and a `limit` keeps no table: its site is made afresh each time its
+    /// call is lowered (`ElaboratorScope::analog`'s `limits`).
     pub(in crate::elaboration) fn forget_sites_of(&mut self, inside: &[BodyExpressionId]) {
         for site in CoreSite::ALL {
-            if let Some(table) = self.site_table(site) {
-                table.retain(|call, _| !inside.contains(call));
+            match site {
+                CoreSite::Noise => self.noise_sources.retain(|call, _| !inside.contains(call)),
+                CoreSite::Delay => self.delays.retain(|(call, _), _| !inside.contains(call)),
+                CoreSite::Convolution => self.convolutions.retain(|(call, _), _| !inside.contains(call)),
+                CoreSite::Derivative | CoreSite::LastAccepted | CoreSite::Limit => {}
             }
-        }
-    }
-
-    /// The site each call of the kind `site` read in the frame made, by call; `None` for a `limit`, whose site is made
-    /// afresh each time its call is lowered (`ElaboratorScope::analog`'s `limits`), so it keeps no table to forget.
-    fn site_table(&mut self, site: CoreSite) -> Option<&mut BTreeMap<BodyExpressionId, u32>> {
-        match site {
-            CoreSite::Derivative => Some(&mut self.derivatives),
-            CoreSite::Noise => Some(&mut self.noise_sources),
-            CoreSite::Delay => Some(&mut self.delays),
-            CoreSite::Convolution => Some(&mut self.convolutions),
-            CoreSite::LastAccepted => Some(&mut self.last_accepted),
-            CoreSite::Limit => None,
         }
     }
 
     /// The frame of the body's own module.
     pub(in crate::elaboration) fn root(module: DeclarationId) -> CarrierFrame {
-        CarrierFrame { module, parent: None, call: None, prefix: String::new(), carriers: BTreeMap::new(), nodes: BTreeMap::new(), node_shapes: BTreeMap::new(), node_elements: BTreeMap::new(), empty_arrays: BTreeSet::new(), params: BTreeMap::new(), deferred_params: BTreeMap::new(), inputs: BTreeMap::new(), placements: BTreeMap::new(), failed: BTreeSet::new(), derivatives: BTreeMap::new(), delays: BTreeMap::new(), convolutions: BTreeMap::new(), last_accepted: BTreeMap::new(), noise_sources: BTreeMap::new(), child: None, placement: None, unrolled: Bindings::new(), generated: crate::elaboration::structure::generation::GeneratedItems::default(), ordinals: Vec::new(), substitution: crate::types::Substitution::new() }
+        CarrierFrame { module, parent: None, call: None, prefix: String::new(), carriers: BTreeMap::new(), nodes: BTreeMap::new(), node_shapes: BTreeMap::new(), node_elements: BTreeMap::new(), empty_arrays: BTreeSet::new(), params: BTreeMap::new(), deferred_params: BTreeMap::new(), inputs: BTreeMap::new(), placements: BTreeMap::new(), failed: BTreeSet::new(), delays: BTreeMap::new(), convolutions: BTreeMap::new(), noise_sources: BTreeMap::new(), child: None, placement: None, unrolled: Bindings::new(), generated: crate::elaboration::structure::generation::GeneratedItems::default(), ordinals: Vec::new(), substitution: crate::types::Substitution::new() }
     }
 }
 

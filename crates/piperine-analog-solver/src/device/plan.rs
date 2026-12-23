@@ -172,7 +172,7 @@ pub(crate) struct TermPlan {
     pub max: Option<usize>,
     /// How a `DELAY` term reads its history between accepted points (ABI §6.1).
     pub interpolation: DelayInterpolation,
-    /// The discrete slot of a `DDT` term's own `abstol`; `None`: the run's flow `abstol`.
+    /// The discrete slot of a `DDT` term's own tolerance; `None`: the run's `chgtol`.
     pub abstol: Option<usize>,
     /// What a `CONVOLUTION` term reads besides its value: where its kernel's three descriptions are
     /// written and its compaction tolerances.

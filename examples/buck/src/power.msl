@@ -23,7 +23,7 @@ pub module Capacitor(p: Electrical, n: Electrical) {
 analog for Capacitor {
     i(p, mid) +> v(p, mid) / esr;
     charge(q) +> c * v(mid, n);
-    i(mid, n) +> ddt(charge(q));
+    i(mid, n) +> ddt(q);
 }
 
 /// Inductor with its winding resistance (DCR) in the same branch.
@@ -35,7 +35,7 @@ pub module Inductor(p: Electrical, n: Electrical) {
 
 analog for Inductor {
     flux(phi) +> l * i(p, n);
-    v(p, n) +> ddt(flux(phi)) + dcr * i(p, n);
+    v(p, n) +> ddt(phi) + dcr * i(p, n);
 }
 
 /// The lab supply (SPEC §2): an ideal source behind its wiring resistance. The line-step scenario
@@ -96,7 +96,7 @@ pub module PowerSwitch(d: Electrical, s: Electrical, in g: Bit) {
 analog for PowerSwitch {
     let gch = gate / ron + (1.0 - gate) / roff;
     charge(q) +> coss * v(d, s);
-    i(d, s) +> gch * v(d, s) - body_diode(v(s, d), vf, rd) + ddt(charge(q));
+    i(d, s) +> gch * v(d, s) - body_diode(v(s, d), vf, rd) + ddt(q);
 }
 
 /// The gate driver (SPEC §5.3): a propagation delay on both gates and a shoot-through interlock.

@@ -218,7 +218,7 @@ fn a_continuous_result_read_in_a_param_default_is_the_one_e0321() {
     // position (row 7, `E0321`), naming the result in its chain; T655 re-pinned it from `E0354`, which said the same fault a
     // second time (`one_fault_once`). Rows 1, 7 and 9 win over §8.3.10: the only `E0354` left is the `Event` result outside an event
     // position (below). A discrete result is read there without a code.
-    let src = "module Top() { signal a: Electrical; let g = ddt(v(a)); q: f64 = g; }";
+    let src = "module Top() { signal a: Electrical; let g = ddt(a); q: f64 = g; }";
     let d = CheckedSource::standard_expected_diagnostics(src);
     assert_eq!((CheckedSource::codes(&d), CheckedSource::snippet(src, &d[0])), (vec!["E0321".to_string()], "g"));
     assert!(d[0].diagnostic.message.contains("`g`"), "{}", d[0].diagnostic.message);

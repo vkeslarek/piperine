@@ -332,7 +332,7 @@ fn every_accepted_call_has_a_callee() {
     let models = [
         CheckedSource::source(&format!("{}\n{}\n{}", BuckSource::spec(), BuckSource::function("dpwm.msl", "rev3"), BuckSource::function("dpwm.msl", "dithered_width")), "let a = dithered_width(1325, 3); let b = (1.5).floor().min(2.0);"),
         "nature E; impl Potential<Voltage> for E { const UNITS: str = \"V\"; const ABSTOL: f64 = 1u; } impl Flow<Current> for E { const UNITS: str = \"A\"; const ABSTOL: f64 = 1p; }\n\
-         module R(p: E, n: E) { r: f64 = 1k; }\nanalog for R { i(p, n) +> v(p, n) / r + 1p * ddt(v(p, n)); }\n\
+         module R(p: E, n: E) { r: f64 = 1k; }\nanalog for R { i(p, n) +> v(p, n) / r + 1p * ddt(p, n); }\n\
          module Top(a: E) { let r = R { r: 2k }(a, gnd); }"
             .to_string(),
         CheckedSource::source("fn sq(x: f64) -> f64 { x * x }\nconst K: u8 = 3;", "let a = sq(2.0).exp(); let b = K.clamp(1, 2); let c = temperature();"),

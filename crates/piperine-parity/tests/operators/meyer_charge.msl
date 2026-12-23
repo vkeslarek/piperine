@@ -108,23 +108,23 @@ module MeyerGate(g: Electrical, d: Electrical, s: Electrical, b: Electrical) {
 }
 analog for MeyerGate {
     potential(held_gate_source) +> gate_source;
-    charge(charge_source) +> match (last_accepted(charge(charge_source)), last_accepted(v(g, s)), last_accepted(potential(held_gate_source))) {
+    charge(charge_source) +> match (last_accepted(charge_source), last_accepted(g, s), last_accepted(held_gate_source)) {
         (Some(q0), Some(v0), Some(c0)) => q0 + (vgs - v0) * (gate_source + c0) / 2.0,
         _ => gate_source * vgs,
     };
     potential(held_gate_drain) +> gate_drain;
-    charge(charge_drain) +> match (last_accepted(charge(charge_drain)), last_accepted(v(g, d)), last_accepted(potential(held_gate_drain))) {
+    charge(charge_drain) +> match (last_accepted(charge_drain), last_accepted(g, d), last_accepted(held_gate_drain)) {
         (Some(q0), Some(v0), Some(c0)) => q0 + (vgd - v0) * (gate_drain + c0) / 2.0,
         _ => gate_drain * vgd,
     };
     potential(held_gate_bulk) +> gate_bulk;
-    charge(charge_bulk) +> match (last_accepted(charge(charge_bulk)), last_accepted(v(g, b)), last_accepted(potential(held_gate_bulk))) {
+    charge(charge_bulk) +> match (last_accepted(charge_bulk), last_accepted(g, b), last_accepted(held_gate_bulk)) {
         (Some(q0), Some(v0), Some(c0)) => q0 + (vgb - v0) * (gate_bulk + c0) / 2.0,
         _ => gate_bulk * vgb,
     };
-    i(g, s) +> ddt(charge(charge_source));
-    i(g, d) +> ddt(charge(charge_drain));
-    i(g, b) +> ddt(charge(charge_bulk));
+    i(g, s) +> ddt(charge_source);
+    i(g, d) +> ddt(charge_drain);
+    i(g, b) +> ddt(charge_bulk);
 }
 
 /// The bench of `meyer_charge.cir`: the ramp through 100 Ohm into the gate, drain, source and bulk at ground.

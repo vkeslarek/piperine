@@ -40,7 +40,7 @@ impl Plant {
         Plant { stage: "typeck", source: "module Broken() {\n    signal a: Electrical;\n    x: f64 = true;\n}\n", code: "E0180", covered: "true" },
         Plant {
             stage: "elaborate",
-            source: "module Broken() {\n    signal a: Electrical;\n    let c = Cap { c: -1.0 }(a, gnd);\n}\nmodule Cap(p: Electrical, n: Electrical) { signal q: Charge; c: f64 where c >= 0.0; }\nanalog for Cap { charge(q) +> c * v(p, n); i(p, n) +> ddt(charge(q)); }\n",
+            source: "module Broken() {\n    signal a: Electrical;\n    let c = Cap { c: -1.0 }(a, gnd);\n}\nmodule Cap(p: Electrical, n: Electrical) { signal q: Charge; c: f64 where c >= 0.0; }\nanalog for Cap { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }\n",
             code: "E0317",
             covered: "-1.0",
         },

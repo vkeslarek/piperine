@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::ids::ExpressionId;
 use crate::model::{IrOrigin, Local};
+use crate::real::IrReal;
 
 /// A `limit` or `ac_stim` site; its index in the body's list is its identity.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -174,6 +175,9 @@ pub struct PartialDerivative {
 pub struct WholeDerivative {
     /// The value of the addend: the `ddt`'s argument, as lowered.
     pub value: ExpressionId,
+    /// The tolerance of the state in the truncation test, the `ABSTOL` of the nature of the carrier (§14.5.2); `None` for the
+    /// session's `chgtol`.
+    pub abstol: Option<IrReal>,
     /// Source location of the `ddt`.
     pub origin: IrOrigin,
 }

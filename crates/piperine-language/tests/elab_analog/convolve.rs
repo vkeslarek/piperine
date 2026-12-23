@@ -19,9 +19,9 @@ impl ConvolveDesign {
         Self::design(&format!("potential(held) +> {operand}; {body}")).replace("{ tau: f64 = 1m; }", "{ signal held: Tracked; tau: f64 = 1m; }")
     }
 
-    /// `v(o) +> convolve(v(a), <kernel>, <steady>, <response><rest>)`.
+    /// `v(o) +> convolve(a, <kernel>, <steady>, <response><rest>)`.
     fn contribution(kernel: &str, steady: &str, response: &str, rest: &str) -> String {
-        Self::design(&format!("v(o, gnd) +> convolve(v(a, gnd), {kernel}, {steady}, {response}{rest});"))
+        Self::design(&format!("v(o, gnd) +> convolve(a, {kernel}, {steady}, {response}{rest}, b: gnd);"))
     }
 
     /// The codes and messages of the elaboration of `src`, which must fail.
@@ -38,7 +38,7 @@ const RESPONSE: &str = "|f| { let wt = 2.0 * PI * f * tau; (1.0 / (1.0 + wt * wt
 #[test]
 fn a_convolve_is_one_site_read_as_its_output_pin() {
     // one call read twice through a `let` is one site; its input, kernel, gain and response are printed with it
-    let src = ConvolveDesign::design(&format!("let y = convolve(v(a, gnd), {KERNEL}, 1.0, {RESPONSE}); v(o, gnd) +> y + 0.5 * y;"));
+    let src = ConvolveDesign::design(&format!("let y = convolve(a, {KERNEL}, 1.0, {RESPONSE}, b: gnd); v(o, gnd) +> y + 0.5 * y;"));
     let ir = SourceElaboration::ir(&src, "Top");
     let body = ir.bodies().find(|b| b.name() == "M").expect("the body M");
     assert_eq!(body.convolutions().len(), 1);
@@ -48,7 +48,7 @@ fn a_convolve_is_one_site_read_as_its_output_pin() {
     assert!(text.contains("convolution0(probe(a, gnd), "), "{text}");
     assert!(text.contains("convolution0.value"), "{text}");
     // two calls are two sites, each with the tolerances it gives
-    let two = ConvolveDesign::design(&format!("v(o, gnd) +> convolve(v(a, gnd), {KERNEL}, 1.0, {RESPONSE}, 1e-4) + convolve(v(a, gnd), {KERNEL}, 2.0, {RESPONSE}, None, 1e-9);"));
+    let two = ConvolveDesign::design(&format!("v(o, gnd) +> convolve(a, {KERNEL}, 1.0, {RESPONSE}, 1e-4, b: gnd) + convolve(a, {KERNEL}, 2.0, {RESPONSE}, None, 1e-9, b: gnd);"));
     let ir = SourceElaboration::ir(&two, "Top");
     let body = ir.bodies().find(|b| b.name() == "M").expect("the body M");
     assert_eq!(body.convolutions().len(), 2);
@@ -60,7 +60,7 @@ fn a_convolve_is_one_site_read_as_its_output_pin() {
 fn ddx_through_a_convolve_holds_its_result_constant() {
     // §14.14.4, §14.2.3: the result of `convolve` is held constant for `ddx`, as an instance's is, so the
     // derivative of the result against its own input is the literal zero
-    let src = ConvolveDesign::design(&format!("v(o, gnd) +> ddx(convolve(v(a, gnd), {KERNEL}, 1.0, {RESPONSE}), v(a, gnd));"));
+    let src = ConvolveDesign::design(&format!("v(o, gnd) +> ddx(convolve(a, {KERNEL}, 1.0, {RESPONSE}, b: gnd), v(a, gnd));"));
     let ir = SourceElaboration::ir(&src, "Top");
     assert!(ir.to_string().contains("potential +> direct 0.0"), "{ir}");
 }
@@ -74,7 +74,7 @@ fn a_kernel_a_response_or_a_steady_gain_that_varies_is_e0458() {
         ConvolveDesign::contribution("|lag| lag + now()", "1.0", RESPONSE, ""),
         ConvolveDesign::contribution(KERNEL, "1.0", "|f| (now(), f)", ""),
         ConvolveDesign::contribution(KERNEL, "v(a, gnd)", RESPONSE, ""),
-        ConvolveDesign::design(&format!("let g = v(a, gnd); v(o, gnd) +> convolve(v(a, gnd), |lag| lag * g, 1.0, {RESPONSE});")),
+        ConvolveDesign::design(&format!("let g = v(a, gnd); v(o, gnd) +> convolve(a, |lag| lag * g, 1.0, {RESPONSE}, b: gnd);")),
     ];
     for src in varying {
         let (codes, messages) = ConvolveDesign::refused(&src);
@@ -88,7 +88,7 @@ fn a_kernel_a_response_or_a_steady_gain_that_varies_is_e0458() {
     let (codes, messages) = ConvolveDesign::refused(&ConvolveDesign::contribution("|lag| lag * v(a, gnd)", "1.0", RESPONSE, ""));
     assert_eq!(codes, ["E0458"], "{messages:?}");
     // params, constants and the temperature are constant during an analysis
-    let w = ConvolveDesign::design(&format!("let w = 2.0 * tau; v(o, gnd) +> convolve(v(a, gnd), |lag| lag * w, 1.0, {RESPONSE});"));
+    let w = ConvolveDesign::design(&format!("let w = 2.0 * tau; v(o, gnd) +> convolve(a, |lag| lag * w, 1.0, {RESPONSE}, b: gnd);"));
     // a block `let` a closure reads is its source expression, so a constant one is no capture that varies
     assert_eq!(SourceElaboration::ir(&w, "Top").bodies().find(|b| b.name() == "M").expect("M").convolutions().len(), 1);
     for kernel in ["|lag| lag * tau", "|lag| lag * PI", "|lag| lag * temperature().unwrap_or(300.0)"] {
@@ -112,7 +112,7 @@ fn a_tolerance_that_is_not_a_constant_or_a_param_is_p0001() {
 fn a_closure_inside_the_input_of_a_convolve_is_one_site() {
     // SM-08 (was `P0001`, GAPS.md L103): the input is a signal whose expression is lowered with the site, so a closure called in it
     // is the closure's body where the call stands, and the call is the one site it writes
-    let src = ConvolveDesign::design_over("(|q: f64| q * 2.0)(v(a, gnd))", &format!("v(o, gnd) +> convolve(potential(held), {KERNEL}, 1.0, {RESPONSE});"));
+    let src = ConvolveDesign::design_over("(|q: f64| q * 2.0)(v(a, gnd))", &format!("v(o, gnd) +> convolve(held, {KERNEL}, 1.0, {RESPONSE});"));
     let ir = SourceElaboration::ir(&src, "Top");
     assert_eq!(ir.bodies().find(|b| b.name() == "M").expect("the body M").convolutions().len(), 1, "{src}");
 }
@@ -123,9 +123,9 @@ fn an_option_binding_or_a_closure_inside_the_input_or_the_steady_gain_of_a_convo
     // called in the `steady` gain, elaborate to the one site each design writes
     let option = "match simparam(\"gain\") { Some(g) => g, None => 1.0 }";
     for (operand, body) in [
-        (format!("v(a, gnd) * {option}"), format!("v(o, gnd) +> convolve(potential(held), {KERNEL}, 1.0, {RESPONSE});")),
-        ("v(a, gnd)".to_string(), format!("v(o, gnd) +> convolve(potential(held), {KERNEL}, {option}, {RESPONSE});")),
-        ("v(a, gnd)".to_string(), format!("v(o, gnd) +> convolve(potential(held), {KERNEL}, (|q: f64| q * 2.0)(1.0), {RESPONSE});")),
+        (format!("v(a, gnd) * {option}"), format!("v(o, gnd) +> convolve(held, {KERNEL}, 1.0, {RESPONSE});")),
+        ("v(a, gnd)".to_string(), format!("v(o, gnd) +> convolve(held, {KERNEL}, {option}, {RESPONSE});")),
+        ("v(a, gnd)".to_string(), format!("v(o, gnd) +> convolve(held, {KERNEL}, (|q: f64| q * 2.0)(1.0), {RESPONSE});")),
     ] {
         let src = ConvolveDesign::design_over(&operand, &body);
         let ir = SourceElaboration::ir(&src, "Top");
@@ -136,7 +136,7 @@ fn an_option_binding_or_a_closure_inside_the_input_or_the_steady_gain_of_a_convo
 #[test]
 fn a_convolve_in_a_loop_whose_count_does_not_fold_is_e0416() {
     // each call is a site of its own, so a loop that holds one must unroll
-    let src = ConvolveDesign::design(&format!("let s = 0.0; for k in 0..(v(a, gnd) as u8) {{ s += convolve(v(a, gnd), {KERNEL}, 1.0, {RESPONSE}); }} v(o, gnd) +> s;"));
+    let src = ConvolveDesign::design(&format!("let s = 0.0; for k in 0..(v(a, gnd) as u8) {{ s += convolve(a, {KERNEL}, 1.0, {RESPONSE}, b: gnd); }} v(o, gnd) +> s;"));
     let (codes, messages) = ConvolveDesign::refused(&src);
     assert_eq!(codes, ["E0416"], "{messages:?}");
     assert!(messages[0].contains("a loop whose body adds structure must have a constant trip count"), "{}", messages[0]);
@@ -146,10 +146,10 @@ fn a_convolve_in_a_loop_whose_count_does_not_fold_is_e0416() {
 fn sm08_ac1_input_x_steady_convolve_calls_closure_binds() {
     // SM-08 AC 1: the input `x` and the `steady` of a `convolve` call a closure bound by a `let` and read an `Option`
     // param bound by a `match`; each design elaborates to the one site it writes, with no `P0001`.
-    let closure = ConvolveDesign::design(&format!("let gain = |x: f64| 2.0 * x; potential(held) +> gain(v(a, gnd)); v(o, gnd) +> convolve(potential(held), {KERNEL}, gain(0.5), {RESPONSE});")).replace("{ tau: f64 = 1m; }", "{ signal held: Tracked; tau: f64 = 1m; }");
+    let closure = ConvolveDesign::design(&format!("let gain = |x: f64| 2.0 * x; potential(held) +> gain(v(a, gnd)); v(o, gnd) +> convolve(held, {KERNEL}, gain(0.5), {RESPONSE});")).replace("{ tau: f64 = 1m; }", "{ signal held: Tracked; tau: f64 = 1m; }");
     let ir = SourceElaboration::ir(&closure, "Top");
     assert_eq!(ir.bodies().find(|b| b.name() == "M").expect("the body M").convolutions().len(), 1, "{closure}");
-    let bound = "module M(a: Electrical, o: Electrical) { signal held: Tracked; tau: f64 = 1m; scale: Option<f64>; }\nanalog for M { potential(held) +> match scale { Some(k) => k * v(a, gnd), None => v(a, gnd) }; v(o, gnd) +> convolve(potential(held), KERNEL_, match scale { Some(k) => k, None => 1.0 }, RESPONSE_); }\nmodule Top() { signal a: Electrical; signal o: Electrical; let m = M { scale: Some(3.0) }(a, o); }"
+    let bound = "module M(a: Electrical, o: Electrical) { signal held: Tracked; tau: f64 = 1m; scale: Option<f64>; }\nanalog for M { potential(held) +> match scale { Some(k) => k * v(a, gnd), None => v(a, gnd) }; v(o, gnd) +> convolve(held, KERNEL_, match scale { Some(k) => k, None => 1.0 }, RESPONSE_); }\nmodule Top() { signal a: Electrical; signal o: Electrical; let m = M { scale: Some(3.0) }(a, o); }"
         .replace("KERNEL_", KERNEL)
         .replace("RESPONSE_", RESPONSE);
     let ir = SourceElaboration::ir(&bound, "Top");
@@ -161,7 +161,7 @@ fn a_convolve_input_that_needs_a_local_of_its_own_keeps_it_with_the_site() {
     // an `Option` compared, a loop (`iter().sum()`) and a closure passed as a value each bind a local the standalone input holds: the
     // convolution site keeps them in its own table (§14.14)
     for form in ["if Some(v(a, gnd)) == None { 1.0 } else { v(a, gnd) }", "[1.0, 2.0].iter().sum()", "Some(v(a, gnd)).map(|x: f64| x * 2.0).unwrap_or(0.0)"] {
-        let src = ConvolveDesign::design_over(form, &format!("v(o, gnd) +> convolve(potential(held), {KERNEL}, 1.0, {RESPONSE});"));
+        let src = ConvolveDesign::design_over(form, &format!("v(o, gnd) +> convolve(held, {KERNEL}, 1.0, {RESPONSE});"));
         let ir = SourceElaboration::ir(&src, "Top");
         let body = ir.bodies().find(|b| b.name() == "M").expect("the body M");
         assert_eq!(body.convolutions().len(), 1, "{form}");

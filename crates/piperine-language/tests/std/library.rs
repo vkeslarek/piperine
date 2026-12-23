@@ -6,7 +6,8 @@
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-use piperine_language::pom::{Design, BodyExpressionKind, NatureKind, ReflectedReference, Reflect, PomResolution};
+use piperine_language::pom::{Design, BodyExpressionKind, LanguageItem, NatureKind, ReflectedReference, Reflect, PomResolution};
+use piperine_language::types::Stage;
 use piperine_language_fixtures::checked::CheckedSource;
 use piperine_language_fixtures::elaboration::SourceElaboration;
 use piperine_language_fixtures::pom::PomSource;
@@ -1185,15 +1186,51 @@ fn a_blocked_item_is_refused_naming_its_form() {
     assert!(!text.to_lowercase().contains("generic"), "never `generic`: {text}");
 }
 
+/// The functions over a carrier as `std::core` declares them.
+struct CarrierFunction;
+
+impl CarrierFunction {
+    /// The function `name` of `core.msl`: its result, its stage, and each parameter with its type.
+    fn declared(design: &Design, name: &str) -> (String, Option<Stage>, Vec<(String, String)>) {
+        let found = StdDesign::declared_in_file(design, "core", name);
+        assert_eq!(found.len(), 1, "one declaration of `{name}` in core.msl");
+        let function = found[0].as_function().unwrap_or_else(|| panic!("`{name}` is a function"));
+        assert!(function.is_intrinsic() && function.body().is_none(), "`{name}` is an `extern \"intrinsic\"` function");
+        let bounds: Vec<String> = function.generics().first().map_or_else(Vec::new, |carrier| carrier.bounds().iter().map(|bound| bound.text().to_string()).collect());
+        assert_eq!(bounds, ["Continuous"], "the first parameter of `{name}` is a carrier");
+        let result = function.return_type().map_or_else(String::new, |result| result.text().to_string());
+        let parameters = function.params().into_iter().map(|parameter| (parameter.name().unwrap_or_default().to_string(), parameter.value_type().map_or_else(String::new, |ty| ty.text().to_string()))).collect();
+        (result, Stage::declared_by(design, found[0].id()), parameters)
+    }
+
+    /// `parameters` as owned pairs.
+    fn pairs(parameters: &[(&str, &str)]) -> Vec<(String, String)> {
+        parameters.iter().map(|(name, ty)| (name.to_string(), ty.to_string())).collect()
+    }
+}
+
 #[test]
-fn last_accepted_is_declared_in_std_core_with_its_stage() {
+fn hist01_ac1_declare_ddt_delay_last_accepted_convolve_functions_over_carrier() {
+    // HIST-01 AC 1 (§14 rule 3a, §22.8.1): the four are intrinsic functions bounded by `N: Continuous`, the first parameter the
+    // carrier and `b` the second node; `ddt` takes no tolerance
     let design = StdDesign::embedded();
-    let found = StdDesign::declared_in_file(&design, "core", "last_accepted");
-    assert_eq!(found.len(), 1, "one declaration in core.msl");
-    let module = found[0].as_module().expect("`last_accepted` is a module");
-    assert!(module.is_intrinsic(), "an `extern \"intrinsic\"` module");
-    assert_eq!(module.ports().len(), 1, "one input, `x`");
-    assert_eq!(piperine_language::types::Stage::declared_by(&design, found[0].id()), Some(piperine_language::types::Stage::Solve));
+    assert_eq!(CarrierFunction::declared(&design, "ddt"), ("f64".to_string(), Some(Stage::Continuous), CarrierFunction::pairs(&[("a", "N"), ("b", "Option<N>")])));
+    let delay = CarrierFunction::pairs(&[("a", "N"), ("td", "f64"), ("max", "Option<f64>"), ("order", "Option<DelayInterpolation>"), ("b", "Option<N>")]);
+    assert_eq!(CarrierFunction::declared(&design, "delay"), ("f64".to_string(), Some(Stage::Continuous), delay));
+    let convolve = CarrierFunction::pairs(&[("a", "N"), ("second_integral", "K"), ("steady", "f64"), ("response", "R"), ("reltol", "Option<f64>"), ("abstol", "Option<f64>"), ("b", "Option<N>")]);
+    assert_eq!(CarrierFunction::declared(&design, "convolve"), ("f64".to_string(), Some(Stage::Continuous), convolve));
+    // the language items name functions, so a call of one places nothing
+    for item in [LanguageItem::Ddt, LanguageItem::Delay, LanguageItem::Convolve, LanguageItem::LastAccepted] {
+        assert!(item.is_core_function() && !item.is_core_module() && item.reads_a_carrier_history(), "{item:?}");
+    }
+}
+
+#[test]
+fn sm18_ac1_declare_std_core_function_last_accepted_over_carrier() {
+    // SM-18 AC 1 (§14.15): `#[stage(solve)] fn last_accepted<N: Continuous>(a: N, b: Option<N>) -> Option<f64>`
+    let design = StdDesign::embedded();
+    let declared = ("Option<f64>".to_string(), Some(Stage::Solve), CarrierFunction::pairs(&[("a", "N"), ("b", "Option<N>")]));
+    assert_eq!(CarrierFunction::declared(&design, "last_accepted"), declared);
 }
 
 /// What `std` declares of a named item, read through the POM of the embedded library.
@@ -1717,14 +1754,14 @@ fn sm25_ac1_delay_declares_its_order() {
     let variants: Vec<String> = enumeration.variants().into_iter().filter_map(|variant| variant.name().map(str::to_string)).collect();
     assert_eq!(variants, ["Linear", "Quadratic", "Mixed"]);
     assert!(StdDesign::pub_names(&design, "core").contains("DelayInterpolation"));
-    let delay = design.std_crate().find("core::structure::delay").and_then(|found| found.as_module()).expect("std::core::structure declares delay");
-    let names: Vec<String> = delay.ports().into_iter().filter_map(|port| port.name().map(str::to_string)).collect();
-    assert_eq!(names, ["x", "td", "max", "order"]);
-    let order = delay.port("order").expect("the parameter order");
-    assert_eq!(order.value_type().text(), "Option<DelayInterpolation>");
+    let delay = design.std_crate().find("core::solve::delay").and_then(|found| found.as_function()).expect("std::core::solve declares delay");
+    let names: Vec<String> = delay.params().into_iter().filter_map(|parameter| parameter.name().map(str::to_string)).collect();
+    assert_eq!(names, ["a", "td", "max", "order", "b"]);
+    let order = delay.params().into_iter().find(|parameter| parameter.name() == Some("order")).expect("the parameter order");
+    assert_eq!(order.value_type().expect("a declared type").text(), "Option<DelayInterpolation>");
     assert_eq!(order.attribute("stage").map(|stage| stage.text()), Some("#[stage(const)]"));
     // the prelude names the enum by its single name, and a call that gives the order checks clean
-    let model = "module Top(a: Electrical, b: Electrical) { }\nanalog for Top { v(b) +> delay(v(a), 1n, None, Some(DelayInterpolation::Quadratic)); }\n";
+    let model = "module Top(a: Electrical, b: Electrical) { }\nanalog for Top { v(b) +> delay(a, 1n, None, Some(DelayInterpolation::Quadratic)); }\n";
     assert_eq!(CheckedSource::standard_findings(model), Vec::<(String, String)>::new());
 }
 

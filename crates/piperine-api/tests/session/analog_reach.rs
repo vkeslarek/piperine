@@ -157,12 +157,12 @@ fn sm29_ac1_parent_reads_a_child_analog_let_at_the_iterate() {
 
     // a `let` that holds a `ddt` of the child's state: the parent's current is that of a 1 uF capacitor, read through the local
     // that holds the `let` (`held`) and through a `ddt` of the parent over the charge (`charged`); `plain` is the capacitor
-    let items = "pub module Store(a: Electrical) { signal held: Charge; }\nanalog for Store {\n    let q = 1.0e-6 * v(a);\n    charge(held) +> q;\n    let d = ddt(charge(held));\n}\n\
+    let items = "pub module Store(a: Electrical) { signal held: Charge; }\nanalog for Store {\n    let q = 1.0e-6 * v(a);\n    charge(held) +> q;\n    let d = ddt(held);\n}\n\
         pub module Ramp(p: Electrical, n: Electrical) {}\nanalog for Ramp { v(p, n) +> 1.0e3 * now(); }\n";
     let body = "    signal u: Electrical;\n    signal held: Electrical;\n    signal charged: Electrical;\n    signal plain: Electrical;\n    signal reached: Charge;\n    signal own: Charge;\n\
         \x20   let ramp = Ramp(u, gnd);\n    let ra = R(u, held);\n    let rb = R(u, charged);\n    let rc = R(u, plain);\n\
         \x20   let one = Store(held);\n    let two = Store(charged);\n";
-    let block = "    i(held, gnd) +> one.analog.d;\n    charge(reached) +> two.analog.q;\n    i(charged, gnd) +> ddt(charge(reached));\n    charge(own) +> 1.0e-6 * v(plain);\n    i(plain, gnd) +> ddt(charge(own));\n";
+    let block = "    i(held, gnd) +> one.analog.d;\n    charge(reached) +> two.analog.q;\n    i(charged, gnd) +> ddt(reached);\n    charge(own) +> 1.0e-6 * v(plain);\n    i(plain, gnd) +> ddt(own);\n";
     let transient = RequestOverrides { analysis: Some("transient".into()), stop: Some(1.0e-3), ..RequestOverrides::default() };
     let table = Bench::new(items, body, block).table(transient, &["held", "charged", "plain"]);
     let plain = Bench::column(&table, "Top.plain");

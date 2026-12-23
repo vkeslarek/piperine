@@ -32,7 +32,7 @@ impl RowRule for DelayRow {
 pub(in crate::types) struct DelayArguments;
 
 impl DelayArguments {
-    /// Record, from `slots` (`x`, `td`, `max`), `td` as a position of row 15 when `max` is `None` in every reading (left out, or `None` by its
+    /// Record, from `slots` (`a`, `td`, `max`), `td` as a position of row 15 when `max` is `None` in every reading (left out, or `None` by its
     /// value however it is passed on; one the check cannot settle is judged per instance by elaboration), and `max` when it may be given: the delay line is sized once by whichever bounds it
     /// (§14.6.2). A `max` that is a value input of the enclosing module leaves `td` a position only where the caller gives that
     /// input `None`, so `td` is recorded as conditional on it.

@@ -1,11 +1,11 @@
-//! The core modules whose placement in an `analog` block is a site (§14): one call, one site, one per copy of an unrolled
-//! loop (§11 rule 12). This is the one classification the loop rule and the frame's site tables read: a loop that holds
+//! The core primitives whose read in an `analog` block is a site (§14): one call, one site, one per copy of an unrolled
+//! loop (§11 rule 12), or for a `ddt` and a `last_accepted` one per branch of the body. This is the one classification the loop rule and the frame's site tables read: a loop that holds
 //! one of these has a constant trip count and is unrolled (`unroll.rs`), and each copy forgets the sites the copy before
 //! made (`CarrierFrame::forget_sites_of`), so the list that unrolls a loop and the list a copy renews cannot drift apart.
 
 use crate::pom::LanguageItem;
 
-/// A core module whose placement in an `analog` block is a site of its own.
+/// A core primitive whose read in an `analog` block is a site.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum CoreSite {
     /// A `ddt` (§14.5): a derivative site with its own state.
@@ -32,7 +32,14 @@ impl CoreSite {
         CoreSite::ALL.into_iter().find(|site| site.item() == item)
     }
 
-    /// The core module of `std/core.msl` that makes the site.
+    /// Whether a loop that holds the site needs a copy of it per iteration: a `ddt` and a `last_accepted` read the history of
+    /// their carrier and place nothing (§14 rule 3a), so they are read in a loop as a probe is; every other site has inputs of its
+    /// own, which each iteration gives.
+    pub(crate) fn is_per_iteration(self) -> bool {
+        !matches!(self, CoreSite::Derivative | CoreSite::LastAccepted)
+    }
+
+    /// The core primitive of `std/core.msl` that makes the site.
     fn item(self) -> LanguageItem {
         match self {
             CoreSite::Derivative => LanguageItem::Ddt,

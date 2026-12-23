@@ -1089,7 +1089,7 @@ A placement: a view over a call expression classified as an instance. It is not 
 | `connections(self)` | `Vec<ReflectedExpression<'d>>` | The connection arguments, in order. |
 | `connection(self, port: ReflectedPort<'d>)` | `Option<ReflectedExpression<'d>>` | The argument written for `port`: the connection named after it, else the unnamed one at its position. None when the instance's module is unknown, is not the port's module, or no argument is written there. |
 | `param_bindings(self)` | `Vec<FieldBinding<'d>>` | The `{ name: value }` param bindings as written, as handles (the same as `expression().fields()`). |
-| `core_module(self)` | `Option<ReflectedModule<'d>>` | The core module this call places (`cross(x)`, `ddt(x)`): the `extern "intrinsic"` module of `std` its callee names. None for a module of the design and for a call the classifier could not place. |
+| `core_module(self)` | `Option<ReflectedModule<'d>>` | The core module this call places (`cross(x)`, `noise(x)`): the `extern "intrinsic"` module of `std` its callee names. None for a module of the design and for a call the classifier could not place. |
 
 An instance is a view over a call classified as a module instantiation. It is never a node of its
 own: `ReflectedInstance::expression()` is the call expression, and its name is the `let` around it.

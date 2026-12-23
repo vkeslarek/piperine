@@ -76,7 +76,7 @@ impl<'a, 'd> StructuralSites<'a, 'd> {
         contributes || self.places(statements, roots) || self.places_core_sites(statements)
     }
 
-    /// Whether `statements` place a core site (§8.3.6): each is a placement, one copy per iteration of the loop around it.
+    /// Whether `statements` place a core site (§8.3.6): that has one copy per iteration of the loop around it.
     fn places_core_sites(&self, statements: &[crate::pom::BodyStatementId]) -> bool {
         let walk = BodyWalk::new(self.design);
         let mut below = Vec::new();
@@ -85,7 +85,7 @@ impl<'a, 'd> StructuralSites<'a, 'd> {
                 walk.descendants_depth_first(expression, &mut below);
             }
         }
-        below.into_iter().any(|expression| matches!(self.callees.get(&expression), Some(Callee::Core(item)) if CoreSite::of(Some(*item)).is_some()))
+        below.into_iter().any(|expression| matches!(self.callees.get(&expression), Some(Callee::Core(item)) if CoreSite::of(Some(*item)).is_some_and(CoreSite::is_per_iteration)))
     }
 
     /// Whether `statements` and `roots` place an instance: a call whose callee the check recorded as a module.

@@ -87,6 +87,8 @@ impl<'a> BodyPlanBuilder<'a> {
         let records = PlanDigital::record_pins(s, body)?;
         let tolerances = PlanDigital::tolerance_pins(s, body);
         let derivative_abstols = PlanDigital::derivative_abstol_pins(s, body);
+        let charge_abstols = self.charge_abstol_pins();
+        let s = &mut self.shape;
         let delay_maxima = PlanDigital::delay_maximum_pins(s, body);
         let convolution_tolerances = BodyPlan::convolution_tolerance_pins(s, body);
         let settle = PlanDigital::settle_pin(s, body);
@@ -119,6 +121,7 @@ impl<'a> BodyPlanBuilder<'a> {
             tolerances,
             caps,
             derivative_abstols,
+            charge_abstols,
             delay_maxima,
             convolution_tolerances,
             last_accepted,
@@ -239,6 +242,22 @@ impl<'a> BodyPlanBuilder<'a> {
             .collect()
     }
 
+    /// The private `F64` pin `b<k>.charge.abstol` of each branch whose `ddt` addends give a tolerance (§14.5.2), a constant of the
+    /// body: the pin holds it from the start.
+    fn charge_abstol_pins(&mut self) -> Vec<Option<u32>> {
+        let (shape, received) = (&mut self.shape, &self.received);
+        received
+            .iter()
+            .enumerate()
+            .map(|(b, received)| {
+                let abstol = received.ddt_abstol?;
+                let at = received.ddt_origin.as_ref().map_or_else(String::new, BodyPlan::origin_text);
+                let (name, bytes) = (format!("b{b}.charge.abstol"), abstol.get().to_le_bytes());
+                Some(shape.discrete_pin(DiscretePinSpecification::new(&name, &F64, Linkage::private()).origin(&at).initial_value(&bytes)))
+            })
+            .collect()
+    }
+
     /// The `GLOBAL` pins the body reads: `temperature()`, whether the run set it, and one `BIT`
     /// per analysis kind it reads (`analysis(kind)`).
     fn global_pins(&mut self) -> GlobalPins {
@@ -297,11 +316,13 @@ impl<'a> BodyPlanBuilder<'a> {
         for (b, branch) in body.branches().iter().enumerate() {
             let (at, charge_at) = (self.branch_origin(b), self.charge_origin(b));
             let (plus, minus) = (pins.terminal(body, branch.plus)?, pins.terminal(body, branch.minus)?);
+            let charge_tolerance = self.shape.tolerance(pins.charge_abstol(b as u32));
             let shape = &mut self.shape;
             let mut term = |name: String, operator: TermOperator, plus: u32, minus: u32, what: PlanTerm| {
                 let (plus, minus) = (shape.term_end(plus), shape.term_end(minus));
                 let at = if operator == TermOperator::TimeDerivative { &charge_at } else { &at };
-                shape.term(TermSpecification::new(&name, operator, plus, minus).origin(at));
+                let tolerance = if operator == TermOperator::TimeDerivative { charge_tolerance } else { ToleranceSource::SessionDefault };
+                shape.term(TermSpecification::new(&name, operator, plus, minus).origin(at).state_tolerance(tolerance));
                 terms.push(what);
             };
             let received = &self.received[b];

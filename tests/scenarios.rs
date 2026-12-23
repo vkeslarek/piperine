@@ -548,7 +548,7 @@ fn temp_res() {
 
 #[test]
 fn delay_tline() {
-    // AO-02: a lossless line matched at both ends is `0.5 * delay(v(src), 1.05 us)`; the 100 kHz sine reads `now()`
+    // AO-02: a lossless line matched at both ends is `0.5 * delay(src, 1.05 us)`; the 100 kHz sine reads `now()`
     Scenario::of("delay_tline").hold(&Comparison::Transient { export: "delay_tline_tran", rows: 101, node: "out" });
 }
 

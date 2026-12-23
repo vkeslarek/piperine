@@ -132,7 +132,7 @@ fn unknown_decides_no_structure_because_it_is_no_value() {
 #[test]
 fn a_known_real_goes_through_each_analog_form() {
     // US-06 AC 3: a real through a contribution, a math function, `ddt`, `ac_stim` and `limit` elaborates
-    for statement in ["v(p) +> 1.0;", "v(p) +> 2.0.sqrt();", "potential(known) +> 1.0; i(p) +> ddt(potential(known));", "v(p) +> ac_stim(1.0);", "potential(known) +> 1.0; v(p) +> limit(potential(known), |n, o| n);"] {
+    for statement in ["v(p) +> 1.0;", "v(p) +> 2.0.sqrt();", "potential(known) +> 1.0; i(p) +> ddt(known);", "v(p) +> ac_stim(1.0);", "potential(known) +> 1.0; v(p) +> limit(potential(known), |n, o| n);"] {
         SourceElaboration::ir(&AmplifierSource::analog_source_with(if statement.contains("known") { "signal known: Tracked;" } else { "" }, statement), "Top");
     }
 }

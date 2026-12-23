@@ -244,8 +244,8 @@ impl ModuleTyping<'_, '_> {
         chooses && self.stands_in_a_probe(expr)
     }
 
-    /// Whether the value of `expr` is read by a probe and nothing else: it is its argument, through parentheses, blocks and
-    /// the arms of choices.
+    /// Whether the value of `expr` is read by a probe or by a function that reads its past and nothing else: it is a node argument of
+    /// it, through parentheses, blocks and the arms of choices.
     fn stands_in_a_probe(&self, expr: BodyExpressionId) -> bool {
         let design = self.state.design;
         if design.enclosing_statement(expr).is_some_and(|statement| !matches!(design.statement_node(statement).kind, BodyStatementKind::Expression { semi: false, .. })) {
@@ -255,7 +255,7 @@ impl ModuleTyping<'_, '_> {
         match &design.expression_node(parent).kind {
             BodyExpressionKind::Parenthesized(_) | BodyExpressionKind::Block(_) | BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } => self.stands_in_a_probe(parent),
             BodyExpressionKind::Call { callee, .. } if *callee != expr && !self.is_contributed_to(parent) => match &design.expression_node(*callee).kind {
-                BodyExpressionKind::Path(path) => design.path_node(*path).segments.last().is_some_and(|segment| design.probe_role(segment.resolution).is_some()),
+                BodyExpressionKind::Path(path) => design.path_node(*path).segments.last().is_some_and(|segment| design.probe_role(segment.resolution).is_some()) || design.carrier_arguments(parent).contains(&expr),
                 _ => false,
             },
             _ => false,

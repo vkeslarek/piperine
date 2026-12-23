@@ -4,10 +4,10 @@
 //! The split flattens the top-level chain of `+`, `-` and unary `-` of a contribution into
 //! signed leaves, parentheses transparent. Only a chain that holds a `ddt` leaf is flattened: a
 //! sub-sum with no `ddt` in it is one leaf, kept as written, so no floating-point sum is
-//! re-associated. Each `ddt(x)` leaf is its own addend (value `x`); each maximal run of other leaves
+//! re-associated. Each `ddt(a, b)` leaf is its own addend (value: the potential of the branch); each maximal run of other leaves
 //! is one direct addend, re-joined in source order; each `ddt` leaf is also recorded where it is written
 //! (`WholeDerivative`), so a report names the `ddt` itself. A `ddt` that is not a whole addend (off the
-//! top of the chain, under a condition, with an `abstol`) reaches value lowering, which makes it a
+//! top of the chain, under a condition, over a node the run chooses) reaches value lowering, which makes it a
 //! derivative site (`derivatives.rs`).
 
 use super::AnalogLowering;
@@ -66,6 +66,9 @@ impl AnalogLowering<'_, '_, '_> {
         let summed = role == QuantityRole::Flow && self.sums_flow(scope, (plus, minus));
         let rules = LeafRules { whole_addends: scope.analog.conditions.is_empty() && !summed, lets: &scope.analog.addend_lets.clone() };
         self.flatten(&rules, rhs, false, &mut leaves);
+        for leaf in &mut leaves {
+            leaf.ddt = leaf.ddt && !self.reads_a_chosen_carrier(scope, leaf.expression);
+        }
         let Some(addends) = self.addends(scope, &leaves, reversed) else { return false };
         if summed {
             self.accumulate_flow(scope, out, branch, &addends, span);
@@ -144,7 +147,7 @@ impl AnalogLowering<'_, '_, '_> {
         }
     }
 
-    /// Whether `expr` is a call of the core module `ddt`.
+    /// Whether `expr` is a call of the core function `ddt`.
     pub(super) fn is_ddt(&self, expr: BodyExpressionId) -> bool {
         matches!(self.state.design.expression_node(expr).kind, BodyExpressionKind::Call { .. }) && self.state.types.core_item(expr) == Some(LanguageItem::Ddt)
     }
@@ -158,10 +161,10 @@ impl AnalogLowering<'_, '_, '_> {
         while start < leaves.len() {
             let leaf = leaves[start];
             if leaf.ddt {
-                match self.ddt_value(scope, leaf.expression) {
-                    Some(value) => {
+                match self.whole_addend_state(scope, leaf.expression) {
+                    Some((value, abstol)) => {
                         let origin = self.expression_origin(leaf.expression);
-                        self.state.digital.structure.whole_derivatives.push(WholeDerivative { value, origin });
+                        self.state.digital.structure.whole_derivatives.push(WholeDerivative { value, abstol, origin });
                         addends.push(Addend { operator: Operator::Ddt, negated: leaf.negated ^ reversed, value });
                     }
                     None => ok = false,
@@ -177,14 +180,6 @@ impl AnalogLowering<'_, '_, '_> {
             start = end;
         }
         ok.then_some(addends)
-    }
-
-    /// The argument of a whole-addend `ddt` leaf: a call with one argument (`whole_addend`).
-    fn ddt_value(&mut self, scope: &mut ElaboratorScope, ddt: BodyExpressionId) -> Option<LoweredExpr> {
-        let node = self.state.design.expression_node(ddt).clone();
-        let BodyExpressionKind::Call { arguments: args, .. } = &node.kind else { return None };
-        let [x] = &args[..] else { return None };
-        self.values().lower_expression(scope, x.value)
     }
 
     /// One run of non-`ddt` leaves re-joined in order, signed relative to its first leaf: the

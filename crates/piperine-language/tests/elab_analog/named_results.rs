@@ -27,7 +27,7 @@ fn sm02_ac1_ddx_e_p_taken_e_reads_result() {
 
 #[test]
 fn sm02_ac2_result_one_instance_read_two_expressions_placer() {
-    let source = Sources::design("let y = ddt(v(a, gnd)); v(o, gnd) +> y * y; i(a, gnd) +> y;");
+    let source = Sources::design("let y = ddt(a, gnd); v(o, gnd) +> y * y; i(a, gnd) +> y;");
     let ir = SourceElaboration::ir(&source, "Top");
     assert_eq!(ir.check(), Vec::new(), "{ir}");
     let text = ir.to_string();
@@ -62,7 +62,7 @@ fn sm02_ac1_a_ddx_inside_a_noise_density_reads_the_limit_result_as_its_argument(
 
 #[test]
 fn sm02_ac1_a_ddx_inside_a_delay_input_reads_the_limit_result_as_its_argument() {
-    let source = Sources::design("let y = limit(v(a, gnd), |n, o| n); i(a, gnd) +> y; potential(held) +> ddx(y * y, v(a, gnd)); v(o, gnd) +> delay(potential(held), 1n);").replace("o: Electrical) { }", "o: Electrical) { signal held: Tracked; }");
+    let source = Sources::design("let y = limit(v(a, gnd), |n, o| n); i(a, gnd) +> y; potential(held) +> ddx(y * y, v(a, gnd)); v(o, gnd) +> delay(held, 1n);").replace("o: Electrical) { }", "o: Electrical) { signal held: Tracked; }");
     let ir = SourceElaboration::ir(&source, "Top");
     assert_eq!(ir.check(), Vec::new(), "{ir}");
     let body = ir.bodies().find(|b| b.name() == "M").expect("the body M");

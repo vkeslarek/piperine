@@ -126,7 +126,7 @@ impl TermsLaboratory {
         CompiledBodies::of(b.finish(top))
     }
 
-    /// `Remember(a, n)`: `i(a, gnd) +> 0.5 * last_accepted(v(a, gnd))`, one last-accepted site.
+    /// `Remember(a, n)`: `i(a, gnd) +> 0.5 * last_accepted(a, gnd)`, one last-accepted site.
     fn last_accepted_body() -> CompiledBodies {
         let mut b = IrBuilder::new();
         let el = Devices::electrical(&mut b);

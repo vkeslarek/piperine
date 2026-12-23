@@ -276,7 +276,7 @@ transient step that reads the change, so the set has no solve of its own.
    value of the constraint, and the sum of the states over each cut the constraint closes is
    conserved by that step, to the accuracy of the step. Shorting a 1 pF capacitor at 1 V to a
    3 pF one at 0 V gives 0.25 V on both at the first step that reads the jump (Appendix F.5).
-3. **A state multiplied by a carrier keeps the product.** In `ddt(c * v(p, n))` with `c` a
+3. **A state multiplied by a carrier keeps the product.** In `ddt(q)` with `charge(q) +> c * v(p, n);` and `c` a
    `Bit<f64>` that jumps, `c·v` is carried and `v` moves. Charge is conserved.
 4. **Probes and `cross` read solutions that exist.** A reaction at `(t, n)` reads the latest
    solution (§15 step 3.3), the solution at `t`, solved on the left value until a step has read the change. A crossing
@@ -450,7 +450,7 @@ module CapIc(p: Electrical, n: Electrical) { c: f64; ic: f64; signal q: Charge; 
 analog for CapIc {
     charge(q) +> c * v(p, n);
     if analysis(Analysis::Transient) && is_static() { v(p, n) +> ic; }      // the transient's operating point
-    else { i(p, n) +> ddt(charge(q)); }
+    else { i(p, n) +> ddt(q); }
 }
 ```
 
@@ -503,9 +503,9 @@ not executed.
 | In `analog` | Equilibrium solve (a `Dc` point, every operating point) | Transient step | Jump solve (§15.2) | Small-signal sweep |
 | --- | --- | --- | --- | --- |
 | probes, `p.inflow()` | the iterate | the iterate | the iterate | the complex response |
-| `ddt(x)` | 0 | the derivative | the derivative of the step that reads the jump | `jω·x` |
-| `delay(x, td)` | `x` | `x(t − td)`; the operating point's `x` while `t < td` | as in the step | `exp(−jω·td)·x` |
-| `convolve(x, K, steady, response)` | `steady · x` | `steady · x₀ + Σⱼ wⱼ·(xⱼ − x₀)` over the accepted history and the iterate (§14.14.6) | as in the step; the history is kept | `response(freq()) · x` |
+| `ddt(a)`, `x` the potential of `a` | 0 | the derivative | the derivative of the step that reads the jump | `jω·x` |
+| `delay(a, td)` | `x` | `x(t − td)`; the operating point's `x` while `t < td` | as in the step | `exp(−jω·td)·x` |
+| `convolve(a, K, steady, response)` | `steady · x` | `steady · x₀ + Σⱼ wⱼ·(xⱼ − x₀)` over the accepted history and the iterate (§14.14.6) | as in the step; the history is kept | `response(freq()) · x` |
 | `limit(x, f)` | bounds the Newton path; equals `x` at convergence | the same | the same | `x` |
 | `ddx(e, probe)` | the partial derivative at the iterate | the same | the same | its value at the operating point |
 | `noise(psd)` | 0; `psd` is not read | 0; not read | 0; not read | 0 in `Ac`; in `Noise` a source of density `psd`, carried through every operator by its response |
@@ -711,11 +711,14 @@ A digital clock that nothing analog depends on costs the solver nothing.
 
 > **Resolution.** Where rule 1 is measured: on the `ddt` states of §15.2 rule 1, which is
 > what the integrator advances. The error of a state is tested against the larger of two
-> bounds: the step times the state's current tolerance, the `abstol` of the flow it
-> contributes to (or that instance's own `abstol` argument (§14) when one is given) plus
+> bounds: the step times the state's current tolerance, the session's flow `abstol` plus
 > `reltol` of the larger magnitude of the state's two currents; and `reltol` of the larger
-> magnitude of the state's value, which is at least the session's charge tolerance
-> `chgtol`. Node potentials and branch flows are not measured on their own: they are tested
+> magnitude of the state's value, which is at least the tolerance of the state. The
+> tolerance of the state of `ddt(a, b)` is the `ABSTOL` of the `Potential<Q>` impl of the
+> nature of the carrier (§14.5.2); where that is the default of the session's charge
+> tolerance `chgtol` (`1e-14`, as `Charge` and `Flux` declare), it is `chgtol`, so the
+> option still sets it. The states contributed to one branch are one state, with the
+> smallest tolerance of them. Node potentials and branch flows are not measured on their own: they are tested
 > for convergence (§17.1), and a circuit with no `ddt` state has no truncation error to
 > limit the step.
 
@@ -724,11 +727,11 @@ A digital clock that nothing analog depends on costs the solver nothing.
 > equation written with `ddt` of its own unknowns); otherwise it **differentiates**: its
 > argument is known before its value, as a `ddt` of a drive is. A differentiating `ddt` whose
 > argument depends, through the equations, on the value of another differentiating `ddt` is a
-> **chain**: it differentiates a derivative (`ddt(ddt(x))` of a drive, a `ddt` of a
+> **chain**: it differentiates a derivative (`ddt(d)` with `potential(d) +> ddt(a);` and `a` a drive, a `ddt` of a
 > differentiator's output, directly or through any node it moves). A transient of a circuit
 > with a chain stops with `E0512` before its operating point, whatever its step, naming both
 > `ddt`s by instance and source position. A small-signal analysis runs a chain, each `ddt`
-> being `jω` times its argument. A `ddt(ddt(x))` that integrates, a second-order equation
+> being `jω` times its argument. A derivative of a derivative that integrates, a second-order equation
 > written on its own unknown, is no chain and runs.
 
 **Errors**
@@ -840,7 +843,7 @@ analog for Diode {
     let vd    = limit(v(ai, k), |new, old| pnjlim(new, old, nvt, vcrit), vcrit);
     let id    = is * ((vd / nvt).exp() - 1.0);
     charge(q) +> cj0 * vd;
-    i(ai, k) +> id + ddt(charge(q)) + white_noise(2.0 * ELEMENTARY_CHARGE * id, "shot");
+    i(ai, k) +> id + ddt(q) + white_noise(2.0 * ELEMENTARY_CHARGE * id, "shot");
 }
 
 /// Square-law NMOS. Assumes vds >= 0.

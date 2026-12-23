@@ -62,6 +62,34 @@ impl Design {
         }
     }
 
+    /// The slots of the parameters of `function`, a function over a carrier (§14 rule 3a), that name its branch: the first, and
+    /// the second node `b`, as `potential` declares them.
+    pub fn carrier_parameters(&self, function: DeclarationId) -> Vec<usize> {
+        let parameters = self.declaration_data(function).children.iter().filter(|child| matches!(self.declaration_data(**child).kind, DeclarationKind::FnParam(_)));
+        parameters.enumerate().filter(|(slot, parameter)| *slot == 0 || self.declaration_data(**parameter).name.as_ref().is_some_and(|name| name.text == "b")).map(|(slot, _)| slot).collect()
+    }
+
+    /// The function over a carrier that keeps its history the call `expression` calls by the name of its declaration (§14 rule 3a),
+    /// `None` for any other expression.
+    pub fn called_history_function(&self, expression: BodyExpressionId) -> Option<LanguageItem> {
+        let BodyExpressionKind::Call { callee, .. } = &self.expression_node(expression).kind else { return None };
+        let BodyExpressionKind::Path(path) = &self.expression_node(*callee).kind else { return None };
+        self.language_items().resolved(self.last_resolution(*path)).filter(|item| item.reads_a_carrier_history())
+    }
+
+    /// The arguments of the call `expression` of a function over a carrier that name its branch, as written: the first one, and the one
+    /// that binds `b`. Empty for any other expression.
+    pub fn carrier_arguments(&self, expression: BodyExpressionId) -> Vec<BodyExpressionId> {
+        let Some(function) = self.called_history_function(expression).and_then(|item| self.language_items().declaration(item)) else { return Vec::new() };
+        let BodyExpressionKind::Call { arguments, .. } = &self.expression_node(expression).kind else { return Vec::new() };
+        let carriers = self.carrier_parameters(function);
+        let names_carrier = |(at, argument): &(usize, &crate::pom::BodyArgument)| match &argument.name {
+            Some(name) => name.text == "a" || name.text == "b",
+            None => carriers.contains(at),
+        };
+        arguments.iter().enumerate().filter(names_carrier).map(|(_, argument)| argument.value).collect()
+    }
+
     /// Whether a call of what `resolution` names is a probe: `potential`, `flow` or a probe function.
     pub fn names_probe(&self, resolution: PomResolution) -> bool {
         self.probe_role(resolution).is_some()

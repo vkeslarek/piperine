@@ -164,7 +164,7 @@ fn tran_clipper() {
     TranRun::compare(&mut bench, "vout", &reference, CLIPPER_ROWS, |times| TranRun::options_to(times, 2e-3));
 }
 
-/// The capacitor of the `tran_rc` twin written `2.0 * ddt(0.5 * c * v)` (`tests/structure/`), run on
+/// The capacitor of the `tran_rc` twin written `2.0 * ddt(q)`, `q` the charge `0.5 * c * v`, (`tests/structure/`), run on
 /// the compiled design against ngspice's reference of the unchanged circuit.
 #[test]
 fn tran_rc_with_a_scaled_derivative() {
@@ -215,7 +215,7 @@ fn uic_rc_runs_and_prints_the_skip_line_without_ngspice() {
 const TLINE_ROWS: usize = 101;
 
 /// A lossless line matched at both ends (`tests/e2e/twins/delay_tline.cir`) against its twin
-/// `0.5 * delay(v(src), 1.05 us)`: `v(out)` of a 100 kHz sine over ten
+/// `0.5 * delay(src, 1.05 us)`: `v(out)` of a 100 kHz sine over ten
 /// periods under `TRAN_VOLTAGE`. The source reads `now()`.
 #[test]
 fn delay_tline() {

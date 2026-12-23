@@ -35,14 +35,16 @@ module Capacitor(p: Electrical, n: Electrical) {
     dtemp: f64 = 0.0;
     tc1: f64 = 0.0;
     tc2: f64 = 0.0;
+    signal q: Charge;
     let capacitance = match c {
         Some(value) => value * temperature_factor(device_kelvin(temp, dtemp), tc1, tc2) * m.unwrap_or(1.0),
         None => 0.0,
     };
 }
 analog for Capacitor {
+    charge(q) +> capacitance * v(p, n);
     if capacitance > 0.0 {
-        i(p, n) +> ddt(capacitance * v(p, n));
+        i(p, n) +> ddt(q);
     }
 }
 

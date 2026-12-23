@@ -18,9 +18,6 @@ pub(in crate::types) struct ModuleTables {
     pub(super) lets_typed: BTreeSet<DeclarationId>,
     /// The placements whose arguments are being typed, innermost last.
     pub(super) placing: Vec<OpenPlacement>,
-    /// The module-body `let`s read in their own value through `last_accepted` (§14.15.3), each read typed as the `f64` its
-    /// input is: the `let`'s own type is held to it once typed.
-    pub(super) accepted_feedback: BTreeSet<DeclarationId>,
     /// The reads of an item of a child only a folded template names (`reach/fields.rs`), typed as a node until a context wants a value
     /// of them (`template_items.rs`).
     pub(super) template_reads: BTreeSet<BodyExpressionId>,
@@ -45,8 +42,6 @@ pub(in crate::types) struct ModuleTables {
 pub(in crate::types) enum OpenPlacement {
     /// A core module or core function, whose result depends directly on its inputs (§8.3.6).
     DirectCore,
-    /// `last_accepted`, whose result has no direct dependence on its input (§8.3.6, §14.15.3).
-    AcceptedPast,
     /// A placement of this module.
     Module(DeclarationId),
 }

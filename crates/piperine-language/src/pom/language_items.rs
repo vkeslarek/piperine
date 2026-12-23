@@ -235,17 +235,17 @@ pub enum LanguageItem {
     Panic,
     /// `std::core::structure`, the namespace of the core modules placed where instances go (§14.5 to §14.8, §8.3.4).
     CoreStructure,
-    /// `std::core::structure::ddt`, the time derivative (§14.5).
+    /// `std::core::solve::ddt`, the time derivative (§14.5).
     Ddt,
-    /// `std::core::structure::delay`, the delayed value (§14.6).
+    /// `std::core::solve::delay`, the delayed value (§14.6).
     Delay,
     /// `std::core::structure::limit`, Newton step limiting (§14.7).
     Limit,
     /// `std::core::structure::noise`, a noise source (§14.8).
     Noise,
-    /// `std::core::structure::convolve`, a convolution with a kernel over the accepted history (§14.14).
+    /// `std::core::solve::convolve`, a convolution with a kernel over the accepted history (§14.14).
     Convolve,
-    /// `std::core::structure::last_accepted`, the value at the last accepted time point (§14.15).
+    /// `std::core::solve::last_accepted`, the value at the last accepted time point (§14.15).
     LastAccepted,
     /// `std::sequences::Range`, the type of a range expression (§1.5.11, H.6).
     Range,
@@ -644,12 +644,12 @@ impl LanguageItem {
         (LanguageItem::Settle, "core::settle", ItemShape::Function),
         (LanguageItem::Panic, "core::panic", ItemShape::Function),
         (LanguageItem::CoreStructure, "core::structure", ItemShape::Namespace),
-        (LanguageItem::Ddt, "core::structure::ddt", ItemShape::Module),
-        (LanguageItem::Delay, "core::structure::delay", ItemShape::Module),
+        (LanguageItem::Ddt, "core::solve::ddt", ItemShape::Function),
+        (LanguageItem::Delay, "core::solve::delay", ItemShape::Function),
         (LanguageItem::Limit, "core::structure::limit", ItemShape::Module),
         (LanguageItem::Noise, "core::structure::noise", ItemShape::Module),
-        (LanguageItem::Convolve, "core::structure::convolve", ItemShape::Module),
-        (LanguageItem::LastAccepted, "core::structure::last_accepted", ItemShape::Module),
+        (LanguageItem::Convolve, "core::solve::convolve", ItemShape::Function),
+        (LanguageItem::LastAccepted, "core::solve::last_accepted", ItemShape::Function),
         (LanguageItem::Range, "sequences::Range", ItemShape::Struct),
         (LanguageItem::Option, "option::Option", ItemShape::Enum),
         (LanguageItem::OptionNone, "option::Option::None", ItemShape::Variant),
@@ -862,13 +862,19 @@ impl LanguageItem {
                 | LanguageItem::BoundStep
                 | LanguageItem::Settle
                 | LanguageItem::Panic
-        )
+        ) || self.reads_a_carrier_history()
+    }
+
+    /// Whether the item is one of the core functions over a carrier that read its history (§14 rule 3a): the solver keeps a site
+    /// for a call of one, so an `analog` block that calls it has structure of its own.
+    pub fn reads_a_carrier_history(self) -> bool {
+        matches!(self, LanguageItem::Ddt | LanguageItem::Delay | LanguageItem::Convolve | LanguageItem::LastAccepted)
     }
 
     /// Whether the item is one of the core modules `std/core.msl` declares (§14): `extern "intrinsic"` modules whose body
     /// the simulator provides.
     pub fn is_core_module(self) -> bool {
-        matches!(self, LanguageItem::Cross | LanguageItem::At | LanguageItem::Ddt | LanguageItem::Delay | LanguageItem::Limit | LanguageItem::Noise | LanguageItem::Convolve | LanguageItem::LastAccepted)
+        matches!(self, LanguageItem::Cross | LanguageItem::At | LanguageItem::Limit | LanguageItem::Noise)
     }
 
     /// Whether the item is one of the two types of `std/sequences.msl`, `Range` and `Iterator` (H.6, H.7).

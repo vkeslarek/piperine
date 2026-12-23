@@ -607,7 +607,7 @@ impl ValueLowering<'_, '_, '_> {
         }
     }
 
-    /// A function or a closure that holds `ac_stim` or `bound_step`, used where a value is read.
+    /// A function or a closure that holds `ac_stim`, `bound_step` or a function over a carrier, used where a value is read.
     pub(in crate::elaboration) fn refuse_site_value(&mut self, scope: &ElaboratorScope, span: crate::msl::Span) -> Option<LoweredExpr> {
         self.refuse(scope.values.file, span, AnalogForm::SiteFunctionUsedAsValue);
         None

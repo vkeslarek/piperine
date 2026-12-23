@@ -161,7 +161,7 @@ impl AnalogLowering<'_, '_, '_> {
     }
 
     /// What `expression`, or an expression inside it, places: the first module (by the order of the walk) when it places one, whose
-    /// placement is inlined; else a primitive when it calls a core module such as `ddt` or `delay`, which adds a site; `None` when it
+    /// placement is inlined; else a primitive when it calls one that adds a site, such as `noise` or `ddt`, or a function that reaches the past of a carrier; `None` when it
     /// places neither.
     fn placement_in(&self, expression: BodyExpressionId) -> Option<UnlistedPlacement> {
         let mut inside = vec![expression];
@@ -173,7 +173,16 @@ impl AnalogLowering<'_, '_, '_> {
         });
         match module {
             Some(name) => Some(UnlistedPlacement::Module(name)),
-            None => calls.iter().any(|callee| matches!(callee, Callee::Core(item) if item.is_core_module())).then_some(UnlistedPlacement::Primitive),
+            None => calls.iter().any(|callee| self.makes_a_site(*callee)).then_some(UnlistedPlacement::Primitive),
+        }
+    }
+
+    /// Whether a call of `callee` adds a site of the solver: a core module, or a read of the past of a carrier, itself or in a function.
+    fn makes_a_site(&self, callee: Callee) -> bool {
+        match callee {
+            Callee::Core(item) => item.is_core_module() || item.reads_a_carrier_history(),
+            Callee::Function(function) | Callee::Method(function) | Callee::Bound { item: function } => self.function_reach(function).reads_history,
+            _ => false,
         }
     }
 

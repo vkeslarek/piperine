@@ -26,7 +26,7 @@ pub module D(a: Electrical) {
     let curvature = ddx(rate, v(a));
     let through = cube_rate(a);
     let carried = rate * v(a);
-    let kept = match last_accepted(potential(held)) {
+    let kept = match last_accepted(held) {
         Some(previous) => previous,
         None => carried,
     };
@@ -35,7 +35,7 @@ analog for D {
     let inline = ddx(current, v(a));
     potential(held) +> carried;
     charge(q) +> kept;
-    i(a) +> current + ddt(charge(q));
+    i(a) +> current + ddt(q);
 }
 module Top() {
     signal a: Electrical;
@@ -77,7 +77,7 @@ fn sm23_ac1_ddx_in_body_let_is_the_partial_at_the_iterate() {
 #[test]
 fn sm23_ac2_last_accepted_let_reads_ddx_outer_ddx_is_second() {
     // SM-23 AC 2: `curvature = ddx(rate, v(a))` is the second partial `3 v`, 6; `last_accepted` carries `carried`, which reads
-    // `rate`, and the `analog` block integrates it (`ddt(charge(q))`): the design elaborates and runs, and `carried` is `rate · v`
+    // `rate`, and the `analog` block integrates it (`ddt(q)`): the design elaborates and runs, and `carried` is `rate · v`
     // = 12 at the operating point and at every step of a transient where `v` holds. `kept` itself reads the site of
     // `last_accepted`, so the host does not list it (L105)
     assert_eq!(IntrinsicRun::operating_point(&["curvature", "carried"]), [TableCell::Real(6.0), TableCell::Real(12.0)]);

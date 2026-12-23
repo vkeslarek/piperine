@@ -414,12 +414,18 @@ Every discrete carrier, and every param, keeps one previous value.
 | `s.changed()` | `Event`: `s` changed in this microstep |
 | `s.prev()` | the value before the most recent change (on a resolved carrier, the previous settled value); before any change after `(0, 0)`, the initial value of a carrier and the param's own value on a param |
 
+A value has no past; a carrier has. A discrete carrier and a param keep one previous value, read by the methods above. A
+continuous carrier keeps its past in time, and the solver keeps its last iterate: they are read by **functions over the
+carrier**, never by a method, and never of an expression ([§14](part_iv_behavior.md#14-core-primitives)).
+
 **Static semantics**
 
 - **§5.3.1** `changed()` and `prev()` are the functions of `Changes<V>` and apply to a discrete carrier and to a param (the
   engine's impl for a param name, P1.5). On a param, a change is a host `set` ([§9](part_iii_structure.md#9-quantities)).
 - **§5.3.2** A node has no `prev()` and no `changed()`: the nature of a node has no `Discrete<V>`, so there is no impl, and
-  the call is `E0230`. A value one step ago would depend on the step size.
+  the call is `E0230`. A value one step ago would depend on the step size. Its past is read through `ddt`, `delay`,
+  `last_accepted` and `convolve`, which read the history of the node's potential, and through `cross` and `limit`, which read two
+  successive solutions and the last Newton iterate (§14).
 - **§5.3.3** Any longer memory is a signal written by a reaction. The time of the last change
   is the stdlib `since(s)` ([§22.1](part_vii_stdlib.md#221-values-and-bit)).
 
@@ -447,6 +453,11 @@ Every discrete carrier, and every param, keeps one previous value.
   by a `set` made before the run, is not a change
   ([§13](part_iv_behavior.md#13-events) rule 16). Before the first `set` during a run,
   `p.prev()` equals `p`.
+- **§5.3.12** The memory belongs to the carrier. The value of an expression, an `f64` bound by a `let`, a param or a
+  closure's result has none: a function over a carrier (§14 rule 3a) given one is an unsatisfied bound (`E0187`), and the help
+  names the signal that replaces the expression: `signal q: Tracked; potential(q) +> expr;`. Two reads of the same function over
+  the same carrier read one history. The discrete side already reads so (`changed`, `prev`, `rise`, `fall` are methods of the
+  carrier).
 
 > **Resolution.** Rules 4, 5 and 7 define "changed" level by level, as the stdlib's `rise` and
 > `fall` assume: a commit of the value a carrier holds is not a change, and a carrier that

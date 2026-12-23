@@ -90,7 +90,7 @@ module SarAdc(vin: Electrical, in clk: Bit, in start: Bit, out code: Bit<u8>, ou
 
 analog for SarAdc {
     charge(qpar) +> cpar * v(dac.core);
-    i(dac.core) +> ddt(charge(qpar));
+    i(dac.core) +> ddt(qpar);
 } // the parent's own branch on a public node
 ```
 

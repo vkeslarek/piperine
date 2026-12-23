@@ -13,7 +13,7 @@ analog for Res { i(p, n) +> v(p, n) / r; }
 
 /// A capacitor.
 module Cap(p: Electrical, n: Electrical) { signal q: Charge; c: f64 where c > 0.0; }
-analog for Cap { charge(q) +> c * v(p, n); i(p, n) +> ddt(charge(q)); }
+analog for Cap { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }
 
 /// `a` rises alone at 10 ns, `b` alone at 20 ns, both fall at 30 ns and both rise in one
 /// microstep at 40 ns.

@@ -593,7 +593,7 @@ inlined (one with a result, `module Placer(p: Electrical) -> f64`), such a place
   | a definition, an anonymous definition (12) | yes | the result admits at most `discrete` (`E0336`; §8.2.5) |
   | a connection or value input of another placement (13, 20) | yes | an `in` port argument is an anonymous definition |
   | an `analog` block (23) | yes |  |
-  | an arm of a conditional `if` or `match`, in a body `let`, an operand or an `analog` block (20, 23) | yes | placed once whatever the condition, which chooses only the value read and is not structural (§8.1.2): `if fitted { delay(x, td) } else { laplace_nd(x, n, d) }` places both, each runs in every solve and its state moves at every step, whether `fitted` reads a param or a probe. One arm alone is placed by a generation `if` over a structural param at the statement level of the body (row 3, §8.2.7, §8.2.24) (PARA REVISÃO, 2026-12-22) |
+  | an arm of a conditional `if` or `match`, in a body `let`, an operand or an `analog` block (20, 23) | yes | placed once whatever the condition, which chooses only the value read and is not structural (§8.1.2): `if fitted { idt(x) } else { laplace_nd(x, n, d) }` places both, each runs in every solve and its state moves at every step, whether `fitted` reads a param or a probe. One arm alone is placed by a generation `if` over a structural param at the statement level of the body (row 3, §8.2.7, §8.2.24) (PARA REVISÃO, 2026-12-22) |
   | the event of an `on` (20) | yes | one instance per reaction |
   | a `fn`, a method, a closure (24); a reaction body (22) | no | `E0350`, the code of every placement there, an event source (`cross`, `at`) included; a function places no instance (§3 rule 4) |
   | a loop whose trip count is not `const` and whose body places (18) | no | loops over params and constants are unrolled, one instance each; any other loop is `E0416` (§11 rule 12; `E0351` stays retired) |
@@ -608,12 +608,13 @@ inlined (one with a result, `module Placer(p: Electrical) -> f64`), such a place
   result in its arguments: `let y = idt(f(y));` is the differential equation `y' = f(y)`. A cycle of
   named expressions, value inputs and results in which every result has a direct dependence on the
   input it is entered by closes a loop with no unknown in it (`E0353`). The result of
-  `last_accepted(x)` has the stage `solve` and has **no direct dependence on `x`**, so
-  `let q = charge(last_accepted(q), ..);` is legal feedback.
-- **§8.3.6** **The core is modules too.** `ddt`, `delay`, `limit`, `noise`, `convolve`, `cross`, `at` and `last_accepted` are
+  `last_accepted(q)` has the stage `solve` and has **no direct dependence on `q`**, so
+  `charge(q) +> step(last_accepted(q), ..);` is legal feedback.
+- **§8.3.6** **The core is modules too.** `limit`, `noise`, `cross` and `at` are
   modules with a result implemented by the simulator (§14). They follow §8.3.1–§8.3.5 and no others.
-  The result of each has a direct dependence on its value inputs, except `last_accepted`, whose
-  result has the stage `solve` and none (§14.15).
+  The result of each has a direct dependence on its value inputs. The functions over a carrier (`ddt`, `delay`, `convolve`,
+  `last_accepted`) are no modules and place nothing (§14 rule 3a): the result of each has a direct dependence on the potential
+  of its carrier, except `last_accepted`, whose result has the stage `solve` and none (§14.15).
 - **§8.3.7** Arguments follow the one rule of §3.2: connections and value inputs are positional, in port-list
   order, and trailing optional value inputs (those whose type implements `Omittable`) **MAY** be left out or passed by name; a
   value that does not unify and has a `Lift` is lifted.
@@ -635,7 +636,7 @@ inlined (one with a result, `module Placer(p: Electrical) -> f64`), such a place
 > dependence" as the test. The source design states it for one instance reading its own result.
 
 > **Resolution.** §8.3.6 classifies every core module's result as directly dependent on its inputs.
-> `let y = ddt(f(y));` and `let y = delay(f(y), td);` are therefore errors: the equation is written
+> `let y = limit(f(y), g);` is therefore an error, and a derivative that reads itself is an equation written
 > on a node, as `idt` does (G.56).
 
 > **Resolution.** §8.3.8 separates where a name resolves (the caller) from when the expression is

@@ -16,7 +16,7 @@ use piperine_ir::{ExpressionId as LoweredExpr, IrOrigin, Terminal, TypeConstant,
 use crate::elaboration::constants::Bindings;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::msl::Span;
-use crate::pom::{BodyArm, BlockNode, DeclarationId, BodyExpressionId, BodyExpressionKind, BodyPatternKind, PomResolution, BodyStatementKind};
+use crate::pom::{BodyArm, BlockNode, DeclarationId, BodyExpressionId, BodyExpressionKind, BodyPatternKind, LanguageItem, PomResolution, BodyStatementKind};
 
 /// One node argument of a probe.
 #[derive(Clone, Copy)]
@@ -41,6 +41,11 @@ pub(in crate::elaboration) enum ProbePurpose {
         value: BodyExpressionId,
         /// The `ddx` call.
         span: Span,
+    },
+    /// The history of the potential, read by a function over a carrier (`histories.rs`).
+    History {
+        /// The function.
+        item: LanguageItem,
     },
 }
 
@@ -80,7 +85,7 @@ impl ChosenOperand {
 }
 
 /// What a node argument chosen at run time is made of.
-struct ChoiceWalk {
+pub(super) struct ChoiceWalk {
     /// The outermost choice.
     root: BodyExpressionId,
     /// Every expression of the choice that gives a node.
@@ -136,6 +141,7 @@ impl AnalogLowering<'_, '_, '_> {
         }
         match probe.purpose {
             ProbePurpose::Read { flow } => self.probe_read(scope, probe.probe, &terminals, flow, probe.value_type, probe.origin),
+            ProbePurpose::History { item } => self.history_read(scope, (probe.probe, item), &terminals, probe.value_type, probe.origin),
             ProbePurpose::Derivative { value, span } => self.derivative_of(scope, value, probe.probe, &terminals, span, probe.origin),
         }
     }
@@ -164,7 +170,7 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// The choice the node argument `operand` makes at run time, itself or through the handles it names: one the checker
     /// found to read the run, or one that does not fold (a condition that calls a function reading the run).
-    fn run_time_choice(&mut self, scope: &ElaboratorScope, operand: BodyExpressionId) -> Option<ChoiceWalk> {
+    pub(super) fn run_time_choice(&mut self, scope: &ElaboratorScope, operand: BodyExpressionId) -> Option<ChoiceWalk> {
         let mut nodes = BTreeSet::new();
         let mut at = operand;
         let root = loop {

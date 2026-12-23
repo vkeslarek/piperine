@@ -6,10 +6,12 @@
 module Line(a: Electrical, b: Electrical) {
     tau: f64 = 1m;
     gain: Option<f64> = Some(1.5);
+    signal scaled: Tracked;
 }
 analog for Line {
     let twice = |x: f64| 2.0 * x;
-    v(b) +> convolve(twice(v(a)),
+    potential(scaled) +> twice(v(a));
+    v(b) +> convolve(scaled,
         |lag| lag - tau * (1.0 - (-lag / tau).exp()),
         match gain { Some(g) => g, None => 1.0 },
         |f| { let wt = 2.0 * PI * f * tau; (1.0 / (1.0 + wt * wt), -wt / (1.0 + wt * wt)) });

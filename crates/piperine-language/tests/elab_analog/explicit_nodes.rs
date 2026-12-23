@@ -32,7 +32,7 @@ impl Signals {
 
 #[test]
 fn hist02_ac1_signal_flow_node_explicit_no_unknown() {
-    let explicit = Signals::design("signal q: VSignal;", "v(q) +> c * v(a, o); i(a, o) +> ddt(v(q));");
+    let explicit = Signals::design("signal q: VSignal;", "v(q) +> c * v(a, o); i(a, o) +> ddt(q);");
     assert_eq!(Signals::nodes(&explicit), ["a", "o"], "the signal is no node of the body");
     let body = explicit.bodies().find(|body| body.name() == "M").expect("the body M");
     assert_eq!(body.branches().len(), 1, "the one branch is `(a, o)`: the definition of the signal is no row");
@@ -40,7 +40,7 @@ fn hist02_ac1_signal_flow_node_explicit_no_unknown() {
 
 #[test]
 fn hist02_ac2_defined_last_accepted_itself_explicit() {
-    let past = Signals::design("signal q: VSignal;", "v(q) +> last_accepted(v(q)).unwrap_or(0.0) + v(a, gnd); i(a, o) +> c * v(q);");
+    let past = Signals::design("signal q: VSignal;", "v(q) +> last_accepted(q).unwrap_or(0.0) + v(a, gnd); i(a, o) +> c * v(q);");
     assert_eq!(Signals::nodes(&past), ["a", "o"], "the last accepted value of the node is no read of it within the solve");
     let within = Signals::design("signal q: VSignal;", "v(q) +> 0.5 * v(q) + v(a, gnd); i(a, o) +> c * v(q);");
     assert_eq!(Signals::nodes(&within), ["a", "o", "q"], "a node that reads itself within the solve keeps its unknown");
@@ -51,26 +51,27 @@ fn hist02_ac2_defined_last_accepted_itself_explicit() {
 }
 
 #[test]
-fn a_signal_read_through_its_probe_lowers_to_the_term_of_its_expression() {
-    // the charge of a capacitor, written over the expression and over the signal: one `ddt` addend, the same rows
-    let expression = Signals::design("", "i(a, o) +> ddt(c * v(a, o));");
-    let signal = Signals::design("signal q: VSignal;", "v(q) +> c * v(a, o); i(a, o) +> ddt(v(q));");
-    assert_eq!(Signals::solved(&signal), Signals::solved(&expression));
-    // against the reference and reversed, the probe is the value and its negation
-    let negated = Signals::design("", "i(a, o) +> ddt(-(c * v(a, o)));");
-    let reversed = Signals::design("signal q: VSignal;", "v(q, gnd) +> c * v(a, o); i(a, o) +> ddt(v(gnd, q));");
-    assert_eq!(Signals::solved(&reversed), Signals::solved(&negated));
+fn hist02_ac3_signal_ddt_ir_equals_ddt_expression_main() {
+    // the charge of a capacitor: `main` lowers `i(a, o) +> ddt(c * v(a, o))` to one `ddt` addend over the expression and nothing
+    // else, and the signal gives the same rows, the state with the tolerance of its nature (`VSignal`, 1e-6)
+    let rows = |ir: &Ir| -> Vec<String> { Signals::solved(ir).lines().map(str::trim).filter(|line| line.contains(".flow +>")).map(str::to_string).collect() };
+    let signal = Signals::design("signal q: VSignal;", "v(q) +> c * v(a, o); i(a, o) +> ddt(q);");
+    assert_eq!(rows(&signal), ["b0.flow +> ddt (c * probe(a, o))"], "{}", Signals::solved(&signal));
+    let body = signal.bodies().find(|body| body.name() == "M").expect("the body M");
+    assert!(body.derivatives().is_empty() && body.branches().len() == 1, "one branch and no site");
+    // against the reference and reversed, the carrier is the value and its negation
+    let reversed = Signals::design("signal q: VSignal;", "v(q, gnd) +> c * v(a, o); i(a, o) +> ddt(gnd, q);");
+    assert_eq!(rows(&reversed), ["b0.flow +> ddt (-(c * probe(a, o)))"], "{}", Signals::solved(&reversed));
     // over a `let` of the block, read once after the contribution
-    let named = Signals::design("", "let vd = v(a, o); let k = 2.0 * c; i(a, o) +> ddt(k * vd);");
-    let bound = Signals::design("signal q: VSignal;", "let vd = v(a, o); let k = 2.0 * c; v(q) +> k * vd; i(a, o) +> ddt(v(q));");
-    assert_eq!(Signals::solved(&bound), Signals::solved(&named));
+    let bound = Signals::design("signal q: VSignal;", "let vd = v(a, o); let k = 2.0 * c; v(q) +> k * vd; i(a, o) +> ddt(q);");
+    assert_eq!(rows(&bound), ["b0.flow +> ddt (k * vd)"], "{}", Signals::solved(&bound));
 }
 
 #[test]
 fn a_signal_over_a_let_of_its_block_read_twice_is_bound_once() {
     // the local of the name is the one a `let` of the same place gives, so the two designs hold the same IR
-    let bound = Signals::design("", "let vd = v(a, o); let q = c * vd; i(a, o) +> ddt(q) + 1.0 * q;");
-    let signal = Signals::design("signal q: VSignal;", "let vd = v(a, o); v(q) +> c * vd; i(a, o) +> ddt(v(q)) + 1.0 * v(q);");
+    let bound = Signals::design("", "let vd = v(a, o); let q = c * vd; i(a, o) +> q * vd + 1.0 * q;");
+    let signal = Signals::design("signal q: VSignal;", "let vd = v(a, o); v(q) +> c * vd; i(a, o) +> v(q) * vd + 1.0 * v(q);");
     assert_eq!(Signals::solved(&signal), Signals::solved(&bound));
     // a `let` the block assigns after the contribution leaves the node the value it was contributed
     let assigned = Signals::design("", "let k = v(a, o); let q = c * k; k = 0.0; i(a, o) +> q + k;");

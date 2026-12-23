@@ -171,7 +171,7 @@ impl ScaleFixture {
         for state in 0..Self::STATES {
             let (from, to) = Self::PAIRS[state % Self::PAIRS.len()];
             lines.push(format!("    charge(q{state}) +> 1e-15 * {} * {} * v({from}, {to});", Self::real(10 + state), Self::shaped((state * 5) % self.chains)));
-            lines.push(format!("    i({from}, {to}) +> ddt(charge(q{state}));"));
+            lines.push(format!("    i({from}, {to}) +> ddt(q{state});"));
         }
         for source in 0..Self::NOISE_SOURCES {
             let (from, to) = match source {
@@ -243,7 +243,7 @@ analog for Compact {
     i(gi, si) +> 1e-9 * vgs;
     i(bi, si) +> 1e-9 * v(bi, si);
     charge(q) +> 1e-15 * vgs;
-    i(gi, si) +> ddt(charge(q));
+    i(gi, si) +> ddt(q);
     i(di, si) +> white_noise(1e-22, \"n0\");
 }
 ";

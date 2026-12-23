@@ -293,8 +293,14 @@ impl ValueLowering<'_, '_, '_> {
 
     /// The value `value` lowered in `scope`, which stands alone, as a root that binds the chains of block `let`s it reads.
     pub(in crate::elaboration) fn lower_standalone_value(&mut self, scope: &mut ElaboratorScope, origin: IrOrigin, value: BodyExpressionId) -> Option<LoweredExpr> {
-        let shared = self.shared_block_lets(scope, value);
-        self.lower_sharing(scope, origin, shared, |values, scope| values.lower_expression(scope, value))
+        self.lower_standalone_reading(scope, origin, value, |values, scope| values.lower_expression(scope, value))
+    }
+
+    /// What `lower` gives of the expression `written` in `scope`, which stands alone, as a root that binds the chains of block `let`s
+    /// `written` reads.
+    pub(in crate::elaboration) fn lower_standalone_reading(&mut self, scope: &mut ElaboratorScope, origin: IrOrigin, written: BodyExpressionId, lower: impl FnOnce(&mut Self, &mut ElaboratorScope) -> Option<LoweredExpr>) -> Option<LoweredExpr> {
+        let shared = self.shared_block_lets(scope, written);
+        self.lower_sharing(scope, origin, shared, lower)
     }
 
     /// The block `let`s `value` reads twice or more, the reads of each `let` it reads counted once, whose source reads a

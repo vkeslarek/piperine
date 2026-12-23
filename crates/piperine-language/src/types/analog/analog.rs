@@ -1,12 +1,12 @@
 //! Analog forms: probes (`v(a, b)`, `potential`), contributions (`+>`) and the core primitives
-//! `std/core.msl` declares (the core modules `ddt`, `limit`, `cross`, .., the functions `ac_stim`, `bound_step` and the
+//! `std/core.msl` declares (the core modules `limit`, `noise`, `cross`, .., the functions `ac_stim`, `bound_step` and the
 //! environment functions of §14.4).
 
 use crate::refusal::forms::AnalogForm;
 use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FnParamData, LanguageItem, ProbeRole, PomResolution};
 
 use crate::types::check::TypeCheckContext;
-use crate::types::stage::{AnalysisArguments, ConstArguments, ContinuousInputs, CrossToleranceArguments, DelayArguments, MisplacedPlacement, PlacementClass, StageContract};
+use crate::types::stage::{ConstArguments, ContinuousInputs, CrossToleranceArguments, MisplacedPlacement, PlacementClass, StageContract};
 use crate::types::module::tables::OpenPlacement;
 use super::AnalogTyping;
 use super::nature_rules::NatureRules;
@@ -205,7 +205,7 @@ impl AnalogTyping<'_, '_> {
     /// it (`E0350`, `E0352`, `E0450`, `E0323`). `cross` and `at`, the core modules with an `Event` result, are placed where a
     /// module is (§13 rule 10): the event they give is then judged as any `Event` where it stands (`E0441`), and its arguments bind to the ports its declaration writes (§3.2). The arguments of a core module are
     /// read through a result with a direct dependence (§8.3.6): a `let` that reads itself through one is a cycle with no
-    /// unknown in it, except through `last_accepted`, whose result has none (§14.15.3).
+    /// unknown in it.
     pub(in crate::types) fn core_module_call(&mut self, expr: BodyExpressionId, module: DeclarationId, item: LanguageItem, args: &[BodyArgument]) -> Option<CheckedType> {
         let (params, result) = self.core_module_signature(module)?;
         if result == CheckedType::Event && self.state.values.event_slot() != Some(expr) {
@@ -226,21 +226,14 @@ impl AnalogTyping<'_, '_> {
         self.note_core_placement(class, expr);
         self.state.result.callees.insert(expr, Callee::Core(item));
         let parameters = CallParameters::declared(&mut self.expressions(), module, 0, &params);
-        // `last_accepted`'s result has no direct dependence on its input (§14.15.3); every other core module's has (§8.3.6)
-        let placement = if item == LanguageItem::LastAccepted { OpenPlacement::AcceptedPast } else { OpenPlacement::DirectCore };
-        self.state.modules.begin_placement(placement);
+        self.state.modules.begin_placement(OpenPlacement::DirectCore);
         let bound = self.expressions().bind_and_check(expr, &parameters, &params, args, None);
         self.state.modules.end_placement();
         let (design, bound, context) = (self.state.design, bound?, self.state.values.context());
         ConstArguments::note(&mut self.state.positions, design, module, &bound);
-        AnalysisArguments::note(&mut self.state.positions, design, module, &bound);
         CrossToleranceArguments::note(&mut self.state.positions, design, module, &bound);
         if item == LanguageItem::At {
             self.carriers().scheduled_time(args);
-        }
-        if item == LanguageItem::Delay {
-            let state = &mut self.state;
-            DelayArguments::note(&mut state.positions, design, state.analog.bindings(), (&state.result.expressions, &state.result.callees), &bound);
         }
         ContinuousInputs::note(&mut self.state.positions, design, context, module, &bound);
         Some(result)

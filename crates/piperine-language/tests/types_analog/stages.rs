@@ -105,8 +105,8 @@ fn stage01_ac1_give_expression_stage_list_const_param_analysis() {
         let c = 1.0 + K;\n\
         let q = scaled(p) + c;\n\
         let t = warm(1.0);\n\
-        let s = last_accepted(v(a, gnd)).unwrap_or(0.0);\n\
-        let d = ddt(v(a, gnd));\n\
+        let s = last_accepted(a, gnd).unwrap_or(0.0);\n\
+        let d = ddt(a, gnd);\n\
         let l = ac_stim(1.0, None) * q;\n\
         v(a, gnd) +> c + t + s + d + l;\n\
         }\n";
@@ -118,8 +118,8 @@ fn stage01_ac1_give_expression_stage_list_const_param_analysis() {
     assert_eq!(stage("scaled(p)"), Some(Stage::Param), "a function of `const` body takes the stage of its argument");
     assert_eq!(stage("scaled(p) + c"), Some(Stage::Param), "the latest of `param` and `const`");
     assert_eq!(stage("warm(1.0)"), Some(Stage::Analysis), "a function whose body reads `temperature()`");
-    assert_eq!(stage("last_accepted(v(a, gnd)).unwrap_or(0.0)"), Some(Stage::Solve));
-    assert_eq!(stage("ddt(v(a, gnd))"), Some(Stage::Continuous), "the declared stage");
+    assert_eq!(stage("last_accepted(a, gnd).unwrap_or(0.0)"), Some(Stage::Solve));
+    assert_eq!(stage("ddt(a, gnd)"), Some(Stage::Continuous), "the declared stage");
     assert_eq!(stage("ac_stim(1.0, None) * q"), Some(Stage::Linearized), "the latest of `linearized` and `param`");
     // the sum of all of them has the latest stage of its parts
     assert_eq!(stage("c + t + s + d + l"), Some(Stage::Linearized));
@@ -141,7 +141,7 @@ fn stage01_ac1_give_expression_stage_list_const_param_analysis() {
     assert_eq!(stage("g()"), Some(Stage::Solve), "a function value bound by a `let` and called");
     // a call of an item that declares its result stage has the later of that stage and of each input with no `#[stage]`
     // limit, the receiver of a method included (B2 of the 5a verification: the index read the solve and was dropped); an
-    // input with a limit is judged against it and not folded: `last_accepted(v(..))` stays `solve` (above)
+    // input with a limit is judged against it and not folded: `last_accepted(..)` stays `solve` (above)
     let src = "module Top(in lines: [Bit; 4]) { }\ndigital for Top { on settle() { let k = (now() > 1.0) as u8; let c = lines[k].changed(); let d = lines[0].changed(); } }\n";
     let design = StagedSource::design(&marks, src);
     let types = Types::check(&design, "Top").unwrap_or_else(|found| panic!("{:?}", CheckedSource::messages(&found)));
@@ -194,15 +194,15 @@ impl IntrinsicStages {
         ("gmin()", Stage::Solve),
         ("source_scale()", Stage::Solve),
         ("is_static()", Stage::Solve),
-        ("last_accepted(v(a, b)).unwrap_or(0.0)", Stage::Solve),
+        ("last_accepted(a, b).unwrap_or(0.0)", Stage::Solve),
         ("v(a, b)", Stage::Continuous),
         ("i(a, b)", Stage::Continuous),
         ("a.inflow()", Stage::Continuous),
-        ("ddt(v(a, b))", Stage::Continuous),
-        ("delay(v(a, b), 1m, None)", Stage::Continuous),
+        ("ddt(a, b)", Stage::Continuous),
+        ("delay(a, 1m, None, b: b)", Stage::Continuous),
         ("limit(v(a, b), |new, old| new, None)", Stage::Continuous),
         ("noise(1e-18, None)", Stage::Continuous),
-        ("convolve(v(a, b), |lag| lag, 1.0, |f| (f, f), None, None)", Stage::Continuous),
+        ("convolve(a, |lag| lag, 1.0, |f| (f, f), None, None, b: b)", Stage::Continuous),
         ("ddx(p, v(a, b))", Stage::Linearized),
         ("ac_stim(1.0, None)", Stage::Linearized),
         ("s.others()", Stage::Discrete),
@@ -215,9 +215,9 @@ impl IntrinsicStages {
             "{}module Top(a: E, b: E, s: Total) {{ p: f64 = 1.0; }}\n\
              analog for Top {{ let t = temperature(); let k = simparam(\"k\"); let d = analysis(Analysis::Dc); let m = multiplicity(); \
              let n = now(); let f = freq(); let g = gmin(); let c = source_scale(); let q = is_static(); \
-             let l = last_accepted(v(a, b)).unwrap_or(0.0); let r = v(a, b); let u = i(a, b); let w = a.inflow(); \
-             let x = ddt(v(a, b)); let y = delay(v(a, b), 1m, None); let z = limit(v(a, b), |new, old| new, None); let o = noise(1e-18, None); \
-             let h = convolve(v(a, b), |lag| lag, 1.0, |f| (f, f), None, None); let e = ddx(p, v(a, b)); let j = ac_stim(1.0, None); bound_step(1n); }}\n\
+             let l = last_accepted(a, b).unwrap_or(0.0); let r = v(a, b); let u = i(a, b); let w = a.inflow(); \
+             let x = ddt(a, b); let y = delay(a, 1m, None, b: b); let z = limit(v(a, b), |new, old| new, None); let o = noise(1e-18, None); \
+             let h = convolve(a, |lag| lag, 1.0, |f| (f, f), None, None, b: b); let e = ddx(p, v(a, b)); let j = ac_stim(1.0, None); bound_step(1n); }}\n\
              digital for Top {{ on settle() {{ let x = s.prev(); let c = s.changed(); let o = s.others(); let a = s; }} }}",
             Self::HEAD
         )
@@ -285,8 +285,9 @@ fn stage04_ac3_not_derive_any_rule_namespace_std_core() {
     // the same declaration at `solve` reads the solve, in the same namespace
     let design = StagedSource::design(&[], src);
     assert_eq!(StageContract::of(&design, StagedSource::std_item(&design, "now")).placement(), PlacementClass::Solve);
-    // a module of the `structure` namespace places by its stage: `ddt` is a `Structure` module, `last_accepted` too
-    assert_eq!(StageContract::of(&design, StagedSource::std_item(&design, "ddt")).placement(), PlacementClass::Structure);
+    // a module whose result reads the solve is a `Structure` one, whatever its namespace; `ddt` is a function, so it reads as a probe does
+    assert_eq!(StageContract::of(&design, StagedSource::std_item(&design, "noise")).placement(), PlacementClass::Structure);
+    assert_eq!(StageContract::of(&design, StagedSource::std_item(&design, "ddt")).placement(), PlacementClass::Solve);
     assert_eq!(StageContract::of(&design, StagedSource::std_item(&design, "bound_step")).placement(), PlacementClass::Analog);
 }
 
@@ -541,7 +542,7 @@ fn stage_of_an_optional_value_passed_down_a_chain_of_lets_is_read_once() {
     // read once per name the check ends, read once per path it takes 2^40 reads. The `max` is left out, so `td` is checked
     // at its own position and the check is clean
     let chain: String = (1..=40).map(|at| format!("let a{at} = if c {{ a{} }} else {{ a{} }}; ", at - 1, at - 1)).collect();
-    let src = format!("module Top(p: Electrical) {{ c: bool = true; }}\nanalog for Top {{ let a0: f64? = None; {chain}i(p) +> delay(v(p), 1n, a40); }}\n");
+    let src = format!("module Top(p: Electrical) {{ c: bool = true; }}\nanalog for Top {{ let a0: f64? = None; {chain}i(p) +> delay(p, 1n, a40); }}\n");
     CheckedSource::assert_standard_top_clean(&src, "Top");
 }
 

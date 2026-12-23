@@ -30,7 +30,7 @@ pub module Relay(a: Electrical, b: Electrical, com: Electrical, no: Electrical) 
 analog for Relay {
     i(a, mid) +> v(a, mid) / r_coil;
     flux(phi) +> l_coil * i(mid, b);
-    v(mid, b) +> ddt(flux(phi));
+    v(mid, b) +> ddt(phi);
     potential(below_drop) +> i_drop - v(a, mid) / r_coil;
     potential(above_pick) +> v(a, mid) / r_coil - i_pick;
 }

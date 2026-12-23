@@ -106,7 +106,7 @@ analog for Inductor {
         potential(link, gnd) +> root * ic.unwrap_or(0.0);
     } else {
         potential(link, gnd) +> root * i(p, n);
-        v(p, n) +> ddt(flux(own)) / multiplier + ddt(flux(coupled));
+        v(p, n) +> ddt(own) / multiplier + ddt(coupled);
     }
 }
 
@@ -169,7 +169,7 @@ analog for GeometricInductor {
         potential(link, gnd) +> root * ic.unwrap_or(0.0);
     } else {
         potential(link, gnd) +> root * i(p, n);
-        v(p, n) +> ddt(flux(own)) / multiplier + ddt(flux(coupled));
+        v(p, n) +> ddt(own) / multiplier + ddt(coupled);
     }
 }
 

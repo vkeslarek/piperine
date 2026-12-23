@@ -15,7 +15,7 @@ pub module Inductor(p: Electrical, n: Electrical) {
 
 analog for Inductor {
     flux(phi) +> l * i(p, n);
-    v(p, n) +> ddt(flux(phi));
+    v(p, n) +> ddt(phi);
 }
 
 /// A gate driver: `gate` follows `cmd` `delay` later. `armed` is the command as the driver received it.

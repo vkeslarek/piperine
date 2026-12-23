@@ -599,7 +599,7 @@ impl<'design> Classifier<'design> {
                         Some(module) => (CallClass::Instance { module: Some(module), via: None }, Some(module)),
                         None => (CallClass::Function, None),
                     },
-                    // an `extern "intrinsic"` module (`ddt`, `cross`): the simulator provides its body, so the placement
+                    // an `extern "intrinsic"` module (`noise`, `cross`): the simulator provides its body, so the placement
                     // places no module of the design; its ports name the arguments
                     DeclarationKind::Module(m) if m.is_intrinsic() => (CallClass::Instance { module: None, via: None }, Some(d)),
                     DeclarationKind::Module(_) => (CallClass::Instance { module: Some(d), via: None }, Some(d)),

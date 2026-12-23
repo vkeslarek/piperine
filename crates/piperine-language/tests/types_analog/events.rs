@@ -350,12 +350,12 @@ fn a_definition_and_a_commit_are_e0221() {
 #[test]
 fn a_placement_in_a_reaction_is_e0350() {
     // DIG-05 AC 10 (§8.3.4): a module placed in a reaction body, in a `fn` or in a closure is
-    // `E0350`, at the placement; a core module (`ddt`, `limit`) in a reaction body is too. `cross`
+    // `E0350`, at the placement; a core module (`noise`, `limit`) in a reaction body is too. `cross`
     // and `at` in a reaction body are `E0350` too (Appendix B.2.1, rows 22 and 24: `E0443` is retired, T221 and T280).
     let items = "module Child() { }\nmodule Top(in clk: Bit, p: Electrical) { }\n";
     for (body, at, code) in [
         ("let c = Child();", "Child()", "E0350"),
-        ("let d = ddt(v(p));", "ddt(v(p))", "E0350"),
+        ("let d = noise(1.0);", "noise(1.0)", "E0350"),
         ("let e = cross(v(p));", "cross(v(p))", "E0350"),
         ("let t = at(1.0);", "at(1.0)", "E0350"),
     ] {

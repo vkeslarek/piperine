@@ -74,7 +74,7 @@ module Lag(x: f64) -> f64 {
     signal y: State;
     potential(y)
 }
-analog for Lag { flow(y) +> tau * ddt(potential(y)) + potential(y) - x; }
+analog for Lag { flow(y) +> tau * ddt(y) + potential(y) - x; }
 
 module LagBench() {
     signal inp: Electrical;
@@ -130,7 +130,7 @@ module Integ(x: f64, ic: Option<f64>, reset: Option<bool>) -> f64 {
 }
 analog for Integ {
     let hold = reset.unwrap_or(false) || (ic.is_some() && is_static());
-    if hold { potential(y) +> ic.unwrap_or(0.0); } else { flow(y) +> ddt(potential(y)) - x; }
+    if hold { potential(y) +> ic.unwrap_or(0.0); } else { flow(y) +> ddt(y) - x; }
 }
 
 module FeedbackBench() {

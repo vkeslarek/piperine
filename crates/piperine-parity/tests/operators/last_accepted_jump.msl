@@ -15,12 +15,12 @@ module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
 analog for Resistor { i(p, n) +> v(p, n) / r; }
 
 module Cap(p: Electrical, n: Electrical) { signal q: Charge; c: f64; }
-analog for Cap { charge(q) +> c * v(p, n); i(p, n) +> ddt(charge(q)); }
+analog for Cap { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }
 
 module Hold(p: Electrical, q: Electrical) {}
-analog for Hold { v(q, gnd) +> last_accepted(v(p, gnd)).unwrap_or(-1.0); }
+analog for Hold { v(q, gnd) +> last_accepted(p, gnd).unwrap_or(-1.0); }
 
-module Sample(p: Electrical, in clk: Bit, out s: Bit<f64> = -2.0) { let held = last_accepted(v(p, gnd)); }
+module Sample(p: Electrical, in clk: Bit, out s: Bit<f64> = -2.0) { let held = last_accepted(p, gnd); }
 digital for Sample { on clk.changed() { s <- held.unwrap_or(-1.0); } }
 
 module JumpBench() {

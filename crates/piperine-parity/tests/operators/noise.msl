@@ -89,7 +89,7 @@ module FrequencyDensityBench() {
 }
 analog for FrequencyDensityBench { i(o, gnd) +> noise(1e-20 * freq(), "ramp"); }
 
-/// A source into `ddt(c * n)`: the response `j w c`.
+/// A source into `ddt(q)`, `q` the charge `c * n`: the response `j w c`.
 module ThroughDdtBench() {
     signal q: Charge;
     signal o: Electrical;
@@ -98,7 +98,7 @@ module ThroughDdtBench() {
 analog for ThroughDdtBench {
     let n = noise(1e-12, "n");
     charge(q) +> 1n * n;
-    i(o, gnd) +> ddt(charge(q));
+    i(o, gnd) +> ddt(q);
 }
 
 /// A source through `delay(n, 1 us)`: the response `exp(-j w td)`, of magnitude 1.
@@ -110,7 +110,7 @@ module ThroughDelayBench() {
 analog for ThroughDelayBench {
     let n = noise(1e-12, "n");
     potential(held) +> n;
-    i(o, gnd) +> delay(potential(held), 1u);
+    i(o, gnd) +> delay(held, 1u);
 }
 
 /// A negative density is read only by a noise sweep: 1 mA into 1 kohm is 1 V at the operating point.

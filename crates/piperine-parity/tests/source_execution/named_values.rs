@@ -71,7 +71,7 @@ impl ReadTwice {
                 i(a, gnd) +> v(a) / ({w} * r);
                 if v(a) > 0.5 {{ i(a, gnd) +> v(a) * {k} * 1.0e-5; }} else {{ i(a, gnd) +> v(a) * {w} * 1.0e-6; }}
                 charge(q) +> v(a) * {k} * 1.0e-12;
-                i(a, gnd) +> ddt(charge(q));
+                i(a, gnd) +> ddt(q);
             }}
             module Bench() {{
                 signal s: Electrical;
@@ -204,7 +204,7 @@ impl ParamOnlyChain {
             analog for Device {{
                 i(a, gnd) +> v(a) / ({previous} * 1000.0);
                 charge(q) +> v(a) * {previous} * 1.0e-12;
-                i(a, gnd) +> ddt(charge(q));
+                i(a, gnd) +> ddt(q);
             }}
             module Bench() {{
                 signal s: Electrical;

@@ -12,7 +12,7 @@ pub module Capacitor(p: Electrical, n: Electrical) {
     signal q: Charge;
     c: f64 where c >= 0.0;
 }
-analog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(charge(q)); }
+analog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }
 
 /// Independent voltage source: a DC value scaled by source stepping, plus a small-signal stimulus.
 pub module Vsource(p: Electrical, n: Electrical) {
@@ -41,10 +41,10 @@ analog for Diode {
     let vd    = limit(v(a, k), |new, old| pnjlim(new, old, nvt, vcrit), vcrit);
     let id    = is * ((vd / nvt).exp() - 1.0);
     charge(q) +> cj0 * vd;
-    i(a, k) +> id + gmin() * vd + ddt(charge(q));
+    i(a, k) +> id + gmin() * vd + ddt(q);
 }
 
-/// Junction diode with transit-time charge `ddt(tt * id)`, nonlinear in the limited junction
+/// Junction diode with transit-time charge `tt * id`, nonlinear in the limited junction
 /// voltage (a separate module so `Diode`'s elaborated shape stays the frozen goldens').
 pub module DiodeTt(a: Electrical, k: Electrical) {
     signal q: Charge;
@@ -58,5 +58,5 @@ analog for DiodeTt {
     let vd    = limit(v(a, k), |new, old| pnjlim(new, old, nvt, vcrit), vcrit);
     let id    = is * ((vd / nvt).exp() - 1.0);
     charge(q) +> tt * id;
-    i(a, k) +> id + gmin() * vd + ddt(charge(q));
+    i(a, k) +> id + gmin() * vd + ddt(q);
 }

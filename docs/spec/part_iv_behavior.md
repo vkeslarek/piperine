@@ -225,8 +225,8 @@ conjunction of the conditions of the `if` and `match` arms that enclose it.
 **Examples**
 
 ```rust
-analog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(charge(q)); }     // `signal q: Charge;` in the module
-analog for Inductor  { flux(phi) +> l * i(p, n); v(p, n) +> ddt(flux(phi)); }     // `signal phi: Flux;` in the module
+analog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }     // `signal q: Charge;` in the module
+analog for Inductor  { flux(phi) +> l * i(p, n); v(p, n) +> ddt(phi); }     // `signal phi: Flux;` in the module
 
 module Switch(a: Electrical, b: Electrical, in ctl: Bit) {}
 analog for Switch {
@@ -264,8 +264,8 @@ module Coupled(p1: Electrical, n1: Electrical, p2: Electrical, n2: Electrical) {
 analog for Coupled {
     flux(phi1) +> l1 * i(p1, n1) + mu * i(p2, n2);
     flux(phi2) +> l2 * i(p2, n2) + mu * i(p1, n1);
-    v(p1, n1) +> ddt(flux(phi1));
-    v(p2, n2) +> ddt(flux(phi2));
+    v(p1, n1) +> ddt(phi1);
+    v(p2, n2) +> ddt(phi2);
 }
 ```
 
@@ -306,8 +306,8 @@ a host procedure over them (§16.3). One `analog` block serves every analysis. W
 - **§11.1.3** In a reaction, the solve is the one whose solution the reaction reads. So
   `is_static()` holds there exactly at the instants of an operating point or a `Dc` point.
 - **§11.1.4** **The small-signal rule.** A small-signal sweep linearizes the equations the
-  `analog` blocks execute *under the sweep's own flags* (`is_static()` false, `ddt(x)` read as
-  `jω·x`), at the solution and discrete state it is taken around. That is the operating point's
+  `analog` blocks execute *under the sweep's own flags* (`is_static()` false, `ddt(a)` read as
+  `jω·v(a)`), at the solution and discrete state it is taken around. That is the operating point's
   solution and state or, in a periodic analysis (§16.3), those of each point of a periodic
   transient. Nothing else is said about the sweep.
 - **§11.1.5** Consequences of §11.1.4, not further rules:
@@ -318,7 +318,7 @@ a host procedure over them (§16.3). One `analog` block serves every analysis. W
   | `idt` with an `ic` | held at `ic` | `1/jω` |
   | a capacitor held at an initial voltage (`CapIc`, §16) | a potential source | a capacitor |
   | a discrete carrier | its settled value | constant: no response |
-  | `delay(x, td)` | `x` | `exp(−jω·td)·x` |
+  | `delay(a, td)` | `v(a)` | `exp(−jω·td)·v(a)` |
 
 - **§11.1.6** A sampled system that has a small-signal response around an operating point states
   it: under `!analysis(Analysis::Transient)` it writes the same transfer with `delay`. `zi_nd` (§22.2) is written
@@ -330,7 +330,7 @@ a host procedure over them (§16.3). One `analog` block serves every analysis. W
   contributions is fully correlated. Two instances are independent. The name only groups sources in
   reports.
 - **§11.1.9** In `Noise`, every operator applies its small-signal response to a noise result, as
-  to any signal: `ddt(n)` is `jω·n`, `delay(n, td)` is `exp(−jω·td)·n`, a `laplace_*` filter is
+  to any signal: with `n` the noise the potential of `a` carries, `ddt(a)` is `jω·n`, `delay(a, td)` is `exp(−jω·td)·n`, a `laplace_*` filter is
   `H(jω)·n`. Partly correlated noise is one instance read along two paths.
 
 Two points are open: whether "constant during an analysis" in §11.1.1 needs a row for a periodic
@@ -345,7 +345,7 @@ i(a, mid) +> n;
 i(mid, b) +> -n;          // fully correlated
 ```
 
-Induced gate noise is `n` in the drain and `ddt(c * n)` in the gate: one source, two paths.
+Induced gate noise is `n` in the drain and `ddt(q)` in the gate, with `charge(q) +> c * n;`: one source, two paths.
 
 ### 11.2 Bounded state
 
@@ -367,7 +367,7 @@ module Bounded(p: Electrical, n: Electrical) {
 analog for Bounded {
     potential(excess) +> pos(xs) - hi;
     potential(falling) +> -drift;
-    if at_hi { pos(xs) +> hi; } else { rate(xs) +> ddt(pos(xs)) - drift; }
+    if at_hi { pos(xs) +> hi; } else { rate(xs) +> ddt(xs) - drift; }
 }
 digital for Bounded {
     on above(potential(excess)) { at_hi <- true; }
@@ -791,9 +791,9 @@ analog for Water {
     potential(superheat) +> temp(t) - tb;
     potential(vaporized) +> absorbed - mass * hv;
     match ph {
-        Phase::Liquid  => { pwr(t) +> ddt(potential(liquid_heat)); }
+        Phase::Liquid  => { pwr(t) +> ddt(liquid_heat); }
         Phase::Boiling => { temp(t) +> tb; }                 // held; the heat vaporizes
-        Phase::Vapor   => { pwr(t) +> ddt(potential(vapor_heat)); }
+        Phase::Vapor   => { pwr(t) +> ddt(vapor_heat); }
     }
 }
 
@@ -830,17 +830,17 @@ library (§22), written in the language over this section.
 
 | Primitive | Kind | Meaning | Earliest stage of the result; latest stage an input admits | § |
 | --- | --- | --- | --- | --- |
-| `potential`, `flow`, every probe function; `p.inflow()` | `fn` | probes (§6) | `continuous` | 14.1 |
+| `potential`, `flow`, `v`, `i`, `temp`, `pwr`, `charge`, `flux` and every probe function over them; `p.inflow()` | `fn` | probes (§6) | `continuous` | 14.1 |
 | `ddx(e, probe)` | `fn` | partial derivative | `linearized`; wherever the module computes a run-time value, a reaction excepted (§14.2.1) | 14.2 |
 | `ac_stim(mag, phase: Option<f64>)` | `fn` | small-signal stimulus | `linearized`; where `ddx` is (§14.3.1) | 14.3 |
 | `temperature()`, `simparam(name) -> Option<f64>`, `analysis(a)` for an analysis kind | `fn` | environment, constant during an analysis | `analysis` | 14.4 |
 | `now()`, `freq()`, `gmin()`, `source_scale()`, `is_static()`, `is_operating_point()` | `fn` | environment of the solve (§16.2) | `solve` | 14.4 |
-| `ddt(x, abstol: Option<f64>)` | module | time derivative; its argument is a state of the jump rule (§15.2) | `continuous`; `x` at most `continuous` | 14.5 |
-| `delay(x, td, max: Option<f64>, order: Option<DelayInterpolation>)` | module | `x` as it was `td` ago | `continuous`; `td` at most `analysis` when `max` is left out, `max` at most `analysis`, `order` `const` | 14.6 |
+| `ddt(a, b: Option<N>)` | `fn` over a carrier `N: Continuous` | time derivative of the potential of the branch; its history is the carrier's (§5.3.12) and a state of the jump rule (§15.2) | `continuous` | 14.5 |
+| `delay(a, td, max: Option<f64>, order: Option<DelayInterpolation>, b: Option<N>)` | `fn` over a carrier | the potential of the branch as it was `td` ago | `continuous`; `td` at most `analysis` when `max` is left out, `max` at most `analysis`, `order` `const` | 14.6 |
 | `limit(x, f, seed: Option<f64>)` | module | Newton step limiting (§18) | `continuous` | 14.7 |
 | `noise(psd, name: Option<str>)` | module | noise source | `continuous` | 14.8 |
-| `convolve(x, second_integral, steady, response, reltol: Option<f64>, abstol: Option<f64>)` | module | `x` convolved with a kernel over its accepted history | `continuous`; `second_integral`, `steady`, `response`, `reltol`, `abstol` at most `analysis` (Appendix B.2.1, row 19) | 14.14 |
-| `last_accepted(x)` | module, result `Option<f64>` | `x` at the last accepted time point | `solve`; `x` at most `linearized` | 14.15 |
+| `convolve(a, second_integral, steady, response, reltol: Option<f64>, abstol: Option<f64>, b: Option<N>)` | `fn` over a carrier | the potential of the branch convolved with a kernel over its accepted history | `continuous`; `second_integral`, `steady`, `response`, `reltol`, `abstol` at most `analysis` (Appendix B.2.1, row 19) | 14.14 |
+| `last_accepted(a, b: Option<N>)` | `fn` over a carrier, result `Option<f64>` | the potential of the branch at the last accepted time point | `solve` | 14.15 |
 | `cross`, `at` | module, result `Event` | located and scheduled events (§13) | `cross`: `ttol` and `etol` at most `param`; `at`: its argument at most `discrete` | 14.9 |
 | `s.changed()`, `settle()` | method, `fn`, result `Event` | (§13) | `discrete` | 14.9 |
 | `bound_step(dt)` | `fn` | the next step is at most `dt` | `linearized`; where `ddx` is (§14.10.1) | 14.10 |
@@ -858,13 +858,12 @@ through a function (P4.4).
 Each `fn` and each module of the table is declared in `std::core`
 ([Part VII §22.8](part_vii_stdlib.md#228-core-primitives)) and is `extern "intrinsic"`: a function (§3 rule 10) or a module
 (§8.5.17) whose declaration states its signature and its stages, and whose contract is this section. The prelude re-exports
-them. Examples of the declarations (P4.5): `#[stage(solve)] fn now() -> f64;`
+them. A function over a carrier is declared like `potential` (`N: Continuous`) and places nothing (rule 3a). Examples of the declarations (P4.5): `#[stage(solve)] fn now() -> f64;`
 `#[stage(analysis)] fn temperature() -> Option<f64>;` `#[stage(linearized)] fn ddx<P: Probe>(e: f64, probe: P) -> f64;`
 `module at(#[stage(discrete)] t: f64) -> Event {}`
 `module cross(e: f64, #[stage(param)] ttol: Option<f64>, #[stage(param)] etol: Option<f64>) -> Event {}`
-`#[stage(solve)] module last_accepted(#[stage(linearized)] x: f64) -> Option<f64> {}`: its input stands at row 20 of Appendix B.2.1
-in a module body and at row 23 in `analog`; its limit `linearized` keeps the stage of `x` out of the result's, which is `solve` (SM-23,
-user-approved 2026-12-22: the limit `continuous` the 5a fix round wrote is lifted with exception 12).
+`#[stage(continuous)] fn ddt<N: Continuous>(a: N, b: Option<N>) -> f64;`
+`#[stage(solve)] fn last_accepted<N: Continuous>(a: N, b: Option<N>) -> Option<f64>;`.
 
 **Static semantics**
 
@@ -875,19 +874,26 @@ user-approved 2026-12-22: the limit `continuous` the 5a fix round wrote is lifte
   privilege lent to it by the name; the compiler knows a `std` item by the identity of its declaration, never by its spelling (P1.7). A probe function is declared like any function (§6 rule 4).
 - **§14 rule 2** A core `fn` follows §3: a function that calls one is callable only where that
   primitive is allowed.
-- **§14 rule 3** A core module is an intrinsic module of `std` (P1.2) and follows §8.3.1 to §8.3.5 and no other rule (§8.3.6).
+- **§14 rule 3** A core module is an intrinsic module of `std` (P1.2): `limit`, `noise`, `cross` and `at`. It follows §8.3.1 to §8.3.5 and no other rule (§8.3.6).
   It takes no param block, has no `pub` items, and an alias cannot target it (`E0380`; exception 3). A placement of one is an
   instance like any (P5.3): bound by a `let` it has the name of the `let`; otherwise it is anonymous, with the path component
   `<module>#[<k>]` the host reads (§21 rule 3). Its result is a named value that the placer may read any number of times (P5.4).
+- **§14 rule 3a** **A function over a carrier places nothing.** `ddt`, `delay`, `last_accepted` and `convolve` are intrinsic
+  functions (§3 rule 10), bounded by `N: Continuous` as `potential` is; their first parameter and `b` name a branch as a probe's
+  nodes do. They add no instance and no path, and stand in a `fn`, a closure and a reaction body wherever a probe stands. An `f64`
+  expression in the place of the carrier is `E0187` (§5.3.12). Over a node that a run-time condition chooses, each call reads the
+  past of the node chosen, as a probe of it reads that node's potential *(PARA REVISÃO)*.
 - **§14 rule 4** An expression's stage says where a call of a core function may stand (P4.1): the environment functions of stage
   `analysis` stand in every run-time position and in a position that admits `analysis`; those of stage `solve` stand where a
   position admits `solve` (not in a definition, §8.2.5, nor the argument of `at`). No environment function stands in a `const`
   context (§8.1.21).
-- **§14 rule 5** The value inputs of `ddt`, `delay`, `limit`, `noise`, `convolve` and `last_accepted` are `f64` expressions read
-  by the solver, of any stage up to `linearized` (Appendix B.2.1, row 20 in a module body, row 23 in `analog`; §14.2.1): `ddx` and
-  `ac_stim` stand in them wherever the module is placed, the input of `last_accepted` included (SM-23, user-approved 2026-12-22). A position takes any
+- **§14 rule 5** The value inputs of `limit` and `noise`, and the arguments of the functions of rule 3a other than the carrier
+  (`td`, `max`, the kernel of `convolve`), are expressions read by the solver, of any stage up to `linearized` (Appendix B.2.1,
+  row 20 in a module body, row 23 in `analog`; §14.2.1) or the earlier stage rows 1, 15 and 19 give. A position takes any
   expression of its type and stage: `let`, `if let`, `match`, loops, a call of any function and an `Option` binding are legal
-  wherever a block is (P3.6). A `Logic` reaches one through a function (§11 rule 13).
+  wherever a block is (P3.6). A `Logic` reaches one through a function (§11 rule 13). `idt(e)` takes any `f64` expression and adds
+  no unknown for it. The carrier is not an operand: a quantity that is not the potential of one is first a signal
+  (§5.3.12), whose contribution takes any expression of a contribution, `ddx` and `ac_stim` included.
 
 **Dynamic semantics**
 
@@ -902,7 +908,9 @@ user-approved 2026-12-22: the limit `continuous` the 5a fix round wrote is lifte
 - **§14 rule 9** A core module's state advances whatever run-time control flow surrounds its placement (§8.3.14), and an `if`
   or `match` whose condition has stage `const` elaborates only the arm taken (P3.7): the instance of the other arm does not
   exist and has no state. A condition of a later stage keeps every arm, so every instance in it advances. Its value inputs
-  are evaluated at every accepted solution for that purpose.
+  are evaluated at every accepted solution for that purpose. **The history of a function over a carrier is the carrier's**: it
+  advances at every accepted solution whether or not a call of the function executes, and a call under an untaken branch reads
+  it and adds nothing.
 
 > **Resolution.** §14 rule 3 and §14 rule 4 bound what "follows rules 1–5" and "everywhere" mean. §14 rule 9 makes §8.3.14
 > concrete for modules the simulator implements, by the conditional class of P3.3.
@@ -924,6 +932,8 @@ user-approved 2026-12-22: the limit `continuous` the 5a fix round wrote is lifte
 | §8.1 | an environment function in a const context (`E0323`, `E0188`) | elaboration |
 | §8.2 | `now()`, `freq()`, `gmin()`, `source_scale()`, `is_static()` or a probe in a definition (`E0336`) | elaboration |
 | §8.3 | a core module placed in a `fn`, a closure or a reaction body, an event source included (`E0350`) | elaboration |
+| §5.3.12 | a value where a function of rule 3a reads a carrier (`E0187`) | elaboration |
+| §3.2 | a tolerance given to `ddt`: `E0180` as the second argument (it binds `b`), `E0141` as a third, `E0140` by the name `abstol:` (§14.5.2) | elaboration |
 
 ### 14.1 Probes
 
@@ -1066,40 +1076,51 @@ with `mag` and `phase` evaluated at the operating point.
 
 ### 14.5 `ddt`
 
-`module ddt(x: f64, abstol: Option<f64>) -> f64` is the time derivative of `x`. Its argument is a
-state of the jump rule (§15.2).
+`fn ddt<N: Continuous>(a: N, b: Option<N>) -> f64` is the time derivative of the potential of the branch from `a` to `b`, `b`
+left out the reference (§6). Its argument is a state of the jump rule (§15.2).
 
 **Static semantics**
 
-- **§14.5.1** `x` is a value input: any `f64` expression (§14 rule 5). The result is a
-  continuous expression with a direct dependence on `x` (§8.3.6).
-- **§14.5.2** `abstol` is the absolute tolerance of the state `x` in the truncation-error test
-  (§17.2.1). Left out, the simulator derives
-  it from the tolerances of the natures `x` reads.
+- **§14.5.1** `a` is a carrier or a node, `b` the second node of a branch. The result is a continuous expression with a direct
+  dependence on the potential of `a` and `b`, as a probe's has (§8.3.6): `ddt(a, b)` is the derivative of `potential(a, b)`, of
+  `v(a, b)` for an `Electrical`. An `f64` expression is `E0187` (§5.3.12).
+- **§14.5.2** `ddt` has no tolerance argument: one is refused by the one argument rule (§3.2), `ddt(q, 1e-9)` with `E0180` (the
+  second argument binds `b`), `ddt(q, n, 1e-9)` with `E0141` and `ddt(q, abstol: 1e-9)` with `E0140`. The tolerance of the state
+  in the truncation-error test (§17.2.1) is the `ABSTOL` of the `Potential<Q>` impl of the nature of the carrier. A nature
+  written for a charge gives it there (`Charge`, [§22.2.18](part_vii_stdlib.md#222-analog)).
+- **§14.5.2a** `ddt` places nothing. Two reads of `ddt(q)` in one module read one history, kept for the carrier, and a `fn` or
+  a closure that receives a carrier may call it: `|[a], _| 1n * ddt(a)` is a legal `value:` of a behavioural source.
 
-> **Resolution.** §14.5.2 assigns `abstol` its role. The source design gives the parameter and no
-> text for it.
+A capacitor is written with a signal for its charge; the term the solver gets is the charge itself, with no unknown (§6 rule 19):
+
+```rust,fragment
+signal q: Charge;
+charge(q) +> capacitance * v(p, n);
+i(p, n) +> ddt(q);
+```
 
 **Dynamic semantics.** Per solve: the `ddt` row of §16.2. In a transient step the derivative is
 the integration method's (§17.2); in a jump solve, which is a transient step (§15.2), it is the
 same.
 
-- **§14.5.3** State: the accepted history of `x`. Across a jump `x` is continuous wherever the
+- **§14.5.3** State: the accepted history of the potential. Across a jump it is continuous wherever the
   equations allow (§15.2.1). The history is kept across a jump; the previous derivative is
   dropped only in the steps §15.2.6 restarts.
 - **§14.5.4** Read in a reaction or an event argument, the result is the derivative in the
   solution read: 0 at an equilibrium solution; after the step that read a jump, that step's
-  derivative, which is the change of `x` across the step divided by the step (§15.2.6), so it
+  derivative, which is the change of the potential across the step divided by the step (§15.2.6), so it
   has the sign of the change.
-- **§14.5.5** In `Noise`, `ddt(n)` of a noise result is `jω·n` (§11.1.9).
+- **§14.5.5** In `Noise`, `ddt(q)` of a node whose expression carries a noise result `n` is `jω·n` (§11.1.9).
 
 ### 14.6 `delay`
 
-`module delay(x: f64, td: f64, max: f64?, #[stage(const)] order: DelayInterpolation?) -> f64` is `x` as it was `td` ago.
+`fn delay<N: Continuous>(a: N, td: f64, max: Option<f64>, #[stage(const)] order: Option<DelayInterpolation>, b: Option<N>) -> f64`
+is the potential of the branch from `a` to `b` as it was `td` ago. `b` is last and is passed by name, `delay(a, td, b: n)`
+*(PARA REVISÃO: `order` stands before `b`)*.
 
 **Static semantics**
 
-- **§14.6.1** `x` and `td` are value inputs: `f64` expressions (§14 rule 5), read at stage at most `continuous`.
+- **§14.6.1** `a` is a carrier (§14 rule 3a); `td` and `max` are `f64` expressions (§14 rule 5), read at stage at most `continuous`.
 - **§14.6.2** Without `max`, `td` **MUST** have stage at most `analysis` (Appendix B.2.1, row 15; exception 8): an expression
   over params, constants and the environment constant during an analysis. The test is the stage of the expression and never
   what the compiler happens to know, so a `td` that reaches a probe, a carrier or the environment of the solve through a
@@ -1114,16 +1135,16 @@ same.
 **Dynamic semantics.** Per solve: the `delay` row of §16.2. In a sweep, `td` is its value at the
 operating point.
 
-- **§14.6.3** State: the accepted history of `x` over the last `td`, or `max`. A jump leaves it
+- **§14.6.3** State: the accepted history of the potential over the last `td`, or `max`, kept for the carrier. A jump leaves it
   untouched (§15.2.5). Between two accepted points the history is read by `order`: `Linear` the line through
-  them; `Quadratic` the quadratic through them and the point before them, so a quadratic `x` is read back
+  them; `Quadratic` the quadratic through them and the point before them, so a quadratic potential is read back
   exactly (the line where no point is before them); `Mixed` that quadratic unless its value leaves the range of
   the three values, the line then (ngspice's `LTRAquadInterp`, `LTRAlinInterp`, `ltraload.c`; *PARA REVISÃO: the rule
   of `Mixed` as the LTRA model's author states it, 2026-12-22*). A time inside the present step takes the last two
-  accepted points and the present `x` as the three.
-- **§14.6.4** `td == 0` returns `x`. With `max`, a `td` above `max` reads as `max`. A negative
+  accepted points and the present potential as the three.
+- **§14.6.4** `td == 0` returns the potential. With `max`, a `td` above `max` reads as `max`. A negative
   `td` is a run error.
-- **§14.6.5** `delay` adds no time point. A corner of `x` reappears `td` later without one.
+- **§14.6.5** `delay` adds no time point. A corner of the potential reappears `td` later without one.
 
 > **Resolution.** §14.6.2 and §14.6.4 complete "with `max`, `td` may vary up to it" in the way
 > Verilog-AMS LRM 2.4 §4.5.7 does for `absdelay`.
@@ -1237,8 +1258,9 @@ There is no `discontinuity()`: a discontinuity is a discrete carrier change that
 
 ### 14.14 `convolve`
 
-`module convolve<K: Fn(f64) -> f64, R: Fn(f64) -> (f64, f64)>(x: f64, #[stage(analysis)] second_integral: K, #[stage(analysis)] steady: f64, #[stage(analysis)] response: R, #[stage(analysis)] reltol: Option<f64>, #[stage(analysis)] abstol: Option<f64>) -> f64`
-is `y(t) = ∫₀^∞ k(τ) · x(t − τ) dτ`, the convolution of `x` with a kernel `k` over the accepted history of `x`.
+`fn convolve<N: Continuous, K: Fn(f64) -> f64, R: Fn(f64) -> (f64, f64)>(a: N, #[stage(analysis)] second_integral: K, #[stage(analysis)] steady: f64, #[stage(analysis)] response: R, #[stage(analysis)] reltol: Option<f64>, #[stage(analysis)] abstol: Option<f64>, b: Option<N>) -> f64`
+is `y(t) = ∫₀^∞ k(τ) · x(t − τ) dτ`, the convolution of the potential `x` of the branch from `a`
+to `b` with a kernel `k` over its accepted history.
 The model describes the kernel three ways, one per kind of solve, because none of them gives the
 others cheaply: the simulator does not integrate a kernel numerically or transform it.
 
@@ -1255,17 +1277,14 @@ A first-order low-pass of time constant `tau` has `k(t) = exp(−t/tau)/tau`, so
 ```msl
 module Lowpass(a: Electrical, b: Electrical) {
     tau: f64 = 1u;
-    let y = convolve(v(a),
-        |lag| lag - tau * (1.0 - (-lag / tau).exp()),
-        1.0,
-        |f| { let wt = 2.0 * PI * f * tau; (1.0 / (1.0 + wt * wt), -wt / (1.0 + wt * wt)) });
+    let y = convolve(a, |lag| lag - tau * (1.0 - (-lag / tau).exp()), 1.0, |f| { let wt = 2.0 * PI * f * tau; (1.0 / (1.0 + wt * wt), -wt / (1.0 + wt * wt)) });
 }
 analog for Lowpass { v(b) +> y; }
 ```
 
 **Static semantics**
 
-- **§14.14.1** `x` is a value input and `steady` is an `f64` expression (§14 rule 5); `second_integral` and `response`
+- **§14.14.1** `a` is a carrier (§14 rule 3a) and `steady` is an `f64` expression (§14 rule 5); `second_integral` and `response`
   are functions or closures that keep no state (§3), as the `f` of `limit` is. Any expression of its type is legal in an
   input: a closure that calls a `fn`, binds an `Option`, or is chosen by a param (P3.6). The test of what the kernel may read
   is the **content stage** of the argument (P2.6): the stage of the body of a closure leaf with its parameters taken as
@@ -1276,7 +1295,7 @@ analog for Lowpass { v(b) +> y; }
   row 19). A probe or a `linearized` read written in a closure is its content, so it is `E0458` at the argument (SM-23: the body of the closure admits what its call site admits).
 - **§14.14.2** `reltol` and `abstol`, when given, have stage at most `analysis` (Appendix B.2.1, row 19); a later stage is
   `E0458`.
-- **§14.14.3** `convolve` is allowed where instances go (§8.3.4) and `analog` reads them. Its result is a continuous
+- **§14.14.3** `convolve` places nothing and stands where a probe stands (§14 rule 3a). Its result is a continuous
   expression with a direct dependence on `x` (§8.3.6).
 - **§14.14.4** For `ddx` the result of `convolve` is held constant, as the result of any instance is (§14.2.3).
 
@@ -1300,9 +1319,8 @@ analog for Lowpass { v(b) +> y; }
   nothing more recent than `T` ago; a model caps its step with `bound_step` where its accuracy needs it.
 - **§14.14.11** A value of `second_integral`, `steady` or `response` that is not finite fails the solve (`E0507`),
   naming the instance.
-- **§14.14.12** The input `x` and the `steady` may call a closure or bind an `Option`; the result is the value the same
-  expression gives written inline. A param's derivative through a convolution is the finite difference within
-  `ToleranceContract` (`sens`).
+- **§14.14.12** The `steady` may call a closure or bind an `Option`; the history is the carrier's. A param's derivative through
+  a convolution is the finite difference within `ToleranceContract` (`sens`).
 
 > **Resolution.** §14.14.6 is how a convolution with a kernel that has no finite-state form is evaluated by a
 > circuit simulator's lossy line: the signal is piecewise linear between accepted points and the kernel's integrals
@@ -1311,27 +1329,27 @@ analog for Lowpass { v(b) +> y; }
 
 ### 14.15 `last_accepted`
 
-`#[stage(solve)] module last_accepted(#[stage(linearized)] x: f64) -> Option<f64>` is `x` as it stood at the last accepted time point, a state of
-the module.
+`#[stage(solve)] fn last_accepted<N: Continuous>(a: N, b: Option<N>) -> Option<f64>` is the potential of the branch from `a` to
+`b` as it stood at the last accepted time point, a state of the carrier.
 
 **Static semantics**
 
-- **§14.15.1** `x` is a value input: an `f64` expression of any stage up to `linearized` (Appendix B.2.1, row 20; SM-23,
-  user-approved 2026-12-22): a `ddx` there is the partial derivative at the accepted solution. The result has stage `solve`, so it is read wherever a position admits `solve`, a body `let`,
-  a value input or an `analog` statement among them, and not in a definition or the argument of `at` (`E0336`, `E0442`).
-- **§14.15.2** It is a core module (§14 rule 3): placed in a reaction body or in a `fn` it is `E0350`. A `fn` that calls it is
-  therefore `E0350` itself, and no `fn` reads it.
-- **§14.15.3** The result has **no direct dependence** on `x` (§8.3.5): the result is the value of a previous point, so a
-  model that reads its own accepted past is not a loop with no unknown. A body `let` **MAY** read itself through it
-  (§8.2.16): `let q = charge(last_accepted(q), ..);` is legal feedback, and the read has the type `f64` of the input, so the
-  `let`'s value **MUST** be an `f64` (`E0180`).
-- **§14.15.4** For `ddx` the tangent of `last_accepted(x)` against every leaf is 0 (a value fixed during the solve; §14.2.3).
+- **§14.15.1** `a` is a carrier; an `f64` expression is `E0187` (§5.3.12). The result has stage `solve`, so it is read wherever a
+  position admits `solve`, a body `let`, a value input or an `analog` statement among them, and not in a definition or the
+  argument of `at` (`E0336`, `E0442`). Of a signal whose expression reads a `ddx` it is the partial derivative at the accepted
+  solution.
+- **§14.15.2** It places nothing: it is a function over a carrier, callable in a `fn`, a closure and a reaction body (§14 rule 3a).
+- **§14.15.3** The result has **no direct dependence** on the potential (§8.3.5): it is the value of a previous point, so a
+  model that reads its own accepted past is not a loop with no unknown. A node whose potential is defined from
+  `last_accepted` of itself is explicit (§6 rule 19): `charge(q) +> step(last_accepted(q), ..);` of a `signal q: Charge` is legal
+  feedback.
+- **§14.15.4** For `ddx` the tangent of `last_accepted(a)` against every leaf is 0 (a value fixed during the solve; §14.2.3).
 
 **Dynamic semantics**
 
 - **§14.15.5** In an analysis without time (`op`, `dc`, `ac`, `noise`, `sens`) and in the operating point that a transient
   solves, the result is `None`.
-- **§14.15.6** In a transient, at its time point `n ≥ 1`, the result is `Some` of the value `x` had at the last solution of
+- **§14.15.6** In a transient, at its time point `n ≥ 1`, the result is `Some` of the value the potential had at the last solution of
   the time point `n − 1`, the operating point being point 0: the first step reads the DC solution.
 - **§14.15.7** The value is updated only when a step is **accepted** (§17.2.4), and is restored by a rejected one (§14 rule
   8). A step that is rejected and retried, and the internal TR stage of the integrator, read the value of the last accepted
@@ -1339,24 +1357,23 @@ the module.
 - **§14.15.8** Read in a reaction or an event argument, the result is the value read in the solution `t` (§14 rule 7).
 - **§14.15.9** A jump solve (the zero-width solve at a breakpoint, §15.2 rule 4) lies inside the instant of its time point
   and is the last solution of that point: it replaces the point's recorded solution and is accepted, so it stores the
-  value `x` had in it, and the next step reads that value (§14.15.6). The jump solve itself reads what the step of that
+  value the potential had in it, and the next step reads that value (§14.15.6). The jump solve itself reads what the step of that
   point read.
 
 ```rust,complete
 /// The Meyer gate charge as ngspice's `mos1load.c` steps it: the charge moves by the average capacitance times the voltage step.
-module GateCharge(g: Electrical, s: Electrical) {
-    c: f64 = 1p;
-    let vgs = v(g, s);
-    let q = match (last_accepted(q), last_accepted(vgs)) {
-        (Some(q0), Some(v0)) => q0 + (vgs - v0) * c,   // a later point
-        _ => c * vgs,                                   // the operating point: None
+module GateCharge(g: Electrical, s: Electrical) { c: f64 = 1p; signal q: Charge; }
+analog for GateCharge {
+    charge(q) +> match last_accepted(q) {
+        Some(q0) => q0 + (v(g, s) - last_accepted(g, s).unwrap_or(v(g, s))) * c,   // a later point
+        None => c * v(g, s),                                                       // the operating point
     };
+    i(g, s) +> ddt(q);
 }
-analog for GateCharge { i(g, s) +> ddt(q); }
 ```
 
-`q` reads itself through `last_accepted`, which §14.15.3 allows.
+`q` reads itself through `last_accepted`, which §14.15.3 allows: it is explicit, with no unknown.
 
-> **Resolution.** `last_accepted` is a module because it keeps state, as `delay` does, and its result is `Option<f64>`
-> because "no previous point" is a value the model branches on. It is declared in `std::core` with `#[stage(solve)]` on
-> its result and adds no code: it uses `E0450`, `E0350` and `E0180` like every core module and every `let`.
+> **Resolution.** `last_accepted` is a function because the state belongs to the carrier, as `delay`'s does, and its result is
+> `Option<f64>` because "no previous point" is a value the model branches on. It is declared in `std::core` with `#[stage(solve)]`
+> on its result and adds no code: it uses `E0187`, `E0450` and `E0336`.

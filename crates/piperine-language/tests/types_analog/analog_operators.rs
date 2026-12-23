@@ -70,9 +70,9 @@ fn delay_noise_and_simparam_type_and_wait_for_lowering() {
     // AO-02, AO-03, AO-07: each form types as an `f64` in `analog`, with its optional argument
     // left out, given, or `None`; the elaborator refuses it with `P0001` until its lowering task.
     for body in [
-        "let x: f64 = delay(v(a), 1n);",
-        "let x: f64 = delay(v(a), 1n, 2n);",
-        "let x: f64 = delay(v(a), 1n, None);",
+        "let x: f64 = delay(a, 1n);",
+        "let x: f64 = delay(a, 1n, 2n);",
+        "let x: f64 = delay(a, 1n, None);",
         "let x: f64 = noise(1e-18);",
         "let x: f64 = noise(1e-18, \"thermal\");",
         "let x: f64 = noise(1e-18, None);",
@@ -85,12 +85,12 @@ fn delay_noise_and_simparam_type_and_wait_for_lowering() {
     // `simparam` is allowed where a definition reads: a module body `let` is no `E0450`.
     let in_body = format!("{HEAD}module Top(a: E, b: E) {{ let g = simparam(\"gmin\").unwrap_or(1e-12); }}");
     assert_eq!(CheckedSource::codes(&CheckedSource::diagnostics(&in_body)), Vec::<String>::new());
-    // `delay` and `noise` are core modules: a `fn` is `E0350`, as for `ddt`.
-    for form in ["delay(x, 1n)", "noise(x)"] {
+    // `noise` is a core module: a `fn` is `E0350`. `delay` is a function over a carrier: an `f64` parameter has no past, `E0187`
+    for (form, code) in [("delay(x, 1n)", "E0187"), ("noise(x)", "E0350")] {
         let src = format!("{HEAD}fn f(x: f64) -> f64 {{ {form} }}\nmodule Top(a: E, b: E) {{ }}\nanalog for Top {{ let y = f(1.0); }}");
-        assert!(CheckedSource::codes(&CheckedSource::diagnostics(&src)).iter().any(|c| c == "E0350"), "{form}: {:?}", CheckedSource::codes(&CheckedSource::diagnostics(&src)));
+        assert!(CheckedSource::codes(&CheckedSource::diagnostics(&src)).iter().any(|c| c == code), "{form}: {:?}", CheckedSource::codes(&CheckedSource::diagnostics(&src)));
     }
-    // the arguments are typed: a text where an `f64` goes, and a number where the name goes
+    // the arguments are typed: a text where a carrier goes, and a number where the name goes
     assert_eq!(CheckedSource::codes(&CheckedSource::diagnostics(&ElectricalPairSource::source("", "let x = delay(\"v\", 1n);"))).len(), 1);
     assert_eq!(CheckedSource::codes(&CheckedSource::diagnostics(&ElectricalPairSource::source("", "let x = simparam(1.0);"))).len(), 1);
     // `delay` lowers since T33, `noise` since T34 and `simparam` since T35: `elab_operators`
@@ -98,13 +98,12 @@ fn delay_noise_and_simparam_type_and_wait_for_lowering() {
 
 #[test]
 fn a_value_of_another_type_given_to_delay_or_noise_is_a_type_mismatch() {
-    // §14.6 and §14.8 take `f64` inputs; a value of another type (a `bool`, a text) is the checker's plain
+    // the `td` and `max` of §14.6 and the density of §14.8 are `f64` inputs; a value of another type (a `bool`, a text) is the checker's plain
     // type mismatch, `E0180`, at the argument. `E0150`, the old "an unknown value reaches `analog`", is retired
     // with the explicit model (explicit-unknowns EU-02): there is no flag to check, only a type.
     for (body, at) in [
-        ("let x = delay(true, 1n);", "true"),
-        ("let x = delay(v(a), true);", "true"),
-        ("let x = delay(v(a), 1n, true);", "true"),
+        ("let x = delay(a, true);", "true"),
+        ("let x = delay(a, 1n, true);", "true"),
         ("let x = noise(true);", "true"),
         ("let x = noise(\"v\");", "\"v\""),
     ] {

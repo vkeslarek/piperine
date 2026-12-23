@@ -141,10 +141,13 @@ impl<'a> IrPrinter<'a> {
             let at = self.at(&partial.origin);
             self.line(1, &format!("ddx{i} {:?}{at}", partial.name));
         }
-        // A whole `ddt` records only where it was written: the structural form prints no origin.
-        if !self.structural {
-            for (i, whole) in body.whole_derivatives.iter().enumerate() {
-                self.line(1, &format!("whole ddt{i} e{}{}", whole.value.0, self.at(&whole.origin)));
+        // A whole `ddt` with the session's tolerance records only where it was written: the structural form prints no origin.
+        for (i, whole) in body.whole_derivatives.iter().enumerate() {
+            let tolerance = whole.abstol.map_or_else(String::new, |abstol| format!(" abstol {:?}", abstol.get()));
+            if !self.structural {
+                self.line(1, &format!("whole ddt{i} e{}{tolerance}{}", whole.value.0, self.at(&whole.origin)));
+            } else if whole.abstol.is_some() {
+                self.line(1, &format!("whole ddt{i}{tolerance}"));
             }
         }
         for (i, site) in body.traces.iter().enumerate() {

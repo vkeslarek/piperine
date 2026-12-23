@@ -49,7 +49,7 @@ analog for Capacitor {
     if ic.is_some() && analysis(Analysis::Transient) && is_static() {
         v(p, n) +> ic.unwrap();
     } else {
-        i(p, n) +> multiplier * ddt(charge(q));
+        i(p, n) +> multiplier * ddt(q);
     }
 }
 
@@ -126,7 +126,7 @@ analog for SemiconductorCapacitor {
     if ic.is_some() && analysis(Analysis::Transient) && is_static() {
         v(p, n) +> ic.unwrap();
     } else {
-        i(p, n) +> multiplier * ddt(charge(q));
+        i(p, n) +> multiplier * ddt(q);
     }
 }
 

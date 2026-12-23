@@ -29,7 +29,7 @@ impl StructuredBlock {
                 20 => lines.push("emit(\"newton\", v: x20);".to_string()),
                 25 if both => lines.push("if en { v(b, gnd) +> x25 * 0.5; i(b, gnd) +> x24 * 1.0e-3; }".to_string()),
                 25 => lines.push("if en { v(b, gnd) +> x25 * 0.5; } else { i(b, gnd) +> v(b) * 1.0e-3 + x24 * 1.0e-6; }".to_string()),
-                31 => lines.push("charge(q) +> x31 * 1.0e-12; i(a, gnd) +> ddt(charge(q));".to_string()),
+                31 => lines.push("charge(q) +> x31 * 1.0e-12; i(a, gnd) +> ddt(q);".to_string()),
                 _ => {}
             }
         }

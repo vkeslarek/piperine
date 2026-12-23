@@ -59,7 +59,7 @@ impl PowerStageSource {
 
 #[test]
 fn a_flow_probe_of_a_potential_branch_lowers() {
-    // DIG-13 AC 1, C117: `Inductor`'s `flux(phi) +> l * i(p, n); v(p, n) +> ddt(flux(phi)) + dcr * i(p, n);` reads the flow
+    // DIG-13 AC 1, C117: `Inductor`'s `flux(phi) +> l * i(p, n); v(p, n) +> ddt(phi) + dcr * i(p, n);` reads the flow
     // of its own potential branch `(p, n)` twice.
     let ir = SourceElaboration::ir(&PowerStageSource::power(&["Inductor"], "module Top() { signal a: Electrical; signal b: Electrical; let l = Inductor(a, b) { l: 1u }; }"), "Top");
     let inductor = AnalogReading::body(&ir, "Inductor");
@@ -86,9 +86,9 @@ fn a_potential_contribution_keeps_its_ddt() {
     assert_eq!((*branch, *quantity), (0, QuantityRole::Potential));
     let ops: Vec<(Operator, bool)> = addends.iter().map(|Addend { operator, negated, .. }| (*operator, *negated)).collect();
     assert_eq!(ops, [(Operator::Ddt, false), (Operator::Direct, false)]);
-    // The case `v(p, n) +> ddt(v(p))` that `elab_unlowered` refused under M1 is a potential
+    // The case `v(p, n) +> ddt(p)` that `elab_unlowered` refused under M1 is a potential
     // contribution with one `Ddt` addend.
-    let src = "module M(p: Electrical, n: Electrical) { }\nanalog for M { v(p, n) +> ddt(v(p)); }\nmodule Top() { signal s: Electrical; let m = M { }(s, gnd); }";
+    let src = "module M(p: Electrical, n: Electrical) { }\nanalog for M { v(p, n) +> ddt(p); }\nmodule Top() { signal s: Electrical; let m = M { }(s, gnd); }";
     let ir = SourceElaboration::ir(src, "Top");
     assert_eq!(AnalogReading::analog_lines(&ir, "M"), ["b0.potential +> ddt probe(p, gnd)"]);
 }

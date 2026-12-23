@@ -270,7 +270,7 @@ fn the_sampling_time_constant_of_a_switch_is_a_tenth_of_a_nanosecond() {
     // analog~7b3efc50: "Sampling, phi1 high. x follows vin and y is grounded, so cs charges to v(vin), with a
     // time constant of ron . cs = 0.1 ns per switch": the integrator's switch `ron` is 100 and `cs` 1 pF
     let chapter = Chapter::read();
-    let capacitor = "module Capacitor(p: Electrical, n: Electrical) { signal q: Charge; c: f64 where c > 0.0; }\nanalog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(charge(q)); }\n";
+    let capacitor = "module Capacitor(p: Electrical, n: Electrical) { signal q: Charge; c: f64 where c > 0.0; }\nanalog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }\n";
     let after = "module Top(in clk: Bit = false) { signal a: Electrical; signal b: Electrical; let s = ScIntegrator(a, b, clk); }\n";
     let ran = chapter.wrapped("sc.msl", capacitor, "modules#9", after).run(Commands::operating_point()).unwrap_or_else(|failure| panic!("{failure}"));
     let param = |path: &str| match ran.metadata.params.iter().find(|param| param.path == path).unwrap_or_else(|| panic!("no param {path}")).value {
@@ -345,7 +345,7 @@ fn e0603_checks_are_decided_by_reactions() {
 fn e0503_a_node_only_capacitors_touch_is_singular_at_dc() {
     // analog~5c44f21d: "E0503 a run error naming a node": a node that only a capacitor touches, in a DC
     // solve, is singular and the error names the node
-    let source = "module C(p: Electrical, n: Electrical) { signal q: Charge; c: f64 = 1n; }\nanalog for C { charge(q) +> c * v(p, n); i(p, n) +> ddt(charge(q)); }\nmodule Top() { signal a: Electrical; let x = C(a, gnd); }\n";
+    let source = "module C(p: Electrical, n: Electrical) { signal q: Charge; c: f64 = 1n; }\nanalog for C { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }\nmodule Top() { signal a: Electrical; let x = C(a, gnd); }\n";
     let given = Refusal::of(Model::written("floating.msl", source).run(Commands::operating_point()), "analog~5c44f21d");
     assert_eq!(given.len(), 1, "{given:?}");
     assert_eq!(given[0].0, "E0503");

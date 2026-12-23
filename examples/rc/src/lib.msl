@@ -15,7 +15,7 @@ pub module Capacitor(p: Electrical, n: Electrical) {
 
 analog for Capacitor {
     charge(q) +> c * v(p, n);
-    i(p, n) +> ddt(charge(q));
+    i(p, n) +> ddt(q);
 }
 
 /// A constant voltage from `p` to `n`.

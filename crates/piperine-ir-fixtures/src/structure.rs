@@ -5,7 +5,7 @@
 use crate::devices::{Devices, ExpressionBuilder};
 use piperine_ir::{
     Addend, BinaryOp, BodyNode, BodySpec, Branch, BranchKind, Carrier, CarrierRole, TypeConstant, Derivative, Drive, Event, EventSource, Expression, ExpressionId, InstanceSpec,
-    Ir, IrBuilder, Local, BuildNetSpec, NodeRef, NodeRole, Operator, IrOrigin, BodyParam, QuantityRole, DigitalReaction, IrReal, AnalogSite, Statement, StatementId, Terminal, ValueType,
+    Ir, IrBuilder, Local, BuildNetSpec, NodeRef, NodeRole, Operator, IrOrigin, BodyParam, QuantityRole, DigitalReaction, IrReal, AnalogSite, Statement, StatementId, Terminal, ValueType, WholeDerivative,
 };
 
 /// What a test writes into the body `Sw` that `Switching` builds.
@@ -15,6 +15,8 @@ pub struct SwitchingWrites {
     pub analog: Vec<StatementId>,
     /// The derivative sites of the body.
     pub derivatives: Vec<Derivative>,
+    /// Where each `ddt` that is a whole addend is written, with the tolerance of its state.
+    pub whole_derivatives: Vec<WholeDerivative>,
     /// The `limit` sites of the body.
     pub limits: Vec<AnalogSite>,
     /// The `ac_stim` sites of the body.
@@ -96,7 +98,7 @@ impl Switching {
         let mut b = IrBuilder::new();
         let el = Devices::electrical(&mut b);
         let origin = IrOrigin { file: Self::FILE.into(), line: 1, column: 1 };
-        let SwitchingWrites { analog, derivatives, limits, stimuli, locals } = write(&mut b);
+        let SwitchingWrites { analog, derivatives, whole_derivatives, limits, stimuli, locals } = write(&mut b);
         let tolerance = BodyParam { name: "tol".into(), value_type: ValueType::F64, default: Some(TypeConstant::Real(IrReal::new(1e-9))), check: None, check_label: None, structural: false, origin: origin.clone() };
         let body = b.body(BodySpec {
             name: "Sw".into(),
@@ -113,6 +115,9 @@ impl Switching {
         b.carrier(body, Carrier { name: "en".into(), value_type: ValueType::Bool, role: CarrierRole::In, initial_value: None, origin: origin.clone(), count: None }).expect("a body this builder handed out");
         for site in derivatives {
             b.derivative(body, site).expect("a body this builder handed out");
+        }
+        for whole in whole_derivatives {
+            b.whole_derivative(body, whole).expect("a body this builder handed out");
         }
         let top = b.next_instance_id();
         let net = b.net(BuildNetSpec { path: "Sw.en".into(), value_type: ValueType::Bool, declared_by: top, initial_value: None, origin: origin.clone() });

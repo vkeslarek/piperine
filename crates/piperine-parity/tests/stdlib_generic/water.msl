@@ -32,9 +32,9 @@ analog for Water {
     potential(heat_vapor) +> mass * cv * temp(t);
     potential(heat_liquid) +> mass * cl * temp(t);
     match ph {
-        Phase::Liquid  => { pwr(t) +> ddt(potential(heat_liquid)); }
+        Phase::Liquid  => { pwr(t) +> ddt(heat_liquid); }
         Phase::Boiling => { temp(t) +> tb; }                 // held; the heat vaporizes
-        Phase::Vapor   => { pwr(t) +> ddt(potential(heat_vapor)); }
+        Phase::Vapor   => { pwr(t) +> ddt(heat_vapor); }
     }
     potential(boiled_off) +> absorbed - mass * hv;
     potential(superheat) +> temp(t) - tb;

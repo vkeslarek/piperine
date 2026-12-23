@@ -270,7 +270,7 @@ analog<S> for idt<S> {
     if hold {
         potential(y) +> ic.unwrap_or(0.0);
     } else {
-        flow(y) +> ddt(potential(y)) - x;
+        flow(y) +> ddt(y) - x;
     }
 }
 
@@ -320,7 +320,7 @@ pub module slew(x: f64, rise: Option<f64>, fall: Option<f64>) -> f64 {
     signal gap: Tracked; // the output less the operand
     signal gap_back: Tracked;
     let (r, f) = (rise.unwrap_or(inf), fall.unwrap_or(inf));
-    let dx = ddt(potential(xin));
+    let dx = ddt(xin);
     pos(y)
 }
 
@@ -335,10 +335,10 @@ analog for slew {
             pos(y) +> x;
         },
         Slewing::Up => {
-            rate(y) +> ddt(pos(y)) - r;
+            rate(y) +> ddt(y) - r;
         },
         Slewing::Down => {
-            rate(y) +> ddt(pos(y)) + f;
+            rate(y) +> ddt(y) + f;
         },
     }
 }
@@ -433,10 +433,10 @@ analog<N, D> for zi_nd<N, D> {
     } else {
         let acc = 0.0;
         for k in 0..N {
-            acc += num[k] * delay(potential(xin), k as f64 * period);
+            acc += num[k] * delay(xin, k as f64 * period);
         }
         for k in 0..D {
-            acc -= den[k] * delay(pos(y), (k + 1) as f64 * period);
+            acc -= den[k] * delay(y, (k + 1) as f64 * period);
         }
         rate(y) +> pos(y) - acc; // the row of y: y = Σ num·x(t−kT) − Σ den·y(t−(k+1)T)
     }
@@ -537,7 +537,7 @@ pub module laplace_nd<const N: usize, const D: usize>(x: f64) -> f64 where D >= 
     signal w: [State; D - 1]; // w[k]: the k-th derivative of W, where den(s)·W = x
     signal y: State; // the output num(s)·W, a node: a closure reads no carrier (§3 rule 7)
     let top = if D > 1 {
-        ddt(pos(w[D - 2]))
+        ddt(w[D - 2])
     } else {
         x / den[0]
     };
@@ -556,7 +556,7 @@ analog<N, D> for laplace_nd<N, D> {
     pos(y) +> sum;
     for k in 0..D - 1 {
         if k + 2 < D {
-            rate(w[k]) +> ddt(pos(w[k])) - pos(w[k + 1]);
+            rate(w[k]) +> ddt(w[k]) - pos(w[k + 1]);
         }
     }
     if D > 1 {

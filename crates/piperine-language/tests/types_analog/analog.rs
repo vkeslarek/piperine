@@ -87,13 +87,13 @@ fn a_contribution_that_is_not_f64_is_e0417() {
 fn ddt_ac_stim_and_environment_are_f64() {
     let t = ElectricalSource::local_types(
         "",
-        "let d = ddt(v(a)); let d2 = ddt(v(a), 1e-6); let s = ac_stim(1.0); let s2 = ac_stim(1.0, 0.5); \
+        "let d = ddt(a); let d2 = ddt(a, b); let s = ac_stim(1.0); let s2 = ac_stim(1.0, 0.5); \
          let tk = temperature().unwrap_or(1.0); let g = gmin(); let sc = source_scale();",
         &["d", "d2", "s", "s2", "tk", "g", "sc"],
     );
     assert!(t.iter().all(|t| *t == CheckedType::F64), "{t:?}");
 
-    let (src, d) = ElectricalSource::diagnostics("", "let x = ddt(true);");
+    let (src, d) = ElectricalSource::diagnostics("", "let x = ac_stim(true);");
     assert_eq!(CheckedSource::codes(&d), ["E0180"]);
     assert_eq!(CheckedSource::snippet(&src, &d[0]), "true");
     let (_, d) = ElectricalSource::diagnostics("", "let x = ac_stim();");
@@ -132,19 +132,19 @@ fn limit_checks_its_input_function_and_seed() {
 #[test]
 fn a_core_primitive_in_a_fn_is_e0450() {
     // the name is the one the msl-typeck proofs cite: since SM-23 the core modules are `E0350` in a `fn` and `ac_stim` stands there
-    let (src, d) = ElectricalSource::diagnostics("fn f(x: f64) -> f64 { ddt(x) }", "let y = f(1.0);");
-    // `ddt` is a core module: a placement in a `fn` is `E0350` (§14 errors, §8.3.4).
+    let (src, d) = ElectricalSource::diagnostics("fn f(x: f64) -> f64 { noise(x, None) }", "let y = f(1.0);");
+    // `noise` is a core module: a placement in a `fn` is `E0350` (§14 errors, §8.3.4).
     assert_eq!(CheckedSource::codes(&d), ["E0350"]);
-    assert_eq!(CheckedSource::snippet(&src, &d[0]), "ddt(x)");
+    assert_eq!(CheckedSource::snippet(&src, &d[0]), "noise(x, None)");
 
     // `ac_stim` in a `fn` called from `analog` stands there (SM-23, user-approved 2026-12-22)
     let src = ElectricalSource::source("fn f() -> f64 { ac_stim(1.0) }", "let y = f();");
     assert_eq!(CheckedSource::codes(&CheckedSource::diagnostics(&src)), Vec::<String>::new());
 
     // In a closure as well.
-    let (src, d) = ElectricalSource::diagnostics("", "let y = limit(v(a), |new, old| ddt(new));");
+    let (src, d) = ElectricalSource::diagnostics("", "let y = limit(v(a), |new, old| noise(new, None));");
     assert_eq!(CheckedSource::codes(&d), ["E0350"]);
-    assert_eq!(CheckedSource::snippet(&src, &d[0]), "ddt(new)");
+    assert_eq!(CheckedSource::snippet(&src, &d[0]), "noise(new, None)");
 
     // The environment is allowed everywhere.
     let src = ElectricalSource::source("fn vt() -> f64 { temperature().unwrap_or(1.0) * gmin() }", "let y = vt();");
@@ -232,16 +232,16 @@ fn limexp_checks_with_its_closure_bindings() {
     assert_eq!(*types.local(CheckedSource::binding(&design, "x")).expect("x is typed"), CheckedType::F64);
 }
 
-/// The embedded standard library with the `#[stage(S)]` attribute of a core module replaced.
+/// The embedded standard library with the `#[stage(S)]` attribute of a core function replaced.
 struct MarkedCore;
 
 impl MarkedCore {
     /// The declaration of `ddt` in `core.msl` with the stage `std` gives it.
-    const DDT: &'static str = "#[stage(continuous)]\n    pub extern \"intrinsic\" module ddt(";
+    const DDT: &'static str = "#[stage(continuous)]\n    pub extern \"intrinsic\" fn ddt<";
 
     /// The diagnostics of checking `Top` of `src` over the library whose `ddt` is declared with `attribute` instead.
     fn diagnostics(attribute: &str, src: &str) -> Vec<DesignDiagnostic> {
-        Self::with_attribute(MarkedCore::DDT, &format!("{attribute}\n    pub extern \"intrinsic\" module ddt("), src)
+        Self::with_attribute(MarkedCore::DDT, &format!("{attribute}\n    pub extern \"intrinsic\" fn ddt<"), src)
     }
 
     /// The diagnostics of checking `Top` of `src` over the library whose text `line` of `core.msl` reads `replacement`.
@@ -260,37 +260,40 @@ impl MarkedCore {
 
 #[test]
 fn a_declared_stage_is_the_result_stage() {
-    // `at` takes a discrete time (§13 rule 11). A result declared `#[stage(solve)]` reads the solve, whatever the argument is
-    let src = "module Top() { let e = at(ddt(1.0, None)); }";
+    // `at` takes a discrete time (§13 rule 11). A result declared `#[stage(solve)]` reads the solve
+    let src = "module Top(p: Electrical) { let e = at(ddt(p)); }";
     let found = MarkedCore::diagnostics("#[stage(solve)]", src);
     assert_eq!(CheckedSource::codes(&found), ["E0442"], "{found:?}");
-    // re-pinned with the merge of the 5a fix round (B2): a call of an item that declares its stage has the later of that stage and
-    // its inputs that write no limit, so a result declared `#[stage(param)]` over `v(p)` is still `continuous` and `at` is E0442
-    // (the judge of row 14 of T1 reports it, the continuity check that said "whatever the argument is" is gone); an argument
-    // that is itself discrete keeps the call discrete
-    let src = "module Top(p: Electrical) { let e = at(ddt(v(p), None)); }";
+    // a call of an item that declares its stage has the later of that stage and its inputs that write no limit: the carrier is a
+    // reference and has no stage, so a result declared `#[stage(param)]` is one, whatever node it reads
     let found = MarkedCore::diagnostics("#[stage(param)]", src);
+    assert!(found.is_empty(), "{found:?}");
+    // an input that is an expression is folded in: `noise` declared so over `v(p)` is still `continuous`
+    let marked = |attribute: &str, src: &str| MarkedCore::with_attribute("#[stage(continuous)]\n    pub extern \"intrinsic\" module noise(", &format!("{attribute}\n    pub extern \"intrinsic\" module noise("), src);
+    let found = marked("#[stage(param)]", "module Top(p: Electrical) { let e = at(noise(v(p), None)); }");
     assert_eq!(CheckedSource::codes(&found), ["E0442"], "{found:?}");
-    let src = "module Top(p: Electrical) { let e = at(ddt(1.0, None)); }";
-    let found = MarkedCore::diagnostics("#[stage(param)]", src);
+    let found = marked("#[stage(param)]", "module Top(p: Electrical) { let e = at(noise(1.0, None)); }");
     assert!(found.is_empty(), "{found:?}");
 }
 
 #[test]
-fn last_accepted_is_refused_where_a_core_module_is() {
-    // §14.15.1: a `linearized` input stands there too (SM-23, user-approved 2026-12-22; it was `E0450`)
-    let src = "module Top(p: Electrical) { }\nanalog for Top { let y = last_accepted(ac_stim(1.0, None)); }";
-    assert_eq!(CheckedSource::standard_outcome(&src), Vec::new());
-    // an input of an earlier stage is clean
-    let src = "module Top(p: Electrical) { }\nanalog for Top { let y = last_accepted(v(p, gnd)); }";
-    assert_eq!(CheckedSource::standard_outcome(&src), Vec::new());
-    // a placement in a reaction body or a `fn` is `E0350`, by the class of the core modules (§8.3.4)
-    let (src, d) = ElectricalSource::diagnostics("fn f(x: f64) -> f64 { last_accepted(x).unwrap_or(0.0) }", "let y = f(1.0);");
-    assert_eq!(CheckedSource::codes(&d), ["E0350"], "{d:?}");
-    assert_eq!(CheckedSource::snippet(&src, &d[0]), "last_accepted(x)");
+fn sm18_ac7_last_accepted_f64_e0187_fn_closure_over_carrier() {
+    // SM-18 AC 7 (§14.15.1, §14.15.2): an `f64` in the place of the carrier is `E0187` wherever the call stands; over a carrier it is
+    // a function, so a `fn` and a closure that receive a node may call it
+    for (items, body) in [("", "let y = last_accepted(v(a) * 2.0);"), ("fn f(x: f64) -> f64 { last_accepted(x).unwrap_or(0.0) }", "let y = f(1.0);"), ("", "let g = |x: f64| last_accepted(x); let y = g(1.0);")] {
+        let (_, found) = ElectricalSource::diagnostics(items, body);
+        assert_eq!(CheckedSource::codes(&found), ["E0187"], "{items} {body}: {found:?}");
+    }
     let src = "module Top(in clk: Bit) { }\ndigital for Top { on clk.rise() { let y = last_accepted(1.0); } }";
-    let d = CheckedSource::standard_expected_diagnostics(src);
-    assert_eq!(CheckedSource::codes(&d), ["E0350"], "{d:?}");
+    let found = CheckedSource::standard_expected_diagnostics(src);
+    assert_eq!(CheckedSource::codes(&found), ["E0187"], "{found:?}");
+    for src in [
+        "module Top(p: Electrical) { }\nanalog for Top { let y = last_accepted(p, gnd); }",
+        "fn before<N: Continuous>(p: N) -> f64 { last_accepted(p).unwrap_or(potential(p)) }\nmodule Top(p: Electrical) { }\nanalog for Top { let y = before(p); }",
+        "module Top(p: Electrical) { }\nanalog for Top { let before = |n: Electrical| last_accepted(n).unwrap_or(v(n)); let y = before(p); }",
+    ] {
+        assert_eq!(CheckedSource::standard_outcome(src), Vec::new(), "{src}");
+    }
 }
 
 #[test]

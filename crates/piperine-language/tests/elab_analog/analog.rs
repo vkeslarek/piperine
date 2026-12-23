@@ -213,7 +213,7 @@ analog for D {
     let vd = v(a, k);
     let id = 1e-14 * ((vd / 0.026).exp() - 1.0);
     charge(charge_of_d) +> cj0 * vd;
-    i(a, k) +> id + gmin() * vd + ddt(charge(charge_of_d));
+    i(a, k) +> id + gmin() * vd + ddt(charge_of_d);
 }
 module S(p: Electrical, q: Electrical, r: Electrical, s: Electrical) { }
 analog for S {
@@ -221,12 +221,12 @@ analog for S {
     let b = v(q);
     let x = v(r);
     let y = v(s);
-    i(p, q) +> a - (b + ddt(x));
-    i(p, r) +> -ddt(x);
-    i(p, s) +> ddt(x) + a - b + ddt(y);
-    i(q, r) +> (ddt(x)) - a + b;
-    i(q, s) +> -(a + ddt(y));
-    i(r, s) +> a - (b + x) + ddt(y);
+    i(p, q) +> a - (b + ddt(r));
+    i(p, r) +> -ddt(r);
+    i(p, s) +> ddt(r) + a - b + ddt(s);
+    i(q, r) +> (ddt(r)) - a + b;
+    i(q, s) +> -(a + ddt(s));
+    i(r, s) +> a - (b + x) + ddt(s);
 }
 module Top() { signal n1: Electrical; signal n2: Electrical; signal n3: Electrical; let d = D { }(n1, gnd); let s = S { }(n1, n2, n3, gnd); }";
     let ir = SourceElaboration::ir(src, "Top");
@@ -235,16 +235,16 @@ module Top() { signal n1: Electrical; signal n2: Electrical; signal n3: Electric
     assert_eq!(
         Block::contributions(&text, "S"),
         [
-            // The sign of `-` crosses the parentheses: `a - b` direct, then `-ddt(x)`.
-            "b0.flow +> direct (a - b), neg ddt x",
-            "b1.flow +> neg ddt x",
+            // The sign of `-` crosses the parentheses: `a - b` direct, then `-ddt(r)`; the state is the potential of the node.
+            "b0.flow +> direct (a - b), neg ddt probe(r, gnd)",
+            "b1.flow +> neg ddt probe(r, gnd)",
             // Each maximal run between two `ddt` leaves is one direct addend, in source order.
-            "b2.flow +> ddt x, direct (a - b), ddt y",
+            "b2.flow +> ddt probe(r, gnd), direct (a - b), ddt probe(s, gnd)",
             // A run that starts negative is a negated addend over the run with its signs flipped.
-            "b3.flow +> ddt x, neg direct (a - b)",
-            "b4.flow +> neg direct a, neg ddt y",
+            "b3.flow +> ddt probe(r, gnd), neg direct (a - b)",
+            "b4.flow +> neg direct a, neg ddt probe(s, gnd)",
             // A sub-sum with no `ddt` in it is one leaf, kept as written.
-            "b5.flow +> direct (a - (b + x)), ddt y",
+            "b5.flow +> direct (a - (b + x)), ddt probe(s, gnd)",
         ],
         "{text}"
     );
@@ -258,9 +258,9 @@ analog for R {
     let x = v(p, n);
     let y = v(p);
     i(p, n) +> x;
-    i(n, p) +> ddt(x);
-    i(n, p) +> y + ddt(x);
-    i(n, p) +> -ddt(x);
+    i(n, p) +> ddt(p, n);
+    i(n, p) +> y + ddt(p, n);
+    i(n, p) +> -ddt(p, n);
 }
 module Top() { signal s: Electrical; let r = R { }(s, gnd); }";
     let ir = SourceElaboration::ir(src, "Top");
@@ -268,7 +268,7 @@ module Top() { signal s: Electrical; let r = R { }(s, gnd); }";
     assert_eq!(Block::branches(&text, "R"), ["branch b0 (p, n) flow"], "{text}");
     assert_eq!(
         Block::contributions(&text, "R"),
-        ["b0.flow +> direct x", "b0.flow +> neg ddt x", "b0.flow +> neg direct y, neg ddt x", "b0.flow +> ddt x"],
+        ["b0.flow +> direct x", "b0.flow +> neg ddt probe(p, n)", "b0.flow +> neg direct y, neg ddt probe(p, n)", "b0.flow +> ddt probe(p, n)"],
         "`i(n, p) +> e` is `i(p, n) +> -e` (§11 rule 10): {text}"
     );
 }
@@ -345,10 +345,10 @@ fn a_ddt_off_the_top_of_a_flow_contribution_is_refused() {
     // rate read as `Expr::Derivative`, never lowered as if direct. Kept under its name; it asserts
     // the lowering.
     for body in [
-        "i(p, n) +> 2.0 * ddt(v(p, n));",
-        "v(p, n) +> 3.0 * ddt(v(p));",
-        "let q = ddt(v(p)); i(p, n) +> q;",
-        "i(p, n) +> ddt(v(p), 1e-6);",
+        "i(p, n) +> 2.0 * ddt(p, n);",
+        "v(p, n) +> 3.0 * ddt(p);",
+        "let q = ddt(p); i(p, n) +> q;",
+        "i(p, n) +> ddt(p) * v(p, n);",
     ] {
         let src = format!("module M(p: Electrical, n: Electrical) {{ }}\nanalog for M {{ {body} }}\nmodule Top() {{ signal s: Electrical; let m = M {{ }}(s, gnd); }}");
         let ir = SourceElaboration::ir(&src, "Top");
@@ -459,7 +459,7 @@ fn a_non_positive_abstol_is_e0204() {
 fn last_accepted_lowers_to_its_term() {
     // §14.15, ABI §6.1.2: one call is one site, whose input is lowered standalone and whose value is the pin
     // `last_accepted<k>.value`; the `Option` is present in a transient analysis away from the equilibrium solve
-    let src = "module M(a: Electrical, o: Electrical) {}\nanalog for M { let y = last_accepted(v(a, gnd)); v(o, gnd) +> y.unwrap_or(0.0) + y.unwrap_or(1.0); }\nmodule Top() { signal a: Electrical; signal o: Electrical; let m = M {}(a, o); }";
+    let src = "module M(a: Electrical, o: Electrical) {}\nanalog for M { let y = last_accepted(a, gnd); v(o, gnd) +> y.unwrap_or(0.0) + y.unwrap_or(1.0); }\nmodule Top() { signal a: Electrical; signal o: Electrical; let m = M {}(a, o); }";
     let ir = SourceElaboration::ir(src, "Top");
     let body = ir.bodies().find(|b| b.name() == "M").expect("the body M");
     assert_eq!(body.last_accepted().len(), 1);

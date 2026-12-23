@@ -70,7 +70,7 @@ fn a_function_returning_an_option_is_one_ir_function() {
 }
 
 /// The `Lag` case: a result that reads its own node, hoisted into each body that places it.
-const LAG: &str = "module Lag(x: f64) -> f64 { tau: f64 = 1m; signal y: State; potential(y) }\nanalog for Lag { flow(y) +> tau * ddt(potential(y)) + potential(y) - x; }\n";
+const LAG: &str = "module Lag(x: f64) -> f64 { tau: f64 = 1m; signal y: State; potential(y) }\nanalog for Lag { flow(y) +> tau * ddt(y) + potential(y) - x; }\n";
 
 #[test]
 fn an_analog_loop_that_contributes_or_places_is_unrolled() {
@@ -289,7 +289,7 @@ fn a_ddx_that_reads_its_own_result_through_a_runtime_loop_is_refused_by_name() {
 fn a_ddt_or_a_noise_in_a_loop_with_no_trip_count_is_e0416_naming_the_site() {
     // §11 rule 12: a `ddt` and a `noise` are sites, so a `while` that holds one has no trip count to unroll by
     // and so has a `loop`, even one that a `break` leaves after its first pass
-    for call in ["ddt(v(a))", "noise(1e-16, None)"] {
+    for call in ["ddt(a)", "noise(1e-16, None)"] {
         for looped in [format!("let n = 0; while n < 2 {{ s = s + {call}; n += 1; }}"), format!("loop {{ s = s + {call}; break; }}")] {
             let src = format!("module Top() {{ signal a: Electrical; signal o: Electrical; }}\nanalog for Top {{ let s = 0.0; {looped} v(o) +> s; }}");
             let refused = SourceElaboration::run(&src, "Top").expect_err("a site in a loop with no trip count");
@@ -319,7 +319,7 @@ const FOR_NOT_OVER_A_RANGE_REASON: &str = " must have a constant trip count: a `
 fn a_placement_a_site_and_a_contribution_in_a_loop_with_no_trip_count_are_one_code() {
     // §11 rule 12 is one rule, so its one code: a `while` or a `loop` that holds a placement of a module, a core site (a
     // placement too, §8.3.6) or a contribution is `E0416` with the one message of the rule (`E0351` is retired)
-    for statement in ["let y = Lag(v(a)); s = s + y;", "s = s + ddt(v(a));", "i(a) +> 1.0;"] {
+    for statement in ["let y = Lag(v(a)); s = s + y;", "s = s + ddt(a);", "i(a) +> 1.0;"] {
         for looped in [format!("let n = 0; while n < 2 {{ {statement} n += 1; }}"), format!("loop {{ {statement} break; }}")] {
             let src = format!("{LAG}module Top() {{ signal a: Electrical; signal o: Electrical; }}\nanalog for Top {{ let s = 0.0; {looped} v(o) +> s; }}");
             let refused = SourceElaboration::run(&src, "Top").expect_err("a loop with no trip count that makes structure");
@@ -338,7 +338,7 @@ fn a_placement_a_site_and_a_contribution_in_a_loop_with_no_trip_count_are_one_co
 fn each_copy_of_an_unrolled_for_makes_its_own_ddt_and_noise_reading_the_loop_variable() {
     // §11 rule 12 and §14.8.2: each copy is an instance of its own, its input read with the copy's constant `j`; the values a
     // `ddt` keeps the past of are one node each, the elements of an array of signals
-    let src = "module Top() { signal a: Electrical; signal o: Electrical; signal q: [Charge; 2]; }\nanalog for Top { let s = 0.0; for j in 0..2 { charge(q[j]) +> v(a) * 1m * (j as f64 + 1.0); s = s + ddt(charge(q[j])) + noise(1e-16 * (j as f64 + 1.0), None); } v(o) +> s; }";
+    let src = "module Top() { signal a: Electrical; signal o: Electrical; signal q: [Charge; 2]; }\nanalog for Top { let s = 0.0; for j in 0..2 { charge(q[j]) +> v(a) * 1m * (j as f64 + 1.0); s = s + ddt(q[j]) + noise(1e-16 * (j as f64 + 1.0), None); } v(o) +> s; }";
     let printed = format!("{}", SourceElaboration::run(src, "Top").unwrap_or_else(|report| panic!("{report:?}")));
     for site in ["d0", "d1", "noise0", "noise1"] {
         assert!(printed.contains(&format!("\"{site}\"")), "{site}: {printed}");
@@ -349,7 +349,7 @@ fn each_copy_of_an_unrolled_for_makes_its_own_ddt_and_noise_reading_the_loop_var
 #[test]
 fn each_copy_of_an_unrolled_for_makes_its_own_delay_convolve_and_last_accepted_site() {
     // §11 rule 12, "one copy per iteration": a site is made per copy over that copy's node, never the first copy's read by both
-    let sites = [("delay(potential(held[j]), 1n)", "delay"), ("convolve(potential(held[j]), |lag| lag, 1.0, |f| (1.0, 0.0))", "convolution"), ("last_accepted(potential(held[j])).unwrap_or(0.0)", "last_accepted")];
+    let sites = [("delay(held[j], 1n)", "delay"), ("convolve(held[j], |lag| lag, 1.0, |f| (1.0, 0.0))", "convolution"), ("last_accepted(held[j]).unwrap_or(0.0)", "last_accepted")];
     for (call, site) in sites {
         let src = format!("module Top() {{ signal a: Electrical; signal o: Electrical; signal held: [Tracked; 2]; }}\nanalog for Top {{ let s = 0.0; for j in 0..2 {{ potential(held[j]) +> v(a) * (j as f64 + 1.0); s = s + {call}; }} v(o) +> s; }}");
         let printed = format!("{}", SourceElaboration::run(&src, "Top").unwrap_or_else(|report| panic!("{site}: {report:?}")));

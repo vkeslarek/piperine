@@ -1,7 +1,7 @@
-//! A `ddt` of a `ddt` (Part IV §14.5: the argument of `ddt` is any `f64` expression), which a transient refuses
+//! A `ddt` of a `ddt` (Part IV §14.5: the argument of `ddt` is a carrier, whose potential may be a `ddt`), which a transient refuses
 //! (§17.2 Resolution "a derivative of a derivative"): inline, through a node, through a current, three in a row,
 //! summed over a `for` that unrolls and under `ddx`; beside it the forms that run: a second-order equation written with
-//! `ddt(ddt(..))` of its own node, a differentiator into a capacitor, and the small-signal analysis of a chain. The
+//! the derivative of the derivative of its own node, a differentiator into a capacitor, and the small-signal analysis of a chain. The
 //! deck `nested_ode.cir` is the ngspice twin of `OdeBench`.
 
 /// A potential `1 + 1e6·t²` volts: a parabola, still at the operating point.
@@ -14,11 +14,11 @@ analog for Cubic { v(p, gnd) +> 1.0e9 * now() * now() * now(); }
 
 /// `v(o) = d²(1 µ·v(a))/dt²`.
 module Line(a: Electrical, o: Electrical) { signal rate: Charge; signal q: Charge; }
-analog for Line { charge(q) +> v(a, gnd) * 1u; charge(rate) +> ddt(charge(q)); v(o, gnd) +> ddt(charge(rate)); }
+analog for Line { charge(q) +> v(a, gnd) * 1u; charge(rate) +> ddt(q); v(o, gnd) +> ddt(rate); }
 
 /// `v(o) = d³(1 n·v(a))/dt³`.
 module Jerk(a: Electrical, o: Electrical) { signal rate_of_rate: Charge; signal rate: Charge; signal q: Charge; }
-analog for Jerk { charge(q) +> v(a, gnd) * 1n; charge(rate) +> ddt(charge(q)); charge(rate_of_rate) +> ddt(charge(rate)); v(o, gnd) +> ddt(charge(rate_of_rate)); }
+analog for Jerk { charge(q) +> v(a, gnd) * 1n; charge(rate) +> ddt(q); charge(rate_of_rate) +> ddt(rate); v(o, gnd) +> ddt(rate_of_rate); }
 
 /// The sum of `d²(1 µ·v(a)·(j + 1))/dt²` over `j` in `0..2`, a loop of constant trip count.
 module Summed(a: Electrical, o: Electrical) { signal q: [Charge; 2]; signal rate: [Charge; 2]; }
@@ -26,23 +26,23 @@ analog for Summed {
     let s = 0.0;
     for j in 0..2 {
         charge(q[j]) +> v(a, gnd) * 1u * (j as f64 + 1.0);
-        charge(rate[j]) +> ddt(charge(q[j]));
-        s = s + ddt(charge(rate[j]));
+        charge(rate[j]) +> ddt(q[j]);
+        s = s + ddt(rate[j]);
     }
     v(o, gnd) +> s;
 }
 
 /// `ddx` of `d²(1 µ·v(a))/dt² · v(a)` against `v(a)`: the result of the `ddt` is a constant leaf (§14.2.3).
 module Partial(a: Electrical, o: Electrical) { signal rate: Charge; signal q: Charge; }
-analog for Partial { charge(q) +> v(a, gnd) * 1u; charge(rate) +> ddt(charge(q)); v(o, gnd) +> ddx(ddt(charge(rate)) * v(a, gnd), v(a, gnd)); }
+analog for Partial { charge(q) +> v(a, gnd) * 1u; charge(rate) +> ddt(q); v(o, gnd) +> ddx(ddt(rate) * v(a, gnd), v(a, gnd)); }
 
-/// A potential `ddt(1m·v(a))` on `o`: one differentiator.
+/// A potential, the derivative of `1m·v(a)`, on `o`: one differentiator.
 module Differentiator(a: Electrical, o: Electrical) { signal q: Charge; }
-analog for Differentiator { charge(q) +> v(a, gnd) * 1m; v(o, gnd) +> ddt(charge(q)); }
+analog for Differentiator { charge(q) +> v(a, gnd) * 1m; v(o, gnd) +> ddt(q); }
 
-/// A current `ddt(1m·v(a))` into `o`: one differentiator, as a flow.
+/// A current, the derivative of `1m·v(a)`, into `o`: one differentiator, as a flow.
 module CurrentDifferentiator(a: Electrical, o: Electrical) { signal q: Charge; }
-analog for CurrentDifferentiator { charge(q) +> v(a, gnd) * 1m; i(gnd, o) +> ddt(charge(q)); }
+analog for CurrentDifferentiator { charge(q) +> v(a, gnd) * 1m; i(gnd, o) +> ddt(q); }
 
 /// A resistor of `r` ohms.
 module Resistor(p: Electrical, n: Electrical) { r: f64 = 1000.0; }
@@ -50,7 +50,7 @@ analog for Resistor { i(p, n) +> v(p, n) / r; }
 
 /// A capacitor of `c` farads.
 module Capacitor(p: Electrical, n: Electrical) { signal q: Charge; c: f64 = 1e-7; }
-analog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(charge(q)); }
+analog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }
 
 /// A potential `ac` volts in a small-signal analysis, 0 otherwise.
 module SmallSignalSource(p: Electrical) { ac: f64 = 0.0; }
@@ -74,10 +74,10 @@ module SummedBench() { signal a: Electrical; signal o: Electrical; let s = Parab
 /// `Partial` on the parabola.
 module PartialBench() { signal a: Electrical; signal o: Electrical; let s = Parabola(a); let m = Partial(a, o); }
 
-/// `LC·x'' + RC·x' + x = u` with `L` = 1 mH, `C` = 1 µF, `R` = 20 Ω and `u = 1 + 1000·t`, written with `ddt(ddt(..))` of
+/// `LC·x'' + RC·x' + x = u` with `L` = 1 mH, `C` = 1 µF, `R` = 20 Ω and `u = 1 + 1000·t`, written with the derivative of the derivative of
 /// its own node: every `ddt` integrates, as a series RLC's capacitor voltage does.
 module Ode(x: Electrical) { signal q: Charge; }
-analog for Ode { charge(q) +> ddt(v(x, gnd)); i(x, gnd) +> 1.0e-9 * ddt(charge(q)) + 2.0e-5 * ddt(v(x, gnd)) + v(x, gnd) - (1.0 + 1.0e3 * now()); }
+analog for Ode { charge(q) +> ddt(x, gnd); i(x, gnd) +> 1.0e-9 * ddt(q) + 2.0e-5 * ddt(x, gnd) + v(x, gnd) - (1.0 + 1.0e3 * now()); }
 
 /// `Ode` on its node.
 module OdeBench() { signal x: Electrical; let e = Ode(x); }

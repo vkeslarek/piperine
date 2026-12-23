@@ -118,7 +118,7 @@ pub(in crate::elaboration) struct ReachedItems {
 /// One place where a module names a node.
 #[derive(Debug, Clone, Copy)]
 enum NodeUse {
-    /// The argument of a probe that reads the potential.
+    /// The argument of a probe that reads the potential, or of a function that reads its past.
     Read,
     /// The argument of the left side of the contribution to the probe held.
     Target(BodyExpressionId),
@@ -475,6 +475,9 @@ impl NodeUses {
                     ProbeRole::Flow => NodeUse::Node,
                 };
                 roles.extend(elaboration.call_arguments(*expression).into_iter().map(|argument| (elaboration.peel_parentheses(argument), named)));
+            } else if elaboration.state.types.core_item(*expression).is_some_and(LanguageItem::reads_a_carrier_history) {
+                // the past of a potential is that of its value (§6 rule 19)
+                roles.extend(design.carrier_arguments(*expression).into_iter().map(|argument| (elaboration.peel_parentheses(argument), NodeUse::Read)));
             } else if elaboration.state.types.core_item(*expression) == Some(LanguageItem::Ddx) {
                 // a derivative against a potential needs the potential as a quantity of its own
                 against.extend(elaboration.call_arguments(*expression).get(1).copied());

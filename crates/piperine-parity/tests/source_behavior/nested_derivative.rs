@@ -1,8 +1,8 @@
-//! A `ddt` of a `ddt` run from MSL source (Part IV §14.5.1: the argument of `ddt` is any `f64` expression; §17.2
+//! A `ddt` of a `ddt` run from MSL source (Part IV §14.5.1: the argument of `ddt` is a carrier, whose potential may be a `ddt`; §17.2
 //! Resolution "a derivative of a derivative"): a transient refuses every chain, a differentiating `ddt` that reads the
 //! derivative another forms, before its operating point and whatever its step, with `E0512` naming both `ddt`s by
 //! instance and source position: inline, through a node, through a current, three in a row, summed over an unrolled
-//! `for`, under `ddx` and through an RC node. A second-order equation written with `ddt(ddt(..))` of its own node
+//! `for`, under `ddx` and through an RC node. A second-order equation written with the derivative of the derivative of its own node
 //! integrates and runs, as ngspice-47's series RLC does; a differentiator into a capacitor is no chain and runs; the
 //! small-signal analysis of a chain is `−ω²` times its argument. The twin is `tests/structure/nested_derivative.msl`,
 //! the deck `tests/structure/nested_ode.cir`; the tolerances are the existing `TRAN_VOLTAGE` and `AC_MAGNITUDE`.
@@ -163,7 +163,7 @@ fn a_differentiator_into_a_capacitor_is_no_chain_and_runs() {
 
 #[test]
 fn the_small_signal_analysis_of_a_chain_is_minus_omega_squared_times_its_argument() {
-    // in a small-signal analysis each `ddt` is `jω` times its argument, so `ddt(ddt(1µ·v(a)))` on a source of
+    // in a small-signal analysis each `ddt` is `jω` times its argument, so the derivative of the derivative of `1µ·v(a)` on a source of
     // magnitude 1 is `−ω²·1µ`, real and negative, at every frequency.
     let built = Bench { top: "SmallSignalBench" }.built();
     let o = Bench::node(&built, "SmallSignalBench", "o");

@@ -200,7 +200,7 @@ An explicit signal per reduction (§19) is plain but verbose. Stdlib modules wit
 ### G.21 Lossy lines and measured responses
 
 **Status: Closed.**
-Lossy and coupled lines (SPICE `O`, `Y`, `P`) and S-parameter blocks need a convolution over the input's history. The core module `convolve` (§14.14) is that convolution: its argument convolved with a kernel over the history it accepts. Closed by `convolve`. Rational fitting into `laplace_zp` (§22.2.14) stays a library technique, with the accuracy of the fit.
+Lossy and coupled lines (SPICE `O`, `Y`, `P`) and S-parameter blocks need a convolution over the input's history. The core function `convolve` (§14.14) is that convolution: the potential of its carrier convolved with a kernel over the history it accepts. Closed by `convolve`. Rational fitting into `laplace_zp` (§22.2.14) stays a library technique, with the accuracy of the fit.
 
 ### G.22 Load-dependent delay
 
@@ -316,7 +316,7 @@ Each item is in force through the `Resolution` note cited, which refers back her
 | G.52 | §13 rule 16, §5.3.11 | `p.changed()` never fires at `(0, 0)`; a `set` made before the run binds the param | the design commits such a `set` at `(0, 0)` like an initial value |
 | G.53 | §8.4.4 | a placement through a template value takes no param block; a placement through an alias, a name, takes one (§8.6.6, §8.6.10, G.73) | removes `cell(c) { m: 2.0 }` |
 | G.54 | §8.5 | Superseded (generics phase D, 2026-11-23): `m` and `dtemp` are no implicit params; the run sets a temperature and a multiplicity that `temperature()` and `multiplicity()` return | the design had implicit params |
-| G.56 | §8.3.6 | every core result has a direct dependence on its value inputs | `let y = delay(f(y), td);` is an error |
+| G.56 | §8.3.6 | every core result has a direct dependence on its value inputs | `let y = limit(f(y), g);` is an error |
 | G.58 | §11 rule 3 | the selector rule also binds the flow contributions of a potential-capable branch; a probed short is not merged | extends the rule, with one exception clause |
 | G.59 | §6 rule 5 | `p.inflow()` includes the branches of child instances that end on `p` | the design says "this module's branches" |
 | G.60 | §15 T2, §15 T3 | a half-tick tie rounds to the later tick; a positive delay that rounds to no advance is the next microstep | observable at half-tick delays |

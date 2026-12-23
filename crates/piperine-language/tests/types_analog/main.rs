@@ -6,6 +6,7 @@ mod analog_operators;
 mod convolve;
 mod derivatives;
 mod events;
+mod history;
 mod natures;
 mod positions;
 mod stages;

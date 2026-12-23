@@ -49,14 +49,14 @@ fn a_site_or_contribution_under_if_is_p0001() {
 
 #[test]
 fn ddt_off_the_top_of_a_flow_contribution_is_p0001() {
-    // analog-structure T20 lifted both refusals this test asserted (a `ddt` that is not a whole
-    // addend, a `ddt` with a tolerance): each is a derivative site now (AS-07), one per call, its
-    // rate read as `Expr::Derivative`. Kept under its name; it asserts the lowering.
+    // analog-structure T20 lifted the refusal this test asserted (a `ddt` that is not a whole
+    // addend): it is a derivative site now (AS-07), one per branch read, its rate read as
+    // `Expr::Derivative`. Kept under its name; it asserts the lowering.
     for (form, body) in [
-        ("ddt in a product", "i(p, n) +> 2.0 * ddt(v(p, n));"),
-        ("ddt in a product of a potential contribution", "v(p, n) +> 2.0 * ddt(v(p));"),
-        ("ddt bound to a name", "let q = ddt(v(p)); i(p, n) +> q;"),
-        ("ddt with a tolerance", "i(p, n) +> ddt(v(p), 1e-6);"),
+        ("ddt in a product", "i(p, n) +> 2.0 * ddt(p, n);"),
+        ("ddt in a product of a potential contribution", "v(p, n) +> 2.0 * ddt(p);"),
+        ("ddt bound to a name", "let q = ddt(p); i(p, n) +> q;"),
+        ("ddt read twice", "i(p, n) +> 2.0 * ddt(p) + v(p, n) * ddt(p);"),
     ] {
         let ir = SourceElaboration::ir(DdtSource::of(body), "Top");
         let body = ir.bodies().find(|b| b.name() == "M").expect("the body M");

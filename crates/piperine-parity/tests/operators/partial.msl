@@ -203,7 +203,7 @@ module StimulusStateBench() {
 analog for StimulusStateBench {
     v(a, gnd) +> 0.4;
     charge(q) +> ac_stim(2.0) + v(a, gnd);
-    v(o, gnd) +> ddt(charge(q)) * v(a, gnd);
+    v(o, gnd) +> ddt(q) * v(a, gnd);
 }
 
 /// `ddx(5 i(a), i(a))` of a flow branch the module gives no potential contribution: a probe of the same flow

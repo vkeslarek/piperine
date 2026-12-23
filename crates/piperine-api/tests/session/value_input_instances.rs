@@ -285,7 +285,7 @@ fn the_input_of_a_transfer_reads_the_branch_the_current_of_the_instance_reads() 
 /// `Top`: a current source of 1 mA, from ground into `a` (`CURRENT_INTO`) or from `a` into ground (`CURRENT_OUT_OF`), over 2 kOhm
 /// and 3 kOhm from `a` to ground, 1.2 kOhm in parallel; and a 1 uF capacitor from `a` to ground for the pole-zero case.
 const CURRENT_INTO: &str = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\n\
-    pub module Capacitor(p: Electrical, n: Electrical) { c: f64 where c > 0.0; }\nanalog for Capacitor { i(p, n) +> c * ddt(v(p, n)); }\n\
+    pub module Capacitor(p: Electrical, n: Electrical) { c: f64 where c > 0.0; }\nanalog for Capacitor { i(p, n) +> c * ddt(p, n); }\n\
     pub module Isource(p: Electrical, n: Electrical) { dc: f64 = 1m; }\nanalog for Isource { i(p, n) +> dc; }\n\
     module Top() {\n    signal a: Electrical;\n    let s = Isource(gnd, a);\n    let r1 = Resistor(a, gnd) { r: 2k };\n    let r2 = Resistor(a, gnd) { r: 3k };\n    let c1 = Capacitor(a, gnd) { c: 1u };\n}\n";
 

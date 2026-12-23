@@ -1059,8 +1059,10 @@ that position.
   captures by value. Its stage is that of its body.
 - **§3 rule 4.** Something with state is a module with a result
   ([§8.3](part_iii_structure.md#83-instances-inside-expressions)), never a function. A
-  function cannot call one: `fn f(x: f64) -> f64 { ddt(x) }` is an error. Write
-  `module f(x: f64) -> f64 { ddt(x) }`.
+  function cannot call one: `fn f(x: f64) -> f64 { noise(x) }` is an error. Write
+  `module f(x: f64) -> f64 { noise(x) }`. The past of a carrier is no state of a function: the carrier keeps it, so a function
+  reads it over a carrier it is given ([§14](part_iv_behavior.md#14-core-primitives) rule 3a), as in
+  `fn rate<N: Continuous>(a: N) -> f64 { ddt(a) }`.
 - **§3 rule 5.** A function may call `emit`: output never feeds back into the simulation.
 - **§3 rule 6.** A function body contains no `signal`, no definition, no `<-`, no `+>` and no `on`; a closure inside a function
   follows the same rule. `ddx`, `ac_stim` and `bound_step` stand in a function body, which

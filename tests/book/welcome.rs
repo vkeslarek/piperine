@@ -259,7 +259,7 @@ fn the_status_paragraph_lists_what_is_still_refused_and_one_item_runs() {
     let noise = Model::written("noise.msl", "module Top() { signal p: Electrical; }\nanalog for Top { i(p, gnd) +> v(p, gnd) / 1k + white_noise(1e-12, \"n\"); }\n");
     let ran = noise.run(RequestOverrides { analysis: Some("op".to_string()), top: Some("Top".to_string()), ..RequestOverrides::default() }).unwrap_or_else(|failure| panic!("{row}: `white_noise` is refused: {failure}"));
     Printed::holds("0.000000e0", ran.signal("Top.p"), "white_noise runs and is 0 at the operating point");
-    let delayed = Model::written("delay.msl", "module Top() { signal p: Electrical; signal q: Electrical; }\nanalog for Top { v(p, gnd) +> 2.0; v(q, gnd) +> delay(v(p, gnd), 1n); }\n");
+    let delayed = Model::written("delay.msl", "module Top() { signal p: Electrical; signal q: Electrical; }\nanalog for Top { v(p, gnd) +> 2.0; v(q, gnd) +> delay(p, 1n, b: gnd); }\n");
     let ran = delayed.run(RequestOverrides { analysis: Some("op".to_string()), top: Some("Top".to_string()), ..RequestOverrides::default() }).unwrap_or_else(|failure| panic!("{row}: `delay` is refused: {failure}"));
     Printed::holds("2.000000e0", ran.signal("Top.q"), "delay runs and is its input at the operating point");
     // the `settle` event is compiled since unknown-semantics-events T5 (L52)

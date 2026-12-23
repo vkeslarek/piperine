@@ -28,7 +28,7 @@ analog for M {{
     {}
     v(s) +> ddx({last} * {last}, v(a));
     charge(q) +> {last};
-    v(t) +> ddt(charge(q)) * 1.0e-6;
+    v(t) +> ddt(q) * 1.0e-6;
     i(o) +> v(o) * 1.0e-3 + noise({last} * {last} * 1.0e-18, \"chain\");
 }}
 module Top() {{
@@ -68,7 +68,7 @@ module Top() {{
 
 #[test]
 fn a_chain_of_analog_lets_gives_ddx_ddt_and_noise_the_value_written_directly() {
-    // T761: the slope of `x40²` at 2 V is 4, and the phasor of `ddt(x40)` and the density of `x40²` are those of `v(a)`
+    // T761: the slope of `x40²` at 2 V is 4, and the phasor of the `ddt` of a signal over `x40` and the density of `x40²` are those of `v(a)`
     let chain = LetChains::runs(&LetChains::source(&format!("x{}", LetChains::LINKS)));
     let direct = LetChains::runs(&LetChains::source("v(a)"));
     assert_eq!(chain[0].rows[0][1], TableCell::Real(4.0), "{:?}", chain[0]);

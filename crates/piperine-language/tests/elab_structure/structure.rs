@@ -326,22 +326,22 @@ fn a_merged_node_keeps_its_authored_path_as_an_alias_of_its_survivor() {
 fn a_body_let_of_ddt_read_as_an_addend_gives_the_inline_rows() {
     // AS-07 AC 3 (§8.2.25): a body `let` that binds the `ddt` of a signal and is read only as an addend is its
     // expression at the read: the same rows as the inline form, a `Ddt` addend and no site.
-    let inline = SourceElaboration::ir(&StructureSources::charge_device("signal q: Charge;", "charge(q) +> c * v(p, n); i(p, n) +> ddt(charge(q)) + v(p, n) / 1k;", ""), "Top");
-    let through = SourceElaboration::ir(&StructureSources::charge_device("signal q: Charge; let rate = ddt(charge(q));", "charge(q) +> c * v(p, n); i(p, n) +> rate + v(p, n) / 1k;", ""), "Top");
+    let inline = SourceElaboration::ir(&StructureSources::charge_device("signal q: Charge;", "charge(q) +> c * v(p, n); i(p, n) +> ddt(q) + v(p, n) / 1k;", ""), "Top");
+    let through = SourceElaboration::ir(&StructureSources::charge_device("signal q: Charge; let rate = ddt(q);", "charge(q) +> c * v(p, n); i(p, n) +> rate + v(p, n) / 1k;", ""), "Top");
     assert_eq!(StructureReading::rows(&through), StructureReading::rows(&inline));
     assert!(StructureReading::body(&through, "M").derivatives().is_empty() && StructureReading::body(&inline, "M").derivatives().is_empty());
     assert_eq!(StructureReading::rows(&inline)[0].1, [(piperine_ir::Operator::Ddt, false), (piperine_ir::Operator::Direct, false)]);
     // Read anywhere else (here also as a factor) it is a site, and the contribution reads its rate.
-    let site = SourceElaboration::ir(&StructureSources::charge_device("signal q: Charge; let rate = ddt(charge(q));", "charge(q) +> c * v(p, n); i(p, n) +> 2.0 * rate;", ""), "Top");
+    let site = SourceElaboration::ir(&StructureSources::charge_device("signal q: Charge; let rate = ddt(q);", "charge(q) +> c * v(p, n); i(p, n) +> 2.0 * rate;", ""), "Top");
     assert_eq!(StructureReading::body(&site, "M").derivatives().len(), 1);
     assert_eq!(StructureReading::rows(&site)[0].1, [(piperine_ir::Operator::Direct, false)]);
 }
 
 #[test]
 fn a_ddt_read_in_analog_and_in_an_event_is_one_site() {
-    // AS-07 AC 4 (§8.3.3): `let dv = ddt(v(p))` read in the `analog` block and in a reaction is one
+    // AS-07 AC 4 (§8.3.3): `let dv = ddt(p)` read in the `analog` block and in a reaction is one
     // instance: one derivative site whose rate both reads name.
-    let src = StructureSources::charge_device("let dv = ddt(v(p));", "i(p, n) +> 2.0 * dv;", "on clk.rise() { r <- dv; }");
+    let src = StructureSources::charge_device("let dv = ddt(p);", "i(p, n) +> 2.0 * dv;", "on clk.rise() { r <- dv; }");
     let ir = SourceElaboration::ir(&src, "Top");
     assert_eq!(StructureReading::body(&ir, "M").derivatives().len(), 1);
 }
@@ -404,7 +404,7 @@ fn a_payload_enum_param_elaborates() {
 }
 
 /// The `Lag` case: a result that reads its own node, hoisted into each body that places it.
-const LAG: &str = "module Lag(x: f64) -> f64 { tau: f64 = 1m; signal y: State; potential(y) }\nanalog for Lag { flow(y) +> tau * ddt(potential(y)) + potential(y) - x; }\n";
+const LAG: &str = "module Lag(x: f64) -> f64 { tau: f64 = 1m; signal y: State; potential(y) }\nanalog for Lag { flow(y) +> tau * ddt(y) + potential(y) - x; }\n";
 
 #[test]
 fn two_placements_with_equal_arguments_are_two_instances() {
@@ -508,7 +508,7 @@ fn a_param_value_let_that_reads_a_probe_is_e0321() {
     // sets its stage, and not with the words of the old check (`the `let` `p``, `a probe`): a probe, a carrier and an instance are
     // `E0321`, and the `analysis`-stage read `temperature()` is `E0323`.
     for (let_, code, reads) in [("let p = v(a);", "E0321", "`potential`"), ("let p = temperature().unwrap_or(1.0);", "E0323", "`temperature`"), ("let p = k;", "E0321", "`k`"), ("let p = Lag(1.0);", "E0321", "`Lag`")] {
-        let lag = "module Lag(x: f64) -> f64 { signal y: State; potential(y) }\nanalog for Lag { flow(y) +> ddt(potential(y)) + potential(y) - x; }\n";
+        let lag = "module Lag(x: f64) -> f64 { signal y: State; potential(y) }\nanalog for Lag { flow(y) +> ddt(y) + potential(y) - x; }\n";
         let src = format!("{lag}module Leaf() {{ c: f64 = 1.0; }}\nmodule Mid(a: Electrical) {{ signal k: Bit<f64> = 0.0; {let_} let leaf = Leaf {{ c: p }}(); }}\nmodule Top() {{ signal a: Electrical; let m = Mid(a); }}");
         let err = SourceElaboration::run(&src, "Top").expect_err("the value has no constant");
         assert_eq!(SourceElaboration::codes(&err), [code], "{let_}: {:?}", err.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
@@ -599,7 +599,7 @@ fn elab04_ac1_trip_count_loop_whose_body_places_contributes() {
     assert_eq!(LoopSource::codes(&contributes), ["E0416"]);
     let places = LoopSource::analog("let s = 0.0; for k in 0..n { s = s + Gain(v(o)); } i(o) +> s;");
     assert_eq!(LoopSource::codes(&places), ["E0416"]);
-    let site = LoopSource::analog("let s = 0.0; for k in 0..n { s = s + ddt(v(o)); } i(o) +> s;");
+    let site = LoopSource::analog("let s = 0.0; for k in 0..n { s = s + ddt(o); } i(o) +> s;");
     assert_eq!(LoopSource::codes(&site), ["E0416"]);
     let generation = "module Top() { signal n: Bit<u8> = 2; for k in 0..n { signal each: Electrical; } }";
     assert_eq!(LoopSource::codes(generation), ["E0340"]);
@@ -609,7 +609,7 @@ fn elab04_ac1_trip_count_loop_whose_body_places_contributes() {
 fn elab04_ac2_trip_count_such_loop_reads_param_elaborate() {
     // ELAB-04 AC 2: a trip count that reads a param elaborates, one copy per iteration, and the param is structural
     let top = "module Top() { signal s: Electrical; let m = M { trips: 3 }(s); }";
-    for analog in ["for k in 0..trips { i(o) +> 1.0; }", "let s = 0.0; for k in 0..trips { s = s + ddt(v(o)); } i(o) +> s;"] {
+    for analog in ["for k in 0..trips { i(o) +> 1.0; }", "let s = 0.0; for k in 0..trips { s = s + ddt(o); } i(o) +> s;"] {
         let src = format!("module M(o: Electrical) {{ trips: u8 = 2; }}\nanalog for M {{ {analog} }}\n{top}");
         let ir = SourceElaboration::ir(&src, "Top");
         let body = ir.bodies().find(|body| body.name().starts_with("M")).expect("a body of M");

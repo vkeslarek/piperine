@@ -70,7 +70,7 @@ pub module Capacitor(p: Electrical, n: Electrical) {
 
 analog for Capacitor {
     charge(q) +> c * v(p, n);
-    i(p, n) +> ddt(charge(q));
+    i(p, n) +> ddt(q);
 }
 
 /// A switch a digital commit drives: a conductance that moves from `1 / roff` to `1 / ron` in 1 ps

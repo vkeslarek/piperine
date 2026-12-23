@@ -63,8 +63,8 @@ The language has **64** such constructs. Everything else a model uses is the sta
 | 29 | `at` | event, core module | fires when time reaches its argument | §13 rule 4 |
 | 30 | `cross` | event, core module | fires on a rising crossing of zero | §13 rule 5, §17.3 |
 | 31 | `settle` | event, core `fn` | fires once per time point, after the instant went quiet | §13, §15 |
-| 32 | `ddt` | core module | time derivative | §14.5, §15.2 |
-| 33 | `delay` | core module | its argument as it was `td` ago | §14.6 |
+| 32 | `ddt` | core function over a carrier | time derivative of its potential | §14.5, §15.2 |
+| 33 | `delay` | core function over a carrier | its potential as it was `td` ago | §14.6 |
 | 34 | `ddx` | core `fn` | partial derivative with respect to a probe | §14.2 |
 | 35 | `limit` | core module | Newton step limiting | §14.7, §18 |
 | 36 | `noise` | core module | a noise source | §11.1.8, §14.8 |
@@ -91,7 +91,7 @@ The language has **64** such constructs. Everything else a model uses is the sta
 | 57 | `pub` on body items | form | visible to the parent as `inst.name` | §8.2 |
 | 58 | `where` over const generics | form | a boolean constraint on a module or a `fn` | §8.1, §3 |
 | 59 | `alias` | contextual keyword | names a module with some of its params bound | §8.6 |
-| 60 | `convolve` | core module | its argument convolved with a kernel over its accepted history | §14.14 |
+| 60 | `convolve` | core function over a carrier | its potential convolved with a kernel over its accepted history | §14.14 |
 | 61 | `Discrete` | trait | the capability of a discrete nature: its carriers hold a `V` | §4 |
 | 62 | `Potential` | trait | the capability of a continuous nature: its carriers have a potential `Q` | §4 |
 | 63 | `Flow` | trait | the capability of a conservative nature: its carriers have a flow `Q` | §4 |
@@ -143,13 +143,13 @@ that probes is not (`E0321`, §8.1.19). *(PARA REVISÃO, pending user review)*
 | 17 | `ttol` and `etol` of `cross` (`#[stage(param)]` on both parameters of the intrinsic module; **D-3**) | `param` | no | no | `E0444`; a value that is not finite and positive, known at elaboration, is `E0510` there, at the run otherwise |
 | 18 | trip count of a loop whose body places or contributes † | `const` | no | n/a | `E0416` |
 | 19 | `second_integral`, `steady`, `response`, `reltol`, `abstol` of `convolve` | `analysis` | no | no | `E0458` |
-| 20 | body `let`; argument of a value input; result expression; event head of `on`; the other inputs of the core modules, the input of `last_accepted` included (its result is `solve`, so it has no direct dependence on its input, §8.3.5) | `linearized` | no | yes | none |
+| 20 | body `let`; argument of a value input; result expression; event head of `on`; the inputs of the core modules; the arguments of a function over a carrier (`ddt`, `delay`, `last_accepted`, `convolve`) other than the carrier and other than those rows 1, 15 and 19 name (`td` when `max` is given) | `linearized` | no | yes | none |
 | 21 | connection of a carrier or node port | a reference (identity only) | no | no | `E0133`; an expression at an `out` port `E0314`, at a carrier port that is no `in` port `E0315` |
 | 22 | reaction body: guard, statements, the value and the `after` of a commit, the field values of an `emit` | `continuous` | yes | no (`E0350`, an event source included) | `E0450` |
 | 23 | `analog` block: statements, the right side of `+>`, the field values of an `emit` | `linearized` | yes, a trace: never `sim`, `checks` (`E0603`) | yes | none |
 | 24 | body of a `fn`, a method, a closure | what the call site admits | if the call site does | no (`E0350`) | at the call, the code of the caller's position |
 
-Row 16 is judged by elaboration, which alone knows the branch a contribution reaches (`E0414`, `E0415`; `E0418` in the run): which contributions share a branch is known only once the nodes a port, an alias or an index names are resolved; the content stage of a selector adds nothing to its stage. In row 20 the value inputs and the core-module inputs are those of a module placed in a module body: inside `analog` they are statements of row 23. Rows 20 and 24 admit `linearized` as row 23 does (SM-23, user-approved 2026-12-22): `ddx`, `ac_stim` and `bound_step` stand wherever the module computes a run-time value, and only a reaction body (row 22) refuses them, `E0450`, since no small-signal sweep exists at an event instant (PARA REVISÃO). A `linearized` read in a definition is the code of row 12, `E0336`. Row 15 holds the `max` of `delay` beside its `td`: either sizes the delay line once per analysis (§14.6.2). *(PARA REVISÃO, pending user review)*
+Row 16 is judged by elaboration, which alone knows the branch a contribution reaches (`E0414`, `E0415`; `E0418` in the run): which contributions share a branch is known only once the nodes a port, an alias or an index names are resolved; the content stage of a selector adds nothing to its stage. The carrier and the `b` of a function over a carrier are references, read as a probe's are, and are in no row; the function stands where a probe stands (rows 20, 22, 23 and 24) and the result of `last_accepted` is `solve`. In row 20 the value inputs and the core-module inputs are those of a module placed in a module body: inside `analog` they are statements of row 23. Rows 20 and 24 admit `linearized` as row 23 does (SM-23, user-approved 2026-12-22): `ddx`, `ac_stim` and `bound_step` stand wherever the module computes a run-time value, and only a reaction body (row 22) refuses them, `E0450`, since no small-signal sweep exists at an event instant (PARA REVISÃO). A `linearized` read in a definition is the code of row 12, `E0336`. Row 15 holds the `max` of `delay` beside its `td`: either sizes the delay line once per analysis (§14.6.2). *(PARA REVISÃO, pending user review)*
 
 `emit` where the position does not emit is `E0601`. `<-` and `+>` in a block of the wrong kind are `E0404`, in a `fn` `E0121`.
 
@@ -166,7 +166,9 @@ Which expression forms stand in which position is a consequence of the stage of 
    reaction and the body of a `fn` admit at most `continuous` (row 20, 22, 24), and the `fn` row excludes a `ddx` .
 3. Placing a module is allowed where "Places" says yes and nowhere else: a placement in a reaction body or in a `fn` is
    `E0350`, an instance in a `for` whose trip count is not `const` is `E0416` (row 18). Placing `cross` or `at` in an
-   `analog` block is a placement like any other there; in a reaction body or the body of a `fn` it is `E0350`, and `E0443` is retired: the `Event` of a `cross` or an `at` that stands as a definition or an argument is judged as any `Event` there (`E0441`, Part IV §13 rule 10).
+   `analog` block is a placement like any other there; in a reaction body or the body of a `fn` it is `E0350`, and `E0443` is retired: the `Event` of a `cross` or an `at` that stands as a definition or an argument is judged as any `Event` there (`E0441`, Part IV §13 rule 10). `ddt`,
+   `delay`, `convolve` and `last_accepted` are functions over a carrier: they place nothing and stand where a probe stands, in a
+   reaction body and a `fn` too (§14 rule 3a).
 4. A generation `for` or `if` (rows 3 and 4) unrolls over `const` values, one instance per iteration; under a `const`
    condition an `if` or `match` in `analog` elaborates one arm, and under any other every arm exists.
 5. The environment functions are not elaboration constants: none of them stands in a `const` position.

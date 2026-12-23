@@ -11,7 +11,7 @@ use piperine_api::{RequestAnalysis, Failure, RequestOverrides, ApiProject};
 /// A resistor, as `examples/rc/src/lib.msl` writes it.
 const RESISTOR: &str = "/// Ideal resistor.\npub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\n";
 /// A capacitor, the dependency's one module.
-const CAPACITOR: &str = "/// Ideal capacitor.\npub module Capacitor(p: Electrical, n: Electrical) { signal q: Charge; c: f64 where c > 0.0; }\nanalog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(charge(q)); }\n";
+const CAPACITOR: &str = "/// Ideal capacitor.\npub module Capacitor(p: Electrical, n: Electrical) { signal q: Charge; c: f64 where c > 0.0; }\nanalog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }\n";
 /// A bench that reaches the package `rc` and its dependency `parts` by their names.
 const BENCH: &str = "use rc::Resistor;\nuse parts::Capacitor;\n\nmodule Top() {\n    signal a: Electrical;\n    let r1 = Resistor(a, gnd) { r: 1k };\n    let c1 = Capacitor(a, gnd) { c: 1n };\n}\n";
 

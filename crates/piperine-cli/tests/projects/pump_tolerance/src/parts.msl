@@ -21,7 +21,7 @@ pub module Capacitor(p: Electrical, n: Electrical) {
 
 analog for Capacitor {
     charge(q) +> c * v(p, n);
-    i(p, n) +> ddt(charge(q)) + v(p, n) / rleak;
+    i(p, n) +> ddt(q) + v(p, n) / rleak;
 }
 
 /// A potentiometer wired as a rheostat (wiper tied to one end): `pos` is the shaft position,

@@ -1,8 +1,8 @@
 //! Analog loops and recursions that cannot stay what they are are expanded at elaboration
 //! (part IV §11 rule 12, part III §8.3.4, part I §3 rule 12).
 //!
-//! * A loop in an `analog` block that holds a contribution, a placement or a site (a `ddt`, a `noise`, a `limit`, a `delay`, a
-//!   `convolve`, a `last_accepted`: the one list of `core_sites.rs`) is its unrolling: the
+//! * A loop in an `analog` block that holds a contribution, a placement or a site of its own in each iteration (a `noise`,
+//!   a `limit`, a `delay`, a `convolve`: `CoreSite::is_per_iteration`) is its unrolling: the
 //!   trip count is folded by `ConstEval` over the params and constants of the frame (and the loop
 //!   variables of the loops around it), and each iteration is the body lowered again with the loop
 //!   variable bound to its constant (`ValueScope::unrolled`). A placement in iteration `k` is a distinct
@@ -160,7 +160,7 @@ impl AnalogLowering<'_, '_, '_> {
             },
             _ => false,
         };
-        !self.placements_in(body).is_empty() || self.body_expressions(body).iter().any(|expr| node_element(expr) || CoreSite::of(self.state.types.core_item(*expr)).is_some())
+        !self.placements_in(body).is_empty() || self.body_expressions(body).iter().any(|expr| node_element(expr) || CoreSite::of(self.state.types.core_item(*expr)).is_some_and(CoreSite::is_per_iteration))
     }
 
     /// Whether `body` assigns a `let` that a primitive of the module (`ddx`, `ddt`, `delay`, `noise`, `convolve`, `limit`)
@@ -193,7 +193,7 @@ impl AnalogLowering<'_, '_, '_> {
     }
 
     /// The bindings read inside the arguments of a primitive of `module` that evaluates them where code stands alone, and
-    /// inside the initializer of every `let` among them.
+    /// inside the initializer of every `let` among them; an explicit node among them is read through its expression, as a `let` is.
     pub(in crate::elaboration) fn bindings_read_where_code_stands_alone(&self, module: DeclarationId) -> BTreeSet<DeclarationId> {
         let mut read = BTreeSet::new();
         for expr in self.module_expressions(module) {
@@ -203,7 +203,9 @@ impl AnalogLowering<'_, '_, '_> {
                 arguments.iter().for_each(|argument| self.collect_bindings_read(argument.value, &mut read));
             }
         }
-        let lets = self.writes_of_lets(module);
+        let mut lets = self.writes_of_lets(module);
+        let explicit = self.state.structure.explicit_signals.get(&module);
+        lets.extend(explicit.into_iter().flat_map(|signals| signals.iter()).map(|signal| (signal.declaration, signal.value)));
         loop {
             let known = read.len();
             for (binding, initializer) in &lets {
@@ -255,7 +257,9 @@ impl AnalogLowering<'_, '_, '_> {
     }
 
     /// The `For` loops over a range that the `analog` blocks of `module` write and that unroll (`held_by_loop`): the bounds of each.
-    pub(in crate::elaboration) fn unrolled_loop_ranges(&self, module: DeclarationId) -> Vec<(BodyExpressionId, BodyExpressionId)> {
+    pub(in crate::elaboration) fn unrolled_loop_ranges(&mut self, module: DeclarationId) -> Vec<(BodyExpressionId, BodyExpressionId)> {
+        // the loop of a `let` an explicit node reads is judged with the nodes of the module known
+        self.explicit_signals(module);
         let DeclarationKind::Module(data) = &self.state.design.declaration_data(module).kind else { return Vec::new() };
         let mut ranges = Vec::new();
         for block in &data.behaviors {

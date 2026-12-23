@@ -9,7 +9,7 @@ module ConstantDelayBench() {
 }
 analog for ConstantDelayBench {
     v(src, gnd) +> 1.0 + 1000.0 * now();
-    v(o, gnd) +> delay(v(src, gnd), 1m);
+    v(o, gnd) +> delay(src, 1m, b: gnd);
 }
 
 /// `delay(x, 0)` is `x` in any solve.
@@ -19,7 +19,7 @@ module ZeroDelayBench() {
 }
 analog for ZeroDelayBench {
     v(src, gnd) +> 1.0 + 1000.0 * now();
-    v(o, gnd) +> delay(v(src, gnd), 0.0);
+    v(o, gnd) +> delay(src, 0.0, b: gnd);
 }
 
 /// A varying `td` held to `max`: `td = 0.5 * now()`, `max = 0.1 ms`, so the delay is `0.5 t` until
@@ -30,7 +30,7 @@ module VaryingDelayBench() {
 }
 analog for VaryingDelayBench {
     v(src, gnd) +> 1000.0 * now();
-    v(o, gnd) +> delay(v(src, gnd), 0.5 * now(), 0.1m);
+    v(o, gnd) +> delay(src, 0.5 * now(), 0.1m, b: gnd);
 }
 
 /// A negative `td` is the run error `E0453`.
@@ -40,7 +40,7 @@ module NegativeDelayBench() {
 }
 analog for NegativeDelayBench {
     v(src, gnd) +> 1.0;
-    v(o, gnd) +> delay(v(src, gnd), -1n);
+    v(o, gnd) +> delay(src, -1n, b: gnd);
 }
 
 /// A `max` that is not positive is the run error `E0453`.
@@ -50,7 +50,7 @@ module NonPositiveMaxBench() {
 }
 analog for NonPositiveMaxBench {
     v(src, gnd) +> 1.0;
-    v(o, gnd) +> delay(v(src, gnd), 1n, 0.0);
+    v(o, gnd) +> delay(src, 1n, 0.0, b: gnd);
 }
 
 /// `delay(x, 1 ms)` of a `let` that reads a `limit`: the input is read at a solution, where the limited
@@ -64,17 +64,19 @@ analog for LimitedDelayBench {
     v(src, gnd) +> 1.0 + 1000.0 * now();
     let seen = limit(v(src, gnd), |new, old| new, 1.0);
     potential(held) +> seen;
-    v(o, gnd) +> delay(potential(held), 1m);
+    v(o, gnd) +> delay(held, 1m);
 }
 
 /// `delay` of a stimulus (§14.3.1, §11.1.5): in a sweep the response is `exp(-j w td)` times the phasor of the
 /// stimulus, `2 exp(0.5 j)`, so `v(o)` at a frequency `f` is `2 exp(j (0.5 - 2 pi f td))`; at the operating point
 /// the stimulus is 0.
 module DelayedStimulusBench() {
+    signal held: Tracked;
     signal o: Electrical;
 }
 analog for DelayedStimulusBench {
-    v(o, gnd) +> delay(ac_stim(2.0, 0.5), 1u);
+    potential(held) +> ac_stim(2.0, 0.5);
+    v(o, gnd) +> delay(held, 1u);
 }
 
 /// `delay` of `F + { let q = v(src); q * 2.0 }`: a block with a `let` is any `f64` expression (§14.6.1), so the input is `3 F`.
@@ -86,7 +88,7 @@ module BlockLetDelayBench() {
 analog for BlockLetDelayBench {
     v(src, gnd) +> 1.0 + 1000.0 * now();
     potential(held) +> v(src, gnd) + { let q = v(src, gnd); q * 2.0 };
-    v(o, gnd) +> delay(potential(held), 1m);
+    v(o, gnd) +> delay(held, 1m);
 }
 
 /// `delay` of a closure called on the ramp, the closure bound by a `let`: the input is `2 F`.
@@ -99,7 +101,7 @@ analog for ClosureDelayBench {
     let twice = |x: f64| 2.0 * x;
     v(src, gnd) +> 1.0 + 1000.0 * now();
     potential(held) +> twice(v(src, gnd));
-    v(o, gnd) +> delay(potential(held), 1m);
+    v(o, gnd) +> delay(held, 1m);
 }
 
 /// `delay` of an `Option` param bound by a `match`: the input is `2 F`.
@@ -112,7 +114,7 @@ module OptionDelayBench() {
 analog for OptionDelayBench {
     v(src, gnd) +> 1.0 + 1000.0 * now();
     potential(held) +> match scale { Some(k) => k * v(src, gnd), None => v(src, gnd) };
-    v(o, gnd) +> delay(potential(held), 1m);
+    v(o, gnd) +> delay(held, 1m);
 }
 
 /// `delay` of an `Option` compared with `None`: the input is `F`, the ramp (`Some(F) == None` is false).
@@ -124,7 +126,7 @@ module OptionComparedDelayBench() {
 analog for OptionComparedDelayBench {
     v(src, gnd) +> 1.0 + 1000.0 * now();
     potential(held) +> if Some(v(src, gnd)) == None { 1.0 } else { v(src, gnd) };
-    v(o, gnd) +> delay(potential(held), 1m);
+    v(o, gnd) +> delay(held, 1m);
 }
 
 /// `delay` of a sum over an array: the input is `F + 2`.
@@ -136,7 +138,7 @@ module ArraySumDelayBench() {
 analog for ArraySumDelayBench {
     v(src, gnd) +> 1.0 + 1000.0 * now();
     potential(held) +> [v(src, gnd), 2.0].iter().sum();
-    v(o, gnd) +> delay(potential(held), 1m);
+    v(o, gnd) +> delay(held, 1m);
 }
 
 /// `delay` of an `Option` mapped by a closure: the input is `2 F`.
@@ -148,7 +150,7 @@ module OptionMapDelayBench() {
 analog for OptionMapDelayBench {
     v(src, gnd) +> 1.0 + 1000.0 * now();
     potential(held) +> Some(v(src, gnd)).map(|y: f64| y * 2.0).unwrap_or(0.0);
-    v(o, gnd) +> delay(potential(held), 1m);
+    v(o, gnd) +> delay(held, 1m);
 }
 
 /// The three forms in one input, the delayed value read under a `ddx`: the input is `4 F + 2` and the `ddx` of
@@ -161,9 +163,6 @@ module MixedDelayDdxBench() {
 analog for MixedDelayDdxBench {
     v(src, gnd) +> 1.0 + 1000.0 * now();
     potential(operand) +> Some(v(src, gnd)).map(|y: f64| y * 2.0).unwrap_or(0.0) + [v(src, gnd), 2.0].iter().sum() + (if Some(v(src, gnd)) == None { 1.0 } else { v(src, gnd) });
-    let held = delay(
-        potential(operand),
-        1m,
-    );
+    let held = delay(operand, 1m);
     v(o, gnd) +> ddx(held * v(src, gnd), v(src, gnd));
 }

@@ -171,7 +171,7 @@ fn construct_counts_64_constructs() {
     assert_eq!(numbers, (1..=65).filter(|n| *n != 14).collect::<Vec<_>>(), "rows 1 to 65, row 14 retired");
     let kinds: usize = SpecTables::table_rows(&SpecTables::section(&sec, "### B.1.1")).iter().filter_map(|r| r[2].parse::<usize>().ok()).sum();
     assert_eq!(kinds, 64, "the kinds of B.1.1 sum to the count");
-    assert!(rows.iter().any(|r| r[1] == "`convolve`" && r[2] == "core module"), "B.1.2 lists `convolve` as a core module");
+    assert!(rows.iter().any(|r| r[1] == "`convolve`" && r[2] == "core function over a carrier"), "B.1.2 lists `convolve` as a core function over a carrier");
     assert!(rows.iter().any(|r| r[1] == "`alias`" && r[2] == "contextual keyword"), "B.1.2 lists `alias` as a contextual keyword");
     for capability in ["`Discrete`", "`Potential`", "`Flow`", "`Continuous`", "`Conservative`"] {
         assert!(rows.iter().any(|r| r[1] == capability && r[2] == "trait"), "B.1.2 lists {capability} as a trait");

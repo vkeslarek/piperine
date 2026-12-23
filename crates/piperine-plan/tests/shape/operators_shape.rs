@@ -55,7 +55,7 @@ impl Find {
 struct Bodies;
 
 impl Bodies {
-    /// `i(a, gnd) +> 0.5 * delay(v(a), td, 2e-9)`.
+    /// `i(a, gnd) +> 0.5 * delay(a, td, 2e-9)`.
     fn delayed() -> Ir {
         Operators::ir(|b| {
             let site = Operators::delay_site(b, Some(2e-9));

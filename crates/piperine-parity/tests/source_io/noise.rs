@@ -130,8 +130,8 @@ fn a_density_reading_frequency_is_evaluated_at_each_sweep_frequency() {
 
 #[test]
 fn noise_through_ddt_and_delay_takes_their_response() {
-    // AO-03 AC 5: `i +> ddt(1n * n)` gives the response `j w c`: the density is `r w c sqrt(1e-12)`;
-    // `delay(n, 1 us)` the response `exp(-j w td)`, whose magnitude is 1: `r sqrt(1e-12)`.
+    // AO-03 AC 5: `i +> ddt(q)` with `charge(q) +> 1n * n` gives the response `j w c`: the density is `r w c sqrt(1e-12)`;
+    // `delay` of a signal that holds `n`, by 1 us, the response `exp(-j w td)`, whose magnitude is 1: `r sqrt(1e-12)`.
     let two_pi = std::f64::consts::TAU;
     Hiss::assert_densities("ddt", &Hiss::density("ThroughDdtBench", "o"), |f| 1e3 * two_pi * f * 1e-9 * 1e-6, 1e-9);
     Hiss::assert_densities("delay", &Hiss::density("ThroughDelayBench", "o"), |_| 1e3 * 1e-6, 1e-9);

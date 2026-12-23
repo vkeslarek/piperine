@@ -214,6 +214,9 @@ impl ExpressionTyping<'_, '_> {
         if self.state.design.language_items().item(function) == Some(LanguageItem::IncludeStr) {
             return self.include_str(expr, args);
         }
+        if let Some(item) = self.state.design.language_items().item(function).filter(|item| item.reads_a_carrier_history()) {
+            return self.analog().history_call(expr, function, item, args);
+        }
         if let Some(item) = self.state.design.language_items().item(function).filter(|item| item.is_core_function()) {
             return self.analog().core_function_call(expr, function, item, args);
         }

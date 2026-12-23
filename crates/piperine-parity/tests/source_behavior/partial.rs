@@ -149,7 +149,7 @@ fn ddx_of_an_ac_stim_alone_is_zero_and_the_site_still_runs() {
 
 #[test]
 fn an_ac_stim_read_by_a_ddt_state_compiles_and_reads_zero_at_the_operating_point() {
-    // §14.3.1: a derivative site's state is a value input that only `analog` reads: `ddt(ac_stim(2) + v(a))` runs, and
+    // §14.3.1: a derivative site's state is a value input that only `analog` reads: `ddt` of a signal that holds `ac_stim(2) + v(a)` runs, and
     // is 0 at the operating point (the stimulus is 0 there and `v(a)` is held).
     assert!(Partial::output("StimulusStateBench").abs() <= 1e-12);
 }

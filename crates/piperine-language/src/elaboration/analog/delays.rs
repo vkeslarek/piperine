@@ -1,16 +1,17 @@
-//! `delay(x, td, max, order)` (Part IV §14.6, design mechanism 2): one site per
-//! call per frame, whose output is the private pin `delay<k>.value`; every read of the call is
-//! `Expr::Delay(k)`, so `0.5 * delay(v(src), 1u)` needs no rule of its own.
+//! `delay(a, td, max, order, b)` (Part IV §14.6, design mechanism 2): one site per
+//! call and branch, whose output is the private pin `delay<k>.value`; every read of the call is
+//! `Expr::Delay(k)`, so `0.5 * delay(src, 1u)` needs no rule of its own. A call written in a function or a closure is a site at
+//! each expansion, since the `td` it is given may differ.
 //!
-//! `x`, `td` and `max` are lowered *standalone*, as a derivative state is (§14 rule 9): a core
-//! module's inputs are evaluated at every accepted solution whatever control flow surrounds the
-//! call. Without `max`, `td` must be constant during an analysis (`E0452`, §14.6.2), and a `max` is fixed once per analysis
+//! The potential of the branch, `td` and `max` are lowered *standalone*, as a derivative state is (§14 rule 9): they are
+//! evaluated at every accepted solution whatever control flow surrounds the call. Without `max`, `td` must be constant during an analysis (`E0452`, §14.6.2), and a `max` is fixed once per analysis
 //! too: the checker judges both as row 15 of T1 (`types/stage/rows/delay_row.rs`), through a value input at the caller's
 //! argument (`types/stage/input_positions.rs`), so any value it let stand is lowered here; with `max`, `td` is free. Whether
 //! the `max` is given is decided here, per instance (§8.1.2): one no fold settles before the run is `E0452` at the `td`. The
 //! `order` is `#[stage(const)]` and folds onto the site.
 
 use super::AnalogLowering;
+use super::histories::HistoryBranch;
 use crate::elaboration::constants::{CompositeKind, ConstTree};
 use crate::elaboration::value::compound::EnumLayout;
 use crate::elaboration::value::optional_inputs::{OptionalInput, OptionalInputRead};
@@ -21,21 +22,21 @@ use crate::msl::Diagnostic;
 use crate::pom::{BodyExpressionId, LanguageItem};
 
 impl AnalogLowering<'_, '_, '_> {
-    /// A `delay` call read as a value: `Expr::Delay(k)`. The site is made the first time the call
+    /// A `delay` call over the branch `branch` read as a value: `Expr::Delay(k)`. The site is made the first time the call
     /// is read in the frame; `None` after a diagnostic.
-    pub(super) fn lower_delay(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, slots: &[Option<BodyExpressionId>], origin: IrOrigin) -> Option<LoweredExpr> {
-        if let Some(site) = self.state.structure.frames[scope.values.frame].delays.get(&call).copied() {
+    pub(super) fn lower_delay(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, branch: HistoryBranch, slots: &[Option<BodyExpressionId>], origin: IrOrigin) -> Option<LoweredExpr> {
+        if let Some(site) = self.state.structure.frames[scope.values.frame].delays.get(&(call, branch)).copied() {
             return Some(self.emit(Expression::Delay(site), ValueType::F64, origin));
         }
-        // one slot per port: `x`, `td`, `max`, `order`
-        let [Some(input), Some(time), maximum, order] = slots else {
-            self.internal_error("a `delay` was not bound port by port");
+        // one slot per parameter: `a`, `td`, `max`, `order`, `b`
+        let [_, Some(time), maximum, order, _] = slots else {
+            self.internal_error("a `delay` was not bound parameter by parameter");
             return None;
         };
         let mut standalone = Self::standalone_scope(scope);
         standalone.analog.at_solution = true;
         standalone.analog.value_input = true;
-        let input = self.values().lower_expression(&mut standalone, *input)?;
+        let input = self.carrier_potential(&mut standalone, call, branch, origin.clone())?;
         let time_expression = time;
         let time = self.values().lower_expression(&mut standalone, *time)?;
         let maximum = match self.values().optional_presence(&mut standalone, *maximum, OptionalInputRead::Expression)? {
@@ -57,7 +58,9 @@ impl AnalogLowering<'_, '_, '_> {
         let locals = std::mem::take(&mut standalone.values.locals);
         let site = self.state.digital.structure.delays.len() as u32;
         self.state.digital.structure.delays.push(DelaySite { name: format!("delay{site}"), input, time, maximum, locals, interpolation, origin: origin.clone() });
-        self.state.structure.frames[scope.values.frame].delays.insert(call, site);
+        if !self.is_written_in_a_function(call) {
+            self.state.structure.frames[scope.values.frame].delays.insert((call, branch), site);
+        }
         Some(self.emit(Expression::Delay(site), ValueType::F64, origin))
     }
 

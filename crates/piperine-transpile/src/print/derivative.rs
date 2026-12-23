@@ -5,7 +5,7 @@
 //! first, as `d<k>_state_`, before the block and outside every condition. The site's two terms
 //! write the pin `d<k>.rate` (its own value `u`, read as `d<k>_rate_`) and `-d<k>_state_`; every
 //! `rate(D<k>)` in the code prints as the rate pin's variable, wherever it stands: `terms`, a
-//! `cross` watch or a reaction. A site with an `abstol` has the function `d<k>.abstol`, a block
+//! `cross` watch or a reaction. A site whose tolerance is written has the function `d<k>.abstol`, a block
 //! over the params that writes its pin.
 
 use std::collections::BTreeSet;

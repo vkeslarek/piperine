@@ -78,3 +78,21 @@ would be a column of the default table). The prose that names an operator over a
 name what they differentiate, delay or limit; `A2D` and `Bidir` name the two thresholds they watch (`rising`, `falling`), the listing of
 §22.4 with them. Each signal is explicit, so the solver's rows, sites and events are those of `main`; the host lists the new names, and the
 buck's `A2D` body gains two `observable` lines. The `ABSTOL` of `Charge` and `Flux` is the tolerance a `ddt` had with none given.
+
+**T497, `ddt`, `delay`, `convolve` and `last_accepted` read a carrier.** What a program sees:
+
+- *Refused after* (`E0187`, the help names the signal): an `f64` in the first place, a probe included, whose help names the branch
+  (`ddt(v(a))` is `ddt(a)`). The `abstol` of `ddt` is refused by the argument rule (`E0180`, `E0141`, `E0140`).
+- *Legal after*: the four in a `fn`, a closure and a reaction body (`E0350` before). They are no instances: their `#[k]` paths leave the
+  instance list.
+- *The same*: the rows, the unknowns and the sites. A whole-addend `ddt(q)` lowers to the term `ddt(expression)` gave
+  (`explicit_nodes::hist02_ac3_signal_ddt_ir_equals_ddt_expression_main`). Two reads of the past of one branch in one body are one site where
+  each call had its own: the same history, once.
+- *Behaves otherwise*: the tolerance of a state in the truncation test is the `ABSTOL` of the nature of its carrier (§14.5.2). `Charge` and
+  `Flux` declare 1e-14, the default of `chgtol`, so their states are bound as before and the option still sets them. A `ddt` over a node
+  of another nature has its own: 1e-6 for `Electrical` and `State` (`idt`, `slew`). Its bound was `reltol * max(|x|, 1e-14)` and is
+  `reltol * max(|x|, 1e-6)`: the same wherever the state is above 1e-6, looser below, so a step near a zero of such a state may be longer.
+  The cost is one private discrete pin a branch, no unknown.
+- `let q = step(last_accepted(q), ..);`, a `let` that reads itself, is a cycle (`E0353`): the feedback is a signal's (§14.15.3).
+- `i(a) +> ddt(held);` with `potential(held) +> i(a)` is legal: `held` is an unknown (its expression reads a flow the body solves for),
+  where `ddt(i(a))` was `E0353`.

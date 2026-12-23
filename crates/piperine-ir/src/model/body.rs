@@ -190,7 +190,7 @@ pub enum NodeRole {
 }
 
 /// An end of a probe or a branch: a node of the body (by index) or ground.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Terminal {
     /// A node slot of the body, by index.
     Node(u32),

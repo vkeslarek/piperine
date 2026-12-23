@@ -19,6 +19,7 @@ mod nested_derivative;
 mod limited_exponential;
 mod loop_exits;
 mod noise_density;
+mod operands;
 mod partial;
 mod slew;
 mod spice_temperature;

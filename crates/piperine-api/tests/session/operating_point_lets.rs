@@ -123,7 +123,7 @@ struct Plain { x: f64 }
 enum Mode { Low, High }
 pub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }
 analog for Vsource { v(p, n) +> dc; }
-pub module H(d: Electrical) { k: f64 = 2.0; g: Option<f64> = Some(4.0); let pair = (k, k > 1.0); let held = Some(k); let late = 2.0 * delay(v(d), 1n); }
+pub module H(d: Electrical) { k: f64 = 2.0; g: Option<f64> = Some(4.0); let pair = (k, k > 1.0); let held = Some(k); let late = 2.0 * delay(d, 1n); }
 analog for H {
     let up = v(d) > 1.0;
     let opt = if v(d) > 1.0 { Some(v(d)) } else { None };
@@ -274,7 +274,7 @@ fn sm03_ac2_sens_refuses_an_operating_point_variable_and_tf_and_pz_refuse_a_prin
 
 #[test]
 fn sm03_ac2_a_body_let_that_places_a_delay_is_p0001_by_name_never_names_nothing() {
-    // GAPS.md L105: `late = 2.0 * delay(v(d), 1n)` places a site, so it is not listed; the path is refused by name
+    // GAPS.md L105: `late = 2.0 * delay(d, 1n)` places a site, so it is not listed; the path is refused by name
     let overrides = RequestOverrides { analysis: Some("op".into()), print: vec!["x.h.late".into()], ..RequestOverrides::default() };
     let dir = tempfile::tempdir().expect("tmp");
     let file = dir.path().join("typed.msl");

@@ -64,12 +64,12 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `ddx` | §22.8.3 | a value only the simulator has (§14) |
 | `ac_stim` | §22.8.3 | a value only the simulator has (§14) |
 | `bound_step` | §22.8.3 | a step only the simulator takes (§14) |
-| `ddt` | §22.8.4 | a body only the simulator has (§14) |
-| `delay` | §22.8.4 | a body only the simulator has (§14) |
+| `ddt` | §22.8.2 | the history of a carrier, which only the solver keeps (§14) |
+| `delay` | §22.8.2 | the history of a carrier, which only the solver keeps (§14) |
 | `limit` | §22.8.4 | a body only the simulator has (§14) |
 | `noise` | §22.8.4 | a body only the simulator has (§14) |
-| `convolve` | §22.8.4 | a body only the simulator has (§14) |
-| `last_accepted` | §22.8.4 | the value at the last accepted point, a state only the solver keeps (§14.15) |
+| `convolve` | §22.8.2 | the history of a carrier, which only the solver keeps (§14) |
+| `last_accepted` | §22.8.2 | the value at the last accepted point, a state only the solver keeps (§14.15) |
 | `emit` | §22.9.2 | writes a record to a stream of the run |
 | `finish` | §22.6.2 | writes the reserved stream `sim` |
 | `check` | §22.6.3 | writes the reserved stream `checks` |
@@ -179,8 +179,9 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `potential`, `flow` | `fn` | §22.8.2 | §14.1 |
 | `now`, `freq`, `gmin`, `source_scale`, `is_static`, `is_operating_point` | `fn` | §22.8.2 | §14.4 |
 | `ddx`, `ac_stim`, `bound_step` | `fn` | §22.8.3 | §14.2, §14.3, §14.10 |
-| `ddt`, `delay`, `limit`, `noise`, `convolve` | core module, result `f64` | §22.8.4 | §14.5 to §14.8, §14.14 |
-| `last_accepted` | core module, result `Option<f64>` | §22.8.4 | §14.15 |
+| `ddt`, `delay`, `convolve` | `fn` over a carrier, result `f64` | §22.8.2 | §14.5, §14.6, §14.14 |
+| `limit`, `noise` | core module, result `f64` | §22.8.4 | §14.7, §14.8 |
+| `last_accepted` | `fn` over a carrier, result `Option<f64>` | §22.8.2, §22.8.5 | §14.15 |
 | `RecordValue` | trait | §22.9.1 | — |
 | `emit` | `fn` | §22.9.2 | — |
 | `Range`, `Iterator` | intrinsic struct | §22.10 | §1.5.11, H.6, H.7 |
@@ -1035,7 +1036,7 @@ analog<S> for idt<S> {
     if hold {
         potential(y) +> ic.unwrap_or(0.0);
     } else {
-        flow(y) +> ddt(potential(y)) - x;
+        flow(y) +> ddt(y) - x;
     }
 }
 ```
@@ -1155,7 +1156,7 @@ pub module slew(x: f64, rise: Option<f64>, fall: Option<f64>) -> f64 {
     signal gap: Tracked; // the output less the operand
     signal gap_back: Tracked;
     let (r, f) = (rise.unwrap_or(inf), fall.unwrap_or(inf));
-    let dx = ddt(potential(xin));
+    let dx = ddt(xin);
     pos(y)
 }
 
@@ -1170,10 +1171,10 @@ analog for slew {
             pos(y) +> x;
         },
         Slewing::Up => {
-            rate(y) +> ddt(pos(y)) - r;
+            rate(y) +> ddt(y) - r;
         },
         Slewing::Down => {
-            rate(y) +> ddt(pos(y)) + f;
+            rate(y) +> ddt(y) + f;
         },
     }
 }
@@ -1332,10 +1333,10 @@ analog<N, D> for zi_nd<N, D> {
     } else {
         let acc = 0.0;
         for k in 0..N {
-            acc += num[k] * delay(potential(xin), k as f64 * period);
+            acc += num[k] * delay(xin, k as f64 * period);
         }
         for k in 0..D {
-            acc -= den[k] * delay(pos(y), (k + 1) as f64 * period);
+            acc -= den[k] * delay(y, (k + 1) as f64 * period);
         }
         rate(y) +> pos(y) - acc; // the row of y: y = Σ num·x(t−kT) − Σ den·y(t−(k+1)T)
     }
@@ -1477,7 +1478,7 @@ pub module laplace_nd<const N: usize, const D: usize>(x: f64) -> f64 where D >= 
     signal w: [State; D - 1]; // w[k]: the k-th derivative of W, where den(s)·W = x
     signal y: State; // the output num(s)·W, a node: a closure reads no carrier (§3 rule 7)
     let top = if D > 1 {
-        ddt(pos(w[D - 2]))
+        ddt(w[D - 2])
     } else {
         x / den[0]
     };
@@ -1496,7 +1497,7 @@ analog<N, D> for laplace_nd<N, D> {
     pos(y) +> sum;
     for k in 0..D - 1 {
         if k + 2 < D {
-            rate(w[k]) +> ddt(pos(w[k])) - pos(w[k + 1]);
+            rate(w[k]) +> ddt(w[k]) - pos(w[k + 1]);
         }
     }
     if D > 1 {
@@ -2700,7 +2701,7 @@ pub trait Lift<U> {
 The core primitives of §14 are declared in `std::core`, file `core.msl`, and re-exported by the prelude with the enums `Analysis` and `DelayInterpolation` (their variants are not: a model writes `Analysis::Dc`, `DelayInterpolation::Quadratic`). Only the simulator can give their value or their body, so each is `extern "intrinsic"`: a function (§3 rule 10) or a module (§8.5.17), whose declaration is its signature with the **stage** of its result and the limit of each argument (§14, P4.5).
 
 1. An intrinsic item states its contract in one attribute, `#[stage(S)]`: on the item the earliest stage of its result, on a parameter the latest stage that argument admits, with the code of the position (Appendix B.2.1). The stage of a call is the later of `S` and the stage of each input whose parameter writes no `#[stage]` limit, the receiver of a method included (left out on the item, the latest stage of those inputs). An input with a limit is judged against it and is not folded into the result: a parameter's `#[stage]` never sets the stage of the result. The stage is one of the order `const` < `param` < `analysis` < `discrete` < `solve` < `continuous` < `linearized` (§3 rule 0).
-2. A call stands where its stage fits the position (Appendix B.2.1): `now()` reads at most the position that admits `solve`, a probe where `continuous` is admitted, `ddx` where `linearized` is: everywhere a run-time value of the module is computed, a reaction excepted (§14.2.1). The namespaces `solve`, `analog` and `structure` are kept as names and mean nothing: the modules `ddt`, `delay`, `limit`, `noise`, `convolve` and `last_accepted` are placed where instances go and an `analog` block reads them (§8.3.4); placed in a `fn`, a closure or a reaction body it is `E0350`, in a const context `E0352`.
+2. A call stands where its stage fits the position (Appendix B.2.1): `now()` reads at most the position that admits `solve`, a probe or a function over a carrier where `continuous` is admitted, `ddx` where `linearized` is: everywhere a run-time value of the module is computed, a reaction excepted (§14.2.1). The namespaces `solve`, `analog` and `structure` are kept as names and mean nothing: the modules `limit` and `noise` are placed where instances go and an `analog` block reads them (§8.3.4); placed in a `fn`, a closure or a reaction body it is `E0350`, in a const context `E0352`.
 3. `cross`, `at` and `settle` have an `Event` result, so they stand in an event position only (§13 rule 10). The event of the settle phase is the call `settle()`; the bare name is the function.
 4. The second argument of `ddx` is a `Probe`: the core gives the trait to a probe call of a potential or a flow of a branch of the module (§14.2.2), and to nothing else.
 5. The argument of `analysis` is a variant of `Analysis`, written with its enum (`Analysis::Dc`); a bare `Dc` names nothing unless the model writes `use std::core::Analysis::*;`. `Static` is no analysis: the equilibrium solve is `is_static()`.
@@ -2960,7 +2961,8 @@ impl<T: EnumWithoutFields, const M: usize> As<Int<M>> for T {
 #### 22.8.2 `std::core::solve`
 
 ```rust
-/// The functions that read the solve (§3, §14.4.2): continuous, so never in a definition.
+/// The functions that read the solve (§3, §14.4.2) and the ones over a carrier that read its history (§14 rule 3a): continuous,
+/// so never in a definition.
 pub mod solve {
     /// The potential of the branch from `a` to `b`, `b` left out the reference (§14.1).
     #[stage(continuous)]
@@ -2969,6 +2971,47 @@ pub mod solve {
     /// The flow of the branch from `a` to `b`, `b` left out the reference (§14.1).
     #[stage(continuous)]
     pub extern "intrinsic" fn flow<N: Conservative>(a: N, b: Option<N>) -> f64;
+
+    /// The time derivative of the potential of the branch from `a` to `b`, `b` left out the reference (§14.5). The tolerance
+    /// of the state is the `ABSTOL` of the nature of `a`.
+    #[stage(continuous)]
+    pub extern "intrinsic" fn ddt<N: Continuous>(a: N, b: Option<N>) -> f64;
+
+    /// The potential of the branch as it was `td` ago, `td` at most `max` when `max` is given, its history read between
+    /// accepted points by `order`, `Linear` when left out (§14.6).
+    #[stage(continuous)]
+    pub extern "intrinsic" fn delay<N: Continuous>(
+        a: N,
+        td: f64,
+        max: Option<f64>,
+        #[stage(const)]
+        order: Option<DelayInterpolation>,
+        b: Option<N>,
+    ) -> f64;
+
+    /// The potential of the branch convolved with a kernel over its accepted history: the kernel's second integral `K(lag)`
+    /// in a transient step, its gain `steady` in an equilibrium solve, its frequency response `response(f)` as (real,
+    /// imaginary) in a small-signal sweep; `reltol` and `abstol` bound the compaction of the history (§14.14).
+    #[stage(continuous)]
+    pub extern "intrinsic" fn convolve<N: Continuous, K: Fn(f64) -> f64, R: Fn(f64) -> (f64, f64)>(
+        a: N,
+        #[stage(analysis)]
+        second_integral: K,
+        #[stage(analysis)]
+        steady: f64,
+        #[stage(analysis)]
+        response: R,
+        #[stage(analysis)]
+        reltol: Option<f64>,
+        #[stage(analysis)]
+        abstol: Option<f64>,
+        b: Option<N>,
+    ) -> f64;
+
+    /// The potential of the branch at the last accepted time point (§14.15): `None` where no time point precedes. The result
+    /// is at stage `solve`, so it has no direct dependence on `a` (§8.3.5), and its tangent is 0.
+    #[stage(solve)]
+    pub extern "intrinsic" fn last_accepted<N: Continuous>(a: N, b: Option<N>) -> Option<f64>;
 
     /// The time of the solve (§14.4).
     #[stage(solve)]
@@ -3020,24 +3063,9 @@ pub mod analog {
 #### 22.8.4 `std::core::structure`
 
 ```rust
-/// The core modules with state the solver reads (§14.5 to §14.8, §14.14): placed where instances go and an `analog` block reads
+/// The core modules with state the solver reads (§14.7, §14.8): placed where instances go and an `analog` block reads
 /// them (§8.3.4), never in a `fn`, a closure, a reaction body or a const context.
 pub mod structure {
-    /// The time derivative of `x`, `abstol` the tolerance of the state `x` (§14.5).
-    #[stage(continuous)]
-    pub extern "intrinsic" module ddt(x: f64, abstol: Option<f64>) -> f64 {}
-
-    /// `x` as it was `td` ago, `td` at most `max` when `max` is given, its history read between accepted points by `order`,
-    /// `Linear` when left out (§14.6).
-    #[stage(continuous)]
-    pub extern "intrinsic" module delay(
-        x: f64,
-        td: f64,
-        max: Option<f64>,
-        #[stage(const)]
-        order: Option<DelayInterpolation>,
-    ) -> f64 {}
-
     /// `x` with the Newton step from the last value bounded by `f(new, old)` (§14.7, §18).
     #[stage(continuous)]
     pub extern "intrinsic" module limit<F: Fn(f64, f64) -> f64>(x: f64, f: F, seed: Option<f64>) -> f64 {}
@@ -3049,43 +3077,14 @@ pub mod structure {
         #[stage(const)]
         name: Option<str>,
     ) -> f64 {}
-
-    /// `x` convolved with a kernel over its accepted history: the kernel's second integral `K(lag)` in a transient
-    /// step, its gain `steady` in an equilibrium solve, its frequency response `response(f)` as (real, imaginary) in a
-    /// small-signal sweep; `reltol` and `abstol` bound the compaction of the history (§14.14).
-    #[stage(continuous)]
-    pub extern "intrinsic" module convolve<K: Fn(f64) -> f64, R: Fn(f64) -> (f64, f64)>(
-        x: f64,
-        #[stage(analysis)]
-        second_integral: K,
-        #[stage(analysis)]
-        steady: f64,
-        #[stage(analysis)]
-        response: R,
-        #[stage(analysis)]
-        reltol: Option<f64>,
-        #[stage(analysis)]
-        abstol: Option<f64>,
-    ) -> f64 {}
-
-    /// The value `x` had at the last accepted time point (§14.15): `None` where no time point precedes. The result is at
-    /// stage `solve`, so it has no direct dependence on `x` (§8.3.5), and its tangent is 0.
-    #[stage(solve)]
-    pub extern "intrinsic" module last_accepted(
-        #[stage(linearized)]
-        x: f64,
-    ) -> Option<f64> {}
 }
 ```
 
 #### 22.8.5 `last_accepted`
 
-`last_accepted(x)` is the intrinsic module declared above: `x` at the last accepted time point of a transient, `None` where no time
-point precedes. Its rules are §14.15, stated there once; the solver keeps it as a term of its own kind (ABI §6.1.2, Annex C).
-
-```rust,fragment
-let q = if last_accepted(q).is_some() { last_accepted(q).unwrap() + (v - v_prev) * (c + c_prev) / 2.0 } else { c * v };
-```
+`last_accepted(a)` is the intrinsic function declared in §22.8.2: the potential at the last accepted time point of a transient,
+`None` where no time point precedes. Its rules are §14.15, stated there once; the solver keeps it as a term of its own kind (ABI
+§6.1.2, Annex C).
 
 ### 22.9 Records
 

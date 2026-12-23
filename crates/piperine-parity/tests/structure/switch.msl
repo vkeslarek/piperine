@@ -297,7 +297,7 @@ module CapIc(p: Electrical, n: Electrical) {
 analog for CapIc {
     charge(q) +> c * v(p, n);
     if analysis(Analysis::Transient) && is_static() { v(p, n) +> ic; }
-    else { i(p, n) +> ddt(charge(q)); }
+    else { i(p, n) +> ddt(q); }
 }
 
 /// 1 V of stimulus behind 1 kOhm into a `CapIc` whose corner is exactly 100 kHz.

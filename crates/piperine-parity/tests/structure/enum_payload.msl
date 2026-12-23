@@ -12,7 +12,7 @@ analog for Src { v(p, n) +> dc; }
 module DelayedPayload(a: Electrical, q: Electrical) { signal held: Tracked; mode: Mode = Mode::After(2.0); }
 analog for DelayedPayload {
     potential(held) +> match mode { Mode::After(t) => t + v(a, gnd), Mode::Never => 0.0 };
-    v(q, gnd) +> delay(potential(held), 1n);
+    v(q, gnd) +> delay(held, 1n);
 }
 
 /// `a` at 0.7 V.

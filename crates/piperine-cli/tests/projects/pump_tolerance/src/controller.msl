@@ -28,7 +28,7 @@ pub module Pump(p: Electrical, n: Electrical) {
 
 analog for Pump {
     flux(phi) +> l * i(p, n);
-    v(p, n) +> ddt(flux(phi)) + r * i(p, n);
+    v(p, n) +> ddt(phi) + r * i(p, n);
 }
 
 /// The controller. Four wires leave the board besides the supply:

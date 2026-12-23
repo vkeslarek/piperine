@@ -234,6 +234,11 @@ impl IrBuilder {
         NatureId(self.natures.len() as u32 - 1)
     }
 
+    /// The `ABSTOL` of the potential of `nature`; `None` for a nature that is not here.
+    pub fn potential_tolerance(&self, nature: NatureId) -> Option<IrReal> {
+        self.natures.get(nature.0 as usize).map(|data| data.potential.abstol)
+    }
+
     /// The nature already added under `name`, if any.
     /// Kept for the IR builders of the test support, which look a nature up by name.
     pub fn find_nature(&self, name: &str) -> Option<NatureId> {

@@ -82,7 +82,7 @@ pub module Capacitor(p: Electrical, n: Electrical) {
 
 analog for Capacitor {
     charge(q) +> c * v(p, n);
-    i(p, n) +> ddt(charge(q));
+    i(p, n) +> ddt(q);
 }
 
 /// A constant voltage from `p` to `n`.
@@ -176,7 +176,7 @@ time         Step.vin    Step.vout
 
 <p>Go back over the three files. Six things are new.</p>
 
-<p><strong>The capacitor.</strong> <code>ddt(x)</code> is the time derivative of <code>x</code>. The capacitor's current is the derivative of its charge, <code>c * v(p, n)</code>. You write the physics; the simulator differentiates and integrates.</p>
+<p><strong>The capacitor.</strong> <code>q</code> is a signal that holds the charge, <code>c * v(p, n)</code>, and <code>ddt(q)</code> is its time derivative: the capacitor's current. You write the physics; the simulator differentiates and integrates.</p>
 
 <p><strong>The source.</strong> <code>v(p, n) +&gt; dc;</code> contributes to a voltage instead of a current, which makes the branch a voltage source.</p>
 
@@ -1756,7 +1756,7 @@ pub fn handshake(req: Bit, ack: Bit) -> Event { req.rise() && ack }</pre>
 
 <div class="callout good">
   <p class="callout-label">Good to know</p>
-  <p>Anything with state is a module, never a function. <code>fn f(x: f64) -> f64 { ddt(x) }</code> is an error, because <code>ddt</code> remembers the past; write <code>module f(x: f64) -> f64 { ddt(x) }</code>. Chapter 7 shows modules that return values.</p>
+  <p>Anything with state is a module, never a function. <code>fn f(x: f64) -> f64 { noise(x) }</code> is an error, because each <code>noise</code> is a source of its own; write <code>module f(x: f64) -> f64 { noise(x) }</code>. And a value has no past: <code>ddt</code> takes a node or a signal, never an <code>f64</code>. Chapter 7 shows modules that return values.</p>
 </div>
 
 <h3>Types a signal can carry: <code>Repr</code></h3>
@@ -2102,7 +2102,7 @@ analog for SampleHold { v(vout) +> held; }</pre>
   <tr><td>E0601</td><td><code>let x = emit("hello");</code> in a module body</td><td>Output runs when behavior runs. Put it in a reaction: <code>on init() { emit("hello"); }</code></td></tr>
   <tr><td>E0187</td><td><code>signal en: Bit;</code></td><td>A <code>bool</code> has no default value. Write the first value: <code>signal en: Bit = false;</code>.</td></tr>
   <tr><td>E0112</td><td><code>out zone: Bit&lt;Zone&gt;</code> with <code>Zone</code> not deriving <code>Repr</code></td><td>A carried type needs a layout. Add <code>#[derive(Repr)]</code> to the enum.</td></tr>
-  <tr><td>E0350</td><td><code>fn slope(x: f64) -&gt; f64 { ddt(x) }</code></td><td><code>ddt</code> is an instance with memory, and a <code>fn</code> has none. Make it a <code>module slope(x: f64) -&gt; f64</code>.</td></tr>
+  <tr><td>E0187</td><td><code>fn slope(x: f64) -&gt; f64 { ddt(x) }</code></td><td>A value has no past; a node or a signal has. Take the carrier: <code>fn slope&lt;N: Continuous&gt;(a: N) -&gt; f64 { ddt(a) }</code>.</td></tr>
   </tbody></table></div>
 </div>
 
@@ -2390,7 +2390,7 @@ digital<T> for Slice<T> {
 analog for Resistor { i(p, n) +> v(p, n) / r; }
 
 module Capacitor(p: Electrical, n: Electrical) { c: f64 where c > 0.0; signal q: Charge; }
-analog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(charge(q)); }
+analog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }
 
 /// A constant voltage on `p`, referred to ground.
 module Vdc(p: Electrical) { dc: f64 = 1.0; }
@@ -2498,7 +2498,7 @@ analog for SlowBuffer { v(b) +> lowpass(v(a), 1u); }</pre>
 <li><strong><code>y</code> reads itself.</strong> <code>let y = idt((x - y) / tau);</code> is the differential equation <code>dy/dt = (x − y) / tau</code>, written directly. An instance may read its own result when, as here, a state stands between the read and the write.</li>
 </ul>
 
-<p>The last line, <code>y</code> with no semicolon, is the result. Every operator with memory in the language is built this way: <code>ddt</code>, <code>idt</code>, <code>delay</code>, <code>cross</code>, <code>transition</code>. The standard integrator itself is written in MSL:</p>
+<p>The last line, <code>y</code> with no semicolon, is the result. Every operator with memory of its own is built this way: <code>idt</code>, <code>slew</code>, <code>cross</code>, <code>transition</code>. The standard integrator itself is written in MSL:</p>
 
 <pre data-lang="msl">pub module idt<S: Conservative = State>(x: f64, ic: Option<f64>, reset: Option<bool>) -> f64 {
     signal y: S;
@@ -2507,7 +2507,7 @@ analog for SlowBuffer { v(b) +> lowpass(v(a), 1u); }</pre>
 
 analog<S> for idt<S> {
     let hold = reset.unwrap_or(false) || (ic.is_some() && is_static());
-    if hold { potential(y) +> ic.unwrap_or(0.0); } else { flow(y) +> ddt(potential(y)) - x; }
+    if hold { potential(y) +> ic.unwrap_or(0.0); } else { flow(y) +> ddt(y) - x; }
 }</pre>
 
 <p>A bigger example of the same idea: a PI controller with output limits. Its integral reads its own result to stop winding up when the output saturates.</p>
@@ -2564,7 +2564,7 @@ module ScIntegrator(vin: Electrical, vout: Electrical, in clk: Bit) {
 
 <p>Notice <code>ron: f64 = 100.0</code>, not <code>100</code>: an integer literal never becomes an <code>f64</code>, while an SI literal like <code>1G</code> always is one.</p>
 
-<p>A parent may also add its own behavior on a child's public node. A SAR ADC hangs a parasitic capacitor on the output node of its DAC this way: <code>analog for SarAdc { charge(qpar) +> cpar * v(dac.core); i(dac.core) +> ddt(charge(qpar)); }</code>.</p>
+<p>A parent may also add its own behavior on a child's public node. A SAR ADC hangs a parasitic capacitor on the output node of its DAC this way: <code>analog for SarAdc { charge(qpar) +> cpar * v(dac.core); i(dac.core) +> ddt(qpar); }</code>.</p>
 
 <h3>Templates: modules as values</h3>
 
@@ -2766,10 +2766,10 @@ analog for Resistor {
 <p>Contributions <em>add up</em>, which is why the arrow has a plus in it: two lines that contribute to the same branch are two elements in parallel. Leave out the second node and it is <code>gnd</code>.</p>
 
 <pre data-lang="msl">module Capacitor(p: Electrical, n: Electrical) { c: f64 where c > 0.0; signal q: Charge; }
-analog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(charge(q)); }      // i = dq/dt
+analog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }      // i = dq/dt
 
 module Inductor(p: Electrical, n: Electrical) { l: f64 where l > 0.0; signal phi: Flux; }
-analog for Inductor { flux(phi) +> l * i(p, n); v(p, n) +> ddt(flux(phi)); }     // v = dφ/dt</pre>
+analog for Inductor { flux(phi) +> l * i(p, n); v(p, n) +> ddt(phi); }     // v = dφ/dt</pre>
 
 <p>The two are mirror images. The capacitor contributes a current computed from its voltage. The inductor contributes a voltage computed from its own current: once a branch has a voltage contribution, <code>i(p, n)</code> reads the current the solver found for it.</p>
 
@@ -3098,8 +3098,8 @@ module Coupled(p1: Electrical, n1: Electrical, p2: Electrical, n2: Electrical) {
 analog for Coupled {
     flux(phi1) +> l1 * i(p1, n1) + mu * i(p2, n2);
     flux(phi2) +> l2 * i(p2, n2) + mu * i(p1, n1);
-    v(p1, n1) +> ddt(flux(phi1));
-    v(p2, n2) +> ddt(flux(phi2));
+    v(p1, n1) +> ddt(phi1);
+    v(p2, n2) +> ddt(phi2);
 }</pre>
 
 <h3>The operators</h3>
@@ -3109,10 +3109,10 @@ analog for Coupled {
 <div class="table-wrap"><table>
 <thead><tr><th>Name</th><th>What it gives</th><th>Kind</th></tr></thead>
 <tbody>
-<tr><td><code>ddt(x)</code></td><td>time derivative</td><td>core module</td></tr>
+<tr><td><code>ddt(a)</code>, <code>ddt(a, b)</code></td><td>time derivative of the potential of a node, a signal or a branch</td><td>core <code>fn</code></td></tr>
 <tr><td><code>idt(x, ic, reset)</code>, <code>idtmod</code></td><td>integral, wrapped integral</td><td>stdlib module</td></tr>
-<tr><td><code>delay(x, td)</code></td><td><code>x</code> as it was <code>td</code> ago</td><td>core module</td></tr>
-<tr><td><code>convolve(x, K, steady, response)</code></td><td><code>x</code> convolved with a memory kernel (chapter 13)</td><td>core module</td></tr>
+<tr><td><code>delay(a, td)</code></td><td>the potential of <code>a</code> as it was <code>td</code> ago</td><td>core <code>fn</code></td></tr>
+<tr><td><code>convolve(a, K, steady, response)</code></td><td>the potential of <code>a</code> convolved with a memory kernel (chapter 13)</td><td>core <code>fn</code></td></tr>
 <tr><td><code>transition</code>, <code>slew</code></td><td>finite edges, rate limiting</td><td>stdlib module</td></tr>
 <tr><td><code>laplace_nd</code> …, <code>zi_nd</code> …</td><td>s-domain and z-domain filters</td><td>stdlib module</td></tr>
 <tr><td><code>noise(psd, name)</code>, <code>white_noise</code>, <code>flicker_noise</code></td><td>noise sources</td><td>core / stdlib</td></tr>
@@ -3124,15 +3124,15 @@ analog for Coupled {
 
 <h3>One block, every analysis</h3>
 
-<p>You do not write separate DC and AC models. One <code>analog</code> block serves <code>Dc</code>, <code>Transient</code>, <code>Ac</code> and <code>Noise</code>. In an equilibrium solve (a DC point, or the operating point every other analysis starts from) <code>ddt</code> is zero, so a capacitor is open and an inductor is a short, with nothing written by you. <code>is_static()</code> is true during such a solve, which lets a model hold a state at its initial condition there, as <code>idt</code> does in chapter 7. For small-signal analyses the block is linearized around the operating point with <code>ddt(x)</code> read as <code>jω·x</code>:</p>
+<p>You do not write separate DC and AC models. One <code>analog</code> block serves <code>Dc</code>, <code>Transient</code>, <code>Ac</code> and <code>Noise</code>. In an equilibrium solve (a DC point, or the operating point every other analysis starts from) <code>ddt</code> is zero, so a capacitor is open and an inductor is a short, with nothing written by you. <code>is_static()</code> is true during such a solve, which lets a model hold a state at its initial condition there, as <code>idt</code> does in chapter 7. For small-signal analyses the block is linearized around the operating point with <code>ddt(a)</code> read as <code>jω·x</code>, <code>x</code> the potential of <code>a</code>:</p>
 
 <div class="table-wrap"><table>
 <thead><tr><th>Construct</th><th>At the operating point</th><th>In the AC sweep</th></tr></thead>
 <tbody>
-<tr><td><code>ddt(x)</code></td><td>0</td><td><code>jω·x</code></td></tr>
+<tr><td><code>ddt(a)</code></td><td>0</td><td><code>jω·x</code></td></tr>
 <tr><td><code>idt</code> with an <code>ic</code></td><td>held at <code>ic</code></td><td><code>1/jω</code></td></tr>
-<tr><td><code>delay(x, td)</code></td><td><code>x</code></td><td><code>exp(−jω·td)·x</code></td></tr>
-<tr><td><code>convolve(x, K, steady, response)</code></td><td><code>steady·x</code></td><td><code>response(f)·x</code></td></tr>
+<tr><td><code>delay(a, td)</code></td><td><code>x</code></td><td><code>exp(−jω·td)·x</code></td></tr>
+<tr><td><code>convolve(a, K, steady, response)</code></td><td><code>steady·x</code></td><td><code>response(f)·x</code></td></tr>
 <tr><td><code>now()</code></td><td>0</td><td>0</td></tr>
 <tr><td>a digital carrier</td><td>its settled value</td><td>constant: no response</td></tr>
 </tbody></table></div>
@@ -3914,10 +3914,10 @@ analog for D2A { i(a) +> (v(a) - ramp * v(vdd)) / rout; }</pre>
 analog for Resistor { i(p, n) +> v(p, n) / r; }
 
 module Capacitor(p: Electrical, n: Electrical) { c: f64 where c > 0.0; signal q: Charge; }
-analog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(charge(q)); }
+analog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }
 
 module Inductor(p: Electrical, n: Electrical) { l: f64 where l > 0.0; signal phi: Flux; }
-analog for Inductor { flux(phi) +> l * i(p, n); v(p, n) +> ddt(flux(phi)); }
+analog for Inductor { flux(phi) +> l * i(p, n); v(p, n) +> ddt(phi); }
 
 module Vdc(p: Electrical) { dc: f64 = 1.0; }
 analog for Vdc { v(p) +> dc; }
@@ -5247,7 +5247,7 @@ time         Buck.vout
 analog for DeltaSigma1 {
     let fb = if bit { vref } else { -vref };
     charge(q) +> c * v(x);
-    i(x) +> ddt(charge(q)) - (v(vin) - fb) / r;
+    i(x) +> ddt(q) - (v(vin) - fb) / r;
 }
 
 digital for DeltaSigma1 {
@@ -5278,7 +5278,7 @@ digital for DeltaSigma1 {
     let comp = Comparator(vh, vdac, cmp);
     let logic = SarLogic(clk, start, cmp, code, done);
 }
-analog for SarAdc { charge(qpar) +> cpar * v(dac.core); i(dac.core) +> ddt(charge(qpar)); }    // the parent's own branch on a public node</pre>
+analog for SarAdc { charge(qpar) +> cpar * v(dac.core); i(dac.core) +> ddt(qpar); }    // the parent's own branch on a public node</pre>
 
 <div class="callout good">
   <p class="callout-label">Good to know</p>
@@ -5355,7 +5355,7 @@ module Capacitor(p: Electrical, n: Electrical) {
 
 analog for Capacitor {
     charge(q) +> c * v(p, n);
-    i(p, n) +> ddt(charge(q));
+    i(p, n) +> ddt(q);
 }
 
 /// A constant voltage from `p` to `n`, and 1 V of small signal for an `ac` run.
@@ -5740,7 +5740,7 @@ error: the op analysis failed: Newton: E0505: Newton failed to converge after 50
 
 <p>A transient analysis asks how the circuit moves. It begins with an operating point, then advances in <strong>time steps</strong>: from a moment where everything is known, to a slightly later moment where everything is solved again.</p>
 
-<p>The capacitor is what makes this harder than a sequence of operating points. Its current is <code>ddt(c * v)</code>: it depends on how fast the voltage is changing, and "how fast" involves the past. The solver cannot evaluate a derivative at a single moment. What it can do is assume a shape for the curve between two moments, and under that assumption a derivative becomes ordinary arithmetic on the values at those moments. That assumption is the <strong>integration rule</strong>.</p>
+<p>The capacitor is what makes this harder than a sequence of operating points. Its current is <code>ddt(q)</code>, the derivative of its charge <code>c * v</code>: it depends on how fast the voltage is changing, and "how fast" involves the past. The solver cannot evaluate a derivative at a single moment. What it can do is assume a shape for the curve between two moments, and under that assumption a derivative becomes ordinary arithmetic on the values at those moments. That assumption is the <strong>integration rule</strong>.</p>
 
 <figure class="fig" id="fig-companion">
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 176" role="img" aria-labelledby="fig-companion-t">
@@ -6594,7 +6594,7 @@ analog for Resistor { i(p, n) +> v(p, n) / r; }
 
 /// Ideal capacitor.
 pub module Capacitor(p: Electrical, n: Electrical) { c: f64 where c > 0.0; signal q: Charge; }
-analog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(charge(q)); }
+analog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }
 
 /// A constant voltage on `p`, referred to ground.
 pub module Vdc(p: Electrical) { dc: f64 = 1.0; }
@@ -6876,7 +6876,8 @@ utilx = { path = "../util", package = "util" }    # now `utilx::cells::Cell`</pr
 <tr><td>Probes</td><td><code>potential</code>, <code>flow</code>, <code>inflow</code></td><td>Read the voltage or current of a branch. Your nature gives them their short names, <code>v</code> and <code>i</code>.</td></tr>
 <tr><td>Solver functions</td><td><code>ddx</code>, <code>ac_stim</code>, <code>bound_step</code></td><td>A partial derivative, the small-signal stimulus of an AC sweep, and the cap on the next time step.</td></tr>
 <tr><td>Environment</td><td><code>temperature</code>, <code>simparam</code>, <code>analysis</code>, <code>now</code>, <code>freq</code>, <code>gmin</code>, <code>source_scale</code>, <code>is_static</code>, <code>is_operating_point</code></td><td>The temperature, a session parameter, which analysis is running, the time, the frequency of a small-signal sweep, the solver's continuation variables (the node shunt and the source scale), whether the solve is an equilibrium, and whether it is one of an operating point rather than a point of a DC sweep.</td></tr>
-<tr><td>Core modules</td><td><code>ddt</code>, <code>delay</code>, <code>limit</code>, <code>noise</code>, <code>convolve</code>, <code>cross</code>, <code>at</code></td><td>Time derivative, a delayed copy of a signal, Newton step limiting, a noise source, a signal convolved with a memory kernel, and the two ways to schedule an event: located by the solver (<code>cross</code>) or at a known time (<code>at</code>). You place them like any module.</td></tr>
+<tr><td>History functions</td><td><code>ddt</code>, <code>delay</code>, <code>convolve</code>, <code>last_accepted</code></td><td>What a node or a signal did before now: its time derivative, its value some time ago, its past weighed by a memory kernel, its value at the last accepted point. They take the node or the signal itself, never an expression.</td></tr>
+<tr><td>Core modules</td><td><code>limit</code>, <code>noise</code>, <code>cross</code>, <code>at</code></td><td>Newton step limiting, a noise source, and the two ways to schedule an event: located by the solver (<code>cross</code>) or at a known time (<code>at</code>). You place them like any module.</td></tr>
 <tr><td>Events</td><td><code>settle</code>, <code>changed</code></td><td><code>settle</code> fires when a time point has nothing left to do; <code>s.changed()</code> fires when a carrier changes.</td></tr>
 <tr><td>Carrier methods</td><td><code>prev</code>, <code>others</code>, <code>level</code></td><td>The previous value of a carrier, what the other drivers put on it, and the known flag of one level.</td></tr>
 </tbody></table></div>
@@ -6941,7 +6942,7 @@ digital for Tour { on clk.rise() { emit("seen", t: now()); } }</pre>
 analog for Rc {
     i(p, mid) +> v(p, mid) / r;
     charge(q) +> c * v(mid, n);
-    i(mid, n) +> ddt(charge(q));
+    i(mid, n) +> ddt(q);
 }</pre>
 
 <h3><code>std::values</code> and <code>std::logic</code>: four-state logic, bit patterns and clocks</h3>
@@ -7155,7 +7156,8 @@ digital for Watchdog {
 <tr><td><code>cross</code>, <code>at</code>, <code>settle</code></td><td>In <code>std::core</code>: the located and the scheduled event, two modules with an <code>Event</code> result, and the event of the settle phase, a function you call: <code>on settle() { … }</code>.</td></tr>
 <tr><td><code>potential</code>, <code>flow</code>, <code>now</code>, <code>freq</code>, <code>gmin</code>, <code>source_scale</code>, <code>is_static</code>, <code>is_operating_point</code></td><td>In <code>std::core::solve</code>: the two probes, and the time, the frequency, the continuation variables and the equilibrium test of the solve.</td></tr>
 <tr><td><code>ddx</code>, <code>ac_stim</code>, <code>bound_step</code></td><td>In <code>std::core::analog</code>: the partial derivative, the small-signal stimulus and the cap on the next time step.</td></tr>
-<tr><td><code>ddt</code>, <code>delay</code>, <code>limit</code>, <code>noise</code>, <code>convolve</code>, <code>last_accepted</code></td><td>In <code>std::core::structure</code>: the modules with state the solver reads, placed in a module body or an <code>analog</code> block. <code>limit</code>'s function is a parameter bounded by <code>Fn(f64, f64) -&gt; f64</code>, so a closure that captures is welcome; <code>convolve</code> takes two closures, the kernel's second integral and its frequency response, described in the next part. <code>last_accepted(x)</code> is <code>x</code> at the last accepted time point of a transient, and <code>None</code> where no time point precedes.</td></tr>
+<tr><td><code>limit</code>, <code>noise</code></td><td>In <code>std::core::structure</code>: the modules with state the solver reads, placed in a module body or an <code>analog</code> block. <code>limit</code>'s function is a parameter bounded by <code>Fn(f64, f64) -&gt; f64</code>, so a closure that captures is welcome.</td></tr>
+<tr><td><code>ddt</code>, <code>delay</code>, <code>convolve</code>, <code>last_accepted</code></td><td>In <code>std::core::solve</code>, beside the probes: the functions that read the history of a node, a signal or a branch. A value has no history, so an expression in their first place is E0187: give it a <code>signal</code> first. They may stand in a <code>fn</code> or a closure that receives the carrier. <code>convolve</code> takes two closures, the kernel's second integral and its frequency response, described in the next part. <code>last_accepted(a)</code> is the potential of <code>a</code> at the last accepted time point of a transient, and <code>None</code> where no time point precedes.</td></tr>
 <tr><td><code>Probe</code></td><td>What the second argument of <code>ddx</code> is: a probe call of a branch of the module.</td></tr>
 <tr><td><code>Discrete</code>, <code>Conservative</code></td><td>The capabilities of a nature: a discrete one carries a value of the type <code>V</code> in <code>Discrete&lt;V&gt;</code>, a conservative one a potential and a flow. The engine gives them to each <code>nature</code> you declare.</td></tr>
 <tr><td><code>Changes</code>, <code>Shared</code>, <code>Conserved</code></td><td>The traits behind the carrier methods: <code>changed</code> and <code>prev</code> of <code>Changes&lt;V&gt;</code>, <code>others</code> of <code>Shared&lt;V&gt;</code> and <code>inflow</code> of <code>Conserved</code>. You write no impl of them.</td></tr>
@@ -7182,10 +7184,7 @@ digital for Watchdog {
 
 <pre data-lang="msl">module Lowpass(a: Electrical, b: Electrical) {
     tau: f64 = 1u;
-    let y = convolve(v(a),
-        |lag| lag - tau * (1.0 - (-lag / tau).exp()),
-        1.0,
-        |f| { let wt = 2.0 * PI * f * tau; (1.0 / (1.0 + wt * wt), -wt / (1.0 + wt * wt)) });
+    let y = convolve(a, |lag| lag - tau * (1.0 - (-lag / tau).exp()), 1.0, |f| { let wt = 2.0 * PI * f * tau; (1.0 / (1.0 + wt * wt), -wt / (1.0 + wt * wt)) });
 }
 analog for Lowpass { v(b) +> y; }</pre>
 
@@ -7300,7 +7299,7 @@ analog for Lowpass { v(b) +> y; }</pre>
   <tr><td>E0125</td><td><code>extern "intrinsic" fn my_parse(text: str) -&gt; f64;</code></td><td>Only <code>std</code> declares engine items. Write the function in MSL.</td></tr>
   <tr><td>E0603</td><td><code>require(…)</code>, <code>finish()</code> or <code>fatal(…)</code> in <code>analog</code></td><td>The reserved streams take records from reactions only. Move the call into <code>on settle() { … }</code> or another reaction.</td></tr>
   <tr><td>E0603</td><td><code>emit("checks", name: 3);</code></td><td>Only <code>finish</code> and <code>check</code> write the reserved streams <code>sim</code> and <code>checks</code>. Use <code>require</code>, <code>cover</code> or <code>target</code>.</td></tr>
-  <tr><td>E0458</td><td><code>convolve(x, |lag| lag + now(), 1.0, r)</code></td><td>The kernel, the steady gain and the response describe the device once per analysis. Write them over params and constants.</td></tr>
+  <tr><td>E0458</td><td><code>convolve(a, |lag| lag + now(), 1.0, r)</code></td><td>The kernel, the steady gain and the response describe the device once per analysis. Write them over params and constants.</td></tr>
   <tr><td>E0161</td><td><code>x.recip()</code>, or another method the library does not list</td><td>The library of the built-in types is a closed list. Write the expression another way: <code>1.0 / x</code>.</td></tr>
   <tr><td>E0702</td><td><code>logic("10q1")</code></td><td>A pattern holds only <code>0</code>, <code>1</code>, <code>x</code> and <code>z</code>, one character per level of the type.</td></tr>
   </tbody></table></div>
@@ -7592,7 +7591,7 @@ pub module Capacitor(p: Electrical, n: Electrical) {
 
 analog for Capacitor {
     charge(q) +> c * v(p, n);
-    i(p, n) +> ddt(charge(q));
+    i(p, n) +> ddt(q);
 }
 
 /// A constant voltage from `p` to `n`.
@@ -8005,7 +8004,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 analog for Resistor { i(p, n) +> v(p, n) / r; }
 
 pub module Capacitor(p: Electrical, n: Electrical) { c: f64 where c >= 0.0; signal q: Charge; }
-analog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(charge(q)); }
+analog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }
 
 pub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }
 analog for Vsource { v(p, n) +> dc; }
@@ -8071,7 +8070,7 @@ Lowpass.r2.r  6.250000e-4</pre>
 analog for Resistor { i(p, n) +> v(p, n) / r; }
 
 pub module Capacitor(p: Electrical, n: Electrical) { c: f64 where c >= 0.0; signal q: Charge; }
-analog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(charge(q)); }
+analog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }
 
 module Pulse(p: Electrical) {
     amp: f64 = 1.0;
@@ -9620,7 +9619,7 @@ for k in 0..N { pub let rk = Resistor(a, mid) { r: 1k }; }   // generation</pre>
     i(a, b) +> v(a, b) / r;            // flow
     v(vout) +> gain * v(inp);           // potential
     charge(q) +> c * v(p, n);           // signal q: Charge;
-    i(p, n) +> ddt(charge(q));
+    i(p, n) +> ddt(q);
     bound_step(1n);
 }</pre></div>
 
@@ -10813,7 +10812,7 @@ book.msl:9:1: functions `current` (V9 LimitCorrection): writes a limit and a ter
 <tbody>
 <tr><td>a contribution <code>i(p, n) +> x</code></td><td>a <strong>term</strong> between <code>p</code> and <code>n</code> with the operator <code>DIRECT</code></td></tr>
 <tr><td><code>v(p, n) +> x</code></td><td>two <code>DIRECT</code> terms and a private continuous pin for the current of the branch</td></tr>
-<tr><td><code>ddt(x)</code>, <code>delay(x, td)</code>, <code>convolve(x, K, steady, response)</code></td><td>a term with the operator <code>TIME_DERIVATIVE</code>, <code>DELAY</code>, <code>CONVOLUTION</code>; the last with three functions that write its kernel</td></tr>
+<tr><td><code>ddt(a)</code>, <code>delay(a, td)</code>, <code>convolve(a, K, steady, response)</code></td><td>a term with the operator <code>TIME_DERIVATIVE</code>, <code>DELAY</code>, <code>CONVOLUTION</code>; the last with three functions that write its kernel</td></tr>
 <tr><td><code>limit(…)</code></td><td>a <strong>limit</strong></td></tr>
 <tr><td><code>noise(…)</code>, <code>ac_stim(…)</code></td><td>a <strong>small-signal source</strong> of kind <code>NOISE</code>, <code>STIMULUS</code></td></tr>
 <tr><td><code>cross(e)</code>, <code>above(e)</code></td><td>a <strong>crossing</strong> and the private event pin it fires</td></tr>
@@ -10844,7 +10843,7 @@ book.msl:9:1: functions `current` (V9 LimitCorrection): writes a limit and a ter
 
 <div class="callout try">
   <p class="callout-label">Try it</p>
-  <p>A capacitor in MSL is <code>i(p, n) +> ddt(c * v(p, n))</code>. Without looking back, write down its shape: which pins, which linkage each has, which term with which operator, and what its one function reads and writes. Then say in which solve the term contributes nothing. (Two continuous pins that are ports and a discrete pin <code>c</code> that is a parameter; one term between them with the operator <code>TIME_DERIVATIVE</code>; a function that reads the two potentials and <code>c</code> and writes the charge <code>c · (p − n)</code> as the term's value. The term contributes nothing in a DC solve.)</p>
+  <p>A capacitor in MSL is <code>charge(q) +> c * v(p, n);</code> and <code>i(p, n) +> ddt(q);</code>. Without looking back, write down its shape: which pins, which linkage each has, which term with which operator, and what its one function reads and writes. Then say in which solve the term contributes nothing. (Two continuous pins that are ports and a discrete pin <code>c</code> that is a parameter; one term between them with the operator <code>TIME_DERIVATIVE</code>; a function that reads the two potentials and <code>c</code> and writes the charge <code>c · (p − n)</code> as the term's value. The term contributes nothing in a DC solve.)</p>
 </div>
 
 </section>
@@ -11911,7 +11910,7 @@ flowchart LR
 analog for Resistor { i(p, n) +> v(p, n) / r; }
 
 module Capacitor(p: Electrical, n: Electrical) { c: f64 where c > 0.0; signal q: Charge; }
-analog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(charge(q)); }
+analog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }
 
 /// A DC source that is also the small-signal stimulus of an AC analysis.
 module Source(p: Electrical, n: Electrical) { dc: f64 = 1.0; }
@@ -12002,7 +12001,7 @@ Filter.r1.r   0.000000e0</pre>
 
 <!-- cli-file: hiss.msl -->
 <pre data-lang="msl">module Capacitor(p: Electrical, n: Electrical) { c: f64 where c > 0.0; signal q: Charge; }
-analog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(charge(q)); }
+analog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }
 
 /// A resistor with its thermal noise: a white current source of density 4 k T / r.
 module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
@@ -12232,7 +12231,7 @@ flowchart LR
 
 <ol>
 <li><strong>Parse and resolve.</strong> The source becomes the object model of chapter 17. Names are resolved; nothing is computed yet.</li>
-<li><strong>Type check.</strong> Every expression gets a type, every call gets the right number and kind of arguments, and every construct is checked against where it may appear: <code>ddt</code> and <code>limit</code> only inside <code>analog</code>, a <code>where</code> clause only on what it constrains.</li>
+<li><strong>Type check.</strong> Every expression gets a type, every call gets the right number and kind of arguments, and every construct is checked against where it may appear: <code>noise</code> and <code>limit</code> never inside a function, a <code>where</code> clause only on what it constrains.</li>
 <li><strong>Elaborate.</strong> Starting from the top module, parameters are folded to numbers, instances are walked, and each distinct combination of a module and its compile-time values becomes one <em>body</em>. Functions stay functions: nothing is inlined in full. The <code>where</code> checks on parameters run here, with the real values.</li>
 <li><strong>Intermediate form.</strong> The result is a flat table of instances, each pointing at a body, plus the bodies themselves. It is an object model, not a text format, but it prints in a stable form for reading and for tests. Each body knows which reads its contributions depend on, which fixes the shape of the Jacobian before any number is computed.</li>
 <li><strong>Run.</strong> Today a generic device walks a body at every Newton iteration. It computes values and their derivatives together, with dual numbers, so the Jacobian is exact to the last bit and no derivative is written by hand or derived symbolically.</li>
@@ -12261,7 +12260,7 @@ module Divider() {
     let vd    = limit(v(a, k), |new, old| pnjlim(new, old, nvt, vcrit), vcrit);
     let id    = is * ((vd / nvt).exp() - 1.0);
     charge(q) +> cj0 * vd;             // signal q: Charge;
-    i(a, k) +> id + gmin() * vd + ddt(charge(q));
+    i(a, k) +> id + gmin() * vd + ddt(q);
 }</pre>
 
 <h3>Compared with ngspice</h3>

@@ -41,12 +41,12 @@ analog for LosslessTransmissionLine {
     let from_two = if seeded && now() < delay_time {
         seed_one
     } else {
-        delay(potential(wave_two), delay_time, None)
+        delay(wave_two, delay_time, None)
     };
     let from_one = if seeded && now() < delay_time {
         seed_two
     } else {
-        delay(potential(wave_one), delay_time, None)
+        delay(wave_one, delay_time, None)
     };
     v(p1, n1) +> z0 * i(p1, n1) + from_two;
     v(p2, n2) +> z0 * i(p2, n2) + from_one;
