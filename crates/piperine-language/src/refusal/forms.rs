@@ -1317,10 +1317,6 @@ pub enum StructureForm {
     ConstArgumentThatIsNotIntegerOr,
     /// a const argument that is still a parameter
     ConstArgumentThatIsStillParameter,
-    /// an expression at an `out` carrier port
-    ExpressionAtOutCarrierPort,
-    /// the feedback of `{}` through an instance whose value is not a placement of a module with a result
-    FeedbackOfThroughInstanceWhoseValueIs,
     /// a generation condition that is not a `bool`
     GenerationConditionThatIsNotBool,
     /// a generation `for` over anything but a range with both bounds
@@ -1383,8 +1379,6 @@ impl StructureForm {
         StructureForm::ConditionThatIsNotBool,
         StructureForm::ConstArgumentThatIsNotIntegerOr,
         StructureForm::ConstArgumentThatIsStillParameter,
-        StructureForm::ExpressionAtOutCarrierPort,
-        StructureForm::FeedbackOfThroughInstanceWhoseValueIs,
         StructureForm::GenerationConditionThatIsNotBool,
         StructureForm::GenerationForOverAnythingButRangeWith,
         StructureForm::GenerationForWhoseVariableIsNotName,
@@ -1425,8 +1419,6 @@ impl StructureForm {
         RefusalRow { form: RefusedForm::Structure(StructureForm::ConditionThatIsNotBool), text: "a condition that is not a `bool`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Structure(StructureForm::ConstArgumentThatIsNotIntegerOr), text: "a const argument that is not an integer or a `bool`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Structure(StructureForm::ConstArgumentThatIsStillParameter), text: "a const argument that is still a parameter", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Structure(StructureForm::ExpressionAtOutCarrierPort), text: "an expression at an `out` carrier port", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Structure(StructureForm::FeedbackOfThroughInstanceWhoseValueIs), text: "the feedback of `{}` through an instance whose value is not a placement of a module with a result", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Structure(StructureForm::GenerationConditionThatIsNotBool), text: "a generation condition that is not a `bool`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Structure(StructureForm::GenerationForOverAnythingButRangeWith), text: "a generation `for` over anything but a range with both bounds", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Structure(StructureForm::GenerationForWhoseVariableIsNotName), text: "a generation `for` whose variable is not a name", owner: RefusalOwner::Unswept },

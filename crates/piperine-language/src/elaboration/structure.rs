@@ -16,6 +16,7 @@ pub(super) mod reach;
 pub(super) mod state;
 pub(super) mod structural;
 pub(super) mod templates;
+mod value_inputs;
 
 use std::ops::{Deref, DerefMut};
 

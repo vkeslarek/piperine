@@ -360,3 +360,112 @@ fn a_placement_in_an_unrolled_loop_is_one_instance_for_each_iteration() {
     assert_eq!(InstancePaths::instance_paths(&ir), ["Top", "Top.x", "Top.x.r1[0]", "Top.x.r1[1]"]);
     assert_eq!((PlacedAnywhere::resistance(&ir, "Top.x.r1[0]"), PlacedAnywhere::resistance(&ir, "Top.x.r1[1]")), (1000.0, 2000.0));
 }
+
+/// Operators and the bodies that place them (§8.3.1): `Twice` reads its operand and nothing else, `Lag` keeps a node of its own, `Track`
+/// integrates its operand, `Rate` takes its rate, and `Gate` selects its contribution by its operand.
+const OPERATORS: &str = "module Twice(x: f64) -> f64 { k: f64 = 2.0; k * x }\n\
+    module Lag(x: f64) -> f64 { tau: f64 = 1m; signal y: State; potential(y) }\nanalog for Lag { flow(y) +> tau * ddt(potential(y)) + potential(y) - x; }\n\
+    module Track(x: f64) -> f64 { let s = idt(x, 0.0); s }\n\
+    module Rate(x: f64) -> f64 { 2.0 * ddt(x) }\n\
+    module Gate(a: Electrical, s: f64) -> f64 { v(a) }\nanalog for Gate { if s > 0.5 { v(a) +> 1.0; } else { i(a, gnd) +> 0.0; } }\n";
+
+/// A body that places the operators above.
+struct OperandSource;
+
+impl OperandSource {
+    /// `Top` with the body `items` and the `analog` block `analog`, over the nodes `a`, `b` and `o` and the param `k` = 3.
+    fn design(items: &str, analog: &str) -> String {
+        format!("{OPERATORS}module Top() {{ k: f64 = 3.0; signal a: Electrical; signal b: Electrical; signal o: Electrical; {items} }}\nanalog for Top {{ {analog} }}")
+    }
+
+    /// The names of the operators of the body of `Top`, sorted.
+    fn operators(ir: &piperine_ir::Ir) -> Vec<String> {
+        let mut names: Vec<String> = ir.operators_of(ir.top()).map(|operator| operator.name().to_string()).collect();
+        names.sort();
+        names
+    }
+
+    /// The nodes of the body of `Top` that its operators own, sorted.
+    fn owned_nodes(ir: &piperine_ir::Ir) -> Vec<String> {
+        let mut names: Vec<String> = ir.top().body().nodes().iter().map(|node| node.name.clone()).filter(|name| name.contains('.')).collect();
+        names.sort();
+        names
+    }
+
+    /// The codes that elaborating `design` gives.
+    fn codes(design: &str) -> Vec<String> {
+        SourceElaboration::codes(&SourceElaboration::run(design, "Top").expect_err("the design is refused"))
+    }
+}
+
+#[test]
+fn call04_ac1_instance_has_value_input_read_argument_expression() {
+    // CALL-04 AC 1, §8.3.1, §8.3.8: the instance reads the placer's expression, over the placer's names: the `k` of the argument is the
+    // param of `Top`, the `k` of the body of `Twice` its own
+    let text = SourceElaboration::ir(&OperandSource::design("", "i(o, gnd) +> Twice(k * v(a));"), "Top").print_structural();
+    assert!(text.contains("(2.0 * (k * probe(a, gnd)))"), "{text}");
+    // a flow probe is an operand like any other
+    let text = SourceElaboration::ir(&OperandSource::design("", "v(b) +> 1.0; i(o, gnd) +> Twice(i(b));"), "Top").print_structural();
+    assert!(text.contains("(2.0 * flow(b0))"), "{text}");
+}
+
+#[test]
+fn call04_ac2_placer_reads_result_instance_several_times_read() {
+    // CALL-04 AC 2, §8.3.2, §8.3.3: `y` read three times, in two contributions, is one instance: one node and one equation
+    let ir = SourceElaboration::ir(&OperandSource::design("let y = Lag(v(a));", "i(o, gnd) +> y * y; i(b, gnd) +> y;"), "Top");
+    assert_eq!(OperandSource::operators(&ir), ["y"]);
+    assert_eq!(OperandSource::owned_nodes(&ir), ["y.y"]);
+    assert_eq!(ir.top().body().contributions().len(), 3, "the two contributions of `Top` and the one equation of the instance");
+}
+
+#[test]
+fn call04_ac3_feedback_through_instance_has_result_depends_input() {
+    // CALL-04 AC 3, §8.3.5: a cycle in which every result depends on its operand directly has no unknown, `E0353`; one through a node
+    // of an instance is an equation, whatever the value of the `let` holds beside the instance
+    for cycle in ["let y = Twice(y);", "let y = 1.0 + Twice(y);", "let y = Twice(Twice(y) + 1.0);"] {
+        assert_eq!(OperandSource::codes(&OperandSource::design(cycle, "i(o, gnd) +> y;")), ["E0353"], "{cycle}");
+    }
+    for equation in ["let y = Lag(y + v(a));", "let y = 2.0 * Lag(y + v(a));", "let y = Twice(Lag(y));"] {
+        let ir = SourceElaboration::ir(&OperandSource::design(equation, "i(o, gnd) +> y;"), "Top");
+        assert!(ir.check().is_empty(), "{equation}: {ir}");
+    }
+    // the value reads itself as an `f64`, so a value of another type is `E0180`
+    assert_eq!(OperandSource::codes(&OperandSource::design("let y = Lag(y) > 1.0;", "")), ["E0180"]);
+}
+
+#[test]
+fn call07_ac1_operator_placed_operand_elaborated_placer() {
+    // CALL-07 AC 1, §8.3.1: a placement inside an operand is an instance of the placer, beside the one it is an operand of
+    let ir = SourceElaboration::ir(&OperandSource::design("let inner = Lag(v(a)); let y = Lag(inner);", "i(o, gnd) +> y;"), "Top");
+    assert_eq!(OperandSource::owned_nodes(&ir), ["inner.y", "y.y"]);
+    let written = SourceElaboration::ir(&OperandSource::design("let y = Lag(Lag(v(a)));", "i(o, gnd) +> y;"), "Top");
+    let operators = OperandSource::operators(&written);
+    assert_eq!(operators.len(), 2, "{operators:?}");
+    assert!(operators.iter().all(|name| !name.contains('.')), "both are instances of `Top`: {operators:?}");
+    assert_eq!(written.top().body().contributions().len(), ir.top().body().contributions().len());
+}
+
+#[test]
+fn call07_ac3_operator_body_places_ddt_idt_operand_history() {
+    // CALL-07 AC 3, §8.3.13: the history an operator keeps of its operand is its own, one per instance, under its path, whatever the
+    // number of reads
+    let ir = SourceElaboration::ir(&OperandSource::design("let p = Track(v(a)); let q = Track(v(a));", "i(o, gnd) +> p * p + q;"), "Top");
+    assert_eq!(OperandSource::operators(&ir), ["p", "p.s", "q", "q.s"]);
+    assert_eq!(OperandSource::owned_nodes(&ir), ["p.s.y", "q.s.y"]);
+    let ir = SourceElaboration::ir(&OperandSource::design("let p = Rate(v(a)); let q = Rate(v(a));", "i(o, gnd) +> p * p + q;"), "Top");
+    assert_eq!(ir.top().body().derivatives().len(), 2, "one rate for each instance: {ir}");
+}
+
+#[test]
+fn an_operand_read_by_a_selector_is_judged_per_placement() {
+    // AS-02 AC 2, §11 rule 3, §8.3.9: the selector of `Gate` reads its operand, so each placement judges it: a probe selects a potential
+    // contribution, `E0414`; a param of the placer fixes the kind, one variant of `Top` for each value
+    assert_eq!(OperandSource::codes(&OperandSource::design("let g = Gate(a, v(b));", "")), ["E0414"]);
+    let design = SourceElaboration::design(&OperandSource::design("let g = Gate(a, k);", ""));
+    for (value, kind) in [(3.0, piperine_ir::BranchKind::Potential), (0.0, piperine_ir::BranchKind::Flow)] {
+        let bound = piperine_language::elaboration::StructuralOverrides::new(&[("Top.k".to_string(), value)]);
+        let ir = piperine_language::elaboration::Elaborator::new(&design).run_with("Top", &bound).unwrap_or_else(|found| panic!("{:?}", SourceElaboration::codes(&found)));
+        let kinds: Vec<piperine_ir::BranchKind> = ir.top().body().branches().iter().map(|branch| branch.kind).collect();
+        assert_eq!(kinds, [kind], "k = {value}: {ir}");
+    }
+}

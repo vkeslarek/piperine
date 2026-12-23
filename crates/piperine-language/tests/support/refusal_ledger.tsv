@@ -308,8 +308,6 @@ Structure	CompositeValueOfTypeThatHasNo	initial values and params (SM-09, L93, S
 Structure	ConditionThatIsNotBool	generation (L76)	implemented; a gap read E0342	7
 Structure	ConstArgumentThatIsNotIntegerOr	const arguments	implemented; wrong type E0180	6
 Structure	ConstArgumentThatIsStillParameter	const arguments	implemented; wrong type E0180	6
-Structure	ExpressionAtOutCarrierPort	instances	implemented; an expression at an out port E0314; feedback with no unknown E0353	7
-Structure	FeedbackOfThroughInstanceWhoseValueIs	instances	implemented; an expression at an out port E0314; feedback with no unknown E0353	7
 Structure	GenerationConditionThatIsNotBool	generation (L76)	implemented; a gap read E0342	7
 Structure	GenerationForOverAnythingButRangeWith	generation (L76)	implemented; a gap read E0342	7
 Structure	GenerationForWhoseVariableIsNotName	generation (L76)	implemented; a gap read E0342	7

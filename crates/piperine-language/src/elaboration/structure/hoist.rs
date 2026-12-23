@@ -7,13 +7,13 @@
 //! operator places is a child of the same body, under the operator's name (`children.rs`). Which bodies run as one unit is the choice
 //! of the plan (`FusionPlan`). The POM keeps the placement as written: the frame is a view of the IR, never a rewrite of the tree.
 //! Each placement is a [`CarrierFrame`]: the callee module, the frame of its caller, its params bound
-//! to constants, and its value inputs bound to the caller's expressions. A name read in a frame
-//! resolves there: a carrier to the frame's carrier, a param to its constant, a value input to the
+//! to constants, and its operands bound to the caller's expressions (`value_inputs.rs`). A name read in a frame
+//! resolves there: a carrier to the frame's carrier, a param to its constant, an operand to the
 //! caller's expression lowered in the caller's frame (§8.3.8, §8.3.13), a node port to the
 //! caller's terminal for its argument, a node `signal` to a node the body gained, a module-body
 //! `let` to its value lowered in place. The `analog` blocks of every frame are lowered after the
 //! body's own, in frame order (§8.3.16: the callee's rows read what its inputs probe in the
-//! caller). A discrete `in` value input (`in x: Bit<f64>`) is a carrier of the
+//! caller). A discrete `in` port given an expression (`in x: Bit<f64>`) is a carrier of the
 //! frame driven by the caller's expression, an anonymous definition. `cross` and `at` are core:
 //! a placement of one is an event of the enclosing body, not a frame.
 
@@ -27,92 +27,7 @@ use crate::elaboration::elaborator::ElaboratorScope;
 use super::reach::placement_params::PlacementSite;
 use crate::refusal::forms::StructureForm;
 use crate::msl::Diagnostic;
-use crate::pom::{BindingOrigin, CallClass, DeclarationId, DeclarationKind, Design, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, BodyPatternKind, LanguageItem, PomResolution, StructClass, SyntaxUnaryOperator};
-use crate::types::Types;
-
-/// Whether a placement of a module that takes a value input keeps an instance of its own instead of being hoisted into its
-/// placer (§8.3, Appendix C.1.2): the module declares no result, the placement names it directly in a module that keeps its own body,
-/// and every value input it gives is a param value, which the instance holds as a param.
-pub(in crate::elaboration) struct PlacementWithInstance<'a, 'd> {
-    /// The design the placement is written in.
-    design: &'d Design,
-    /// The checker's tables of the design.
-    types: &'a Types<'d>,
-}
-
-impl<'a, 'd> PlacementWithInstance<'a, 'd> {
-    /// The reader of `design`, checked into `types`.
-    pub(in crate::elaboration) fn new(design: &'d Design, types: &'a Types<'d>) -> Self {
-        PlacementWithInstance { design, types }
-    }
-
-    /// Whether `call`, a placement of `module`, keeps an instance of its own.
-    pub(in crate::elaboration) fn keeps_instance(&self, call: BodyExpressionId, module: DeclarationId) -> bool {
-        let DeclarationKind::Module(data) = &self.design.declaration_data(module).kind else { return false };
-        if data.return_type.is_some() {
-            return false;
-        }
-        let BodyExpressionKind::Call { arguments, class, .. } = &self.design.expression_node(call).kind else { return false };
-        if !matches!(class, CallClass::Instance { module: Some(placed), .. } if *placed == module) {
-            return false;
-        }
-        let Some(placer) = self.placing_module(call) else { return false };
-        if self.takes_value_input(placer) || matches!(&self.design.declaration_data(placer).kind, DeclarationKind::Module(m) if m.return_type.is_some()) {
-            return false;
-        }
-        let ports = self.design.declaration_data(module).children.iter().filter(|c| matches!(self.design.declaration_data(**c).kind, DeclarationKind::Port(_)));
-        ports.zip(arguments).filter(|(port, _)| self.is_value_input(**port)).all(|(_, argument)| self.is_param_value(argument.value))
-    }
-
-    /// Whether `module` takes a value input.
-    fn takes_value_input(&self, module: DeclarationId) -> bool {
-        self.design.declaration_data(module).children.iter().any(|c| self.is_value_input(*c))
-    }
-
-    /// Whether `decl` is a port of a value type.
-    fn is_value_input(&self, decl: DeclarationId) -> bool {
-        super::structural::StructuralParamReads::new(self.design, self.types).is_value_input(decl)
-    }
-
-    /// The module whose body `call` is written in; `None` for a call written in a behavior block.
-    fn placing_module(&self, call: BodyExpressionId) -> Option<DeclarationId> {
-        let mut at = Some(self.design.expression_node(call).owner);
-        while let Some(decl) = at {
-            match self.design.declaration_data(decl).kind {
-                DeclarationKind::Module(_) => return Some(decl),
-                DeclarationKind::Behavior(_) => return None,
-                _ => at = self.design.declaration_data(decl).parent,
-            }
-        }
-        None
-    }
-
-    /// Whether `expr` is a param value: a literal, a const, a variant, a param of the placer, a generation variable, `Some` of
-    /// one, and operators and catalogue methods over them.
-    fn is_param_value(&self, expr: BodyExpressionId) -> bool {
-        match &self.design.expression_node(expr).kind {
-            BodyExpressionKind::Literal(_) => true,
-            BodyExpressionKind::Parenthesized(inner) | BodyExpressionKind::Cast { expression: inner, .. } | BodyExpressionKind::Unary { op: SyntaxUnaryOperator::Neg | SyntaxUnaryOperator::Not, expression: inner } => self.is_param_value(*inner),
-            BodyExpressionKind::Binary { left, right, .. } => self.is_param_value(*left) && self.is_param_value(*right),
-            BodyExpressionKind::MethodCall { receiver, arguments, .. } if self.types.method(expr).is_some() => self.is_param_value(*receiver) && arguments.iter().all(|a| self.is_param_value(a.value)),
-            BodyExpressionKind::Call { callee, arguments, .. } => self.names(*callee, LanguageItem::OptionSome) && arguments.len() == 1 && arguments.iter().all(|a| self.is_param_value(a.value)),
-            BodyExpressionKind::Path(path) => match self.design.path_node(*path).segments.last().map(|s| s.resolution) {
-                Some(PomResolution::Declaration(decl)) => match &self.design.declaration_data(decl).kind {
-                    DeclarationKind::Param(_) | DeclarationKind::Const(_) | DeclarationKind::Variant(_) => true,
-                    DeclarationKind::Binding(binding) => binding.origin == BindingOrigin::GenerationFor,
-                    _ => false,
-                },
-                _ => false,
-            },
-            _ => false,
-        }
-    }
-
-    /// Whether `callee` is a path to the language item `item`.
-    fn names(&self, callee: BodyExpressionId, item: LanguageItem) -> bool {
-        matches!(&self.design.expression_node(callee).kind, BodyExpressionKind::Path(path) if self.design.path_node(*path).segments.last().is_some_and(|segment| self.design.language_items().names(segment.resolution, item)))
-    }
-}
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, BodyPatternKind, StructClass};
 
 /// A hoisted placement as the frame that writes it knows it: the call, and the ordinals of the iteration of the generation
 /// `for`s around it, outermost first (§8.2.23): each iteration of a placement written in generation is a frame of its own.
@@ -251,40 +166,6 @@ impl StructureLowering<'_, '_, '_> {
         lowered
     }
 
-    /// A read of the value input `decl` of the frame `scope.frame`: the caller's expression,
-    /// lowered in the caller's frame. `None` when the frame has no such input (the read is not one).
-    pub(in crate::elaboration) fn input_of(&self, scope: &ElaboratorScope, decl: DeclarationId) -> Option<Option<BodyExpressionId>> {
-        self.state.structure.frames.get(scope.values.frame).and_then(|f| f.inputs.get(&decl)).copied()
-    }
-
-    /// A read of the value input `decl` of the frame `scope.frame` that its placement leaves out: `Omittable::omitted()` of
-    /// its type (§3.2.2), lowered in the caller's frame. `None` after a diagnostic.
-    pub(in crate::elaboration) fn lower_omitted_input(&mut self, scope: &mut ElaboratorScope, decl: DeclarationId) -> Option<LoweredExpr> {
-        let frame = &self.state.structure.frames[scope.values.frame];
-        let (call, module) = (frame.call?, frame.module);
-        let slot = self.state.design.declaration_data(module).children.iter().filter(|c| matches!(self.state.design.declaration_data(**c).kind, DeclarationKind::Port(_))).position(|port| *port == decl)?;
-        self.in_caller(scope, |this, scope| this.values().lower_omitted(scope, call, slot))
-    }
-
-    /// Lower `expr`, the caller's expression of an input of the frame `scope.frame`, in the
-    /// caller's frame, with `lower`.
-    pub(in crate::elaboration) fn in_caller<T>(&mut self, scope: &mut ElaboratorScope, lower: impl FnOnce(&mut Self, &mut ElaboratorScope) -> Option<T>) -> Option<T> {
-        let parent = self.state.structure.frames[scope.values.frame].parent?;
-        // the caller's expression reads the loop variables it was written under (`unroll.rs`)
-        let seen = self.state.structure.frames[scope.values.frame].unrolled.clone();
-        let iteration = self.state.structure.frames[scope.values.frame].ordinals.clone();
-        let loop_ordinals = self.state.structure.frames[scope.values.frame].loop_ordinals.clone();
-        let entry = self.enter_frame(scope, parent);
-        scope.values.loop_ordinals = loop_ordinals;
-        let outer_unrolled = std::mem::replace(&mut scope.values.unrolled, seen);
-        let outer_ordinals = std::mem::replace(&mut scope.digital.ordinals, iteration);
-        let lowered = lower(self, scope);
-        self.leave_frame(scope, entry);
-        scope.values.unrolled = outer_unrolled;
-        scope.digital.ordinals = outer_ordinals;
-        lowered
-    }
-
     /// A read of a module-body `let`: the result of the placement it binds, else its value
     /// lowered where the read stands (Appendix C.1.1: inlined at each read).
     pub(in crate::elaboration) fn lower_body_let(&mut self, scope: &mut ElaboratorScope, value: BodyExpressionId) -> Option<LoweredExpr> {
@@ -389,7 +270,7 @@ impl StructureLowering<'_, '_, '_> {
         let bound = self.placement_slots(call, args);
         for (k, port) in ports.iter().enumerate() {
             let argument = bound.get(k).copied().flatten();
-            if self.is_value_input(*port) {
+            if self.is_operand(*port) {
                 frame.inputs.insert(*port, argument);
                 // an argument that folds over the caller's params is the value the input holds in the frame too, so what the frame
                 // folds that reads the input (the initial value of a signal or a carrier) reads that value, never "a node"

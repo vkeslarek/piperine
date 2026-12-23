@@ -548,8 +548,9 @@ module Tran<W: Nature + Resolve<Driven>>(a: W, b: W, in en: Bit) {
 
 ### 8.3 Instances inside expressions
 
-A module may take value inputs and have a result; then it can be placed inside an expression. Every
-operator with state is written this way: derivatives, integrators, filters, crossings.
+A module with a result can be placed inside an expression: such a module is an **operator**. It takes **operands**, parameters
+of a value type, after its carrier ports (§8.1.4). Every operator that keeps a state of its own is written this way: integrators,
+filters, a slew limiter, a transition.
 
 An **instance** is one elaborated copy of a module, with its own signals, state and params. A
 **placement** is a syntactic occurrence of the `instance` production: a module name, or a template
@@ -563,8 +564,8 @@ So `let l = Load(a);`, with `Load(p: Electrical) -> f64`, is read as `l` (its re
 `module Placer(p: Electrical) -> f64 { let r1 = Resistor { r: 1k }(p, gnd); v(p) }`, placed as `let x = Placer(a);`, as `i(x.r1)` and
 `x.r1.r`.
 
-**An instance of a module with no result is named like any other**: bound by a `let` it has the `let`'s name, it keeps
-its path, its params and its branches, and `i(v1)` and `v1.dc` are read and swept by the host.
+**An instance of an operator is named like any other**: bound by a `let` it has the `let`'s name, and the host reads its path, its
+params and its branch currents, as it reads and sweeps `i(v1)` and `v1.dc` of an instance of a module with no result.
 `i(v1)`, and the input of a transfer analysis named `v1`, is the flow of the instance's source branch: its
 potential branch, else its switch branch (a potential contribution under a condition, whose private flow is shaped like a potential
 branch's, [§11](part_iv_behavior.md) rule 2), else its one flow contribution, the first in the body's order when it has several of
@@ -575,11 +576,11 @@ host gives it a new value through the param of the placer its block reads *(PARA
 
 **Static semantics**
 
-- **§8.3.1** **A value input is a `let` written by the caller.** `x: f64` in a port list names, at
-  each instance, the expression the caller wrote there. A value input is a connection: the instance
-  reads the argument expression where it reads it. A flow probe is a legal value input
-  (`scaled(2000.0 * i(vin, mid))`, for a module `scaled(x: f64) -> f64`), and `ac` linearizes the instance in the
-  sensed flow.
+- **§8.3.1** An operand is a connection. **The instance reads the placer's expression**, elaborated in the placer: a name in it is
+  the placer's name, read as a closure over the body would read it (P2.2), and its stage is its content stage (P2.6), the stage
+  the position gives it (Appendix B.2.1, row 20). The expression is read where the instance reads it and differentiated as
+  written. A flow probe is a legal operand (`idt(l * i(p, n))`), and `ac` linearizes the operator in the sensed flow. A param an
+  operand reads stays settable, and a placement inside an operand is an instance of the placer.
 - **§8.3.2** **The result is a `let` read by the caller**, a named value: the placer may read
   it any number of times and every read is the same value. It is the last expression of the body.
   It **MAY** have any value type, `Event` included. It sees every name of the body.
@@ -595,7 +596,7 @@ host gives it a new value through the param of the placer its block reads *(PARA
   | --- | --- | --- |
   | a body `let` (20) | yes | placed once, by the `let` |
   | a definition, an anonymous definition (12) | yes | the result admits at most `discrete` (`E0336`; §8.2.5) |
-  | a connection or value input of another placement (13, 20) | yes | an `in` port argument is an anonymous definition |
+  | a connection or operand of another placement (13, 20) | yes | an `in` port argument is an anonymous definition |
   | an `analog` block (23) | yes |  |
   | an arm of a conditional `if` or `match`, in a body `let`, an operand or an `analog` block (20, 23) | yes | placed once whatever the condition, which chooses only the value read and is not structural (§8.1.2): `if fitted { delay(x, td) } else { laplace_nd(x, n, d) }` places both, each runs in every solve and its state moves at every step, whether `fitted` reads a param or a probe. One arm alone is placed by a generation `if` over a structural param at the statement level of the body (row 3, §8.2.7, §8.2.24) (PARA REVISÃO, 2026-12-22) |
   | the event of an `on` (20) | yes | one instance per reaction |
@@ -606,24 +607,26 @@ host gives it a new value through the param of the placer its block reads *(PARA
   A param block applies to a placement as to any instance:
   `zi_nd(v(inp), 1u) { num: [0.5, 0.5], den: [] }`. A `cross` or an `at` in an `analog` block is a
   placement like any other. A condition that selects which template is placed is `const`.
-- **§8.3.5** **Feedback.** A result has a **direct dependence** on a value input when its
+- **§8.3.5** **Feedback.** A result has a **direct dependence** on an operand when its
   expression reads that input other than through a carrier of the module. A result that reads only
   the module's own carriers goes through unknowns of the module, so an instance **MAY** read its own
-  result in its arguments: `let y = idt(f(y));` is the differential equation `y' = f(y)`. A cycle of
-  named expressions, value inputs and results in which every result has a direct dependence on the
+  result in its arguments: `let y = idt(f(y));` is the differential equation `y' = f(y)`. A `let` whose value holds the instance and
+  more, `let y = 2.0 * idt(f(y));`, reads itself as an `f64`, and a value of another type is `E0180` *(PARA REVISÃO: spec-closure
+  T313)*. A cycle of
+  named expressions, operands and results in which every result has a direct dependence on the
   input it is entered by closes a loop with no unknown in it (`E0353`). The result of
   `last_accepted(x)` has the stage `solve` and has **no direct dependence on `x`**, so
   `let q = charge(last_accepted(q), ..);` is legal feedback.
 - **§8.3.6** **The core is modules too.** `ddt`, `delay`, `limit`, `noise`, `convolve`, `cross`, `at` and `last_accepted` are
   intrinsic modules of `std::core` (§14), found by the identity of their declaration. They follow §8.3.1–§8.3.5 and no others.
-  The result of each has a direct dependence on its value inputs, except `last_accepted`, whose
+  The result of each has a direct dependence on its operands, except `last_accepted`, whose
   result has the stage `solve` and none (§14.15).
-- **§8.3.7** Arguments follow the one rule of §3.2: connections and value inputs are positional, in port-list
-  order, and trailing optional value inputs (those whose type implements `Omittable`) **MAY** be left out or passed by name; a
+- **§8.3.7** Arguments follow the one rule of §3.2: connections and operands are positional, in port-list
+  order, and trailing optional operands (those whose type implements `Omittable`) **MAY** be left out or passed by name; a
   value that does not unify and has a `Lift` is lifted.
 - **§8.3.8** A name in an argument expression resolves in the caller's scope. The environment it
   reads (§14.4) is the caller's: `temperature()` in an argument is the caller's temperature.
-- **§8.3.9** A value input **MAY** be read in the callee's body `let`s, result, `analog` blocks,
+- **§8.3.9** An operand **MAY** be read in the callee's body `let`s, result, `analog` blocks,
   event expressions and reaction bodies. Each read is checked as if the caller's expression were
   written there: an argument of a stage later than `discrete` read by a definition of the callee is
   `E0336` at the call (§8.2.5).
@@ -648,14 +651,15 @@ host gives it a new value through the param of the placer its block reads *(PARA
 **Dynamic semantics**
 
 - **§8.3.12** **Evaluation of a result.** The result of an instance is a named value: a read of a placement, or of a name
-  bound to one, gives the value of the callee's result expression, with each value input it reads evaluated where the instance reads
+  bound to one, gives the value of the callee's result expression, with each operand it reads evaluated where the instance reads
   it, in the caller's scope. Every read in one context is the same value (§8.2.25), and no microstep or iteration separates the two
   sides. Whether an implementation evaluates the result in the placer, copies it or fuses the two is a choice of its plan
   (Appendix C), not a fact of the language.
-- **§8.3.13** **Evaluation of a value input elsewhere.** A read of a value input in the callee's
+- **§8.3.13** **Evaluation of an operand elsewhere.** A read of an operand in the callee's
   `analog` block evaluates the caller's expression at the current iterate and differentiates it
   (§11 rule 5). A read in a reaction of the callee evaluates it at the reaction's instant. A read in a
-  located event is evaluated by the solver.
+  located event is evaluated by the solver. An operator that keeps the past of an operand, by an `idt` of it or by a signal of its
+  own that carries it, keeps that history in its instance, under its path, one per instance.
 - **§8.3.14** **An instance exists whatever run-time control flow surrounds its placement.** Its blocks run and its state
   advances as for any instance; the surrounding control flow decides only whether the result is used at that evaluation. A
   placement in an arm that P3.7 prunes (an `if` or a `match` whose condition is `const` and whose other arm is taken) makes
@@ -664,11 +668,11 @@ host gives it a new value through the param of the placer its block reads *(PARA
   unchanged.
 - **§8.3.16** In `analog`, a result that reads the callee's nodes is a probe of the callee's
   unknowns. The caller's contribution gets Jacobian entries for those unknowns. The callee's rows
-  get entries for whatever the value inputs probe in the caller.
+  get entries for whatever the operands probe in the caller.
 - **§8.3.17** Per analysis, an instance in an expression is its module: its `analog` blocks follow
   the first table of §16.2, its definitions and reactions the second. The core modules are specified
   one by one in §14.
-- **§8.3.18** A value input or result is a value of its type (§3.3.1). An `analog` read
+- **§8.3.18** An operand or result is a value of its type (§3.3.1). An `analog` read
   through either is an ordinary read (§3.3.6).
 
 `idt`, the stdlib integrator, is the worked case: its text and its behavior in every solve are

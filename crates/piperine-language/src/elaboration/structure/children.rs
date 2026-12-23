@@ -283,15 +283,10 @@ impl StructureLowering<'_, '_, '_> {
     /// The values the key params of `module` take at the placement written with `fields`: the value
     /// written, evaluated over the key params of the placing body (`scope.keys`), else the default.
     /// `None` after a diagnostic (`E0319` for a key param with neither).
-    pub(super) fn child_key_values(&mut self, scope: &ElaboratorScope, (module, instance): (DeclarationId, Option<&FunctionInstance>), (fields, arguments): (&[BodyFieldInitializer], &[crate::pom::BodyArgument]), file: FileId, span: crate::msl::Span) -> Option<Bindings> {
+    pub(super) fn child_key_values(&mut self, scope: &ElaboratorScope, (module, instance): (DeclarationId, Option<&FunctionInstance>), fields: &[BodyFieldInitializer], file: FileId, span: crate::msl::Span) -> Option<Bindings> {
         let mut values = Bindings::new();
-        let ports: Vec<DeclarationId> = self.state.design.declaration_data(module).children.iter().copied().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::Port(_))).collect();
         for key in self.state.structure.keys.of(module).to_vec() {
-            // a value input that fixes structure is given by the argument at its port (`hoist.rs`)
-            let given = match ports.iter().position(|port| *port == key) {
-                Some(position) => arguments.get(position).map(|argument| argument.value),
-                None => fields.iter().find(|f| f.resolution == PomResolution::Declaration(key)).map(|field| field.value),
-            };
+            let given = fields.iter().find(|f| f.resolution == PomResolution::Declaration(key)).map(|field| field.value);
             let written = match given {
                 Some(value) => match self.fold_param_value(value, &scope.values.keys.overlaid(&scope.values.unrolled)) {
                     Ok(value) => Some(value),
@@ -381,8 +376,7 @@ impl StructureLowering<'_, '_, '_> {
             Ok(Some(template)) => self.template_values(&template, instance.as_ref(), scope.values.file, span).map(|(_, keys)| keys),
             Ok(None) => {
                 let fields = self.placement_fields(call, module);
-                let BodyExpressionKind::Call { arguments, .. } = self.state.design.expression_node(call).kind.clone() else { return None };
-                self.child_key_values(scope, (module, instance.as_ref()), (&fields, &arguments), scope.values.file, span)
+                self.child_key_values(scope, (module, instance.as_ref()), &fields, scope.values.file, span)
             }
         }
     }
@@ -424,8 +418,7 @@ impl StructureLowering<'_, '_, '_> {
         let (bound, ok) = self.bind_child_ports(scope, &name, &ports, args);
         let PortBindings { terminals, carriers, windows } = bound;
         let instance = if self.is_generic_module(module) { Some(self.placement_instance(scope, call, module)?) } else { None };
-        let (mut given, key_values) = self.child_given_and_keys(scope, (module, instance.as_ref()), (through, (&fields, args), ok), index, (file, node.span))?;
-        given.extend(self.lower_given_inputs(scope, file, module, index, args)?);
+        let (given, key_values) = self.child_given_and_keys(scope, (module, instance.as_ref()), (through, &fields, ok), index, (file, node.span))?;
         if !self.port_shapes_agree(scope, &ports, args, &key_values) {
             return None;
         }
@@ -469,10 +462,6 @@ impl StructureLowering<'_, '_, '_> {
         let mut ok = true;
         let mut bound = PortBindings { terminals: Vec::new(), carriers: Vec::new(), windows: Vec::new() };
         for (port, arg) in ports.iter().zip(args) {
-            // a value input is a param of the instance, given by `lower_given_inputs`
-            if self.is_value_input(*port) {
-                continue;
-            }
             // a bundle port is given each field in turn (`bundles.rs`)
             if self.state.design.is_bundle_owner(*port) {
                 ok &= self.bind_bundle_port(scope, name, *port, arg.value, &mut bound);
@@ -518,7 +507,7 @@ impl StructureLowering<'_, '_, '_> {
     /// The given parameters and the key values of the child at `index`: from its template value when it is placed through one, from
     /// its fields otherwise. `ports_bound` is the verdict of the port bindings, checked once the given parameters are lowered.
     /// `None` after a diagnostic.
-    fn child_given_and_keys(&mut self, scope: &ElaboratorScope, (module, instance): (DeclarationId, Option<&FunctionInstance>), (through, (fields, arguments), ports_bound): (Option<TemplateValue>, (&[BodyFieldInitializer], &[crate::pom::BodyArgument]), bool), index: u32, (file, span): (FileId, crate::msl::Span)) -> Option<(Vec<(u32, Option<TypeConstant>, BodyExpressionId)>, Bindings)> {
+    fn child_given_and_keys(&mut self, scope: &ElaboratorScope, (module, instance): (DeclarationId, Option<&FunctionInstance>), (through, fields, ports_bound): (Option<TemplateValue>, &[BodyFieldInitializer], bool), index: u32, (file, span): (FileId, crate::msl::Span)) -> Option<(Vec<(u32, Option<TypeConstant>, BodyExpressionId)>, Bindings)> {
         let mut ok = ports_bound;
         let templated = match &through {
             Some(template) => match self.template_values(template, instance, file, span) {
@@ -543,7 +532,7 @@ impl StructureLowering<'_, '_, '_> {
         }
         let key_values = match templated {
             Some((_, keys)) => keys,
-            None => self.child_key_values(scope, (module, instance), (fields, arguments), file, span)?,
+            None => self.child_key_values(scope, (module, instance), fields, file, span)?,
         };
         Some((given, key_values))
     }
@@ -589,9 +578,9 @@ impl StructureLowering<'_, '_, '_> {
         }
         match &self.state.design.declaration_data(port).kind {
             DeclarationKind::Port(p) if p.direction == Some(crate::pom::Direction::In) => self.digital().anonymous_definition(scope, instance, port, arg).map(|carrier| (carrier, None)),
-            // The checker refuses an expression at an `out` port first (`E0314`).
+            // the checker refuses an expression at an `out` port (`E0314`)
             _ => {
-                self.refuse(scope.values.file, node.span, StructureForm::ExpressionAtOutCarrierPort);
+                self.internal_error("an expression at an `out` carrier port reached elaboration");
                 None
             }
         }
@@ -653,26 +642,6 @@ impl StructureLowering<'_, '_, '_> {
             // the params of an operator the child is placed in are the constants its own placement bound
             let bindings = if scope.values.frame != 0 || self.is_template_param(params[index]) { scope.values.keys.clone() } else { Bindings::new() }.overlaid(&scope.values.unrolled);
             match self.lower_given_value(scope, file, child, (index as u32, field.value), &bindings) {
-                Some(given) => out.push(given),
-                None => ok = false,
-            }
-        }
-        ok.then_some(out)
-    }
-
-    /// The values the placement `child` of `module` gives its value inputs, each a param of the instance after the module's own
-    /// (`hoist.rs`), lowered as [`lower_given`](Self::lower_given) lowers a param value. An input left out takes its default.
-    /// `None` after a diagnostic.
-    fn lower_given_inputs(&mut self, scope: &ElaboratorScope, file: FileId, module: DeclarationId, child: u32, args: &[crate::pom::BodyArgument]) -> Option<Vec<(u32, Option<TypeConstant>, BodyExpressionId)>> {
-        let first = self.state.design.declaration_data(module).children.iter().filter(|c| matches!(self.state.design.declaration_data(**c).kind, DeclarationKind::Param(_))).count();
-        let inputs = self.value_inputs_of(module);
-        let ports: Vec<DeclarationId> = self.state.design.declaration_data(module).children.iter().copied().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::Port(_))).collect();
-        let mut out = Vec::new();
-        let mut ok = true;
-        for (offset, input) in inputs.iter().enumerate() {
-            let Some(arg) = ports.iter().position(|p| p == input).and_then(|position| args.get(position)) else { continue };
-            let bindings = Bindings::new().overlaid(&scope.values.unrolled);
-            match self.lower_given_value(scope, file, child, ((first + offset) as u32, arg.value), &bindings) {
                 Some(given) => out.push(given),
                 None => ok = false,
             }
