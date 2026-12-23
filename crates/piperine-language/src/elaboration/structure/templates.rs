@@ -253,7 +253,7 @@ impl StructureLowering<'_, '_, '_> {
     fn fold_held_value(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         let mut tree = self.state.constants.tree(expr, bindings)?;
         if self.state.types.implicit_some(expr) {
-            tree = ConstTree::Composite { kind: CompositeKind::Option, parts: vec![tree] };
+            tree = ConstTree::optional(Some(tree));
         }
         let tree = self.with_interned_texts(&tree);
         Ok(self.held_constant(tree))

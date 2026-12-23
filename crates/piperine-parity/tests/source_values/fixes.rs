@@ -447,6 +447,8 @@ fn a_trait_function_through_a_bound_runs_per_instance() {
     // generic impl reaches through its own parameter (`Bx<Q>`, 0.75); in a body and in a param value
     ToleranceContract::DC_VOLTAGE.assert(&Point::new("BodyBench", "v(a)", Coordinate::OperatingPoint), 333.25, FixesReadings::source_op("trait_function_through_bound.msl", "BodyBench"));
     ToleranceContract::DC_VOLTAGE.assert(&Point::new("ParamBench", "v(a)", Coordinate::OperatingPoint), 828.25, FixesReadings::source_op("trait_function_through_bound.msl", "ParamBench"));
+    // `opt(mk::<f64?>())` in a body: std's `None` (0.25), beside a `Some` of the model's own default (10 * 0.75): 7.75
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("OptionBodyBench", "v(a)", Coordinate::OperatingPoint), 7.75, FixesReadings::source_op("trait_function_through_bound.msl", "OptionBodyBench"));
     // H.8 rule 4: the default of a tuple, an array and a derived struct is the default of each part through its own impl, in a
     // body and in a param value: 1.0, 1.0, 1.0, 0.75 (it was the IR's zero, 0.25 and 0.0, or an internal error)
     for top in ["PartsBodyBench", "PartsParamBench"] {

@@ -47,8 +47,8 @@ impl ConstEval<'_, '_> {
                     Ok(true)
                 }))
             }
-            BodyPatternKind::Identifier { resolution: res, .. } if self.design.language_items().names(*res, LanguageItem::OptionNone) => Some(Ok(self.composite_of(value).is_some_and(|c| c.kind == CompositeKind::Option && c.parts.is_empty()))),
-            BodyPatternKind::Path(path) if self.names_item(*path, LanguageItem::OptionNone) => Some(Ok(self.composite_of(value).is_some_and(|c| c.kind == CompositeKind::Option && c.parts.is_empty()))),
+            BodyPatternKind::Identifier { resolution: res, .. } if self.design.language_items().names(*res, LanguageItem::OptionNone) => Some(Ok(self.composite_of(value).is_some_and(|c| c.kind == CompositeKind::optional(false)))),
+            BodyPatternKind::Path(path) if self.names_item(*path, LanguageItem::OptionNone) => Some(Ok(self.composite_of(value).is_some_and(|c| c.kind == CompositeKind::optional(false)))),
             BodyPatternKind::Path(path) => {
                 let owner = self.pattern_owner(*path);
                 let Some(decl) = owner else { return None };

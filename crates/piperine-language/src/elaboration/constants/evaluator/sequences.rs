@@ -148,7 +148,7 @@ impl ConstEval<'_, '_> {
 
     /// The `Some`/`None` of an optional element.
     pub(super) fn optional(&mut self, element: Option<TypeConstant>) -> TypeConstant {
-        self.make(CompositeKind::Option, element.into_iter().collect())
+        self.make(CompositeKind::optional(element.is_some()), element.into_iter().collect())
     }
 
     /// One row, its receiver and arguments evaluated here.

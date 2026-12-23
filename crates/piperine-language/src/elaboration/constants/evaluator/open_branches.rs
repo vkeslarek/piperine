@@ -150,18 +150,18 @@ impl<'d, 't> ConstEval<'d, 't> {
         self.decide_beside(opened, cause);
     }
 
-    /// The value of a branch whose arms gave `values`: the one value they all give, an `Option` of the tag they all give with
-    /// its payload standing for `cause`, else an unknown standing for `cause`.
+    /// The value of a branch whose arms gave `values`: the one value they all give, the variant they all give with its payload
+    /// standing for `cause`, else an unknown standing for `cause`.
     fn joined_value(&mut self, cause: &ConstFault, values: &[Option<TypeConstant>]) -> Option<TypeConstant> {
         let first = values[0];
         if values.iter().all(|value| *value == first) {
             return first;
         }
-        let tags: Vec<Option<bool>> = values.iter().map(|value| value.and_then(|value| self.composite_of(value)).filter(|composite| composite.kind == CompositeKind::Option).map(|composite| !composite.parts.is_empty())).collect();
-        Some(match tags[0] {
-            Some(tag) if tags.iter().all(|other| *other == Some(tag)) => {
-                let parts = if tag { vec![self.unknown_from(cause.clone())] } else { Vec::new() };
-                self.make(CompositeKind::Option, parts)
+        let variants: Vec<Option<(CompositeKind, usize)>> = values.iter().map(|value| value.and_then(|value| self.composite_of(value)).filter(|composite| matches!(composite.kind, CompositeKind::Variant(_))).map(|composite| (composite.kind, composite.parts.len()))).collect();
+        Some(match variants[0] {
+            Some((variant, count)) if variants.iter().all(|other| *other == Some((variant, count))) => {
+                let parts = (0..count).map(|_| self.unknown_from(cause.clone())).collect();
+                self.make(variant, parts)
             }
             _ => {
                 self.join_deciding(cause, values);

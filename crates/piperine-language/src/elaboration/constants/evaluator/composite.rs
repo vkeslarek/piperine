@@ -34,8 +34,6 @@ pub enum CompositeKind {
     Struct,
     /// The variant at this position of an enum with fields: one part per field of the variant.
     Variant(u32),
-    /// An `Option`: no part for `None`, one for `Some`.
-    Option,
     /// A function value: its entry in the evaluator's arena of functions, no part. It is the evaluator's own and never a
     /// constant: [`ConstEval::tree`] refuses a value that holds one.
     Function(u32),
@@ -52,6 +50,13 @@ pub enum CompositeKind {
         /// Whether the high bound is included.
         inclusive: bool,
     },
+}
+
+impl CompositeKind {
+    /// The variant of the library's enum `Option` (`std/option.msl`) a value is: `None` is its first, `Some` its second.
+    pub fn optional(is_present: bool) -> CompositeKind {
+        CompositeKind::Variant(u32::from(is_present))
+    }
 }
 
 /// One composite the evaluator holds.
@@ -75,6 +80,13 @@ pub enum ConstTree {
         /// Its parts, each a tree.
         parts: Vec<ConstTree>,
     },
+}
+
+impl ConstTree {
+    /// The value of the library's enum `Option` that holds `payload`: `Some` of it, `None` of none.
+    pub fn optional(payload: Option<ConstTree>) -> ConstTree {
+        ConstTree::Composite { kind: CompositeKind::optional(payload.is_some()), parts: payload.into_iter().collect() }
+    }
 }
 
 impl ConstEval<'_, '_> {

@@ -909,7 +909,7 @@ impl<'d, 't> ConstEval<'d, 't> {
                 Some(arg) => {
                     // an argument the body may not read: a probe does not need it until it is read (`presence.rs`)
                     let value = self.payload_of(|this| this.carried(arg, bindings))?;
-                    let value = if self.types.implicit_some(arg) { self.make(CompositeKind::Option, vec![value]) } else { value };
+                    let value = if self.types.implicit_some(arg) { self.optional(Some(value)) } else { value };
                     ControlArgument { value }
                 }
             });
