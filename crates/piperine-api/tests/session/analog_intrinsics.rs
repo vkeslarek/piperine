@@ -276,7 +276,7 @@ fn sm23_bound_step_caps_the_step_from_a_function_a_method_and_a_closure() {
 
 #[test]
 fn sm23_a_function_that_holds_a_site_has_no_value() {
-    // GAPS.md L112: a function that holds `ac_stim` kept in a tuple is refused by name, never an ill-formed IR
+    // GAPS.md L113: a function that holds `ac_stim` kept in a tuple is refused by name, never an ill-formed IR
     let design = "pub module D(a: Electrical) { }\nanalog for D { let held = (stimulus, 1.0); i(a) +> held.0(1.0); }\nmodule Top() { signal a: Electrical; let d = D(a); }\n";
     let found = CalleeRun::run(design, RequestOverrides { analysis: Some("op".into()), ..RequestOverrides::default() });
     let message = found.expect_err("a function that holds a site used as a value");
