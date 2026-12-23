@@ -601,15 +601,18 @@ impl Session {
                 }
                 Ok((None, params))
             }
-            // a `noise` run prints its densities and operating-point variables: the current of a branch that is no potential
-            // branch has no column there, and is refused rather than dropped
-            RequestAnalysis::Noise { .. } => match probes.iter().find(|probe| matches!(probe, Probe::Term { .. })) {
-                Some(probe) => {
-                    let message = format!("`{}` is named by `print`, a flow term a `noise` run does not print: name it as `output` for its density", probe.label());
-                    Err(Failure::Host { code: "P0010", message })
+            // a `noise` run prints its densities and operating-point variables: any other entry of `print` has no column
+            // there, and is refused rather than dropped
+            RequestAnalysis::Noise { .. } => {
+                for entry in &spec.print {
+                    let columns = Probe::resolve_all(ir, top, entry)?;
+                    if columns.iter().any(|probe| !matches!(probe, Probe::OperatingPointVariable { .. })) {
+                        let message = format!("`{entry}` is named by `print`, but a `noise` run prints its densities and operating-point variables only: name what to measure as `output`");
+                        return Err(Failure::Host { code: "P0010", message });
+                    }
                 }
-                None => Ok((None, Vec::new())),
-            },
+                Ok((None, Vec::new()))
+            }
             _ => Ok((None, Vec::new())),
         }
     }
