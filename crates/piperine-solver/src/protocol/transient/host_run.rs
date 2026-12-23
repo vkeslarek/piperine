@@ -32,8 +32,8 @@ pub(super) struct RunHost {
     pause: Option<Tick>,
     /// The watches on nets, each with the index of its wait.
     watches: Vec<(u32, DigitalWatch)>,
-    /// Whether a crossing is waited for.
-    crosses: bool,
+    /// Whether a crossing, a force or a release is waited for, which can come at any instant and is no watch on a net.
+    anywhere: bool,
     /// The waits an operating point fired, those that hold once it settled: reported once.
     pub(super) fired: Vec<u32>,
     /// An operating point has settled and nothing ran after it.
@@ -83,7 +83,7 @@ impl RunHost {
     /// The last tick through which the host changes nothing, seen from the instant `tick` of a run that ends at
     /// `stop_tick`: the instant itself while a wait can fire at any.
     pub(super) fn horizon(&self, tick: Tick, stop_tick: Tick) -> Tick {
-        if self.crosses || !self.watches.is_empty() {
+        if self.anywhere || !self.watches.is_empty() {
             return tick;
         }
         let times = self.times.iter().map(|(_, at)| *at).filter(|at| *at > tick);
@@ -168,7 +168,7 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
         host.times = times;
         host.pause = pause;
         host.watches.clone_from(&waits.watches);
-        host.crosses = !waits.crossings.is_empty();
+        host.anywhere = !waits.crossings.is_empty() || !waits.forces.is_empty();
         Ok(())
     }
 
