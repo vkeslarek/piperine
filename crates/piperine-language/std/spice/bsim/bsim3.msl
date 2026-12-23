@@ -2178,9 +2178,7 @@ analog for Bsim3 {
     // ---- b3ld.c 1252-2250: the intrinsic charges in the frame of the channel (`Vgs`, `Vds`, `Vbs` of the mode). With `xpart`
     // below 0 ngspice computes none (1254-1258)
     // `capmod` 0 reads `Vbs` itself below 0 (1267-1270); `capmod` 1 to 3 read the smoothed `Vbseff` of 500-504 (`VbseffCV`,
-    // 1585-1592). ngspice's hand derivative of the second is `dVbseffCV_dVb = 1.0`, not `dVbseff_dVb`: the language
-    // differentiates the value, so the body capacitances are `dVbseff_dVb` (about 0.9993 at `Vbs = -1`, `vbsc = -3`)
-    // times ngspice's, ledger row BSIM3-1
+    // 1585-1592); ngspice multiplies their body capacitances by `dVbseff_dVb` last (1698-1700, 1773-1775, 1937-1939, 2224-2226)
     let zero_charge_body_bias = if vbseff < 0.0 {
         bulk_frame
     } else {
