@@ -19,6 +19,8 @@ body A2D
   carrier d: bool out init false
   carrier above$0.init$0.up: bool signal init true
   carrier above$1.init$0.up: bool signal init true
+  observable "rising" Signal = ((probe(a, gnd) - vth) - (hyst / 2.0))
+  observable "falling" Signal = ((vth - (hyst / 2.0)) - probe(a, gnd))
   event E0 cross ((probe(a, gnd) - vth) - (hyst / 2.0))
   event E1 changed above$0.init$0.up
   event E2 cross ((vth - (hyst / 2.0)) - probe(a, gnd))

@@ -72,3 +72,9 @@ are comments, but for the self-describing `ddt(q, tol)` that T497 moves to a nat
 `cli`, `cheatsheet`, `pom`, `solver` and `compiler` write their charges, fluxes and crossings as signals. No printed number moves. One printed
 line changes its path: `benches/delayed.msl` watches `vout` from a child `mon`, so the record is of `Delayed.mon` (a signal of the top
 would be a column of the default table). The prose that names an operator over a value (`ddt(x)`, `cross(e)`) is T485's.
+
+**T491, `std::spice` and the converters.** `Capacitor`, `SemiconductorCapacitor` (`q`), `Inductor`, `GeometricInductor` (`own`, `coupled`),
+`LosslessTransmissionLine` (`wave_two`, `wave_one`) and `Bjt` (`base_emitter`, `base_collector`, `substrate_collector`, `substrate_base`)
+name what they differentiate, delay or limit; `A2D` and `Bidir` name the two thresholds they watch (`rising`, `falling`), the listing of
+§22.4 with them. Each signal is explicit, so the solver's rows, sites and events are those of `main`; the host lists the new names, and the
+buck's `A2D` body gains two `observable` lines. The `ABSTOL` of `Charge` and `Flux` is the tolerance a `ddt` had with none given.

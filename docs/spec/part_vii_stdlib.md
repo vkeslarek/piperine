@@ -1981,13 +1981,20 @@ Node to `Bit`, with hysteresis; right from the operating point.
 pub module A2D(a: Electrical, out d: Bit = false) {
     vth: f64 = 0.6;
     hyst: f64 = 50m;
+    signal rising: Tracked;
+    signal falling: Tracked;
+}
+
+analog for A2D {
+    potential(rising) +> v(a) - vth - hyst / 2.0;
+    potential(falling) +> vth - hyst / 2.0 - v(a);
 }
 
 digital for A2D {
-    on above(v(a) - vth - hyst / 2.0) {
+    on above(potential(rising)) {
         d <- true;
     }
-    on above(vth - hyst / 2.0 - v(a)) {
+    on above(potential(falling)) {
         d <- false;
     }
 }
@@ -1995,7 +2002,7 @@ digital for A2D {
 
 1. `d` goes high when `v(a)` rises through `vth + hyst/2`, and low when it falls through `vth − hyst/2`.
 2. `d` starts `false`. `above` corrects it at `(0, 0)` when `v(a)` already exceeds the upper threshold.
-3. `A2D` has no `analog` block. It loads the node with nothing.
+3. The `analog` block of `A2D` drives two explicit nodes ([§6 rule 19](part_ii_carriers.md#6-continuous-carriers)): it loads `a` with nothing.
 4. Each crossing is located (§17.3) and is a time point.
 
 | At instants | Where time does not advance | Transient | Small-signal sweep |
@@ -2013,6 +2020,8 @@ pub module Bidir<W: Nature + Resolve<Driven>>(d: W, a: Electrical, vdd: Electric
     vth: f64 = 0.6;
     hyst: f64 = 50m;
     signal seen: Bit = false; // the node, thresholded
+    signal rising: Tracked;
+    signal falling: Tracked;
     let driving = d.others().s != Strength::HighZ;
     d = if driving {
         Driven::Z
@@ -2023,16 +2032,18 @@ pub module Bidir<W: Nature + Resolve<Driven>>(d: W, a: Electrical, vdd: Electric
 }
 
 analog<W> for Bidir<W> {
+    potential(rising) +> v(a) - vth - hyst / 2.0;
+    potential(falling) +> vth - hyst / 2.0 - v(a);
     if driving {
         i(a) +> (v(a) - ramp * v(vdd)) / rout;
     } // released: no contribution, zero flow
 }
 
 digital<W> for Bidir<W> {
-    on above(v(a) - vth - hyst / 2.0) {
+    on above(potential(rising)) {
         seen <- true;
     }
-    on above(vth - hyst / 2.0 - v(a)) {
+    on above(potential(falling)) {
         seen <- false;
     }
 }

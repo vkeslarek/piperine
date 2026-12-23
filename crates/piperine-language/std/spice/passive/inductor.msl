@@ -89,18 +89,24 @@ pub module Inductor(p: Electrical, n: Electrical) {
     tnom: f64 = 27.0;
     /// The node the mutual inductors attach to (decision D10).
     pub signal link: FluxLink;
+    /// The flux of the branch's own current.
+    signal own: Flux;
+    /// The flux the mutual inductors push into the coil.
+    signal coupled: Flux;
 }
 
 analog for Inductor {
     let inductance = l * inductance_temperature_factor(temp, dtemp, tnom, tc1, tc2) * scale;
     let multiplier = m.or(multiplicity()).unwrap_or(DEFAULT_MULTIPLICITY);
     let root = inductance.sqrt();
+    flux(own) +> inductance * i(p, n);
+    flux(coupled) +> root * flow(link, gnd);
     if ic.is_some() && analysis(Analysis::Transient) && is_static() {
         i(p, n) +> ic.unwrap_or(0.0);
         potential(link, gnd) +> root * ic.unwrap_or(0.0);
     } else {
         potential(link, gnd) +> root * i(p, n);
-        v(p, n) +> ddt(inductance * i(p, n)) / multiplier + ddt(root * flow(link, gnd));
+        v(p, n) +> ddt(flux(own)) / multiplier + ddt(flux(coupled));
     }
 }
 
@@ -138,6 +144,10 @@ pub module GeometricInductor(p: Electrical, n: Electrical) {
     tnom: f64 = 27.0;
     /// The node the mutual inductors attach to (decision D10).
     pub signal link: FluxLink;
+    /// The flux of the branch's own current.
+    signal own: Flux;
+    /// The flux the mutual inductors push into the coil.
+    signal coupled: Flux;
 }
 
 analog for GeometricInductor {
@@ -152,12 +162,14 @@ analog for GeometricInductor {
     let inductance = nominal * inductance_temperature_factor(temp, dtemp, tnom, tc1, tc2) * scale;
     let multiplier = m.or(multiplicity()).unwrap_or(DEFAULT_MULTIPLICITY);
     let root = inductance.sqrt();
+    flux(own) +> inductance * i(p, n);
+    flux(coupled) +> root * flow(link, gnd);
     if ic.is_some() && analysis(Analysis::Transient) && is_static() {
         i(p, n) +> ic.unwrap_or(0.0);
         potential(link, gnd) +> root * ic.unwrap_or(0.0);
     } else {
         potential(link, gnd) +> root * i(p, n);
-        v(p, n) +> ddt(inductance * i(p, n)) / multiplier + ddt(root * flow(link, gnd));
+        v(p, n) +> ddt(flux(own)) / multiplier + ddt(flux(coupled));
     }
 }
 

@@ -38,15 +38,18 @@ pub module Capacitor(p: Electrical, n: Electrical) {
     tnom: f64 = 27.0;
     /// Safe-operating-area limit of the branch voltage [V]; exceeded, a warning record is written.
     bv_max: Option<f64>;
+    /// The charge the branch current is the derivative of.
+    signal q: Charge;
 }
 
 analog for Capacitor {
     let capacitance = c * capacitance_temperature_factor(temp, dtemp, tnom, tc1, tc2) * scale;
     let multiplier = m.or(multiplicity()).unwrap_or(DEFAULT_MULTIPLICITY);
+    charge(q) +> capacitance * v(p, n);
     if ic.is_some() && analysis(Analysis::Transient) && is_static() {
         v(p, n) +> ic.unwrap();
     } else {
-        i(p, n) +> multiplier * ddt(capacitance * v(p, n));
+        i(p, n) +> multiplier * ddt(charge(q));
     }
 }
 
@@ -101,6 +104,8 @@ pub module SemiconductorCapacitor(p: Electrical, n: Electrical) {
     tnom: f64 = 27.0;
     /// Safe-operating-area limit of the branch voltage [V]; exceeded, a warning record is written.
     bv_max: Option<f64>;
+    /// The charge the branch current is the derivative of.
+    signal q: Charge;
 }
 
 analog for SemiconductorCapacitor {
@@ -117,10 +122,11 @@ analog for SemiconductorCapacitor {
     let geometric = area_capacitance * (w - width_correction) * (l - length_correction) + cjsw * 2.0 * ((l - length_correction) + (w - width_correction));
     let capacitance = c.unwrap_or(geometric) * capacitance_temperature_factor(temp, dtemp, tnom, tc1, tc2) * scale;
     let multiplier = m.or(multiplicity()).unwrap_or(DEFAULT_MULTIPLICITY);
+    charge(q) +> capacitance * v(p, n);
     if ic.is_some() && analysis(Analysis::Transient) && is_static() {
         v(p, n) +> ic.unwrap();
     } else {
-        i(p, n) +> multiplier * ddt(capacitance * v(p, n));
+        i(p, n) +> multiplier * ddt(charge(q));
     }
 }
 

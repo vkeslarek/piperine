@@ -2,6 +2,7 @@
 
 
 mod excerpts;
+mod explicit_nodes;
 mod galleries;
 mod library;
 

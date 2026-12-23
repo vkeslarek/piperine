@@ -22,13 +22,20 @@ analog for D2A {
 pub module A2D(a: Electrical, out d: Bit = false) {
   vth: f64 = 0.6;
   hyst: f64 = 50m;
+  signal rising: Tracked;
+  signal falling: Tracked;
+}
+
+analog for A2D {
+  potential(rising) +> v(a) - vth - hyst / 2.0;
+  potential(falling) +> vth - hyst / 2.0 - v(a);
 }
 
 digital for A2D {
-  on above(v(a) - vth - hyst / 2.0) {
+  on above(potential(rising)) {
     d <- true;
   }
-  on above(vth - hyst / 2.0 - v(a)) {
+  on above(potential(falling)) {
     d <- false;
   }
 }
@@ -39,6 +46,8 @@ pub module Bidir<W: Nature + Resolve<Driven>>(d: W, a: Electrical, vdd: Electric
   vth: f64 = 0.6;
   hyst: f64 = 50m;
   signal seen: Bit = false; // the node, thresholded
+  signal rising: Tracked;
+  signal falling: Tracked;
   let driving = d.others().s != Strength::HighZ;
   d = if driving {
     Driven::Z
@@ -49,16 +58,18 @@ pub module Bidir<W: Nature + Resolve<Driven>>(d: W, a: Electrical, vdd: Electric
 }
 
 analog<W> for Bidir<W> {
+  potential(rising) +> v(a) - vth - hyst / 2.0;
+  potential(falling) +> vth - hyst / 2.0 - v(a);
   if driving {
     i(a) +> (v(a) - ramp * v(vdd)) / rout;
   } // released: no contribution, zero flow
 }
 
 digital<W> for Bidir<W> {
-  on above(v(a) - vth - hyst / 2.0) {
+  on above(potential(rising)) {
     seen <- true;
   }
-  on above(vth - hyst / 2.0 - v(a)) {
+  on above(potential(falling)) {
     seen <- false;
   }
 }
