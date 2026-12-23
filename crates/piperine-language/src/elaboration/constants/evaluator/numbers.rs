@@ -516,7 +516,7 @@ impl ConstEval<'_, '_> {
         }
         // the right operand of `&&` and `||` is the closure `|| rhs` (H.10): its `return` and `?` leave it alone
         let right = if matches!(op, BinaryOperator::And | BinaryOperator::Or) {
-            let closure = FnValue::Closure { params: Vec::new(), body: rhs, captured: self.locals.clone() };
+            let closure = FnValue::Closure { params: Vec::new(), body: rhs, captured: self.locals.clone(), made: self.made_here(bindings) };
             self.apply_value(expr, closure, Vec::new(), bindings)?
         } else {
             self.fold(rhs, bindings)?
@@ -539,7 +539,7 @@ impl ConstEval<'_, '_> {
     fn either_side(&mut self, expr: BodyExpressionId, op: BinaryOperator, cause: ConstFault, rhs: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         self.decided_by(&cause);
         let decided = TypeConstant::Bool(op == BinaryOperator::Or);
-        let closure = FnValue::Closure { params: Vec::new(), body: rhs, captured: self.locals.clone() };
+        let closure = FnValue::Closure { params: Vec::new(), body: rhs, captured: self.locals.clone(), made: self.made_here(bindings) };
         match self.apply_value(expr, closure, Vec::new(), bindings) {
             Ok(right) if right == decided => Ok(decided),
             Ok(_) => Ok(self.unknown_from(cause)),
@@ -555,7 +555,7 @@ impl ConstEval<'_, '_> {
     /// reads what the operator's locals hold where it is written, so the right operand runs only where the `impl` calls it (H.10).
     fn logical_impl(&mut self, expr: BodyExpressionId, function: DeclarationId, lhs: BodyExpressionId, rhs: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         let receiver = ControlArgument { value: self.fold(lhs, bindings)? };
-        let closure = FnValue::Closure { params: Vec::new(), body: rhs, captured: self.locals.clone() };
+        let closure = FnValue::Closure { params: Vec::new(), body: rhs, captured: self.locals.clone(), made: self.made_here(bindings) };
         let closure = self.function_constant(closure);
         self.apply_function(expr, function, vec![receiver, ControlArgument { value: closure }])
     }

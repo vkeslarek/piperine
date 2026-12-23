@@ -16,6 +16,7 @@
 use crate::pom::LanguageItem;
 use crate::types::{Callee, CheckedType, ConstTerm, GenericValue};
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use piperine_ir::TypeConstant;
 
@@ -37,7 +38,16 @@ pub(super) enum FnValue {
     /// A `fn` item.
     Named(DeclarationId),
     /// A closure: the patterns of its parameters, its body, and what it captured, the functions its locals held among them.
-    Closure { params: Vec<PatternId>, body: BodyExpressionId, captured: BTreeMap<DeclarationId, TypeConstant> },
+    Closure { params: Vec<PatternId>, body: BodyExpressionId, captured: BTreeMap<DeclarationId, TypeConstant>, made: Arc<MadeIn> },
+}
+
+/// What a closure reads of the place it was written besides its captured locals (§1.5.14): the generic arguments of the
+/// instance that wrote it and the params bound there, which are the ones its body reads wherever it is called.
+pub(super) struct MadeIn {
+    /// The generic arguments of the instance.
+    substitution: crate::types::Substitution,
+    /// The params and const parameters bound there.
+    bindings: Bindings,
 }
 
 /// One argument of a call: its value, a function value as any other.
@@ -528,10 +538,10 @@ impl<'d, 't> ConstEval<'d, 't> {
 
     /// The function `expr` is when it is one: a closure (capturing the locals as they are now), the
     /// name of a `fn`, or a local that holds a function.
-    pub(super) fn fn_value_of(&mut self, expr: BodyExpressionId) -> Option<FnValue> {
+    pub(super) fn fn_value_of(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Option<FnValue> {
         let expr = self.peel(expr);
         match &self.design.expression_node(expr).kind {
-            BodyExpressionKind::Closure { params, body, .. } => Some(FnValue::Closure { params: params.iter().map(|p| p.pattern).collect(), body: *body, captured: self.captured_by(expr) }),
+            BodyExpressionKind::Closure { params, body, .. } => Some(FnValue::Closure { params: params.iter().map(|p| p.pattern).collect(), body: *body, captured: self.captured_by(expr), made: self.made_here(bindings) }),
             BodyExpressionKind::Path(path) => match self.design.path_node(*path).segments.last().map(|s| s.resolution) {
                 Some(PomResolution::Declaration(decl)) => match self.design.declaration_data(decl).kind {
                     DeclarationKind::Fn(_) => Some(FnValue::Named(decl)),
@@ -542,6 +552,11 @@ impl<'d, 't> ConstEval<'d, 't> {
             },
             _ => None,
         }
+    }
+
+    /// What a closure written here reads besides its locals.
+    pub(super) fn made_here(&self, bindings: &Bindings) -> Arc<MadeIn> {
+        Arc::new(MadeIn { substitution: self.substitution.clone(), bindings: bindings.clone() })
     }
 
     /// What the closure `expr` captures where it is written: the locals it reads, by value (§1.5.14). A closure the check
@@ -559,15 +574,19 @@ impl<'d, 't> ConstEval<'d, 't> {
     pub(super) fn apply_value(&mut self, expr: BodyExpressionId, function: FnValue, arguments: Vec<ControlArgument>, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         match function {
             FnValue::Named(decl) => self.apply_function(expr, decl, arguments),
-            FnValue::Closure { params, body, captured } => {
+            FnValue::Closure { params, body, captured, made } => {
                 self.enter(expr)?;
                 let mark = self.arena_mark();
                 let outer = std::mem::replace(&mut self.locals, captured);
-                let bound = self.bind_parameters(expr, &params, arguments, bindings);
+                // the generic arguments and params are those of where it was written, not of where it is called
+                let caller = self.set_substitution(made.substitution.clone());
+                let read = bindings.overlaid(&made.bindings);
+                let bound = self.bind_parameters(expr, &params, arguments, &read);
                 let result = match bound {
-                    Ok(()) => crate::stack::Stack::deep(|| self.exec(body, bindings)),
+                    Ok(()) => crate::stack::Stack::deep(|| self.exec(body, &read)),
                     Err(fault) => Err(fault),
                 };
+                self.set_substitution(caller);
                 self.depth -= 1;
                 self.locals = outer;
                 let value = self.returned(result)?;

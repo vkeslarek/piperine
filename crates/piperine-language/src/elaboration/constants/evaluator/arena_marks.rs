@@ -145,7 +145,7 @@ impl ConstEval<'_, '_> {
         for (function, place) in functions.into_iter().zip(&tail.function_places) {
             if place.is_some() {
                 self.functions.push(match function {
-                    FnValue::Closure { params, body, captured } => FnValue::Closure { params, body, captured: captured.into_iter().map(|(name, value)| (name, tail.moved(value))).collect() },
+                    FnValue::Closure { params, body, captured, made } => FnValue::Closure { params, body, made, captured: captured.into_iter().map(|(name, value)| (name, tail.moved(value))).collect() },
                     named => named,
                 });
             }

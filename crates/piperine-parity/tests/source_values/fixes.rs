@@ -1163,3 +1163,10 @@ fn rest_stands_for_the_parts_a_pattern_leaves_out() {
     // `Option`, in a param value as in an analog body and a reaction
     FixesReadings::assert_rows(&["rest_patterns.msl"], &[13_301.0, 13.0, 13.0, 14.0, 134.0, 7.0, 123.0]);
 }
+
+#[test]
+fn a_closure_reads_the_generics_of_where_it_was_written() {
+    // §1.5.14 (T752): a closure written in one instance and called in another reads the generic arguments of the one that wrote
+    // it, in a param value as in an analog body and a reaction: 4 * 10 + 3, 5 * 10 + 2 and 100 * 3 + 4
+    FixesReadings::assert_rows(&["closure_generics.msl"], &[43.0, 52.0, 304.0]);
+}
