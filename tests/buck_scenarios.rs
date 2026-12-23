@@ -1,10 +1,10 @@
-//! Scope: the buck converter's SPEC §10 scenarios S2 to S10 under a Rust host. The scenario package `tests/e2e/buck/` holds a top
-//! `Bench` over `examples/buck` and five runs, one per family of scenarios; the host drives the
+//! Scope: the buck converter's SPEC §10 scenarios S1 to S10 under a Rust host. The scenario package `tests/e2e/buck/` holds a top
+//! `Bench` over `examples/buck` and six runs, one per family of scenarios; the host drives the
 //! converter's ports and sets its params during a run (`Session::drive`, `Session::set_at`) and
 //! judges what the run printed against SPEC's own pass criteria. The measurements and the
 //! stimulus are `piperine_parity::scenario`'s. This target holds the package's own tests and one
 //! test per criterion of each family; every tolerance a test judges is SPEC's, never read off a
-//! run. The five families run once each, at once, behind one `Suite`.
+//! run. The six families run once each, at once, behind one `Suite`; S1 is read off the setpoint run, which starts as S1 does.
 #![cfg(unix)]
 
 use std::collections::BTreeSet;
@@ -19,8 +19,8 @@ use piperine_parity::scenario::{CompletedRun, Crossing, DiscreteTrace, NamedColu
 struct Package;
 
 impl Package {
-    /// The five runs, one per family of scenarios (spec "Decisions taken" D4).
-    const RUNS: [&'static str; 5] = ["brownout", "faults", "load_line", "setpoint", "steady_state"];
+    /// The runs, one per family of scenarios (spec "Decisions taken" D4, and S1b's own).
+    const RUNS: [&'static str; 6] = ["brownout", "faults", "load_line", "setpoint", "steady_state", "uvlo_startup"];
 
     /// The signals every run prints, relative to the top `Bench`.
     const PRINTED: [&'static str; 13] = [
@@ -75,7 +75,7 @@ impl Package {
 }
 
 #[test]
-fn the_package_declares_the_five_scenario_runs() {
+fn the_package_declares_every_scenario_run() {
     // BS-01 AC 1: the manifest depends on `examples/buck` by path and declares exactly these runs
     let manifest = std::fs::read_to_string(Package::directory().join("Piperine.toml")).expect("the manifest");
     assert!(manifest.contains("buck = { path = \"../../../examples/buck\" }"), "{manifest}");
@@ -416,7 +416,7 @@ trait Family {
     }
 }
 
-/// The five results, run once by one [`ScenarioBatch`] at the first access.
+/// The six results, run once by one [`ScenarioBatch`] at the first access.
 struct Suite {
     /// Each run's name with its completed run or the message of its failure.
     results: Vec<(&'static str, Result<CompletedRun, String>)>,
@@ -441,6 +441,7 @@ impl Suite {
             (LoadLineFamily::RUN, LoadLineFamily::stimulus()),
             (SetpointFamily::RUN, SetpointFamily::stimulus()),
             (SteadyStateFamily::RUN, SteadyStateFamily::stimulus()),
+            (UvloStartupFamily::RUN, UvloStartupFamily::stimulus()),
         ]
     }
 
@@ -498,6 +499,8 @@ impl SetpointFamily {
     const WRITE_DOWN: f64 = 2.00e-3;
     /// The end of the run.
     const END: f64 = 3.40e-3;
+    /// The edge of `en`.
+    const ENABLE: f64 = 1e-6;
 }
 
 impl Family for SetpointFamily {
@@ -505,7 +508,7 @@ impl Family for SetpointFamily {
 
     fn stimulus() -> Stimulus {
         let mut host = BuckHost::at_rest();
-        host.enable(1e-6).write_setpoint(168, SetpointFamily::WRITE_UP).write_setpoint(8, SetpointFamily::WRITE_DOWN);
+        host.enable(SetpointFamily::ENABLE).write_setpoint(168, SetpointFamily::WRITE_UP).write_setpoint(8, SetpointFamily::WRITE_DOWN);
         host.stimulus()
     }
 }
@@ -513,6 +516,25 @@ impl Family for SetpointFamily {
 #[test]
 fn setpoint_regulates_at_3_3_volts_with_pgood_before_its_first_stimulus() {
     SetpointFamily::assert_regulating_before_the_first_stimulus();
+}
+
+#[test]
+fn s1_at_3v3_starts_and_regulates() {
+    // PROOF-02, SPEC §10 S1: the setpoint run is S1 until its first write. Times are from the edge of `en`.
+    let waves = SetpointFamily::waves();
+    let (enable, until) = (SetpointFamily::ENABLE, SetpointFamily::WRITE_UP);
+    let soft = waves.mode().first_time(Supervisor::SOFT_START, enable).expect("mode never reads SoftStart") - enable;
+    let settling = waves.settling_after(enable, until, Timing::NOMINAL);
+    let peak = waves.vout().between(enable, until).maximum();
+    let current = waves.inductor_current().between(enable, until).maximum();
+    let regulate = waves.mode().first_time(Supervisor::REGULATE, enable).expect("mode never reads Regulate");
+    let good = waves.pgood().first_time(1, enable).expect("pgood never rises") - regulate;
+    eprintln!("S1: SoftStart {:.3} us after en, vout within 1 % of 3.3 V at {:.4} ms, peak {:.6} V, peak current {:.4} A, pgood {:.3} us after Regulate", soft * 1e6, settling * 1e3, peak.value, current.value, good * 1e6);
+    assert!((0.0..=Timing::NEXT_SAMPLE).contains(&soft), "mode reads SoftStart {soft:e} s after en");
+    assert!((settling - 1.06e-3).abs() <= 0.05e-3, "vout settles {settling:e} s after en");
+    assert!(peak.value <= 3.315, "vout reaches {} V at {:e} s", peak.value, peak.time);
+    assert!(current.value <= 1.6, "the inductor current reaches {} A at {:e} s", current.value, current.time);
+    assert!((good - 128e-6).abs() <= Timing::NEXT_SAMPLE, "pgood rises {good:e} s after Regulate");
 }
 
 #[test]
@@ -1360,4 +1382,42 @@ fn scenario_9_no_idle_tone_above_1_code_at_every_corner() {
 fn steady_state_passes_every_check() {
     // BS-08 AC 4, SPEC §10 S10
     SteadyStateFamily::assert_every_check_passed();
+}
+
+// ---------------------------------------------------------------------------------------------
+// The under-voltage start: S1b
+// ---------------------------------------------------------------------------------------------
+
+/// S1b on a run of its own: `en` high while the supply ramps from 0 V to 12 V in 2 ms.
+struct UvloStartupFamily;
+
+impl UvloStartupFamily {
+    /// The 2 ms the supply takes from 0 V to 12 V (§10 S1b).
+    const RAMP: f64 = 2e-3;
+}
+
+impl Family for UvloStartupFamily {
+    const RUN: &'static str = "uvlo_startup";
+
+    fn stimulus() -> Stimulus {
+        let mut host = BuckHost::at_rest();
+        host.supply(0.0, 0.0).enable(1e-6).line(0.0, 12.0, 0.0, UvloStartupFamily::RAMP);
+        host.stimulus()
+    }
+}
+
+#[test]
+fn s1b_runs() {
+    // PROOF-02, SPEC §10 S1b and §8.1: no switching below 8.5 V, soft-start at the sample after Vin crosses it
+    let waves = UvloStartupFamily::waves();
+    let crossing = waves.vin().first_crossing(BrownoutFamily::UVLO_RISING, Crossing::Rising, 0.0).expect("buck.vin never rises through 8.5 V");
+    let soft = waves.mode().first_time(Supervisor::SOFT_START, 0.0).expect("mode never reads SoftStart");
+    let (high, low) = (waves.high_side().between(0.0, crossing).holds(0), waves.low_side().between(0.0, crossing).holds(0));
+    let off = waves.mode().between(0.0, crossing).holds(Supervisor::OFF);
+    eprintln!("S1b: buck.vin rises through 8.5 V at {crossing:e} s, SoftStart {:.3} us later (0 to 2.02 us); below it mode {off:?}, hs_cmd {high:?}, ls_cmd {low:?}", (soft - crossing) * 1e6);
+    assert!(high.is_ok(), "the high side switches below 8.5 V: {high:?}");
+    assert!(low.is_ok(), "the low side switches below 8.5 V: {low:?}");
+    assert!(off.is_ok(), "mode leaves Off below 8.5 V: {off:?}");
+    assert!((0.0..=Timing::NEXT_SAMPLE).contains(&(soft - crossing)), "mode reads SoftStart {:e} s after the crossing", soft - crossing);
+    UvloStartupFamily::assert_every_check_passed();
 }

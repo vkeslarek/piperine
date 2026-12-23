@@ -62,16 +62,14 @@ cargo test -p piperine-parity --test buck_closed_loop # starts and regulates at 
 Each block also runs alone from source against the SPEC's own numbers: `buck_dpwm`,
 `buck_control`, `buck_boundary`, `buck_power`, `buck_supervisor`, `buck_records`, `buck_time` and
 `buck_commits` in `crates/piperine-parity/tests/`. The closed loop is proven at one operating
-point (setpoint 0.8 V, Vin 12 V, 6.6 Ω) by `piperine-parity`; the bench scenarios S2 to S10 of
+point (setpoint 0.8 V, Vin 12 V, 6.6 Ω) by `piperine-parity`; the bench scenarios S1 to S10 of
 `SPEC.md` §10 run from a Rust host, `tests/buck_scenarios.rs`, over the scenario package
 `tests/e2e/buck/` (the converter under a `Bench` whose ports the host drives), through
 `Session::drive` and `Session::set_at`:
 
 ```sh
-cargo test -p piperine --test buck_scenarios -- --nocapture   # five families at once; about 20 to 30 minutes
+cargo test -p piperine --test buck_scenarios -- --nocapture   # six families at once; about 20 to 30 minutes
 ```
-
-S1 at 3.3 V and S1b are not run there (`GAPS.md` U3).
 
 ## Driving it from a host
 

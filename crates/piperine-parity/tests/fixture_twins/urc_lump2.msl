@@ -1,0 +1,16 @@
+//! Twin of `tests/e2e/twins/urc_lump2.cir`: a lumped RC line of 2 segments of 100 Ohm and 1 nF under a 1 kOhm load, placed element for element.
+use std::spice::passive::Capacitor;
+use std::spice::passive::Resistor;
+use std::spice::source::VoltageSource;
+
+module UrcLump2() {
+    signal vin: Electrical;
+    signal t1: Electrical;
+    signal vout: Electrical;
+    let v1 = VoltageSource(vin, gnd) { dc: Some(5.0) };
+    let rs1 = Resistor(vin, t1) { r: 100.0 };
+    let rs2 = Resistor(t1, vout) { r: 100.0 };
+    let csh1 = Capacitor(t1, gnd) { c: 1e-9 };
+    let csh2 = Capacitor(vout, gnd) { c: 1e-9 };
+    let load = Resistor(vout, gnd) { r: 1000.0 };
+}
