@@ -208,7 +208,7 @@ impl ValueLowering<'_, '_, '_> {
         }
         if never_ends {
             let statements = vec![self.statement(Statement::Expression(looped))];
-            let leave = self.leave_loop(scope, origin.clone());
+            let leave = self.leave_loop_around(scope, origin.clone());
             let block = self.emit(Expression::Block { statements: statements.clone(), value: Some(leave) }, ValueType::Unit, origin);
             self.note_block(block, &statements, Some(leave));
             return Some(block);
