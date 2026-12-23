@@ -7,7 +7,7 @@
 use super::assignments::AssignmentNote;
 use super::state::{RuntimeExit, UnrolledExit};
 use super::ValueLowering;
-use crate::elaboration::analog::selectors::{ArmCondition, ArmSelector};
+use crate::elaboration::analog::selectors::ArmCondition;
 use crate::elaboration::analog::AnalogLowering;
 use piperine_ir::{Expression, ExpressionId as LoweredExpr, Local, IrOrigin, Statement, StatementId as LoweredStmt, ValueType};
 
@@ -220,12 +220,8 @@ impl ValueLowering<'_, '_, '_> {
             return Some(self.emit(Expression::Unit, ValueType::Unit, origin));
         }
         let what = if exit == UnrolledExit::Break { "a `break`" } else { "a `continue`" };
-        for guard in &scope.analog.guards[unrolled.guards..] {
-            match guard {
-                ArmCondition::IfLet => return self.refuse_under(scope, span, ValueForm::UnderIfLet, what),
-                ArmCondition::MatchArm { arm: Some(ArmSelector { guard: Some(_), .. }), .. } => return self.refuse_under(scope, span, ValueForm::UnderMatchArmWithGuard, what),
-                _ => {}
-            }
+        if scope.analog.guards[unrolled.guards..].iter().any(|guard| matches!(guard, ArmCondition::IfLet)) {
+            return self.refuse_under(scope, span, ValueForm::UnderIfLet, what);
         }
         let taken = self.exit_taken_when(&scope.analog.conditions[unrolled.conditions..].to_vec(), origin.clone())?;
         scope.values.unrolled_loops.last_mut()?.exits.push(RuntimeExit { taken, exit, origin: origin.clone() });
