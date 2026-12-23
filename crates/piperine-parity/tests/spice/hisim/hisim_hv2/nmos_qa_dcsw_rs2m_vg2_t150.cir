@@ -328,5 +328,6 @@ M1 d g s b hm l=1e-05 w=5e-05 ad=2.5e-11 as=2.5e-11 pd=1e-05 ps=1e-05
 + rdrqover=3e5
 + shemax=500
 .options temp=150.0
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
 .dc vd 1.0 20.000000001 1.0
 .end

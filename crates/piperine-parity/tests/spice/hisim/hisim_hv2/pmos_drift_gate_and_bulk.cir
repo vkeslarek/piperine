@@ -333,5 +333,6 @@ M1 d g s b hm l=5e-06 w=5e-05
 + lrd24=0.006
 + wrd24=0.06
 + prd24=0.3
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
 .dc vd 0.0 -20.0 -0.5
 .end

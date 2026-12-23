@@ -331,5 +331,6 @@ M1 s g d b hm l=8e-06 w=0.0001
 + lfalph=0.5
 + wfalph=5.0
 + pfalph=25.0
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
 .noise v(d) vg dec 10 1e3 1e8
 .end

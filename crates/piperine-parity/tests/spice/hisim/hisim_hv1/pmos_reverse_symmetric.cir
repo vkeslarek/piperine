@@ -296,5 +296,6 @@ M1 d g s b hm l=5e-06 w=5e-05
 + ldrift1s=5e-07
 + ldrift2s=1.5e-06
 + lovers=5e-07
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
 .dc vd 0.0 10.0 0.25
 .end

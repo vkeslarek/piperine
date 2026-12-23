@@ -7,5 +7,6 @@ M1 d g s b hm l=2e-06 w=5e-05 nsubcdfm=1e+17
 .model hm pmos level=73 version=2.20
 + codfm=1
 .options temp=150.0
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
 .dc vd -1.0 -20.000000001 -1.0
 .end

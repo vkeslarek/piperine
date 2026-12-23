@@ -627,5 +627,6 @@ M1 d g s b hm l=5e-06 w=5e-05 ad=2.5e-11 as=2.5e-11 pd=0.00012 ps=0.00012
 + pnjs=25.0
 + pcisbks=2.5e-11
 + pvdiffjs=0.015
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
 .dc vb -5.0 0.8 0.05
 .end

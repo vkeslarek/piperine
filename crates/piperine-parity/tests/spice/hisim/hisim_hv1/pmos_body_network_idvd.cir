@@ -295,5 +295,6 @@ M1 d g s b hm l=5e-06 w=5e-05
 + shemax=500
 + rbpd=55.0
 + rbps=55.0
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
 .dc vd 0.0 -20.0 -0.5
 .end

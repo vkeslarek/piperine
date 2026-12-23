@@ -10,6 +10,11 @@ import os, sys, shutil
 
 
 
+# an operating point, a sweep and the point a small-signal analysis stands on: ngspice's own tolerances leave a current up to 0.99 of the
+# bound from the solution, and with its own iteration limits it would step the sources where Newton ends
+POINT_OPTIONS = '.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500'
+
+
 def transient_options(reltol, vntol='1e-9'):
     """The tolerances of a transient deck. ngspice's own (reltol 1e-3, abstol 1e-12, vntol 1e-6) leave it up to tens of times the
     bound from its own limit at the corners of a pulse; each deck takes the tightest at which ngspice ends the run."""
@@ -102,6 +107,7 @@ class Case:
                  instance=None, cells=None, temp=None, l=L0, w=W0, ac=None, ic=None, off=False, gens=(1, 2),
                  base_card=True, polarities=('nmos', 'pmos'), signed=True, resistor=100.0, pulse=(1e-7, 1e-9, 1e-9, 2e-6, 4e-6), signed_params=(), removed=(), tolerances=transient_options('1e-6')):
         self.turned = False
+        self.point_options = POINT_OPTIONS
         self.name, self.condition, self.variant, self.kind = name, condition, variant, kind
         self.bias = dict(vd=0.0, vg=0.0, vs=0.0, vb=0.0, vsub=0.0) | (bias or {})
         self.analysis, self.cells, self.temp, self.l, self.w, self.ac = analysis, cells, temp, l, w, ac
@@ -124,15 +130,15 @@ def add(*args, **kwargs):
         CASES.append(case)
 
 
-def turn(*names, analysis=None):
+def turn(*names, analysis=None, cells=None):
     """The named cases again with the drain and the source of the device exchanged, so the same rig holds the mode the C reaches by
     swapping them: which side each current, charge, resistance and noise source lands on, and which side's params it reads.
-    `analysis` replaces theirs."""
+    `analysis` and `cells` replace theirs."""
     for name in names:
         case = copy.copy(next(c for c in CASES if c.name == name))
         case.name, case.turned = f'turned_{name}', True
         case.condition = f'{case.condition}; the drain and the source of the device exchanged, so the sources of the drain drive its source'
-        case.analysis = analysis or case.analysis
+        case.analysis, case.cells = analysis or case.analysis, cells or case.cells
         CASES.append(case)
 
 
@@ -280,9 +286,9 @@ add('body_network_idvd', 'the body resistance network (corbnet 1): id-vds at vgs
 NQS = perturb('dly1', 'dly2', 'dly3', 'dlyov', conqs=1)
 add('ac_nqs', 'the non-quasi-static model (conqs 1, dly1, dly2, dly3, dlyov moved): the admittances from the gate at vgs = 5 V, vds = 10 V', bias=dict(vg=5.0, vd=10.0), analysis=('ac', 'dec 5 1e3 1e10'), ac='vg', overrides=NQS, cells=AC_I('i(vg)', 'i(vd)', 'i(vs)'))
 add('transient_nqs', 'the non-quasi-static model in a transient: the gate steps to 10 V in 1 ns, the drain behind 1 kOhm from 20 V', kind='tran_step', bias=dict(vd=20.0), analysis=('tran', '1e-10 1.2e-08 0 1e-11'), overrides=NQS,
-    pulse=(1e-9, 1e-9, 1e-9, 4e-9, 1.0), tolerances=transient_options('1e-5', '1e-8'), cells=[(['v(d)'], 'TRAN_VOLTAGE')])
+    pulse=(1e-9, 1e-9, 1e-9, 4e-9, 1.0), tolerances=transient_options('3e-6', '3e-9'), cells=[(['v(d)'], 'TRAN_VOLTAGE')])
 add('transient_quasi_static', 'the quasi-static model in the same transient (conqs 0): the gate steps to 10 V in 1 ns, the drain behind 1 kOhm from 20 V', kind='tran_step', bias=dict(vd=20.0), analysis=('tran', '1e-10 1.2e-08 0 1e-11'),
-    pulse=(1e-9, 1e-9, 1e-9, 4e-9, 1.0), tolerances=transient_options('1e-5', '1e-8'), cells=[(['v(d)'], 'TRAN_VOLTAGE')])
+    pulse=(1e-9, 1e-9, 1e-9, 4e-9, 1.0), tolerances=transient_options('3e-6', '3e-9'), cells=[(['v(d)'], 'TRAN_VOLTAGE')])
 for coqovsm in (0, 2):
     add(f'ac_overlap_smoothing_{coqovsm}', f'coqovsm {coqovsm} (the smoothing of the overlap charge, which acts with the overlap in accumulation): the admittances from the gate at vgs = -2 V, vds = 10 V', bias=dict(vg=-2.0, vd=10.0), analysis=AC_GRID, ac='vg', overrides=perturb('qovsm', 'rd26', coqovsm=coqovsm), cells=AC_I('i(vg)', 'i(vd)', 'i(vs)'))
 add('ac_overlap_lover', 'lover given and lovers left out of the card: HiSIM_HV 2 takes the source overlap length from lover (hsmhv2set.c 991): the admittances from the gate at vgs = 2 V, vds = 10 V', bias=dict(vg=2.0, vd=10.0), analysis=AC_GRID, ac='vg',
@@ -537,12 +543,17 @@ add('pocket_body_bias', f'the pocket terms scp1, scp2, scp3 with their l, w, p c
 add('ac_overlap_given', 'the overlap capacitances cgso, cgdo given with their l, w, p coefficients (coovlp, coovlps 0): the admittances from the gate at vgs = 0 V, vds = 5 V', bias=dict(vd=5.0), analysis=AC_GRID, ac='vg', overrides=shifted(cgso=(1e-10, 5e-11), cgdo=(2e-10, 5e-11)) | {'coovlp': 0, 'coovlps': 0}, cells=AC_I('i(vg)', 'i(vd)', 'i(vs)'))
 
 # ---------------------------------------------------------------- the reverse mode of the mechanisms above
-# the side of the source has no drift region: at 20 V its channel field gives amperes of substrate current, so these two end at 5 V
-turn('substrate_current', 'body_network_idvd', analysis=dc('vd', 0.0, 5.0, 0.1))
-turn('gidl_idvg', 'gate_current_room', 'body_diode_reverse_room', 'substrate_sweep', 'self_heating_internal_node', 'ac_overlap_params_vg10',
+# the side of the source has no drift region: at 20 V its channel field gives amperes of substrate current, so these end at 5 V, and at 10 V where the resistances
+# of the body network move the current only with more of it
+turn('substrate_current', analysis=dc('vd', 0.0, 5.0, 0.1))
+turn('body_network_idvd', analysis=dc('vd', 0.0, 10.0, 0.25))
+turn('gidl_idvg', 'gate_current_room', 'substrate_sweep', 'self_heating_internal_node', 'ac_overlap_params_vg10',
      'ac_body_network', 'ac_nqs', 'ac_self_heating', 'noise_flicker', 'noise_thermal')
+# the device's own drain at the ground: the 1e4 S ngspice puts on its series resistance (Res_min, hsmhveval.c 807) leaves the rounding of the
+# matrix in i(vd), about the bound in these currents, so the other terminals are compared
+turn('body_diode_reverse_room', cells=DC_I('i(vb)'))
 if GEN == 2:
-    turn('junctions_drain_source')
+    turn('junctions_drain_source', cells=DC_I('i(vb)', 'i(vs)'))
 
 # the params no cell can move, with the reason (each set in some cell all the same, so the twin reads it): the matrix header
 # names them
@@ -722,6 +733,8 @@ def write_case(case, pol, name=None):
     if case.temp is not None:
         cir.append(f'.options temp={number(case.temp)}')
     kind, *rest = case.analysis if case.analysis else ('op',)
+    if kind != 'tran':
+        cir.append(case.point_options)
     if kind == 'op':
         cir.append('.op')
     elif kind == 'dc':
@@ -865,7 +878,7 @@ def main():
                     'and in the pmos cells, when put back (measured with ngspice-47, sm-f fix round 4, one param at a time). The params '
                     'whose terms are small on the QA card\'s device (the size, stress, temperature, tunnelling, junction and binning '
                     'terms) are held by the rows that give them a value and a bias where they act.')
-    head += wrapped({1: 'One value lies outside the range ngspice checks, which warns and uses it as given (hsmhvset.c 1331): `scp22` 0.5 in the short_channel cells, whose range is 0 to 0.',
+    head += wrapped({1: 'One value lies outside the range ngspice checks, which warns and uses it as given (hsmhvset.c 1331): `scp22`, whose range is 0 to 0: 0.5 in the short_channel cells and 0.1 in the threshold_params cells.',
                      2: 'One value lies outside the range ngspice checks, which warns and uses it as given (hsmhv2set.c 1571): `gdl` 0.1 in drain_leakage_conductance, whose range ends at 2.2e-7, where it moves 0.04 of the bound.'}[GEN])
     head += wrapped('The initial conditions `ic` of instance_flags_op move no compared quantity: a `.op` ignores them. The case initial_conditions compares them.')
     head.append('')

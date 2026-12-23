@@ -293,5 +293,6 @@ M1 d g s b hm l=2e-06 w=2e-05 ad=2e-11 as=2e-11 pd=1.2e-05 ps=1.2e-05
 + vbisub=0.7
 + nsubsub=1e+15
 + shemax=500
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
 .dc vg -1.0 -20.000000001 -1.0
 .end

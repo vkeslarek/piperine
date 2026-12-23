@@ -298,5 +298,6 @@ M1 s g d b hm l=5e-06 w=5e-05
 + xwdc=1e-08
 + loverld=1.1e-06
 + pgd3=0.88
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
 .ac dec 5 1e3 1e9
 .end
