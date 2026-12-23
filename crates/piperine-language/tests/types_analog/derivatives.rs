@@ -1,5 +1,5 @@
-//! Scope: what `ddx` refuses (§14.2.3): a call through a `fn` pointer and an order above the highest, both `E0459`, raised by the
-//! elaboration, and the tangent 0 of a call whose arguments do not move with the leaf.
+//! Scope: what `ddx` refuses (§14.2.3): a call through a `fn` pointer, a `ddt` of a value that depends on the probe and an order
+//! above the highest, all `E0459`, raised by the elaboration, and the tangent 0 of a call whose arguments do not move with the leaf.
 
 use piperine_language_fixtures::elaboration::SourceElaboration;
 
@@ -42,4 +42,33 @@ fn a_ddx_above_the_highest_order_is_refused_with_its_order_and_its_pass() {
     assert_eq!(SourceElaboration::codes(&refused), ["E0459"]);
     let message = &refused[0].diagnostic.message;
     assert!(message.contains("order 9") && !message.contains("pass"), "{message}");
+}
+
+#[test]
+fn a_ddx_through_the_ddt_of_a_value_that_depends_on_the_probe_is_refused() {
+    // §14.2.3, "Time derivatives": over the probe's own node, over a signal, through a term of a signal and through a `delay` by zero
+    let moving = [
+        "v(o, gnd) +> ddx(ddt(a, gnd) * v(a, gnd), v(a, gnd));",
+        "charge(q) +> 1u * v(a, gnd); v(o, gnd) +> ddx(ddt(q), v(a, gnd));",
+        "charge(q) +> 1u * v(a, gnd); charge(r) +> 2.0 * v(a, gnd) + ddt(q); v(o, gnd) +> ddx(charge(r), v(a, gnd));",
+        "charge(q) +> 1u * v(a, gnd); charge(r) +> ddt(q); v(o, gnd) +> ddx(delay(r, 0.0), v(a, gnd));",
+    ];
+    for body in moving {
+        let source = PointerSource::design(body).replace("o: Electrical) { }", "o: Electrical) { signal q: Charge; signal r: Charge; }");
+        let refused = SourceElaboration::run(&source, "Top").map(|_| ()).expect_err(body);
+        assert_eq!(SourceElaboration::codes(&refused), ["E0459"], "{body}: {:?}", refused.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
+        assert!(refused[0].diagnostic.message.contains("through a `ddt`"), "{}", refused[0].diagnostic.message);
+    }
+    // the `ddt` of a value that does not depend on the probe, a `delay` by more than zero and an `idt` are constant
+    let constant = [
+        "v(o, gnd) +> ddx(ddt(b, gnd) * v(a, gnd), v(a, gnd));",
+        "charge(q) +> 1u * v(b, gnd); charge(r) +> v(a, gnd) + ddt(q); v(o, gnd) +> ddx(charge(r), v(a, gnd));",
+        "v(o, gnd) +> ddx(delay(a, 1n, b: gnd) * v(a, gnd), v(a, gnd));",
+        "let y = idt(v(a, gnd)); v(o, gnd) +> ddx(y * v(a, gnd), v(a, gnd));",
+    ];
+    for body in constant {
+        let source = PointerSource::design(body).replace("o: Electrical) { }", "o: Electrical) { signal b: Electrical; signal q: Charge; signal r: Charge; }");
+        let found = SourceElaboration::run(&source, "Top").map(|_| ()).map_err(|refused| refused.iter().map(|d| d.diagnostic.message.clone()).collect::<Vec<_>>());
+        assert_eq!(found, Ok(()), "{body}");
+    }
 }
