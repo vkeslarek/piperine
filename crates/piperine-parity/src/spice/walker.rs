@@ -76,6 +76,19 @@ impl MatrixWalker {
         Ok(walked)
     }
 
+    /// The cases of the matrix's twins, each once, in the order of its cells.
+    pub fn cases(&self) -> Vec<&str> {
+        let mut cases: Vec<&str> = Vec::new();
+        for cell in self.matrix.cells() {
+            if let CellBody::Twin { case, .. } = &cell.body
+                && !cases.contains(&case.as_str())
+            {
+                cases.push(case);
+            }
+        }
+        cases
+    }
+
     /// The name a cell's run is reported under: the model's directory and the case.
     fn label(&self, case: &str) -> String {
         format!("{}-{case}", self.directory.file_name().and_then(|name| name.to_str()).unwrap_or("model"))
