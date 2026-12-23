@@ -32,7 +32,7 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
         self.collect(analysis);
         let mut rounds = 0u32;
         let mut finish = false;
-        let mut samples = Vec::new();
+        self.samples.clear();
         let quiet = InstantMode { is_static: true, settle: false };
         // Time does not advance in an operating point.
         let bound = SideHorizon { stop: at, crossing: at };
@@ -48,9 +48,9 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
                 for net in &accepted.fired {
                     self.discrete.fire(*net, at)?;
                 }
-                samples = accepted.samples;
+                self.samples = accepted.samples;
             }
-            let outcome = self.run_whole_instant(at, &samples, bound, quiet)?;
+            let outcome = self.run_whole_instant(at, bound, quiet)?;
             finish |= outcome.finish;
             self.collect(analysis);
             if !unknowns || outcome.boundary.is_empty() || finish {
@@ -63,14 +63,13 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
             }
             self.analog.deliver(&outcome.boundary, Restart::None);
         }
-        let settled = self.run_whole_instant(at, &samples, bound, InstantMode { is_static: true, settle: true })?;
+        let settled = self.run_whole_instant(at, bound, InstantMode { is_static: true, settle: true })?;
         if unknowns && !settled.boundary.is_empty() {
             // A settle commit is read by the solve that arrives next (ABI Annex D).
             self.analog.deliver(&settled.boundary, Restart::None);
         }
         self.deliver_settle_boundary(unknowns, &settled);
         finish |= settled.finish;
-        self.samples = samples;
         self.collect(analysis);
         self.delivery.flush_all();
         if finish {
