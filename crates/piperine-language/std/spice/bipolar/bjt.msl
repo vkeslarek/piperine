@@ -542,7 +542,7 @@ pub module Bjt(c: Electrical, b: Electrical, e: Electrical, s: Electrical) {
     /// The base-collector voltage of an NPN of the device, before the limit.
     signal base_collector: Tracked;
     /// The forward voltage of the substrate junction, before the limit.
-    signal substrate_junction: Tracked;
+    signal unlimited_substrate: Tracked;
     /// The time of the solve, kept for the last accepted point.
     signal moment: Tracked;
     /// The step of the solve, kept for its last accepted value.
@@ -842,7 +842,7 @@ pub module Bjt(c: Electrical, b: Electrical, e: Electrical, s: Electrical) {
     } else {
         v(s, bp)
     };
-    let vsub = limit(substrate_junction, |new, old| pnjlim(new, old, vt, critical_substrate), 0.0);
+    let vsub = limit(unlimited_substrate, |new, old| pnjlim(new, old, vt, critical_substrate), 0.0);
 
     // the currents of the junctions and the base charge
     let vtn_forward = vt * emission_forward;
@@ -1015,7 +1015,7 @@ analog for Bjt {
     // the values the module body limits, or reads the past of: each is an explicit signal, with no unknown (§6 rule 19)
     potential(base_emitter) +> polarity_sign * v(bp, ep);
     potential(base_collector) +> polarity_sign * v(bp, cp);
-    potential(substrate_junction) +> substrate_sign * substrate_reference;
+    potential(unlimited_substrate) +> substrate_sign * substrate_reference;
     potential(moment) +> now();
     potential(step_history) +> step;
     potential(excess_previous_history) +> excess_previous;
