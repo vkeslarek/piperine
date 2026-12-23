@@ -291,15 +291,20 @@ impl StructureLowering<'_, '_, '_> {
         // a value deferred to the caller reads the loop variables and the iteration the placement sits in
         frame.unrolled = within.values.unrolled.clone();
         frame.ordinals = within.digital.ordinals.clone();
-        for key in self.state.structure.keys.of(module) {
-            if let Some(value) = values.get(*key).filter(|_| !from_host.contains(key)) {
-                frame.params.insert(*key, value);
-            }
-        }
+        self.hold_key_values(&mut frame, &values, &from_host);
         self.state.structure.frames.push(frame);
         let index = self.state.structure.frames.len() - 1;
         self.state.structure.reach_frames.insert((scope.values.frame, key), index);
         Some(index)
+    }
+
+    /// Holds in `frame` each key param's value as the source gives it (`values`), except one a host's run param bound.
+    fn hold_key_values(&self, frame: &mut CarrierFrame, values: &Bindings, from_host: &std::collections::BTreeSet<DeclarationId>) {
+        for key in self.state.structure.keys.of(frame.module) {
+            if let Some(value) = values.get(*key).filter(|_| !from_host.contains(key)) {
+                frame.params.insert(*key, value);
+            }
+        }
     }
 
     /// The index among the body's children of the child the placement `key` makes: the first of its iterations, in generation.
@@ -487,6 +492,11 @@ impl StructureLowering<'_, '_, '_> {
         }
         let owner = self.state.design.expression_node(call).owner;
         let loops = self.generation_loops(owner).len();
+        // a placement under a generation `if` whose arm was not elaborated is no item
+        if self.state.structure.generated.of(owner).is_some_and(Vec::is_empty) && loops == 0 {
+            self.refer_outside_generation(scope.values.file, span, binding, None);
+            return None;
+        }
         if key.iteration.len() != loops {
             self.refuse(scope.values.file, span, ValueForm::PartOfArrayOfGeneratedInstancesAs);
             return None;

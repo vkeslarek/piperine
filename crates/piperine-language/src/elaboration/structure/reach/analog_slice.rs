@@ -27,7 +27,7 @@ impl AnalogSlice {
             }
         }
         let mut slice = AnalogSlice { dropped: BTreeSet::new(), kept: Vec::new() };
-        builder.drop_unwanted(statements, false, &mut slice);
+        builder.drop_statements(statements, false, &mut slice);
         slice
     }
 
@@ -87,7 +87,7 @@ impl SliceBuilder<'_> {
     }
 
     /// Records every statement of `statements`, and of the lists of the kept control statements in it, that is left out.
-    fn drop_unwanted(&self, statements: &[BodyStatementId], in_loop: bool, slice: &mut AnalogSlice) {
+    fn drop_statements(&self, statements: &[BodyStatementId], in_loop: bool, slice: &mut AnalogSlice) {
         for statement in statements {
             if self.is_effect(*statement) || !self.is_wanted(*statement, in_loop) {
                 slice.dropped.insert(*statement);
@@ -98,7 +98,7 @@ impl SliceBuilder<'_> {
                     let loop_kept = in_loop || control.is_loop;
                     slice.kept.extend(control.heads.iter().chain(&control.arms).copied());
                     for block in &control.blocks {
-                        self.drop_unwanted(block, loop_kept, slice);
+                        self.drop_statements(block, loop_kept, slice);
                     }
                 }
                 None => slice.kept.extend(BodyWalk::new(self.design).statement_children(*statement)),

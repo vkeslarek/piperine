@@ -85,22 +85,30 @@ impl Bench {
     fn refusal(&self) -> String {
         match self.run(RequestOverrides { analysis: Some("op".into()), ..RequestOverrides::default() }, |_| {}) {
             Ok(table) => panic!("accepted: {table:?}\n{}", self.text),
-            Err(failure) => failure.to_string(),
+            Err(failure) => Bench::message(&failure),
+        }
+    }
+
+    /// What `failure` says: each diagnostic with its code, else its own words.
+    fn message(failure: &Failure) -> String {
+        match failure {
+            Failure::Diagnostics { found, .. } => found.iter().map(|found| format!("{}: {}", found.diagnostic.code, found.diagnostic.message)).collect::<Vec<_>>().join("\n"),
+            other => other.to_string(),
         }
     }
 
     /// `v(s)` of the operating point after the write of `value` to `path`, or why the write is refused.
     fn after_a_write(&self, path: &str, value: f64) -> Result<f64, String> {
-        let mut session = self.open(RequestOverrides { analysis: Some("op".into()), print: vec!["s".into()], ..RequestOverrides::default() }).map_err(|f| f.to_string())?;
-        session.set_at(path, value, 0.0).map_err(|f| f.to_string())?;
-        let table = session.run(Rc::new(RefCell::new(Ignore))).map_err(|f| f.to_string())?;
+        let mut session = self.open(RequestOverrides { analysis: Some("op".into()), print: vec!["s".into()], ..RequestOverrides::default() }).map_err(|f| Bench::message(&f))?;
+        session.set_at(path, value, 0.0).map_err(|f| Bench::message(&f))?;
+        let table = session.run(Rc::new(RefCell::new(Ignore))).map_err(|f| Bench::message(&f))?;
         Ok(Bench::real(&table.rows[0][1]))
     }
 
     /// `v(s)` of the operating point with the run param `path` at `value`, or why the run param is refused.
     fn with_a_run_param(&self, path: &str, value: f64) -> Result<f64, String> {
         let overrides = RequestOverrides { analysis: Some("op".into()), print: vec!["s".into()], params: vec![(path.to_string(), value)], ..RequestOverrides::default() };
-        let table = self.run(overrides, |_| {}).map_err(|f| f.to_string())?;
+        let table = self.run(overrides, |_| {}).map_err(|f| Bench::message(&f))?;
         Ok(Bench::real(&table.rows[0][1]))
     }
 
@@ -175,18 +183,20 @@ fn sm29_ac2_a_read_under_a_generation_if_follows_its_arm() {
     let values = Bench::new(&items(true), body, guarded).operating_point(&["s"]);
     Bench::assert_close("arm taken", 2.0, values[0]);
     // not elaborated, not read: nothing loads `s`
-    let values = Bench::new(&items(false), body, guarded).operating_point(&["s"]);
+    let values = Bench::new(&items(false), body, "").operating_point(&["s"]);
     Bench::assert_close("arm not taken", 10.0, values[0]);
-    // read where the placement does not exist: the error of a missing item
-    let refusal = Bench::new(&items(false), body, "    i(s, gnd) +> load.analog.twice;\n").refusal();
-    assert!(refusal.contains("`load`"), "{refusal}");
+    // read where the placement does not exist: the error of a missing item, also under an `analog` `if`, whose arms both name theirs
+    for block in [guarded, "    i(s, gnd) +> load.analog.twice;\n"] {
+        let refusal = Bench::new(&items(false), body, block).refusal();
+        assert!(refusal.contains("E0342") && refusal.contains("`load` is declared in an arm"), "{refusal}");
+    }
 }
 
 #[test]
 fn sm29_ac3_a_hoisted_or_fused_child_reads_the_same() {
-    // a child with a value input, hoisted: `g = 100u·k·v(a)` with `k = v(n) = 10` is `1m·s`, so `s = 5`; and `ds/dn` is
+    // a child with a value input (and so a result), hoisted: `g = 100u·k·v(a)` with `k = v(n) = 10` is `1m·s`, so `s = 5`; and `ds/dn` is
     // `(1m - 500u) / (1m + 1m) = 1/4`, the partial through the value input included
-    let items = "pub module Scaled(a: Electrical, k: f64) {}\nanalog for Scaled { let g = 1.0e-4 * k * v(a); }\n";
+    let items = "pub module Scaled(a: Electrical, k: f64) -> f64 { 0.0 }\nanalog for Scaled { let g = 1.0e-4 * k * v(a); }\n";
     let bench = Bench::new(items, "    let load = Scaled(s, v(n));\n", "    i(s, gnd) +> load.analog.g;\n");
     let values = bench.operating_point(&["s"]);
     Bench::assert_close("value input", 5.0, values[0]);
@@ -242,7 +252,7 @@ fn sm29_ac4_host_and_parent_name_one_path() {
 }
 
 #[test]
-fn sm29_ac5_the_placers_analog_block_reads_a_child_analog_let() {
+fn sm29_ac5_the_analog_block_that_places_reads_a_child_analog_let() {
     // two children of one module, each read at its own node, several names of each: `q = twice/2` and `x = v(a)`
     let body = "    signal t: Electrical;\n    let load = Load(s);\n    let r2 = R(n, t);\n    let other = Load(t);\n";
     let block = "    let both = load.analog.twice - load.analog.q;\n    i(s, gnd) +> both + load.analog.q;\n    i(t, gnd) +> other.analog.twice * 0.5 + 0.0 * other.analog.x;\n";
@@ -280,7 +290,8 @@ fn sm29_ac7_a_write_the_read_would_not_see_is_refused() {
         let refusal = bench.after_a_write("load.k", 4.0e-3).expect_err("refused");
         assert!(refusal.contains("`Top.load.k` is read by `Top`") && refusal.contains("run param"), "{refusal}");
         let sweep = RequestOverrides { analysis: Some("dc".into()), sweep: Some("load.k".into()), from: Some(1.0e-3), to: Some(4.0e-3), step: Some(1.0e-3), print: vec!["s".into()], ..RequestOverrides::default() };
-        let refusal = bench.run(sweep, |_| {}).expect_err("refused").to_string();
+        let refusal = bench.run(sweep, |_| {}).expect_err("refused");
+        let refusal = Bench::message(&refusal);
         assert!(refusal.contains("is read by `Top`"), "{refusal}");
     }
 

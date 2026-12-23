@@ -141,11 +141,13 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// A scope for the statements of the child's `analog` block `block`, in its frame `frame`: the child's params and keys, no name
-    /// of the reader, and how the reader's code is read (at a solution, differentiated).
+    /// of the reader but its params (for a placement value read back in its frame), and how the reader's code is read (at a solution, differentiated).
     fn child_block_scope(&mut self, scope: &ElaboratorScope, frame: usize, block: DeclarationId) -> ElaboratorScope {
         let mut child = ElaboratorScope::new(self.state.design.declaration_data(block).file);
         child.values.frame = frame;
         child.values.keys = self.frame_bindings(frame);
+        // a value the placement gives over a param of the reader is read in place, in the reader's frame
+        child.values.params = scope.values.params.clone();
         child.values.unrolled = self.state.structure.frames[frame].unrolled.clone();
         child.digital.ordinals = self.state.structure.frames[frame].ordinals.clone();
         child.values.position = crate::types::PositionRow::numbered(23);

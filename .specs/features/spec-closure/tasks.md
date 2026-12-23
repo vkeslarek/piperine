@@ -11428,7 +11428,7 @@ The four forms the `spice-models` lanes asked for after the plan (`## Needs from
 - [ ] C620 (SM-29 AC 2): `analog_reach::sm29_ac2_a_read_under_a_generation_if_follows_its_arm` passes (`api-session`)
 - [ ] C621 (SM-29 AC 3): `analog_reach::sm29_ac3_a_hoisted_or_fused_child_reads_the_same` passes (`api-session`)
 - [ ] C622 (SM-29 AC 4): `analog_reach::sm29_ac4_host_and_parent_name_one_path` passes (`api-session`)
-- [ ] C623 (SM-29 AC 5): `analog_reach::sm29_ac5_the_placers_analog_block_reads_a_child_analog_let` passes (`api-session`)
+- [ ] C623 (SM-29 AC 5): `analog_reach::sm29_ac5_the_analog_block_that_places_reads_a_child_analog_let` passes (`api-session`)
 - [ ] C624 (SM-29 AC 6): `analog_reach::sm29_ac6_a_module_places_a_copy_of_itself_under_a_structural_if` passes (`api-session`)
 - [ ] C626 (SM-29 AC 7): `analog_reach::sm29_ac7_a_write_the_read_would_not_see_is_refused` passes (`api-session`)
 - [ ] C627 (SM-29 AC 8): `analog_reach::sm29_ac8_a_run_param_reaches_the_read` passes (`api-session`)
@@ -16627,7 +16627,7 @@ Proof: run api-session | test analog_reach::sm29_ac3_a_hoisted_or_fused_child_re
 Proof: run api-session | test analog_reach::sm29_ac4_host_and_parent_name_one_path ... ok
 
 **C623** - WHEN the placer's own `analog` block reads `inst.analog.name` THEN the value SHALL be the one AC 1 gives. (SM-29, AC 5)
-Proof: run api-session | test analog_reach::sm29_ac5_the_placers_analog_block_reads_a_child_analog_let ... ok
+Proof: run api-session | test analog_reach::sm29_ac5_the_analog_block_that_places_reads_a_child_analog_let ... ok
 
 **C624** - WHEN a module places a copy of itself under a generation `if` over a structural param it gives the copy false THEN elaboration SHALL place the copy once and stop, and the parent SHALL read the copy's `analog` `let`. (SM-29, AC 6)
 Proof: run api-session | test analog_reach::sm29_ac6_a_module_places_a_copy_of_itself_under_a_structural_if ... ok

@@ -283,6 +283,9 @@ Analog	ReceiverThatIsNotCarrierOfThis	node and probe arguments	implemented; misu
 Analog	TableModelCalledWithOtherThanThree	str readers	implemented; not const E0188; malformed E0702, E0703, E0706	6
 Analog	TableModelTableThatIsNotArray	str readers	implemented; not const E0188; malformed E0702, E0703, E0706	6
 Analog	SiteFunctionUsedAsValue	node and probe arguments	refused by name, GAPS L113 (a function that holds a site, used as a value)	6
+Analog	AnalogLetBindingLocalReadAlone	node and probe arguments	refused by name, GAPS L112 (a parent's read of a child's `analog` `let`)	6
+Analog	AnalogLetPlacingModuleOrSource	node and probe arguments	refused by name, GAPS L112 (a parent's read of a child's `analog` `let`)	6
+Analog	AnalogLetReadingBranchFlow	node and probe arguments	refused by name, GAPS L112 (a parent's read of a child's `analog` `let`)	6
 Digital	ArgumentAtArrayPortOfNodesThat	arrays of carriers	implemented, element by element; a length not const E0188	8
 Digital	ArrayOfNodesOrPartOfNested	arrays of carriers	implemented, element by element; a length not const E0188	8
 Digital	ArrayOfResolvedCarriers	arrays of carriers	implemented, element by element; a length not const E0188	8
@@ -352,6 +355,7 @@ Structure	RecursionThroughFunctionWithoutBody	under ddx and recursion	implemente
 Structure	StrThatIsNotTextAfterExpansion	under ddx and recursion	implemented; E0126; the no-body cases re-owned	6
 Structure	StringLiteralBoundByLet	initial values and params (SM-09, L93, SM-04, SM-06)	implemented; E0311 where T2 says, E0210 past param	8
 Structure	WindowOfArrayOfCarriersAtOut	templates	implemented	7
+Structure	AnalogLetThroughTemplate	templates	refused by name, GAPS L112 (a parent's read of a child's `analog` `let`)	6
 Constant	ArgumentThatIsNotClosureOrFunction	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
 Constant	ArrayLengthThatIsNotNonNegative	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
 Constant	ArrayTooLongToParse	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6

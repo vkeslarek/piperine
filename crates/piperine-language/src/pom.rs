@@ -57,7 +57,6 @@ pub use ids::{CrateId, DeclarationId, BodyExpressionId, FileId, PathId, PatternI
 pub use meta::{AttributeArgumentNode, AttributeInputNode, AttributeNode, PomDoc, PomMetadata};
 pub use reflect::{Crate, ReflectedAlias, ReflectedArgument, ReflectedAttribute, ReflectedBlock, FieldBinding, Behavior, ReflectedBinding, ReflectedCommit, Const, ReflectedContribution, Definition, GenerationArm, Generation, ReflectedInstance, Let, ReflectedReference, ReflectedWriter, ReflectedModule, ReflectedNature, ReflectedParam, ReflectedPort, ReflectedReaction, Signal, Declaration, Enum, ReflectedExpression, ReflectedField, ReflectedFnParam, ReflectedFunction, ReflectedGenericParam, Impl, ImportRef, Namespace, ReflectedPath, ReflectedPattern, Reflect, SourceFile, ReflectedStatement, Struct, ReflectedTrait, ReflectedType, Use, ReflectedVariant};
 pub(crate) use body_walk::BodyWalk;
-pub(crate) use analog_lets::AnalogLetRead;
 pub use resolution::*;
 pub use source::{DiskSources, MemorySources, SourceProvider};
 
