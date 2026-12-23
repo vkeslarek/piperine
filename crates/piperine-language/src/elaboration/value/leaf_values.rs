@@ -195,11 +195,13 @@ impl ValueLowering<'_, '_, '_> {
         LeafArguments::new(groups)
     }
 
-    /// Whether code lowered in `scope` holds the enum of a group: an arm of its dispatch binds the environment of its leaf to
+    /// Whether code lowered in `scope` holds the enum of a group. An arm of its dispatch binds the environment of its leaf to
     /// locals, so code that holds no local (a value lowered standalone, where a `ddx` runs the functions it calls
-    /// symbolically, `analog/expansion.rs`) keeps each closure a function value, whose tangent the differentiator carries.
+    /// symbolically, `analog/expansion.rs`) keeps each closure a function value, whose tangent the differentiator carries; so
+    /// does the body of a `fn` expanded inside a differentiated value, where a closure chosen at run time is the value its
+    /// expansion differentiates (§14.2.3).
     fn holds_leaf_enums(scope: &ElaboratorScope) -> bool {
-        !scope.digital.no_locals
+        !scope.digital.no_locals && (!scope.analog.differentiated || scope.analog.expanding.is_empty())
     }
 
     /// The arena entry of the enum of `group` under the substitution being lowered, added on its first use.
@@ -253,9 +255,19 @@ impl ValueLowering<'_, '_, '_> {
         let id = self.leaf_enum(group)?;
         let mut fields = Vec::new();
         for captured in self.leaf_captures(closure) {
+            // the parameter of an expanded `fn` stands for its argument, as a read of its name does (`expressions.rs`)
+            if let Some(value) = scope.analog.values.get(&captured).copied() {
+                fields.push(value);
+                continue;
+            }
             let Some(local) = scope.values.local_index.get(&captured).copied() else {
-                self.internal_error("a name a leaf captures holds no local where the leaf is written");
-                return None;
+                // code standing alone (a replay, §11 rule 12) holds a `let` it does not assign as the value it was bound to
+                let Some(value) = self.value_before(scope, captured) else {
+                    self.internal_error("a name a leaf captures holds no local where the leaf is written");
+                    return None;
+                };
+                fields.push(value);
+                continue;
             };
             let ty = scope.values.locals[local as usize].value_type.clone();
             fields.push(self.emit(Expression::Local(local), ty, origin.clone()));

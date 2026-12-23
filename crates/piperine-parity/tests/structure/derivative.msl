@@ -949,23 +949,24 @@ module OptionClosureBench() {
 }
 analog for OptionClosureBench { v(a, gnd) +> 0.7; }
 
-/// An assignment under an `if` whose condition reads a local a loop that stays a loop assigns, read by a `ddx`.
+/// An assignment under an `if` whose condition reads a local a loop that stays a loop assigns, read by a `ddx`. The loop is
+/// bounded: it ends at every iterate of the solve, `v(a)` = 0 included.
 module LoopCondition(a: Electrical, o: Electrical) {}
-analog for LoopCondition { let s = 0.0; while s < 1.0 { s += v(a, gnd); } let y = v(a, gnd); if s > 0.5 { y = v(a, gnd) * v(a, gnd); } v(o, gnd) +> ddx(y, v(a, gnd)); }
+analog for LoopCondition { let s = 0.0; let n = 0; while s < 1.0 && n < 2 { s += v(a, gnd); n += 1; } let y = v(a, gnd); if s > 0.5 { y = v(a, gnd) * v(a, gnd); } v(o, gnd) +> ddx(y, v(a, gnd)); }
 
 module LoopConditionBench() { signal a: Electrical; signal o: Electrical; let c = LoopCondition(a, o); }
 analog for LoopConditionBench { v(a, gnd) +> 0.7; }
 
 /// The same under an arm of a `match` whose scrutinee reads the local.
 module LoopScrutinee(a: Electrical, o: Electrical) {}
-analog for LoopScrutinee { let s = 0.0; while s < 1.0 { s += v(a, gnd); } let y = v(a, gnd); match s > 0.5 { true => { y = v(a, gnd) * v(a, gnd); } false => {} } v(o, gnd) +> ddx(y, v(a, gnd)); }
+analog for LoopScrutinee { let s = 0.0; let n = 0; while s < 1.0 && n < 2 { s += v(a, gnd); n += 1; } let y = v(a, gnd); match s > 0.5 { true => { y = v(a, gnd) * v(a, gnd); } false => {} } v(o, gnd) +> ddx(y, v(a, gnd)); }
 
 module LoopScrutineeBench() { signal a: Electrical; signal o: Electrical; let c = LoopScrutinee(a, o); }
 analog for LoopScrutineeBench { v(a, gnd) +> 0.7; }
 
 /// A guard of a `match` that reads the local, in the value an assignment writes.
 module LoopGuard(a: Electrical, o: Electrical) {}
-analog for LoopGuard { let s = 0.0; while s < 1.0 { s += v(a, gnd); } let k = 1; let y = 0.0; y = match k { _ if s > 0.5 => v(a, gnd) * v(a, gnd), _ => v(a, gnd) }; v(o, gnd) +> ddx(y, v(a, gnd)); }
+analog for LoopGuard { let s = 0.0; let n = 0; while s < 1.0 && n < 2 { s += v(a, gnd); n += 1; } let k = 1; let y = 0.0; y = match k { _ if s > 0.5 => v(a, gnd) * v(a, gnd), _ => v(a, gnd) }; v(o, gnd) +> ddx(y, v(a, gnd)); }
 
 module LoopGuardBench() { signal a: Electrical; signal o: Electrical; let c = LoopGuard(a, o); }
 analog for LoopGuardBench { v(a, gnd) +> 0.7; }

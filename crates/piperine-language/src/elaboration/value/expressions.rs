@@ -225,6 +225,12 @@ impl ValueLowering<'_, '_, '_> {
                 self.hold_loop_assignments(scope, expr, lowered.is_some());
                 lowered
             }
+            // a loop that assigns, met by the symbolic run of a `fn` expanded under a derivative, has no local to run in: refused
+            // by name, the run leaves the call to the differentiator, which gives the function a tangent function
+            BodyExpressionKind::Loop { body } if scope.analog.differentiated && scope.digital.no_locals && !scope.values.in_replay && !scope.analog.expanding.is_empty() && self.assigns_in(body) => {
+                self.refuse(file, node.span, ValueForm::Loop);
+                None
+            }
             // the value a `loop` that assigns gives by `break`, read where code stands alone (a `ddx`, a site input), is its
             // replay (`replays.rs`)
             BodyExpressionKind::Loop { .. } if scope.analog.differentiated && !scope.values.in_replay && self.replays_break_value(expr) => self.read_loop_value(scope, expr),

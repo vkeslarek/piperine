@@ -7,7 +7,7 @@
 use super::assignments::AssignmentNote;
 use super::state::{RuntimeExit, UnrolledExit};
 use super::ValueLowering;
-use crate::elaboration::analog::selectors::ArmCondition;
+use crate::elaboration::analog::selectors::{ArmCondition, ExitStandalone};
 use crate::elaboration::analog::AnalogLowering;
 use piperine_ir::{Expression, ExpressionId as LoweredExpr, Local, IrOrigin, Place, Statement, StatementId as LoweredStmt, ValueType};
 
@@ -232,7 +232,13 @@ impl ValueLowering<'_, '_, '_> {
             let taken = self.exit_taken_when(&scope.analog.conditions[unrolled.conditions..].to_vec(), origin.clone())?;
             (taken, self.emit(Expression::Unit, ValueType::Unit, origin.clone()))
         };
-        scope.values.unrolled_loops.last_mut()?.exits.push(RuntimeExit { taken, flagged, exit, origin });
+        let standalone = if flagged {
+            let arms = scope.analog.guards[unrolled.guards..].to_vec();
+            ExitStandalone::Flagged(self.analog().exit_read_standalone(scope, &arms, span))
+        } else {
+            ExitStandalone::AsTaken
+        };
+        scope.values.unrolled_loops.last_mut()?.exits.push(RuntimeExit { taken, standalone, exit, origin });
         Some(lowered)
     }
 
@@ -288,7 +294,7 @@ impl ValueLowering<'_, '_, '_> {
         let exits: Vec<RuntimeExit> = unrolled.exits.get(from..).unwrap_or_default().iter().filter(|exit| !breaks_only || exit.exit == UnrolledExit::Break).cloned().collect();
         for exit in &exits {
             AnalogLowering::enter_arm(scope, Some(exit.taken), false);
-            scope.analog.guards.push(ArmCondition::Lowered { condition: exit.taken, holds: false, flagged: exit.flagged, origin: exit.origin.clone() });
+            scope.analog.guards.push(ArmCondition::Lowered { condition: exit.taken, holds: false, standalone: exit.standalone, origin: exit.origin.clone() });
         }
         exits
     }

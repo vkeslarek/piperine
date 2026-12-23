@@ -2,6 +2,7 @@
 //! [`ValueScope`], what the value code being lowered names. Both go to `elab/value/` with the methods that read them.
 
 use crate::elaboration::analog::node_choice::ChosenOperand;
+use crate::elaboration::analog::selectors::ExitStandalone;
 use std::collections::BTreeMap;
 
 use piperine_ir::{ExpressionId as LoweredExpr, Local, IrOrigin, StatementId as LoweredStmt, ValueType};
@@ -60,8 +61,8 @@ pub(in crate::elaboration) struct RuntimeExit {
     /// The test that the exit is taken: the conditions of the arms it stands in, all holding, or, where one of them reads a
     /// `let` the body assigns, the flag the exit sets where it stands.
     pub(in crate::elaboration) taken: piperine_ir::ExpressionId,
-    /// Whether `taken` reads the flag of the exit, a local that code standing alone does not hold.
-    pub(in crate::elaboration) flagged: bool,
+    /// What code standing alone reads for `taken`.
+    pub(in crate::elaboration) standalone: ExitStandalone,
     /// Which exit it is.
     pub(in crate::elaboration) exit: UnrolledExit,
     /// Where the exit is written.

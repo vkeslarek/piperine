@@ -13,7 +13,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::{CarriedParameters, ElaborationTypes, LeafKind, LeafSet, LeafSets};
-use crate::pom::{BlockNode, BodyExpressionId, BodyExpressionKind, BodyPatternKind, BodyStatementId, BodyStatementKind, DeclarationId, DeclarationKind, Design, PomResolution};
+use crate::pom::{BehaviorKind, BlockNode, BodyExpressionId, BodyExpressionKind, BodyPatternKind, BodyStatementId, BodyStatementKind, DeclarationId, DeclarationKind, Design, PomResolution};
 use crate::types::{Callee, CheckedType, Types};
 
 /// The groups of a design and where they stand.
@@ -169,7 +169,10 @@ impl LeafQualification<'_, '_> {
             let data = self.design.declaration_data(*owner);
             match data.kind {
                 DeclarationKind::Fn(_) => !(crosses && data.generics_span.is_some() && self.names_a_parameter(*owner)),
-                DeclarationKind::Behavior(_) | DeclarationKind::Reaction(_) => !crosses,
+                // an `analog` block holds its function values as such: they stand in `ddx` values, which hold no local, and
+                // the differentiator carries the tangent of what each captured
+                DeclarationKind::Behavior(ref behavior) => matches!(behavior.kind, BehaviorKind::Digital) && !crosses,
+                DeclarationKind::Reaction(_) => !crosses,
                 _ => false,
             }
         })

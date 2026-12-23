@@ -15,8 +15,6 @@ use crate::pom::{BodyExpressionId, BodyExpressionKind};
 use super::ExpressionTyping;
 use crate::types::CheckedType;
 
-/// The deepest chain of references followed to the carriers it names (`let s = r;`, a function returning its argument).
-const DEEPEST_REFERENCE: usize = 32;
 
 impl ExpressionTyping<'_, '_> {
     /// Types `expr` as a reference of the carrier type `expected` when it names one: a port, a signal, a handle, an element of
