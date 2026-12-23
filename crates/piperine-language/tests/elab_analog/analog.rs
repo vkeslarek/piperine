@@ -466,3 +466,14 @@ fn last_accepted_lowers_to_its_term() {
     assert!(text.contains("last_accepted0(probe(a, gnd)"), "{text}");
     assert!(text.contains("last_accepted0.value"), "{text}");
 }
+
+#[test]
+fn an_option_local_assigned_in_analog_is_lowered_and_decides_the_max_by_flow() {
+    // §3: a local of type `Option` is assigned as any local is, and the presence of the `max` it holds follows the flow to
+    // the `delay`, which a structural param decides here
+    let source = |k: &str| format!("module Top() {{ k: bool = {k}; signal a: Electrical; signal o: Electrical; }}\nanalog for Top {{ v(a) +> 1.0; let lm = Some(1u); if k {{ lm = None; }} v(o) +> delay(v(a), 1n, lm); }}");
+    let given = SourceElaboration::ir(&source("false"), "Top").print_structural();
+    assert!(given.contains("1e-6"), "{given}");
+    let left_out = SourceElaboration::ir(&source("true"), "Top").print_structural();
+    assert!(!left_out.contains("1e-6"), "{left_out}");
+}
