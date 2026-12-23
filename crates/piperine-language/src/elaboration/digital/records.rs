@@ -559,8 +559,9 @@ impl DigitalLowering<'_, '_, '_> {
             scope.digital.texts.insert(param, text);
             return true;
         }
-        // a range or an iterator has no value in the IR (H.7 rule 1): the parameter stands for the chain written at the call
-        if self.values().is_sequence_binding(param) {
+        // the parameter stands for the range or the iterator written at the call; any other is held as a value is
+        if self.values().stands_for_sequence(scope, param, arg) {
+            scope.values.local_index.remove(&param);
             let environment = std::rc::Rc::new(scope.current_environment());
             scope.values.let_sources.insert(param, arg);
             scope.values.let_environment.insert(param, environment);

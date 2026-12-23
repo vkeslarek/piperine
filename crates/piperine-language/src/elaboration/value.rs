@@ -23,6 +23,7 @@ mod repr;
 mod assignments;
 mod replays;
 mod residual_lowering;
+mod sequence_values;
 mod returns;
 mod try_impls;
 pub(super) mod state;

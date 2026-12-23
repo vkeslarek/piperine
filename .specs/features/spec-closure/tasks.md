@@ -53,7 +53,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run transpile-digital**: `cargo test -p piperine-transpile --test digital`
 **Run transpile-print**: `cargo test -p piperine-transpile --test print`
 
-**664 tasks in fifteen phase numbers** (the coordinator added sub-phase 6i, T730 to T738, 2026-12-22, for the `spice-models` needs SC22, SC24, SC25, SC26, SC27, SC28 and SC29; 462 as approved; amendment A4 added 39, T463 to T501, and removed T162; the phase 2 verification of 2026-12-13 added 6, T502 to T507, for finds outside phase 2; the phase 4a verification added T508, 2026-12-13; the phase 4b verification added T509, 2026-12-13; the verification of T156 and T157 added T524, 2026-12-15; the verification of phase 4e round 3 added T525 to T527 at its merge point, 2026-12-15; merge point 4f added T528 to T538, 2026-12-16 (T538 belongs to phase 12); merge point 4g added T539 to T576, 2026-12-18 and 2026-12-19 (T539 to T558 and T561 to T576 in phase 4h, T559 in 6h, T560 in 12; T561 and T562, two silent values, first in 4h); the verification of the 4h checker lane added T582, 2026-12-19, and its third round T583 and T584 (filed as T577 to T579 and renumbered at merge point 4h, whose T577 to T581 are the 4h elaboration lane's); merge point 4h added T585 to T592, 2026-12-19, and by its relocation rule (a pre-existing find goes to the earliest later phase that owns its area) moved T582 to T584 out of 4h (T583, T589, T590 and T592 in 5b; T582 and T588 in 6b; T584 in 6c; T585 to T587 and T591 in 6f); the verification of the elaboration lane of 4h added T577 to T580 and its round 3 T581, 2026-12-19, which the same rule moved (T579 and T581 to 5b, T577 to 6b, T578 to 6c, T580 to 6g), and its round 5 six tasks for finds outside 4h, filed as T582 to T587 and renumbered T593 to T598 at merge point 4h (T593 in 6g, T594 to T597 in 6c, T598 in 9d), and its round 6 T599 (6f) and T600 (9b), 2026-12-20, its third find folded into T592; the phase 5a verification added T601 (5b), 2026-12-20, and its round 2 T610 (5b) and T611 (6b), filed from T610 because T602 onward may be taken by the rows lane of 5b; the verification of phase 5b added T602 to T609, 2026-12-21 (T602 to T605 in 5c, T606 in 6g, T607 in 6c, T608 in 7c, T609 in 6a); the 5c verification added T643 (6a), 2026-12-21; the phase 5 integration added T651 to T655 (6a), 2026-12-22, from the 5a round 6 and T229 verifications (their trait-bound find folded into T601), and the merge-5 verification T656 (6a), 2026-12-22, three of its finds folded into T650 and T655, and the v6a-check verification T657 to T659 (T657 in 6f, T658 in 6b, T659 in 6g), 2026-12-22, for its finds L2, L3 and L4 outside 6a (its L1 closed by T650); the verification of 6a round 1 added T680 (6c), 2026-12-22, a pre-existing find moved to the earliest later phase that owns `std`, and its round 5 T660 (6g) and T661 (6b), 2026-12-22, two pre-existing finds moved the same way; T253 added T700 (6c), 2026-12-22, a pre-existing find of the checker; T248 left T690 and T691 (6b), 2026-12-22; the v6c verification added T715 (6h), T716 (6c) and T717 (9d), 2026-12-22; the T620 step of `sc-6c-rest` added T750 and T751 (6c), 2026-12-22, pre-existing finds of the evaluator and the `str` readers; the 6c verification added T752 (6c), 2026-12-23, a closure that read the generic arguments of its caller, and T753 (6c), the two forms it left refused by name; the needs of the SPICE models added T754 and T755 (6c), 2026-12-23, and their review T756, T758 and T759 (6c); the orchestrator's ruling of 2026-12-12 added phase 3b, T510–T523, and removed T482, whose work T518 does): the design's phases 0 to 11, then 12 (Fable simplification review), 13 (Fable correctness and bug review) and 14 (the full gate and the Verifier). The worktree is `~/Git/piperine-closure`, branch `feature/spec-closure`, planned at `780f8e8b8` on `main` `c4cb78069`.
+**666 tasks in fifteen phase numbers** (the coordinator added sub-phase 6i, T730 to T738, 2026-12-22, for the `spice-models` needs SC22, SC24, SC25, SC26, SC27, SC28 and SC29; 462 as approved; amendment A4 added 39, T463 to T501, and removed T162; the phase 2 verification of 2026-12-13 added 6, T502 to T507, for finds outside phase 2; the phase 4a verification added T508, 2026-12-13; the phase 4b verification added T509, 2026-12-13; the verification of T156 and T157 added T524, 2026-12-15; the verification of phase 4e round 3 added T525 to T527 at its merge point, 2026-12-15; merge point 4f added T528 to T538, 2026-12-16 (T538 belongs to phase 12); merge point 4g added T539 to T576, 2026-12-18 and 2026-12-19 (T539 to T558 and T561 to T576 in phase 4h, T559 in 6h, T560 in 12; T561 and T562, two silent values, first in 4h); the verification of the 4h checker lane added T582, 2026-12-19, and its third round T583 and T584 (filed as T577 to T579 and renumbered at merge point 4h, whose T577 to T581 are the 4h elaboration lane's); merge point 4h added T585 to T592, 2026-12-19, and by its relocation rule (a pre-existing find goes to the earliest later phase that owns its area) moved T582 to T584 out of 4h (T583, T589, T590 and T592 in 5b; T582 and T588 in 6b; T584 in 6c; T585 to T587 and T591 in 6f); the verification of the elaboration lane of 4h added T577 to T580 and its round 3 T581, 2026-12-19, which the same rule moved (T579 and T581 to 5b, T577 to 6b, T578 to 6c, T580 to 6g), and its round 5 six tasks for finds outside 4h, filed as T582 to T587 and renumbered T593 to T598 at merge point 4h (T593 in 6g, T594 to T597 in 6c, T598 in 9d), and its round 6 T599 (6f) and T600 (9b), 2026-12-20, its third find folded into T592; the phase 5a verification added T601 (5b), 2026-12-20, and its round 2 T610 (5b) and T611 (6b), filed from T610 because T602 onward may be taken by the rows lane of 5b; the verification of phase 5b added T602 to T609, 2026-12-21 (T602 to T605 in 5c, T606 in 6g, T607 in 6c, T608 in 7c, T609 in 6a); the 5c verification added T643 (6a), 2026-12-21; the phase 5 integration added T651 to T655 (6a), 2026-12-22, from the 5a round 6 and T229 verifications (their trait-bound find folded into T601), and the merge-5 verification T656 (6a), 2026-12-22, three of its finds folded into T650 and T655, and the v6a-check verification T657 to T659 (T657 in 6f, T658 in 6b, T659 in 6g), 2026-12-22, for its finds L2, L3 and L4 outside 6a (its L1 closed by T650); the verification of 6a round 1 added T680 (6c), 2026-12-22, a pre-existing find moved to the earliest later phase that owns `std`, and its round 5 T660 (6g) and T661 (6b), 2026-12-22, two pre-existing finds moved the same way; T253 added T700 (6c), 2026-12-22, a pre-existing find of the checker; T248 left T690 and T691 (6b), 2026-12-22; the v6c verification added T715 (6h), T716 (6c) and T717 (9d), 2026-12-22; the T620 step of `sc-6c-rest` added T750 and T751 (6c), 2026-12-22, pre-existing finds of the evaluator and the `str` readers; the 6c verification added T752 (6c), 2026-12-23, a closure that read the generic arguments of its caller, and T753 (6c), the two forms it left refused by name; the needs of the SPICE models added T754 and T755 (6c), 2026-12-23, and their review T756, T758 and T759 (6c); the orchestrator's ruling of 2026-12-12 added phase 3b, T510–T523, and removed T482, whose work T518 does): the design's phases 0 to 11, then 12 (Fable simplification review), 13 (Fable correctness and bug review) and 14 (the full gate and the Verifier). The worktree is `~/Git/piperine-closure`, branch `feature/spec-closure`, planned at `780f8e8b8` on `main` `c4cb78069`.
 
 **Executors (user rule).** Sonnet implements every task unless the task names another executor; **Opus verifies**. After **three failed verifications of the same work**, the next fixes of that work are made by **Opus**. A task marked **Executor: Opus** is implemented by Opus from the start (the evaluator's core, the tangent rewrite, lookup, the binder, the solver's new term kind, the hard parity twins); a task marked **Fable** is a review by Fable and is never fixed by its author. An author never verifies their own work.
 
@@ -150,7 +150,7 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 6c | Const contexts through the evaluator | T253–T265, T505, T578, T584, T594–T597, T607, T620, T680, T700, T716, T750–T756, T758–T763 | 38 |
 | 6d | Structure: unrolling, required and residual | T266–T268, T506, T507 | 5 |
 | 6e | Reactions and definitions | T269–T278 | 10 |
-| 6f | Elaboration values stand everywhere; A4: closure params | T279–T289, T476–T478, T585–T587, T591, T599, T657, T880, T881 | 22 |
+| 6f | Elaboration values stand everywhere; A4: closure params | T279–T289, T476–T478, T585–T587, T591, T599, T657, T880, T881, T882, T883 | 24 |
 | 6g | `analog` and the body | T290–T296, T580, T593, T606, T659, T660, T757 | 13 |
 | 6h | The `Value` and `Analog` families; one evaluator | T297–T306, T559, T715 | 12 |
 | 6i | spice-models needs (SC22, SC24, SC25, SC26, SC27, SC28, SC29) | T730–T738 | 9 |
@@ -1676,13 +1676,15 @@ T476 -> T478
 T585 -> T586
 T279 -> T880
 T279 -> T881
+T881 -> T882
+T882 -> T883
 T279 -> T599
 T230 -> T657
 ```
 
 | Lane | Tasks, in order | Waits for (other lanes of this sub-phase) |
 | --- | --- | --- |
-| front end: evaluator | T279, T281, T288, T880, T881 | — |
+| front end: evaluator | T279, T281, T288, T880, T881, T882, T883 | — |
 | front end: elaboration | T280, T287, T476, T599 | T279 |
 | front end: checker | T282, T283, T289, T478, T657 | T279, T476 |
 | piperine-api | T477 | T476 |
@@ -10878,6 +10880,50 @@ A function with no `self` and a constant of a trait reached through a type param
 
 ---
 
+#### T882: A range and an iterator are values of their types
+
+**What**: H.6, H.7 rule 1. `Range<T>` is the tuple of its bounds, whether it has each, and whether the high one is included; `Iterator<T>` is the number of its positions and the function that gives what stands at one, which captures its sources and the closures of its adaptors by value where the iterator is made. A call's result, a field, a choice of the run, an assigned local and a local that reads one assigned later hold such a value; a chain written where it is read, or bound by a `let` or a parameter that stands for it, is the loop it was, with the same IR. `zip` and `rev` of a filtered iterator, and `enumerate` of one held as a value, number the elements that passed. An iterator a choice gives is no source of H.7 rule 3 (`rev` is `E0180`). `..` where an integer `Range<T>` is written is a mismatch, as `1..` is. A closure copies what it captures of every value that holds a function. Six `Value` rows are deleted.
+**Where**: `crates/piperine-language/src/elaboration/value/sequence_values.rs`
+**Depends on**: T881
+**Requirement**: ELAB-06
+**Touches**: front end
+**Owner**: front end: evaluator lane of 6f
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] C123 (ELAB-06 AC 1), but for a bundle bound by a `let`, returned or chosen (T883): `elaboration_values::elab06_ac1_bundle_array_carriers_template_str_range_iterator` passes (`lang-elab-values`)
+- [ ] `elaboration_values::ranges_and_iterators_are_values_of_their_types` passes (`api-session`)
+- [ ] `elaboration_values::a_range_assigned_or_reading_an_assigned_local_holds_its_own_value` passes (`api-session`)
+- [ ] C124 (ELAB-06 AC 2): `values::elab06_ac2_range_t_iterator_t_written_type_model` still passes (`lang-types-values`)
+
+**Tests**: integration: `crates/piperine-language/tests/elab_values/elaboration_values.rs`, `crates/piperine-api/tests/session/elaboration_values.rs`
+**Gate**: Build; Run lang-elab-values; Run lang-types-values; Run api-session
+**Commit**: `feat(lang): a range and an iterator are values`
+
+---
+
+#### T883: A bundle is bound, returned and chosen as a reference
+
+**What**: §7 rule 9, P2.8: a bundle is a function parameter and a function result as any reference is. Today a `let` of a bundle, a function that returns one and a choice of one are `E0264`, which `bundles::a_literal_outside_a_connection_or_a_bundle_operand_is_e0264` asserts for the `let`. The place of a bundle is what `Design::bundle_place_through` walks from a root, so a `let` binds its name to the place of its initializer (`digital.handles`), a choice made at elaboration folds to one place through the fold a node uses (`fold_returned_node`), and a field of a choice the run makes is the choice of that field in each arm, bound once at the `let`. `E0264` stays for an operand, a literal outside a connection and a signal's or a port's initial value; the `let` case of the test is re-pinned to accepted.
+**Where**: `crates/piperine-language/src/types/module/bundle.rs`
+**Depends on**: T882
+**Requirement**: ELAB-06
+**Touches**: front end
+**Owner**: front end: evaluator lane of 6f
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] C123 (ELAB-06 AC 1), the bundle: `bundles::a_bundle_is_bound_returned_and_chosen_as_a_reference` passes (`lang-elab-digital`)
+- [ ] `bundles::a_literal_outside_a_connection_or_a_bundle_operand_is_e0264`, re-pinned, passes (`lang-types-carriers`)
+
+**Tests**: integration: `crates/piperine-language/tests/elab_digital/bundles.rs`, `types_carriers/bundles.rs`
+**Gate**: Build; Run lang-elab-digital; Run lang-types-carriers
+**Commit**: `feat(lang): a bundle is bound as a reference`
+
+---
+
 #### T280: `let c = cross(x);` and `cross`/`at` in `analog`
 
 **What**: `let c = cross(x);` in a body and `on c { .. }` run the reaction at the crossing; a `cross` or `at` placed in `analog` or in a `fn` whose result is `Event` is legal (`E0443` retired), in a reaction body `E0350` (PARA REVISAO).
@@ -17211,7 +17257,7 @@ Proof: run lang-elab-analog | test operators::an_option_argument_of_a_core_modul
 | ELAB-03 | 3 | C114–C116 | T277 | 6e |
 | ELAB-04 | 3 | C117–C119 | T266 | 6d |
 | ELAB-05 | 3 | C120–C122 | T226, T227 | 5c |
-| ELAB-06 | 5 | C123–C127 | T515, T279, T280, T281, T599, T880, T881 | 3b, 6f |
+| ELAB-06 | 5 | C123–C127 | T515, T279, T280, T281, T599, T880, T881, T882, T883 | 3b, 6f |
 | ELAB-07 | 4 | C128–C131 | T282 | 6f |
 | ELAB-08 | 3 | C132–C134 | T283, T284, T285, T286 | 6f |
 | ELAB-09 | 3 | C135–C137 | T287 | 6f |

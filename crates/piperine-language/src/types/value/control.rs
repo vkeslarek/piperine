@@ -96,7 +96,7 @@ impl ExpressionTyping<'_, '_> {
             match &typed {
                 None => {
                     // the arms meet in the `match`'s type (§1.2.11)
-                    let t = self.infer(body).map(|found| self.opened(&found));
+                    let t = self.infer(body).map(|found| self.opened_choice(&found));
                     if t != Some(CheckedType::Never) {
                         typed = Some(t);
                     }

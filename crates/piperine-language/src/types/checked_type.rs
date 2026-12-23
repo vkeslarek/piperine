@@ -456,6 +456,15 @@ impl CheckedType {
         matches!(self, CheckedType::Iterator { reversible: true, .. } | CheckedType::Range { iterable: true, .. })
     }
 
+    /// The type of a choice whose first value has this type: an iterator a choice gives is no source H.7 rule 3 lists, so it
+    /// cannot run backwards, whichever its values could; any other type is itself.
+    pub fn of_a_choice(self) -> CheckedType {
+        match self {
+            CheckedType::Iterator { element, .. } => CheckedType::Iterator { element, reversible: false },
+            other => other,
+        }
+    }
+
     /// The payload type when this is the optional enum `std` declares (`T?`); `None` for any other type.
     pub fn optional_payload(&self, design: &Design) -> Option<&CheckedType> {
         let CheckedType::Enum(nominal) = self else { return None };

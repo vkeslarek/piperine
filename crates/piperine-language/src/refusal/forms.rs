@@ -131,8 +131,6 @@ pub enum ValueForm {
     FlipType,
     /// `for` loop
     ForLoop,
-    /// a `for` over anything but an array, a range or an iterator chain
-    ForOverAnythingButArrayRangeOr,
     /// function type
     FunctionType,
     /// function without a body
@@ -169,10 +167,6 @@ pub enum ValueForm {
     ItemOfChildPlacedInGenerationRead,
     /// an iterator consumer with other arguments than the row takes
     IteratorConsumerWithOtherArgumentsThanRow,
-    /// an iterator method outside Appendix H.7
-    IteratorMethodOutsideAppendix,
-    /// an iterator that is not a chain written where it is used or bound by a `let`
-    IteratorThatIsNotChainWrittenWhere,
     /// `Iterator<T>` written as a type in a model
     /// a length or a bound that is not an integer constant
     LengthOrBoundThatIsNotInteger,
@@ -284,8 +278,6 @@ pub enum ValueForm {
     RangeExpression,
     /// a range of anything but integers
     RangeOfAnythingButIntegers,
-    /// a range that is not written where it is used or bound by a `let`
-    RangeThatIsNotWrittenWhereIt,
     /// `Range<T>` written as a type in a model
     /// the range `..` without a bound
     RangeWithoutBound,
@@ -297,8 +289,6 @@ pub enum ValueForm {
     Return,
     /// a `return` outside a function that returns early
     ReturnOutsideFunctionThatReturnsEarly,
-    /// a `rev` of an iterator that was filtered
-    RevOfIteratorThatWasFiltered,
     /// a `{}` row read as a value
     RowReadAsValue,
     /// `self` parameter
@@ -373,8 +363,6 @@ pub enum ValueForm {
     WhileLoop,
     /// `{}` with a width that is not an integer literal
     WithWidthThatIsNotIntegerLiteral,
-    /// a `zip` of an iterator that was filtered
-    ZipOfIteratorThatWasFiltered,
 }
 
 impl ValueForm {
@@ -442,7 +430,6 @@ impl ValueForm {
         ValueForm::FieldOfTypeInValueType,
         ValueForm::FlipType,
         ValueForm::ForLoop,
-        ValueForm::ForOverAnythingButArrayRangeOr,
         ValueForm::FunctionType,
         ValueForm::FunctionWithoutBody,
         ValueForm::GenericArgumentsOnWhichHasNoGeneric,
@@ -461,8 +448,6 @@ impl ValueForm {
         ValueForm::IsEmptyOfRangeWithMissingBound,
         ValueForm::ItemOfChildPlacedInGenerationRead,
         ValueForm::IteratorConsumerWithOtherArgumentsThanRow,
-        ValueForm::IteratorMethodOutsideAppendix,
-        ValueForm::IteratorThatIsNotChainWrittenWhere,
         ValueForm::LengthOrBoundThatIsNotInteger,
         ValueForm::LetElse,
         ValueForm::LetPatternThatIsNotName,
@@ -518,13 +503,11 @@ impl ValueForm {
         ValueForm::PresenceReadThroughFormProbeDoesNotFollow,
         ValueForm::RangeExpression,
         ValueForm::RangeOfAnythingButIntegers,
-        ValueForm::RangeThatIsNotWrittenWhereIt,
         ValueForm::RangeWithoutBound,
         ValueForm::ReferenceOfUnknownCarriers,
         ValueForm::ResolvedCarrierWhoseDriveTypeHasNo,
         ValueForm::Return,
         ValueForm::ReturnOutsideFunctionThatReturnsEarly,
-        ValueForm::RevOfIteratorThatWasFiltered,
         ValueForm::RowReadAsValue,
         ValueForm::SelfParameter,
         ValueForm::SignalStatement,
@@ -562,7 +545,6 @@ impl ValueForm {
         ValueForm::WhereThatIsNotBool,
         ValueForm::WhileLoop,
         ValueForm::WithWidthThatIsNotIntegerLiteral,
-        ValueForm::ZipOfIteratorThatWasFiltered,
     ];
 
     /// The rows of the family, one per form in declaration order.
@@ -629,7 +611,6 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::FieldOfTypeInValueType), text: "a field of type `{}` in a value type", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::FlipType), text: "`flip` type", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ForLoop), text: "`for` loop", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::ForOverAnythingButArrayRangeOr), text: "a `for` over anything but an array, a range or an iterator chain", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::FunctionType), text: "function type", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::FunctionWithoutBody), text: "function without a body", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::GenericArgumentsOnWhichHasNoGeneric), text: "generic arguments on `{}`, which has no generic parameter", owner: RefusalOwner::Unswept },
@@ -648,8 +629,6 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::IsEmptyOfRangeWithMissingBound), text: "`is_empty` of a range with a missing bound", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ItemOfChildPlacedInGenerationRead), text: "an item of a child placed in generation, read without naming its iteration: index every loop", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::IteratorConsumerWithOtherArgumentsThanRow), text: "an iterator consumer with other arguments than the row takes", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::IteratorMethodOutsideAppendix), text: "an iterator method outside Appendix H.7", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::IteratorThatIsNotChainWrittenWhere), text: "an iterator that is not a chain written where it is used or bound by a `let`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::LengthOrBoundThatIsNotInteger), text: "a length or a bound that is not an integer constant", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::LetElse), text: "`let ... else`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::LetPatternThatIsNotName), text: "a `let` pattern that is not a name", owner: RefusalOwner::Unswept },
@@ -705,13 +684,11 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::PresenceReadThroughFormProbeDoesNotFollow), text: "whether an `Option` is given, read through {}", owner: RefusalOwner::Gap("L111") },
         RefusalRow { form: RefusedForm::Value(ValueForm::RangeExpression), text: "range expression", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::RangeOfAnythingButIntegers), text: "a range of anything but integers", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::RangeThatIsNotWrittenWhereIt), text: "a range that is not written where it is used or bound by a `let`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::RangeWithoutBound), text: "the range `..` without a bound", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ReferenceOfUnknownCarriers), text: "a reference bound to a value whose carriers are not known where it is bound", owner: RefusalOwner::Task("T279") },
         RefusalRow { form: RefusedForm::Value(ValueForm::ResolvedCarrierWhoseDriveTypeHasNo), text: "a resolved carrier whose drive type has no value in the IR", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::Return), text: "`return`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ReturnOutsideFunctionThatReturnsEarly), text: "a `return` outside a function that returns early", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::RevOfIteratorThatWasFiltered), text: "a `rev` of an iterator that was filtered", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::RowReadAsValue), text: "a `{}` row read as a value", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::SelfParameter), text: "`self` parameter", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::SignalStatement), text: "`signal` statement", owner: RefusalOwner::Unswept },
@@ -749,7 +726,6 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::WhereThatIsNotBool), text: "a `where` that is not a `bool`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::WhileLoop), text: "`while` loop", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::WithWidthThatIsNotIntegerLiteral), text: "`{}` with a width that is not an integer literal", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::ZipOfIteratorThatWasFiltered), text: "a `zip` of an iterator that was filtered", owner: RefusalOwner::Unswept },
     ];
 
     /// The row of the form: its words and its owner.

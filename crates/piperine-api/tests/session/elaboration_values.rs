@@ -1,6 +1,6 @@
 //! Elaboration values run through `Session` (ELAB-06): a reference to a carrier that goes through the arms of a `match`, a function
 //! with an early return or a `let`, and a call given as the argument of the same function; a `let` of an array of carriers; a
-//! node a function gives. The values are computed by hand in each test.
+//! node a function gives; ranges and iterators as values. The values are computed by hand in each test.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -85,4 +85,40 @@ fn a_probe_of_the_node_a_function_gives_reads_the_node_chosen() {
         let TableCell::Real(found) = &row[1] else { panic!("a real cell, found {:?}", row[1]) };
         ToleranceContract::DC_VOLTAGE.assert(&Point::new("elaboration values", name, Coordinate::OperatingPoint), wanted, *found);
     }
+}
+
+#[test]
+fn ranges_and_iterators_are_values_of_their_types() {
+    // T882 (C123): `n` is 4. A call's range 1..4 sums to 6 and the closed 0..=4 to 10. `odd(7)` is 1, 3, 5: numbered after its
+    // filter, 0 * 1 + 1 * 3 + 2 * 5 = 13, and 3 elements. The choice takes the reversed array 9, 8, 7: 0 * 9 + 1 * 8 + 2 * 7 = 22. The
+    // fields: 4 * (1 + 2 + 3) = 24, and 100 for a range 2..5 that holds 4 and not 5. The zip pairs what passed, 1 * 10 + 3 * 20 = 70.
+    let design = "fn span(n: u32) -> Range<u32> { 1u32..n }\n\
+                  fn closed(n: u32) -> Range<u32> { if n > 2 { 0u32..=n } else { 5u32..5u32 } }\n\
+                  fn odd(n: u32) -> Iterator<u32> { (0u32..n).filter(|x| x % 2 == 1) }\n\
+                  fn total(i: Iterator<u32>) -> u32 { i.sum() }\n\
+                  struct Plan { span: Range<u32>, steps: Iterator<u32> }\n\
+                  module Top() { signal n: Bit<u32> = 4; signal o: [Bit<u32>; 6] = [0; 6]; }\n\
+                  digital for Top {\n\
+                  on at(1u) { let r = span(n); o[0] <- r.sum(); let t = 0u32; for x in closed(n) { t += x; } o[1] <- t;\n\
+                  let odds = odd(n + 3); o[2] <- odds.enumerate().fold(0u32, |a, (k, x)| a + (k as u32) * x) + 100 * (odds.count() as u32);\n\
+                  let chosen = if n > 5 { (0u32..2).map(|x| x) } else { [7u32, 8, 9].iter().rev() }; o[3] <- chosen.enumerate().fold(0u32, |a, (k, x)| a + (k as u32) * x);\n\
+                  let plan = Plan { span: 2u32..5, steps: [1u32, 2, 3].iter().map(|x| x * n) }; o[4] <- total(plan.steps) + if plan.span.contains(4) && !plan.span.contains(5) { 100 } else { 0 };\n\
+                  o[5] <- odd(7).zip([10u32, 20]).fold(0u32, |a, (x, y)| a + x * y); }\n\
+                  on at(1500n) { emit(\"r\", span: o[0] as f64, closed: o[1] as f64, odd: o[2] as f64, chosen: o[3] as f64, plan: o[4] as f64, zip: o[5] as f64); }\n}\n";
+    let wanted = [("span", 6.0), ("closed", 10.0), ("odd", 313.0), ("chosen", 22.0), ("plan", 124.0), ("zip", 70.0)];
+    assert_eq!(ValueDesign::emitted(design), wanted.map(|(name, value)| (name.to_string(), value)));
+}
+
+#[test]
+fn a_range_assigned_or_reading_an_assigned_local_holds_its_own_value() {
+    // T882 (C123): `w` assigned 1..4 sums to 6. `scaled` captures `k` 2 before it is 100: 0 + 2 + 4 = 6, and 100 more. The `match` on
+    // `n` 4 gives 0..3, whose sum is 3. `closed(4)` is not empty and `closed(1)`, 5..5, is: 10
+    let design = "fn closed(n: u32) -> Range<u32> { if n > 2 { 0u32..=n } else { 5u32..5u32 } }\n\
+                  module Top() { signal n: Bit<u32> = 4; signal o: [Bit<u32>; 4] = [0; 4]; }\n\
+                  digital for Top {\n\
+                  on at(1u) { let w = 0u32..2; w = 1u32..n; o[0] <- w.sum(); let k = 2u32; let scaled = (0u32..3).map(|x| x * k); k = 100; o[1] <- scaled.sum() + k;\n\
+                  let m = match n { 4 => 0u32..3, _ => 0u32..9 }; o[2] <- m.sum(); o[3] <- (closed(n).is_empty() as u32) + 10 * (closed(1).is_empty() as u32); }\n\
+                  on at(1500n) { emit(\"r\", assigned: o[0] as f64, captured: o[1] as f64, matched: o[2] as f64, empty: o[3] as f64); }\n}\n";
+    let wanted = [("assigned", 6.0), ("captured", 106.0), ("matched", 3.0), ("empty", 10.0)];
+    assert_eq!(ValueDesign::emitted(design), wanted.map(|(name, value)| (name.to_string(), value)));
 }

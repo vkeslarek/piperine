@@ -62,7 +62,6 @@ Value	FieldOfSomethingThatIsNotName	reach	implemented; no such item E0161, not p
 Value	FieldOfTypeInValueType	types	implemented or the code of the type rule	6
 Value	FlipType	syntax kinds not typed here	unreachable, deleted	6
 Value	ForLoop	syntax kinds not typed here	unreachable, deleted	6
-Value	ForOverAnythingButArrayRangeOr	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	FunctionType	syntax kinds not typed here	unreachable, deleted	6
 Value	FunctionWithoutBody	syntax kinds not typed here	unreachable, deleted	6
 Value	GenericArgumentsOnWhichHasNoGeneric	types	implemented or the code of the type rule	6
@@ -81,8 +80,6 @@ Value	IntegerType	syntax kinds not typed here	unreachable, deleted	6
 Value	IsEmptyOfRangeWithMissingBound	unnamed by any sub-family (design D-1)	implemented (T302)	6
 Value	ItemOfChildPlacedInGenerationRead	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
 Value	IteratorConsumerWithOtherArgumentsThanRow	control flow and let forms	implemented; break/continue/return outside its target E0185	6
-Value	IteratorMethodOutsideAppendix	control flow and let forms	implemented; break/continue/return outside its target E0185	6
-Value	IteratorThatIsNotChainWrittenWhere	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	LengthOrBoundThatIsNotInteger	unnamed by any sub-family (design D-1)	E0180 (T302)	6
 Value	LetElse	syntax kinds not typed here	unreachable, deleted	6
 Value	LetPatternThatIsNotName	control flow and let forms	implemented; break/continue/return outside its target E0185	6
@@ -138,13 +135,11 @@ Value	PlacementUsedAsValue	reach	implemented; no such item E0161, not pub E0343,
 Value	PresenceReadThroughFormProbeDoesNotFollow	all	unimplemented; L111 (T660)	6
 Value	RangeExpression	syntax kinds not typed here	unreachable, deleted	6
 Value	RangeOfAnythingButIntegers	control flow and let forms	implemented; break/continue/return outside its target E0185	6
-Value	RangeThatIsNotWrittenWhereIt	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	RangeWithoutBound	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	ReferenceOfUnknownCarriers	elaboration values	implemented (T279)	6
 Value	ResolvedCarrierWhoseDriveTypeHasNo	unnamed by any sub-family (design D-1)	E0187 (T302)	6
 Value	Return	syntax kinds not typed here	unreachable, deleted	6
 Value	ReturnOutsideFunctionThatReturnsEarly	control flow and let forms	implemented; break/continue/return outside its target E0185	6
-Value	RevOfIteratorThatWasFiltered	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	RowReadAsValue	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
 Value	SelfParameter	syntax kinds not typed here	unreachable, deleted	6
 Value	SignalStatement	syntax kinds not typed here	unreachable, deleted	6
@@ -182,7 +177,6 @@ Value	VariantOutsideItsEnum	types	implemented or the code of the type rule	6
 Value	WhereThatIsNotBool	unnamed by any sub-family (design D-1)	E0318 (T302)	6
 Value	WhileLoop	syntax kinds not typed here	unreachable, deleted	6
 Value	WithWidthThatIsNotIntegerLiteral	syntax kinds not typed here	unreachable, deleted	6
-Value	ZipOfIteratorThatWasFiltered	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Analog	AnalysisOfSomethingOtherThanAnAnalysisVariant	event forms	implemented	6
 Analog	AssignmentToSomethingThatIsNoName	"binds a local" inputs	implemented	6
 Analog	BoundStepInsideClosureOrOptionMethod	"binds a local" inputs	implemented	6

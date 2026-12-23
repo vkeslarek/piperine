@@ -123,8 +123,9 @@ impl ExpressionTyping<'_, '_> {
                 let fields = self.state.design.fields_through_alias(self.state.design.alias_named_by(expr), &[]);
                 self.modules().template_value(expr, module, &fields, Some(expected))
             }
-            // `..` where a range is expected takes the range's element type (§1.4.4); with none it has no type to give (§1.5.11)
-            BodyExpressionKind::Range { low: None, high: None, .. } if matches!(expected, CheckedType::Range { .. }) => Some(expected.clone()),
+            // `..` where a range is expected takes the range's element type (§1.4.4); with none it has no type to give (§1.5.11). It has
+            // no bound, so it is no iterator (H.6 rule 3)
+            BodyExpressionKind::Range { low: None, high: None, .. } if let CheckedType::Range { element, .. } = expected => Some(CheckedType::Range { element: element.clone(), iterable: false }),
             // An integer literal where an integer type is expected takes that type (§1 rule 7).
             BodyExpressionKind::Literal(lit) if expected.is_integer() && matches!(&lit.kind, LiteralKind::Integer(text) if !FloatText::is(text)) => {
                 let LiteralKind::Integer(text) = &lit.kind else { return None };
@@ -753,7 +754,7 @@ impl ExpressionTyping<'_, '_> {
             // the type the literal takes (local literal typing).
             Some(else_) if self.block_waits(then) => {
                 // the arms meet in the `if`'s type (§1.2.11)
-                let else_ty = self.infer(else_).map(|found| self.opened(&found));
+                let else_ty = self.infer(else_).map(|found| self.opened_choice(&found));
                 let after_else = self.state.values.flow.end_branch(&before);
                 self.statements(&then.statements, else_ty.as_ref());
                 (else_ty, self.state.values.flow.end_branch(&before), after_else)
@@ -765,7 +766,7 @@ impl ExpressionTyping<'_, '_> {
                     // a `then` that never completes takes the type of the `else`
                     (Some(else_), Some(CheckedType::Never)) => (self.infer(else_), self.state.values.flow.end_branch(&before)),
                     (Some(else_), Some(t)) => {
-                        let t = self.opened(&t);
+                        let t = self.opened_choice(&t);
                         self.check(else_, &t);
                         (Some(t), self.state.values.flow.end_branch(&before))
                     }

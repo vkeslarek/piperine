@@ -195,3 +195,9 @@ rows are in the ledger and in spec.md's tables, marked PARA REVISÃO.
   by the arm the run takes, and is `E0133` where it makes structure. In a function, a node chosen by a parameter was `E0133` at the
   definition; it is judged at each call. A `let` of an array of carriers was `P0001`; it names the array, and is `E0133` when the
   run chooses it. `f(a, f(b, c))` of an inlined function read the parameters of the inner call in the outer body; it reads its own.
+- T882: a range or an iterator given by a call, held in a field, chosen in the run or assigned was `P0001`; it is accepted. So are `zip`
+  of a filtered iterator, `enumerate` of one that is a value, and `for`, `contains`, `is_empty` and the consumers over any of them. A `let`
+  of a chain that reads a local assigned after it read the later value; it reads the value at the `let` (§1.4.6). `rev` of an iterator an
+  `if` or a `match` gives is `E0180` (H.7 rule 3), and so is `..` where `Range<T>` over an integer type is written, as `1..` already was.
+  `is_empty` of a range value without a bound is false (PARA REVISAO: H.6 rule 2 is silent; written in place it stays `P0001`, owner T302).
+- T883 (not written): a bundle bound by a `let`, returned or chosen is still `E0264`, against §7 rule 9.

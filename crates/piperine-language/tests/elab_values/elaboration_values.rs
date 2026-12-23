@@ -291,3 +291,52 @@ fn elab06_ac5_closure_map_value_no_closure_literal_accept() {
     let values = IrReading::param_values(&ElaborationForms::with_params(items, params));
     assert_eq!(values, ["2", "4", "7", "6"]);
 }
+
+/// The designs of C123: one per kind of elaboration value, each bound, passed, returned, stored or chosen as its kind allows.
+struct ValuePositions;
+
+impl ValuePositions {
+    /// The reactions of a `Top` with a carrier `q: Bit<u8>`, each after the items it calls.
+    const REACTIONS: [(&'static str, &'static str, &'static str); 4] = [
+        ("range", "fn span(n: u8) -> Range<u8> { 0u8..n } fn sum(r: Range<u8>) -> u8 { r.sum() } struct Held { r: Range<u8> }",
+         "let r = if q > 1 { span(q) } else { 1u8..3 }; r = 0u8..2; let h = Held { r: r }; q <- sum(h.r) + match q { 0 => 0u8..1, _ => span(3) }.sum();"),
+        ("iterator", "fn odd(n: u8) -> Iterator<u8> { (0u8..n).filter(|x| x % 2 == 1) } fn sum(i: Iterator<u8>) -> u8 { i.sum() } struct Held { i: Iterator<u8> }",
+         "let i = if q > 1 { odd(q) } else { [1u8, 2].iter() }; i = odd(3); let h = Held { i: i }; q <- sum(h.i) + match q { 0 => odd(1), _ => odd(5) }.sum();"),
+        ("closure", "fn adder() -> fn(u8) -> u8 { |x: u8| x + 2 } fn call<F: Fn(u8) -> u8>(f: F) -> u8 { f(1) }",
+         "let f = if q > 1 { adder() } else { |x: u8| x + q }; f = |x: u8| x * 3; let pair = (f, 1u8); q <- call(pair.0);"),
+        ("text", "fn name(c: bool) -> str { if c { \"high\" } else { \"low\" } }",
+         "let s = name(q > 1); s = \"high\"; let pair = (s, 1u8); q <- (pair.0 == match q { 0 => \"low\", _ => name(true) }) as u8;"),
+    ];
+
+    /// A `Top` whose reaction binds, chooses and indexes an array of carriers, and one whose heads choose, pass and store events.
+    const MODULES: [(&'static str, &'static str); 3] = [
+        ("array of carriers", "const FIRST: bool = true;\nmodule Top(in clk: Bit) { signal m: [Bit<u8>; 2] = [0, 0]; signal o: [Bit<u8>; 2] = [0, 0]; }\n\
+          digital for Top { on clk.rise() { let t: [Bit<u8>; 2] = if FIRST { m } else { o }; t[1] <- t[0] + 1; } }"),
+        ("event", "fn other(e: Event) -> Event { e }\nmodule Top(in clk: Bit, in go: Bit) { signal q: Bit<u8> = 0; let pair = (clk.rise(), 1u8); }\n\
+          digital for Top { on other(if go { pair.0 } else { clk.fall() }) { q <- 1; } }"),
+        ("template", "module Cell(a: Electrical) { cs: f64 = 1.0; }\nanalog for Cell { i(a, gnd) +> cs * v(a); }\n\
+          fn pick(big: bool) -> Cell { if big { Cell { cs: 2.0 } } else { Cell } }\n\
+          module Top() { signal x: Electrical; let t = if true { pick(true) } else { Cell }; let c1 = t(x); }"),
+    ];
+}
+
+#[test]
+fn elab06_ac1_bundle_array_carriers_template_str_range_iterator() {
+    // C123 (ELAB-06 AC 1): each kind is accepted bound by a `let`, assigned, passed, returned, stored in an aggregate, matched and
+    // chosen by an `if`, and its IR checks (`SourceElaboration::ir`). A bundle bound by a `let`, returned or chosen is T883's.
+    for (kind, items, body) in ValuePositions::REACTIONS {
+        let ir = SourceElaboration::ir(&ElaborationForms::reacting(items, body), "Top");
+        assert!(ir.print_structural().contains("Top"), "{kind}");
+    }
+    for (kind, source) in ValuePositions::MODULES {
+        let ir = SourceElaboration::ir(source, "Top");
+        assert!(ir.print_structural().contains("Top"), "{kind}");
+    }
+
+    // a loop over a range written where it runs, or bound by a `let`, reads its bounds: no range is made
+    let text = IrReading::function_text(&SourceElaboration::ir(&ElaborationForms::reacting("fn sum(n: u8) -> u8 { let t = 0u8; for k in 0u8..n { t += k; } let r = 0u8..n; t + r.sum() }", "q <- sum(q);"), "Top"), "sum");
+    assert!(!text.contains("true") && !text.contains("call_value"), "{text}");
+    // the evaluator gives what the run gives: 0 + 1 + 2 and 1 + 3
+    let items = "fn span(n: u8) -> Range<u8> { 0u8..n } fn odd(n: u8) -> Iterator<u8> { (0u8..n).filter(|x| x % 2 == 1) }";
+    assert_eq!(IrReading::param_values(&ElaborationForms::with_params(items, "p: u8 = span(3).sum() * 10 + odd(5).sum();")), vec!["34".to_string()]);
+}

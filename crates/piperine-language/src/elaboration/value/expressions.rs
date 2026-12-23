@@ -52,7 +52,10 @@ impl ValueTypes<'_> {
             // A struct, an enum, a tuple and an array are the arena's entries and their composition.
             // a `str` held by a composite value is the leaf that selects its text (§22.9.1 rule 3)
             CheckedType::Struct(_) | CheckedType::Enum(_) | CheckedType::Tuple(_) | CheckedType::Array(..) => self.arena.of(ty, |part| self.part(part)),
-            CheckedType::Node(_) | CheckedType::AnyNode | CheckedType::Module(_) | CheckedType::Carrier { .. } | CheckedType::Str | CheckedType::Never | CheckedType::Range { .. } | CheckedType::Iterator { .. } => None,
+            CheckedType::Node(_) | CheckedType::AnyNode | CheckedType::Module(_) | CheckedType::Carrier { .. } | CheckedType::Str | CheckedType::Never => None,
+            // a range is its bounds and an iterator the function of its positions (`sequence_values.rs`)
+            CheckedType::Range { element, .. } => self.part(element).map(ValueLowering::range_type),
+            CheckedType::Iterator { element, .. } => self.part(element).map(ValueLowering::iterator_type),
             // a record type is the fields of a call, each lowered where it is written (§3.2.13): no value holds one
             CheckedType::Record(_) => None,
             // the elaborator reads types through the substitution (T32): a parameter never reaches the IR
@@ -215,6 +218,10 @@ impl ValueLowering<'_, '_, '_> {
         }
         if let Some(folded) = self.lower_folded_expression(scope, expr, &ty, &origin) {
             return folded;
+        }
+        // a range or an iterator written here, or a name that stands for one, as a value (`sequence_values.rs`)
+        if let Some(sequence) = self.lower_sequence_value(scope, expr, &ty, &origin) {
+            return sequence;
         }
         match &node.kind {
             BodyExpressionKind::Literal(_) => self.lower_literal(expr, ty, origin),
@@ -1020,8 +1027,9 @@ impl ValueLowering<'_, '_, '_> {
                 self.bind_source(scope, binding, init);
                 true
             }
-            // An iterator, a range, or a function or closure that holds a site holds no value: the name stands for its source
-            BodyPatternKind::Identifier { binding, sub: None, .. } if self.is_sequence_binding(binding) || self.analog().holds_site_callable(scope, init) => {
+            // A range or an iterator written here, or a function or closure that holds a site, holds no value: the name stands for
+            // its source
+            BodyPatternKind::Identifier { binding, sub: None, .. } if self.stands_for_sequence(scope, binding, init) || self.analog().holds_site_callable(scope, init) => {
                 self.bind_source(scope, binding, init);
                 true
             }

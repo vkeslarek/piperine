@@ -79,7 +79,7 @@ impl ValueLowering<'_, '_, '_> {
     /// The mutable locals `body` reads that were declared outside it: each gets a copy, the name
     /// now stands for the copy while the body is lowered. Gives the (name, original local) pairs to
     /// restore and the statements that make the copies.
-    fn copy_captured(&mut self, scope: &mut ElaboratorScope, body: BodyExpressionId) -> (Vec<(DeclarationId, u32)>, Vec<LoweredStmt>) {
+    pub(super) fn copy_captured(&mut self, scope: &mut ElaboratorScope, body: BodyExpressionId) -> (Vec<(DeclarationId, u32)>, Vec<LoweredStmt>) {
         let mut inside = Vec::new();
         crate::pom::BodyWalk::new(self.state.design).descendants_depth_first(body, &mut inside);
         let (mut copies, mut lets) = (Vec::new(), Vec::new());

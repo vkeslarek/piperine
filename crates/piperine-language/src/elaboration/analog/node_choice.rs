@@ -308,9 +308,9 @@ impl AnalogLowering<'_, '_, '_> {
         self.chooses_as_bound(bound).then(|| (bound, Rc::clone(call)))
     }
 
-    /// Whether the choice `initializer` of a `let`, lowered where the name is read, chooses as it did at the `let`: no local it reads
-    /// is assigned after it.
-    fn chooses_as_bound(&self, initializer: BodyExpressionId) -> bool {
+    /// Whether the choice or the chain `initializer` of a `let`, lowered where the name is read, chooses as it did at the `let`: no
+    /// local it reads is assigned after it.
+    pub(in crate::elaboration) fn chooses_as_bound(&self, initializer: BodyExpressionId) -> bool {
         let design = self.state.design;
         let (owner, end) = (design.expression_node(initializer).owner, design.expression_node(initializer).span.end);
         self.read_bindings(initializer).into_iter().filter(|read| self.state.types.is_assigned(*read)).all(|read| {
