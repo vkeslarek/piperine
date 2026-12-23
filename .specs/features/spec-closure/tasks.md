@@ -9973,6 +9973,7 @@ A function with no `self` and a constant of a trait reached through a type param
 - [ ] `constants::a_str_literal_pattern_is_refused_by_name` passes (`lang-elab-values`)
 - [ ] `constants::a_call_in_a_const_argument_over_a_generic_parameter_is_typed` passes: `R::<{two() * N + 1}>` inside a generic module elaborates with `n = 5` (`lang-elab-values`)
 - [ ] `constants::a_method_in_a_generic_fn_reads_the_caller_under_the_callers_arguments` passes: `encode` of a generic `enum` and of an `Option<[bool; N]>` in a generic `fn` folds (`lang-elab-values`)
+- [ ] `constants::an_encode_of_a_str_or_a_function_is_a_type_error` passes: `E0180`, never `P0004` (`lang-elab-values`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_values/constants.rs` (one form per sub-family run, one refusal per code)
 **Gate**: Build; Run lang-elab-values

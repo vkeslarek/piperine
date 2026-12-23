@@ -69,6 +69,15 @@ impl ConstEval<'_, '_> {
         Ok(self.make(CompositeKind::Option, value.into_iter().collect()))
     }
 
+    /// The fault of an `encode` or `decode` over `ty`, which has no row of levels: a `str` or a function in the value is the
+    /// program's fault, any other type one the check or this evaluator failed to lay out.
+    fn without_layout(site: LevelSite, ty: &CheckedType) -> ConstFault {
+        match ty {
+            CheckedType::Str | CheckedType::Fn(..) => ConstFault::mistyped(site.0, "an `encode` of a type with no layout"),
+            _ => ConstFault::internal(site.0, "an `encode` of a type with no layout"),
+        }
+    }
+
     /// The number of levels of `ty` (§2 table); `None` for a type with no layout of its own here.
     fn level_count(&mut self, site: LevelSite, ty: &CheckedType) -> Result<u32, ConstFault> {
         let no_layout = || ConstFault::internal(site.0, "an `encode` of a type with no layout");
@@ -92,7 +101,7 @@ impl ConstEval<'_, '_> {
                 let tag = self.types.enum_tag(nominal.declaration).map(|tag| tag.tag_levels).ok_or_else(no_layout)?;
                 tag + self.widest_payload(site, nominal)?
             }
-            _ => return Err(no_layout()),
+            _ => return Err(Self::without_layout(site, ty)),
         })
     }
 
@@ -182,7 +191,7 @@ impl ConstEval<'_, '_> {
                 out.resize(start + width as usize, false);
             }
             (CheckedType::Enum(nominal), value) => self.put_variant(site, nominal, value, out)?,
-            _ => return Err(no_layout()),
+            (ty, _) => return Err(Self::without_layout(site, ty)),
         }
         Ok(())
     }
@@ -268,7 +277,7 @@ impl ConstEval<'_, '_> {
                 return Ok(held.map(|held| self.make(CompositeKind::Option, vec![held])));
             }
             CheckedType::Enum(nominal) => return self.take_variant(site, nominal, levels),
-            _ => return Err(no_layout()),
+            _ => return Err(Self::without_layout(site, ty)),
         }))
     }
 

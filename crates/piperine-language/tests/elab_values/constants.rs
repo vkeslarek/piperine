@@ -293,3 +293,16 @@ fn a_call_in_a_const_argument_over_a_generic_parameter_is_typed() {
     let held = ir.instance_at("Top.t.x").expect("the instance of R");
     assert_eq!(held.params().first().expect("the param n").to_string(), "5", "{source}");
 }
+
+#[test]
+fn an_encode_of_a_str_or_a_function_is_a_type_error() {
+    // §2 (T264): a `str` or a function has no levels, the program's fault: `E0180`, not a defect of the compiler
+    for source in [
+        "const K: bool = Some(\"a\").encode()[0];\nmodule Top() { p: bool = K; }",
+        "#[derive(Repr)] struct P<F> { f: F }\nfn g() -> bool { P { f: |x: u8| x }.encode()[0] }\nconst K: bool = g();\nmodule Top() { p: bool = K; }",
+    ] {
+        let Err(found) = WrittenPosition::value_of(source) else { panic!("{source} is refused") };
+        assert!(found.iter().any(|(code, _)| code == "E0180"), "{source}: {found:?}");
+        assert!(found.iter().all(|(code, _)| code != "P0004"), "{source}: {found:?}");
+    }
+}
