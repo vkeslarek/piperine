@@ -1,1 +1,123 @@
 //! `Sweep::run`: the points of the grid run, and the one table of their rows.
+
+use super::axis::SweepGrid;
+use super::point::PointOutcome;
+use super::runner::BatchRunner;
+use super::{BatchOptions, BatchSink, Sweep};
+use crate::compiled_design::CompiledDesign;
+use crate::failure::Failure;
+use crate::host_value::HostValue;
+use crate::request::RunSpec;
+use crate::table::Table;
+
+impl Sweep {
+    /// The run of `spec` at every point of the grid, on `design`, as one table: a column per axis, named by its param's full
+    /// path, then the columns of the first point that ran; each row of a point after the point's values. Every point reaches
+    /// `sink`; one that failed, or whose columns are not the first one's (`P0010`), adds no row and the sweep goes on.
+    ///
+    /// An axis of no param is `E0801` and an axis of no point `P0010`, before any point runs.
+    pub fn run(&self, design: &CompiledDesign, spec: &RunSpec, options: &BatchOptions, sink: &mut dyn BatchSink) -> Result<Table, Failure> {
+        let mut grid = SweepGrid::of(self, design.ir(), design.ir().top().path())?;
+        let mut table = SweepTable::new(grid.labels());
+        BatchRunner::new(design, spec, options).run(&mut grid, &mut |outcome: PointOutcome| {
+            let shown = outcome.shown().and_then(|result| {
+                table.push(&outcome.values, &result.table)?;
+                Ok(result)
+            });
+            sink.point(outcome.index, &outcome.values, &shown);
+        })?;
+        Ok(table.table())
+    }
+}
+
+/// The table of a sweep as its points come in.
+struct SweepTable {
+    /// The columns of the axes.
+    labels: Vec<String>,
+    /// The columns of the first point that ran; `None` before it.
+    columns: Option<Vec<String>>,
+    /// The rows so far.
+    rows: Table,
+}
+
+impl SweepTable {
+    /// A table with the axis columns `labels` and no row.
+    fn new(labels: &[String]) -> SweepTable {
+        SweepTable { labels: labels.to_vec(), columns: None, rows: Table { columns: labels.to_vec(), rows: Vec::new() } }
+    }
+
+    /// Adds the rows of `point`, the table of the point that sets `values`, each after those values. `P0010` naming both
+    /// lists, and nothing added, when its columns are not those of the first point pushed.
+    fn push(&mut self, values: &[(String, HostValue)], point: &Table) -> Result<(), Failure> {
+        match &self.columns {
+            None => {
+                self.rows.columns = self.labels.iter().chain(&point.columns).cloned().collect();
+                self.columns = Some(point.columns.clone());
+            }
+            Some(first) if *first != point.columns => {
+                let message = format!(
+                    "the table of this point has the columns [{}], and the first point's has [{}]: a sweep has one table",
+                    point.columns.join(", "),
+                    first.join(", ")
+                );
+                return Err(Failure::Host { code: "P0010", message });
+            }
+            Some(_) => {}
+        }
+        for row in &point.rows {
+            self.rows.rows.push(values.iter().map(|(_, value)| value.cell()).chain(row.iter().cloned()).collect());
+        }
+        Ok(())
+    }
+
+    /// The table of the rows pushed.
+    fn table(self) -> Table {
+        self.rows
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::SweepTable;
+    use crate::failure::Failure;
+    use crate::host_value::HostValue;
+    use crate::table::{Table, TableCell};
+
+    /// The points these tests push.
+    struct Points;
+
+    impl Points {
+        /// A table of one row of reals under `columns`.
+        fn table(columns: &[&str]) -> Table {
+            Table {
+                columns: columns.iter().map(|name| name.to_string()).collect(),
+                rows: vec![columns.iter().map(|_| TableCell::Real(1.0)).collect()],
+            }
+        }
+
+        /// The values of a point that sets `Top.r` to `value`.
+        fn values(value: f64) -> Vec<(String, HostValue)> {
+            vec![("Top.r".to_string(), HostValue::Real(value))]
+        }
+    }
+
+    #[test]
+    fn smo03_ac12_a_point_with_other_columns_fails_with_p0010() {
+        let mut table = SweepTable::new(&["Top.r".to_string()]);
+        table.push(&Points::values(1.0), &Points::table(&["a", "c"])).unwrap_or_else(|f| panic!("{f}"));
+        match table.push(&Points::values(2.0), &Points::table(&["a", "b"])) {
+            Err(Failure::Host { code: "P0010", message }) => assert!(message.contains("[a, b]") && message.contains("[a, c]"), "{message}"),
+            other => panic!("P0010, found {other:?}"),
+        }
+        let whole = table.table();
+        assert_eq!(whole.columns, ["Top.r", "a", "c"]);
+        assert_eq!(whole.rows, [vec![TableCell::Real(1.0), TableCell::Real(1.0), TableCell::Real(1.0)]]);
+    }
+
+    #[test]
+    fn a_sweep_with_no_point_that_ran_has_the_axis_columns_alone() {
+        let whole = SweepTable::new(&["Top.r".to_string()]).table();
+        assert_eq!(whole.columns, ["Top.r"]);
+        assert!(whole.rows.is_empty());
+    }
+}
