@@ -18,7 +18,7 @@ use super::limit::{LimitState, Limits};
 use super::slot_view::SlotView;
 use super::small_signal::{ComplexStamps, NoiseColumn, SmallSignal, StimulusColumn, TermLinearization};
 use super::watch::{WatchAccepted, TraceRecord, Watched, Watches};
-use super::plan::{AmbientRead, AnalogPlan, DeviceInstancePlan, DevicePlanSource, FnPlan, KernelRole, TermPlan};
+use super::plan::{AmbientRead, AnalogPlan, DeviceInstancePlan, DevicePlanSource, FnPlan, HeldRead, KernelRole, TermPlan};
 use crate::error::{AnalogError, RunCode, SolverDomain};
 use crate::math::integration::DdtState;
 use crate::math::linear::Stamp;
@@ -788,7 +788,8 @@ impl Assembly {
     /// `∂F/∂param` of one instance at the equilibrium iterate `x` (ABI Annex D
     /// "Host procedures"): the residual-shaped right-side stamps
     /// `Rhs(plus, Σ g·d)` and `Rhs(minus, −Σ g·d)` of every `FLOW` term whose
-    /// value has a partial `g` against a discrete pin of `wrt`. `wrt` lists
+    /// value has a partial `g` against a discrete pin of `wrt`, its own or
+    /// through the limits it reads. `wrt` lists
     /// each such pin with `d`, the derivative of its bytes with respect to the
     /// param (1 for the param's own pin, the chained product through discrete
     /// functions for a derived pin). Partials against a param are seeded only
@@ -806,11 +807,8 @@ impl Assembly {
         let st = &self.state[instance];
         let ctx = AssemblyReads { solution: x, ambient: amb, slots: &self.slots, previous: &self.previous, held: &st.held, lag: 0.0 };
         let pins = ParamPins { listed: wrt };
-        let mut d = vec![0.0; inst.terms.len()];
         let mut scratch: Vec<u8> = Vec::new();
-        for f in inst.functions.iter().filter(|f| f.rows && !f.limits) {
-            pins.add_derivatives(inst, f, &ctx, &mut scratch, &mut d)?;
-        }
+        let d = pins.term_derivatives(inst, st, &ctx, &mut scratch)?;
         let mut out = Vec::new();
         for (ti, t) in inst.terms.iter().enumerate() {
             let g = match t.operator {
@@ -878,6 +876,14 @@ impl Assembly {
 struct ParamPins<'a> {
     /// Each such pin with `d`.
     listed: &'a [(DiscretePinIndex, f64)],
+}
+
+/// The derivatives of one instance's values against a param, at an iterate.
+struct ParamDerivatives {
+    /// Of each term's value.
+    terms: Vec<f64>,
+    /// Of each limit's proposed value, with those of the limits it reads.
+    limits: Vec<f64>,
 }
 
 impl ParamPins<'_> {
@@ -964,9 +970,34 @@ impl ParamPins<'_> {
         Ok(RealCell::read(&out[write]))
     }
 
-    /// Adds to `d`, per term, `g·d` for every partial `g` of function `f` that a pin of `listed` reaches:
+    /// The derivative of each term's value: its own partials against the listed pins, and those of the limits it reads by its
+    /// partial against each. The partials against the limits are those of the last evaluation.
+    fn term_derivatives(&self, inst: &DeviceInstancePlan, st: &InstanceState, ctx: &AssemblyReads<'_>, scratch: &mut Vec<u8>) -> Result<Vec<f64>, AnalogError> {
+        let mut d = ParamDerivatives { terms: vec![0.0; inst.terms.len()], limits: vec![0.0; inst.limits.len()] };
+        for &function in &inst.limit_order {
+            self.add_derivatives(inst, &inst.functions[function], ctx, scratch, &mut d)?;
+            for (position, limit) in inst.limits.iter().enumerate() {
+                let Some((proposer, _)) = limit.proposed.filter(|(proposer, _)| *proposer == function) else { continue };
+                d.limits[position] += limit.chain.iter().map(|link| st.functions[proposer].jacobian[link.partial] * d.limits[link.limit]).sum::<f64>();
+            }
+        }
+        for f in inst.functions.iter().filter(|f| f.rows && !f.limits) {
+            self.add_derivatives(inst, f, ctx, scratch, &mut d)?;
+        }
+        for (derivative, term) in d.terms.iter_mut().zip(&inst.terms) {
+            let Some((writer, _)) = term.value else { continue };
+            for (partial, held) in &term.via {
+                if let HeldRead::Limit(limit) = held {
+                    *derivative += st.functions[writer].jacobian[*partial] * d.limits[*limit];
+                }
+            }
+        }
+        Ok(d.terms)
+    }
+
+    /// Adds to `d`, per term and per limit, `g·d` for every partial `g` of function `f` that a pin of `listed` reaches:
     /// evaluates `f` seeding only those partials. A function none of them reach is not called.
-    fn add_derivatives(&self, inst: &DeviceInstancePlan, f: &FnPlan, ctx: &AssemblyReads<'_>, scratch: &mut Vec<u8>, d: &mut [f64]) -> Result<(), AnalogError> {
+    fn add_derivatives(&self, inst: &DeviceInstancePlan, f: &FnPlan, ctx: &AssemblyReads<'_>, scratch: &mut Vec<u8>, d: &mut ParamDerivatives) -> Result<(), AnalogError> {
         let reads_of_partials = f.partial_reads.iter().map(|read| f.discrete_reads.get(*read).copied().flatten());
         let seed: Vec<u8> = reads_of_partials.clone().map(|read| u8::from(self.derivative(read).is_some())).collect();
         if seed.iter().all(|s| *s == 0) {
@@ -993,8 +1024,13 @@ impl ParamPins<'_> {
             AnalogError::device(format!("instance `{}`: function `{}` ({}): {e}", inst.path, f.name, f.origin))
         })?;
         for (pi, read) in reads_of_partials.enumerate() {
-            let (Some((_, dp)), Some(term)) = (self.derivative(read), f.term_partials[pi]) else { continue };
-            d[term] += jac[pi] * dp;
+            let Some((_, dp)) = self.derivative(read) else { continue };
+            if let Some(term) = f.term_partials[pi] {
+                d.terms[term] += jac[pi] * dp;
+            }
+            if let Some(limit) = f.limit_partials[pi] {
+                d.limits[limit] += jac[pi] * dp;
+            }
         }
         Ok(())
     }
