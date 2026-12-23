@@ -9,6 +9,7 @@ use crate::pom::{BodyExpressionId, DeclarationId, FileId, ReactionData};
 use crate::types::check::TypeCheckContext;
 use crate::types::stage::ReactionBody;
 use super::CarrierTyping;
+use super::drives::DrivenBothWays;
 use super::element_target::{DriveKind, DriveTarget, Element};
 use crate::types::CheckedType;
 
@@ -101,8 +102,7 @@ impl CarrierTyping<'_, '_> {
         let element_defined = self.state.carriers.book.element_drives.reaches(carrier, Some(element), Some(DriveKind::Definition));
         if element != Element::Whole || self.state.carriers.book.element_drives.reaches(carrier, None, Some(DriveKind::Definition)) {
             if element_defined || (self.state.carriers.book.defined.contains_key(&carrier) && element == Element::Whole) {
-                let name = self.state.design.declaration_data(carrier).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
-                self.coded(file, "E0221", place_span, format!("`{name}` has a definition and a commit of one element in one module: an element is driven by one or the other (§5.2, §8.2.20)"), "definition and commit");
+                self.driven_both_ways(file, place_span, carrier, DrivenBothWays::Element);
             }
             if element != Element::Whole {
                 self.state.carriers.book.drive_element(carrier, element, DriveKind::Commit, place_span);
@@ -110,8 +110,7 @@ impl CarrierTyping<'_, '_> {
             }
         }
         if self.state.carriers.book.defined.contains_key(&carrier) {
-            let name = self.state.design.declaration_data(carrier).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
-            self.coded(file, "E0221", place_span, format!("`{name}` has a definition and a commit in one module: a carrier is driven by one or the other (§5.2, §8.2.20)"), "definition and commit");
+            self.driven_both_ways(file, place_span, carrier, DrivenBothWays::Carrier);
         }
         self.state.carriers.book.committed.entry(carrier).or_insert(place_span);
     }

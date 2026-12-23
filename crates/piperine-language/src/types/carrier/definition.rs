@@ -1,6 +1,6 @@
 //! Definitions (part III §8.2): `place = expr [after d];` makes this module's drive of a
 //! discrete carrier a function of what the expression reads. The target is one the module may
-//! drive (`E0222`; an element or a field of one: `element_target.rs`), the expression has the carrier's value type (`E0337`) and is discrete
+//! drive (`E0222`, `drives.rs`; an element or a field of one: `element_target.rs`), the expression has the carrier's value type (`E0337`) and is discrete
 //! (`E0336`), a delay is an `f64` (`E0433`), a carrier is defined once (`E0335`), an undelayed
 //! definition leaves an initial value no room (`E0338`) and a loop of undelayed definitions is
 //! `E0339`. The same targets, under the same rules, are those of a commit (`reaction.rs`).
@@ -13,6 +13,7 @@ use crate::pom::{DeclarationId, DeclarationKind, DefinitionData, BodyExpressionI
 
 use crate::types::analog::nature_rules::NatureRules;
 use super::CarrierTyping;
+use super::drives::DrivenBothWays;
 use super::element_target::{DriveKind, DriveTarget, Element};
 use crate::types::CheckedType;
 
@@ -123,37 +124,30 @@ impl CarrierTyping<'_, '_> {
     fn declared_target(&mut self, place: BodyExpressionId, decl: DeclarationId, what: &str) -> Option<DriveTarget> {
         let node = self.state.design.expression_node(place).clone();
         let file = self.file_of_expression(place);
-        let (port_ty, direction) = match &self.state.design.declaration_data(decl).kind {
-            DeclarationKind::Port(p) => (Some(p.value_type), p.direction),
-            DeclarationKind::Signal(s) => (Some(s.value_type), None),
-            DeclarationKind::Param(_) => return self.not_drivable(file, node.span, what, "a param"),
-            DeclarationKind::Binding(_) => return self.not_drivable(file, node.span, what, "a `let` name"),
-            _ => return self.not_drivable(file, node.span, what, "not a discrete carrier"),
+        let written = match &self.state.design.declaration_data(decl).kind {
+            DeclarationKind::Port(p) => Some(p.value_type),
+            DeclarationKind::Signal(s) => Some(s.value_type),
+            _ => None,
         };
         // a carrier declared inside generation is the array of its elements to a place outside its loops (§8.2.23)
-        let ty = port_ty.and_then(|t| self.port_type(t)).map(|ty| self.modules().generated_read(place, decl, ty))?;
-        match ty {
+        let ty = match written {
+            Some(written) => Some(self.port_type(written).map(|ty| self.modules().generated_read(place, decl, ty))?),
+            None => None,
+        };
+        if let Some(why) = self.drive_owner(decl, ty.as_ref()).refusal() {
+            return self.not_drivable(file, node.span, what, why);
+        }
+        match ty? {
             CheckedType::Carrier { value, .. } => {
-                if direction == Some(crate::msl::ast::Direction::In) {
-                    return self.not_drivable(file, node.span, what, "an `in` port: a module never writes its own input (§5.2.5)");
-                }
                 self.state.result.expressions[place.index()] = Some((*value).clone());
                 Some(DriveTarget { carrier: decl, held: *value, element: Element::Whole, reached: false })
             }
-            array @ CheckedType::Array(..) if matches!(array.innermost(), CheckedType::Carrier { .. }) => {
+            _ => {
                 self.refuse_with(file, node.span, ValueForm::OfWholeArrayOfCarriersOrOf, [what.to_string()]);
                 self.state.carriers.book.refused.insert(decl);
                 None
             }
-            _ => self.not_drivable(file, node.span, what, "a node, not a discrete carrier"),
         }
-    }
-
-    /// `E0222`: the target of a `what` is `why`, which this module may not drive; `None` after the report.
-    fn not_drivable(&mut self, file: crate::pom::FileId, span: Span, what: &str, why: &str) -> Option<DriveTarget> {
-        let why = if why.starts_with("a ") || why.starts_with("an ") || why.starts_with("not ") { why.to_string() } else { format!("a {why}") };
-        self.coded(file, "E0222", span, format!("the target of a {what} is {why}, which this module may not drive (§8.2.10)"), "this module may not drive it");
-        None
     }
 
     /// `place = value [after delay];`
@@ -212,7 +206,7 @@ impl CarrierTyping<'_, '_> {
         if shared(DriveKind::Definition, &self.state.carriers.book) {
             self.coded(file, "E0335", span, format!("two definitions of `{name}` share an element (§8.2.20)"), "defined twice");
         } else if shared(DriveKind::Commit, &self.state.carriers.book) || (element != Element::Unfolded && self.state.carriers.book.committed.contains_key(&carrier)) {
-            self.coded(file, "E0221", span, format!("`{name}` has a definition and a commit of one element in one module: an element is driven by one or the other (§5.2, §8.2.20)"), "definition and commit");
+            self.driven_both_ways(file, span, carrier, DrivenBothWays::Element);
         }
         // an initial value under a definition of some elements is the value of the others (§8.2.21, "on the levels defined"): `E0338` is raised once every element is defined (`coverage.rs`)
         if undelayed {

@@ -100,20 +100,15 @@ impl CarrierTyping<'_, '_> {
             self.expressions().infer(place);
             return None;
         };
-        let (port_ty, direction) = match &self.state.design.declaration_data(decl).kind {
-            DeclarationKind::Port(p) => (p.value_type, p.direction),
-            DeclarationKind::Signal(s) => (s.value_type, None),
+        let port_ty = match &self.state.design.declaration_data(decl).kind {
+            DeclarationKind::Port(p) => p.value_type,
+            DeclarationKind::Signal(s) => s.value_type,
             _ => return None,
         };
         // a carrier declared inside generation is the array of its elements to a place outside its loops (§8.2.23)
         let declared = self.port_type(port_ty).map(|declared| self.modules().generated_read(root, decl, declared))?;
-        if !matches!(declared.innermost(), CheckedType::Carrier { .. }) {
-            self.coded(file, "E0222", span, format!("the target of a {what} is a node, not a discrete carrier (§8.2.10)"), "a node, not a carrier");
-            return None;
-        }
-        if direction == Some(crate::msl::ast::Direction::In) {
-            self.coded(file, "E0222", span, format!("the target of a {what} is an `in` port: a module never writes its own input (§5.2.5)"), "an `in` port");
-            return None;
+        if let Some(why) = self.drive_owner(decl, Some(&declared)).refusal() {
+            return self.not_drivable(file, span, what, why);
         }
         // one index for each level of the array of carriers names the element
         let (mut levels, mut at) = (Vec::new(), &declared);
