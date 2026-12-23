@@ -141,7 +141,7 @@ fn the_clipper_clips_near_the_forward_voltage_and_the_clip_record_confirms_the_h
 
 #[test]
 fn a_louder_second_diode_clips_the_negative_half_higher() {
-    // analog~494273f4: "Give d2 a different diode: Diode(gnd, vout) { n: 2.0 }. Which half of the output
+    // analog~c7df80fe: "Give d2 a different diode: Diode(gnd, vout) { n: 2.0 }. Which half of the output
     // wave is clipped higher now, and at roughly what voltage? (The negative half: an ideality factor of 2
     // doubles the voltage for the same current, to about 1.3 V.)" On the Book's clipper with that second diode
     let chapter = Chapter::read();

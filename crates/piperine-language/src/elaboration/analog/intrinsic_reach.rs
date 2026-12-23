@@ -117,13 +117,35 @@ impl AnalogLowering<'_, '_, '_> {
         };
         let mut standalone = Self::standalone_scope(scope);
         standalone.values.locals = scope.values.locals.clone();
-        standalone.analog.branch_conditions.extend(guard);
+        Self::enter_expansion(scope, &mut standalone, call, (reach, guard));
         // a statement of the body is no statement of the `analog` block's own list: a `bound_step` there is moved to it
         standalone.analog.block_depth = 1;
         standalone.analog.symbolic_calls |= reach.differentiates;
-        let lowered = self.values().expand_closure_body(&mut standalone, (source, bound_as), arguments)?;
+        let lowered = self.values().expand_closure_body(&mut standalone, (source, bound_as), arguments);
+        scope.exchange_limit_sites(&mut standalone);
+        let lowered = lowered?;
         scope.adopt_standalone(&mut standalone);
         scope.values.locals = standalone.values.locals;
         Some(lowered)
+    }
+
+    /// Prepares `standalone`, the scope the body the call `call` runs is lowered in, for the sites `reach` says it reaches: they
+    /// run under the arms around the call, held as `guard` for a `bound_step` and as the arms themselves for a `limit`, and a
+    /// `limit` is numbered among those of `scope`.
+    pub(super) fn enter_expansion(scope: &mut ElaboratorScope, standalone: &mut ElaboratorScope, call: BodyExpressionId, (reach, guard): (IntrinsicReach, Option<LoweredExpr>)) {
+        if reach.limits {
+            standalone.analog.guards = scope.analog.guards.clone();
+        } else {
+            standalone.analog.branch_conditions.extend(guard);
+        }
+        scope.exchange_limit_sites(standalone);
+        standalone.analog.expanded_calls.push(call);
+    }
+
+    /// Whether the call of `function` is expanded in a scope that holds no local: it places a site under a condition of its own,
+    /// which the solver evaluates apart from the block.
+    pub(super) fn expands_alone(&self, function: DeclarationId, reach: IntrinsicReach) -> bool {
+        let decides = |body: &crate::pom::BlockNode| self.body_expressions(body).into_iter().any(|inside| matches!(self.state.design.expression_node(inside).kind, BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. }));
+        reach.bounds || (reach.limits && matches!(&self.state.design.declaration_data(function).kind, DeclarationKind::Fn(declared) if declared.body.as_ref().is_some_and(decides)))
     }
 }

@@ -461,7 +461,7 @@ impl Switching {
         AnalogSite { name: name.into(), origin: Self::at(), enabled }
     }
 
-    /// `limit(v(a), |..| 0.0)` of site 0.
+    /// `limit(a, |..| 0.0)` of site 0.
     fn limit_read(b: &mut IrBuilder) -> ExpressionId {
         let x = Self::expression_builder(b).probe(Terminal::Node(0), Terminal::Ground);
         let function = Self::expression_builder(b).real(0.0);
@@ -501,6 +501,16 @@ fn a_limit_under_a_condition_needs_enabled() {
     let body = guarded.bodies().next().expect("a body");
     assert_eq!(body.carrier_reads(DependencyTarget::Limit(0)), vec![0], "the site reads what enables it");
     assert!(guarded.to_string().contains("limit L0 \"lim\" enabled en"), "{}", guarded);
+}
+
+#[test]
+fn a_limit_read_at_the_top_is_read_again_under_a_condition() {
+    // `i(a, gnd) +> x; if en { i(a, gnd) +> x; }` where `x` is one `limit`: the site runs whatever `en` is, so it has no `enabled`.
+    let ir = Switching::ir_with_sites(BranchKind::Flow, |b| {
+        let read = Switching::limit_read(b);
+        Written { analog: vec![Operators::contribute(b, read), Switching::read_under_a_condition(b, read)], limits: vec![Switching::named("lim", None)], ..Written::default() }
+    });
+    assert_eq!(ir.check(), vec![], "{}", ir);
 }
 
 #[test]

@@ -293,7 +293,7 @@ event times and records are those of the run without gradients.
 
 | Code | Condition | Phase |
 | --- | --- | --- |
-| `E0807` | No gradient: a grazing crossing. The diagnostic names the `cross` instance and `t*`. | host |
+| `E0807` | No gradient: a grazing crossing. The diagnostic names the `cross` and `t*`. | host |
 | `E0808` | No gradient: an event appears or disappears as the param moves. The diagnostic names the event. | host |
 | `E0809` | A gradient is requested with respect to a param that has none (rule 6), or that the session excludes. | host |
 

@@ -32,9 +32,9 @@ fn a_site_or_contribution_under_if_is_p0001() {
     // `||` (T21). Kept under its name; each form lowers, a guarded `limit` carrying its `enabled`
     // (AS-06 AC 1), and a `limit` or `ac_stim` that is not guarded carries none.
     for (form, body, enabled) in [
-        ("limit under if", "let x = if v(p) > 0.0 { limit(v(p), |a, b| a) } else { 0.0 };", true),
-        ("limit right of &&", "let c = v(p) > 0.0 && limit(v(p), |a, b| a) > 0.0;", true),
-        ("limit right of ||", "let c = v(p) > 0.0 || limit(v(p), |a, b| a) > 0.0;", true),
+        ("limit under if", "let x = if v(p) > 0.0 { limit(p, |a, b| a) } else { 0.0 };", true),
+        ("limit right of &&", "let c = v(p) > 0.0 && limit(p, |a, b| a) > 0.0;", true),
+        ("limit right of ||", "let c = v(p) > 0.0 || limit(p, |a, b| a) > 0.0;", true),
         ("ac_stim under if", "let x = if v(p) > 0.0 { ac_stim(1.0) } else { 0.0 };", false),
         ("ac_stim right of &&", "let c = v(p) > 0.0 && ac_stim(1.0) > 0.0;", false),
         ("ac_stim right of ||", "let c = v(p) > 0.0 || ac_stim(1.0) > 0.0;", false),
@@ -122,7 +122,7 @@ fn a_diagnostic_means_no_ir() {
 fn a_site_on_the_left_of_a_short_circuit_still_lowers() {
     // The left operand always runs, so a site there is unconditional (ELAB-06, AC 1).
     for op in ["&&", "||"] {
-        let src = format!("module M(p: Electrical, n: Electrical) {{ }}\nanalog for M {{ let c = limit(v(p), |a, b| a) > 0.0 {op} v(p) > 0.0; let d = ac_stim(1.0) > 0.0 {op} v(p) > 0.0; }}\nmodule Top() {{ signal s: Electrical; let m = M {{ }}(s, gnd); }}");
+        let src = format!("module M(p: Electrical, n: Electrical) {{ }}\nanalog for M {{ let c = limit(p, |a, b| a) > 0.0 {op} v(p) > 0.0; let d = ac_stim(1.0) > 0.0 {op} v(p) > 0.0; }}\nmodule Top() {{ signal s: Electrical; let m = M {{ }}(s, gnd); }}");
         let ir = SourceElaboration::ir(&src, "Top");
         let text = ir.to_string();
         assert!(text.contains("limit L0") && text.contains("stim"), "{op}: {text}");

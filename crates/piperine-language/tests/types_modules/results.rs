@@ -14,7 +14,7 @@ const TWICE: &str = "module twice(x: f64) -> f64 { 2.0 * x }\n";
 fn a_module_with_a_result_is_typed() {
     // DIG-06 AC 1 (§8 rule 3): a module with value inputs and `-> T` whose last expression has the
     // type `T`; any other type is `E0301`, at the result; no result is `E0301` at the module.
-    let src = format!("{TWICE}module ev(x: Electrical) -> Event {{ cross(v(x)) }}\nmodule Top() {{ let a = twice(1.0); }}");
+    let src = format!("{TWICE}module ev(x: Electrical) -> Event {{ cross(x) }}\nmodule Top() {{ let a = twice(1.0); }}");
     let design = CheckedSource::standard_design_of(&src);
     let types = CheckedSource::checked(&design, &src);
     // A read of a value input has its type.
@@ -39,7 +39,7 @@ fn a_module_with_a_result_is_typed() {
     assert_eq!((CheckedSource::codes(&d), CheckedSource::snippet(src, &d[0])), (vec!["E0311".to_string()], "1.0"));
 
     // `transition`, `above` and `init` of the stdlib, placed as the buck and `A2D` place them.
-    let src = "module Top(in g: Bit, p: Electrical, out d: Bit) {\n    let gate = transition(if g { 1.0 } else { 0.0 }, 0.0, 5n, 5n);\n    let up = above(v(p));\n    let start = init();\n    let cmp = A2D(p, d) { vth: 0.74, hyst: 20m };\n}\nanalog for Top { v(p) +> gate; }\ndigital for Top { on up { } on start { } }";
+    let src = "module Top(in g: Bit, p: Electrical, out d: Bit) {\n    let gate = transition(if g { 1.0 } else { 0.0 }, 0.0, 5n, 5n);\n    let up = above(p);\n    let start = init();\n    let cmp = A2D(p, d) { vth: 0.74, hyst: 20m };\n}\nanalog for Top { v(p) +> gate; }\ndigital for Top { on up { } on start { } }";
     let design = CheckedSource::standard_design_of(src);
     let types = CheckedSource::checked(&design, src);
     assert_eq!([types.local(CheckedSource::root_binding(&design, "gate")), types.local(CheckedSource::root_binding(&design, "up")), types.local(CheckedSource::root_binding(&design, "start"))], [Some(&CheckedType::F64), Some(&CheckedType::Event), Some(&CheckedType::Event)]);
@@ -51,7 +51,7 @@ fn a_module_with_a_result_is_typed() {
 fn a_placement_has_its_result_type() {
     // DIG-06 AC 2 (§8.3.4): a placement in a body `let`, an `analog` block, an event position and an
     // argument of another placement has the type of the result; a module without one, the module.
-    let src = format!("{TWICE}module ev(x: Electrical) -> Event {{ cross(v(x)) }}\nmodule Plain(a: Electrical) {{ }}\nmodule Top(p: Electrical) {{\n    let a = twice(1.0);\n    let nested = twice(twice(2.0));\n    let inst = Plain(p);\n}}\nanalog for Top {{ let b = twice(v(p)); }}\ndigital for Top {{ on ev(p) {{ }} }}");
+    let src = format!("{TWICE}module ev(x: Electrical) -> Event {{ cross(x) }}\nmodule Plain(a: Electrical) {{ }}\nmodule Top(p: Electrical) {{\n    let a = twice(1.0);\n    let nested = twice(twice(2.0));\n    let inst = Plain(p);\n}}\nanalog for Top {{ let b = twice(v(p)); }}\ndigital for Top {{ on ev(p) {{ }} }}");
     let design = CheckedSource::standard_design_of(&src);
     let types = CheckedSource::checked(&design, &src);
     assert_eq!([types.local(CheckedSource::root_binding(&design, "a")), types.local(CheckedSource::root_binding(&design, "nested")), types.local(CheckedSource::root_binding(&design, "b"))], [Some(&CheckedType::F64), Some(&CheckedType::F64), Some(&CheckedType::F64)]);
@@ -64,7 +64,7 @@ fn a_placement_has_its_result_type() {
     assert_eq!((types.value_type(inner[0]), types.callee(inner[0])), (Some(&CheckedType::F64), Some(Callee::Module(twice))));
     // A result placed in an event position outside one is `E0354` (§8.3.10), proved by
     // `an_event_result_outside_an_event_position_is_e0354`; it was `E0441`.
-    let src = format!("module ev(x: Electrical) -> Event {{ cross(v(x)) }}\nmodule Top(p: Electrical) {{ }}\nanalog for Top {{ let e = ev(p); }}");
+    let src = format!("module ev(x: Electrical) -> Event {{ cross(x) }}\nmodule Top(p: Electrical) {{ }}\nanalog for Top {{ let e = ev(p); }}");
     let d = CheckedSource::standard_expected_diagnostics(&src);
     assert_eq!((CheckedSource::codes(&d), CheckedSource::snippet(&src, &d[0])), (vec!["E0354".to_string()], "ev(p)"));
 }
@@ -229,11 +229,11 @@ fn an_event_result_outside_an_event_position_is_e0354() {
     // §8.3.10 (`E0354`): the `Event` result of a placement read where only a value may stand. An
     // core `cross` written there is a placement, not a result: accepted (§13 rule 10, re-pinned by T280).
     for body in ["analog for Top { let e = ev(p); }", "analog for Top { i(p) +> ev(p); }"] {
-        let src = format!("module ev(x: Electrical) -> Event {{ cross(v(x)) }}\nmodule Top(p: Electrical) {{ }}\n{body}");
+        let src = format!("module ev(x: Electrical) -> Event {{ cross(x) }}\nmodule Top(p: Electrical) {{ }}\n{body}");
         let d = CheckedSource::standard_expected_diagnostics(&src);
         assert_eq!((CheckedSource::codes(&d), CheckedSource::snippet(&src, &d[0])), (vec!["E0354".to_string()], "ev(p)"), "{body}");
     }
-    let src = "module Top(p: Electrical) { }\nanalog for Top { let e = cross(v(p)); }";
+    let src = "module Top(p: Electrical) { }\nanalog for Top { let e = cross(p); }";
     assert_eq!(CheckedSource::standard_findings(src), []);
 }
 

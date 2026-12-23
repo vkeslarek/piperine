@@ -721,7 +721,7 @@ assert_eq!(design.nature("Sig").unwrap().kind(), NatureKind::SignalFlow);
 | `where_clause(self)` | `Option<ReflectedExpression<'d>>` | The `where` condition of the head. |
 | `is_extern(self)` | `bool` | Whether the module is written `extern "abi"`. |
 | `abi(self)` | `Option<&'d str>` | The ABI string of `extern "abi" module`, without quotes. |
-| `is_intrinsic(self)` | `bool` | Whether the module is `extern "intrinsic"`: a core module of `std` whose body the simulator provides (`ddt`, `cross`). |
+| `is_intrinsic(self)` | `bool` | Whether the module is `extern "intrinsic"`: a core module of `std` whose body the simulator provides (`noise`, `at`). |
 | `instantiated_by(self)` | `Vec<ReflectedInstance<'d>>` | Every instance, in the whole design, whose `module()` is this module, in source order. |
 
 ```rust
@@ -1089,7 +1089,7 @@ A placement: a view over a call expression classified as an instance. It is not 
 | `connections(self)` | `Vec<ReflectedExpression<'d>>` | The connection arguments, in order. |
 | `connection(self, port: ReflectedPort<'d>)` | `Option<ReflectedExpression<'d>>` | The argument written for `port`: the connection named after it, else the unnamed one at its position. None when the instance's module is unknown, is not the port's module, or no argument is written there. |
 | `param_bindings(self)` | `Vec<FieldBinding<'d>>` | The `{ name: value }` param bindings as written, as handles (the same as `expression().fields()`). |
-| `core_module(self)` | `Option<ReflectedModule<'d>>` | The core module this call places (`cross(x)`, `noise(x)`): the `extern "intrinsic"` module of `std` its callee names. None for a module of the design and for a call the classifier could not place. |
+| `core_module(self)` | `Option<ReflectedModule<'d>>` | The core module this call places (`at(t)`, `noise(psd)`): the `extern "intrinsic"` module of `std` its callee names. None for a module of the design and for a call the classifier could not place. |
 
 An instance is a view over a call classified as a module instantiation. It is never a node of its
 own: `ReflectedInstance::expression()` is the call expression, and its name is the `let` around it.

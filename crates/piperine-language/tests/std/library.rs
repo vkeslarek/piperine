@@ -459,9 +459,7 @@ fn hist02_ac6_declare_charge_flux_tracked_operators_keep_operands() {
     // the operators that read the past of their operand keep it on a signal of `Tracked`, contributed once in one `analog` block
     for (operator, held) in [
         ("limexp", &["held"][..]),
-        ("above", &["watched"]),
-        ("absdelta", &["over", "under"]),
-        ("last_crossing", &["watched"]),
+        ("absdelta", &["rising", "falling"]),
         ("idtmod", &["over", "under"]),
         ("slew", &["xin", "climb", "fall_away", "gap", "gap_back"]),
         ("zi_nd", &["xin"]),

@@ -316,7 +316,7 @@ Each item is in force through the `Resolution` note cited, which refers back her
 | G.52 | §13 rule 16, §5.3.11 | `p.changed()` never fires at `(0, 0)`; a `set` made before the run binds the param | the design commits such a `set` at `(0, 0)` like an initial value |
 | G.53 | §8.4.4 | a placement through a template value takes no param block; a placement through an alias, a name, takes one (§8.6.6, §8.6.10, G.73) | removes `cell(c) { m: 2.0 }` |
 | G.54 | §8.5 | Superseded (generics phase D, 2026-11-23): `m` and `dtemp` are no implicit params; the run sets a temperature and a multiplicity that `temperature()` and `multiplicity()` return | the design had implicit params |
-| G.56 | §8.3.6 | every core result has a direct dependence on its value inputs | `let y = limit(f(y), g);` is an error |
+| G.56 | §8.3.6 | every core result but that of `last_accepted` has a direct dependence on its operands or its carrier | `let y = noise(f(y));` is an error |
 | G.58 | §11 rule 3 | the selector rule also binds the flow contributions of a potential-capable branch; a probed short is not merged | extends the rule, with one exception clause |
 | G.59 | §6 rule 5 | `p.inflow()` includes the branches of child instances that end on `p` | the design says "this module's branches" |
 | G.60 | §15 T2, §15 T3 | a half-tick tie rounds to the later tick; a positive delay that rounds to no advance is the next microstep | observable at half-tick delays |

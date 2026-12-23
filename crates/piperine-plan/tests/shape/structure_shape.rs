@@ -239,7 +239,7 @@ fn a_derivative_read_is_a_differentiable_pin_read() {
 
 #[test]
 fn a_guarded_limit_reads_its_enabled_sources() {
-    // `if en.high() { i(a, gnd) +> limit(v(a, gnd), ..); }` with `enabled = en.high()`: the
+    // `if en.high() { i(a, gnd) +> limit(a, .., b: gnd); }` with `enabled = en.high()`: the
     // function `limit:lim` reads the carrier `en` its `enabled` reads, after what the site reads
     // itself and before its own `LAST`, `AGE` and the ambient `STATIC`.
     let ir = Switching::ir(BranchKind::Flow, |b| {

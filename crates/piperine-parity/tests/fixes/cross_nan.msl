@@ -11,7 +11,7 @@ module Watch(p: Electrical, out hit: Bit = false) { signal over: Tracked; }
 analog for Watch {
     potential(over) +> (0.0 - v(p) - 1.0).ln();
 }
-digital for Watch { on cross(potential(over)) { hit <- true; } }
+digital for Watch { on cross(over) { hit <- true; } }
 
 module NanBench() {
     signal a: Electrical;

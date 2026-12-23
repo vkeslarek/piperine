@@ -595,13 +595,13 @@ inlined (one with a result, `module Placer(p: Electrical) -> f64`), such a place
   | an `analog` block (23) | yes |  |
   | an arm of a conditional `if` or `match`, in a body `let`, an operand or an `analog` block (20, 23) | yes | placed once whatever the condition, which chooses only the value read and is not structural (§8.1.2): `if fitted { idt(x) } else { laplace_nd(x, n, d) }` places both, each runs in every solve and its state moves at every step, whether `fitted` reads a param or a probe. One arm alone is placed by a generation `if` over a structural param at the statement level of the body (row 3, §8.2.7, §8.2.24) (PARA REVISÃO, 2026-12-22) |
   | the event of an `on` (20) | yes | one instance per reaction |
-  | a `fn`, a method, a closure (24); a reaction body (22) | no | `E0350`, the code of every placement there, an event source (`cross`, `at`) included; a function places no instance (§3 rule 4) |
+  | a `fn`, a method, a closure (24); a reaction body (22) | no | `E0350`, the code of every placement there, an event source (`at`) included; a function places no instance (§3 rule 4) |
   | a loop whose trip count is not `const` and whose body places (18) | no | loops over params and constants are unrolled, one instance each; any other loop is `E0416` (§11 rule 12; `E0351` stays retired) |
   | a const context (1); a bound param value (8) | no | `E0352`; a result is not fixed during a solve |
 
   A param block applies to a placement as to any instance:
-  `zi_nd(v(inp), 1u) { num: [0.5, 0.5], den: [] }`. A `cross` or an `at` in an `analog` block is a
-  placement like any other. A condition that selects which template is placed is `const`.
+  `zi_nd(v(inp), 1u) { num: [0.5, 0.5], den: [] }`. An `at` in an `analog` block is a
+  placement like any other; a `cross` there is a call of a function over a carrier and places nothing. A condition that selects which template is placed is `const`.
 - **§8.3.5** **Feedback.** A result has a **direct dependence** on a value input when its
   expression reads that input other than through a carrier of the module. A result that reads only
   the module's own carriers goes through unknowns of the module, so an instance **MAY** read its own
@@ -610,11 +610,11 @@ inlined (one with a result, `module Placer(p: Electrical) -> f64`), such a place
   input it is entered by closes a loop with no unknown in it (`E0353`). The result of
   `last_accepted(q)` has the stage `solve` and has **no direct dependence on `q`**, so
   `charge(q) +> step(last_accepted(q), ..);` is legal feedback.
-- **§8.3.6** **The core is modules too.** `limit`, `noise`, `cross` and `at` are
-  modules with a result implemented by the simulator (§14). They follow §8.3.1–§8.3.5 and no others.
-  The result of each has a direct dependence on its value inputs. The functions over a carrier (`ddt`, `delay`, `convolve`,
-  `last_accepted`) are no modules and place nothing (§14 rule 3a): the result of each has a direct dependence on the potential
-  of its carrier, except `last_accepted`, whose result has the stage `solve` and none (§14.15).
+- **§8.3.6** **The core is modules and functions.** `noise` and `at` are intrinsic modules of `std::core` (§14), found by the
+  identity of their declaration (P1.7); they follow §8.3.1 to §8.3.5 and no others, and the result of each has a direct dependence
+  on its operands. `ddt`, `delay`, `limit`, `convolve`, `cross` and `last_accepted` are intrinsic functions over a carrier (§14
+  rule 3a): they place nothing, and the result of each but `last_accepted` has a direct dependence on the potential of its carrier,
+  as a probe's has. `last_accepted`'s has the stage `solve` and none (§14.15).
 - **§8.3.7** Arguments follow the one rule of §3.2: connections and value inputs are positional, in port-list
   order, and trailing optional value inputs (those whose type implements `Omittable`) **MAY** be left out or passed by name; a
   value that does not unify and has a `Lift` is lifted.
@@ -636,7 +636,7 @@ inlined (one with a result, `module Placer(p: Electrical) -> f64`), such a place
 > dependence" as the test. The source design states it for one instance reading its own result.
 
 > **Resolution.** §8.3.6 classifies every core module's result as directly dependent on its inputs.
-> `let y = limit(f(y), g);` is therefore an error, and a derivative that reads itself is an equation written
+> `let y = noise(f(y));` is therefore an error, and a derivative that reads itself is an equation written
 > on a node, as `idt` does (G.56).
 
 > **Resolution.** §8.3.8 separates where a name resolves (the caller) from when the expression is
@@ -674,7 +674,7 @@ inlined (one with a result, `module Placer(p: Electrical) -> f64`), such a place
 
 | Code | Condition | Phase |
 | --- | --- | --- |
-| `E0350` | a placement in a `fn`, a method, a closure or a reaction body, an event source (`cross`, `at`) included (§8.3.4) | elaboration |
+| `E0350` | a placement in a `fn`, a method, a closure or a reaction body, an event source (`at`) included (§8.3.4) | elaboration |
 | `E0352` | a placement in a const context or a bound param value (§8.3.4) | elaboration |
 | §1.4.7 | a condition that selects which template is placed, or which node a placement connects, chosen by a value later than `const` (`E0133`, §8.3.4, P2.4) | elaboration |
 | `E0353` | a feedback cycle with no unknown in it (§8.3.5), or a contribution that depends on the flow of its own branch when the branch has no potential contribution (§11 rule 1) | elaboration |
@@ -915,7 +915,7 @@ multiplicity, and a model reads them. An **extern module** is implemented outsid
   `extern "intrinsic" module name(value inputs) -> T {}`: its ports are value inputs, its
   `-> T` the type of its result, and its body is empty (`E0370`). It has no `#[link]`, and
   §8.5.7 and §8.5.9 to §8.5.11 do not apply to it. A port whose type is a type parameter bounded
-  by `Fn(P) -> R` takes a function or a closure (`limit`'s `f`, §3.8.6). A placement of one
+  by `Fn(P) -> R` takes a function or a closure (§3.8.6). A placement of one
   follows §14 rule 3: where it may stand is the class of the namespace that declares it (§22.8).
 
 > **Resolution.** §8.5.16 is stated here. The C interface of `"cosim"` (the step function, its

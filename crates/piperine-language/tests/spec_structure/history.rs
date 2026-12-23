@@ -148,6 +148,11 @@ fn no_site_takes_an_expression() {
 }
 
 #[test]
+fn no_event_or_limit_site_takes_an_expression() {
+    assert_eq!(CarrierCall::over_a_value(&["cross", "above", "absdelta", "last_crossing", "limit"]), Vec::<String>::new());
+}
+
+#[test]
 fn the_guard_reads_a_carrier_and_an_expression_apart() {
     let code = "i(p, n) +> ddt(q) + ddt(c * v(p, n), 1.0) + ddt(q[k + 1].core, n) + my_ddt(1.0) + ddt(ddt(x));";
     let arguments = CarrierCall::first_arguments(code, "ddt");

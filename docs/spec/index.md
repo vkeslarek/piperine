@@ -266,8 +266,8 @@ analog for Front {
 }
 
 digital for Front {
-    on above(potential(over)) { above_th <- true; }              // an analog event
-    on above(potential(under)) { above_th <- false; }
+    on above(over) { above_th <- true; }              // an analog event
+    on above(under) { above_th <- false; }
     on clk.rise() { q <- d; }                                    // a digital event
 }
 ```

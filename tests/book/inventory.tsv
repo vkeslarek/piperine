@@ -13,18 +13,18 @@ block	welcome#2	ac0373b4409aa452	shown	-	-	-
 block	welcome#3	b10c7ed2cdfb031e	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine new rc
 block	welcome#4	bcb631d1adfdeb89	shown	-	-	-
 block	welcome#5	b347ab042cd7f484	run	piperine/book::welcome::the_rc_project_holds_its_operating_point_and_its_netlist	-	-
-block	welcome#6	1936dc84a5bb5d23	run	piperine/book::welcome::the_rc_project_holds_its_operating_point_and_its_netlist	-	-
+block	welcome#6	aa6417caf09b0ca8	run	piperine/book::welcome::the_rc_project_holds_its_operating_point_and_its_netlist	-	-
 block	welcome#7	eea02ab5185142c6	shown	-	-	-
 block	welcome#8	6453f41a4d8b393f	shown	-	-	-
 block	welcome#9	71b5985b17e55e73	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run op
 block	welcome#10	07afedaa203e6a9a	shown	-	-	-
 block	welcome#11	36552ff56f5599e9	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run step
-block	welcome#12	4141d2061da81d9f	fragment	welcome#6	-	-
+block	welcome#12	6327d400be101768	fragment	welcome#6	-	-
 block	welcome#13	36552ff56f5599e9	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run step --stream trip
 block	welcome#14	8769e4c74279e487	shown	-	-	-
 block	welcome#15	d5602f69266c1d9d	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run step --all-checks
 block	welcome#16	09a7d97e5c52020f	shown	-	-	-
-block	welcome#17	6fb581c6fbe342a0	run	piperine/book::welcome::the_delayed_bench_steps_at_one_microsecond	-	-
+block	welcome#17	e574d610098e38ab	run	piperine/book::welcome::the_delayed_bench_steps_at_one_microsecond	-	-
 block	welcome#18	dddafa2050e950cd	shown	-	-	-
 block	welcome#19	84c799c0a30a2a0e	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run benches/delayed.msl --analysis transient --stop 5e-6 --print-step 1e-6
 block	welcome#20	5a43010c6903b85d	shown	-	-	-
@@ -109,7 +109,7 @@ block	natures#6	27e497f3bf3daeb7	held	piperine-cli/book::every_cli_listing_of_th
 block	natures#7	954b1af85cb67042	run	piperine/book::natures::a_resistor_that_heats_itself_finds_the_temperature_where_power_in_equals_power_out	-	-
 block	natures#8	2873c252462bda40	run	piperine/book::natures::the_stream_bundle_and_its_slice_run	-	-
 block	modules#1	d1f065bb555cde29	run	piperine/book::modules::the_ladder_runs_for_an_operating_point_and_a_sweep	-	-
-block	modules#2	04b3d48da5ce0b90	run	piperine/book::modules::the_half_reactions_report_each_stage_in_time_order	-	-
+block	modules#2	91f89ceb11bb121f	run	piperine/book::modules::the_half_reactions_report_each_stage_in_time_order	-	-
 block	modules#3	fd35830b4553e5ac	shown	-	-	-
 block	modules#4	d7b4e96dd3da2949	shown	-	-	-
 block	modules#5	05b6df933dfe08ff	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run ladder.msl --analysis op
@@ -129,7 +129,7 @@ block	modules#18	6587a22a347f413f	run	piperine/book::modules::the_alias_file_run
 block	modules#19	f5ddcb63aa594437	run	piperine/book::modules::the_multiplicity_listing_runs_as_four_in_parallel	-	-
 block	analog#1	e7959c5ad22bef5d	run	piperine/book::analog::a_capacitor_is_open_and_an_inductor_is_a_short_at_the_operating_point	-	-
 block	analog#2	9bf78518e1068493	run	piperine/book::analog::the_clipper_prints_one_clip_record_per_period_near_0_72_volts	-	-
-block	analog#3	07cf17b217f32000	run	piperine/book::analog::the_clipper_prints_one_clip_record_per_period_near_0_72_volts	-	-
+block	analog#3	d1831a2d7464af45	run	piperine/book::analog::the_clipper_prints_one_clip_record_per_period_near_0_72_volts	-	-
 block	analog#4	f44e0e6d9f174a31	shown	-	-	-
 block	analog#5	f0d9aa24342fc413	shown	-	-	-
 block	analog#6	f84a342f2d9d688e	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run clipper.msl --analysis transient --stop 2e-3 --print vin --print vout --stream clip --plot clipper.svg
@@ -165,7 +165,7 @@ block	digital#20	87ab7ac380664580	held	piperine/book::host::the_rust_listings_bu
 block	digital#21	fbca85032cf9a9dd	run	piperine/book::digital::the_irq_line_runs_on_its_resolved_nature	-	-
 block	digital#26	d7e1731297196c91	run	piperine/book::digital::the_flip_flop_runs_for_a_type_with_a_default	-	-
 block	digital#27	5857ae3c7d886c0f	run	piperine/book::digital::a_pipeline_in_one_reaction_reads_every_register_before_the_edge	-	-
-block	mixed#1	3c4616196d49f033	run	piperine/book::mixed_design::the_cycle_counter_counts_the_located_crossings_of_the_sine	-	-
+block	mixed#1	32472dafd3b66dbb	run	piperine/book::mixed_design::the_cycle_counter_counts_the_located_crossings_of_the_sine	-	-
 block	mixed#2	7cf5caf26b7f1a09	run	piperine/book::mixed_design::the_cycle_counter_counts_the_located_crossings_of_the_sine	-	-
 block	mixed#3	5558eb3502685c8b	shown	-	-	-
 block	mixed#4	deaaff1240929f70	shown	-	-	-
@@ -174,7 +174,7 @@ block	mixed#6	d5fcfa7d5b798fce	shown	-	-	-
 block	mixed#7	a334a98afb3c2f43	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
 block	mixed#8	3601de67a97241fd	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
 block	mixed#9	61742df1ebe0ae25	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
-block	mixed#10	24fc9c7d6416e76b	run	piperine/book::mixed_design::the_comparator_without_hysteresis_reads_its_event_as_a_bool	-	-
+block	mixed#10	e8146b5088b19693	run	piperine/book::mixed_design::the_comparator_without_hysteresis_reads_its_event_as_a_bool	-	-
 block	mixed#11	0caceac69ff3d1c2	run	piperine/book::mixed_design::the_digital_to_analog_converter_drives_the_supply_or_ground	-	-
 block	mixed#12	a69f8bcb5a14b6dd	run	piperine/book::mixed_design::the_buck_control_loop_regulates_at_3_3_volts_with_a_duty_of_0_28	-	-
 block	mixed#13	e34a5f2d8cee81d3	shown	-	-	-
@@ -226,7 +226,7 @@ block	errors#8	54e9f6b91ce5ccf8	held	piperine/book::host::the_python_listings_ar
 block	errors#9	763eae8c13547643	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
 block	errors#10	269dbeb01137aab5	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
 block	pom#1	e6a2cd05f83340b4	shown	-	-	-
-block	pom#2	1cae4bd9d65fd0f0	run	piperine/book::pom::front_runs_with_its_analog_and_digital_events	-	-
+block	pom#2	35e4fe6a452e7bea	run	piperine/book::pom::front_runs_with_its_analog_and_digital_events	-	-
 block	pom#3	d2606ede4074325d	shown	-	-	-
 block	abi#1	30c3504b382a7487	run	piperine/book::abi::two_resistors_of_one_shape_divide_a_source_by_their_values	-	-
 block	abi#2	b5b4dc3f29a0829c	held	piperine/book::abi::the_shapes_the_chapter_prints_are_the_shapes_of_two_devices	-	-
@@ -264,12 +264,12 @@ block	device-authoring#21	969ff1c55b1aae71	held	piperine/book::device_authoring:
 block	device-authoring#22	0860209d51f09cd3	held	piperine/book::device_authoring::the_compile_errors_the_chapter_prints_are_the_messages_of_the_attribute_crate	-	-
 block	device-authoring#23	6cc0cff950863f6f	run	piperine/book::device_authoring::the_resistor_writes_its_current_and_its_three_partials	-	-
 block	compiler#1	07f51b3645a3ebce	run	piperine/book::compiler::the_divider_puts_mid_at_7_5_volts_and_ngspice_prints_the_same	-	-
-block	compiler#2	5c860988b5e790d2	run	piperine/book::compiler::the_diode_with_a_limited_junction_settles_where_the_junction_equation_says	-	-
+block	compiler#2	36b2b88bf27f91af	run	piperine/book::compiler::the_diode_with_a_limited_junction_settles_where_the_junction_equation_says	-	-
 block	compiler#3	e88283df3f033b4c	shown	-	-	-
 block	cli#1	a85641490b6e3b0b	shown	-	-	-
 block	cli#2	eea02ab5185142c6	shown	-	-	-
 block	cli#3	b347ab042cd7f484	run	piperine/book::cli::the_rc_project_of_the_chapter_runs_its_operating_point_and_its_step_response	-	-
-block	cli#4	1936dc84a5bb5d23	run	piperine/book::cli::the_rc_project_of_the_chapter_runs_its_operating_point_and_its_step_response	-	-
+block	cli#4	aa6417caf09b0ca8	run	piperine/book::cli::the_rc_project_of_the_chapter_runs_its_operating_point_and_its_step_response	-	-
 block	cli#5	d6f143186449ee41	shown	-	-	-
 block	cli#6	ce2024c93bab4e57	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine check
 block	cli#7	7ef9e0b091ff79d1	shown	-	-	-
@@ -278,7 +278,7 @@ block	cli#9	6453f41a4d8b393f	shown	-	-	-
 block	cli#10	71b5985b17e55e73	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run op
 block	cli#11	07afedaa203e6a9a	shown	-	-	-
 block	cli#12	36552ff56f5599e9	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run step
-block	cli#13	03fd71cf054f1a01	fragment	cli#4	-	-
+block	cli#13	76bff7c7b7b28c46	fragment	cli#4	-	-
 block	cli#14	7084fe3eeadf26a4	shown	-	-	-
 block	cli#15	36552ff56f5599e9	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run step
 block	cli#16	8769e4c74279e487	shown	-	-	-
@@ -323,7 +323,7 @@ block	cli#54	1c66b4b4d5d7a1e2	shown	-	-	-
 block	cli#55	47b905ff64d8b849	shown	-	-	-
 block	cli#56	e1d6c3fdf8da7fb3	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run startup
 block	cli#57	0d76250cc10f06b4	shown	-	-	-
-block	simulation#1	15d47878c8b536db	run	piperine/book::simulation::the_divider_rests_at_four_fifths_of_its_source_and_the_source_delivers_one_milliampere	-	-
+block	simulation#1	4f0e5d7da8ba3178	run	piperine/book::simulation::the_divider_rests_at_four_fifths_of_its_source_and_the_source_delivers_one_milliampere	-	-
 block	simulation#2	4f09c3cb5927442c	shown	-	-	-
 block	simulation#3	29ab6bdecfb874a1	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run divider.msl --analysis op
 block	simulation#4	c9ff523f8fa50ebf	shown	-	-	-
@@ -343,8 +343,8 @@ block	cheatsheet#2	7efaffdcd3353ec5	run	piperine/book::cheat_sheet::the_module_c
 block	cheatsheet#3	46efd56252751d3d	run	piperine/book::cheat_sheet::the_body_items_card_runs_with_its_generation	-	-
 block	cheatsheet#4	2c8fccdba47a270f	run	piperine/book::cheat_sheet::the_analog_card_runs	-	-
 block	cheatsheet#5	b1ff2c0593e9992e	run	piperine/book::cheat_sheet::the_digital_card_runs	-	-
-block	cheatsheet#6	46c2954138d90366	fragment	mixed#11	-	-
-block	cheatsheet#7	21d23e20a24fce9a	run	piperine/book::cheat_sheet::the_debug_prints_card_runs_with_its_analog_trace	-	-
+block	cheatsheet#6	45370c2851c9ebad	fragment	mixed#11	-	-
+block	cheatsheet#7	7d8c1d548b1cd737	run	piperine/book::cheat_sheet::the_debug_prints_card_runs_with_its_analog_trace	-	-
 block	cheatsheet#8	c2d75bfd6e731da6	run	piperine/book::cheat_sheet::the_template_card_runs	-	-
 block	cheatsheet#9	52fa452aa1222410	run	piperine/book::cheat_sheet::the_alias_card_runs	-	-
 block	cheatsheet#10	74ce1091e5012b14	run	piperine/book::cheat_sheet::the_files_card_runs	-	-
@@ -735,8 +735,8 @@ claim	solver~e8f12a9b	e8f12a9bf47047fd	holds	piperine/book::solver::the_digital_
 claim	solver~ff13a07c	ff13a07cc954253a	holds	piperine/book::solver::the_filter_runs_under_every_analysis_a_run_table_names	-	A run gives per_decade or points, never both.
 claim	solver~571dbf5f	571dbf5f8ac13d9a	holds	piperine/book::solver::every_default_the_chapter_states_is_the_default_of_the_solver	-	1e-15 s (1 fs)
 claim	solver~39210a09	39210a09bb5f7b8b	holds	piperine/book::solver::every_default_the_chapter_states_is_the_default_of_the_solver	-	1e-12 s (1 ps)
-claim	solver~da323789	da3237896a428e85	holds	piperine/book::solver::a_crossing_takes_its_own_ttol_and_etol	-	Per crossing: cross(e, 1n).
-claim	solver~a7fb5a0a	a7fb5a0a6ff960f4	holds	piperine/book::solver::a_crossing_takes_its_own_ttol_and_etol	-	Per crossing: cross(e, etol: 1m).
+claim	solver~413c1be1	413c1be1ab947830	holds	piperine/book::solver::a_crossing_takes_its_own_ttol_and_etol	-	Per crossing: cross(a, ttol: 1n).
+claim	solver~023c43a3	023c43a315e3a4d0	holds	piperine/book::solver::a_crossing_takes_its_own_ttol_and_etol	-	Per crossing: cross(a, etol: 1m).
 claim	solver~cd5659df	cd5659df62f52bbc	prose	-	-	Both are tried, in that order, whenever the direct solve fails.
 claim	solver~5377a9ef	5377a9effe1a2063	holds	piperine/book::solver::every_default_the_chapter_states_is_the_default_of_the_solver	-	1e-3
 claim	solver~c2d4b93e	c2d4b93eff89fad9	holds	piperine/book::solver::every_default_the_chapter_states_is_the_default_of_the_solver	-	1e-6 (1 µV)
@@ -912,7 +912,7 @@ claim	analog~1466dc01	1466dc01f1f4f07e	holds	piperine/book::analog::the_thermal_
 claim	analog~9e74b878	9e74b8782d40c6b2	holds	piperine/book::analog::the_clipper_clips_near_the_forward_voltage_and_the_clip_record_confirms_the_hand_calculation	-	At 0.6 V the diode carries about 0.12 mA, which drops 0.12 V over the resistor, so the input is at 0.72 V: the record confirms the hand calculation.
 claim	analog~239192ff	239192ff7bf8d964	holds	piperine/book::analog::a_source_with_ac_stim_is_its_dc_value_and_a_one_volt_phasor_in_the_sweep	-	To drive an AC sweep, a source adds ac_stim to its contribution: v(p, n) + dc + ac_stim(1.0, 0.0); is a DC source that becomes a 1 V phasor in the sweep and stays at dc everywhere else.
 claim	analog~7b3efc50	7b3efc5053dd56d6	holds	piperine/book::analog::the_sampling_time_constant_of_a_switch_is_a_tenth_of_a_nanosecond	-	Sampling, phi1 high. x follows vin and y is grounded, so cs charges to v(vin), with a time constant of ron · cs = 0.1 ns per switch.
-claim	analog~494273f4	494273f4537d3724	holds	piperine/book::analog::a_louder_second_diode_clips_the_negative_half_higher	-	Which half of the output wave is clipped higher now, and at roughly what voltage? (The negative half: an ideality factor of 2 doubles the voltage for the same current, to about 1.3 V.) Add a second signal, potential(under) + -v(vout) - 1.2;, and a reaction on above(potential(under)) to confirm it with a record.
+claim	analog~c7df80fe	c7df80fe78e30735	holds	piperine/book::analog::a_louder_second_diode_clips_the_negative_half_higher	-	Which half of the output wave is clipped higher now, and at roughly what voltage? (The negative half: an ideality factor of 2 doubles the voltage for the same current, to about 1.3 V.) Add a second signal, potential(under) + -v(vout) - 1.2;, and a reaction on above(under) to confirm it with a record.
 claim	digital~9d7f8cfe	9d7f8cfed31e32e0	holds	piperine/book::digital::the_debouncer_flips_once_at_the_fourth_clean_sample	-	Its three timed reactions are the stimulus: the button starts low, bounces high at 2.0 ms, low at 2.2 ms, and high for good at 2.4 ms.
 claim	digital~7f3906df	7f3906df50f3b177	holds	piperine/book::digital::the_debouncer_flips_once_at_the_fourth_clean_sample	-	The clock is 1 kHz, so it samples at 0.5, 1.5, 2.5 ms and so on, and never sees the bounce:
 claim	digital~0727161d	0727161d5312720a	holds	piperine/book::digital::the_pwm_latches_its_duty_word_at_the_wrap	-	With a 1 MHz clock the PWM runs at 10 kHz, and the cycle stream has one record per period carrying the duty word that period will use.

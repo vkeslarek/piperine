@@ -13,7 +13,7 @@ analog for Monitor {
     potential(over) +> v(a) - level;
 }
 digital for Monitor {
-    on cross(potential(over)) {
+    on cross(over) {
         emit("trip", v: v(a));
     }
 }

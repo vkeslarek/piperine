@@ -637,12 +637,8 @@ analog for Bjt {
 
     potential(base_emitter) +> polarity_sign * v(bp, ep);
     potential(base_collector) +> polarity_sign * v(bp, cp);
-    let vbe = limit(
-        potential(base_emitter),
-        |new, old| pnjlim(new, old, vt, critical),
-        seed_base_emitter,
-    );
-    let vbc = limit(potential(base_collector), |new, old| pnjlim(new, old, vt, critical), 0.0);
+    let vbe = limit(base_emitter, |new, old| pnjlim(new, old, vt, critical), seed_base_emitter);
+    let vbc = limit(base_collector, |new, old| pnjlim(new, old, vt, critical), 0.0);
     let vbcx = polarity_sign * v(bp, cx);
     let vrci = vbc - vbcx;
 
@@ -705,11 +701,7 @@ analog for Bjt {
     potential(substrate_collector) +> substrate_sign * v(s, cp);
     potential(substrate_base) +> substrate_sign * v(s, bp);
     if vertical {
-        let vsub = limit(
-            potential(substrate_collector),
-            |new, old| pnjlim(new, old, vt, critical_substrate),
-            0.0,
-        );
+        let vsub = limit(substrate_collector, |new, old| pnjlim(new, old, vt, critical_substrate), 0.0);
         let current = (if has_substrate_junction {
             substrate_current(vsub, saturation_substrate, vt * emission_substrate)
         } else {
@@ -717,11 +709,7 @@ analog for Bjt {
         }) + gmin() * vsub;
         i(s, cp) +> multiplier * substrate_sign * current;
     } else {
-        let vsub = limit(
-            potential(substrate_base),
-            |new, old| pnjlim(new, old, vt, critical_substrate),
-            0.0,
-        );
+        let vsub = limit(substrate_base, |new, old| pnjlim(new, old, vt, critical_substrate), 0.0);
         let current = (if has_substrate_junction {
             substrate_current(vsub, saturation_substrate, vt * emission_substrate)
         } else {

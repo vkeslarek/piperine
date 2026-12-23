@@ -112,21 +112,21 @@ fn ddt_ac_stim_and_environment_are_f64() {
 #[test]
 fn limit_checks_its_input_function_and_seed() {
     let items = "fn lim(new: f64, old: f64) -> f64 { new }\nfn lim3(new: f64, old: f64, k: f64) -> f64 { new }";
-    let t = ElectricalSource::local_types(items, "let x = limit(v(a), |new, old| new); let y = limit(v(a), |new, old| lim(new, old), 0.6); let z = limit(v(a), lim); let w = limit(v(a), lim, 1.0);", &["x", "y", "z", "w"]);
+    let t = ElectricalSource::local_types(items, "let x = limit(a, |new, old| new); let y = limit(a, |new, old| lim(new, old), 0.6); let z = limit(a, lim); let w = limit(a, lim, 1.0);", &["x", "y", "z", "w"]);
     assert!(t.iter().all(|t| *t == CheckedType::F64), "{t:?}");
 
     // The input function has the type `fn(f64, f64) -> f64`.
-    let (src, d) = ElectricalSource::diagnostics(items, "let x = limit(v(a), |new| new);");
+    let (src, d) = ElectricalSource::diagnostics(items, "let x = limit(a, |new| new);");
     assert_eq!(CheckedSource::codes(&d), ["E0180"]);
     assert_eq!(CheckedSource::snippet(&src, &d[0]), "|new| new");
-    let (src, d) = ElectricalSource::diagnostics(items, "let x = limit(v(a), lim3);");
+    let (src, d) = ElectricalSource::diagnostics(items, "let x = limit(a, lim3);");
     assert_eq!(CheckedSource::codes(&d), ["E0180"]);
     assert_eq!(CheckedSource::snippet(&src, &d[0]), "lim3");
-    // The seed and the input are `f64`.
-    let (src, d) = ElectricalSource::diagnostics(items, "let x = limit(v(a), lim, true);");
+    // The seed is an `f64`, and what is limited is a carrier (§14.7.1).
+    let (src, d) = ElectricalSource::diagnostics(items, "let x = limit(a, lim, true);");
     assert_eq!(CheckedSource::snippet(&src, &d[0]), "true");
-    let (src, d) = ElectricalSource::diagnostics(items, "let x = limit(true, lim);");
-    assert_eq!(CheckedSource::snippet(&src, &d[0]), "true");
+    let (src, d) = ElectricalSource::diagnostics(items, "let x = limit(v(a), lim);");
+    assert_eq!((CheckedSource::codes(&d), CheckedSource::snippet(&src, &d[0])), (vec!["E0187".to_string()], "v(a)"));
 }
 
 #[test]
@@ -142,7 +142,7 @@ fn a_core_primitive_in_a_fn_is_e0450() {
     assert_eq!(CheckedSource::codes(&CheckedSource::diagnostics(&src)), Vec::<String>::new());
 
     // In a closure as well.
-    let (src, d) = ElectricalSource::diagnostics("", "let y = limit(v(a), |new, old| noise(new, None));");
+    let (src, d) = ElectricalSource::diagnostics("", "let y = limit(a, |new, old| noise(new, None));");
     assert_eq!(CheckedSource::codes(&d), ["E0350"]);
     assert_eq!(CheckedSource::snippet(&src, &d[0]), "noise(new, None)");
 

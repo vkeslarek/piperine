@@ -40,11 +40,11 @@ analog for Meter {
 }
 
 digital for Meter {
-    on above(potential(over)) {
+    on above(over) {
         starts <- starts + 1;
         t_on <- now();
     }
-    on above(potential(under)) && now() > 0.0 {
+    on above(under) && now() > 0.0 {
         stops <- stops + 1;
         t_off <- now();
     }

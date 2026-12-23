@@ -165,7 +165,7 @@ fn a_derivative_abstol_function_writes_its_pin() {
 
 #[test]
 fn a_disabled_limit_writes_its_last_value() {
-    // `if v(a, gnd) > 0.5 { i(a, gnd) +> limit(v(a, gnd), |new, old| old + (new - old) * 0.5); }`
+    // `if v(a, gnd) > 0.5 { i(a, gnd) +> limit(a, |new, old| old + (new - old) * 0.5, b: gnd); }`
     // with the site's `enabled` the same condition (§14.7.4). `limit:lim` reads `a`, `LAST`, `AGE`
     // and `STATIC` and writes `PROPOSED` and `LIMITED`. With `LAST = 0.75`, `AGE = 1`, not static:
     //   `a = 1.0`, enabled: `PROPOSED = 1.0`, `LIMITED = 0.75 + (1.0 - 0.75) * 0.5 = 0.875`, and the

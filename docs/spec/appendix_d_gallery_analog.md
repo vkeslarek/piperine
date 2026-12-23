@@ -133,10 +133,10 @@ module Vco(vctl: Electrical, out clk: Bit = false) {
 }
 
 digital for Vco {
-    on above(potential(rising)) {
+    on above(rising) {
         clk <- true;
     } // above: ph starts at 0, already inside the high half
-    on cross(potential(falling)) {
+    on cross(falling) {
         clk <- false;
     }
 }
@@ -152,19 +152,19 @@ analog for Vco {
 
 | Aspect | Trace |
 | --- | --- |
-| Instances | `ph` names one `idtmod` instance, placed by the body `let` (§8.2, §8.3.3). Inside it: one `idt` on a `State` node and two `cross` instances. `Vco` adds one `above` and one `cross`. |
+| Instances | `ph` names one `idtmod` instance, placed by the body `let` (§8.2, §8.3.3). Inside it: one `idt` on a `State` node and two crossings, each a `cross` of a signal of its own. `Vco` adds one `above` and one `cross`. |
 | Branches | `Vco` contributes to no branch of a circuit: `rising` and `falling` are explicit nodes, with no unknown (§6 rule 19). `vctl` is probed only, so the module draws no flow from it (§11 rule 4). |
 | Arguments | `ic = 0.0`, `modulus = 1.0`, `offset = −0.5` (§3.2). Then `lo = −0.5` and `start = −0.5 + 0.5.rem_euclid(1.0) = 0.0`. |
 | Operating point | `idt` has an `ic` and `is_static()` holds, so its node is held at `base.unwrap_or(start) = 0.0` (§8.3): `base` starts at `None`. `ph = 0`. |
-| `(0, 0)` | `clk ← false` is committed. The `above` of `rising`, `ph + 0.25`, fires through its `init() && e > 0.0` arm, since `0.25 > 0` (§22.2). The `cross` of `falling`, `ph − 0.25`, cannot fire on a first solution (§16). The reaction commits `clk <- true`. |
+| `(0, 0)` | `clk ← false` is committed. The `above` of `rising`, `ph + 0.25`, fires through its `init() && potential(a) > 0.0` arm, since `0.25 > 0` (§22.2). The `cross` of `falling`, `ph − 0.25`, cannot fire on a first solution (§16). The reaction commits `clk <- true`. |
 | `(0, 1)` | `clk ← true` applies. `clk.rise()` fires for readers of `clk`. |
 | Rising edge | When `ph` rises through −0.25 the `cross` inside `above` is located (§17.3). The instant is rounded up to a tick and is a time point. |
 | Falling edge | When `ph` rises through +0.25, the `cross` of `falling` is located the same way. |
-| Wrap, microstep `n` | `ph` rises through 0.5: `cross(acc − lo − modulus)` fires. The reaction commits `base <- acc − 1.0` and `seat <- true`. |
+| Wrap, microstep `n` | `ph` rises through 0.5: the `cross` of `over`, `acc − lo − modulus`, fires. The reaction commits `base <- acc − 1.0` and `seat <- true`. |
 | Wrap, `n + 1` | Both apply. `idt` reads `reset` true and forces its node to `base`: a jump forced by a potential constraint (§15.2.2). `seat.rise()` fires and commits `seat <- false`. |
 | Wrap, `n + 2` | `seat` falls. A second jump returns `idt` to its integrating row, with the state continuous at `base` (§15.2.1). |
 | Edges at the wrap | `ph + 0.25` falls from 0.75 to about −0.25, and `ph − 0.25` falls too. `cross` is compared across the jump (§13 rule 5) and fires on rises only. Neither edge reaction runs. |
-| Re-seat margin | The crossing is rounded up, so `acc > 0.5` there (§15). The seated value is above `lo`, so `cross(lo − acc)` does not fire in that instant. |
+| Re-seat margin | The crossing is rounded up, so `acc > 0.5` there (§15). The seated value is above `lo`, so the `cross` of `under`, `lo − acc`, does not fire in that instant. |
 | Time points | Three located crossings per cycle: two edges and the wrap. Only the wrap is a jump (§17.2 table). `bound_step` caps every step at a twentieth of the nominal period. |
 | `Dc` | Same as the operating point: `ph = 0`, `clk` goes high at `(0, 1)`. `bound_step` does nothing (§16.2). |
 | `Ac` | Under the sweep's flags `idt` is `1/jω` (§11.1): `ph = kvco · v(vctl) / jω`. `clk` is a discrete carrier and has no response. The edge-time modulation is reached only by a periodic analysis (§16.3, G.30). |

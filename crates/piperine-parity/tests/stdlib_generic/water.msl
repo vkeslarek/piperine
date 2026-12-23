@@ -41,8 +41,8 @@ analog for Water {
 }
 
 digital for Water {
-    on above(potential(superheat)) && phase == Phase::Liquid { phase <- Phase::Boiling; }   // also at time 0 if hot
-    on above(potential(boiled_off)) { phase <- Phase::Vapor; }
+    on above(superheat) && phase == Phase::Liquid { phase <- Phase::Boiling; }   // also at time 0 if hot
+    on above(boiled_off) { phase <- Phase::Vapor; }
 }
 
 digital for Water {

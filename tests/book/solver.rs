@@ -44,7 +44,7 @@ fn an_operating_point_that_never_settles_stops_after_20_rounds_with_e0506_naming
     // simulation~5c44ef1d "E0506"; solver~53123473 "After 20 rounds that still change something the solver stops with E0506 and names
     // the nets that kept moving, rather than return a wrong answer.": a comparator that inverts the
     // level it reads never settles
-    let source = format!("{}digital for Top {{ on above(potential(over)) {{ d <- false; }} on above(potential(under)) {{ d <- true; }} }}\n", Crossing::ANALOG);
+    let source = format!("{}digital for Top {{ on above(over) {{ d <- false; }} on above(under) {{ d <- true; }} }}\n", Crossing::ANALOG);
     let failure = Model::written("m.msl", &source).run(Faulty::operating_point_of("Top")).err().expect("the operating point does not settle");
     let said = format!("{failure:#}");
     assert!(said.contains("E0506: the operating point did not settle in 20 rounds; nets still changing: "), "{said}");
@@ -278,7 +278,7 @@ fn the_bound_on_the_rounds_of_an_operating_point_is_the_maxrounds_of_the_run() {
     // solver~bfc62286 "How many times an operating point of a mixed design may alternate between the analog solve
     // and the digital reactions before it fails with E0506.": the comparator that never settles stops after 5
     // rounds when the run says 5 (after 20 by default: solver~53123473)
-    let source = format!("{}digital for Top {{ on above(potential(over)) {{ d <- false; }} on above(potential(under)) {{ d <- true; }} }}\n", Crossing::ANALOG);
+    let source = format!("{}digital for Top {{ on above(over) {{ d <- false; }} on above(under) {{ d <- true; }} }}\n", Crossing::ANALOG);
     let failure = Model::written("m.msl", &source).run(RequestOverrides { maxrounds: Some(5), ..Faulty::operating_point_of("Top") }).err().expect("the operating point does not settle");
     assert!(format!("{failure:#}").contains("E0506: the operating point did not settle in 5 rounds;"), "{failure:#}");
 }
@@ -367,9 +367,9 @@ fn a_nodeset_seeds_the_operating_point_and_the_temperature_reaches_the_models() 
 
 #[test]
 fn a_crossing_takes_its_own_ttol_and_etol() {
-    // solver~da323789 "Per crossing: cross(e, 1n)."; solver~a7fb5a0a "Per crossing: cross(e, etol: 1m).": both forms
+    // solver~413c1be1 "Per crossing: cross(a, ttol: 1n)."; solver~023c43a3 "Per crossing: cross(a, etol: 1m).": both forms
     // run, and each locates the output's rise through 2.5 V at RC ln 2
-    let ran = Filter::watched("on cross(potential(over), 1n) { emit(\"tight\", t: now()); } on cross(potential(over), etol: 1m) { emit(\"loose\", t: now()); }").run(Faulty::transient_of_top(2e-3, None)).unwrap_or_else(|failure| panic!("{failure:#}"));
+    let ran = Filter::watched("on cross(over, ttol: 1n) { emit(\"tight\", t: now()); } on cross(over, etol: 1m) { emit(\"loose\", t: now()); }").run(Faulty::transient_of_top(2e-3, None)).unwrap_or_else(|failure| panic!("{failure:#}"));
     for stream in ["tight", "loose"] {
         let records = ran.stream(stream);
         assert_eq!(records.len(), 1, "one crossing: {:?}", ran.records);

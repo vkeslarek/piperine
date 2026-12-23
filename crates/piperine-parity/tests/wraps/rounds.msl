@@ -27,10 +27,10 @@ analog for Rounds {
     potential(over) +> ph - 0.5;
 }
 digital for Rounds {
-    on cross(potential(over)) {
+    on cross(over) {
         level <- level + 1.0;
     }
-    on cross(potential(under)) {
+    on cross(under) {
         level <- level + 1.0;
     }
 }

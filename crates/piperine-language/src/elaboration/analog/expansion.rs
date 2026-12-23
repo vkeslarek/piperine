@@ -188,26 +188,32 @@ impl AnalogLowering<'_, '_, '_> {
         expanded
     }
 
-    /// `expand` where the call stands. A function that reaches `bound_step` is expanded in a scope that holds no local of its
-    /// own, under the conditions of the arms around the call: its steps go to the top of the `analog` block with them as
-    /// their `when`. An expansion that gives no value leaves no site behind it.
+    /// `expand` where the call stands. A function that reaches `bound_step`, or a `limit` under a decision of its own, is expanded in
+    /// a scope that holds no local of its own, under the conditions of the arms around the call: its steps go to the top of the
+    /// `analog` block with them as their `when`, and a `limit` holds them as its `enabled`. An expansion that gives no value leaves
+    /// no site behind it.
     fn expand_placed(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, function: DeclarationId, slots: &[Option<BodyExpressionId>]) -> Option<LoweredExpr> {
-        let (stimuli, steps, bounds) = (scope.analog.stimuli.len(), scope.analog.hoisted_steps.len(), scope.analog.bounds);
+        let (stimuli, steps, bounds, limits) = (scope.analog.stimuli.len(), scope.analog.hoisted_steps.len(), scope.analog.bounds, scope.analog.limits.len());
         let reach = self.function_reach(function);
-        let expanded = if reach.bounds && !scope.analog.observed {
+        let expanded = if self.expands_alone(function, reach) && !scope.analog.observed {
             let span = self.state.design.expression_node(call).span;
-            let guard = self.standalone_guard(scope, span, "a `bound_step`")?;
+            let guard = if reach.bounds { self.standalone_guard(scope, span, "a `bound_step`")? } else { None };
             let mut standalone = Self::standalone_scope(scope);
             standalone.values.locals = scope.values.locals.clone();
-            standalone.analog.branch_conditions.extend(guard);
+            Self::enter_expansion(scope, &mut standalone, call, (reach, guard));
             let expanded = self.expand(&mut standalone, call, function, slots);
+            scope.exchange_limit_sites(&mut standalone);
             scope.adopt_standalone(&mut standalone);
             scope.values.locals = standalone.values.locals;
             expanded
         } else {
-            self.expand(scope, call, function, slots)
+            scope.analog.expanded_calls.push(call);
+            let expanded = self.expand(scope, call, function, slots);
+            scope.analog.expanded_calls.pop();
+            expanded
         };
         if expanded.is_none() {
+            scope.analog.limits.truncate(limits);
             scope.analog.stimuli.truncate(stimuli);
             scope.analog.hoisted_steps.truncate(steps);
             scope.analog.bounds = bounds;

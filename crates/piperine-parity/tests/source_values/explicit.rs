@@ -355,7 +355,7 @@ fn a_false_guard_runs_nothing() {
 
 #[test]
 fn an_if_in_a_cross_argument_picks_its_arm() {
-    // §13 (replaces an_unknown_if_in_a_cross_argument_merges): `cross(if d { v(p) - 0.3 } else { v(p) - 0.7 })` with `d` true
+    // §13 (replaces an_unknown_if_in_a_cross_argument_merges): `cross` of a signal held at `if d { v(p) - 0.3 } else { v(p) - 0.7 }` with `d` true
     // watches `v(p) - 0.3`, which a 1 V/us ramp crosses at 0.3 us
     let known = ExplicitPaths::hits("KnownBench");
     assert_eq!(known.len(), 1, "one crossing: {known:?}");

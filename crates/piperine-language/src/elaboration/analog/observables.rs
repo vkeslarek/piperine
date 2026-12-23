@@ -177,11 +177,14 @@ impl AnalogLowering<'_, '_, '_> {
         }
     }
 
-    /// Whether a call of `callee` adds a site of the solver: a core module, or a read of the past of a carrier, itself or in a function.
+    /// Whether a call of `callee` adds a site of the solver: a core module, or a function over a carrier, itself or in a function.
     fn makes_a_site(&self, callee: Callee) -> bool {
         match callee {
-            Callee::Core(item) => item.is_core_module() || item.reads_a_carrier_history(),
-            Callee::Function(function) | Callee::Method(function) | Callee::Bound { item: function } => self.function_reach(function).reads_history,
+            Callee::Core(item) => item.is_core_module() || item.reads_a_carrier(),
+            Callee::Function(function) | Callee::Method(function) | Callee::Bound { item: function } => {
+                let reach = self.function_reach(function);
+                reach.reads_history || reach.limits
+            }
             _ => false,
         }
     }

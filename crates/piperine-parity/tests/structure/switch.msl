@@ -154,7 +154,7 @@ module SweepBench() {
 /// vetoes nor moves.
 module Stubborn(a: Electrical, in en: Bit) {}
 analog for Stubborn {
-    let x = if en { limit(v(a), |new, old| old) } else { 0.0 };
+    let x = if en { limit(a, |new, old| old) } else { 0.0 };
     i(a, gnd) +> x + v(a) / 1k;
 }
 
@@ -180,7 +180,7 @@ analog for GatedJunction {
     let nvt = vt(temperature().unwrap_or(AMBIENT_TEMPERATURE));
     let vcrit = nvt * (nvt / (2.0_f64.sqrt() * is)).ln();
     if en {
-        let vd = limit(v(a, k), |new, old| pnjlim(new, old, nvt, vcrit), vcrit);
+        let vd = limit(a, |new, old| pnjlim(new, old, nvt, vcrit), vcrit, b: k);
         i(a, k) +> is * ((vd / nvt).exp() - 1.0) + gmin() * vd;
     }
 }
@@ -192,7 +192,7 @@ module Junction(a: Electrical, k: Electrical) {
 analog for Junction {
     let nvt = vt(temperature().unwrap_or(AMBIENT_TEMPERATURE));
     let vcrit = nvt * (nvt / (2.0_f64.sqrt() * is)).ln();
-    let vd = limit(v(a, k), |new, old| pnjlim(new, old, nvt, vcrit), vcrit);
+    let vd = limit(a, |new, old| pnjlim(new, old, nvt, vcrit), vcrit, b: k);
     i(a, k) +> is * ((vd / nvt).exp() - 1.0) + gmin() * vd;
 }
 
@@ -218,7 +218,7 @@ module JunctionBench() {
 /// input as its fixed point, so the converged value is the sum): `lv` + half of `v(a)` into 1 kOhm
 /// from 1 mA per volt.
 module CarrierLimited(a: Electrical, in lv: Bit<f64>) { signal drive: Tracked; }
-analog for CarrierLimited { potential(drive) +> lv + 0.5 * v(a); i(gnd, a) +> limit(potential(drive), |new, old| old + 0.5 * (new - old)) * 1m; }
+analog for CarrierLimited { potential(drive) +> lv + 0.5 * v(a); i(gnd, a) +> limit(drive, |new, old| old + 0.5 * (new - old)) * 1m; }
 
 module CarrierLimitBench() {
     signal a: Electrical;

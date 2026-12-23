@@ -164,8 +164,8 @@ through the prelude like any library item. Standard-library modules such as `idt
 the standard library (Part VII of the specification), and a design that does not load them leaves them `Unresolved`. The
 library traits (`Repr`, the traits of H.8 and H.10, `Resolve`) are declared in `std::traits`, the core functions of §14
 (`potential`, `flow`, `ddx`, `ac_stim`, `bound_step`, `temperature`, `simparam`, `analysis`, `settle`, `is_static`,
-`now`, `freq`, `gmin`, `source_scale`), the core modules (`ddt`, `delay`, `limit`, `noise`, `cross`, `at`, each an
-`extern "intrinsic" module`) and the enum `Analysis` in `std::core`; each resolves through the prelude to its declaration.
+`now`, `freq`, `gmin`, `source_scale`, and the ones over a carrier `ddt`, `delay`, `convolve`, `last_accepted`, `limit` and
+`cross`), the core modules (`noise` and `at`, each an `extern "intrinsic" module`) and the enum `Analysis` in `std::core`; each resolves through the prelude to its declaration.
 The variants of `Analysis` are written with their enum (`Analysis::Dc`), so a bare `Dc` names nothing, and `Static` is
 `is_static()`. `Option` and its variants `Some` and `None` are declared in `std::option`, and the prelude re-exports the
 enum and its variants, so `Some(x)` and `None` resolve to the variants' declarations. A method on a value needs its

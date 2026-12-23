@@ -1,7 +1,7 @@
 //! The state of the type check's code walk: the owner whose code is walked, the walk's memo and
 //! scope, where in the code an expression sits, and the steps of the iterative walk.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use crate::contributions::Contributions;
 use crate::ids::{ExpressionId, StatementId};
@@ -157,6 +157,10 @@ pub(super) struct CodeWalk {
     /// The distinct expressions that claim each `limit` / `ac_stim` site.
     pub(super) limit_users: Vec<BTreeSet<ExpressionId>>,
     pub(super) stimulus_users: Vec<BTreeSet<ExpressionId>>,
+    /// The `limit` sites read outside every condition.
+    pub(super) limits_read_always: BTreeSet<u32>,
+    /// The `limit` sites with no `enabled` read under a condition, each with where it was read first.
+    pub(super) limits_read_conditionally: BTreeMap<u32, IrOrigin>,
     /// Locals bound in the scope being walked (a `let` after its init until its block ends,
     /// closure parameters in the closure's body, function parameters throughout).
     pub(super) bound: Vec<bool>,
@@ -187,6 +191,8 @@ impl CodeWalk {
             owner,
             limit_users: Vec::new(),
             stimulus_users: Vec::new(),
+            limits_read_always: BTreeSet::new(),
+            limits_read_conditionally: BTreeMap::new(),
             bound: slots,
             scope: 0,
             scopes: HashMap::new(),

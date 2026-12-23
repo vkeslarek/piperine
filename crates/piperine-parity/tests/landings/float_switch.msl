@@ -30,10 +30,10 @@ analog for Tank {
 }
 
 digital for Tank {
-    on above(potential(above_high)) {
+    on above(above_high) {
         full <- true;
     }
-    on above(potential(below_low)) && now() > 0.0 {
+    on above(below_low) && now() > 0.0 {
         full <- false;
     }
 }
@@ -47,10 +47,10 @@ analog for Latch {
 }
 
 digital for Latch {
-    on above(potential(under)) {
+    on above(under) {
         pumping <- true;
     }
-    on above(potential(over)) && now() > 0.0 {
+    on above(over) && now() > 0.0 {
         pumping <- false;
     }
 }

@@ -127,7 +127,7 @@ fn nature_str_and_the_core_primitives_are_items_of_std_in_the_prelude() {
     // an ordinary item of std that reaches you through the prelude": `std::core` declares the four, the prelude re-exports
     // `std::core`, and a crate's own `ddt` hides the library's as it hides any prelude name, where a `fn gnd` is `E0457`
     let core = StandardLibrary::normalized(&["core.msl"]);
-    for declared in ["extern \"intrinsic\" struct str;", "extern \"intrinsic\" trait Nature {}", "extern \"intrinsic\" fn ddt<N: Continuous>(", "extern \"intrinsic\" module cross("] {
+    for declared in ["extern \"intrinsic\" struct str;", "extern \"intrinsic\" trait Nature {}", "extern \"intrinsic\" fn ddt<N: Continuous>(", "extern \"intrinsic\" fn cross<N: Continuous>("] {
         assert!(core.contains(declared), "std::core declares `{declared}`");
     }
     assert!(StandardLibrary::normalized(&["prelude.msl"]).contains("use crate::core::*;"), "the prelude re-exports std::core");

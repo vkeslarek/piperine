@@ -200,7 +200,7 @@ impl IntrinsicStages {
         ("a.inflow()", Stage::Continuous),
         ("ddt(a, b)", Stage::Continuous),
         ("delay(a, 1m, None, b: b)", Stage::Continuous),
-        ("limit(v(a, b), |new, old| new, None)", Stage::Continuous),
+        ("limit(a, |new, old| new, None, b: b)", Stage::Continuous),
         ("noise(1e-18, None)", Stage::Continuous),
         ("convolve(a, |lag| lag, 1.0, |f| (f, f), None, None, b: b)", Stage::Continuous),
         ("ddx(p, v(a, b))", Stage::Linearized),
@@ -216,7 +216,7 @@ impl IntrinsicStages {
              analog for Top {{ let t = temperature(); let k = simparam(\"k\"); let d = analysis(Analysis::Dc); let m = multiplicity(); \
              let n = now(); let f = freq(); let g = gmin(); let c = source_scale(); let q = is_static(); \
              let l = last_accepted(a, b).unwrap_or(0.0); let r = v(a, b); let u = i(a, b); let w = a.inflow(); \
-             let x = ddt(a, b); let y = delay(a, 1m, None, b: b); let z = limit(v(a, b), |new, old| new, None); let o = noise(1e-18, None); \
+             let x = ddt(a, b); let y = delay(a, 1m, None, b: b); let z = limit(a, |new, old| new, None, b: b); let o = noise(1e-18, None); \
              let h = convolve(a, |lag| lag, 1.0, |f| (f, f), None, None, b: b); let e = ddx(p, v(a, b)); let j = ac_stim(1.0, None); bound_step(1n); }}\n\
              digital for Top {{ on settle() {{ let x = s.prev(); let c = s.changed(); let o = s.others(); let a = s; }} }}",
             Self::HEAD
@@ -256,19 +256,23 @@ fn stage04_ac1_read_stage_intrinsic_s_result_latest_stage() {
     let cross = StagedSource::std_item(&design, "cross");
     let limits: Vec<Option<Stage>> = design.declaration_data(cross).children.iter().map(|child| contract("cross").limit(*child)).collect();
     assert!(limits.contains(&Some(Stage::Param)), "`ttol` and `etol` are limited to `param`: {limits:?}");
-    assert_eq!(contract("cross").result(), None, "a limit on a parameter does not stage the result");
+    assert_eq!(contract("cross").result(), Some(Stage::Continuous), "`cross` reads the solve (§13 rule 22)");
+    let at = StagedSource::std_item(&design, "at");
+    let limits: Vec<Option<Stage>> = design.declaration_data(at).children.iter().map(|child| contract("at").limit(*child)).collect();
+    assert_eq!(limits, [Some(Stage::Discrete)], "the time of an `at` is discrete");
+    assert_eq!(contract("at").result(), None, "a limit on a parameter does not stage the result");
 }
 
 #[test]
 fn stage04_ac2_stage_left_out_intrinsic_item_result_have() {
-    // `cross` writes no stage on the item: its result has the latest stage of its arguments
+    // `at` writes no stage on the item: its result has the latest stage of its arguments
     let src = "nature E; impl Potential<Voltage> for E { const UNITS: str = \"V\"; const ABSTOL: f64 = 1u; }\n\
-        module Top(a: E) { p: f64 = 1.0; let e = cross(p, None, None); let f = cross(1.0, None, None); }\n";
+        module Top(a: E) { p: f64 = 1.0; let e = at(p); let f = at(1.0); }\n";
     let marks: [(&str, &str); 0] = [];
     let design = StagedSource::design(&marks, src);
     let types = Types::check(&design, "Top").unwrap_or_else(|found| panic!("{:?}", CheckedSource::messages(&found)));
-    assert_eq!(StagedSource::stage_of(&design, &types, src, "cross(p, None, None)"), Some(Stage::Param));
-    assert_eq!(StagedSource::stage_of(&design, &types, src, "cross(1.0, None, None)"), Some(Stage::Const));
+    assert_eq!(StagedSource::stage_of(&design, &types, src, "at(p)"), Some(Stage::Param));
+    assert_eq!(StagedSource::stage_of(&design, &types, src, "at(1.0)"), Some(Stage::Const));
 }
 
 #[test]

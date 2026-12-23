@@ -62,6 +62,32 @@ impl AnalogLowering<'_, '_, '_> {
         }
     }
 
+    /// The potential of the branch the call `call` of a function over a carrier names, as a probe of it written in the place of the
+    /// call reads it: what a `cross` watches and a `limit` bounds. `None` after a diagnostic.
+    pub(in crate::elaboration) fn called_branch_potential(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId) -> Option<LoweredExpr> {
+        let operands = self.carriers_of(call).into_iter().map(NodeOperand::Written).collect();
+        self.branch_potential(scope, call, operands)
+    }
+
+    /// The potential of the branch `operands` name, read by the call `call`. `None` after a diagnostic.
+    pub(super) fn branch_potential(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, operands: Vec<NodeOperand>) -> Option<LoweredExpr> {
+        let origin = self.expression_origin(call);
+        self.lower_node_probe(scope, NodeProbe { probe: call, operands, purpose: ProbePurpose::Read { flow: false }, value_type: ValueType::F64, origin })
+    }
+
+    /// The nodes of the branch the call `call` names, each one that reads the same wherever it is read again: the terminal a name
+    /// is in `scope`, or the choice the run makes. `None` after a diagnostic.
+    pub(super) fn settled_carriers(&mut self, scope: &ElaboratorScope, call: BodyExpressionId) -> Option<Vec<NodeOperand>> {
+        let mut operands = Vec::new();
+        for carrier in self.carriers_of(call) {
+            operands.push(match self.run_time_choice(scope, carrier) {
+                Some(choice) => NodeOperand::Written(choice.root()),
+                None => NodeOperand::Taken(self.lower_terminal(scope, carrier)?),
+            });
+        }
+        Some(operands)
+    }
+
     /// The arguments of the call `call` of a function over a carrier that name its branch, in the order of their parameters.
     pub(super) fn carriers_of(&self, call: BodyExpressionId) -> Vec<BodyExpressionId> {
         let design = self.state.design;

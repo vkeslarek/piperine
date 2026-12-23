@@ -429,9 +429,10 @@ analog for Diode {
     }
 
     let vd = limit(
-        v(ai, k),
+        ai,
         |new, old| junction_limit(new, old, vte, vtebrk, critical, has_breakdown, breakdown),
         seed,
+        b: k,
     );
     let edge = if isr != 0.0 {
         recombination_edge(csatrec, vte, vterec, junction_potential, grading)
@@ -463,9 +464,10 @@ analog for Diode {
     if rsw.is_some() {
         i(a, asw) +> v(a, asw) * conductance_sidewall;
         let vdsw = limit(
-            v(asw, k),
+            asw,
             |new, old| junction_limit(new, old, vtesw, vtebrk, critical_sidewall, has_breakdown, breakdown),
             seed_sidewall,
+            b: k,
         );
         let sidewall_base = if jsw != 0.0 {
             sidewall_current(

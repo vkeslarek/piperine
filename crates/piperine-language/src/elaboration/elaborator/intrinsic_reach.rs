@@ -18,6 +18,8 @@ pub(in crate::elaboration) struct IntrinsicReach {
     pub(in crate::elaboration) bounds: bool,
     /// It reaches a function that reads the past of a carrier (§14 rule 3a), whose site is of the body that calls it.
     pub(in crate::elaboration) reads_history: bool,
+    /// It reaches `limit`, whose site is of the body that calls it (§14.7.6).
+    pub(in crate::elaboration) limits: bool,
 }
 
 impl IntrinsicReach {
@@ -26,9 +28,9 @@ impl IntrinsicReach {
         self.differentiates || self.holds_site()
     }
 
-    /// Whether a site of the `analog` block is reached: an `ac_stim`, a `bound_step` or the past of a carrier.
+    /// Whether a site of the `analog` block is reached: an `ac_stim`, a `bound_step`, a `limit` or the past of a carrier.
     pub(in crate::elaboration) fn holds_site(self) -> bool {
-        self.holds_stimulus || self.bounds || self.reads_history
+        self.holds_stimulus || self.bounds || self.reads_history || self.limits
     }
 }
 
@@ -71,6 +73,7 @@ impl Elaboration<'_, '_> {
             reach.holds_stimulus |= further.holds_stimulus;
             reach.bounds |= further.bounds;
             reach.reads_history |= further.reads_history;
+            reach.limits |= further.limits;
         }
         reach
     }
@@ -82,6 +85,7 @@ impl Elaboration<'_, '_> {
                 Some(LanguageItem::Ddx) => reach.differentiates = true,
                 Some(LanguageItem::AcStim) => reach.holds_stimulus = true,
                 Some(LanguageItem::BoundStep) => reach.bounds = true,
+                Some(LanguageItem::Limit) => reach.limits = true,
                 Some(item) if item.reads_a_carrier_history() => reach.reads_history = true,
                 _ => {}
             }

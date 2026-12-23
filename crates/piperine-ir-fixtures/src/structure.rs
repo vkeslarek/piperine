@@ -140,7 +140,7 @@ impl Switching {
         ["new", "old"].iter().map(|name| Local { name: (*name).into(), value_type: ValueType::F64, mutable: false }).collect()
     }
 
-    /// `limit(v(a, gnd), |new, old| old + (new - old) * 0.5)` as site 0, over the locals of
+    /// `limit(a, |new, old| old + (new - old) * 0.5, b: gnd)` as site 0, over the locals of
     /// `limit_locals`: it moves half way from the held value to the proposed one.
     pub fn halving_limit(b: &mut IrBuilder) -> ExpressionId {
         let x = Self::probe(b);
@@ -153,7 +153,7 @@ impl Switching {
         b.expression(Expression::Limit { site: 0, unlimited: x, limiter: closure, seed: None }, ValueType::F64, Self::at())
     }
 
-    /// `limit(v(a, gnd), |..| 0.0)` as site 0.
+    /// `limit(a, |..| 0.0, b: gnd)` as site 0.
     pub fn limit_read(b: &mut IrBuilder) -> ExpressionId {
         let x = Self::probe(b);
         let function = Self::expression_builder(b).real(0.0);

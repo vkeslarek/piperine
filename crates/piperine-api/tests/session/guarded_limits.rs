@@ -15,16 +15,16 @@ struct GuardedLimits;
 
 impl GuardedLimits {
     /// What the reverse arm that limits `raw_gs - gd` through a closure that negates the limiter reads, and the arm (`vdmos`).
-    const CLOSURE: [&'static str; 2] = ["raw_gs - gate", "let ds = limit(potential(drop), |new, old| -damp(-new, -old), 0.0); (gate + ds, ds)"];
+    const CLOSURE: [&'static str; 2] = ["raw_gs - gate", "let ds = limit(drop, |new, old| -damp(-new, -old), 0.0); (gate + ds, ds)"];
 
     /// What the reverse arm that negates the limited `gd - raw_gs` reads, and the arm (`hisim_hv1`, `soi3`).
-    const NEGATED: [&'static str; 2] = ["gate - raw_gs", "let ds = -limit(potential(drop), |new, old| damp(new, old), 0.0); (gate + ds, ds)"];
+    const NEGATED: [&'static str; 2] = ["gate - raw_gs", "let ds = -limit(drop, |new, old| damp(new, old), 0.0); (gate + ds, ds)"];
 
     /// The gate voltage of the arm, limited, and the signal `drop` of the drain voltage the arm limits after it: `reversed` in the
     /// reverse arm.
     fn gate(reversed: &str) -> String {
         format!(
-            "let gate = if raw_ds >= 0.0 {{ limit(v(g), |new, old| damp(new, old), 0.0) }} else {{ limit(v(g, d), |new, old| damp(new, old), 0.0) }};
+            "let gate = if raw_ds >= 0.0 {{ limit(g, |new, old| damp(new, old), 0.0) }} else {{ limit(g, |new, old| damp(new, old), 0.0, b: d) }};
     potential(drop) +> if raw_ds >= 0.0 {{ gate - raw_gd }} else {{ {reversed} }};"
         )
     }
@@ -32,7 +32,7 @@ impl GuardedLimits {
     /// The `analog` block of a form whose reverse arm is `reverse`, its voltages `let`s of the arm.
     fn bound([reversed, reverse]: [&str; 2]) -> String {
         let gate = Self::gate(reversed);
-        format!("{gate}\n    let (gs, ds) = if raw_ds >= 0.0 {{ let ds = limit(potential(drop), |new, old| damp(new, old), 0.0); (gate, ds) }} else {{ {reverse} }};")
+        format!("{gate}\n    let (gs, ds) = if raw_ds >= 0.0 {{ let ds = limit(drop, |new, old| damp(new, old), 0.0); (gate, ds) }} else {{ {reverse} }};")
     }
 
     /// The `analog` block whose voltages are assigned in the arms (`hisim_hv2`).
@@ -40,8 +40,8 @@ impl GuardedLimits {
         let gate = Self::gate("-(raw_gs - gate)");
         format!(
             "{gate}\n    let gs = 0.0; let ds = 0.0;\n    \
-             if raw_ds >= 0.0 {{ gs = gate; ds = limit(potential(drop), |new, old| damp(new, old), 0.0); }} \
-             else {{ ds = -limit(potential(drop), |new, old| damp(new, old), 0.0); gs = ds + gate; }}"
+             if raw_ds >= 0.0 {{ gs = gate; ds = limit(drop, |new, old| damp(new, old), 0.0); }} \
+             else {{ ds = -limit(drop, |new, old| damp(new, old), 0.0); gs = ds + gate; }}"
         )
     }
 

@@ -23,6 +23,28 @@ impl Histories {
         text.lines().filter(|line| line.trim_start().starts_with("derivative D")).map(|line| line.split(" state ").nth(1).expect("a state").to_string()).collect()
     }
 
+    /// What the events of the `cross`es of `M` watch, as printed, in order.
+    fn crossings(ir: &Ir) -> Vec<String> {
+        let text = ir.print_structural();
+        text.lines().filter_map(|line| line.trim_start().strip_prefix("event E")).filter_map(|line| line.split_once(" cross ")).map(|(_, watched)| watched.to_string()).collect()
+    }
+
+    /// The potential the first `limit` site of `M` bounds, as printed.
+    fn limited(ir: &Ir) -> String {
+        let text = ir.print_structural();
+        let (_, call) = text.split_once("limit L0 (").unwrap_or_else(|| panic!("no `limit` site: {text}"));
+        call.split(", |").next().expect("a potential").to_string()
+    }
+
+    /// The codes of the design whose module `M` has the items `items` and the blocks `blocks`.
+    fn codes(items: &str, blocks: &str) -> Vec<String> {
+        let source = format!(
+            "module M(a: Electrical, o: Electrical, in clk: Bit, out q: Bit) {{ {items} }}\n{blocks}\n\
+             module Top() {{ signal a: Electrical; signal o: Electrical; signal clk: Bit = false; signal q: Bit; let m = M {{ }}(a, o, clk, q); }}"
+        );
+        SourceElaboration::run(&source, "Top").err().map(|found| SourceElaboration::codes(&found)).unwrap_or_default()
+    }
+
     /// The tolerances of the whole `ddt` addends of `M`, in order.
     fn whole_tolerances(ir: &Ir) -> Vec<Option<f64>> {
         let body = ir.bodies().find(|body| body.name() == "M").expect("the body M");
@@ -70,4 +92,47 @@ fn hist01_ac5_truncation_abstol_nature_no_tolerance_argument() {
     assert_eq!(Histories::whole_tolerances(&node), [Some(1e-6)], "the potential of an electrical branch");
     let site = Histories::design(fine, "signal q: Fine;", "charge(q) +> c * v(a, o); i(a, o) +> 2.0 * ddt(q);");
     assert_eq!(Histories::derivative_states(&site), ["(c * probe(a, o)) abstol 1e-18"]);
+}
+
+#[test]
+fn hist01_ac6_cross_limit_over_carrier_ir_equals_main() {
+    // the crossing of a branch is that of the difference of its potentials, one expression of the IR
+    let crossing = |head: &str, items: &str, block: &str| Histories::crossings(&Histories::design(&format!("digital for M {{ on {head} {{ hit <- true; }} }}"), &format!("signal hit: Bit = false; {items}"), block));
+    assert_eq!(crossing("cross(a, o)", "", ""), ["probe(a, o)"]);
+    assert_eq!(crossing("cross(a)", "", ""), ["probe(a, gnd)"]);
+    // of an explicit node it is that of its expression, written in the head or through a function
+    let over = ("signal over: Tracked;", "potential(over) +> c * v(a, o);");
+    assert_eq!(crossing("cross(over)", over.0, over.1), ["(c * probe(a, o))"]);
+    let through = "fn crossed<N: Continuous>(n: N) -> Event { cross(n) }";
+    let ir = Histories::design(&format!("{through}\ndigital for M {{ on crossed(over) {{ hit <- true; }} }}"), &format!("signal hit: Bit = false; {}", over.0), over.1);
+    assert_eq!(Histories::crossings(&ir), ["(c * probe(a, o))"]);
+    // the limit of a branch and of an explicit node
+    assert_eq!(Histories::limited(&Histories::design("", "", "i(a, o) +> limit(a, |new, old| new, b: o);")), "probe(a, o)");
+    let ir = Histories::design("", "signal vbe: Tracked;", "potential(vbe) +> c * v(a, o); i(a, o) +> limit(vbe, |new, old| new);");
+    assert_eq!(Histories::limited(&ir), "(c * probe(a, o))");
+    let ir = Histories::design("fn bounded<N: Continuous>(n: N) -> f64 { limit(n, |new, old| new) }", "signal vbe: Tracked;", "potential(vbe) +> c * v(a, o); i(a, o) +> bounded(vbe);");
+    assert_eq!(Histories::limited(&ir), "(c * probe(a, o))");
+
+    // an `f64` in the place of the carrier
+    for block in [
+        "digital for M { on cross(v(a)) { q <- true; } }",
+        "digital for M { on above(v(a)) { q <- true; } }",
+        "digital for M { on absdelta(v(a), 0.1) { q <- true; } }",
+        "analog for M { i(o) +> last_crossing(v(a)); }",
+        "analog for M { i(o) +> limit(v(a), |new, old| new); }",
+    ] {
+        let found = Histories::codes("", block);
+        assert!(found.iter().any(|code| code == "E0187"), "{block}: {found:?}");
+    }
+    // where `rise()` is refused, `cross` has its code
+    for (items, block, code) in [
+        ("q = EVENT;", "", "E0441"),
+        ("q = !EVENT;", "", "E0180"),
+        ("", "analog for M { if EVENT { i(o) +> 1.0; } }", "E0441"),
+    ] {
+        for event in ["clk.rise()", "cross(a)"] {
+            let found = Histories::codes(&items.replace("EVENT", event), &block.replace("EVENT", event));
+            assert!(found.iter().any(|reported| reported == code), "{event}: {items}{block}: {found:?}");
+        }
+    }
 }

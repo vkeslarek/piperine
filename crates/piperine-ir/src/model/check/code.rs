@@ -238,8 +238,14 @@ impl TypeCheck<'_> {
     }
 
     /// Each `limit` and `ac_stim` site of the walked `analog` block is one expression: any number of parents read
-    /// the one node, but two distinct nodes of one site are ill-formed (the transpiler prints one value per site).
+    /// the one node, but two distinct nodes of one site are ill-formed (the transpiler prints one value per site). A `limit` site
+    /// every read of which stands under a condition has an `enabled`.
     fn site_claims(&mut self, walk: &CodeWalk) {
+        for (site, origin) in &walk.limits_read_conditionally {
+            if !walk.limits_read_always.contains(site) {
+                self.wrong(walk, origin.clone(), format!("limit site {site} under an `if` or a short-circuit operator has no `enabled`"));
+            }
+        }
         for (kind, users) in [("limit", &walk.limit_users), ("ac_stim", &walk.stimulus_users)] {
             for (i, set) in users.iter().enumerate() {
                 if set.len() > 1 {

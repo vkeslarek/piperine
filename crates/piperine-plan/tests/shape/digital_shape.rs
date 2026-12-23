@@ -276,7 +276,7 @@ impl ShapeBodies {
         body
     }
 
-    // A guarded `cross` (`on cross(v(a)) if en`): the watch fires a private event pin
+    // A guarded `cross` (`on cross(a) if en`): the watch fires a private event pin
     // `cross:0`, and the event function fires the event pin when that pin fired and the guard
     // holds (R1: the non-probing part of a guard is a discrete function).
     fn watch_guarded(b: &mut IrBuilder) -> BodyId {

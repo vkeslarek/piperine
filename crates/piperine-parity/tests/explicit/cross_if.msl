@@ -11,7 +11,7 @@ module Watch(in d: Bit, p: Electrical) { signal over: Tracked; }
 analog for Watch {
     potential(over) +> if d { v(p) - 0.3 } else { v(p) - 0.7 };
 }
-digital for Watch { on cross(potential(over)) { emit("hit", t: now()); } }
+digital for Watch { on cross(over) { emit("hit", t: now()); } }
 
 module KnownBench() {
     signal d: Bit = true; signal a: Electrical;

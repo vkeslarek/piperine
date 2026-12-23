@@ -109,7 +109,7 @@ analog for Monitor {
 }
 
 digital for Monitor {
-    on cross(potential(over)) {
+    on cross(over) {
         emit("trip", v: v(a));
         require("crossed_upward", v(a) >= level);
     }
@@ -195,7 +195,7 @@ time         Step.vin    Step.vout
 <pre data-lang="msl">module Monitor(a: Electrical) { level: f64 = 0.5; signal over: Tracked; }
 analog for Monitor { potential(over) +> v(a) - level; }
 digital for Monitor {
-    on cross(potential(over)) {
+    on cross(over) {
         emit("trip", v: v(a));
         require("crossed_upward", v(a) >= level);
     }
@@ -205,7 +205,7 @@ digital for Monitor {
 
 <ul>
 <li><strong><code>digital for Monitor { … }</code></strong> is the second kind of behavior block. It holds <strong>reactions</strong>: <code>on event { body }</code> runs the body each time the event fires.</li>
-<li><strong><code>cross(e)</code></strong> is an event that fires when the expression <code>e</code> goes from negative to positive. The solver finds the time of the crossing for you; it is not rounded to a time step.</li>
+<li><strong><code>cross(over)</code></strong> is an event that fires when the potential of <code>over</code>, a node or a signal, goes from negative to positive. The solver finds the time of the crossing for you; it is not rounded to a time step.</li>
 <li><strong><code>"trip"</code></strong> is the name of a <strong>stream</strong>: an ordered list of records. It must be a string literal.</li>
 <li><strong><code>v: v(a)</code></strong> is a <strong>field</strong>: a name, <code>:</code>, any value. An <code>emit</code> takes as many as you like. There is no format string. Each field keeps its type.</li>
 <li><strong><code>require(name, pass)</code></strong> is a check. It is a library function that itself calls <code>check</code>, the one writer of the stream <code>checks</code>. A check that passes is not printed unless you ask for it, which is why the run above shows only the <code>trip</code> record.</li>
@@ -279,7 +279,7 @@ analog for StepSource { v(p) +> if fired { v1 } else { 0.0 }; }
 module TimeConstant(a: Electrical) { signal over: Tracked; }
 analog for TimeConstant { potential(over) +> v(a) - (1.0 - 1.0 / EULER_NUMBER); }
 digital for TimeConstant {
-    on cross(potential(over)) {
+    on cross(over) {
         emit("tau", t: now(), vout: v(a));
     }
 }
@@ -2447,7 +2447,7 @@ analog for LadderTop {
 }
 digital for LadderTop {
     for k in 1..4 {
-        on cross(potential(over[k])) { emit("half", stage: k, t: now()); }
+        on cross(over[k]) { emit("half", stage: k, t: now()); }
     }
 }</pre>
 
@@ -2498,7 +2498,7 @@ analog for SlowBuffer { v(b) +> lowpass(v(a), 1u); }</pre>
 <li><strong><code>y</code> reads itself.</strong> <code>let y = idt((x - y) / tau);</code> is the differential equation <code>dy/dt = (x − y) / tau</code>, written directly. An instance may read its own result when, as here, a state stands between the read and the write.</li>
 </ul>
 
-<p>The last line, <code>y</code> with no semicolon, is the result. Every operator with memory of its own is built this way: <code>idt</code>, <code>slew</code>, <code>cross</code>, <code>transition</code>. The standard integrator itself is written in MSL:</p>
+<p>The last line, <code>y</code> with no semicolon, is the result. Every operator with memory of its own is built this way: <code>idt</code>, <code>slew</code>, <code>idtmod</code>, <code>transition</code>. The standard integrator itself is written in MSL:</p>
 
 <pre data-lang="msl">pub module idt<S: Conservative = State>(x: f64, ic: Option<f64>, reset: Option<bool>) -> f64 {
     signal y: S;
@@ -2833,7 +2833,7 @@ digital for Clipper {
     on settle() {
         emit("wave", t: now(), vin: v(vin), vout: v(vout));
     }
-    on cross(potential(over)) {
+    on cross(over) {
         emit("clip", t: now(), vin: v(vin));
     }
 }</pre>
@@ -3177,7 +3177,7 @@ i(mid, b) +> -n;          // fully correlated</pre>
 
 <div class="callout try">
   <p class="callout-label">Try it</p>
-  <p>Give <code>d2</code> a different diode: <code>Diode(gnd, vout) { n: 2.0 }</code>. Which half of the output wave is clipped higher now, and at roughly what voltage? (The negative half: an ideality factor of 2 doubles the voltage for the same current, to about 1.3&nbsp;V.) Add a second signal, <code>potential(under) +> -v(vout) - 1.2;</code>, and a reaction on <code>above(potential(under))</code> to confirm it with a record.</p>
+  <p>Give <code>d2</code> a different diode: <code>Diode(gnd, vout) { n: 2.0 }</code>. Which half of the output wave is clipped higher now, and at roughly what voltage? (The negative half: an ideality factor of 2 doubles the voltage for the same current, to about 1.3&nbsp;V.) Add a second signal, <code>potential(under) +> -v(vout) - 1.2;</code>, and a reaction on <code>above(under)</code> to confirm it with a record.</p>
 </div>
 </section>
 
@@ -3268,8 +3268,8 @@ module SrLatch(in s: Bit, in r: Bit, out q: Bit = false, out qn: Bit = true) {
 <tr><td><code>s.changed()</code></td><td><code>s</code> changed in this microstep</td></tr>
 <tr><td><code>clk.rise()</code>, <code>clk.fall()</code></td><td>an IEEE 1364 posedge / negedge (stdlib)</td></tr>
 <tr><td><code>at(t)</code></td><td>time reaches <code>t</code></td></tr>
-<tr><td><code>cross(e)</code></td><td><code>e</code> goes from <code>≤ 0</code> to <code>> 0</code>, located by the solver</td></tr>
-<tr><td><code>above(e)</code></td><td>like <code>cross</code>, and also at time 0 if <code>e</code> already starts above (stdlib)</td></tr>
+<tr><td><code>cross(a)</code></td><td>the potential of <code>a</code>, a node or a signal, goes from <code>≤ 0</code> to <code>> 0</code>, located by the solver; <code>cross(a, b)</code> watches the potential from <code>a</code> to <code>b</code></td></tr>
+<tr><td><code>above(a)</code></td><td>like <code>cross(a)</code>, and also at time 0 if <code>a</code> already starts above (stdlib)</td></tr>
 <tr><td><code>every(t0, period)</code>, <code>init()</code></td><td>periodic times; the start (stdlib)</td></tr>
 <tr><td><code>settle</code></td><td>once per time point, after the instant has gone quiet</td></tr>
 </tbody></table></div>
@@ -3683,7 +3683,7 @@ digital for MacPipe {
   <tr><td>E0339</td><td><code>q = !(r | qn); qn = !(s | q);</code></td><td>A loop of definitions with no delay. Break it with <code>after</code>.</td></tr>
   <tr><td>E0432</td><td><code>count &lt;- count + 1.0;</code></td><td>The committed type must be the carrier's. <code>count</code> is a <code>u8</code>: commit <code>count + 1</code>.</td></tr>
   <tr><td>E0434</td><td><code>count &lt;- 0;</code> directly in <code>digital for M { … }</code></td><td>A <code>digital</code> block holds only reactions. For a start value use <code>= 0</code> on the signal, or <code>on init() { … }</code>.</td></tr>
-  <tr><td>E0350</td><td><code>on clk.rise() { let e = above(v(a)); … }</code></td><td>An instance cannot be placed inside a reaction. Name it in the body, <code>let e = above(v(a));</code>, and read <code>e</code>.</td></tr>
+  <tr><td>E0350</td><td><code>on clk.rise() { let e = above(a); … }</code></td><td>An instance cannot be placed inside a reaction. Name it in the body, <code>let e = above(a);</code>, and read <code>e</code>.</td></tr>
   <tr><td>E0501</td><td><code>on clk.changed() { clk &lt;- !clk; }</code></td><td>A run error: with no delay the microsteps at one time never go quiet. Add <code>after 0.5 / f</code>.</td></tr>
   </tbody></table></div>
 </div>
@@ -3708,7 +3708,7 @@ digital for MacPipe {
 
 <ul>
 <li><strong>Analog reads digital</strong> directly, and a <code>Logic</code> through a function such as <code>to_volts(vdd)</code> or <code>is_high()</code>. A digital carrier is a constant of each solve. When it changes, the analog side sees a <em>jump</em> and is solved again.</li>
-<li><strong>Digital reads analog</strong> by probing in a reaction, or by an event on an analog expression: <code>above(v(vin) - vth)</code>. A crossing is located in time by the solver.</li>
+<li><strong>Digital reads analog</strong> by probing in a reaction, or by an event on a node or a signal: <code>above(over)</code>, with <code>potential(over) +> v(vin) - vth;</code> in the <code>analog</code> block. A crossing is located in time by the solver.</li>
 </ul>
 
 <h3>A complete example: counting the cycles of a sine</h3>
@@ -3722,8 +3722,8 @@ analog for A2D {
     potential(falling) +> vth - hyst / 2.0 - v(a);
 }
 digital for A2D {
-    on above(potential(rising)) { d <- true; }
-    on above(potential(falling)) { d <- false; }
+    on above(rising) { d <- true; }
+    on above(falling) { d <- false; }
 }</pre>
 
 <p>Two reactions, each on a crossing: the first fires when <code>v(a)</code> rises through <code>vth + hyst/2</code>, the second when it falls through <code>vth − hyst/2</code>. Here is the complete design around it:</p>
@@ -3885,8 +3885,8 @@ module Comparator(inp: Electrical, inn: Electrical, out q: Bit = false) {
     ttol: f64 = 1p;
     signal over: Tracked;
     signal under: Tracked;
-    let up = above(potential(over), ttol);
-    let dn = above(potential(under), ttol);
+    let up = above(over, ttol);
+    let dn = above(under, ttol);
 }
 analog for Comparator { potential(over) +> v(inp, inn); potential(under) +> -v(inp, inn); }
 digital for Comparator { on up || dn { q <- up; } }</pre>
@@ -5296,7 +5296,7 @@ analog for SarAdc { charge(qpar) +> cpar * v(dac.core); i(dac.core) +> ddt(qpar)
   <thead><tr><th>Code</th><th>You wrote</th><th>Why, and the fix</th></tr></thead>
   <tbody>
   <tr><td>E0250</td><td><code>EdgeCounter(vin, count)</code> with <code>vin: Electrical</code></td><td>A node cannot go to a <code>Bit</code> port. Put an <code>A2D</code> in between.</td></tr>
-  <tr><td>E0430</td><td><code>on v(vin) > 0.1 { … }</code></td><td>A comparison is a <code>bool</code>, true for a whole stretch of time. The event is the crossing: <code>on above(potential(over)) { … }</code>, with <code>potential(over) +> v(vin) - 0.1;</code> in <code>analog</code></td></tr>
+  <tr><td>E0430</td><td><code>on v(vin) > 0.1 { … }</code></td><td>A comparison is a <code>bool</code>, true for a whole stretch of time. The event is the crossing: <code>on above(over) { … }</code>, with <code>potential(over) +> v(vin) - 0.1;</code> in <code>analog</code></td></tr>
   <tr><td>E0336</td><td><code>hit = v(vin) > 0.1;</code> in a module body</td><td>A definition is digital and cannot read a probe. Use a reaction on a crossing, as <code>A2D</code> does.</td></tr>
   <tr><td>E0316</td><td><code>EdgeCounter(v(vin) > 0.1, count)</code></td><td>The same mistake through a port: an <code>in</code> port takes a digital expression only.</td></tr>
   <tr><td>E0180</td><td><code>i(a, b) +&gt; v(a, b) / if flags { ron } else { roff };</code>, <code>flags</code> a <code>Bit&lt;Logic&gt;</code></td><td>A <code>Logic</code> is not a <code>bool</code>. Say how to read it: <code>flags.is_high()</code>.</td></tr>
@@ -5378,7 +5378,7 @@ analog for Monitor {
 }
 
 digital for Monitor {
-    on cross(potential(over)) {
+    on cross(over) {
         emit("half", v: v(a));
     }
 }
@@ -6151,7 +6151,7 @@ time         Divider.b
 
 <h3>Events: stopping exactly where something happens</h3>
 
-<p>The monitor in the divider has a reaction <code>on cross(v(a) - level)</code>. It must fire at the moment the voltage passes 2&nbsp;V, and the solver's steps do not know that moment in advance. A step simply finds, when it is done, that the watched expression was negative at its start and is positive at its end.</p>
+<p>The monitor in the divider has a reaction <code>on cross(over)</code>, where <code>over</code> is a signal that holds <code>v(a) - level</code>. It must fire at the moment the voltage passes 2&nbsp;V, and the solver's steps do not know that moment in advance. A step simply finds, when it is done, that the watched signal was negative at its start and is positive at its end.</p>
 
 <figure class="fig" id="fig-crossing">
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 284" role="img" aria-labelledby="fig-crossing-t">
@@ -6253,7 +6253,7 @@ time         Divider.b
 
 <p>Take sampling first. The digital side keeps no copy of the waveform. A voltage exists only as the solution of an accepted step, so a reaction that reads <code>v(a)</code> at time <em>t</em> needs a step that ends exactly at <em>t</em>. That is why such an instant is a landing. In step 2 the digital side stops before it, and in step 3 the analog side solves a step that ends there. Only after the step is accepted does the instant run, and the reaction reads the voltage as it was at that time, not as it was at some earlier step. Which reactions sample is known from the structure of the design before the run starts, so the solver never has to guess. The price is a shorter step at every such instant: a clock whose edge makes a reaction sample a node ends one analog step per edge, and a clock whose reactions only count does not.</p>
 
-<p>An analog event is the case where the digital side does not even know when to look. Whether and when <code>v(a) - level</code> changes sign is a property of the waveform, so the analog side is the one that notices, while it takes a step. This is the locating of the section above: the step is taken, the sign has changed inside it, the solver goes back to the checkpoint and retakes the step so that it ends at the crossing, on the nearest tick. That is also a landing, and it is the same mechanism as the other one: the step is made to end where the digital side needs a solution. When the step is accepted, the crossing becomes an event at that instant and the reactions that wait for it run, reading the solution at the crossing. In <code>divider.msl</code> this is how the <code>Monitor</code> gets its value: <code>on cross(v(a) - level)</code> runs in the instant the step ended on, and <code>v(a)</code> in its body is the solution there.</p>
+<p>An analog event is the case where the digital side does not even know when to look. Whether and when <code>v(a) - level</code> changes sign is a property of the waveform, so the analog side is the one that notices, while it takes a step. This is the locating of the section above: the step is taken, the sign has changed inside it, the solver goes back to the checkpoint and retakes the step so that it ends at the crossing, on the nearest tick. That is also a landing, and it is the same mechanism as the other one: the step is made to end where the digital side needs a solution. When the step is accepted, the crossing becomes an event at that instant and the reactions that wait for it run, reading the solution at the crossing. In <code>divider.msl</code> this is how the <code>Monitor</code> gets its value: <code>on cross(over)</code> runs in the instant the step ended on, and <code>v(a)</code> in its body is the solution there.</p>
 
 <figure class="fig" id="fig-digital-reads">
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 300" role="img" aria-labelledby="fig-digital-reads-t">
@@ -6877,7 +6877,7 @@ utilx = { path = "../util", package = "util" }    # now `utilx::cells::Cell`</pr
 <tr><td>Solver functions</td><td><code>ddx</code>, <code>ac_stim</code>, <code>bound_step</code></td><td>A partial derivative, the small-signal stimulus of an AC sweep, and the cap on the next time step.</td></tr>
 <tr><td>Environment</td><td><code>temperature</code>, <code>simparam</code>, <code>analysis</code>, <code>now</code>, <code>freq</code>, <code>gmin</code>, <code>source_scale</code>, <code>is_static</code>, <code>is_operating_point</code></td><td>The temperature, a session parameter, which analysis is running, the time, the frequency of a small-signal sweep, the solver's continuation variables (the node shunt and the source scale), whether the solve is an equilibrium, and whether it is one of an operating point rather than a point of a DC sweep.</td></tr>
 <tr><td>History functions</td><td><code>ddt</code>, <code>delay</code>, <code>convolve</code>, <code>last_accepted</code></td><td>What a node or a signal did before now: its time derivative, its value some time ago, its past weighed by a memory kernel, its value at the last accepted point. They take the node or the signal itself, never an expression.</td></tr>
-<tr><td>Core modules</td><td><code>limit</code>, <code>noise</code>, <code>cross</code>, <code>at</code></td><td>Newton step limiting, a noise source, and the two ways to schedule an event: located by the solver (<code>cross</code>) or at a known time (<code>at</code>). You place them like any module.</td></tr>
+<tr><td>Core modules</td><td><code>noise</code>, <code>at</code></td><td>A noise source, and an event at a known time. You place them like any module. The other core primitives are functions, <code>cross</code> and <code>limit</code> among them: you call them on a node or a signal, and they place nothing.</td></tr>
 <tr><td>Events</td><td><code>settle</code>, <code>changed</code></td><td><code>settle</code> fires when a time point has nothing left to do; <code>s.changed()</code> fires when a carrier changes.</td></tr>
 <tr><td>Carrier methods</td><td><code>prev</code>, <code>others</code>, <code>level</code></td><td>The previous value of a carrier, what the other drivers put on it, and the known flag of one level.</td></tr>
 </tbody></table></div>
@@ -7146,17 +7146,18 @@ digital for Watchdog {
 
 <h3><code>std::core</code>: the core primitives</h3>
 
-<p>The functions and modules only the simulator can evaluate, declared in the file <code>core.msl</code>. Where a call or a placement may stand is the namespace that declares it: <code>std::core</code> for what stays constant during an analysis, <code>std::core::solve</code> for the values of the solve, which a definition may not read, <code>std::core::analog</code> for the three functions that belong to an <code>analog</code> block alone, and <code>std::core::structure</code> for the modules placed where instances go.</p>
+<p>The functions and modules only the simulator can evaluate, declared in the file <code>core.msl</code>. Where a call or a placement may stand is the namespace that declares it: <code>std::core</code> for what stays constant during an analysis, <code>std::core::solve</code> for the values of the solve, which a definition may not read, <code>std::core::analog</code> for the three functions that belong to an <code>analog</code> block alone, and <code>std::core::structure</code> for the module placed where instances go.</p>
 
 <div class="table-wrap"><table>
 <tbody>
 <tr><td><code>Analysis</code></td><td>The kinds of analysis. A variant is written with its enum, <code>Analysis::Dc</code>, <code>Analysis::Transient</code>, <code>Analysis::Ac</code>, <code>Analysis::Noise</code>.</td></tr>
 <tr><td><code>DelayInterpolation</code></td><td>How a <code>delay</code> reads its history between two accepted points, its fourth argument: <code>DelayInterpolation::Linear</code> (the default), <code>DelayInterpolation::Quadratic</code>, through the point before as well, or <code>DelayInterpolation::Mixed</code>, the quadratic unless it leaves the range of the three points.</td></tr>
 <tr><td><code>temperature</code>, <code>simparam</code>, <code>analysis</code></td><td>In <code>std::core</code>: the run temperature, a session parameter, the kind of the analysis.</td></tr>
-<tr><td><code>cross</code>, <code>at</code>, <code>settle</code></td><td>In <code>std::core</code>: the located and the scheduled event, two modules with an <code>Event</code> result, and the event of the settle phase, a function you call: <code>on settle() { … }</code>.</td></tr>
+<tr><td><code>cross</code>, <code>at</code>, <code>settle</code></td><td>In <code>std::core</code>: <code>cross(a)</code>, the located event, a function over a node, a signal or a branch; <code>at(t)</code>, the scheduled event, a module with an <code>Event</code> result; and the event of the settle phase, a function you call: <code>on settle() { … }</code>.</td></tr>
 <tr><td><code>potential</code>, <code>flow</code>, <code>now</code>, <code>freq</code>, <code>gmin</code>, <code>source_scale</code>, <code>is_static</code>, <code>is_operating_point</code></td><td>In <code>std::core::solve</code>: the two probes, and the time, the frequency, the continuation variables and the equilibrium test of the solve.</td></tr>
 <tr><td><code>ddx</code>, <code>ac_stim</code>, <code>bound_step</code></td><td>In <code>std::core::analog</code>: the partial derivative, the small-signal stimulus and the cap on the next time step.</td></tr>
-<tr><td><code>limit</code>, <code>noise</code></td><td>In <code>std::core::structure</code>: the modules with state the solver reads, placed in a module body or an <code>analog</code> block. <code>limit</code>'s function is a parameter bounded by <code>Fn(f64, f64) -&gt; f64</code>, so a closure that captures is welcome.</td></tr>
+<tr><td><code>noise</code></td><td>In <code>std::core::structure</code>: the noise source, a module placed in a module body or an <code>analog</code> block.</td></tr>
+<tr><td><code>limit</code></td><td>In <code>std::core::solve</code>: the potential of a node, a signal or a branch, with its Newton step limited. The function that limits it is a parameter bounded by <code>Fn(f64, f64) -&gt; f64</code>, so a closure that captures is welcome.</td></tr>
 <tr><td><code>ddt</code>, <code>delay</code>, <code>convolve</code>, <code>last_accepted</code></td><td>In <code>std::core::solve</code>, beside the probes: the functions that read the history of a node, a signal or a branch. A value has no history, so an expression in their first place is E0187: give it a <code>signal</code> first. They may stand in a <code>fn</code> or a closure that receives the carrier. <code>convolve</code> takes two closures, the kernel's second integral and its frequency response, described in the next part. <code>last_accepted(a)</code> is the potential of <code>a</code> at the last accepted time point of a transient, and <code>None</code> where no time point precedes.</td></tr>
 <tr><td><code>Probe</code></td><td>What the second argument of <code>ddx</code> is: a probe call of a branch of the module.</td></tr>
 <tr><td><code>Discrete</code>, <code>Conservative</code></td><td>The capabilities of a nature: a discrete one carries a value of the type <code>V</code> in <code>Discrete&lt;V&gt;</code>, a conservative one a potential and a flow. The engine gives them to each <code>nature</code> you declare.</td></tr>
@@ -7254,7 +7255,7 @@ analog for Lowpass { v(b) +> y; }</pre>
 <tr><td><code>ddx</code></td><td>The partial derivative.</td></tr>
 <tr><td><code>ac_stim</code></td><td>The small-signal stimulus.</td></tr>
 <tr><td><code>bound_step</code></td><td>Caps the next time step.</td></tr>
-<tr><td><code>cross</code></td><td>Locates a crossing between two solutions.</td></tr>
+<tr><td><code>cross</code></td><td>Locates a crossing of a potential between two solutions.</td></tr>
 <tr><td><code>at</code></td><td>Schedules a time point.</td></tr>
 <tr><td><code>settle</code></td><td>Fires once per time point.</td></tr>
 <tr><td><code>ddt</code></td><td>The time derivative, by the integration method.</td></tr>
@@ -7618,7 +7619,7 @@ analog for Monitor {
 }
 
 digital for Monitor {
-    on cross(potential(over)) {
+    on cross(over) {
         emit("trip", v: v(a));
         require("crossed_upward", v(a) >= level);
     }
@@ -7802,7 +7803,7 @@ time         Step.vin    Step.vout
 }
 
 digital for Monitor {
-    on cross(potential(over)) {
+    on cross(over) {
         emit("trip", v: v(a));
         require("crossed_upward", v(a) >= level);
     }
@@ -9641,13 +9642,13 @@ analog for M {
     if ctl { bound_step(1n); }
 }
 digital for M {
-    on above(potential(over)) { d <- true; }    // digital reads analog
+    on above(over) { d <- true; }    // digital reads analog
 }</pre></div>
 
 <div class="cheat-card"><h4>Debug prints</h4>
 <pre data-lang="msl">digital for M {
     on clk.rise() { emit("state", t: now(), q: q); }           // one row per edge
-    on cross(potential(over)) { emit("cross", t: now()); }      // a located instant
+    on cross(over) { emit("cross", t: now()); }      // a located instant
     on q.changed() { emit("changed", d: d, q: q); }          // a change, with its inputs
     on settle() { emit("wave", t: now(), va: v(a)); }            // one row per time point
 }
@@ -9771,8 +9772,8 @@ analog for Front {
 }
 
 digital for Front {
-    on above(potential(over)) { above_th <- true; }              // an analog event
-    on above(potential(under)) { above_th <- false; }
+    on above(over) { above_th <- true; }              // an analog event
+    on above(under) { above_th <- false; }
     on clk.rise() { q <- d; }                                    // a digital event
 }</pre>
 
@@ -10813,9 +10814,9 @@ book.msl:9:1: functions `current` (V9 LimitCorrection): writes a limit and a ter
 <tr><td>a contribution <code>i(p, n) +> x</code></td><td>a <strong>term</strong> between <code>p</code> and <code>n</code> with the operator <code>DIRECT</code></td></tr>
 <tr><td><code>v(p, n) +> x</code></td><td>two <code>DIRECT</code> terms and a private continuous pin for the current of the branch</td></tr>
 <tr><td><code>ddt(a)</code>, <code>delay(a, td)</code>, <code>convolve(a, K, steady, response)</code></td><td>a term with the operator <code>TIME_DERIVATIVE</code>, <code>DELAY</code>, <code>CONVOLUTION</code>; the last with three functions that write its kernel</td></tr>
-<tr><td><code>limit(…)</code></td><td>a <strong>limit</strong></td></tr>
+<tr><td><code>limit(a, …)</code></td><td>a <strong>limit</strong></td></tr>
 <tr><td><code>noise(…)</code>, <code>ac_stim(…)</code></td><td>a <strong>small-signal source</strong> of kind <code>NOISE</code>, <code>STIMULUS</code></td></tr>
-<tr><td><code>cross(e)</code>, <code>above(e)</code></td><td>a <strong>crossing</strong> and the private event pin it fires</td></tr>
+<tr><td><code>cross(a)</code>, <code>above(a)</code></td><td>a <strong>crossing</strong> and the private event pin it fires</td></tr>
 <tr><td><code>bound_step(dt)</code></td><td>a write of <code>STEP_BOUND</code></td></tr>
 <tr><td>a named <code>let</code> in an <code>analog</code> block</td><td>an <strong>operating-point variable</strong></td></tr>
 <tr><td><code>emit</code> in an <code>analog</code> block</td><td>a <strong>trace</strong></td></tr>
@@ -12052,7 +12053,7 @@ inoise_total  4.069336e-7</pre>
 <li><strong>Look ahead.</strong> The digital solver runs ahead to that time. It stops at the first instant that touches the analog side, and the step is shortened to land exactly there.</li>
 <li><strong>Solve.</strong> The analog solver integrates to that time on the values the digital side had just <em>before</em> the instant.</li>
 <li><strong>Judge.</strong> If Newton failed or the error estimate is too big, everything returns to the checkpoint taken at the start, and the step is retried smaller.</li>
-<li><strong>Locate.</strong> If a <code>cross</code> expression changed sign inside the step, the step is taken again, shorter, until it ends on the crossing: within <code>etol</code> of zero or within <code>ttol</code> (plus one tick) of the estimated time. The estimate is a secant through the attempts so far.</li>
+<li><strong>Locate.</strong> If the potential a <code>cross</code> watches changed sign inside the step, the step is taken again, shorter, until it ends on the crossing: within <code>etol</code> of zero or within <code>ttol</code> (plus one tick) of the estimated time. The estimate is a secant through the attempts so far.</li>
 <li><strong>Accept and react.</strong> The solution is accepted. Crossings become events, and the digital instant runs, reading the accepted solution.</li>
 <li><strong>Deliver.</strong> What the instant changed reaches the analog side. If an analog function reads it, the next step restarts from first order, because a jump has no history to extrapolate from.</li>
 </ol>
@@ -12174,8 +12175,8 @@ Caused by: Transient: exceeded the 20 step budget at t = 5.528574e-4 s of 5.0000
 <tbody>
 <tr><td><code>gmin</code></td><td>1e-12 S</td><td>Nowhere. It is the smallest conductance a junction model adds, and a model reads it with <code>gmin()</code>.</td></tr>
 <tr><td>shortest time step</td><td>1e-15 s (1 fs)</td><td>Nowhere.</td></tr>
-<tr><td><code>ttol</code></td><td>1e-12 s (1 ps)</td><td>Per crossing: <code>cross(e, 1n)</code>. How close in time a located crossing must be.</td></tr>
-<tr><td><code>etol</code></td><td>the run's <code>vntol</code></td><td>Per crossing: <code>cross(e, etol: 1m)</code>. How close to zero the crossing expression must be.</td></tr>
+<tr><td><code>ttol</code></td><td>1e-12 s (1 ps)</td><td>Per crossing: <code>cross(a, ttol: 1n)</code>. How close in time a located crossing must be.</td></tr>
+<tr><td><code>etol</code></td><td>the run's <code>vntol</code></td><td>Per crossing: <code>cross(a, etol: 1m)</code>. How close to zero the potential must be.</td></tr>
 <tr><td>integration method</td><td>TR-BDF2</td><td>Nowhere. There is one method.</td></tr>
 <tr><td>rescue of an operating point</td><td>gmin stepping, then source stepping</td><td>Nowhere. Both are tried, in that order, whenever the direct solve fails.</td></tr>
 </tbody></table></div>
@@ -12231,7 +12232,7 @@ flowchart LR
 
 <ol>
 <li><strong>Parse and resolve.</strong> The source becomes the object model of chapter 17. Names are resolved; nothing is computed yet.</li>
-<li><strong>Type check.</strong> Every expression gets a type, every call gets the right number and kind of arguments, and every construct is checked against where it may appear: <code>noise</code> and <code>limit</code> never inside a function, a <code>where</code> clause only on what it constrains.</li>
+<li><strong>Type check.</strong> Every expression gets a type, every call gets the right number and kind of arguments, and every construct is checked against where it may appear: <code>noise</code> and <code>at</code> never inside a function, a <code>where</code> clause only on what it constrains.</li>
 <li><strong>Elaborate.</strong> Starting from the top module, parameters are folded to numbers, instances are walked, and each distinct combination of a module and its compile-time values becomes one <em>body</em>. Functions stay functions: nothing is inlined in full. The <code>where</code> checks on parameters run here, with the real values.</li>
 <li><strong>Intermediate form.</strong> The result is a flat table of instances, each pointing at a body, plus the bodies themselves. It is an object model, not a text format, but it prints in a stable form for reading and for tests. Each body knows which reads its contributions depend on, which fixes the shape of the Jacobian before any number is computed.</li>
 <li><strong>Run.</strong> Today a generic device walks a body at every Newton iteration. It computes values and their derivatives together, with dual numbers, so the Jacobian is exact to the last bit and no derivative is written by hand or derived symbolically.</li>
@@ -12257,7 +12258,7 @@ module Divider() {
 <pre data-lang="msl">analog for Diode {
     let nvt   = n * vt(temperature().unwrap_or(AMBIENT_TEMPERATURE));
     let vcrit = nvt * (nvt / (2.0_f64.sqrt() * is)).ln();
-    let vd    = limit(v(a, k), |new, old| pnjlim(new, old, nvt, vcrit), vcrit);
+    let vd    = limit(a, |new, old| pnjlim(new, old, nvt, vcrit), vcrit, b: k);
     let id    = is * ((vd / nvt).exp() - 1.0);
     charge(q) +> cj0 * vd;             // signal q: Charge;
     i(a, k) +> id + gmin() * vd + ddt(q);

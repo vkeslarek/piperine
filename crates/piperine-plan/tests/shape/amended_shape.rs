@@ -536,7 +536,7 @@ fn bound_step_is_a_cap_watch_and_cross_tolerances_are_pins() {
     //     et: f64 = 1u;
     //     analog { bound_step(1n * (1.0 + v(p, n))); }
     // }
-    // digital for Step { on cross(v(p, n), tt, et) { q <- true; } }
+    // digital for Step { on cross(p, n, tt, et) { q <- true; } }
     // ```
     let (ir, body) = Alone::design(|b| {
         let nodes = AmendedShapeProbe::ports(b);
@@ -602,7 +602,7 @@ fn a_fired_read_names_the_event_pin() {
     // ```text
     // module Which(in a: Bit, out q: Bit = false) {}
     // digital for Which {
-    //     on a.changed(), cross(v(p, n)) { q <- fired(0); }
+    //     on a.changed(), cross(p, n) { q <- fired(0); }
     // }
     // ```
     let (ir, body) = Alone::design(|b| {

@@ -356,14 +356,16 @@ fn a_ddt_feedback_through_its_own_result_is_e0353() {
 }
 
 #[test]
-fn a_limit_in_a_closure_is_e0350() {
-    // §8.3.4: a core module is not placed in a closure, because its inputs are evaluated at every
-    // solution whatever control flow surrounds it: `limit` in the body of a closure is `E0350`, found
-    // by the type checker before elaboration lowers anything (so no body is built around it).
-    let src = Device::source("let o: Option<f64> = None; let x = o.unwrap_or_else(|| limit(1.0, |n, o| n)); i(p, n) +> x;");
-    let err = SourceElaboration::run(&src, "Top").expect_err("a limit in a closure");
-    assert_eq!(SourceElaboration::codes(&err), ["E0350"]);
-    assert!(err[0].diagnostic.message.contains("limit"), "{}", err[0].diagnostic.message);
+fn a_limit_in_a_closure_is_a_site_of_the_body() {
+    // §14.7.6: `limit` places nothing, so a closure and a `fn` may call it; the call is expanded where it stands, one site of the
+    // body for each call, and a closure called twice limits twice.
+    let sites = |statements: &str| {
+        let ir = SourceElaboration::ir(&Device::source(statements), "Top");
+        StructureReading::body(&ir, "M").limits().iter().map(|site| site.enabled.is_some()).collect::<Vec<bool>>()
+    };
+    assert_eq!(sites("let bounded = || limit(p, |n, o| n, b: n); i(p, n) +> bounded();"), [false]);
+    assert_eq!(sites("let bounded = || limit(p, |n, o| n, b: n); i(p, n) +> bounded() + 2.0 * bounded();"), [false, false]);
+    assert_eq!(sites("let bounded = || limit(p, |n, o| n, b: n); if v(p, n) > 0.0 { i(p, n) +> bounded(); }"), [true]);
 }
 
 #[test]

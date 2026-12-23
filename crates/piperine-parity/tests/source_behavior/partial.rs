@@ -92,7 +92,7 @@ fn ddx_against_a_flow_probe_gives_its_factor() {
 
 #[test]
 fn ddx_differentiates_through_limit() {
-    // AO-01 AC 5 (§18 rule 3): `ddx(limit(v(a), f) * 2.0, v(a))` is 2: `limit` is transparent.
+    // AO-01 AC 5 (§18 rule 3): `ddx(limit(a, f) * 2.0, v(a))` is 2: `limit` is transparent.
     assert!(Partial::within(2.0, Partial::output("ThroughLimitBench"), 1e-12));
 }
 
@@ -255,7 +255,7 @@ fn ddx_reads_a_let_as_it_was_assigned() {
 
 #[test]
 fn ddx_reads_a_limit_result_as_it_was_assigned() {
-    // the same with the `let` bound to `limit(v(a), ..)`: at the solution the limit is its argument, so 3
+    // the same with the `let` bound to `limit(a, ..)`: at the solution the limit is its argument, so 3
     assert!(Partial::within(3.0, Partial::output("ReassignedLimitBench"), 1e-12));
 }
 

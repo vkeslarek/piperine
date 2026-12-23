@@ -564,16 +564,16 @@ mod continuous_rows {
     #[test]
     fn pos04_ac2_module_placed_reaction_body_body_fn_method() {
         // POS-04 AC 2, rows 22 and 24: a module placed in a reaction body, or in the body of a `fn`, a method or a closure, an
-        // event source (`cross`, `at`) included, is `E0350`, at the placement, written there or through a `let`
+        // event source (`at`) included, is `E0350`, at the placement, written there or through a `let`
         let items = "module Child() { }\nmodule Top(in clk: Bit, p: Electrical) { }\n";
-        for (body, at) in [("let c = Child();", "Child()"), ("let e = cross(v(p));", "cross(v(p))"), ("let t = at(1.0);", "at(1.0)")] {
+        for (body, at) in [("let c = Child();", "Child()"), ("let t = at(1.0);", "at(1.0)")] {
             PositionSource::assert_refused(&format!("{items}digital for Top {{ on clk.rise() {{ {body} }} }}"), "E0350", at, &[]);
         }
         for (src, at) in [
             ("module Child() { }\nfn place() -> f64 { let c = Child(); 1.0 }\nmodule Top() { let x = place(); }", "Child()"),
             ("fn g() -> bool { let e = at(1.0); true }\nmodule Top() { let a = g(); }", "at(1.0)"),
             ("fn f(x: f64) -> f64 { noise(x, None) }\nmodule Top() { let y = f(1.0); }", "noise(x, None)"),
-            ("module Child() { }\nmodule Top(p: Electrical) { }\nanalog for Top { let x = limit(v(p), |new, old| { let c = Child(); new }); }", "Child()"),
+            ("module Child() { }\nmodule Top(p: Electrical) { }\nanalog for Top { let x = limit(p, |new, old| { let c = Child(); new }); }", "Child()"),
         ] {
             PositionSource::assert_refused(src, "E0350", at, &[]);
         }
@@ -708,16 +708,16 @@ fn a_late_cross_tolerance_has_its_code() {
     let top = |items: &str, head: &str| format!("{items}module Top(in clk: Bit, p: Electrical, out level: Bit<f64> = 1.0) {{ tol: f64 = 1p; }}\ndigital for Top {{ on {head} {{ }} }}");
     let items = "fn later(x: f64) -> f64 { x + v(gnd) }\nfn scaled(x: f64) -> f64 { x * 2.0 }\n";
     for (head, at) in [
-        ("cross(v(p), v(p))", "v(p)"),
-        ("cross(v(p), 1p, v(p))", "v(p)"),
-        ("cross(v(p), etol: level)", "level"),
-        ("cross(v(p), temperature())", "temperature()"),
-        ("cross(v(p), later(1p))", "later(1p)"),
-        ("cross(v(p), etol: later(tol))", "later(tol)"),
+        ("cross(p, ttol: v(p))", "v(p)"),
+        ("cross(p, None, 1p, v(p))", "v(p)"),
+        ("cross(p, etol: level)", "level"),
+        ("cross(p, ttol: temperature())", "temperature()"),
+        ("cross(p, ttol: later(1p))", "later(1p)"),
+        ("cross(p, etol: later(tol))", "later(tol)"),
     ] {
         PositionSource::assert_refused(&top(items, head), "E0444", at, &[]);
     }
-    for head in ["cross(v(p), 1p, 1u)", "cross(v(p), tol)", "cross(v(p), scaled(tol), None)", "cross(v(p))"] {
+    for head in ["cross(p, None, 1p, 1u)", "cross(p, ttol: tol)", "cross(p, None, scaled(tol), None)", "cross(p)"] {
         CheckedSource::assert_standard_top_clean(&top(items, head), "Top");
     }
 }
@@ -728,11 +728,11 @@ fn a_known_bad_cross_tolerance_is_e0510_at_elaboration() {
     // positive one elaborates
     use piperine_language_fixtures::elaboration::SourceElaboration;
     let top = |head: &str| format!("module Top(in clk: Bit, p: Electrical) {{ }}\ndigital for Top {{ on {head} {{ }} }}");
-    for head in ["cross(v(p), 0.0)", "cross(v(p), etol: -1.0)", "cross(v(p), 1p, 0.0)"] {
+    for head in ["cross(p, ttol: 0.0)", "cross(p, etol: -1.0)", "cross(p, None, 1p, 0.0)"] {
         let found = SourceElaboration::run(&top(head), "Top").err().map(|found| SourceElaboration::codes(&found)).unwrap_or_default();
         assert_eq!(found, ["E0510"], "{head}");
     }
-    assert!(SourceElaboration::run(&top("cross(v(p), 1p, 1u)"), "Top").is_ok());
+    assert!(SourceElaboration::run(&top("cross(p, None, 1p, 1u)"), "Top").is_ok());
 }
 
 /// The positions a value input leads to, and the faults the judge says once.
@@ -1139,15 +1139,15 @@ mod input_positions {
         // caller's argument: an `analysis`-stage read, a probe and a discrete carrier there are `E0444` at the argument, never
         // the `P0004` of an ill-formed IR or a silent run; the callee's `cross` reads it in place, through a `let`, through a
         // function, and a module between forwards it; the callee declared after its caller too
-        let det = "module Det(a: Electrical, tt: f64) -> Event { cross(v(a), tt) }";
+        let det = "module Det(a: Electrical, tt: f64) -> Event { cross(a, ttol: tt) }";
         for (given, names) in [("temperature().unwrap_or(300.0) * 1e-12", &["temperature"][..]), ("v(p)", &["v"][..]), ("c", &["c"][..])] {
             for callee_last in [false, true] {
                 CallerSource::assert_refused(&CallerSource::digital(det, &format!("Det(p, {given})"), callee_last), "E0444", given, "tt", 17, names);
             }
         }
         for callee in [
-            "module Det(a: Electrical, tt: f64) -> Event { let t = tt * 2.0; cross(v(a), t) }",
-            "module Det(a: Electrical, tt: f64) -> Event { cross(v(a), etol: sc(tt)) }",
+            "module Det(a: Electrical, tt: f64) -> Event { let t = tt * 2.0; cross(a, ttol: t) }",
+            "module Det(a: Electrical, tt: f64) -> Event { cross(a, etol: sc(tt)) }",
         ] {
             CallerSource::assert_refused(&CallerSource::digital(callee, "Det(p, v(p))", false), "E0444", "v(p)", "tt", 17, &["v"]);
         }

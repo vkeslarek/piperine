@@ -93,22 +93,22 @@ analog for Ne555 {
 
 digital for Ne555 {
     // The comparators: each direction is a crossing the solver locates in time.
-    on above(potential(below_third)) {
+    on above(below_third) {
         trig_low <- true;
     }
-    on above(potential(above_third)) {
+    on above(above_third) {
         trig_low <- false;
     }
-    on above(potential(above_control)) {
+    on above(above_control) {
         thr_high <- true;
     }
-    on above(potential(below_control)) {
+    on above(below_control) {
         thr_high <- false;
     }
-    on above(potential(in_reset)) {
+    on above(in_reset) {
         rst_low <- true;
     }
-    on above(potential(out_of_reset)) {
+    on above(out_of_reset) {
         rst_low <- false;
     }
     // The latch: reset, then trigger, then threshold; otherwise it holds.

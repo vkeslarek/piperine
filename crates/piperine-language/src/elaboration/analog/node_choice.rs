@@ -94,6 +94,13 @@ pub(super) struct ChoiceWalk {
     leaves: Vec<BodyExpressionId>,
 }
 
+impl ChoiceWalk {
+    /// The outermost choice, the handles that name it followed.
+    pub(super) fn root(&self) -> BodyExpressionId {
+        self.root
+    }
+}
+
 /// What folding a choice has bound so far: the constants of the `let`s of its blocks, and the `let`s that name a node.
 struct ChoiceScope {
     /// The params, generation indexes and folded `let`s the conditions read.

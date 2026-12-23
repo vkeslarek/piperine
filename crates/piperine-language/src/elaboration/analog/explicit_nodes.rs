@@ -20,7 +20,7 @@ use crate::elaboration::elaborator::{Elaboration, ElaboratorScope};
 use crate::elaboration::structure::reach::analog_slice::AnalogSlice;
 use crate::msl::Span;
 use crate::pom::{BehaviorKind, BodyExpressionId, BodyExpressionKind, BodyStatementId, BodyStatementKind, BodyWalk, DeclarationId, DeclarationKind, LanguageItem, NatureKind, PomResolution, ProbeRole};
-use crate::types::Callee;
+use crate::types::{Callee, CheckedType};
 
 /// How the value of an explicit node reaches its readers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -335,8 +335,19 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
         self.inside(value).into_iter().any(|expression| match self.elaboration.state.types.callee(expression) {
             Some(Callee::Module(_)) => true,
             Some(Callee::Core(item)) => matches!(item, LanguageItem::Limit | LanguageItem::Noise | LanguageItem::AcStim | LanguageItem::BoundStep),
-            _ => false,
+            // a function, or a closure a `let` names, that limits: its site is of the block that calls it
+            Some(Callee::Function(function) | Callee::Method(function) | Callee::Bound { item: function }) => self.elaboration.function_reach(function).limits,
+            None => self.elaboration.declaration_of_path(expression).is_some_and(|name| self.is_limiting_closure(name)),
         })
+    }
+
+    /// Whether `name` is a `let` that binds a closure whose body limits.
+    fn is_limiting_closure(&self, name: DeclarationId) -> bool {
+        if !matches!(self.elaboration.state.types.local(name), Some(CheckedType::Fn(..))) {
+            return false;
+        }
+        let Some(value) = self.elaboration.let_initializer(name).map(|value| self.elaboration.peel_parentheses(value)) else { return false };
+        matches!(self.elaboration.state.design.expression_node(value).kind, BodyExpressionKind::Closure { .. }) && self.elaboration.expression_reach(value).limits
     }
 
     /// `expression` and every expression below it.
@@ -475,7 +486,7 @@ impl NodeUses {
                     ProbeRole::Flow => NodeUse::Node,
                 };
                 roles.extend(elaboration.call_arguments(*expression).into_iter().map(|argument| (elaboration.peel_parentheses(argument), named)));
-            } else if elaboration.state.types.core_item(*expression).is_some_and(LanguageItem::reads_a_carrier_history) {
+            } else if elaboration.state.types.core_item(*expression).is_some_and(LanguageItem::reads_a_carrier) {
                 // the past of a potential is that of its value (§6 rule 19)
                 roles.extend(design.carrier_arguments(*expression).into_iter().map(|argument| (elaboration.peel_parentheses(argument), NodeUse::Read)));
             } else if elaboration.state.types.core_item(*expression) == Some(LanguageItem::Ddx) {

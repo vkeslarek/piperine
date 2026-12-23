@@ -6,7 +6,7 @@ use crate::refusal::forms::AnalogForm;
 use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FnParamData, LanguageItem, ProbeRole, PomResolution};
 
 use crate::types::check::TypeCheckContext;
-use crate::types::stage::{ConstArguments, ContinuousInputs, CrossToleranceArguments, MisplacedPlacement, PlacementClass, StageContract};
+use crate::types::stage::{ConstArguments, ContinuousInputs, MisplacedPlacement, PlacementClass, StageContract};
 use crate::types::module::tables::OpenPlacement;
 use super::AnalogTyping;
 use super::nature_rules::NatureRules;
@@ -202,8 +202,8 @@ impl AnalogTyping<'_, '_> {
     }
 
     /// A placement of a core module of `std/core.msl` (§14): where it may stand is the placement its declared stage gives
-    /// it (`E0350`, `E0352`, `E0450`, `E0323`). `cross` and `at`, the core modules with an `Event` result, are placed where a
-    /// module is (§13 rule 10): the event they give is then judged as any `Event` where it stands (`E0441`), and its arguments bind to the ports its declaration writes (§3.2). The arguments of a core module are
+    /// it (`E0350`, `E0352`, `E0450`, `E0323`). `at`, the core module with an `Event` result, is placed where a
+    /// module is (§13 rule 10): the event it gives is then judged as any `Event` where it stands (`E0441`), and its arguments bind to the ports its declaration writes (§3.2). The arguments of a core module are
     /// read through a result with a direct dependence (§8.3.6): a `let` that reads itself through one is a cycle with no
     /// unknown in it.
     pub(in crate::types) fn core_module_call(&mut self, expr: BodyExpressionId, module: DeclarationId, item: LanguageItem, args: &[BodyArgument]) -> Option<CheckedType> {
@@ -231,7 +231,6 @@ impl AnalogTyping<'_, '_> {
         self.state.modules.end_placement();
         let (design, bound, context) = (self.state.design, bound?, self.state.values.context());
         ConstArguments::note(&mut self.state.positions, design, module, &bound);
-        CrossToleranceArguments::note(&mut self.state.positions, design, module, &bound);
         if item == LanguageItem::At {
             self.carriers().scheduled_time(args);
         }
@@ -239,8 +238,7 @@ impl AnalogTyping<'_, '_> {
         Some(result)
     }
 
-    /// The types of the ports of the core module `module`, in order, and of its result. A port whose type is a parameter
-    /// bounded by `Fn(P) -> R` (`limit`'s `f`) takes a function or a closure of that type (§3.8.6).
+    /// The types of the ports of the core module `module`, in order, and of its result.
     fn core_module_signature(&mut self, module: DeclarationId) -> Option<(Vec<CheckedType>, CheckedType)> {
         let data = self.state.design.declaration_data(module).clone();
         let DeclarationKind::Module(m) = &data.kind else { return None };
@@ -249,10 +247,7 @@ impl AnalogTyping<'_, '_> {
         let mut params = Some(Vec::new());
         for child in &data.children {
             let DeclarationKind::Port(port) = &self.state.design.declaration_data(*child).kind else { continue };
-            let ty = match self.expressions().lower_type(port.value_type) {
-                Some(CheckedType::Param(parameter)) => self.generics().callable_of(parameter),
-                ty => ty,
-            };
+            let ty = self.expressions().lower_type(port.value_type);
             params = params.zip(ty).map(|(mut params, ty)| {
                 params.push(ty);
                 params

@@ -89,7 +89,7 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// Whether a call of `function` is inlined where it stands: it reaches `emit` (§19 rule 10), takes a
     /// `str`, a text that exists at elaboration only (§1.2.9), or reads a session parameter, which the IR keeps
-    /// in the body that reads it and never in a function (`multiplicity()`, §8.5.2), or reaches `ac_stim` or `bound_step`,
+    /// in the body that reads it and never in a function (`multiplicity()`, §8.5.2), or reaches `ac_stim`, `bound_step` or `limit`,
     /// sites of the body that calls it (§14.2.1).
     pub(in crate::elaboration) fn is_inlined(&self, function: DeclarationId) -> bool {
         let takes_text = self.state.design.declaration_data(function).children.iter().any(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::FnParam(_)) && matches!(self.typed_local(*c), Some(CheckedType::Str)));
@@ -476,7 +476,9 @@ impl DigitalLowering<'_, '_, '_> {
         let origin = self.expression_origin(call);
         // the value the host reads holds no local of its own, but the body inlined into it binds real locals of the body
         let alone = scope.analog.observed.then(|| (std::mem::replace(&mut scope.digital.no_locals, false), std::mem::replace(&mut scope.values.inline_lets, false)));
+        scope.analog.expanded_calls.push(call);
         let lowered = self.values().lower_inlined_body_value(scope, &body, function, origin);
+        scope.analog.expanded_calls.pop();
         if let Some((no_locals, inline_lets)) = alone {
             scope.digital.no_locals = no_locals;
             scope.values.inline_lets = inline_lets;
@@ -606,7 +608,9 @@ impl DigitalLowering<'_, '_, '_> {
         let (mut out, body) = self.bind_variadic_arguments(scope, call, function)?;
         let outer = self.elaboration.state.constants.set_substitution(self.instance_substitution(instance.item, &instance.arguments));
         let origin = self.expression_origin(call);
+        scope.analog.expanded_calls.push(call);
         let lowered = self.values().lower_inlined_body_value(scope, &body, function, origin);
+        scope.analog.expanded_calls.pop();
         self.state.constants.set_substitution(outer);
         let (stmts, value) = lowered?;
         out.extend(stmts);

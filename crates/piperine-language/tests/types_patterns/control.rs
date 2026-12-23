@@ -254,8 +254,8 @@ fn closures_type_check_where_rust_allows_them() {
                 let unit = || 4.0;\n\
                 let s = unit() + a + b + d + r;";
     CheckedSource::assert_clean(&CheckedSource::source("", body));
-    // `limit` takes a closure: `limit(v(p), |a, b| a)`
-    CheckedSource::assert_clean(&format!("{ELECTRICAL}module Top(p: E) {{ }}\nanalog for Top {{ let y = limit(v(p), |a, b| a); }}"));
+    // `limit` takes a closure: `limit(p, |a, b| a)`
+    CheckedSource::assert_clean(&format!("{ELECTRICAL}module Top(p: E) {{ }}\nanalog for Top {{ let y = limit(p, |a, b| a); }}"));
     // a closure may be passed to a parameter of function type
     CheckedSource::assert_clean(&CheckedSource::source("fn apply(f: fn(f64) -> f64, x: f64) -> f64 { f(x) }", "let y = apply(|x: f64| x + 1.0, 2.0);"));
     // a call is typed from the closure's own signature

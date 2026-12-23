@@ -38,7 +38,7 @@ pub module Diode(a: Electrical, k: Electrical) {
 analog for Diode {
     let nvt   = n * vt(temperature().unwrap_or(AMBIENT_TEMPERATURE));
     let vcrit = nvt * (nvt / (2.0_f64.sqrt() * is)).ln();
-    let vd    = limit(v(a, k), |new, old| pnjlim(new, old, nvt, vcrit), vcrit);
+    let vd    = limit(a, |new, old| pnjlim(new, old, nvt, vcrit), vcrit, b: k);
     let id    = is * ((vd / nvt).exp() - 1.0);
     charge(q) +> cj0 * vd;
     i(a, k) +> id + gmin() * vd + ddt(q);
@@ -55,7 +55,7 @@ pub module DiodeTt(a: Electrical, k: Electrical) {
 analog for DiodeTt {
     let nvt   = n * vt(temperature().unwrap_or(AMBIENT_TEMPERATURE));
     let vcrit = nvt * (nvt / (2.0_f64.sqrt() * is)).ln();
-    let vd    = limit(v(a, k), |new, old| pnjlim(new, old, nvt, vcrit), vcrit);
+    let vd    = limit(a, |new, old| pnjlim(new, old, nvt, vcrit), vcrit, b: k);
     let id    = is * ((vd / nvt).exp() - 1.0);
     charge(q) +> tt * id;
     i(a, k) +> id + gmin() * vd + ddt(q);

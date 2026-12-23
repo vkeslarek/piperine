@@ -43,7 +43,7 @@ Structure is resolved at elaboration. A call is a residual call, lowered as writ
 | `+>` | `+=` contribution, split into resistive and reactive parts | |
 | switch branch | a branch whose kind is chosen per solve | |
 | the jump (§15.2) | no solve of its own: the transient step that reads the change | |
-| `limit(x, f, seed)` | limited probe with previous-iteration state, seed and RHS correction; a user `f` is a closure that the evaluator specialises | |
+| `limit(a, f, seed)` | limited probe with previous-iteration state, seed and RHS correction; a user `f` is a closure that the evaluator specialises | |
 | reaction, `<-` | sequential `on` region, commit | |
 | `settle` | the region of that name; its commits are queued for microstep 0 of the next accepted time point (§15) | |
 | `at`, `cross` | scheduled and located events | |
@@ -127,7 +127,7 @@ The device contract the solver runs against is the device ABI of [`docs/abi/`](.
 ### C.2.2 What the defaults may not change
 
 1. Continuation methods never change the answer: the last solve of an operating point is the unmodified circuit (§16 step 3).
-2. Bypass never applies while a `limit` instance is active (§17.1.3).
+2. Bypass never applies while a `limit` site is active (§17.1.3).
 3. A rejected step leaves carriers, pending events, instance state and the analog history unchanged (§17.2.3).
 4. The step floor follows ngspice's `dctran.c` exactly ("Timestep too small"): a failed attempt whose smaller step would be at or under `min_time_step` is retaken at `min_time_step` once; an attempt already at `min_time_step` that fails Newton ends the run with `E0508` (`E0504` when the step reads a delivery), with no retry when the controller's proposal reached the floor by itself. An attempt at `min_time_step` that converges but fails the truncation error is accepted and counted (`floor_accepts`): nothing smaller is allowed, and ngspice's own estimator, which does not rise as the step falls, accepts the discontinuities this one cannot lower (a source computed from the time, a hard step across a capacitor), so failing them would fail circuits ngspice completes. The floor is the only place §17.2.1 is relaxed, and it is reported.
 

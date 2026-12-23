@@ -17,7 +17,7 @@ analog for Monitor {
     potential(over) +> v(a) - level;
 }
 digital for Monitor {
-    on cross(potential(over)) {
+    on cross(over) {
         require("under_limit", v(a) <= limit);
     }
 }

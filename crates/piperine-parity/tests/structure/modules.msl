@@ -118,7 +118,7 @@ module NamedBench() {
     let l = Lag(v(inp));
 }
 analog for NamedBench { v(o) +> l; potential(over) +> l - 0.5; }
-digital for NamedBench { on above(potential(over)) { crossed <- true; } }
+digital for NamedBench { on above(over) { crossed <- true; } }
 
 // -- AS-10 and AS-04 AC 2 to 4: the local `Integ` and feedback through it
 

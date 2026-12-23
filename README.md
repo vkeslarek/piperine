@@ -89,11 +89,12 @@ it. Add `--plot step.svg` for the waveform.
 
 ### Analog: equations, not netlists
 
-A device is its equations. `+>` adds a term to a branch; `ddt` is a time derivative.
+A device is its equations. `+>` adds a term to a branch; `ddt` is the time derivative of a node or a signal, here a charge
+`q` and a flux `phi` the modules declare (`signal q: Charge;`).
 
 ```rust
-analog for Capacitor { i(p, n) +> ddt(c * v(p, n)); }
-analog for Inductor  { v(p, n) +> ddt(l * i(p, n)); }
+analog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }
+analog for Inductor  { flux(phi) +> l * i(p, n); v(p, n) +> ddt(phi); }
 analog for Switch    { if ctl { v(a, b) +> 0.0; } else { i(a, b) +> 0.0; } }
 ```
 
@@ -212,9 +213,11 @@ instance. `piperine test` runs every bench and judges it.
 ```rust
 module Monitor(a: Electrical) {
     level: f64 = 0.5;
+    signal over: Tracked;
 }
+analog for Monitor { potential(over) +> v(a) - level; }
 digital for Monitor {
-    on cross(v(a) - level) {
+    on cross(over) {
         emit("trip", v: v(a));
         require("crossed_upward", v(a) >= level);
     }
@@ -245,11 +248,13 @@ pub module PowerSwitch(d: Electrical, s: Electrical, in g: Bit) {
     coss: f64 = 200p where coss >= 0.0;
     vf: f64 = 0.7;
     rd: f64 = 20m where rd > 0.0;
+    signal q: Charge;
     let gate = transition(if g { 1.0 } else { 0.0 }, 0.0, tsw, tsw);
 }
 analog for PowerSwitch {
     let gch = gate / ron + (1.0 - gate) / roff;
-    i(d, s) +> gch * v(d, s) - body_diode(v(s, d), vf, rd) + ddt(coss * v(d, s));
+    charge(q) +> coss * v(d, s);
+    i(d, s) +> gch * v(d, s) - body_diode(v(s, d), vf, rd) + ddt(q);
 }
 ```
 

@@ -570,7 +570,9 @@ impl AnalogLowering<'_, '_, '_> {
             stmts.push(self.statement(Statement::Let { local, initial_value: init }));
         }
         scope.analog.expanding.push(Expansion { function, decisions: scope.values.decisions });
+        scope.analog.expanded_calls.push(expr);
         let lowered = crate::stack::Stack::deep(|| self.values().lower_statements(scope, &body.statements));
+        scope.analog.expanded_calls.pop();
         scope.analog.expanding.pop();
         scope.values.local_index = saved_locals;
         scope.values.unrolled = saved_unrolled;

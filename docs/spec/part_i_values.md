@@ -1042,7 +1042,7 @@ that position.
 | reads `temperature()`, `simparam(..)`, `analysis(..)`, `multiplicity()` | `analysis` | `analysis` positions and later |
 | reads a discrete carrier, `prev()`, `others()` | `discrete` | `discrete` positions and later |
 | reads `now()`, `freq()`, `gmin()`, `source_scale()`, `is_static()`, `last_accepted(..)` | `solve` | `solve` positions and later |
-| probes (`v(a)`, `i(a, b)`), `inflow()`, calls `ddt`, `delay`, `limit`, `noise`, `convolve` | `continuous` | `continuous` positions and later |
+| probes (`v(a)`, `i(a, b)`), `inflow()`, calls `ddt`, `delay`, `limit`, `cross`, `noise`, `convolve` | `continuous` | `continuous` positions and later |
 | returns `Event` ([§13](part_iv_behavior.md#13-events)) | the content stage of its event ([§13](part_iv_behavior.md#13-events)) | where an event stands; as `bool` in a guard or a reaction body |
 | calls `emit` | adds the effect *emits*, which the call carries | a reaction body and `analog` (`E0601` elsewhere) |
 
@@ -1359,9 +1359,9 @@ A field name written twice in one call is `E0604`, and a field whose type does n
 **Examples**
 
 ```rust,fragment
-cross(e)                    // rising, simulator tolerances
-cross(e, 1p)                // with ttol
-cross(e, etol: 1u)          // skips ttol
+cross(over)                 // rising, simulator tolerances
+cross(over, ttol: 1p)       // with ttol: a second positional argument is the second node of a branch
+cross(p, n, etol: 1u)       // the branch from p to n, ttol skipped
 idt(x)                      // an integrator, no initial condition, no reset
 idt(x, 1.0, reset: rst)
 ```

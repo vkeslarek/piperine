@@ -11,7 +11,7 @@ pub extern "intrinsic" struct bool;
 pub extern "intrinsic" struct str;
 
 /// The event type (§13): a value that fires at an instant, written by `cross`, `at`, `settle`, `above` and the other
-/// event modules.
+/// functions and modules of an `Event` result.
 pub extern "intrinsic" struct Event;
 
 /// The unsigned integer of `N` bits (§1.2), `u8` to `u128` and `usize` its spellings.
@@ -160,15 +160,18 @@ pub extern "intrinsic" fn simparam(
 #[stage(analysis)]
 pub extern "intrinsic" fn analysis(kind: Analysis) -> bool;
 
-/// The located event: fires when `e` goes from `<= 0` to `> 0` between two successive solutions, `ttol` and `etol` its
-/// tolerances (§13, §14.9). Placed in an event position only.
-pub extern "intrinsic" module cross(
-    e: f64,
+/// The located event: fires when the potential of the branch from `a` to `b`, `b` left out the reference, goes from `<= 0` to
+/// `> 0` between two successive solutions, `ttol` and `etol` its tolerances (§13, §14.9). `etol` left out is the `ABSTOL` of the
+/// nature of `a`.
+#[stage(continuous)]
+pub extern "intrinsic" fn cross<N: Continuous>(
+    a: N,
+    b: Option<N>,
     #[stage(param)]
     ttol: Option<f64>,
     #[stage(param)]
     etol: Option<f64>,
-) -> Event {}
+) -> Event;
 
 /// The scheduled event: fires when time reaches `t`, a discrete expression (§13 rule 11, §14.9). Placed in an event
 /// position only.
@@ -237,6 +240,11 @@ pub mod solve {
     #[stage(solve)]
     pub extern "intrinsic" fn last_accepted<N: Continuous>(a: N, b: Option<N>) -> Option<f64>;
 
+    /// The potential limited per Newton iteration (§14.7, §18): `f(new, old)` bounds the step, `seed` the first value; `b` is the
+    /// second node of a branch.
+    #[stage(continuous)]
+    pub extern "intrinsic" fn limit<N: Continuous, F: Fn(f64, f64) -> f64>(a: N, f: F, seed: Option<f64>, b: Option<N>) -> f64;
+
     /// The time of the solve (§14.4).
     #[stage(solve)]
     pub extern "intrinsic" fn now() -> f64;
@@ -279,13 +287,9 @@ pub mod analog {
     pub extern "intrinsic" fn bound_step(dt: f64);
 }
 
-/// The core modules with state the solver reads (§14.7, §14.8): placed where instances go and an `analog` block reads
-/// them (§8.3.4), never in a `fn`, a closure, a reaction body or a const context.
+/// The core module the solver reads a source from (§14.8): placed where instances go and an `analog` block reads it (§8.3.4),
+/// never in a `fn`, a closure, a reaction body or a const context.
 pub mod structure {
-    /// `x` with the Newton step from the last value bounded by `f(new, old)` (§14.7, §18).
-    #[stage(continuous)]
-    pub extern "intrinsic" module limit<F: Fn(f64, f64) -> f64>(x: f64, f: F, seed: Option<f64>) -> f64 {}
-
     /// A noise source of one-sided power spectral density `psd`, grouped in reports under `name` (§14.8).
     #[stage(continuous)]
     pub extern "intrinsic" module noise(

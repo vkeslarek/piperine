@@ -17,7 +17,7 @@ impl Sources {
 
 #[test]
 fn sm02_ac1_ddx_e_p_taken_e_reads_result() {
-    let source = Sources::design("let y = limit(v(a, gnd), |n, o| n); v(o, gnd) +> ddx(y * y, v(a, gnd));");
+    let source = Sources::design("let y = limit(a, |n, o| n, b: gnd); v(o, gnd) +> ddx(y * y, v(a, gnd));");
     let ir = SourceElaboration::ir(&source, "Top");
     assert_eq!(ir.check(), Vec::new(), "{ir}");
     let body = ir.bodies().find(|b| b.name() == "M").expect("the body M");
@@ -33,7 +33,7 @@ fn sm02_ac2_result_one_instance_read_two_expressions_placer() {
     let text = ir.to_string();
     assert_eq!(text.matches("= derivative D").count(), 1, "one binding for the result, read twice: {text}");
 
-    let limited = Sources::design("let y = limit(v(a, gnd), |n, o| n); v(o, gnd) +> y * y; i(a, gnd) +> y;");
+    let limited = Sources::design("let y = limit(a, |n, o| n, b: gnd); v(o, gnd) +> y * y; i(a, gnd) +> y;");
     let ir = SourceElaboration::ir(&limited, "Top");
     assert_eq!(ir.check(), Vec::new(), "{ir}");
     let body = ir.bodies().find(|b| b.name() == "M").expect("the body M");
@@ -44,7 +44,7 @@ fn sm02_ac2_result_one_instance_read_two_expressions_placer() {
 fn a_noise_density_reads_a_limit_result_as_its_argument() {
     // The named value of a `limit` is read as the bound site inside a `ddx` value only: a `noise` density is evaluated on
     // its own at a solution, where a `limit` is its argument (§14.7.4), so no `limit` stands outside the `analog` block.
-    let source = Sources::design("let y = limit(v(a, gnd), |n, o| n); i(a, gnd) +> y; i(o, gnd) +> white_noise(2.0 * y.abs(), \"shot\");");
+    let source = Sources::design("let y = limit(a, |n, o| n, b: gnd); i(a, gnd) +> y; i(o, gnd) +> white_noise(2.0 * y.abs(), \"shot\");");
     let ir = SourceElaboration::ir(&source, "Top");
     assert_eq!(ir.check(), Vec::new(), "{ir}");
     let body = ir.bodies().find(|b| b.name() == "M").expect("the body M");
@@ -53,7 +53,7 @@ fn a_noise_density_reads_a_limit_result_as_its_argument() {
 
 #[test]
 fn sm02_ac1_a_ddx_inside_a_noise_density_reads_the_limit_result_as_its_argument() {
-    let source = Sources::design("let y = limit(v(a, gnd), |n, o| n); i(a, gnd) +> y; i(o, gnd) +> white_noise(ddx(y * y, v(a, gnd)).abs(), \"shot\");");
+    let source = Sources::design("let y = limit(a, |n, o| n, b: gnd); i(a, gnd) +> y; i(o, gnd) +> white_noise(ddx(y * y, v(a, gnd)).abs(), \"shot\");");
     let ir = SourceElaboration::ir(&source, "Top");
     assert_eq!(ir.check(), Vec::new(), "{ir}");
     let body = ir.bodies().find(|b| b.name() == "M").expect("the body M");
@@ -62,7 +62,7 @@ fn sm02_ac1_a_ddx_inside_a_noise_density_reads_the_limit_result_as_its_argument(
 
 #[test]
 fn sm02_ac1_a_ddx_inside_a_delay_input_reads_the_limit_result_as_its_argument() {
-    let source = Sources::design("let y = limit(v(a, gnd), |n, o| n); i(a, gnd) +> y; potential(held) +> ddx(y * y, v(a, gnd)); v(o, gnd) +> delay(held, 1n);").replace("o: Electrical) { }", "o: Electrical) { signal held: Tracked; }");
+    let source = Sources::design("let y = limit(a, |n, o| n, b: gnd); i(a, gnd) +> y; potential(held) +> ddx(y * y, v(a, gnd)); v(o, gnd) +> delay(held, 1n);").replace("o: Electrical) { }", "o: Electrical) { signal held: Tracked; }");
     let ir = SourceElaboration::ir(&source, "Top");
     assert_eq!(ir.check(), Vec::new(), "{ir}");
     let body = ir.bodies().find(|b| b.name() == "M").expect("the body M");
@@ -71,7 +71,7 @@ fn sm02_ac1_a_ddx_inside_a_delay_input_reads_the_limit_result_as_its_argument() 
 
 #[test]
 fn sm02_ac1_a_ddx_of_a_limit_result_whose_argument_reads_a_let_elaborates() {
-    let source = Sources::design("let y = v(a, gnd); potential(held) +> y * 2.0; let z = limit(potential(held), |n, o| n); v(o, gnd) +> ddx(z, v(a, gnd));").replace("o: Electrical) { }", "o: Electrical) { signal held: Tracked; }");
+    let source = Sources::design("let y = v(a, gnd); potential(held) +> y * 2.0; let z = limit(held, |n, o| n); v(o, gnd) +> ddx(z, v(a, gnd));").replace("o: Electrical) { }", "o: Electrical) { signal held: Tracked; }");
     let ir = SourceElaboration::ir(&source, "Top");
     assert_eq!(ir.check(), Vec::new(), "{ir}");
     let body = ir.bodies().find(|b| b.name() == "M").expect("the body M");
@@ -82,7 +82,7 @@ fn sm02_ac1_a_ddx_of_a_limit_result_whose_argument_reads_a_let_elaborates() {
 #[test]
 fn a_ddx_reads_a_let_as_it_was_assigned_with_and_without_a_limit() {
     // the derivative of `y * 3.0` is the literal 3.0 in both: it is not the 1.0 of the initializer
-    for initializer in ["v(a, gnd)", "limit(v(a, gnd), |n, o| n)"] {
+    for initializer in ["v(a, gnd)", "limit(a, |n, o| n, b: gnd)"] {
         let source = Sources::design(&format!("let y = {initializer}; y = y * 3.0; v(o, gnd) +> ddx(y, v(a, gnd));"));
         let ir = SourceElaboration::ir(&source, "Top");
         assert_eq!(ir.check(), Vec::new(), "{ir}");
@@ -134,8 +134,8 @@ fn a_ddx_of_a_let_assigned_through_a_field_or_an_element_reads_the_part_assigned
 
 #[test]
 fn the_value_part_of_a_ddx_of_an_assigned_limit_result_reads_the_limited_value() {
-    // y = limit(v(a)) * 3: the derivative of `y * y` is `2 y dy`, whose `y` is the limit site read, transformed by the assignment
-    let source = Sources::design("let y = limit(v(a, gnd), |n, o| n); y = y * 3.0; v(o, gnd) +> ddx(y * y, v(a, gnd));");
+    // y = limit(a) * 3: the derivative of `y * y` is `2 y dy`, whose `y` is the limit site read, transformed by the assignment
+    let source = Sources::design("let y = limit(a, |n, o| n, b: gnd); y = y * 3.0; v(o, gnd) +> ddx(y * y, v(a, gnd));");
     let ir = SourceElaboration::ir(&source, "Top");
     let text = ir.to_string();
     let contribution = text.lines().find(|line| line.contains("potential +> direct")).expect("the contribution");

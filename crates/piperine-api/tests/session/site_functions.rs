@@ -48,8 +48,8 @@ impl RampDesign {
 fn a_cross_whose_tolerance_is_a_function_of_params_fires_at_the_crossing() {
     // row 17: `span(tol)` as the `ttol` of a `cross`, written in the head and given to a value input of `Det`: the design runs
     // and fires once, where the ramp crosses 0.5 V (500 ns), to the 2 ps the tolerance `span(1p)` allows
-    let det = "module Det(a: Electrical, tt: f64) -> Event { signal over: Tracked; cross(potential(over), tt) }\nanalog for Det { potential(over) +> v(a) - 0.5; }\n";
-    for head in ["cross(potential(over), span(tol))", "Det(p, span(tol))"] {
+    let det = "module Det(a: Electrical, tt: f64) -> Event { signal over: Tracked; cross(over, ttol: tt) }\nanalog for Det { potential(over) +> v(a) - 0.5; }\n";
+    for head in ["cross(over, ttol: span(tol))", "Det(p, span(tol))"] {
         let top = format!("module Top() {{ tol: f64 = 1p; signal p: Electrical; signal over: Tracked; let r = Ramp(p); }}\nanalog for Top {{ potential(over) +> v(p) - 0.5; }}\ndigital for Top {{ on {head} {{ emit(\"hit\", t: now()); }} }}\n");
         let hits = RampDesign::records(det, &top, "hit", "t");
         assert_eq!(hits.len(), 1, "{head}: {hits:?}");

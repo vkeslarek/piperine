@@ -4,7 +4,7 @@
 //! `c.changed()` is `Changed(c)`; `c.rise()` and `c.fall()` are `std` methods (`std/values.msl`, §22.1) whose bodies
 //! `c.changed() && ..` are inlined like any method that returns an `Event`.
 //!
-//! `cross(e)` is `Cross(e)` and `at(t)` is `At(t)`. A guard `ev && g₁ && g₂` is split at its
+//! `cross(a, b)` is `Cross(e)`, `e` the potential of the branch its carriers name, and `at(t)` is `At(t)`. A guard `ev && g₁ && g₂` is split at its
 //! top-level `&&` into conjuncts, each lowered on its own: one that reads a probe, `now()` or
 //! `is_static()` is **continuous** and becomes an `if` around the reaction's body (ABI
 //! §7.2: only the discrete part of a guard is a discrete function); the others stay on the event.
@@ -15,8 +15,8 @@
 //! | one disjunct, with continuous conjuncts | one, its body under `if` |
 //! | several disjuncts, one with continuous conjuncts | one, on every disjunct's event, its body under `(fired(e₁) && c₁) \|\| (fired(e₂) && c₂) …` |
 //!
-//! A `ttol` or `etol` of `cross` (positional or by name) is `None`, a constant or a param, lowered
-//! onto the event; one that reads a carrier, a probe or a local is `P0001`.
+//! A `ttol` or `etol` of `cross` is `None`, a constant or a param, lowered onto the event;
+//! one of a later stage is `E0444` (§13 rule 21).
 //!
 //! Continuity is read off the lowered IR (an expression is continuous when it reads a probe, a
 //! branch flow, `time()`, `static()`, `gmin()` or `source_scale()`, directly or through an operand
@@ -237,11 +237,14 @@ impl DigitalLowering<'_, '_, '_> {
             // `settle()`, the event of the settle phase (§13 rules 10, 14, 17)
             _ if self.state.types.core_item(expr) == Some(LanguageItem::Settle) => Some(vec![Disjunct { source: EventSource::Settle, discrete: Vec::new(), continuous: Vec::new(), origin }]),
             _ if self.state.types.core_item(expr) == Some(LanguageItem::Cross) => {
-                // `cross(e, ttol, etol)`: the arguments the checker bound to its ports, positionally or by name (§3.2)
+                // `cross(a, b, ttol, etol)`: the arguments the checker bound to its parameters, by position or by name (§3.2)
                 let slots = self.state.types.binding(expr)?.to_vec();
-                let slot = |port: usize| slots.get(port).copied().flatten();
-                let (watched, ttol, etol) = (slot(0), slot(1), slot(2));
-                let watched = self.event_argument(scope, watched?)?;
+                let [_, _, ttol, etol] = slots[..] else {
+                    self.internal_error("a `cross` was not bound parameter by parameter");
+                    return None;
+                };
+                // what it watches is the potential of the branch, the defining expression of an explicit node (§13 rule 12)
+                let watched = self.without_locals(scope, expr, |this, scope| this.analog().called_branch_potential(scope, expr))?;
                 let ttol = self.tolerance(scope, ttol)?;
                 let etol = self.tolerance(scope, etol)?;
                 Some(vec![Disjunct { source: EventSource::Cross { expression: watched, ttol, etol }, discrete: Vec::new(), continuous: Vec::new(), origin }])
@@ -316,16 +319,21 @@ impl DigitalLowering<'_, '_, '_> {
         false
     }
 
-    /// The argument of `cross` or `at`, which belongs to the event: it may bind no local.
+    /// The argument of `at` or a tolerance of `cross`, which belongs to the event: it may bind no local.
     pub(in crate::elaboration) fn event_argument(&mut self, scope: &mut ElaboratorScope, arg: BodyExpressionId) -> Option<LoweredExpr> {
+        self.without_locals(scope, arg, |this, scope| this.values().lower_expression(scope, arg))
+    }
+
+    /// What `lower` gives of `at`, an expression of an event, which may bind no local. `None` after a diagnostic.
+    fn without_locals(&mut self, scope: &mut ElaboratorScope, at: BodyExpressionId, lower: impl FnOnce(&mut Self, &mut ElaboratorScope) -> Option<LoweredExpr>) -> Option<LoweredExpr> {
         let before = scope.values.locals.len();
         // a `let` of the argument is its source expression at each read; a `match` reads its scrutinee at each test (§13 rule 4)
         let outer = (std::mem::replace(&mut scope.values.inline_lets, true), std::mem::replace(&mut scope.digital.no_locals, true));
-        let lowered = self.values().lower_expression(scope, arg);
+        let lowered = lower(self, scope);
         (scope.values.inline_lets, scope.digital.no_locals) = outer;
         let lowered = lowered?;
         if scope.values.locals.len() > before {
-            let span = self.state.design.expression_node(arg).span;
+            let span = self.state.design.expression_node(at).span;
             self.refuse(scope.values.file, span, AnalogForm::LetInArgumentOfEvent);
             return None;
         }

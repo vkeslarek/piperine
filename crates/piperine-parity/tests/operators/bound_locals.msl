@@ -28,7 +28,7 @@ analog for G9 { let m = v(a, gnd); let d = m * m; m *= 10.0; d += m; v(o, gnd) +
 module BenchG9() { signal a: Electrical; signal o: Electrical; let m = G9(a, o); }
 analog for BenchG9 { v(a, gnd) +> 0.7; }
 module G10(a: Electrical, o: Electrical) { signal drive: Tracked; }
-analog for G10 { let m = v(a, gnd); potential(drive) +> m * m; let d = limit(potential(drive), |new, old| new); m = m * 10.0; v(o, gnd) +> ddx(d, v(a, gnd)); }
+analog for G10 { let m = v(a, gnd); potential(drive) +> m * m; let d = limit(drive, |new, old| new); m = m * 10.0; v(o, gnd) +> ddx(d, v(a, gnd)); }
 module BenchG10() { signal a: Electrical; signal o: Electrical; let m = G10(a, o); }
 analog for BenchG10 { v(a, gnd) +> 0.7; }
 module G11(a: Electrical, o: Electrical) {}
@@ -100,7 +100,7 @@ analog for G52 { let m = v(a, gnd); let s = 0.0; for j in 0..2 { let d = m * m; 
 module BenchG52() { signal a: Electrical; signal o: Electrical; let m = G52(a, o); }
 analog for BenchG52 { v(a, gnd) +> 0.7; }
 module G54(a: Electrical, o: Electrical) { signal drive: Tracked; }
-analog for G54 { let m = v(a, gnd); potential(drive) +> m * m; let d = limit(potential(drive), |new, old| new); m = m * 10.0; v(o, gnd) +> d; }
+analog for G54 { let m = v(a, gnd); potential(drive) +> m * m; let d = limit(drive, |new, old| new); m = m * 10.0; v(o, gnd) +> d; }
 module BenchG54() { signal a: Electrical; signal o: Electrical; let m = G54(a, o); }
 analog for BenchG54 { v(a, gnd) +> 0.7; }
 module G55(a: Electrical, o: Electrical) {}
@@ -116,7 +116,7 @@ analog for G62 { v(o, gnd) +> ddx({ let m = v(a, gnd); let n = 0; while n < 2 { 
 module BenchG62() { signal a: Electrical; signal o: Electrical; let m = G62(a, o); }
 analog for BenchG62 { v(a, gnd) +> 0.7; }
 module G66(a: Electrical, o: Electrical) { signal drive: Tracked; signal held: Tracked; }
-analog for G66 { let m = v(a, gnd); potential(drive) +> m * m; let d = limit(potential(drive), |new, old| new); m = m * 10.0; potential(held) +> d; v(o, gnd) +> delay(held, 1n); }
+analog for G66 { let m = v(a, gnd); potential(drive) +> m * m; let d = limit(drive, |new, old| new); m = m * 10.0; potential(held) +> d; v(o, gnd) +> delay(held, 1n); }
 module BenchG66() { signal a: Electrical; signal o: Electrical; let m = G66(a, o); }
 analog for BenchG66 { v(a, gnd) +> 0.7; }
 module G68(a: Electrical, o: Electrical) {}
@@ -196,19 +196,19 @@ analog for LoopCross { let p = v(a, gnd); let q = v(a, gnd); let s = 0.0; let n 
 module BenchLoopCross() { signal a: Electrical; signal o: Electrical; let m = LoopCross(a, o); }
 analog for BenchLoopCross { v(a, gnd) +> 0.7; }
 module LoopLimit(a: Electrical, o: Electrical) { signal drive: Tracked; }
-analog for LoopLimit { let m = v(a, gnd); potential(drive) +> m * m; let d = limit(potential(drive), |new, old| new); let s = 0.0; let n = 0; while n < 2 { m = m * 3.0; s = s + ddx(d * m, v(a, gnd)); n += 1; } v(o, gnd) +> s; }
+analog for LoopLimit { let m = v(a, gnd); potential(drive) +> m * m; let d = limit(drive, |new, old| new); let s = 0.0; let n = 0; while n < 2 { m = m * 3.0; s = s + ddx(d * m, v(a, gnd)); n += 1; } v(o, gnd) +> s; }
 module BenchLoopLimit() { signal a: Electrical; signal o: Electrical; let m = LoopLimit(a, o); }
 analog for BenchLoopLimit { v(a, gnd) +> 0.7; }
 module LimitUnderIf(a: Electrical, o: Electrical) { signal drive: Tracked; }
-analog for LimitUnderIf { let m = v(a, gnd); let c = 1.0; let r = 0.0; potential(drive) +> m * m; if v(a, gnd) > 0.5 { let d = limit(potential(drive), |new, old| new); r = d + ddx(d, v(a, gnd)); } v(o, gnd) +> r; }
+analog for LimitUnderIf { let m = v(a, gnd); let c = 1.0; let r = 0.0; potential(drive) +> m * m; if v(a, gnd) > 0.5 { let d = limit(drive, |new, old| new); r = d + ddx(d, v(a, gnd)); } v(o, gnd) +> r; }
 module BenchLimitUnderIf() { signal a: Electrical; signal o: Electrical; let m = LimitUnderIf(a, o); }
 analog for BenchLimitUnderIf { v(a, gnd) +> 0.7; }
 module LimitAnd(a: Electrical, o: Electrical) { signal drive: Tracked; }
-analog for LimitAnd { let m = v(a, gnd); potential(drive) +> m * m; let ok = v(a, gnd) > 0.5 && limit(potential(drive), |new, old| new) > 0.4; v(o, gnd) +> if ok { 1.0 } else { 0.0 }; }
+analog for LimitAnd { let m = v(a, gnd); potential(drive) +> m * m; let ok = v(a, gnd) > 0.5 && limit(drive, |new, old| new) > 0.4; v(o, gnd) +> if ok { 1.0 } else { 0.0 }; }
 module BenchLimitAnd() { signal a: Electrical; signal o: Electrical; let m = LimitAnd(a, o); }
 analog for BenchLimitAnd { v(a, gnd) +> 0.7; }
 module LimitInUnrolledLoop(a: Electrical, o: Electrical) {}
-analog for LimitInUnrolledLoop { let k = 1.0; let s = 0.0; for j in 0..2 { let m = k * limit(v(a, gnd), |new, old| new); let d = m * m; s = s + d + ddx(d, v(a, gnd)); k = k * 3.0; } v(o, gnd) +> s; }
+analog for LimitInUnrolledLoop { let k = 1.0; let s = 0.0; for j in 0..2 { let m = k * limit(a, |new, old| new, b: gnd); let d = m * m; s = s + d + ddx(d, v(a, gnd)); k = k * 3.0; } v(o, gnd) +> s; }
 module BenchLimitInUnrolledLoop() { signal a: Electrical; signal o: Electrical; let m = LimitInUnrolledLoop(a, o); }
 analog for BenchLimitInUnrolledLoop { v(a, gnd) +> 0.7; }
 module LoopStruct(a: Electrical, o: Electrical) {}
@@ -346,7 +346,7 @@ module BenchLoopAssignsClosureCall() { signal a: Electrical; signal o: Electrica
 analog for BenchLoopAssignsClosureCall { v(a, gnd) +> 0.7; }
 
 module LimitInConstantFor(a: Electrical, o: Electrical) { signal drive: [Tracked; 2]; }
-analog for LimitInConstantFor { let s = 0.0; for j in 0..2 { potential(drive[j]) +> v(a, gnd) * (j as f64 + 1.0); s = s + limit(potential(drive[j]), |new, old| new); } v(o, gnd) +> s; }
+analog for LimitInConstantFor { let s = 0.0; for j in 0..2 { potential(drive[j]) +> v(a, gnd) * (j as f64 + 1.0); s = s + limit(drive[j], |new, old| new); } v(o, gnd) +> s; }
 module BenchLimitInConstantFor() { signal a: Electrical; signal o: Electrical; let m = LimitInConstantFor(a, o); }
 analog for BenchLimitInConstantFor { v(a, gnd) +> 0.7; }
 

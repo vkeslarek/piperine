@@ -61,12 +61,12 @@ The language has **64** such constructs. Everything else a model uses is the sta
 | 27 | `others` | carrier method | `resolve` of every drive but this module's own | §5.2 |
 | 28 | `inflow` | port method | flow entering the module at a port | §6 |
 | 29 | `at` | event, core module | fires when time reaches its argument | §13 rule 4 |
-| 30 | `cross` | event, core module | fires on a rising crossing of zero | §13 rule 5, §17.3 |
+| 30 | `cross` | event, core function over a carrier | fires on a rising crossing of zero of its potential | §13 rule 5, §17.3 |
 | 31 | `settle` | event, core `fn` | fires once per time point, after the instant went quiet | §13, §15 |
 | 32 | `ddt` | core function over a carrier | time derivative of its potential | §14.5, §15.2 |
 | 33 | `delay` | core function over a carrier | its potential as it was `td` ago | §14.6 |
 | 34 | `ddx` | core `fn` | partial derivative with respect to a probe | §14.2 |
-| 35 | `limit` | core module | Newton step limiting | §14.7, §18 |
+| 35 | `limit` | core function over a carrier | its potential with the Newton step limited | §14.7, §18 |
 | 36 | `noise` | core module | a noise source | §11.1.8, §14.8 |
 | 37 | `ac_stim` | core `fn` | small-signal stimulus | §14.3 |
 | 38 | `bound_step` | core `fn` | caps the next time step | §14.10, §17.2.5 |
@@ -140,7 +140,7 @@ that probes is not (`E0321`, §8.1.19). *(PARA REVISÃO, pending user review)*
 | 14 | argument of `at` | `discrete` | no | yes | `E0442` |
 | 15 | `td` of `delay` when `max` is left out; `max` of `delay` (whether it is given: †, §8.1.2) | `analysis` | no | yes | `E0452` |
 | 16 | selector of a contribution to a branch that has a potential contribution (§11 rule 3) | `solve` | no | n/a | `E0414`. When every selector of the branch is at most `param`, those params are structural and two kinds enabled together are `E0415`; else `E0418` in the run |
-| 17 | `ttol` and `etol` of `cross` (`#[stage(param)]` on both parameters of the intrinsic module; **D-3**) | `param` | no | no | `E0444`; a value that is not finite and positive, known at elaboration, is `E0510` there, at the run otherwise |
+| 17 | `ttol` and `etol` of `cross` (`#[stage(param)]` on both parameters of the intrinsic function; **D-3**) | `param` | no | no | `E0444`; a value that is not finite and positive, known at elaboration, is `E0510` there, at the run otherwise |
 | 18 | trip count of a loop whose body places or contributes † | `const` | no | n/a | `E0416` |
 | 19 | `second_integral`, `steady`, `response`, `reltol`, `abstol` of `convolve` | `analysis` | no | no | `E0458` |
 | 20 | body `let`; argument of a value input; result expression; event head of `on`; the inputs of the core modules; the arguments of a function over a carrier (`ddt`, `delay`, `last_accepted`, `convolve`) other than the carrier and other than those rows 1, 15 and 19 name (`td` when `max` is given) | `linearized` | no | yes | none |
@@ -165,9 +165,9 @@ Which expression forms stand in which position is a consequence of the stage of 
 2. `ddx`, `ac_stim` and `bound_step` stand in the `analog` block, written there (row 23); a body `let`, a value input of a module placed in a module body, a
    reaction and the body of a `fn` admit at most `continuous` (row 20, 22, 24), and the `fn` row excludes a `ddx` .
 3. Placing a module is allowed where "Places" says yes and nowhere else: a placement in a reaction body or in a `fn` is
-   `E0350`, an instance in a `for` whose trip count is not `const` is `E0416` (row 18). Placing `cross` or `at` in an
-   `analog` block is a placement like any other there; in a reaction body or the body of a `fn` it is `E0350`, and `E0443` is retired: the `Event` of a `cross` or an `at` that stands as a definition or an argument is judged as any `Event` there (`E0441`, Part IV §13 rule 10). `ddt`,
-   `delay`, `convolve` and `last_accepted` are functions over a carrier: they place nothing and stand where a probe stands, in a
+   `E0350`, an instance in a `for` whose trip count is not `const` is `E0416` (row 18). Placing `at` in an
+   `analog` block is a placement like any other there; in a reaction body or the body of a `fn` it is `E0350`, and `E0443` is retired: the `Event` of a `cross` or an `at` that stands as a definition or an argument is judged as any `Event` there (`E0441`, Part IV §13 rules 10 and 22). `ddt`,
+   `delay`, `convolve`, `last_accepted`, `limit` and `cross` are functions over a carrier: they place nothing and stand where a probe stands, in a
    reaction body and a `fn` too (§14 rule 3a).
 4. A generation `for` or `if` (rows 3 and 4) unrolls over `const` values, one instance per iteration; under a `const`
    condition an `if` or `match` in `analog` elaborates one arm, and under any other every arm exists.
@@ -261,7 +261,7 @@ attr_link       ::= '#' '[' 'link' '(' STRING ( ',' IDENT '=' STRING )* ')' ']' 
 
 1. `where` and `;` end a param's default without lookahead.
 2. `flip` belongs to the type, so `rx: flip Stream<T>` and `[flip Stream<T>; N]` both parse.
-3. A `{` after the head of `on`, `if`, `match`, `while` or `for` opens the block. An instance with a param block, or a template, is parenthesized there: `on cross(e) { … }` is a reaction.
+3. A `{` after the head of `on`, `if`, `match`, `while` or `for` opens the block. An instance with a param block, or a template, is parenthesized there: `on cross(a) { … }` is a reaction.
 4. A `place` takes no parentheses, in a definition and in a commit alike: `(q) = 1;` and `(q) <- 1;` are parse errors (`E0900`). A tuple index is not a `.IDENT` step: `q.0 = 1;` and `q.0 <- 1;` are parse errors too. A `place` names levels: a commit to `st.n` or `sh[3]` writes those levels of the carrier and no others.
 5. A trailing `expr` in a module body is the module's result (§8.3.2). It is allowed only when the head has `-> type`.
 6. `value_item` is the item of the value language (B.3.7): `fn`, `struct`, `enum`, `trait`, `impl`, `const`, `mod`, `use`. Their `struct_field`, `impl_block` and `fn_decl` are the productions above. (`const fn` is not among them: `const` begins a `const_item` only.)

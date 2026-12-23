@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use piperine_ir::{Branch, Condition, ExpressionId as LoweredExpr, NatureId, AnalogSite, StatementId as LoweredStmt, Terminal};
 
+use super::node_choice::NodeOperand;
 use super::selectors::{ArmCondition, ContributionRecord};
 use super::unroll::{CallCycles, Expansion};
 use crate::pom::{DeclarationId, BodyExpressionId};
@@ -28,6 +29,8 @@ pub(in crate::elaboration) struct AnalogSites {
     /// For a `limit` node bound to a `let`, the expression its argument is where no local is readable: what a `ddx` reads
     /// the derivative of in place of the argument, which may read a local of the `analog` block (`results.rs`).
     pub(in crate::elaboration) limit_tangents: BTreeMap<LoweredExpr, LoweredExpr>,
+    /// The branch each `Limit` node bounds the potential of, as the call that made it names it (`results.rs`).
+    pub(in crate::elaboration) limited_branches: BTreeMap<LoweredExpr, LimitedBranch>,
     /// The reads of a flow sum made where code stands alone, each a pending the end of the module's `analog` code patches
     /// into the sum of the contributions as the code that stands alone reads them (`branch_flows.rs`).
     pub(in crate::elaboration) flow_reads: Vec<FlowRead>,
@@ -35,6 +38,24 @@ pub(in crate::elaboration) struct AnalogSites {
     pub(in crate::elaboration) flow_terms: Vec<FlowTerm>,
     /// The branches whose flow the module reads inside the input of a primitive that evaluates it where code stands alone.
     pub(in crate::elaboration) standalone_flows: Vec<(Terminal, Terminal)>,
+}
+
+/// A `limit` call as it is met: the call, and the calls whose expansion holds it.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub(in crate::elaboration) struct LimitCall {
+    /// The calls being expanded where they stand, outermost first.
+    pub(in crate::elaboration) within: Vec<BodyExpressionId>,
+    /// The `limit` call.
+    pub(in crate::elaboration) call: BodyExpressionId,
+}
+
+/// The branch a `Limit` node bounds the potential of.
+#[derive(Clone)]
+pub(in crate::elaboration) struct LimitedBranch {
+    /// The `limit` call.
+    pub(in crate::elaboration) call: BodyExpressionId,
+    /// The nodes it names, which read the same where the node is read again.
+    pub(in crate::elaboration) operands: Vec<NodeOperand>,
 }
 
 /// A read of a flow sum where code stands alone: the pending expression and the branch it reads.
@@ -108,7 +129,10 @@ pub(in crate::elaboration) struct AnalogScope {
     pub(in crate::elaboration) limit_results: BTreeMap<DeclarationId, LoweredExpr>,
     /// The `Limit` node each `limit` call lowered in the `analog` block made: code that reads the values of the block where
     /// no site is made (`read_limit_sites`) reads the node, so a value is the limited one and a site is one node.
-    pub(in crate::elaboration) limit_calls: BTreeMap<BodyExpressionId, LoweredExpr>,
+    pub(in crate::elaboration) limit_calls: BTreeMap<LimitCall, LoweredExpr>,
+    /// The calls of functions and closures whose bodies are being lowered where they stand, outermost first: a `limit` written
+    /// in one of these bodies makes a site for each of them.
+    pub(in crate::elaboration) expanded_calls: Vec<BodyExpressionId>,
     /// Code that reads the `limit` sites of the `analog` block (the value a `let` holds after an assignment): a `limit` call
     /// the block lowered is its node, one it did not is its argument.
     pub(in crate::elaboration) read_limit_sites: bool,

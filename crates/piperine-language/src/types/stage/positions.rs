@@ -264,7 +264,7 @@ pub const POSITIONS: [PositionRow; 24] = [
     },
     PositionRow {
         number: 17,
-        position: "`ttol` and `etol` of `cross` (`#[stage(param)]` on both parameters of the intrinsic module; **D-3**)",
+        position: "`ttol` and `etol` of `cross` (`#[stage(param)]` on both parameters of the intrinsic function; **D-3**)",
         structural: false,
         admits: Admits::Stage(Stage::Param),
         emits: Emits::No,

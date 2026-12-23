@@ -105,9 +105,9 @@ fn sites_are_numbered_in_source_order_and_named() {
 module D(a: Electrical, k: Electrical) { }
 analog for D {
     let vcrit = 0.6;
-    let vd = limit(v(a, k), |new, old| pnjlim(new, old, 0.026, vcrit), vcrit);
-    let w = limit(v(a), |n, o| n);
-    let hold = limit(v(k), |n, o| o) + 1.0;
+    let vd = limit(a, |new, old| pnjlim(new, old, 0.026, vcrit), vcrit, b: k);
+    let w = limit(a, |n, o| n);
+    let hold = limit(k, |n, o| o) + 1.0;
     let s = ac_stim(1.0);
     let u = ac_stim(2.0, 0.5);
 }
@@ -128,10 +128,10 @@ fn two_sites_written_with_one_name_are_named_apart() {
 module D(a: Electrical, k: Electrical) { sel: bool = true; }
 analog for D {
     if sel {
-        let vd = limit(v(a, k), |new, old| pnjlim(new, old, 0.026, 0.6), 0.6);
+        let vd = limit(a, |new, old| pnjlim(new, old, 0.026, 0.6), 0.6, b: k);
         i(a, k) +> vd;
     } else {
-        let vd = limit(v(a, k), |new, old| pnjlim(new, old, 0.026, 0.7), 0.7);
+        let vd = limit(a, |new, old| pnjlim(new, old, 0.026, 0.7), 0.7, b: k);
         i(a, k) +> vd;
     }
 }
@@ -147,7 +147,7 @@ fn a_site_under_an_if_is_refused_not_incorrectly_lowered() {
     // analog-structure T21 lifted this refusal (AS-06 AC 1): a `limit` under an `if` is lowered with
     // the `enabled` of its condition, never as an unconditional site. Kept under its name; it
     // asserts the lowering.
-    let src = "module D(a: Electrical) { }\nanalog for D { let x = if v(a) > 0.0 { limit(v(a), |n, o| n) } else { 0.0 }; }\nmodule Top() { let d = D { }(gnd); }";
+    let src = "module D(a: Electrical) { }\nanalog for D { let x = if v(a) > 0.0 { limit(a, |n, o| n) } else { 0.0 }; }\nmodule Top() { let d = D { }(gnd); }";
     let ir = SourceElaboration::ir(src, "Top");
     let body = ir.bodies().find(|b| b.name() == "D").expect("body D");
     assert!(body.limits()[0].enabled.is_some(), "a guarded site carries its condition");
@@ -470,11 +470,12 @@ fn last_accepted_lowers_to_its_term() {
 
 #[test]
 fn a_guarded_limit_reading_a_limit_let_makes_one_site_per_call() {
-    // §14.7.2a: the input of the second `limit` reads the first's result, its own site, never a second one
-    let src = "fn keep(new: f64, old: f64) -> f64 { new }\nmodule D(a: Electrical) { }\nanalog for D { if v(a) > 0.0 { let x = limit(v(a), |n, o| n); let y = limit(x - 1.0, keep); i(a) +> y; } else { let x = -limit(v(a), keep); let y = limit(x + 1.0, keep); i(a) +> y; } }\nmodule Top() { let d = D { }(gnd); }";
+    // §14.7.2a: the node the guarded `limit` names is written over the result of the first, which is its own site, never a second one
+    let src = "fn keep(new: f64, old: f64) -> f64 { new }\nmodule D(a: Electrical) { signal low: Tracked; signal high: Tracked; }\nanalog for D { let x = limit(a, |n, o| n); let w = -limit(a, keep); potential(low) +> x - 1.0; potential(high) +> w + 1.0; if v(a) > 0.0 { let y = limit(low, keep); i(a) +> y; } else { let y = limit(high, keep); i(a) +> y; } }\nmodule Top() { let d = D { }(gnd); }";
     let ir = SourceElaboration::ir(src, "Top");
     let body = ir.bodies().find(|b| b.name() == "D").expect("body D");
     let names: Vec<&str> = body.limits().iter().map(|site| site.name.as_str()).collect();
-    assert_eq!(names, ["x", "y", "limit2", "y3"], "one site per `limit` written");
-    assert!(body.limits().iter().all(|site| site.enabled.is_some()), "each carries its condition");
+    assert_eq!(names, ["x", "limit1", "y", "y3"], "one site per `limit` written");
+    let guarded: Vec<bool> = body.limits().iter().map(|site| site.enabled.is_some()).collect();
+    assert_eq!(guarded, [false, false, true, true], "each under a condition carries it");
 }

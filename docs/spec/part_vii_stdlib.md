@@ -57,7 +57,7 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `source_scale` | §22.8.2 | a value only the simulator has (§14) |
 | `is_static` | §22.8.2 | a value only the simulator has (§14) |
 | `is_operating_point` | §22.8.2 | a value only the simulator has (§14) |
-| `cross` | §22.8.1 | a body only the simulator has (§14) |
+| `cross` | §22.8.1 | the history of a carrier, which only the solver keeps (§14) |
 | `at` | §22.8.1 | a body only the simulator has (§14) |
 | `settle` | §22.8.1 | a value only the simulator has (§14) |
 | `panic` | §22.8.1 | the failure of the path that runs (§1 rule 11): no MSL text ends a path |
@@ -66,7 +66,7 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `bound_step` | §22.8.3 | a step only the simulator takes (§14) |
 | `ddt` | §22.8.2 | the history of a carrier, which only the solver keeps (§14) |
 | `delay` | §22.8.2 | the history of a carrier, which only the solver keeps (§14) |
-| `limit` | §22.8.4 | a body only the simulator has (§14) |
+| `limit` | §22.8.2 | the last iterate of a carrier, which only the solver keeps (§14) |
 | `noise` | §22.8.4 | a body only the simulator has (§14) |
 | `convolve` | §22.8.2 | the history of a carrier, which only the solver keeps (§14) |
 | `last_accepted` | §22.8.2 | the value at the last accepted point, a state only the solver keeps (§14.15) |
@@ -173,14 +173,16 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `Changes`, `Shared`, `Conserved` | intrinsic trait | §22.8.1 | §5.1.7, §5.2.7, §6 rule 10 |
 | `As` | intrinsic trait | §22.8.1 | §1.4.5 |
 | `temperature`, `simparam`, `analysis` | `fn` | §22.8.1 | §14.4 |
-| `cross`, `at` | core module, result `Event` | §22.8.1 | §13, §14.9 |
+| `at` | core module, result `Event` | §22.8.1 | §13, §14.9 |
 | `settle` | `fn`, result `Event` | §22.8.1 | §13, §14.9 |
 | `panic` | `fn` | §22.8.1 | §1 rule 11 |
 | `potential`, `flow` | `fn` | §22.8.2 | §14.1 |
 | `now`, `freq`, `gmin`, `source_scale`, `is_static`, `is_operating_point` | `fn` | §22.8.2 | §14.4 |
 | `ddx`, `ac_stim`, `bound_step` | `fn` | §22.8.3 | §14.2, §14.3, §14.10 |
 | `ddt`, `delay`, `convolve` | `fn` over a carrier, result `f64` | §22.8.2 | §14.5, §14.6, §14.14 |
-| `limit`, `noise` | core module, result `f64` | §22.8.4 | §14.7, §14.8 |
+| `limit` | `fn` over a carrier, result `f64` | §22.8.2 | §14.7 |
+| `cross` | `fn` over a carrier, result `Event` | §22.8.1 | §13, §14.9 |
+| `noise` | core module, result `f64` | §22.8.4 | §14.8 |
 | `last_accepted` | `fn` over a carrier, result `Option<f64>` | §22.8.2, §22.8.5 | §14.15 |
 | `RecordValue` | trait | §22.9.1 | — |
 | `emit` | `fn` | §22.9.2 | — |
@@ -788,7 +790,7 @@ pub module noise_table<const N: usize>(name: Option<str>) -> f64 {
 ```rust
 pub module limexp(x: f64) -> f64 {
     signal held: Tracked; // the operand, over time: `limit` reads its last iterate
-    limit(potential(held), |new, old| deltalim(new, old, 1.0)).exp()
+    limit(held, |new, old| deltalim(new, old, 1.0)).exp()
 }
 
 analog for limexp {
@@ -920,7 +922,7 @@ pub fn deltalim(new: f64, old: f64, delta: f64) -> f64 {
 1. Each limiting function is a pure `fn(new, old) -> f64`, passed to `limit` directly or in a closure (§18).
 2. A limiting function changes the Newton path, never the answer (§18 rule 5).
 3. `limexp(x)` equals `x.exp()` at convergence. Per iteration its argument moves by at most 1.0.
-4. `limexp` is one `limit` instance per use. It vetoes convergence while active (§17.1.3).
+4. `limexp` is one instance per use, holding one limiting site over its own signal. It vetoes convergence while active (§17.1.3).
 5. For differentiation `limit` is transparent (§18 rule 3): the derivative of `limexp(x)` is `limexp(x)`.
 
 > **Resolution.** `deltalim(new, old, delta)` is `new.clamp(old − delta, old + delta)`. `pnjlim`, `fetlim` and `limvds` are the ngspice functions of the same names (Appendix C.2) written in MSL, branch by branch; `pnjlim` has the forward-bias step of `DEVpnjlim` (for `vold > 0`, with `arg = (vnew − vold)/vt`: `vold + vt·(2 + ln(arg − 2))` when `arg > 0`, else `vold − vt·(2 + ln(2 − arg))`; for `vold <= 0`, `vt·ln(vnew/vt)`) and its reverse-bias branch (a `vnew < 0` below `−vold − 1`, or below `2·vold − 1` when `vold <= 0`, is raised to that bound). Their exact step is not observable at convergence and is not normative.
@@ -934,78 +936,73 @@ pub fn deltalim(new: f64, old: f64, delta: f64) -> f64 {
 A rising crossing that is also right at the operating point.
 
 ```rust
-pub module above(e: f64, ttol: Option<f64>, etol: Option<f64>) -> Event {
-    signal watched: Tracked; // the operand, over time: `cross` reads its last two solutions
-    cross(potential(watched), ttol, etol) || (init() && e > 0.0)
-}
-
-analog for above {
-    potential(watched) +> e;
+/// A rising crossing of the potential of `a` that is also right at the operating point (§13 rule 5).
+pub module above<N: Continuous>(a: N, ttol: Option<f64>, etol: Option<f64>) -> Event {
+    cross(a, ttol: ttol, etol: etol) || (init() && potential(a) > 0.0)
 }
 ```
 
-1. `above(e)` fires when `cross(e)` fires (§13 rule 5).
-2. `above(e)` also fires at `(0, 0)` when `e > 0.0` in the first equilibrium solution.
-3. `ttol` and `etol` are those of `cross` (§17.3). Left out, they are `None`.
-4. A falling crossing is `above(-e)`.
-5. Each use is one instance, holding one `cross` and one `init`.
+1. `above(a)` fires when `cross(a)` fires (§13 rule 5).
+2. `above(a)` also fires at `(0, 0)` when the potential of `a` is positive in the first equilibrium solution.
+3. `ttol` and `etol` are those of `cross` (§17.3), passed by name. Left out, they are `None`.
+4. A falling crossing is `above` of a signal that holds `-e`.
+5. Each use is one instance, holding one `init`. It takes one carrier and no second: a branch or any other quantity is a signal first
+   (§13 rule 12).
 
 | At instants | Where time does not advance | Transient | Small-signal sweep |
 | --- | --- | --- | --- |
-| `above(e)` | at `(0, 0)` of the first point when `e > 0`; then when `e` rises through 0 between successive solves or sweep points | at `(0, 0)` when `e > 0`; then located in time; also across a jump and across the rounds of the operating point | none |
+| `above(a)` | at `(0, 0)` of the first point when `potential(a) > 0`; then when it rises through 0 between successive solves or sweep points | at `(0, 0)` when `potential(a) > 0`; then located in time; also across a jump and across the rounds of the operating point | none |
 
 #### 22.2.6 `absdelta`
 
-Fires at the start, and each time `e` has moved by `delta` since it last fired.
+Fires at the start, and each time the potential of `a` has moved by `delta` since it last fired.
 
 ```rust
-pub module absdelta(e: f64, delta: f64) -> Event {
+/// Fires at the start, and each time the potential of `a` has moved by `delta` since it last fired.
+pub module absdelta<N: Continuous>(a: N, delta: f64) -> Event {
     signal last: Bit<f64> = 0.0;
-    signal over: Tracked;
-    signal under: Tracked;
-    let moved = init() || cross(potential(over)) || cross(potential(under));
+    signal rising: Tracked;
+    signal falling: Tracked;
+    let moved = init() || cross(rising) || cross(falling);
     moved
 }
 
-analog for absdelta {
-    potential(over) +> e - last - delta;
-    potential(under) +> last - delta - e;
+analog<N> for absdelta<N> {
+    potential(rising) +> potential(a) - last - delta;
+    potential(falling) +> last - delta - potential(a);
 }
 
-digital for absdelta {
+digital<N> for absdelta<N> {
     on moved {
-        last <- e;
+        last <- potential(a);
     }
 }
 ```
 
-1. The first firing is `init()`. Its reaction commits `last <- e`, read at the first solution.
-2. Later firings are located crossings of `e` through `last + delta` upward or `last − delta` downward.
-3. Each firing re-seats `last`, which re-forms both crossing expressions.
-4. `delta` **SHOULD** be positive. With `delta <= 0` each expression is positive once `e` has drifted from `last`. No rising crossing is then guaranteed.
-5. The reaction probes, so each firing is a time point (§17.2).
+1. The first firing is `init()`. Its reaction commits `last <- potential(a)`, read at the first solution.
+2. Later firings are located crossings of the potential of `a` through `last + delta` upward or `last − delta` downward.
+3. Each firing re-seats `last`, which re-forms both signals' contributions.
+4. `delta` **SHOULD** be positive. With `delta <= 0` each signal is positive once the potential has drifted from `last`. No rising crossing is then guaranteed.
+5. The reaction probes, so each firing is a time point (§17.2). Each use is one instance, holding one `init`; its two crossings are of
+   `Tracked` signals, so their default `etol` is the `ABSTOL` of `Tracked` (`1e-6`, §17.3).
 
 | At instants | Where time does not advance | Transient | Small-signal sweep |
 | --- | --- | --- | --- |
-| `absdelta(e, d)` | at the first point; then when `e` has moved by `d` between successive solves or sweep points | at `(0, 0)`; then located in time | none |
+| `absdelta(a, d)` | at the first point; then when the potential of `a` has moved by `d` between successive solves or sweep points | at `(0, 0)`; then located in time | none |
 
 #### 22.2.7 `last_crossing`
 
-Time of the last rising crossing of `e`; `-1.0` before the first.
+Time of the last rising crossing of the potential of `a`; `-1.0` before the first.
 
 ```rust
-pub module last_crossing(e: f64) -> f64 {
+/// Time of the last rising crossing of the potential of `a`; `-1.0` before the first.
+pub module last_crossing<N: Continuous>(a: N) -> f64 {
     signal t: Bit<f64> = -1.0;
-    signal watched: Tracked;
     t // a plain real, so analog may read it (§3.3.6)
 }
 
-analog for last_crossing {
-    potential(watched) +> e;
-}
-
-digital for last_crossing {
-    on cross(potential(watched)) {
+digital<N> for last_crossing<N> {
+    on cross(a) {
         t <- now();
     }
 }
@@ -1013,13 +1010,13 @@ digital for last_crossing {
 
 1. The result is a discrete value: piecewise constant, changing one microstep after each located crossing.
 2. The recorded time is the tick the crossing was rounded up to (§15).
-3. Only rising crossings are recorded. The falling ones are `last_crossing(-e)`.
+3. Only rising crossings are recorded. The falling ones are `last_crossing` of a signal that holds `-e`.
 4. A crossing at the operating point is not recorded: `cross` needs two solutions (§16).
 5. When `analog` reads the result, each update is a jump (§15.2). The jump moves no state.
 
 | Result | Equilibrium solve | Transient step | Jump solve | Small-signal sweep |
 | --- | --- | --- | --- | --- |
-| `last_crossing(e)` | constant; `-1.0`, or `0.0` after a crossing between solves | constant during the step | constant | constant: no response |
+| `last_crossing(a)` | constant; `-1.0`, or `0.0` after a crossing between solves | constant during the step | constant | constant: no response |
 
 #### 22.2.8 `idt`
 
@@ -1098,11 +1095,11 @@ analog<S> for idtmod<S> {
 }
 
 digital<S> for idtmod<S> {
-    on cross(potential(over)) {
+    on cross(over) {
         base <- Some(acc - modulus);
         seat <- true;
     } // over the top
-    on cross(potential(under)) {
+    on cross(under) {
         base <- Some(acc + modulus);
         seat <- true;
     } // under the bottom
@@ -1180,13 +1177,13 @@ analog for slew {
 }
 
 digital for slew {
-    on above(potential(climb)) && mode == Slewing::Track {
+    on above(climb) && mode == Slewing::Track {
         mode <- Slewing::Up;
     } // x runs away upward
-    on above(potential(fall_away)) && mode == Slewing::Track {
+    on above(fall_away) && mode == Slewing::Track {
         mode <- Slewing::Down;
     }
-    on (cross(potential(gap)) || cross(potential(gap_back))) && mode != Slewing::Track {   // caught up
+    on (cross(gap) || cross(gap_back)) && mode != Slewing::Track {   // caught up
         mode <- if dx > r { Slewing::Up } else if dx < -f { Slewing::Down } else { Slewing::Track };
     }
 }
@@ -1992,10 +1989,10 @@ analog for A2D {
 }
 
 digital for A2D {
-    on above(potential(rising)) {
+    on above(rising) {
         d <- true;
     }
-    on above(potential(falling)) {
+    on above(falling) {
         d <- false;
     }
 }
@@ -2041,10 +2038,10 @@ analog<W> for Bidir<W> {
 }
 
 digital<W> for Bidir<W> {
-    on above(potential(rising)) {
+    on above(rising) {
         seen <- true;
     }
-    on above(potential(falling)) {
+    on above(falling) {
         seen <- false;
     }
 }
@@ -2701,8 +2698,8 @@ pub trait Lift<U> {
 The core primitives of §14 are declared in `std::core`, file `core.msl`, and re-exported by the prelude with the enums `Analysis` and `DelayInterpolation` (their variants are not: a model writes `Analysis::Dc`, `DelayInterpolation::Quadratic`). Only the simulator can give their value or their body, so each is `extern "intrinsic"`: a function (§3 rule 10) or a module (§8.5.17), whose declaration is its signature with the **stage** of its result and the limit of each argument (§14, P4.5).
 
 1. An intrinsic item states its contract in one attribute, `#[stage(S)]`: on the item the earliest stage of its result, on a parameter the latest stage that argument admits, with the code of the position (Appendix B.2.1). The stage of a call is the later of `S` and the stage of each input whose parameter writes no `#[stage]` limit, the receiver of a method included (left out on the item, the latest stage of those inputs). An input with a limit is judged against it and is not folded into the result: a parameter's `#[stage]` never sets the stage of the result. The stage is one of the order `const` < `param` < `analysis` < `discrete` < `solve` < `continuous` < `linearized` (§3 rule 0).
-2. A call stands where its stage fits the position (Appendix B.2.1): `now()` reads at most the position that admits `solve`, a probe or a function over a carrier where `continuous` is admitted, `ddx` where `linearized` is: everywhere a run-time value of the module is computed, a reaction excepted (§14.2.1). The namespaces `solve`, `analog` and `structure` are kept as names and mean nothing: the modules `limit` and `noise` are placed where instances go and an `analog` block reads them (§8.3.4); placed in a `fn`, a closure or a reaction body it is `E0350`, in a const context `E0352`.
-3. `cross`, `at` and `settle` have an `Event` result, so they stand in an event position only (§13 rule 10). The event of the settle phase is the call `settle()`; the bare name is the function.
+2. A call stands where its stage fits the position (Appendix B.2.1): `now()` reads at most the position that admits `solve`, a probe or a function over a carrier where `continuous` is admitted, `ddx` where `linearized` is: everywhere a run-time value of the module is computed, a reaction excepted (§14.2.1). The namespaces `solve`, `analog` and `structure` are kept as names and mean nothing: the module `noise` is placed where instances go and an `analog` block reads it (§8.3.4); placed in a `fn`, a closure or a reaction body it is `E0350`, in a const context `E0352`.
+3. `cross`, `at` and `settle` have an `Event` result, so they stand where an `Event` does (§13 rules 8, 10 and 22). The event of the settle phase is the call `settle()`; the bare name is the function.
 4. The second argument of `ddx` is a `Probe`: the core gives the trait to a probe call of a potential or a flow of a branch of the module (§14.2.2), and to nothing else.
 5. The argument of `analysis` is a variant of `Analysis`, written with its enum (`Analysis::Dc`); a bare `Dc` names nothing unless the model writes `use std::core::Analysis::*;`. `Static` is no analysis: the equilibrium solve is `is_static()`.
 6. A trait of `std` may carry `#[stage(S)]`: a read of a carrier whose nature implements the trait is of stage `S` (the latest, when several of its traits carry one, a supertrait included). `Discrete` is `#[stage(discrete)]`, so a read of a discrete carrier is `discrete`; the compiler names no nature and no carrier for it. The methods `changed`, `prev` and `others` are `discrete` over a discrete receiver, and `inflow` is `continuous`, each by its own declaration; the receiver is an input with no limit (rule 1), so `lines[k].changed()` with `k` read from `now()` is `solve`.
@@ -2718,7 +2715,7 @@ pub extern "intrinsic" struct bool;
 pub extern "intrinsic" struct str;
 
 /// The event type (§13): a value that fires at an instant, written by `cross`, `at`, `settle`, `above` and the other
-/// event modules.
+/// functions and modules of an `Event` result.
 pub extern "intrinsic" struct Event;
 
 /// The unsigned integer of `N` bits (§1.2), `u8` to `u128` and `usize` its spellings.
@@ -2867,15 +2864,18 @@ pub extern "intrinsic" fn simparam(
 #[stage(analysis)]
 pub extern "intrinsic" fn analysis(kind: Analysis) -> bool;
 
-/// The located event: fires when `e` goes from `<= 0` to `> 0` between two successive solutions, `ttol` and `etol` its
-/// tolerances (§13, §14.9). Placed in an event position only.
-pub extern "intrinsic" module cross(
-    e: f64,
+/// The located event: fires when the potential of the branch from `a` to `b`, `b` left out the reference, goes from `<= 0` to
+/// `> 0` between two successive solutions, `ttol` and `etol` its tolerances (§13, §14.9). `etol` left out is the `ABSTOL` of the
+/// nature of `a`.
+#[stage(continuous)]
+pub extern "intrinsic" fn cross<N: Continuous>(
+    a: N,
+    b: Option<N>,
     #[stage(param)]
     ttol: Option<f64>,
     #[stage(param)]
     etol: Option<f64>,
-) -> Event {}
+) -> Event;
 
 /// The scheduled event: fires when time reaches `t`, a discrete expression (§13 rule 11, §14.9). Placed in an event
 /// position only.
@@ -3013,6 +3013,11 @@ pub mod solve {
     #[stage(solve)]
     pub extern "intrinsic" fn last_accepted<N: Continuous>(a: N, b: Option<N>) -> Option<f64>;
 
+    /// The potential limited per Newton iteration (§14.7, §18): `f(new, old)` bounds the step, `seed` the first value; `b` is the
+    /// second node of a branch.
+    #[stage(continuous)]
+    pub extern "intrinsic" fn limit<N: Continuous, F: Fn(f64, f64) -> f64>(a: N, f: F, seed: Option<f64>, b: Option<N>) -> f64;
+
     /// The time of the solve (§14.4).
     #[stage(solve)]
     pub extern "intrinsic" fn now() -> f64;
@@ -3063,13 +3068,9 @@ pub mod analog {
 #### 22.8.4 `std::core::structure`
 
 ```rust
-/// The core modules with state the solver reads (§14.7, §14.8): placed where instances go and an `analog` block reads
-/// them (§8.3.4), never in a `fn`, a closure, a reaction body or a const context.
+/// The core module the solver reads a source from (§14.8): placed where instances go and an `analog` block reads it (§8.3.4),
+/// never in a `fn`, a closure, a reaction body or a const context.
 pub mod structure {
-    /// `x` with the Newton step from the last value bounded by `f(new, old)` (§14.7, §18).
-    #[stage(continuous)]
-    pub extern "intrinsic" module limit<F: Fn(f64, f64) -> f64>(x: f64, f: F, seed: Option<f64>) -> f64 {}
-
     /// A noise source of one-sided power spectral density `psd`, grouped in reports under `name` (§14.8).
     #[stage(continuous)]
     pub extern "intrinsic" module noise(

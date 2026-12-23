@@ -843,10 +843,16 @@ impl<'a> TypeCheck<'a> {
         }
         // An `ac_stim` may stand under a condition: its terms in an arm not taken read no
         // stimulus. A `limit` under a condition says when it runs, through `enabled`; one at the
-        // top has none (analog-structure, "Guarded core sites").
+        // top has none (analog-structure, "Guarded core sites"). A site read at the top runs whatever
+        // the conditions its result is read again under, so a read under one is judged at the end of the walk.
         if kind == "limit" && walk.owner.analog && position.closure.is_none() {
+            if !position.conditional {
+                walk.limits_read_always.insert(site);
+            }
             match (position.conditional, walk.owner.limit_guards[site as usize]) {
-                (true, false) => self.wrong(walk, origin.clone(), format!("limit site {site} under an `if` or a short-circuit operator has no `enabled`")),
+                (true, false) => {
+                    walk.limits_read_conditionally.entry(site).or_insert_with(|| origin.clone());
+                }
                 (false, true) => self.wrong(walk, origin.clone(), format!("limit site {site} has an `enabled` but is read outside every condition")),
                 (true, true) | (false, false) => {}
             }

@@ -112,8 +112,8 @@ The table fixes the microstep at which each event fires; §13 defines the events
 | `s.changed()` | `(t, n)`, when `s` changed in step 3.1 or 3.2 of microstep `n` |
 | `at(x)`, scheduled at tick `t` before `t` was reached | `(t, 0)` |
 | `at(x)`, armed or re-armed in microstep `n` with a time equal to `t` (§13 rule 4) | `(t, n + 1)` |
-| `cross(e)`, located at `t` (§17.3) | `(t, 0)`, after the solve of step 1 |
-| `cross(e)`, across a jump read by the step to `t` (§15.2.4) | the same: `(t, 0)`; it is not located |
+| `cross(a)`, located at `t` (§17.3) | `(t, 0)`, after the solve of step 1 |
+| `cross(a)`, across a jump read by the step to `t` (§15.2.4) | the same: `(t, 0)`; it is not located |
 | `settle` | the settle phase of `t`; no microstep |
 | `a \|\| b`, `ev && c`, a function or module returning `Event` | whenever its definition (§13) fires from the rows above |
 
@@ -459,7 +459,7 @@ analog for CapIc {
 | Code | Condition | Phase |
 | --- | --- | --- |
 | §15.2 | A singular equilibrium solve (`E0503`): a hold closing a loop of potential contributions (H4); a node with no DC path in an analysis that does not hold it (H5); an `idt` with no `ic` outside a feedback loop (§8.3), naming the instance. | run |
-| `E0505` | An equilibrium solve does not converge, after Newton and every continuation method. The report names the unknowns or `limit` instances that failed §17.1. | run |
+| `E0505` | An equilibrium solve does not converge, after Newton and every continuation method. The report names the unknowns or `limit` sites that failed §17.1. | run |
 | `E0506` | The rounds of an operating point exceed the session's bound. The report names the carriers still changing. | run |
 
 ### 16.1 Analyses without time
@@ -506,7 +506,7 @@ not executed.
 | `ddt(a)`, `x` the potential of `a` | 0 | the derivative | the derivative of the step that reads the jump | `jω·x` |
 | `delay(a, td)` | `x` | `x(t − td)`; the operating point's `x` while `t < td` | as in the step | `exp(−jω·td)·x` |
 | `convolve(a, K, steady, response)` | `steady · x` | `steady · x₀ + Σⱼ wⱼ·(xⱼ − x₀)` over the accepted history and the iterate (§14.14.6) | as in the step; the history is kept | `response(freq()) · x` |
-| `limit(x, f)` | bounds the Newton path; equals `x` at convergence | the same | the same | `x` |
+| `limit(a, f)`, `x` the potential of `a` | bounds the Newton path; equals `x` at convergence | the same | the same | `x` |
 | `ddx(e, probe)` | the partial derivative at the iterate | the same | the same | its value at the operating point |
 | `noise(psd)` | 0; `psd` is not read | 0; not read | 0; not read | 0 in `Ac`; in `Noise` a source of density `psd`, carried through every operator by its response |
 | `ac_stim(mag, phase)` | 0 | 0 | 0 | the phasor in `Ac`; 0 in `Noise` |
@@ -534,7 +534,7 @@ The second table is what happens at instants. A sweep over frequency has none.
 | At instants | Where time does not advance (`Dc` points; the operating point of `Ac`, `Noise`) | Transient | Small-signal sweep |
 | --- | --- | --- | --- |
 | commits with no delay or `after 0`, definitions, `resolve`, `changed()`, reactions | at the microsteps of `(0, ·)`, and of each sweep point | at every instant | none |
-| `cross(e)` | compares successive solves and sweep points; nothing to locate | located in time; also compared across a jump and across the rounds of the operating point | none |
+| `cross(a)` | compares successive solves and sweep points; nothing to locate | located in time; also compared across a jump and across the rounds of the operating point | none |
 | `at`, `after d` with `d > 0` | never due | due at their times | none |
 | `settle` | once per operating point or sweep point | once per time point | none |
 
@@ -616,7 +616,7 @@ three hold:
    smallest potential `abstol` of the natures meeting there (default 1 µV). A branch row is
    tested against the smaller of the session `abstol` and its flow `abstol` (default 1 pA).
    This is the mapping the reference implementation's ngspice parity was validated with.
-3. **Limiting.** No `limit` instance is active (§18 rule 5).
+3. **Limiting.** No `limit` site is active (§18 rule 5).
 4. A non-finite value in an unknown, a residual or a Jacobian entry fails the solve
    (`E0507`).
 5. `reltol` is a session option. Appendix C.2 gives its default and the reference
@@ -784,29 +784,30 @@ The reference implementation lands on the located crossing (Appendix C.2).
 
 ## 18. Limiting
 
-**Limiting** bounds how far Newton moves an expression per iteration: `limit(x, f, seed)`
-does it for `x`, with
+**Limiting** bounds how far Newton moves a carrier's potential per iteration: `limit(a, f, seed)`
+does it for `a`, with
 `f: fn(new: f64, old: f64) -> f64`. It changes the path, never the answer. `limit` is a core
-module with a result (§14); each use is an instance.
+function over a carrier (§14.7); each site keeps its last value.
 
-**Dynamic semantics.**
+**Dynamic semantics.** `x` is the potential of the branch.
 
-1. At iteration `k` the instance returns `x̂_k = f(x_k, x̂_{k−1})`, where `x̂_{k−1}` is what
-   this instance returned before. On the first iteration of an equilibrium solve, `x̂_{k−1}`
+1. At iteration `k` the site returns `x̂_k = f(x_k, x̂_{k−1})`, where `x̂_{k−1}` is what
+   this site returned before. On the first iteration of an equilibrium solve, `x̂_{k−1}`
    is `seed` when given, else the last accepted value or the initial guess.
-2. While the instance still holds its seed and the limited value would fall below it, the
+2. While the site still holds its seed and the limited value would fall below it, the
    seed is kept. A junction opens near its turn-on point (ngspice `MODEINITJCT`).
-3. `x̂_k` replaces `x` in the rest of the expression. For differentiation `limit` is
+3. `x̂_k` is the result of the call: it stands where the call stands, and a read of the branch's
+   potential elsewhere in the expression is not limited. For differentiation `limit` is
    transparent: `∂x̂/∂x = 1`.
 4. The right-hand side is corrected to linearize around `x̂_k` (OSDI `lim_rhs`).
-5. An instance is **active** while its limited value differs from its input beyond a
-   tolerance. An active instance vetoes convergence (§17.1.3). At convergence the model
+5. A site is **active** while its limited value differs from the potential beyond a
+   tolerance. An active site vetoes convergence (§17.1.3). At convergence the model
    is exactly the unlimited one.
-6. On the first iteration of a transient step (a jump solve included), `x̂_{k−1}` is the instance's
+6. On the first iteration of a transient step (a jump solve included), `x̂_{k−1}` is the site's
    value at the last accepted solution. `seed` is not read there.
-7. In a small-signal sweep `limit(x, f)` is `x` (§16.2). The instance's last value advances
+7. In a small-signal sweep `limit(a, f)` is `x` (§16.2). The site's last value advances
    only on accepted steps (§17.2.4) and is untouched by a jump (§15.2.5).
-8. `f` **SHOULD** satisfy `f(x, x) == x`. With an `f` that does not, the instance stays
+8. `f` **SHOULD** satisfy `f(x, x) == x`. With an `f` that does not, the site stays
    active and the solve fails to converge (`E0504`, `E0505` or `E0508`).
 9. An `extern "osdi"` module's own limiting vetoes convergence under rule 5 (§8.5).
 
@@ -840,7 +841,7 @@ analog for Diode {
     }
     let nvt   = n * vt(temperature().unwrap_or(AMBIENT_TEMPERATURE));
     let vcrit = nvt * (nvt / (2.0_f64.sqrt() * is)).ln();
-    let vd    = limit(v(ai, k), |new, old| pnjlim(new, old, nvt, vcrit), vcrit);
+    let vd    = limit(ai, |new, old| pnjlim(new, old, nvt, vcrit), vcrit, b: k);
     let id    = is * ((vd / nvt).exp() - 1.0);
     charge(q) +> cj0 * vd;
     i(ai, k) +> id + ddt(q) + white_noise(2.0 * ELEMENTARY_CHARGE * id, "shot");
@@ -852,8 +853,8 @@ module Nmos1(d: Electrical, g: Electrical, s: Electrical) {
 }
 
 analog for Nmos1 {
-    let vgs = limit(v(g, s), |new, old| fetlim(new, old, vth));
-    let vds = limit(v(d, s), limvds);
+    let vgs = limit(g, |new, old| fetlim(new, old, vth), b: s);
+    let vds = limit(d, limvds, b: s);
     let beta = kp * w / l;
     let vov = vgs - vth;
     let clm = 1.0 + lambda * vds;

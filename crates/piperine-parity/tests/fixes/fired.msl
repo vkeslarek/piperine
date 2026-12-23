@@ -14,7 +14,7 @@ module Hits(a: Electrical) { signal over: Tracked; }
 analog for Hits {
     potential(over) +> v(a) - 0.5;
 }
-digital for Hits { on above(potential(over)) { emit("hit", x: 1); } }
+digital for Hits { on above(over) { emit("hit", x: 1); } }
 
 module Twice(a: Electrical) {}
 digital for Twice { on (init() && v(a) > 0.0) || (init() && v(a) > -1.0) { emit("hit", x: 1); } }

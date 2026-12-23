@@ -1173,7 +1173,7 @@ fn the_environment_bound_step_fired_and_unwrap_forms_print_and_check() {
     //   analog { bound_step(2.0);                                                       // 2
     //            i(p, n) +> v(p, n) * if analysis(Analysis::Ac) { freq() } else { 0.0 }; }       // 3
     //   digital for Cmp {
-    //       on cross(v(p, n), tt, et), flag.changed() {                                  // 5
+    //       on cross(p, n, tt, et), flag.changed() {                                  // 5
     //           q <- if fired(0) { Some(flag).unwrap() } else { Some(flag).expect("no flag") };      // 6
     //       }
     //   }

@@ -7,10 +7,10 @@ module Vco(vctl: Electrical, out clk: Bit = false) {
 }
 
 digital for Vco {
-    on above(potential(rising)) {
+    on above(rising) {
         clk <- true;
     } // above: ph starts at 0, already inside the high half
-    on cross(potential(falling)) {
+    on cross(falling) {
         clk <- false;
     }
 }

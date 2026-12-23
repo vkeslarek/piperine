@@ -11,9 +11,9 @@ analog for Spellings {
     potential(over) +> v(a) - 0.5;
 }
 digital for Spellings {
-    on cross(potential(over), 1p) { one <- true; }
-    on cross(potential(over), etol: 1u) { two <- true; }
-    on cross(potential(over), 1p, 1u) { three <- true; }
+    on cross(over, ttol: 1p) { one <- true; }
+    on cross(over, etol: 1u) { two <- true; }
+    on cross(over, None, 1p, 1u) { three <- true; }
 }
 
 module SpellingsBench() {
@@ -39,7 +39,7 @@ module Watch(a: Electrical, out hit: Bit = false) { signal over: Tracked; tol: f
 analog for Watch {
     potential(over) +> v(a) - 0.5;
 }
-digital for Watch { on cross(potential(over), tol) { hit <- true; } }
+digital for Watch { on cross(over, ttol: tol) { hit <- true; } }
 
 /// R = 1 kΩ, C = 1 nF: RC = 1 µs.
 module RcBench() {

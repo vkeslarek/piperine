@@ -532,7 +532,7 @@ impl Devices {
         let ln = e.math(MathFn::Ln, ratio);
         let init = e.binary(BinaryOp::Mul, l, ln);
         let let_vcrit = b.statement(Statement::Let { local: vcrit, initial_value: init });
-        // let vd = limit(v(a, k), |new, old| pnjlim(new, old, nvt, vcrit), vcrit);
+        // let vd = limit(a, |new, old| pnjlim(new, old, nvt, vcrit), vcrit, b: k);
         let mut e = ExpressionBuilder::new(b, Self::FILE, 39, 28);
         let x = e.probe(Terminal::Node(0), Terminal::Node(1));
         let (a_new, a_old, a_nvt, a_vcrit) = (e.local(4), e.local(5), e.local(nvt), e.local(vcrit));

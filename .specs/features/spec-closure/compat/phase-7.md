@@ -96,3 +96,18 @@ buck's `A2D` body gains two `observable` lines. The `ABSTOL` of `Charge` and `Fl
 - `let q = step(last_accepted(q), ..);`, a `let` that reads itself, is a cycle (`E0353`): the feedback is a signal's (§14.15.3).
 - `i(a) +> ddt(held);` with `potential(held) +> i(a)` is legal: `held` is an unknown (its expression reads a flow the body solves for),
   where `ddt(i(a))` was `E0353`.
+
+**T498, `cross` and `limit` read a carrier; `above`, `absdelta` and `last_crossing` take one.** What a program sees:
+
+- *Refused after* (`E0187`): an `f64` in the first place of the five, a probe included. `above(v(a))` infers `N = f64`, which is no
+  `Continuous` nature: the bound of the declaration refuses it, no rule of its own.
+- *Written otherwise*: `ttol` and `etol` of `cross` follow `b`, so a call that gave them by position names them (`cross(over, ttol: 1p)`);
+  `limit(v(a, k), f, seed)` is `limit(a, f, seed, b: k)`. `above(a, ttol, etol)` keeps its positions: it has no second node.
+- *Legal after*: `limit` in a `fn` and a closure (one site per written call and expansion). A `cross` in a `fn` or a reaction body gets the
+  code an edge gets there (`E0441`), no longer `E0350`; `let c = cross(p);` in an `analog` block stays legal.
+- *The same*: the watch, the site, the seed and the unlimited value of a call whose operand was a branch or an expression now held by an
+  explicit node (`hist01_ac6_cross_limit_over_carrier_ir_equals_main`), and so every located time and every Newton iterate. A port of
+  a library module that only reads the potential of its node keeps the node explicit, so `above(over)` adds no unknown.
+- *Not observable*: a `let` that holds a `limit` and is read many times is one site as before; the IR check admits a site read at the top of the
+  block and again under a condition, which needs no `enabled` flag because the block already ran it.
+- The instance list loses the `#[k]` paths of `cross` and `limit`.

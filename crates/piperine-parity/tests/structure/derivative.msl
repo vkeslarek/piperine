@@ -127,8 +127,8 @@ analog for Bounded {
     potential(over) +> pos(xs) - hi;
 }
 digital for Bounded {
-    on above(potential(over)) { at_hi <- true; }
-    on above(potential(under)) && at_hi { at_hi <- false; }
+    on above(over) { at_hi <- true; }
+    on above(under) && at_hi { at_hi <- false; }
 }
 
 module BoundedBench() {

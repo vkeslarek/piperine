@@ -11,7 +11,7 @@ analog for Monitor {
 }
 
 digital for Monitor {
-    on cross(potential(over)) {
+    on cross(over) {
         emit("trip", v: v(a));
         require("crossed_upward", v(a) >= level);
     }

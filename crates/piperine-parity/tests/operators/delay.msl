@@ -62,7 +62,7 @@ module LimitedDelayBench() {
 }
 analog for LimitedDelayBench {
     v(src, gnd) +> 1.0 + 1000.0 * now();
-    let seen = limit(v(src, gnd), |new, old| new, 1.0);
+    let seen = limit(src, |new, old| new, 1.0, b: gnd);
     potential(held) +> seen;
     v(o, gnd) +> delay(held, 1m);
 }

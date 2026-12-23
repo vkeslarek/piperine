@@ -36,11 +36,11 @@ analog for Relay {
 }
 
 digital for Relay {
-    on above(potential(above_pick)) {
+    on above(above_pick) {
         closed <- true after t_operate;
         emit("relay", t: now(), event: "pick-up", i_coil: v(a, mid) / r_coil);
     }
-    on above(potential(below_drop)) {
+    on above(below_drop) {
         closed <- false after t_release;
     }
 }

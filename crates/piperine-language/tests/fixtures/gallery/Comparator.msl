@@ -2,8 +2,8 @@ module Comparator(inp: Electrical, inn: Electrical, out q: Bit = false) {
     ttol: f64 = 1p;
     signal over: Tracked;
     signal under: Tracked;
-    let up = above(potential(over), ttol);
-    let dn = above(potential(under), ttol);
+    let up = above(over, ttol);
+    let dn = above(under, ttol);
 }
 analog for Comparator { potential(over) +> v(inp, inn); potential(under) +> -v(inp, inn); }
 digital for Comparator { on up || dn { q <- up; } }

@@ -37,6 +37,13 @@ impl ElaboratorScope {
         self.analog.bounds = standalone.analog.bounds;
     }
 
+    /// The `limit` sites made so far, and the calls that made them, given to `standalone`, a scope the body of a function or of a
+    /// closure is lowered in where its call stands, or taken back from it: a `limit` there is a site of the body.
+    pub(in crate::elaboration) fn exchange_limit_sites(&mut self, standalone: &mut ElaboratorScope) {
+        std::mem::swap(&mut self.analog.limits, &mut standalone.analog.limits);
+        std::mem::swap(&mut self.analog.limit_calls, &mut standalone.analog.limit_calls);
+    }
+
     /// A scope for code of the body outside its `analog` block and its functions (a drive, a
     /// reaction): the names of `scope` (params, frame), with no local of its own.
     pub(in crate::elaboration) fn sub_scope(scope: &ElaboratorScope) -> ElaboratorScope {

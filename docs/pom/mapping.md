@@ -82,12 +82,12 @@ The 64 constructs [Appendix B.1.2](../spec/appendix_b_grammar.md) lists as added
 | 27 | `others` | `LanguageItem::SharedOthers`; `LanguageItems::declaration`, `ReflectedExpression::resolution` |
 | 28 | `inflow` | `LanguageItem::ConservedInflow`; `LanguageItems::declaration`, `ReflectedExpression::resolution` |
 | 29 | `at` | `BodyExpressionKind::Call` with `CallClass::Instance` of the `std` module `at`; `ReflectedInstance::module` |
-| 30 | `cross` | `BodyExpressionKind::Call` with `CallClass::Instance` of the `std` module `cross`; `ReflectedInstance::module` |
+| 30 | `cross` | `BodyExpressionKind::Call` with `CallClass::Function` of the `std` function `cross`; `ReflectedExpression::kind` |
 | 31 | `settle` | `BodyExpressionKind::Call` with `CallClass::Function` of the `std` function `settle`; `ReflectedExpression::kind` |
-| 32 | `ddt` | `BodyExpressionKind::Call` with `CallClass::Instance` of the `std` module `ddt`; `ReflectedInstance::module` |
-| 33 | `delay` | `BodyExpressionKind::Call` with `CallClass::Instance` of the `std` module `delay`; `ReflectedInstance::module` |
+| 32 | `ddt` | `BodyExpressionKind::Call` with `CallClass::Function` of the `std` function `ddt`; `ReflectedExpression::kind` |
+| 33 | `delay` | `BodyExpressionKind::Call` with `CallClass::Function` of the `std` function `delay`; `ReflectedExpression::kind` |
 | 34 | `ddx` | `BodyExpressionKind::Call` with `CallClass::Function` of the `std` function `ddx`; `ReflectedExpression::kind` |
-| 35 | `limit` | `BodyExpressionKind::Call` with `CallClass::Instance` of the `std` module `limit`; `ReflectedInstance::module` |
+| 35 | `limit` | `BodyExpressionKind::Call` with `CallClass::Function` of the `std` function `limit`; `ReflectedExpression::kind` |
 | 36 | `noise` | `BodyExpressionKind::Call` with `CallClass::Instance` of the `std` module `noise`; `ReflectedInstance::module` |
 | 37 | `ac_stim` | `BodyExpressionKind::Call` with `CallClass::Function` of the `std` function `ac_stim`; `ReflectedExpression::kind` |
 | 38 | `bound_step` | `BodyExpressionKind::Call` with `CallClass::Function` of the `std` function `bound_step`; `ReflectedExpression::kind` |

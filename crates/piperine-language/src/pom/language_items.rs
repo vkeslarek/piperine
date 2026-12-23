@@ -239,7 +239,7 @@ pub enum LanguageItem {
     Ddt,
     /// `std::core::solve::delay`, the delayed value (§14.6).
     Delay,
-    /// `std::core::structure::limit`, Newton step limiting (§14.7).
+    /// `std::core::solve::limit`, the potential of a branch with its Newton step limited (§14.7).
     Limit,
     /// `std::core::structure::noise`, a noise source (§14.8).
     Noise,
@@ -639,14 +639,14 @@ impl LanguageItem {
         (LanguageItem::Ddx, "core::analog::ddx", ItemShape::Function),
         (LanguageItem::AcStim, "core::analog::ac_stim", ItemShape::Function),
         (LanguageItem::BoundStep, "core::analog::bound_step", ItemShape::Function),
-        (LanguageItem::Cross, "core::cross", ItemShape::Module),
+        (LanguageItem::Cross, "core::cross", ItemShape::Function),
         (LanguageItem::At, "core::at", ItemShape::Module),
         (LanguageItem::Settle, "core::settle", ItemShape::Function),
         (LanguageItem::Panic, "core::panic", ItemShape::Function),
         (LanguageItem::CoreStructure, "core::structure", ItemShape::Namespace),
         (LanguageItem::Ddt, "core::solve::ddt", ItemShape::Function),
         (LanguageItem::Delay, "core::solve::delay", ItemShape::Function),
-        (LanguageItem::Limit, "core::structure::limit", ItemShape::Module),
+        (LanguageItem::Limit, "core::solve::limit", ItemShape::Function),
         (LanguageItem::Noise, "core::structure::noise", ItemShape::Module),
         (LanguageItem::Convolve, "core::solve::convolve", ItemShape::Function),
         (LanguageItem::LastAccepted, "core::solve::last_accepted", ItemShape::Function),
@@ -862,7 +862,13 @@ impl LanguageItem {
                 | LanguageItem::BoundStep
                 | LanguageItem::Settle
                 | LanguageItem::Panic
-        ) || self.reads_a_carrier_history()
+        ) || self.reads_a_carrier()
+    }
+
+    /// Whether the item is one of the core functions over a carrier (§14 rule 3a): the ones that read its history, `cross` and
+    /// `limit`. The first argument and `b` name the branch, as a probe's nodes do.
+    pub fn reads_a_carrier(self) -> bool {
+        self.reads_a_carrier_history() || matches!(self, LanguageItem::Cross | LanguageItem::Limit)
     }
 
     /// Whether the item is one of the core functions over a carrier that read its history (§14 rule 3a): the solver keeps a site
@@ -874,7 +880,7 @@ impl LanguageItem {
     /// Whether the item is one of the core modules `std/core.msl` declares (§14): `extern "intrinsic"` modules whose body
     /// the simulator provides.
     pub fn is_core_module(self) -> bool {
-        matches!(self, LanguageItem::Cross | LanguageItem::At | LanguageItem::Limit | LanguageItem::Noise)
+        matches!(self, LanguageItem::At | LanguageItem::Noise)
     }
 
     /// Whether the item is one of the two types of `std/sequences.msl`, `Range` and `Iterator` (H.6, H.7).

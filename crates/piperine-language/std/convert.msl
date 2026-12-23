@@ -32,10 +32,10 @@ analog for A2D {
 }
 
 digital for A2D {
-    on above(potential(rising)) {
+    on above(rising) {
         d <- true;
     }
-    on above(potential(falling)) {
+    on above(falling) {
         d <- false;
     }
 }
@@ -66,10 +66,10 @@ analog<W> for Bidir<W> {
 }
 
 digital<W> for Bidir<W> {
-    on above(potential(rising)) {
+    on above(rising) {
         seen <- true;
     }
-    on above(potential(falling)) {
+    on above(falling) {
         seen <- false;
     }
 }

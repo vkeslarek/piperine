@@ -138,6 +138,7 @@ impl AnalogLowering<'_, '_, '_> {
         standalone.analog.values = scope.analog.values.clone();
         standalone.analog.limit_results = scope.analog.limit_results.clone();
         standalone.analog.limit_calls = scope.analog.limit_calls.clone();
+        standalone.analog.expanded_calls = scope.analog.expanded_calls.clone();
         standalone.analog.read_limit_sites = scope.analog.read_limit_sites;
         standalone.digital.texts = scope.digital.texts.clone();
         standalone.digital.handles = scope.digital.handles.clone();

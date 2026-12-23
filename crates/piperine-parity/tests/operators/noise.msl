@@ -188,6 +188,6 @@ module LimitedDensityBench() {
 }
 analog for LimitedDensityBench {
     i(gnd, o) +> 1m;
-    let level = limit(v(o, gnd), |new, old| new, 1.0);
+    let level = limit(o, |new, old| new, 1.0, b: gnd);
     i(o, gnd) +> noise(1e-18 * level * level, "limited");
 }
