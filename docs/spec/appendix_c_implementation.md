@@ -121,6 +121,11 @@ The device contract the solver runs against is the device ABI of [`docs/abi/`](.
 | maximum time step | the stop time divided by 100, rounded to the nearest tick and never below one; the run key is `max_step`, read by a transient request. A `max_step` and a stop time are each the nearest tick, and only zero ticks is refused (PARA REVISAO) | §15, §17.2 |
 | budget of transient steps | 2 000 000 attempts; the run key is `max_steps`. A transient that spends it stops and says where it was | §17.2 |
 | `temperature` | none: the model reads `None` and chooses; the recommended fallback is `AMBIENT_TEMPERATURE` (300.15 K, 27 degrees C), `temperature().unwrap_or(AMBIENT_TEMPERATURE)` | §14 |
+| a sweep over several axes | none: one run; the run key is `sweeps`, a list of axes, the outermost first, each a `param` with `from`, `to` and `step`, or with `values`, or with `from`, `to`, `points` and `scale = "log"` | §23.1 rule 1 |
+| a Monte Carlo run | none; the run key is `mc`, a table of `draws` (at least 1), `seed` (0 when not given) and `constraints` | §23.1 rule 5 |
+| the params a Monte Carlo run draws | none, required with `mc`; the run key is `vary`, a list of entries, each a `param` (a path, or `Module::param`), a `dist` (`normal` or `uniform`), its spread (`rel`, `sigma`, or `lo` with `hi`) and `per` (`instance` or `global`) | §23.1 rule 5 |
+| an optimization | none; the run key is `optimize`, a table of `vary`, `objectives`, `constraints`, `combine` (`worst` or `sum`), `method` (`nelder-mead`; `gradient` is refused), `objective` (`targets` or `yield`) and `max_iterations` (200 for each varied param) | §23.2 |
+| points of a sweep, draws or candidates run at once | one for each core, and one alone for a design that places a firmware; the run key is `jobs`, a whole number of at least 1. The results do not depend on it | §23.1 |
 
 ### C.2.2 What the defaults may not change
 
