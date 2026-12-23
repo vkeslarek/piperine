@@ -1088,7 +1088,9 @@ impl Session {
     pub(crate) fn probes_of(ir: &Ir, spec: &RunSpec) -> Result<Vec<Probe>, Failure> {
         let top = ir.top().path();
         if spec.print.is_empty() {
-            return Ok(Probe::defaults(ir, top));
+            // an `sp` run's table is the S-matrix: the default probes do not apply to it
+            let sp = matches!(spec.analysis, RequestAnalysis::Sp { .. });
+            return Ok(if sp { Vec::new() } else { Probe::defaults(ir, top) });
         }
         spec.print.iter().map(|entry| Probe::resolve_all(ir, top, entry)).collect::<Result<Vec<_>, Failure>>().map(|all| all.into_iter().flatten().collect())
     }
