@@ -789,8 +789,8 @@ impl ExpressionTyping<'_, '_> {
         } else if !recv_ty.is_receiver_of(&substitution.apply(own)) {
             self.checker.mismatch(file, self.checker.state.design.expression_node(recv).span, own, recv_ty);
         }
-        let mut params: Vec<CheckedType> = rest.iter().map(|param| substitution.apply(param)).collect();
-        let mut result = substitution.apply(&ret);
+        let mut params: Vec<CheckedType> = rest.iter().map(|param| self.generics().substitute(&substitution, param)).collect();
+        let mut result = self.generics().substitute(&substitution, &ret);
         // `[bool; Self::WIDTH]` of `Repr` at a concrete receiver is the levels of that type (§2)
         if let CheckedType::Param(owner) = own {
             result = self.settle_repr_width(*owner, recv_ty, result);

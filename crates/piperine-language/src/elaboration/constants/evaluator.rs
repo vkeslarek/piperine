@@ -184,7 +184,17 @@ impl<'d, 't> ConstEval<'d, 't> {
         self.types.fold_with(expr, values)
     }
 
-    /// `ty` with the lengths that are const expressions folded over the const arguments of the substitution.
+    /// `value`, a generic argument, with a const expression folded and a type folded as [`Self::folded_lengths`] does.
+    fn folded_argument(&self, value: &GenericValue) -> GenericValue {
+        match value {
+            GenericValue::Type(held) => GenericValue::Type(self.folded_lengths(held)),
+            GenericValue::Const(ConstTerm::Expression(expr)) => GenericValue::Const(self.integer(*expr).and_then(|count| i128::try_from(count).ok()).map_or(ConstTerm::Expression(*expr), ConstTerm::Value)),
+            other => other.clone(),
+        }
+    }
+
+    /// `ty` with the lengths, integer widths and const arguments that are const expressions folded over the const
+    /// arguments of the substitution.
     pub(super) fn folded_lengths(&self, ty: &CheckedType) -> CheckedType {
         match ty {
             CheckedType::Array(element, Length::Generic(ConstTerm::Expression(expr))) => {
@@ -204,13 +214,13 @@ impl<'d, 't> ConstEval<'d, 't> {
             }
             CheckedType::Array(element, length) => CheckedType::Array(Box::new(self.folded_lengths(element)), length.clone()),
             CheckedType::Tuple(items) => CheckedType::Tuple(items.iter().map(|item| self.folded_lengths(item)).collect()),
-            CheckedType::Enum(nominal) => CheckedType::Enum(Nominal {
-                declaration: nominal.declaration,
-                arguments: nominal.arguments.iter().map(|argument| match argument {
-                    GenericValue::Type(held) => GenericValue::Type(self.folded_lengths(held)),
-                    other => other.clone(),
-                }).collect(),
-            }),
+            CheckedType::Enum(nominal) => CheckedType::Enum(Nominal { declaration: nominal.declaration, arguments: nominal.arguments.iter().map(|argument| self.folded_argument(argument)).collect() }),
+            CheckedType::Struct(nominal) => CheckedType::Struct(Nominal { declaration: nominal.declaration, arguments: nominal.arguments.iter().map(|argument| self.folded_argument(argument)).collect() }),
+            CheckedType::GenericInteger { signed, width: ConstTerm::Expression(expr) } => match self.integer(*expr).and_then(|count| u32::try_from(count).ok()).filter(|count| *count > 0) {
+                Some(width) if *signed => CheckedType::Integer(width),
+                Some(width) => CheckedType::UnsignedInteger(width),
+                None => ty.clone(),
+            },
             CheckedType::Fn(params, ret, capture) => CheckedType::Fn(params.iter().map(|param| self.folded_lengths(param)).collect(), Box::new(self.folded_lengths(ret)), capture.clone()),
             other => other.clone(),
         }

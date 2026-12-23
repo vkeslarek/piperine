@@ -761,3 +761,15 @@ fn eval04_ac3_path_resolves_const_item_const_generic_argument() {
         assert_eq!(ir.instance_at("Top").expect("the top instance").params().first().expect("the param p").to_string(), wanted, "{value}");
     }
 }
+
+#[test]
+fn a_const_expression_of_a_result_type_folds_at_the_call() {
+    // §3.8.3, §3.8.5: the result `S<{ N + N }>` of a call with `N = 16` is `S<32>`, so it binds to a `let` of that type, and the
+    // body's `Int<{ N + N }>` is `Int<32>` in the instance: 30000 + 30000 = 60000, which `Int<16>` does not hold
+    let items = "struct S<const N: usize> { raw: Int<N> }\n\
+                 fn d<const N: usize>(a: S<N>) -> S<{ N + N }> { let w = a.raw as Int<{ N + N }>; S { raw: w + w } }\n\
+                 fn twice() -> i64 { let c: S<32> = d(S::<16> { raw: 30000i16 }); c.raw as i64 }\n";
+    let ir = SourceElaboration::ir(&format!("{items}module Top() {{ p: i64 = twice(); }}"), "Top");
+    let top = ir.instance_at("Top").expect("the top instance");
+    assert_eq!(top.params().first().expect("the param p").to_string(), "60000");
+}

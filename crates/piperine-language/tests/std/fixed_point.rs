@@ -98,3 +98,17 @@ fn fix01_ac4_two_fixed_values_different_f_added_compared() {
         FixedParam::refused_mismatch("bool", &format!("SFix::<16, 4>::from(1.0) {operator} SFix::<16, 6>::from(1.0)"));
     }
 }
+
+#[test]
+fn fix01_ac5_sfix_n_f_multiplied_sfix_m_g() {
+    // FIX-01 AC 5: the product of `SFix<16, 4>` and `SFix<8, 2>` is `SFix<24, 6>`, its integer 40 * -7 = -280, its value
+    // -280 / 2^6 = -4.375 = 2.5 * -1.75
+    let product = "SFix::<16, 4>::from(2.5) * SFix::<8, 2>::from(-1.75)";
+    assert_eq!(FixedParam::integer("Int<24>", &format!("({product}).raw")), -280);
+    assert_eq!(FixedParam::real(&format!("({product}).to_f64()")), -4.375);
+    // exact at the widest operands: (-8)^2 = 64 is 16384 / 2^8 in `SFix<16, 8>`, and 255 * 255 = 65025 fits `UInt<16>`
+    assert_eq!(FixedParam::integer("i16", "(SFix::<8, 4>::from(-8.0) * SFix::<8, 4>::from(-8.0)).raw"), 16384);
+    assert_eq!(FixedParam::integer("u16", "(UFix::<8, 4> { raw: 255u8 } * UFix::<8, 4> { raw: 255u8 }).raw"), 65025);
+    // the product goes on in sums of its own width and scale
+    assert_eq!(FixedParam::real(&format!("({product} + SFix::<24, 6>::from(4.375)).to_f64()")), 0.0);
+}

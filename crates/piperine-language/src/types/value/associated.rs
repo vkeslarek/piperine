@@ -47,8 +47,8 @@ impl ExpressionTyping<'_, '_> {
         let call = BoundedCall { signature: &signature, item: function, outer: &no_impl, receiver: None, params: &aligned, arguments: &given, substitution: &substitution, at: (file, span) };
         self.generics().call_bounds_hold(&call, &arguments)?;
         self.state.result.instantiations.insert(expr, Instantiation { item: owner, arguments });
-        let params: Vec<CheckedType> = params.iter().map(|param| substitution.apply(param)).collect();
-        let ret = substitution.apply(&ret);
+        let params: Vec<CheckedType> = params.iter().map(|param| self.generics().substitute(&substitution, param)).collect();
+        let ret = self.generics().substitute(&substitution, &ret);
         self.finish_call(expr, callee, function, params, ret, args)
     }
 
