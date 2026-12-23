@@ -173,6 +173,8 @@ pub(crate) struct RunPast {
     pub(crate) stop_moved: bool,
     /// The model finished the run: when, seconds.
     pub(crate) finish: Option<f64>,
+    /// Something is still due at the last instant: an action given there, or a commit of the model's.
+    pub(crate) still_due: bool,
     /// The failure the run ended with, as text.
     pub(crate) failure: Option<String>,
 }
@@ -212,6 +214,10 @@ impl SessionState {
                 Err(refused(&format!(": the model finished the run with a `finish` record at {:e} s, and nothing goes on after it", past.finish.unwrap_or_default())))
             }
             (SessionState::Finished(_), SessionCall::Run | SessionCall::RunUntil) if !past.stop_moved => Err(refused(": it has already run to its stop, and `continue_to` moves the stop")),
+            (SessionState::Finished(_), SessionCall::AnalyzeHere) if past.still_due => {
+                let way_out = if past.finish.is_some() { "" } else { "; move the stop with `continue_to` and run on for it to happen" };
+                Err(refused(&format!(", where an action or a commit is still due{way_out}")))
+            }
             (SessionState::Finished(_), _) => Ok(()),
         }
     }
@@ -276,6 +282,8 @@ mod tests {
         assert_eq!(StateTable::codes(SessionState::Finished(StateTable::AT), &moved), ["", "E0805", NO, NO, "", "", "", "", "", "", "", ""]);
         let finished = RunPast { finish: Some(1e-6), ..StateTable::transient() };
         assert_eq!(StateTable::codes(SessionState::Finished(StateTable::AT), &finished), ["", "E0805", NO, NO, NO, NO, NO, NO, NO, NO, NO, ""]);
+        let due = RunPast { still_due: true, ..StateTable::transient() };
+        assert_eq!(StateTable::codes(SessionState::Finished(StateTable::AT), &due), ["", "E0805", NO, NO, "", "", "", "", NO, NO, "", NO]);
         let no_transient = RunPast::default();
         assert_eq!(StateTable::codes(SessionState::Finished(Instant { time: 0.0, microstep: 0 }), &no_transient), ["", "E0805", NO, NO, NO, NO, NO, NO, NO, NO, NO, NO]);
     }
@@ -288,6 +296,8 @@ mod tests {
         assert!(text(SessionState::Finished(StateTable::AT), SessionCall::RunUntil, &StateTable::transient()).contains("`continue_to`"));
         let finished = RunPast { finish: Some(1e-6), ..StateTable::transient() };
         assert!(text(SessionState::Finished(StateTable::AT), SessionCall::ContinueTo, &finished).contains("`finish`"));
+        let due = RunPast { still_due: true, ..StateTable::transient() };
+        assert!(text(SessionState::Finished(StateTable::AT), SessionCall::AnalyzeHere, &due).contains("still due"));
         assert!(text(SessionState::Suspended(StateTable::AT), SessionCall::Source, &StateTable::transient()).contains("suspended at 1e-6 s, microstep 2"));
     }
 }

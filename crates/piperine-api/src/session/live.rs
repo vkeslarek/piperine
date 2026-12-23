@@ -59,6 +59,19 @@ pub(crate) struct LiveRun {
     pub(crate) before_set: Option<Params>,
 }
 
+impl LiveRun {
+    /// What a refusal by state needs of the run. A param `set` at the last instant is due there whether or not a net holds it.
+    fn past(&self) -> RunPast {
+        RunPast {
+            is_transient: true,
+            stop_moved: self.stop_moved,
+            finish: self.finish.as_ref().map(|record| record.time),
+            still_due: !self.transient.is_instant_over() || self.before_set.is_some(),
+            failure: None,
+        }
+    }
+}
+
 impl Session {
     /// Where the session is.
     pub fn state(&self) -> SessionState {
@@ -73,7 +86,7 @@ impl Session {
     /// Refuses `call` when the session's state does not take it (`SessionState::refuse`); changes nothing.
     pub(crate) fn admit(&self, call: SessionCall) -> Result<(), Failure> {
         let past = match &self.stage {
-            RunStage::Live(run) => RunPast { is_transient: true, stop_moved: run.stop_moved, finish: run.finish.as_ref().map(|record| record.time), failure: None },
+            RunStage::Live(run) => run.past(),
             RunStage::Failed(failure) => RunPast { failure: Some(failure.to_string()), ..RunPast::default() },
             RunStage::Ready | RunStage::Over => RunPast::default(),
         };

@@ -137,15 +137,14 @@ impl LiveTransient {
     }
 
     /// Refuses `analysis` where the run cannot take it, or could not be put back after it.
-    fn refuse_analysis(&mut self, analysis: &InstantAnalysis) -> Result<()> {
-        let Some(parts) = &mut self.parts else {
+    fn refuse_analysis(&self, analysis: &InstantAnalysis) -> Result<()> {
+        let Some(parts) = &self.parts else {
             return Err(LiveTransient::refused_analysis("the run has not begun".to_string()));
         };
-        let engine = parts.digital.engine_mut();
-        if parts.protocol.is_inside_an_instant() || engine.is_instant_open() {
+        if !self.is_instant_over() {
             return Err(LiveTransient::refused_analysis("the instant is not over, the run is paused inside it or a commit is still due at it".to_string()));
         }
-        match engine.irreversible_instance().filter(|_| analysis.runs_an_instant()) {
+        match parts.digital.engine().irreversible_instance().filter(|_| analysis.runs_an_instant()) {
             Some(path) => Err(LiveTransient::refused_analysis(format!("`{path}` has an IRREVERSIBLE reaction, and what it does there could not be undone"))),
             None => Ok(()),
         }

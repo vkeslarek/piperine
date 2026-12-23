@@ -1,7 +1,7 @@
 //! An analysis at a transient's last instant (T24): `op`, `dc`, `ac` and `noise` from the state the transient reached,
 //! their tables, what they leave untouched and what is refused. Expected values are closed forms of the designs below.
 
-use piperine_api::{Failure, Project, RequestAnalysis, RequestGrid, RequestOverrides, Session, Table, TableCell};
+use piperine_api::{At, Failure, HostValue, Project, RequestAnalysis, RequestGrid, RequestOverrides, Session, Table, TableCell};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::sinks::Ignore;
@@ -241,4 +241,30 @@ fn a_print_of_its_own_is_given_or_refused_by_name() {
     assert!(code == "P0010" && text.contains("`out`"), "{code}: {text}");
     let (code, text) = LastInstantOutput::refusal(session.analyze_here(RequestAnalysis::Op, &print(&["nothing"]), &mut Ignore));
     assert!(code == "E0801" && text.contains("`nothing`"), "{code}: {text}");
+}
+
+#[test]
+fn an_action_due_at_the_instant_is_p0012() {
+    // §23.1 W10: an analysis there is taken when no action is still due at the instant, and the refusal says what to do: the
+    // action happens once the run goes on
+    let actions: [(&str, fn(&mut Session) -> Result<(), Failure>); 2] = [
+        ("force", |session| session.force("armed", HostValue::Bool(false), At::Now)),
+        ("set", |session| session.set("v1.dc", HostValue::Real(2.0), At::Now)),
+    ];
+    for (name, act) in actions {
+        let mut session = LastInstantBench::open(LastInstantBench::MIXED, "transient", RequestOverrides { stop: Some(1e-6), max_step: Some(1e-8), ..RequestOverrides::default() });
+        session.run_until(&[], Some(5e-7), &mut Ignore).unwrap_or_else(|f| panic!("{f}"));
+        session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
+        LastInstantOutput::here(&mut session, RequestAnalysis::Op);
+        act(&mut session).unwrap_or_else(|f| panic!("{f}"));
+        let state = session.state();
+        for analysis in [RequestAnalysis::Op, LastInstantOutput::ac()] {
+            let (code, text) = LastInstantOutput::refusal(session.analyze_here(analysis, &[], &mut Ignore));
+            assert_eq!(code, "P0012", "{name}: {text}");
+            assert!(text.contains("`analyze_here`") && text.contains("`continue_to`"), "{name}: {text}");
+        }
+        assert_eq!(session.state(), state);
+        session.continue_to(2e-6).and_then(|()| session.run(&mut Ignore)).unwrap_or_else(|f| panic!("{f}"));
+        LastInstantOutput::here(&mut session, RequestAnalysis::Op);
+    }
 }
