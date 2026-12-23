@@ -129,7 +129,7 @@ variables (SM-03): every body `let` is listed with its value lowered where it st
 twice by the next, listed 6 291 497 expressions (2^N) and a chain of 2 000 would not finish. Now a body `let` the `analog`
 block bound once is listed as the block's local that holds it (`bound_observable`, `observables.rs`; the block keeps the
 bound map in `ElaboratorScope::analog.bound_body_lets`): at the accepted solution that local holds the `let`'s value, as an
-`analog` `let`'s observable reads its local. The chain is linear again; `a_body_let_read_once_lowers_as_before` compares the
+`analog` `let`'s observable reads its local. The chain is linear again; `a_body_let_read_once_is_bound_once_where_the_block_reads_it` compares the
 print without its `observable` lines (the twin has no `let`) and pins the names it lists (k, p, q) and their `Body` scope. `a_cased_name_is_spelled_once`
 holds the speller to the chained form spec-closure's marks give (its oracle gains ` -> ` and the code-point fallback, and a
 name with ` -> ` joins its list).

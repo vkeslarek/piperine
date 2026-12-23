@@ -151,7 +151,7 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 6d | Structure: unrolling, required and residual | T266–T268, T506, T507 | 5 |
 | 6e | Reactions and definitions | T269–T278 | 10 |
 | 6f | Elaboration values stand everywhere; A4: closure params | T279–T289, T476–T478, T585–T587, T591, T599, T657 | 20 |
-| 6g | `analog` and the body | T290–T296, T580, T593, T606, T659, T660, T757, T772–T778, T782, T886–T889, T892 | 26 |
+| 6g | `analog` and the body | T290–T296, T580, T593, T606, T659, T660, T757, T772–T778, T782, T886–T892 | 28 |
 | 6h | The `Value` and `Analog` families; one evaluator | T297–T306, T559, T715 | 12 |
 | 6i | spice-models needs (SC22, SC24, SC25, SC26, SC27, SC28, SC29) | T730–T738 | 9 |
 | 7a | Phase 7 opens; instances without hoisting; A4: multiplicity | T307–T313, T479–T480 | 9 |
@@ -1771,6 +1771,8 @@ T776 -> T887
 T887 -> T888
 T888 -> T889
 T889 -> T892
+T892 -> T890
+T890 -> T891
 T292 -> T580
 T230 -> T659
 T230 -> T660
@@ -1778,7 +1780,7 @@ T230 -> T660
 
 | Lane | Tasks, in order | Waits for (other lanes of this sub-phase) |
 | --- | --- | --- |
-| front end: elaboration | T290, T775, T776, T291, T777, T292, T293, T294, T295, T593, T606, T296, T580, T659, T660, T757, T778, T886, T887, T888, T889, T892 | T773 (IR: tangents) |
+| front end: elaboration | T290, T775, T776, T291, T777, T292, T293, T294, T295, T593, T606, T296, T580, T659, T660, T757, T778, T886, T887, T888, T889, T890, T891, T892 | T773 (IR: tangents) |
 | IR: tangents | T772, T773, T774, T782 | — |
 
 **Merge point 6g**: after T296, T659 and T660, every lane of 6g is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
@@ -11529,6 +11531,44 @@ A function with no `self` and a constant of a trait reached through a type param
 
 ---
 
+#### T890: A hoisted module reads the local its placement was given
+
+**What**: F8: the code of a hoisted module runs after the `analog` block, so a value input that named a local of an arm was read where the local is gone (`P0004`), and one that named a local assigned later read its last value. Such an input is lowered where the placement stands and bound at the top of the block; any other is read as before.
+**Where**: `crates/piperine-language/src/elaboration/analog/placement_inputs.rs`
+**Depends on**: T892
+**Requirement**: EVAL-03
+**Touches**: front end
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] `site_inputs::a_filter_reads_the_local_its_placement_was_given` passes (`api-session`)
+
+**Tests**: integration: `crates/piperine-api/tests/session/site_inputs.rs`
+**Gate**: Build; Run api-session
+**Commit**: `fix(lang): a filter reads the local it was given`
+
+---
+
+#### T891: A closure captures a body `let` that holds a `limit`
+
+**What**: F2: a limiter that reads a module-body `let` whose value is a `limit` was refused (`P0001`), because the `let` was lowered inside the closure. It is bound where the closure is made (§1.5.14).
+**Where**: `crates/piperine-language/src/elaboration/value/closures.rs`
+**Depends on**: T890
+**Requirement**: EVAL-03
+**Touches**: front end
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] `site_inputs::a_limiter_reads_a_body_let_that_is_a_limit` passes (`api-session`)
+
+**Tests**: integration: `crates/piperine-api/tests/session/site_inputs.rs`
+**Gate**: Build; Run api-session
+**Commit**: `fix(lang): a limiter reads a let that is a limit`
+
+---
+
 #### T292: `ddx` of the residual
 
 **What**: T292b, the elaborator half (T773 is the `piperine-ir` half): a `ddx` is lowered to `Expression::Ddx` and resolved by the pass of T773; `analog/symbolic.rs`, `analog/expansion.rs` and `analog/partial.rs` are deleted, and the tangent tests of phase 2 pass.
@@ -17502,7 +17542,7 @@ Proof: run lang-elab-analog | test operators::an_option_argument_of_a_core_modul
 | ELAB-13 | 4 | C421–C424 | T519, T478 | 3b, 6f |
 | EVAL-01 | 6 | C143–C148 | T246, T250, T258, T259, T265, T293, T296, T305, T716, T752, T753 | 6a, 6b, 6c, 6g, 6h |
 | EVAL-02 | 3 | C149–C151 | T241, T244 | 6a |
-| EVAL-03 | 6 | C152–C157 | T242, T243, T251, T267, T268, T754, T775, T776, T777, T778, T779, T850, T886, T887, T888, T889, T892 | 6a, 6b, 6c, 6d, 6g |
+| EVAL-03 | 6 | C152–C157 | T242, T243, T251, T267, T268, T754, T775, T776, T777, T778, T779, T850, T886, T887, T888, T889, T890, T891, T892 | 6a, 6b, 6c, 6d, 6g |
 | EVAL-04 | 4 | C158–C161 | T253, T254, T255, T256, T257, T715, T750, T751, T755 | 6c, 6h |
 | EVAL-05 | 6 | C162–C167 | T269, T270, T271, T272, T273, T274, T290, T294 | 6e, 6g |
 | EVAL-06 | 3 | C168–C170 | T314 | 7b |
