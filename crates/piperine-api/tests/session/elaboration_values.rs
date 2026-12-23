@@ -1,11 +1,13 @@
 //! Elaboration values run through `Session` (ELAB-06): a reference to a carrier that goes through the arms of a `match`, a function
 //! with an early return or a `let`, and a call given as the argument of the same function; a `let` of an array of carriers; a
-//! node a function gives; ranges and iterators as values. The values are computed by hand in each test.
+//! node a function gives; ranges and iterators as values; and the forms the front end's tests only elaborate, each run here to its
+//! value: guards, definitions, limits, references, chosen closures, texts, nodes, events and templates, and chains of `let`s. The
+//! values are computed by hand in each test.
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use piperine_api::{ApiProject, ApiRecordField, RequestOverrides, Session, TableCell};
+use piperine_api::{ApiProject, ApiRecordField, Record, RequestOverrides, Session, TableCell};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::sinks::{Ignore, Kept};
@@ -23,15 +25,20 @@ impl ValueDesign {
         (directory, project)
     }
 
-    /// The fields, all real, of the one record a 2 us transient of `design` emits.
-    fn emitted(design: &str) -> Vec<(String, f64)> {
+    /// The records a 2 us transient of `design` emits, in order.
+    fn records(design: &str) -> Vec<Record> {
         let (_directory, project) = Self::project(design);
         let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("transient".into()), stop: Some(2e-6), ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|failure| panic!("{failure}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|failure| panic!("{failure}"));
         let kept = Rc::new(RefCell::new(Kept(Vec::new())));
         session.run(kept.clone()).unwrap_or_else(|failure| panic!("{failure}"));
-        let records = kept.borrow().0.clone();
+        kept.borrow().0.clone()
+    }
+
+    /// The fields, all real, of the one record a 2 us transient of `design` emits.
+    fn emitted(design: &str) -> Vec<(String, f64)> {
+        let records = Self::records(design);
         let [record] = records.as_slice() else { panic!("one record, found {records:?}") };
         let real = |name: &str, field: &ApiRecordField| match field {
             ApiRecordField::Real(value) => *value,
@@ -189,4 +196,331 @@ fn a_probe_through_a_bundle_the_run_chooses_reads_the_nodes_chosen() {
                   analog for Top { v(a.p) +> 3.0; v(a.n) +> 1.0; v(b.p) +> 5.0; v(b.n) +> 1.0; let d = if k > 0.5 { a } else { b }; let r = if v(a.p) > 4.0 { a } else { b };\n\
                   v(o) +> volts(d); v(p) +> v(r.p, r.n) + v(r.p); v(q) +> volts(first(v(a.p) > 4.0, a, b)); }\n";
     ValueDesign::assert_operating_point(design, &[("Top.o", 2.0), ("Top.p", 9.0), ("Top.q", 4.0)]);
+}
+
+#[test]
+fn a_guard_that_is_a_match_admits_the_edge_its_arm_says() {
+    // T270 (§13 rule 1, §1.8.3): the guard is the value of the arm `sel` takes, `false` for 0 and `true` otherwise, so the one
+    // rising edge leaves `q` false with `sel` 0 and sets it with `sel` 1
+    let design = r#"module Top() { signal clk: Bit = false; signal sel: Bit<u8> = SELECTED; signal q: Bit = false; }
+digital for Top {
+    on at(1u) { clk <- true; }
+    on clk.rise() && match sel { 0u8 => false, _ => true } { q <- true; }
+    on at(1500n) { emit("r", q: if q { 1.0 } else { 0.0 }); }
+}
+"#;
+    for (selected, wanted) in [("0", 0.0), ("1", 1.0)] {
+        assert_eq!(ValueDesign::emitted(&design.replace("SELECTED", selected)), [("q".to_string(), wanted)], "sel = {selected}");
+    }
+}
+
+#[test]
+fn every_value_form_gives_its_value_in_a_definition_and_in_a_guard() {
+    // T269 (§1.7, §1.8): each form over `a`, with its value at 5 and at 0, drives `d`; the guard `form > 0` admits the one edge where
+    // that value is not 0. The `while` adds `a` at `i` 1 and 3 (2 is skipped, 4 leaves), so 10 and 0; the `loop` leaves at `a + 1`;
+    // `pick` returns 5 as it is and 0 + 1; the `for` adds 0 + 1 + 2 to `a`
+    let design = r#"fn pick(x: u8) -> u8 { if x > 3u8 { return x; } x + 1u8 }
+module Top() { signal clk: Bit = false; signal a: Bit<u8> = GIVEN; signal d: Bit<u8>; signal q: Bit = false; d = FORM; }
+digital for Top {
+    on at(1u) { clk <- true; }
+    on clk.rise() && (FORM) > 0u8 { q <- true; }
+    on at(1500n) { emit("r", d: d as f64, q: if q { 1.0 } else { 0.0 }); }
+}
+"#;
+    for (form, at_five, at_zero) in [
+        ("{ let x = a + 1u8; x }", 6.0, 1.0),
+        ("{ let (x, y) = (a, 1u8); x + y }", 6.0, 1.0),
+        ("if let Some(x) = if a > 3u8 { Some(a) } else { None } { x } else { 0u8 }", 5.0, 0.0),
+        ("match a { 0u8 => 1u8, m if m > 4u8 => m, _ => 2u8 }", 5.0, 1.0),
+        ("{ let i = 0u8; let s = 0u8; while i < 4u8 { i += 1u8; if i == 2u8 { continue; } if i == 4u8 { break; } s += a; } s }", 10.0, 0.0),
+        ("{ let i = 0u8; loop { i += 1u8; if i > a { break i; } } }", 6.0, 1.0),
+        ("pick(a)", 5.0, 1.0),
+        ("{ let o: Option<u8> = Some(a); o.unwrap_or(0u8) }", 5.0, 0.0),
+        ("{ let s = 0u8; for k in 0u8..3u8 { s += k; } s + a }", 8.0, 3.0),
+    ] {
+        for (given, wanted) in [("5", at_five), ("0", at_zero)] {
+            let fired = if wanted > 0.0 { 1.0 } else { 0.0 };
+            let found = ValueDesign::emitted(&design.replace("GIVEN", given).replace("FORM", form));
+            assert_eq!(found, [("d".to_string(), wanted), ("q".to_string(), fired)], "a = {given}: {form}");
+        }
+    }
+}
+
+#[test]
+fn a_reaction_reads_the_value_a_limit_holds_at_the_solution() {
+    // T274 (§14.7.5): at the solution a `limit` is its input, so the reaction reads 1 V (above 0.5) and 0.25 V (below); the limiter
+    // moves by 0.1 V an iterate, so the first value it lets through is on the other side of 0.5 for 1 V
+    let design = r#"module Top() { signal clk: Bit = false; signal a: Electrical; signal o: Electrical; signal seen: Bit = false;
+    let held = limit(a, |new, old| if new > old + 0.1 { old + 0.1 } else { new }, 0.0); }
+analog for Top { v(a) +> DRIVEN; v(o) +> held; }
+digital for Top {
+    on at(1u) { clk <- true; }
+    on clk.rise() { seen <- held > 0.5; }
+    on at(1500n) { emit("r", seen: if seen { 1.0 } else { 0.0 }); }
+}
+"#;
+    for (driven, wanted) in [("1.0", 1.0), ("0.25", 0.0)] {
+        assert_eq!(ValueDesign::emitted(&design.replace("DRIVEN", driven)), [("seen".to_string(), wanted)], "v(a) = {driven}");
+    }
+}
+
+#[test]
+fn a_closure_over_carriers_runs_in_the_digital_block_that_calls_it() {
+    // T478 (§1.4.7, §13 rule 1): `y` commits `a & en`, with `b` true from the start: true once `a` rises at 500 ns, and false once `b`
+    // falls at 1 us
+    let design = r#"module Gate<F: Fn(Bit, Bit) -> bool>(in a: Bit, in b: Bit, out y: Bit = false) { f: F; }
+digital<F> for Gate<F> { on a.changed() || b.changed() { y <- f(a, b); } }
+module Top() { signal a: Bit = false; signal b: Bit = true; signal y: Bit; signal first: Bit = false; let g = Gate(a, b, y) { f: |d: Bit, en: Bit| d & en }; }
+digital for Top {
+    on at(500n) { a <- true; }
+    on at(750n) { first <- y; }
+    on at(1u) { b <- false; }
+    on at(1500n) { emit("r", both: if first { 1.0 } else { 0.0 }, one: if y { 1.0 } else { 0.0 }); }
+}
+"#;
+    assert_eq!(ValueDesign::emitted(design), [("both".to_string(), 1.0), ("one".to_string(), 0.0)]);
+}
+
+#[test]
+fn a_reference_read_where_a_value_stands_gives_the_value_of_its_carrier() {
+    // T282 (§3.1.6): a reference to a discrete carrier is read where no reference type is named, so with `a` 7 each reaction commits
+    // 7, and `a + a` 14
+    let design = r#"fn id<T>(x: T) -> T { x }
+module Top() { signal a: Bit<u8> = 7; signal d: Bit<u8> = 0; }
+digital for Top { on at(1u) { REACTION } on at(1500n) { emit("r", d: d as f64); } }
+"#;
+    for (reaction, wanted) in [
+        ("let c = a; let n: u8 = c; d <- n;", 7.0),
+        ("let n: u8 = id(a); d <- n;", 7.0),
+        ("d <- a + a;", 14.0),
+        ("let pair = (a, a); let n: u8 = pair.0; d <- n;", 7.0),
+        ("let list = [a, a]; let n: u8 = list[1]; d <- n;", 7.0),
+        ("let held = Some(a); d <- held.unwrap_or(0);", 7.0),
+        // §1.5.11: `..` has no bound, so it contains every value
+        ("d <- if (..).contains(a) { 1 } else { 2 };", 1.0),
+    ] {
+        assert_eq!(ValueDesign::emitted(&design.replace("REACTION", reaction)), [("d".to_string(), wanted)], "{reaction}");
+    }
+}
+
+#[test]
+fn a_commit_through_a_reference_that_is_chosen_writes_the_carrier_chosen() {
+    // T282 (§3.1.6, ELAB-07 AC 2): a `let` of the reference type keeps the reference, so the commit of `a` (7) goes to `d` when `s` holds
+    // and to `e` when it does not; the other keeps 0
+    let design = r#"fn pick(s: bool, c: Bit<u8>, e: Bit<u8>) -> Bit<u8> { if s { c } else { e } }
+module Top() { signal s: Bit = CHOICE; signal a: Bit<u8> = 7; signal d: Bit<u8> = 0; signal e: Bit<u8> = 0; }
+digital for Top { on at(1u) { let c: Bit<u8> = CHOSEN; c <- a; } on at(1500n) { emit("r", d: d as f64, e: e as f64); } }
+"#;
+    for chosen in ["if s { d } else { e }", "pick(s, d, e)"] {
+        for (choice, d, e) in [("true", 7.0, 0.0), ("false", 0.0, 7.0)] {
+            let found = ValueDesign::emitted(&design.replace("CHOICE", choice).replace("CHOSEN", chosen));
+            assert_eq!(found, [("d".to_string(), d), ("e".to_string(), e)], "s = {choice}: {chosen}");
+        }
+    }
+}
+
+#[test]
+fn a_closure_and_a_text_bound_assigned_and_passed_are_the_values_held() {
+    // T279 (C123, ELAB-06 AC 1): the closure assigned last is `x * 3`, so `call` gives `3 * 1`; the text assigned last is "high", which
+    // the `match` gives for `q` 1 (`name(true)`) and not for `q` 0 ("low")
+    let design = r#"fn adder() -> fn(u8) -> u8 { |x: u8| x + 2 }
+fn call<F: Fn(u8) -> u8>(f: F) -> u8 { f(1) }
+fn name(c: bool) -> str { if c { "high" } else { "low" } }
+module Top() { signal q: Bit<u8> = GIVEN; signal o: Bit<u8> = 9; }
+digital for Top { on at(1u) { BODY } on at(1500n) { emit("r", o: o as f64); } }
+"#;
+    let closure = "let f = if q > 1 { adder() } else { |x: u8| x + q }; f = |x: u8| x * 3; let pair = (f, 1u8); o <- call(pair.0);";
+    let text = "let s = name(q > 1); s = \"high\"; let pair = (s, 1u8); o <- (pair.0 == match q { 0 => \"low\", _ => name(true) }) as u8;";
+    for (body, given, wanted) in [(closure, "0", 3.0), (closure, "2", 3.0), (text, "1", 1.0), (text, "0", 0.0)] {
+        assert_eq!(ValueDesign::emitted(&design.replace("GIVEN", given).replace("BODY", body)), [("o".to_string(), wanted)], "q = {given}: {body}");
+    }
+}
+
+#[test]
+fn an_event_and_a_template_chosen_and_passed_are_the_ones_chosen() {
+    // T279 (C123, ELAB-06 AC 1): the event is `clk.rise()` (500 ns) where `go` holds and `clk.fall()` (1 us) where it does not, so at 750 ns
+    // `q` is 1 and 0, and at 1.5 us 1 in both
+    let event = r#"fn other(e: Event) -> Event { e }
+module Top() { signal clk: Bit = false; signal go: Bit = CHOICE; signal q: Bit<u8> = 0; signal first: Bit<u8> = 0; let pair = (clk.rise(), 1u8); }
+digital for Top {
+    on at(500n) { clk <- true; }
+    on at(1u) { clk <- false; }
+    on other(if go { pair.0 } else { clk.fall() }) { q <- 1; }
+    on at(750n) { first <- q; }
+    on at(1500n) { emit("r", risen: first as f64, fallen: q as f64); }
+}
+"#;
+    for (choice, risen) in [("true", 1.0), ("false", 0.0)] {
+        assert_eq!(ValueDesign::emitted(&event.replace("CHOICE", choice)), [("risen".to_string(), risen), ("fallen".to_string(), 1.0)], "go = {choice}");
+    }
+    // `pick(true)` is `Cell { cs: 2.0 }`, a conductance of 2 S: 1 A into it stands at 0.5 V (1 V with the default `cs`)
+    let template = r#"module Cell(a: Electrical) { cs: f64 = 1.0; }
+analog for Cell { i(a, gnd) +> cs * v(a); }
+fn pick(big: bool) -> Cell { if big { Cell { cs: 2.0 } } else { Cell } }
+module Top() { signal x: Electrical; let t = if true { pick(true) } else { Cell }; let c1 = t(x); }
+analog for Top { i(x) +> -1.0; }
+"#;
+    ValueDesign::assert_operating_point(template, &[("Top.x", 0.5)]);
+}
+
+#[test]
+fn a_group_of_closures_of_a_body_is_called_by_the_one_chosen() {
+    // T691 (ELAB-02 AC 1): in a reaction with `q` 4, `k` is 5 and the closure gives 4 + 5; with `q` 2, `double` gives 4. In an `analog`
+    // block at `x` 3 the closure gives 4 where `v(a)` is positive and `double` 6 where it is not
+    let reaction = r#"fn double(x: u8) -> u8 { x * 2 }
+module Top() { signal q: Bit<u8> = GIVEN; }
+digital for Top { on at(1u) { let k = q + 1; let g = if q > 3 { |x: u8| x + k } else { double }; emit("r", g: g(q) as f64); } }
+"#;
+    for (given, wanted) in [("4", 9.0), ("2", 4.0)] {
+        assert_eq!(ValueDesign::emitted(&reaction.replace("GIVEN", given)), [("g".to_string(), wanted)], "q = {given}");
+    }
+    let analog = r#"fn double(x: u8) -> u8 { x * 2 }
+module Top() { signal a: Electrical; signal o: Electrical; }
+analog for Top { v(a) +> DRIVEN; let g = if v(a) > 0.0 { |x: u8| x + 1 } else { double }; v(o) +> g(3) as f64; }
+"#;
+    for (driven, wanted) in [("1.0", 4.0), ("-1.0", 6.0)] {
+        ValueDesign::assert_operating_point(&analog.replace("DRIVEN", driven), &[("Top.o", wanted)]);
+    }
+}
+
+#[test]
+fn a_probe_and_a_partial_through_a_node_the_run_chooses_read_that_node() {
+    // T690 (ELAB-02 AC 1, §14.2.3): with `v(q)` 1 the node is `x`: `v(x)` 3 and `ddx(2 v(x), v(x))` 2, so 5; with `v(q)` 0 it is `p`:
+    // `v(p)` 7 and `ddx(2 v(x), v(p))` 0, so 7
+    let design = r#"module Top() { signal x: Electrical; signal p: Electrical; signal q: Electrical; signal o: Electrical; }
+analog for Top { v(x) +> 3.0; v(p) +> 7.0; v(q) +> DRIVEN;
+    v(o) +> v(match v(q) > 0.5 { true => x, false => p }) + ddx(2.0 * v(x), v(match v(q) > 0.5 { true => x, false => p })); }
+"#;
+    for (driven, wanted) in [("1.0", 5.0), ("0.0", 7.0)] {
+        ValueDesign::assert_operating_point(&design.replace("DRIVEN", driven), &[("Top.o", wanted)]);
+    }
+}
+
+#[test]
+fn a_text_the_run_chooses_is_the_text_of_its_record() {
+    // T690 (§22.9.1 rule 3): the field holds the text of the leaf the choice took: "pass" with `k` 1, "fail" with `k` 0
+    let design = r#"module Top() { k: u8 = GIVEN; }
+digital for Top { on at(1u) { emit("s", v: if k > 0 { "pass" } else { "fail" }); } }
+"#;
+    for (given, wanted) in [("1", "pass"), ("0", "fail")] {
+        let records = ValueDesign::records(&design.replace("GIVEN", given));
+        let fields: Vec<_> = records.iter().flat_map(|record| record.fields.iter()).collect();
+        let [(name, ApiRecordField::Text(text))] = fields.as_slice() else { panic!("one text, found {fields:?}") };
+        assert_eq!((name.as_str(), text.as_str()), ("v", wanted), "k = {given}");
+    }
+}
+
+#[test]
+fn a_recursion_the_run_bounds_gives_its_value_in_an_analog_block() {
+    // T268 (EVAL-07 AC 3): `v(a)` is 3.25, which is 3 as a `u8` whatever the last digit of the solve is: `tri` adds `x` three times,
+    // 9.75, and `even(3, x)` ends in `odd(0, x)`, `-x`
+    let design = r#"fn tri(n: u8, x: f64) -> f64 { if n == 0 { 0.0 } else { x + tri(n - 1, x) } }
+fn even(n: u8, x: f64) -> f64 { if n == 0 { x } else { odd(n - 1, x) } }
+fn odd(n: u8, x: f64) -> f64 { if n == 0 { -x } else { even(n - 1, x) } }
+module Top() { signal a: Electrical; signal o: Electrical; signal p: Electrical; }
+analog for Top { v(a) +> 3.25; v(o) +> tri(v(a) as u8, v(a)); v(p) +> even(3, v(a)); }
+"#;
+    ValueDesign::assert_operating_point(design, &[("Top.o", 9.75), ("Top.p", -3.25)]);
+}
+
+#[test]
+fn a_module_body_closure_probes_where_it_is_called() {
+    // T606 (ELAB-01): `c(1.0)` is `1 + v(p)` with `v(p)` 2
+    let design = r#"module Top() { signal p: Electrical; signal o: Electrical; let c = |y: f64| y + v(p); let z = c(1.0); }
+analog for Top { v(p) +> 2.0; v(o) +> z; }
+"#;
+    ValueDesign::assert_operating_point(design, &[("Top.o", 3.0)]);
+}
+
+#[test]
+fn a_generic_struct_a_module_parameter_names_gives_its_fields_in_the_analog_block() {
+    // T762 (§3.8.2): `m` draws `1e-3 (k[0][0] v(a) + k[1][1] v(b))` from `a`, where 10 mA enters and `v(b)` is 2. `make([1, 2])` has the
+    // diagonal 1, 2: `v(a)` = 10 - 2 * 2 = 6; the literal has 1, 1: 10 - 2 = 8
+    let design = r#"struct A<const N: usize> { k: [[f64; N]; N] }
+fn make<const N: usize>(r: [f64; N]) -> A<N> { let k = [[0.0; N]; N]; for i in 0..N { k[i][i] = r[i]; } A { k: k } }
+module M<const N: usize>(p: [Electrical; N]) where N >= 1 { r: [f64; N]; let approximation = VALUE; }
+analog<N> for M<N> { READ let total = 0.0; for k in 0..N { total += modes[k][k] * v(p[k]); } i(p[0]) +> 1.0e-3 * total; }
+module Top() { signal a: Electrical; signal b: Electrical; let m = M::<2> { r: [1.0, 2.0] }([a, b]); }
+analog for Top { v(b) +> 2.0; i(a) +> -1.0e-2; }
+"#;
+    for (value, read, wanted) in [
+        ("make(r)", "let modes = approximation.k;", 6.0),
+        ("A::<N> { k: [[1.0; N]; N] }", "let modes = approximation.k;", 8.0),
+        ("make(r)", "let whole = approximation; let modes = whole.k;", 6.0),
+    ] {
+        ValueDesign::assert_operating_point(&design.replace("VALUE", value).replace("READ", read), &[("Top.a", wanted)]);
+    }
+}
+
+#[test]
+fn a_parent_reads_the_last_binding_of_a_let_bound_twice() {
+    // T779 (§21 rule 5): `c.analog.y` is the second `y`, the first plus 2: 3 + 2
+    let design = r#"module Chain(a: Electrical) {}
+analog for Chain { let y = 3.0; let y = y + 2.0; let z = v(a); i(a, gnd) +> z; }
+module Top() { signal a: Electrical; signal o: Electrical; let c = Chain(a); }
+analog for Top { potential(a) +> 1.0; potential(o) +> c.analog.y; }
+"#;
+    ValueDesign::assert_operating_point(design, &[("Top.o", 5.0)]);
+}
+
+#[test]
+fn an_initial_value_given_through_a_value_input_is_where_the_signal_starts() {
+    // T649 (§5.1.5): `s` starts at the initial value over what the placer gives `x`, with `k` 1: `k`, `2 k`, `2 k + 1` and, through the
+    // callee's `let`, `k + 1`; nothing drives `s`, so the result reads it
+    let design = r#"module Init(a: Electrical, x: f64) -> f64 { INITIAL s }
+module Top() { k: f64 = 1.0; signal a: Electrical; signal o: Electrical; let m = Init(a, GIVEN); }
+analog for Top { v(a) +> 0.0; v(o) +> m; }
+"#;
+    for (initial, given, wanted) in [
+        ("signal s: Bit<f64> = x;", "k", 1.0),
+        ("signal s: Bit<f64> = x;", "k * 2.0", 2.0),
+        ("signal s: Bit<f64> = x * 2.0 + 1.0;", "k", 3.0),
+        ("let y = x + 1.0; signal s: Bit<f64> = y;", "k", 2.0),
+    ] {
+        ValueDesign::assert_operating_point(&design.replace("INITIAL", initial).replace("GIVEN", given), &[("Top.o", wanted)]);
+    }
+}
+
+#[test]
+fn a_chain_of_differentiated_functions_has_its_closed_form_derivative() {
+    // T757 (§14.2.3): `f3` is `x^2`, `f2` 0.75 of it and `f1` 0.75 of that: `0.5625 x^2`, whose derivative at 2 is `1.125 * 2`
+    let design = r#"fn f1(x: f64) -> f64 { f2(x) * 0.5 + f2(x) * 0.25 }
+fn f2(x: f64) -> f64 { f3(x) * 0.5 + f3(x) * 0.25 }
+fn f3(x: f64) -> f64 { x * x }
+module Top() { signal a: Electrical; signal o: Electrical; }
+analog for Top { v(a) +> 2.0; v(o) +> ddx(f1(v(a)), v(a)); }
+"#;
+    ValueDesign::assert_operating_point(design, &[("Top.o", 2.25)]);
+}
+
+#[test]
+fn a_loop_left_by_a_break_gives_the_local_of_the_pass_it_left() {
+    // T776 (§1.8.10): from 1 V no pass passes 90, so `w` is `1.5^8` = 25.62890625; from 10 V the sixth pass gives `10 * 1.5^6` = 113.90625
+    // and the seventh leaves before it multiplies. The charge has no `1e-12` here: under the bound of a voltage it would equal 0
+    let design = r#"module Top() { signal a: Electrical; signal h0: Tracked; }
+analog for Top { v(a) +> DRIVEN; let w = v(a); for k in 0..8 { if w > 90.0 { break; } w = w * 1.5; } potential(h0) +> w; }
+"#;
+    for (driven, wanted) in [("1.0", 25.62890625), ("10.0", 113.90625)] {
+        ValueDesign::assert_operating_point(&design.replace("DRIVEN", driven), &[("Top.h0", wanted)]);
+    }
+}
+
+#[test]
+fn a_chain_of_body_lets_that_divide_gives_its_value_under_its_condition() {
+    // T777: with `d` 2 every link is `(2 + 2) / 2` = 2, so the arm draws `2 v(a) + 2e-3` = 2.002 A from `o` at 1 V, against the 1 S
+    // of the last contribution: `v(o)` is -2.002; at 0.25 V the arm is not taken and `v(o)` is 0
+    let design = r#"module Top() { signal a: Electrical; signal o: Electrical; d: u32 = 2; let n0 = d; let n1 = (n0 + n0) / d; let n2 = (n1 + n1) / d; let n3 = (n2 + n2) / d; }
+analog for Top { v(a) +> DRIVEN; if v(a) > 0.5 { i(o, gnd) +> (n3 as f64) * v(a); i(o, gnd) +> (n3 as f64) * 1.0e-3; } i(o, gnd) +> v(o); }
+"#;
+    for (driven, wanted) in [("1.0", -2.002), ("0.25", 0.0)] {
+        ValueDesign::assert_operating_point(&design.replace("DRIVEN", driven), &[("Top.o", wanted)]);
+    }
+}
+
+#[test]
+fn a_chain_of_module_body_lets_drives_a_signal_with_its_value() {
+    // T759: each of the ten links doubles `g`, 1: `2^10`
+    let links: String = (1..=10).map(|link| format!(" let a{link} = a{previous} + a{previous};", previous = link - 1)).collect();
+    let design = format!("module Top() {{ g: f64 = 1.0; let a0 = g;{links} signal y: Bit<f64>; y = a10; }}\ndigital for Top {{ on at(1u) {{ emit(\"r\", y: y); }} }}\n");
+    assert_eq!(ValueDesign::emitted(&design), [("y".to_string(), 1024.0)]);
 }
