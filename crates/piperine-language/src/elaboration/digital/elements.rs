@@ -199,7 +199,11 @@ impl DigitalLowering<'_, '_, '_> {
         let wide = ValueType::UnsignedInteger(64);
         for level in start..lowered.len() {
             let length = shape.dims[level];
-            let at = self.emit(Expression::Cast { expression: lowered[level], to: wide.clone() }, wide.clone(), origin.clone());
+            // past the end of a level inside another lies an element of the next row: the level has its own bound
+            let at = match flat.is_some() && self.constant_index(lowered[level]).is_none() {
+                true => self.run_time_level(lowered[level], length, origin),
+                false => self.emit(Expression::Cast { expression: lowered[level], to: wide.clone() }, wide.clone(), origin.clone()),
+            };
             flat = Some(match flat {
                 None => at,
                 Some(before) => {

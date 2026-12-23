@@ -156,7 +156,7 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 6i | spice-models needs (SC22, SC24, SC25, SC26, SC27, SC28, SC29) | T730–T738 | 9 |
 | 7a | Phase 7 opens; instances without hoisting; A4: multiplicity | T307–T313, T479–T480 | 9 |
 | 7b | Anonymous names and the `const` choice | T314–T320 | 7 |
-| 7c | Templates, aliases, generated arrays, reach; A4: closures in the behavioural sources, multiplicity, the word "operand" | T321–T327, T481, T483, T484, T608 | 11 |
+| 7c | Templates, aliases, generated arrays, reach; A4: closures in the behavioural sources, multiplicity, the word "operand" | T321–T327, T481, T483, T484, T608, T790 | 12 |
 | 7d | A4: a past belongs to a carrier | T488–T501 | 14 |
 | 8a | Phase 8 opens; who drives (T2) | T328–T343 | 16 |
 | 8b | `where` is the one check form (F2) | T344–T352 | 9 |
@@ -1824,11 +1824,12 @@ T481 -> T483
 T313 -> T484
 T483 -> T327
 T484 -> T327
+T324 -> T790
 ```
 
 | Lane | Tasks, in order | Waits for (other lanes of this sub-phase) |
 | --- | --- | --- |
-| front end: elaboration | T321, T324, T325 | — |
+| front end: elaboration | T321, T324, T325, T790 | — |
 | front end: names | T322 | T321 |
 | front end: checker | T323, T608 | T322 |
 | front end: refusal table | T326 | T323, T325 |
@@ -12282,6 +12283,25 @@ This task also restores the per-placement selector coverage of AS-02 AC 2 that T
 **Tests**: integration: `crates/piperine-language/tests/elab_structure/generation.rs`
 **Gate**: Build; Run lang-elab-structure
 **Commit**: `feat(lang): generated items as arrays`
+
+---
+
+#### T790: An index of the run past an inner level ends the run
+
+**What**: Found by T324. `g[r][c]` of a nested array of carriers is read at `r * C + c`, and only the whole array had a bound, so a `c` the run computes past `C` read the next row in silence. Each inner level whose index is not a constant has a bound of its own: `E0105` (§1 rule 11).
+**Where**: `crates/piperine-language/src/elaboration/digital/elements.rs`
+**Depends on**: T324
+**Requirement**: GEN-01
+**Touches**: front end
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] `carrier_arrays::an_index_of_the_run_past_an_inner_level_ends_the_run` passes (`api-host`)
+
+**Tests**: integration: `crates/piperine-api/tests/host/carrier_arrays.rs`
+**Gate**: Build; Run api-host
+**Commit**: `fix(lang): bound each inner level of a run-time index`
 
 ---
 

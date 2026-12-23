@@ -271,3 +271,14 @@ fn an_index_of_the_run_that_meets_a_gap_ends_the_run() {
         other => panic!("the run fails: {other:?}"),
     }
 }
+
+#[test]
+fn an_index_of_the_run_past_an_inner_level_ends_the_run() {
+    // §1 rule 11: `g[0][at + 1]` of a 2 x 2 array is 1 while `at` is 0; with `at` 1 it is past the inner level and ends the run
+    // (E0105): it is not `g[1][0]`, the element stored next
+    let reading = GAPPED.replace("signal at: Bit<u8> = 0;", "signal at: Bit<u8> = 0;\n    signal z: Bit<u8>;\n    z = g[0][at + 1];");
+    match Run::table_of_source(&reading, &["Top.z"]) {
+        Err(Failure::Host { code: "E0105", message }) => assert!(message.contains("the index is out of range for a level of 2 elements"), "{message}"),
+        other => panic!("the run fails: {other:?}"),
+    }
+}

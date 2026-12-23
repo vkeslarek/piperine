@@ -351,6 +351,17 @@ impl DigitalLowering<'_, '_, '_> {
         (self.emit(Expression::Array(parts), ty.clone(), origin.clone()), ty)
     }
 
+    /// The index `index` of a level of length `length`, computed in the run: one past the length ends the run (`E0105`), for a level
+    /// inside another, whose end the bounds of the stored array do not hold.
+    pub(in crate::elaboration) fn run_time_level(&mut self, index: LoweredExpr, length: u64, origin: &IrOrigin) -> LoweredExpr {
+        let wide = ValueType::UnsignedInteger(64);
+        let value = self.emit(Expression::Cast { expression: index, to: wide.clone() }, wide.clone(), origin.clone());
+        let end = self.emit(Expression::Integer(i128::from(length)), wide.clone(), origin.clone());
+        let inside = self.emit(Expression::Binary { operator: piperine_ir::BinaryOp::LessThan, left: value, right: end }, ValueType::Bool, origin.clone());
+        let fault = self.fault_of(&format!("the index is out of range for a level of {length} elements (§1 rule 11)"), &wide, origin);
+        self.emit(Expression::If { condition: inside, then: value, otherwise: fault }, wide, origin.clone())
+    }
+
     /// The fault of a run with the text `text`, where a value of type `ty` is expected.
     fn fault_of(&mut self, text: &str, ty: &ValueType, origin: &IrOrigin) -> LoweredExpr {
         let text = self.state.builder.text(text);
