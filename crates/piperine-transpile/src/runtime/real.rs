@@ -332,11 +332,12 @@ impl<const N: usize> RealDual<N> {
         RealDual { value, derivatives }
     }
 
-    /// `f(v)` with derivative `scale · d`.
+    /// `f(v)` with derivative `scale · d`, an entry whose tangent is zero contributing nothing: `sqrt(0)` of a constant has
+    /// the infinite slope `scale` and still the derivative zero.
     fn chain(self, v: f64, scale: f64) -> RealDual<N> {
         let mut d = self.derivatives;
         for x in &mut d {
-            *x = scale * *x;
+            *x = if *x == 0.0 { 0.0 } else { scale * *x };
         }
         RealDual { value: v, derivatives: d }
     }
@@ -1018,5 +1019,15 @@ mod tests {
         assert_eq!(RuntimeReal::div_euclid(-7.5f64, 2.0), -4.0);
         assert_eq!(RuntimeReal::div_euclid(7.5f64, -2.0), -3.0);
         assert!(RuntimeReal::div_euclid(1.0f64, 0.0).is_nan());
+    }
+
+    /// A constant reaches a function at a point of infinite slope without a derivative: `sqrt(0)` of a param is `0` with every
+    /// partial zero, not NaN; the read itself keeps the infinite one.
+    #[test]
+    fn a_constant_at_an_infinite_slope_has_no_derivative() {
+        let of_constant = RealDual::<2>::constant(0.0).sqrt();
+        assert_eq!((of_constant.value, of_constant.derivatives), (0.0, [0.0, 0.0]));
+        let of_read = RealDual::<2>::seeded(0.0, 0).sqrt();
+        assert_eq!((of_read.value, of_read.derivatives), (0.0, [f64::INFINITY, 0.0]));
     }
 }
