@@ -95,7 +95,7 @@ pub module noise_table<const N: usize>(name: Option<str>) -> f64 {
 
 pub module limexp(x: f64) -> f64 {
     signal held: Tracked; // the operand, over time: `limit` reads its last iterate
-    limit(potential(held), |new, old| deltalim(new, old, 1.0)).exp()
+    limit(held, |new, old| deltalim(new, old, 1.0)).exp()
 }
 
 analog for limexp {
@@ -216,46 +216,39 @@ pub fn deltalim(new: f64, old: f64, delta: f64) -> f64 {
     new.clamp(old - delta, old + delta)
 }
 
-pub module above(e: f64, ttol: Option<f64>, etol: Option<f64>) -> Event {
-    signal watched: Tracked; // the operand, over time: `cross` reads its last two solutions
-    cross(potential(watched), ttol, etol) || (init() && e > 0.0)
+/// A rising crossing of the potential of `a` that is also right at the operating point (§13 rule 5).
+pub module above<N: Continuous>(a: N, ttol: Option<f64>, etol: Option<f64>) -> Event {
+    cross(a, ttol: ttol, etol: etol) || (init() && potential(a) > 0.0)
 }
 
-analog for above {
-    potential(watched) +> e;
-}
-
-pub module absdelta(e: f64, delta: f64) -> Event {
+/// Fires at the start, and each time the potential of `a` has moved by `delta` since it last fired.
+pub module absdelta<N: Continuous>(a: N, delta: f64) -> Event {
     signal last: Bit<f64> = 0.0;
-    signal over: Tracked;
-    signal under: Tracked;
-    let moved = init() || cross(potential(over)) || cross(potential(under));
+    signal rising: Tracked;
+    signal falling: Tracked;
+    let moved = init() || cross(rising) || cross(falling);
     moved
 }
 
-analog for absdelta {
-    potential(over) +> e - last - delta;
-    potential(under) +> last - delta - e;
+analog<N> for absdelta<N> {
+    potential(rising) +> potential(a) - last - delta;
+    potential(falling) +> last - delta - potential(a);
 }
 
-digital for absdelta {
+digital<N> for absdelta<N> {
     on moved {
-        last <- e;
+        last <- potential(a);
     }
 }
 
-pub module last_crossing(e: f64) -> f64 {
+/// Time of the last rising crossing of the potential of `a`; `-1.0` before the first.
+pub module last_crossing<N: Continuous>(a: N) -> f64 {
     signal t: Bit<f64> = -1.0;
-    signal watched: Tracked;
     t // a plain real, so analog may read it (§3.3.6)
 }
 
-analog for last_crossing {
-    potential(watched) +> e;
-}
-
-digital for last_crossing {
-    on cross(potential(watched)) {
+digital<N> for last_crossing<N> {
+    on cross(a) {
         t <- now();
     }
 }
@@ -270,7 +263,7 @@ analog<S> for idt<S> {
     if hold {
         potential(y) +> ic.unwrap_or(0.0);
     } else {
-        flow(y) +> ddt(potential(y)) - x;
+        flow(y) +> ddt(y) - x;
     }
 }
 
@@ -291,11 +284,11 @@ analog<S> for idtmod<S> {
 }
 
 digital<S> for idtmod<S> {
-    on cross(potential(over)) {
+    on cross(over) {
         base <- Some(acc - modulus);
         seat <- true;
     } // over the top
-    on cross(potential(under)) {
+    on cross(under) {
         base <- Some(acc + modulus);
         seat <- true;
     } // under the bottom
@@ -320,7 +313,7 @@ pub module slew(x: f64, rise: Option<f64>, fall: Option<f64>) -> f64 {
     signal gap: Tracked; // the output less the operand
     signal gap_back: Tracked;
     let (r, f) = (rise.unwrap_or(inf), fall.unwrap_or(inf));
-    let dx = ddt(potential(xin));
+    let dx = ddt(xin);
     pos(y)
 }
 
@@ -335,22 +328,22 @@ analog for slew {
             pos(y) +> x;
         },
         Slewing::Up => {
-            rate(y) +> ddt(pos(y)) - r;
+            rate(y) +> ddt(y) - r;
         },
         Slewing::Down => {
-            rate(y) +> ddt(pos(y)) + f;
+            rate(y) +> ddt(y) + f;
         },
     }
 }
 
 digital for slew {
-    on above(potential(climb)) && mode == Slewing::Track {
+    on above(climb) && mode == Slewing::Track {
         mode <- Slewing::Up;
     } // x runs away upward
-    on above(potential(fall_away)) && mode == Slewing::Track {
+    on above(fall_away) && mode == Slewing::Track {
         mode <- Slewing::Down;
     }
-    on (cross(potential(gap)) || cross(potential(gap_back))) && mode != Slewing::Track {   // caught up
+    on (cross(gap) || cross(gap_back)) && mode != Slewing::Track {   // caught up
         mode <- if dx > r { Slewing::Up } else if dx < -f { Slewing::Down } else { Slewing::Track };
     }
 }
@@ -433,10 +426,10 @@ analog<N, D> for zi_nd<N, D> {
     } else {
         let acc = 0.0;
         for k in 0..N {
-            acc += num[k] * delay(potential(xin), k as f64 * period);
+            acc += num[k] * delay(xin, k as f64 * period);
         }
         for k in 0..D {
-            acc -= den[k] * delay(pos(y), (k + 1) as f64 * period);
+            acc -= den[k] * delay(y, (k + 1) as f64 * period);
         }
         rate(y) +> pos(y) - acc; // the row of y: y = Σ num·x(t−kT) − Σ den·y(t−(k+1)T)
     }
@@ -480,17 +473,13 @@ fn den_q<const D: usize>(poles: [(f64, f64); D]) -> [f64; D] {
 pub module zi_zp<const N: usize, const D: usize>(x: f64, period: f64) -> f64 {
     zeros: [(f64, f64); N] where conjugate_closed(zeros);
     poles: [(f64, f64); D] where conjugate_closed(poles);
-    zi_nd::<{
-        N + 1
-    }, D>(x, period) { num: poly_q(zeros), den: den_q(poles) }
+    zi_nd::<{ N + 1 }, D>(x, period) { num: poly_q(zeros), den: den_q(poles) }
 }
 
 pub module zi_zd<const N: usize, const D: usize>(x: f64, period: f64) -> f64 {
     zeros: [(f64, f64); N] where conjugate_closed(zeros);
     den: [f64; D];
-    zi_nd::<{
-        N + 1
-    }, D>(x, period) { num: poly_q(zeros), den }
+    zi_nd::<{ N + 1 }, D>(x, period) { num: poly_q(zeros), den }
 }
 
 pub module zi_np<const N: usize, const D: usize>(x: f64, period: f64) -> f64 {
@@ -537,7 +526,7 @@ pub module laplace_nd<const N: usize, const D: usize>(x: f64) -> f64 where D >= 
     signal w: [State; D - 1]; // w[k]: the k-th derivative of W, where den(s)·W = x
     signal y: State; // the output num(s)·W, a node: a closure reads no carrier (§3 rule 7)
     let top = if D > 1 {
-        ddt(pos(w[D - 2]))
+        ddt(w[D - 2])
     } else {
         x / den[0]
     };
@@ -556,7 +545,7 @@ analog<N, D> for laplace_nd<N, D> {
     pos(y) +> sum;
     for k in 0..D - 1 {
         if k + 2 < D {
-            rate(w[k]) +> ddt(pos(w[k])) - pos(w[k + 1]);
+            rate(w[k]) +> ddt(w[k]) - pos(w[k + 1]);
         }
     }
     if D > 1 {
@@ -571,27 +560,19 @@ analog<N, D> for laplace_nd<N, D> {
 pub module laplace_zp<const N: usize, const D: usize>(x: f64) -> f64 where N <= D {
     zeros: [(f64, f64); N] where conjugate_closed(zeros);
     poles: [(f64, f64); D] where conjugate_closed(poles);
-    laplace_nd::<{
-        N + 1
-    }, {
-        D + 1
-    }>(x) { num: poly_s(zeros), den: poly_s(poles) }
+    laplace_nd::<{ N + 1 }, { D + 1 }>(x) { num: poly_s(zeros), den: poly_s(poles) }
 }
 
 pub module laplace_zd<const N: usize, const D: usize>(x: f64) -> f64 where N < D {
     zeros: [(f64, f64); N] where conjugate_closed(zeros);
     den: [f64; D];
-    laplace_nd::<{
-        N + 1
-    }, D>(x) { num: poly_s(zeros), den }
+    laplace_nd::<{ N + 1 }, D>(x) { num: poly_s(zeros), den }
 }
 
 pub module laplace_np<const N: usize, const D: usize>(x: f64) -> f64 where N <= D + 1 {
     num: [f64; N];
     poles: [(f64, f64); D] where conjugate_closed(poles);
-    laplace_nd::<N, {
-        D + 1
-    }>(x) { num, den: poly_s(poles) }
+    laplace_nd::<N, { D + 1 }>(x) { num, den: poly_s(poles) }
 }
 
 pub extern "intrinsic" fn table_model<const N: usize>(

@@ -1,14 +1,18 @@
 module Vco(vctl: Electrical, out clk: Bit = false) {
     f0: f64 = 1G;
     kvco: f64 = 100M;
-    let ph = idtmod(f0 + kvco * v(vctl), 0.0, 1.0, -0.5);    // phase in [-0.5, 0.5)
+    let ph = idtmod(f0 + kvco * v(vctl), 0.0, 1.0, -0.5); // phase in [-0.5, 0.5)
     signal rising: Tracked;
     signal falling: Tracked;
 }
 
 digital for Vco {
-    on above(potential(rising)) { clk <- true; }      // above: ph starts at 0, already inside the high half
-    on cross(potential(falling)) { clk <- false; }
+    on above(rising) {
+        clk <- true;
+    } // above: ph starts at 0, already inside the high half
+    on cross(falling) {
+        clk <- false;
+    }
 }
 
 analog for Vco {

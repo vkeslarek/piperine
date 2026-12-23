@@ -182,24 +182,25 @@ The methods are declared in the standard library (§22.12), as `extern "intrinsi
 
 ## H.4 `Option`
 
-`Option` is declared in the standard library as an ordinary enum, in MSL (`std/option.msl`): `#[derive(..)] pub enum Option<T> { None, Some(T) }`, with `Some` and `None` re-exported by the prelude. No rule of the compiler names it: it is laid out by the derived-enum rule of §2 (one tag level, true for `Some`, then `T`), it has the traits that every enum has when its parts have them (so `Option<u8>` is ordered and `Option<bool>` is not), and `Option<T>` is written `T?` in every type position (§1.2.15). `?` (§1.8.14) is the function of the trait `Try` that `Option` implements, a left-out trailing parameter (§3.2.2) is `Omittable::omitted()`, which is `None` for `T?`, and an argument that is a `T` where a `T?` is wanted is `Lift::lift(x)`, `Some(x)` (§3.2.3); all three are in H.10. Its methods are declared there too, written in MSL, with no intrinsic body except `expect` (§22.11); one that takes a closure is generic with an `Fn` bound. `unwrap` is `match self { Some(v) => v, None => panic("unwrap on None") }`, `panic` being the `std::core` function of §1 rule 11.
+`Option` is declared in the standard library as an ordinary enum, in MSL (`std/option.msl`): `#[derive(..)] pub enum Option<T> { None, Some(T) }`, with `Some` and `None` re-exported by the prelude. No rule of the compiler names it: it is laid out by the derived-enum rule of §2 (one tag level, true for `Some`, then `T`), it has the traits that every enum has when its parts have them (so `Option<u8>` is ordered and `Option<bool>` is not), and `Option<T>` is written `T?` in every type position (§1.2.15). `?` (§1.8.14) is the function of the trait `Try` that `Option` implements, a left-out trailing parameter (§3.2.2) is `Omittable::omitted()`, which is `None` for `T?`, and an argument that is a `T` where a `T?` is wanted is `Lift::lift(x)`, `Some(x)` (§3.2.3); all three are in H.10. Its methods are declared there too, written in MSL, with no intrinsic body except `unwrap` (§22.11); one that takes a closure is generic with an `Fn` bound. `unwrap` gives what `match self { Some(v) => v, None => panic("unwrap on None") }` gives, `panic` being the `std::core` function of §1 rule 11.
 
 | Name | Signature | Note |
 | --- | --- | --- |
 | `is_some` | `fn is_some(self) -> bool` |  |
 | `is_none` | `fn is_none(self) -> bool` |  |
 | `unwrap` | `fn unwrap(self) -> T` | panics on `None` (§1 rule 11) |
-| `expect` | `fn expect(self, msg: str) -> T` | panics on `None` |
 | `unwrap_or` | `fn unwrap_or(self, d: T) -> T` |  |
 | `unwrap_or_else` | `fn unwrap_or_else<F: Fn() -> T>(self, f: F) -> T` |  |
 | `map` | `fn map<U, F: Fn(T) -> U>(self, f: F) -> U?` |  |
 | `and_then` | `fn and_then<U, F: Fn(T) -> U?>(self, f: F) -> U?` |  |
 | `or` | `fn or(self, o: T?) -> T?` |  |
 
+`expect` is no method of the library: `o.expect("msg")` is `E0161`, like any name this appendix does not list. What it did is written as a `where` (§8.1.1), or as a param with no default.
+
 **Dynamic semantics**
 
 1. `is_some` is true for a `Some`, `is_none` for `None`.
-2. `unwrap` and `expect` yield the payload of a `Some` and panic on `None`. The diagnostic of `expect` carries `msg`. At elaboration the panic is `E0104`; in a run it is `E0105` naming the instance and the time, whether or not a guard stands in the same expression.
+2. `unwrap` yields the payload of a `Some` and panics on `None`. At elaboration the panic is `E0104`; in a run it is `E0105` naming the instance and the time, whether or not a guard stands in the same expression.
 3. `unwrap_or(d)` yields the payload of a `Some`, and `d` on `None`; `d` is always evaluated. `unwrap_or_else(f)` yields `f()` on `None` and calls `f` only then.
 4. `map(f)` is `Some(f(v))` for `Some(v)` and `None` for `None`. `and_then(f)` is `f(v)` for `Some(v)` and `None` for `None`.
 5. `a.or(b)` is `a` when `a` is a `Some`, and `b` otherwise.
@@ -290,6 +291,7 @@ The traits a model may name in a bound, a derive or an `impl`. Each is declared 
 | `From<T>` | `impl From<A> for B`, `B: From<A>` | `B::from(a)`; a total conversion |
 | `Zero` | `trait Zero { const ZERO: Self; }`, `T: Zero` | implemented for the integer and float types; the start of `sum` |
 | `IntoIterator<T>` | `trait IntoIterator<T> { fn into_iter(self) -> Iterator<T>; }` | implemented for `Iterator<T>`, for integer `Range<T>` and for `[T; N]`; `zip` takes any |
+| `InstanceMultiplicity` | `impl InstanceMultiplicity for M { fn count(self) -> f64 { … } }` | the instance of `M` stands for `count` copies side by side (§8.5.6); a module opts in |
 
 **Static semantics**
 

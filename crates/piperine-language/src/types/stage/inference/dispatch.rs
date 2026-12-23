@@ -7,9 +7,9 @@ use crate::types::generics::bounds::BoundCheck;
 use crate::types::check::Checker;
 use crate::types::{ArgumentMatch, Callee, CheckedType, GenericSignature, GenericValue, Substitution};
 
-use super::environments::EnvironmentId;
-use super::inference::StageInference;
-use super::StageContract;
+use super::super::environments::EnvironmentId;
+use super::StageInference;
+use super::super::StageContract;
 
 /// A call through a bound as written: the trait's item, the type it is made on and the arguments it gives the trait.
 struct BoundCall {
@@ -25,7 +25,7 @@ impl StageInference<'_, '_> {
     /// The functions the call `expr` through a bound runs in the current environment, each with the environment its body
     /// is read in; `None` for any other call, when the instance does not fix the receiver, or when the trait's function
     /// writes its stage (`#[stage]`), which is the contract of every `impl`.
-    pub(super) fn bound_targets(&mut self, expr: BodyExpressionId) -> Option<Vec<(DeclarationId, EnvironmentId)>> {
+    pub(in crate::types::stage) fn bound_targets(&mut self, expr: BodyExpressionId) -> Option<Vec<(DeclarationId, EnvironmentId)>> {
         let BoundCall { item, receiver, wanted } = self.bound_call(expr)?;
         if StageContract::of(self.design, item).result().is_some() {
             return None;
@@ -109,7 +109,7 @@ impl StageInference<'_, '_> {
 
     /// The environment the body of the function or `impl` a call names is read in: what the check inferred for its type
     /// parameters, each read under the current environment.
-    pub(super) fn callee_environment(&mut self, expr: BodyExpressionId) -> EnvironmentId {
+    pub(in crate::types::stage) fn callee_environment(&mut self, expr: BodyExpressionId) -> EnvironmentId {
         let outer = self.environment();
         let mut bindings = Substitution::new();
         if let Some(instantiation) = self.types.instantiation(expr) {

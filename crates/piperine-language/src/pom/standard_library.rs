@@ -14,7 +14,7 @@ use crate::msl::words::AttributeWord;
 use crate::msl::{Lexer, Span};
 
 /// The embedded files as `(path, text)`; the first is the root of `std`.
-pub(crate) const EMBEDDED: [(&str, &str); 49] = [
+pub(crate) const EMBEDDED: [(&str, &str); 50] = [
     ("std/lib.msl", include_str!("../../std/lib.msl")),
     ("std/constants.msl", include_str!("../../std/constants.msl")),
     ("std/carriers.msl", include_str!("../../std/carriers.msl")),
@@ -36,6 +36,7 @@ pub(crate) const EMBEDDED: [(&str, &str); 49] = [
     ("std/spice/mod.msl", include_str!("../../std/spice/mod.msl")),
     ("std/spice/constants.msl", include_str!("../../std/spice/constants.msl")),
     ("std/spice/temperature.msl", include_str!("../../std/spice/temperature.msl")),
+    ("std/spice/multiplicity.msl", include_str!("../../std/spice/multiplicity.msl")),
     ("std/spice/junction.msl", include_str!("../../std/spice/junction.msl")),
     ("std/spice/passive/mod.msl", include_str!("../../std/spice/passive/mod.msl")),
     ("std/spice/passive/capacitor.msl", include_str!("../../std/spice/passive/capacitor.msl")),

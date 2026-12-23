@@ -19,13 +19,32 @@ impl<'checker, 'design> ResolveChoice<'checker, 'design> {
         ResolveChoice { checker }
     }
 
-    /// The `impl` of `nature` the drive `value` picks (§5.2.15): the one whose `X` is the type of
-    /// the expression. A type no `impl` takes is `E0180` naming the nature and the types its
+    /// The `impl` a drive of a part of a carrier of `nature` that holds a `carried` picks: `impl Resolve<V>`, whose drives are of
+    /// the type the carrier reads. `None` after `E0180` at `value` when the nature has none.
+    pub(in crate::types) fn pick_carried(&mut self, (nature, carried): (DeclarationId, &CheckedType), value: BodyExpressionId) -> Option<ResolveImpl> {
+        let picked = ResolveImpls::new(self.checker).of_carrier(nature, carried).into_iter().find(|candidate| candidate.driven == *carried);
+        if picked.is_none() {
+            let design = self.checker.state.design;
+            let name = design.declaration_data(nature).name.as_ref().map_or_else(String::new, |name| name.text.clone());
+            let (file, span) = (self.checker.file_of_expression(value), design.expression_node(value).span);
+            let message = format!("a drive of a part of a carrier of `{name}` is a drive of the type it reads, `{0}`, and `{name}` has no `impl Resolve<{0}>` (§5.2.15)", carried.name(design));
+            self.checker.coded(file, "E0180", span, message, "no drive of this type");
+            self.checker.expressions().infer(value);
+        }
+        picked
+    }
+
+    /// The `impl` the drive `value` of a carrier of `nature` that holds a `carried` picks (§5.2.15), among those written for the
+    /// nature with that argument: the one whose `X` is the type of the expression. A type no `impl` takes is `E0180` naming the nature and the types its
     /// `impl`s take; a literal several `impl`s accept is `E0181`. The pick is recorded for the
     /// elaborator; `None` after a report.
-    pub(in crate::types) fn pick(&mut self, nature: DeclarationId, value: BodyExpressionId) -> Option<ResolveImpl> {
+    ///
+    /// `(held, levels)` is what the place reads: for a whole array of carriers, of `levels` levels, the value is the array of the
+    /// drives of its elements, each an `X`.
+    pub(in crate::types) fn pick(&mut self, (nature, carried): (DeclarationId, &CheckedType), (held, levels): (&CheckedType, usize), value: BodyExpressionId) -> Option<ResolveImpl> {
+        let written = |driven: &CheckedType| held.with_element(levels, driven);
         let design = self.checker.state.design;
-        let impls = ResolveImpls::new(self.checker).of(nature);
+        let impls = ResolveImpls::new(self.checker).of_carrier(nature, carried);
         let nature_name = design.declaration_data(nature).name.as_ref().map_or_else(String::new, |n| n.text.clone());
         let takes = impls.iter().map(|candidate| format!("`{}`", candidate.driven.name(design))).collect::<Vec<_>>().join(", ");
         let (file, span) = (self.checker.file_of_expression(value), design.expression_node(value).span);
@@ -33,7 +52,7 @@ impl<'checker, 'design> ResolveChoice<'checker, 'design> {
             [] => return None,
             [only] => {
                 let mark = self.checker.state.diagnostics.count();
-                self.checker.expressions().check_as(value, &only.driven, "E0180");
+                self.checker.expressions().check_as(value, &written(&only.driven), "E0180");
                 self.checker.state.diagnostics.annotate_since(mark, "E0180", &format!(": a drive of `{nature_name}` is a `{}` (its `impl Resolve`, §5.2.15)", only.driven.name(design)));
                 only.clone()
             }
@@ -43,7 +62,7 @@ impl<'checker, 'design> ResolveChoice<'checker, 'design> {
                     Some(_) => several.iter().filter(|candidate| matches!(candidate.driven, CheckedType::UnsignedInteger(_) | CheckedType::Integer(_))).collect(),
                     None => {
                         let found = self.checker.expressions().infer(value)?;
-                        several.iter().filter(|candidate| found.fits(&candidate.driven)).collect()
+                        several.iter().filter(|candidate| found.fits(&written(&candidate.driven))).collect()
                     }
                 };
                 match accepting.as_slice() {
@@ -54,7 +73,7 @@ impl<'checker, 'design> ResolveChoice<'checker, 'design> {
                     }
                     [one] => {
                         if bare.is_some() {
-                            self.checker.expressions().check_as(value, &one.driven, "E0180");
+                            self.checker.expressions().check_as(value, &written(&one.driven), "E0180");
                         }
                         (*one).clone()
                     }

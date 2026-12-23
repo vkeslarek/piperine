@@ -85,14 +85,14 @@ fn an_analog_loop_that_contributes_or_places_is_unrolled() {
         assert!(text.contains(&format!("(({k}u8 as f64) * probe(a, gnd))")), "iteration {k} reads its own constant:\n{text}");
     }
 
-    // §8.3.4 (CV-02 AC 2): each iteration's placement is a distinct instance, named by the hoisting
-    // rule in unrolled order, and its argument reads that iteration's loop variable.
+    // §8.3.4 (CV-02 AC 2): each iteration's placement is a distinct instance, named by its
+    // position as written and the index of the loop (§21 rule 3), and its argument reads that iteration's loop variable.
     let src = format!("{LAG}module Top() {{ signal a: Electrical; signal o: Electrical; }}\nanalog for Top {{ for k in 0..3u8 {{ i(o) +> Lag(v(a) * (k as f64)); }} }}");
     let ir = SourceElaboration::ir(&src, "Top");
     let top = ir.bodies().find(|b| b.name() == "Top").expect("Top");
     let names: Vec<&str> = top.nodes().iter().map(|n| n.name.as_str()).collect();
-    assert_eq!(names, ["a", "o", "Lag$0.y", "Lag$1.y", "Lag$2.y"], "one node per iteration");
-    assert_eq!(top.hoisted().iter().map(|h| h.name.as_str()).collect::<Vec<_>>(), ["Lag$0", "Lag$1", "Lag$2"]);
+    assert_eq!(names, ["a", "o", "Lag#[0][0].y", "Lag#[0][1].y", "Lag#[0][2].y"], "one node per iteration");
+    assert_eq!(top.hoisted().iter().map(|h| h.name.as_str()).collect::<Vec<_>>(), ["Lag#[0][0]", "Lag#[0][1]", "Lag#[0][2]"]);
     let text = ir.print_structural();
     for k in 0..3 {
         assert!(text.contains(&format!("(probe(a, gnd) * ({k}u8 as f64))")), "instance {k} takes its iteration's argument:\n{text}");

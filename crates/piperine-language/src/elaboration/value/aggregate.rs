@@ -271,8 +271,14 @@ impl ValueLowering<'_, '_, '_> {
         // one element of an array of carriers is read through the element, never through the array (`elements.rs`)
         match self.digital().element_lookup(scope, expr) {
             ElementLookup::Found(element) => return Some(self.digital().carrier_element_read(scope, element, origin)),
+            // a sub-array `g[r]` of a nested array is the array of its elements' values
+            ElementLookup::Part(run) => return Some(self.digital().run_read(scope, &run, &origin)),
             ElementLookup::Failed => return None,
             ElementLookup::No => {}
+        }
+        // one element of a `let` written in generation is the value of its iteration, never read through the array
+        if let Some(element) = self.structure().generated_let_element(scope, expr, &origin) {
+            return element;
         }
         let whole = self.lower_expression(scope, base)?;
         let ValueType::Array(element, length) = self.type_of(whole) else {

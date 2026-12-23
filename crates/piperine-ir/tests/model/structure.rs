@@ -701,7 +701,7 @@ fn the_structure_records_print_and_round_trip() {
     spec.branches = vec![Branch { plus: Terminal::Node(1), minus: Terminal::Node(0), kind: BranchKind::Potential }];
     let body = b.body(spec);
     b.inflow(body, Inflow { port: 0, branch: 0 }).expect("a body this builder handed out");
-    b.hoisted(body, Hoisted { name: "lag".into(), module: "Lag".into(), origin: Placements::at(7) }).expect("a body this builder handed out");
+    b.hoisted(body, Hoisted { name: "lag".into(), module: "Lag".into(), origin: Placements::at(7), params: vec![], branches: vec![] }).expect("a body this builder handed out");
     b.merge(body, Merge { plus: Terminal::Node(0), minus: Terminal::Node(1) }).expect("a body this builder handed out");
     let top = b.instance(InstanceSpec { path: "Rec".into(), name: "Rec".into(), body, parent: None, nodes: vec![NodeRef::Ground, NodeRef::Ground], params: vec![], origin: Placements::at(1) });
     let ir = b.finish(top);

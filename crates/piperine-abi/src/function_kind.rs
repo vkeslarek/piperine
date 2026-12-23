@@ -3,15 +3,13 @@
 
 use crate::shape::specification::{Aspect, FunctionSpecification};
 
-/// Whether a function is analog, digital, or neither (ABI §7.2).
+/// Whether a function is analog or digital (ABI §7.2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum FunctionKind {
-    /// Writes an analog table or the step bound; the analog solver calls it.
+    /// Writes no pin; the analog solver calls it. One that writes nothing, or only traces, is called for its fault and its records.
     Analog,
     /// Writes a pin; the digital solver calls it.
     Digital,
-    /// Writes nothing; no solver calls it.
-    Neither,
 }
 
 impl FunctionKind {
@@ -22,29 +20,22 @@ impl FunctionKind {
         Self::of_aspect_list(function.writes.iter().map(|typed| typed.write.aspect()))
     }
 
-    /// Whether a solve ever calls the function (ABI §7.2): an analog function that writes something other than a
-    /// trace. A function that writes nothing is neither kind, and one whose only writes are traces is analog but
-    /// never called, because a trace never causes a call (ABI §6.6).
-    pub fn is_called(function: &FunctionSpecification) -> bool {
-        Self::of(function) == FunctionKind::Analog && function.writes.iter().any(|typed| typed.write.aspect() != Aspect::TraceRecord)
-    }
-
-    /// The kind of a function that writes exactly these aspects.
+    /// The kind of a function that writes exactly these aspects: digital when it writes a pin and no analog table.
     pub fn of_aspect_list(written: impl IntoIterator<Item = Aspect>) -> FunctionKind {
-        let mut kind = FunctionKind::Neither;
+        let mut kind = FunctionKind::Analog;
         for aspect in written {
             match Self::of_aspect(aspect) {
-                FunctionKind::Analog => return FunctionKind::Analog,
-                FunctionKind::Digital => kind = FunctionKind::Digital,
-                FunctionKind::Neither => {}
+                Some(FunctionKind::Analog) => return FunctionKind::Analog,
+                Some(FunctionKind::Digital) => kind = FunctionKind::Digital,
+                None => {}
             }
         }
         kind
     }
 
     /// The kind a write of this aspect gives: analog for the analog tables and
-    /// `STEP_BOUND`, digital for a pin, neither for an aspect no function writes.
-    pub const fn of_aspect(aspect: Aspect) -> FunctionKind {
+    /// `STEP_BOUND`, digital for a pin, `None` for an aspect no function writes.
+    pub const fn of_aspect(aspect: Aspect) -> Option<FunctionKind> {
         match aspect {
             Aspect::TermValue
             | Aspect::TermDelay
@@ -57,10 +48,16 @@ impl FunctionKind {
             | Aspect::CrossingValue
             | Aspect::OperatingPointVariableValue
             | Aspect::TraceRecord
-            | Aspect::StepBound => FunctionKind::Analog,
-            Aspect::DiscretePinValue | Aspect::EventPinFired => FunctionKind::Digital,
-            _ => FunctionKind::Neither,
+            | Aspect::StepBound => Some(FunctionKind::Analog),
+            Aspect::DiscretePinValue | Aspect::EventPinFired => Some(FunctionKind::Digital),
+            _ => None,
         }
+    }
+
+    /// Whether every solve calls the analog function that writes exactly these aspects for itself, not for a value it
+    /// writes (ABI §7.2): it writes nothing, or only traces.
+    pub fn is_called_for_itself(written: impl IntoIterator<Item = Aspect>) -> bool {
+        written.into_iter().all(|aspect| aspect == Aspect::TraceRecord)
     }
 }
 
@@ -74,14 +71,6 @@ mod tests {
     struct WritingFunction;
 
     impl WritingFunction {
-        fn function(writes: &[Write]) -> FunctionSpecification<'static> {
-            let mut function = FunctionSpecification::new("f");
-            for write in writes {
-                function.write::<f64>(*write);
-            }
-            function
-        }
-
         fn kind(writes: &[Write]) -> FunctionKind {
             let mut function = FunctionSpecification::new("f");
             for write in writes {
@@ -92,7 +81,7 @@ mod tests {
     }
 
     #[test]
-    fn a_function_is_analog_digital_or_neither_by_what_it_writes() {
+    fn a_function_is_analog_or_digital_by_what_it_writes() {
         let analog = [
             Write::term_value(TermIndex::at(0)),
             Write::term_delay(TermIndex::at(0)),
@@ -111,7 +100,7 @@ mod tests {
         for write in digital {
             assert_eq!(WritingFunction::kind(&[write]), FunctionKind::Digital, "{:?}", write.aspect());
         }
-        assert_eq!(WritingFunction::kind(&[]), FunctionKind::Neither);
+        assert_eq!(WritingFunction::kind(&[]), FunctionKind::Analog, "a function with no write runs for its fault");
     }
 
     #[test]
@@ -120,19 +109,21 @@ mod tests {
     }
 
     #[test]
-    fn a_function_is_called_unless_it_writes_nothing_or_only_traces() {
-        assert!(!FunctionKind::is_called(&FunctionSpecification::new("f")));
-        assert!(!FunctionKind::is_called(&WritingFunction::function(&[Write::trace_record(TraceIndex::at(0))])));
-        assert!(FunctionKind::is_called(&WritingFunction::function(&[Write::trace_record(TraceIndex::at(0)), Write::step_bound()])));
-        assert!(FunctionKind::is_called(&WritingFunction::function(&[Write::term_value(TermIndex::at(0))])));
-        assert!(!FunctionKind::is_called(&WritingFunction::function(&[Write::discrete_pin_value(DiscretePinIndex::at(0))])));
+    fn a_function_that_writes_nothing_or_only_traces_is_called_for_itself() {
+        let trace = Write::trace_record(TraceIndex::at(0));
+        let asked = |writes: &[Write]| FunctionKind::is_called_for_itself(writes.iter().map(|write| write.aspect()));
+        assert!(asked(&[]));
+        assert!(asked(&[trace]));
+        assert!(!asked(&[trace, Write::step_bound()]));
+        assert!(!asked(&[Write::term_value(TermIndex::at(0))]));
+        assert!(!asked(&[Write::discrete_pin_value(DiscretePinIndex::at(0))]));
     }
 
     #[test]
-    fn a_function_that_only_reads_is_neither() {
+    fn a_function_that_only_reads_is_analog() {
         let mut function = FunctionSpecification::new("f");
         function.read::<f64>(crate::shape::specification::Read::time());
-        assert_eq!(FunctionKind::of(&function), FunctionKind::Neither);
+        assert_eq!(FunctionKind::of(&function), FunctionKind::Analog);
     }
 
     #[test]

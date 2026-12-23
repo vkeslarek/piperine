@@ -77,7 +77,7 @@ impl<'d> Declaration<'d> {
                 body_items(&mut roots);
             }
             DeclarationKind::Const(c) => roots.extend(c.value),
-            DeclarationKind::Signal(s) => roots.extend(s.initial_value),
+            DeclarationKind::Signal(s) => roots.extend(s.initial_value.into_iter().chain(s.where_)),
             DeclarationKind::Let(l) => roots.push(l.value),
             DeclarationKind::Definition(d) => {
                 roots.extend([d.place, d.value]);

@@ -1,0 +1,14 @@
+//! Twin of `sensed_current.cir`: a voltage that is 2000 ohm times the current of a sensed branch.
+mod devices;
+use devices::*;
+use std::spice::source::SensingBehavioralVoltageSource;
+
+module SensedCurrent() {
+    signal a: Electrical;
+    signal mid: Electrical;
+    signal r#out: Electrical;
+    let v1 = Source { dc: 1.0 }(a, gnd);
+    let load = Resistor { r: 1000.0 }(mid, gnd);
+    let b1 = SensingBehavioralVoltageSource(r#out, gnd, [], [a], [mid]) { value: |[], [sp], [sn], _| 2000.0 * i(sp, sn) };
+    let r1 = Resistor { r: 1000.0 }(r#out, gnd);
+}

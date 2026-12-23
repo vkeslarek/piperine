@@ -6,6 +6,7 @@ mod diode;
 mod function_grid;
 mod gates;
 mod mosfet;
+mod multiplicity;
 mod bipolar;
 mod line;
 mod passive;

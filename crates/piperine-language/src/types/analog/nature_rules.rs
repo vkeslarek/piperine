@@ -2,6 +2,7 @@
 //! it has, whether an `impl Resolve` combines them, and whether its branches carry a flow.
 
 use crate::types::generics::generics::GenericSignature;
+use crate::types::{CheckedType, ImplTable};
 use crate::pom::{DeclarationId, DeclarationKind, Design, NatureKind};
 
 /// What a nature's kind decides for the rules of `types/`: the one owner of "what kind of carrier
@@ -24,6 +25,19 @@ pub(in crate::types) struct NatureRules {
 }
 
 impl NatureRules {
+    /// The rules of a carrier of `nature` that holds a `value`: whether it is resolved is decided per instantiation (§4 rule 8,
+    /// §8.2.10), so `impl Resolve<u8> for Wire<u8>` gives `Wire<u8>` one drive per module and leaves `Wire<bool>` one driver. In
+    /// the definition of a generic item a type parameter is every type it may become: only an `impl` written for every
+    /// one of them resolves it.
+    pub(in crate::types) fn of_carrier(design: &Design, nature: DeclarationId, value: &CheckedType) -> NatureRules {
+        let rules = Self::of(design, nature);
+        if !rules.resolved || !matches!(design.declaration_data(nature).kind, DeclarationKind::Nature(_)) {
+            return rules;
+        }
+        let resolved = design.resolve_impls_of(nature).into_iter().any(|implementation| ImplTable::carries(design, implementation, value));
+        NatureRules { one_driver: !resolved, resolved, ..rules }
+    }
+
     /// The rules of `nature`; a declaration that is no nature (or an invalid one) has none of the
     /// three, so no rule that asks is satisfied by it.
     pub(in crate::types) fn of(design: &Design, nature: DeclarationId) -> NatureRules {

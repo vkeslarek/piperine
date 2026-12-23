@@ -253,11 +253,12 @@ fn inertial_delays_and_swallows_short_pulses() {
     // §22.5.8 rules 1 and 2, at two enums with a `Default`: with `tpd` = 5 ns a level held 20 ns and one held 6 ns pass 5 ns
     // late, and the 3 ns pulse does not pass: `y`, read every ns, is what Rust's filter holds at that instant
     let tpd = 5e-9;
-    for (bench, first, table) in [("LevelBench", "Low", InertialLabels::LEVELS), ("ModeBench", "Idle", InertialLabels::MODES)] {
+    // one stream is one for the design (§19 rule 12), so each enum records on its own
+    for (bench, stream, first, table) in [("LevelBench", "y", "Low", InertialLabels::LEVELS), ("ModeBench", "mode", "Idle", InertialLabels::MODES)] {
         let held = Section22::inertial(first, &table, tpd);
         assert!(held.len() < table.len() + 1, "{bench}: the 3 ns pulse is swallowed");
         let records = StdModels::records("inertial.msl", bench, 100e-9, 1e-9);
-        let seen = StdModels::of_stream(&records, "y");
+        let seen = StdModels::of_stream(&records, stream);
         assert!(seen.len() >= 99, "{bench}: one reading per ns: {}", seen.len());
         for record in seen {
             assert_eq!(InertialLabels::recorded(record), Section22::held_at(&held, record.time), "{bench}: y at {}", record.time);

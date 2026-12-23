@@ -6,11 +6,12 @@
 //! byte, nonzero when it fires (ABI §7.1). An event fires when its source fired and its guard
 //! holds; the guard is evaluated only then.
 
+pub(crate) mod commit_checks;
 pub mod cross;
 pub mod reaction;
 
 use piperine_abi::raw::aspect;
-use piperine_ir::{Body, EventSource, Ir, ValueType};
+use piperine_ir::{Body, CarrierRole, EventSource, Ir, ValueType};
 use piperine_plan::{BodyPlan, FunctionPlan, PlanMode, PlanSource, PlanTarget};
 
 use crate::TranspileError;
@@ -57,16 +58,9 @@ impl<'a> DigitalPrinter<'a> {
 
     /// The name of the Rust function that runs function `f` of the plan.
     pub fn function_name(&self, f: &FunctionPlan) -> String {
-        let carrier = |k: u32| {
-            let c = self.body.drives().get(k as usize).map_or(u32::MAX, |d| d.carrier);
-            self.body.carriers().get(c as usize).map_or_else(|| format!("drive{k}"), |x| Text::identifier(&x.name))
-        };
         match f.mode {
-            PlanMode::Drive(k) => match self.body.drives().get(k as usize).and_then(|d| d.element) {
-                Some(element) => format!("{}_element{element}_drive", carrier(k)),
-                None => format!("{}_drive", carrier(k)),
-            },
-            PlanMode::DelayedEvent(k) => format!("{}_drive_changed", carrier(k)),
+            PlanMode::Drive(k) => format!("{}_drive", Text::identifier(&self.names.driven_name(k))),
+            PlanMode::DelayedEvent(k) => format!("{}_drive_changed", Text::identifier(&self.names.driven_name(k))),
             PlanMode::Event(k) => format!("event{k}"),
             PlanMode::Cross(k) => format!("cross{k}"),
             PlanMode::Ttol(k) => format!("ttol{k}"),
@@ -126,8 +120,12 @@ impl<'a> DigitalPrinter<'a> {
                 Some(carrier) => pin(&carrier.value_type)?,
                 None => return Ok(None),
             },
+            // the undelayed value of a resolved carrier's drive has the type it is driven with, not the one it reads (§5.2.15)
             PlanSource::Delayed(k) => match self.body.carriers().get(carrier_of_drive(k) as usize) {
-                Some(carrier) => pin(&carrier.value_type)?,
+                Some(carrier) => pin(match &carrier.role {
+                    CarrierRole::Resolved { driven: Some(driven), .. } => driven,
+                    _ => &carrier.value_type,
+                })?,
                 None => return Ok(None),
             },
             PlanSource::CarrierChanged(_)
@@ -255,7 +253,11 @@ impl<'a> DigitalPrinter<'a> {
         let Some(carrier) = self.body.carriers().get(drive.carrier as usize) else {
             return Err(self.unsupported(&format!("a drive of carrier {}", drive.carrier)));
         };
-        let values = ExpressionPrinter::of_digital(self.ir, self.body).with_reads(self.reads());
+        // the elaborator makes one drive of the whole value of the definitions of its fields
+        if !drive.path.is_empty() {
+            return Err(self.unsupported(&format!("a drive of a part of the value of `{}`", carrier.name)));
+        }
+        let values = ExpressionPrinter::of_drive(self.ir, self.body).with_reads(self.reads());
         let value = values.expression(drive.value)?;
         let mut lines = self.binds(&values, access, &f.reads, &[])?;
         let mut t = Text::new();

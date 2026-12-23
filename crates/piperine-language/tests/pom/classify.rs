@@ -809,7 +809,7 @@ fn h(s: S) -> f64 {
     assert_eq!(seen, [("a".to_string(), field("a")), ("q".to_string(), PomResolution::Unresolved), ("b".to_string(), field("b"))]);
 }
 
-/// §8.4.8: a member that is missing or not `pub` is `E0343`.
+/// §8.2.8: a member its module lacks is `E0161` (`E0343` is an item that exists and is not `pub`).
 #[test]
 fn missing_instance_member_is_e0343() {
     let src = "\
@@ -821,12 +821,12 @@ module Top(a: Electrical) {
 }
 ";
     let design = PreludeDesign::with_prelude(src);
-    let errors = PreludeDesign::with_code(&design, "E0343");
+    let errors = PreludeDesign::with_code(&design, "E0161");
     assert_eq!(errors.len(), 1, "{:?}", design.diagnostics());
     assert_eq!(PreludeDesign::primary_text(&design, errors[0]), "nope");
     assert!(errors[0].diagnostic.message.contains("Cell"), "{:?}", errors[0]);
     assert_eq!(PreludeDesign::member_resolution(&design, "c.nope"), PomResolution::Unresolved);
-    assert_eq!(PomSource::codes(&design), ["E0343"]);
+    assert_eq!(PomSource::codes(&design), ["E0161"]);
 }
 
 #[test]

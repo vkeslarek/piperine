@@ -27,14 +27,9 @@ Value	Call	syntax kinds not typed here	unreachable, deleted	6
 Value	CallOfFunctionWithNoBodyExtern	the four extern rows	re-owned (foreign-models)	outside
 Value	CallOfGenericExternFunction	the four extern rows	re-owned (foreign-models)	outside
 Value	CallOfStructOrVariantWithNamed	control flow and let forms	implemented; break/continue/return outside its target E0185	6
-Value	CallOfThisDeclaration	syntax kinds not typed here	unreachable, deleted	6
 Value	CallOfValueThatIsNotFunction	control flow and let forms	implemented; break/continue/return outside its target E0185	6
-Value	CallOfValueWhoseTypeIsUnknown	checker left no answer	deleted (elaboration does not run after a failed check; an invariant is P0004) (T376)	9
 Value	CallThatIsNotFunctionCall	syntax kinds not typed here	unreachable, deleted	6
-Value	CallTypeCheckerDidNotResolve	checker left no answer	deleted (elaboration does not run after a failed check; an invariant is P0004)	9
-Value	CallWhoseArgumentsTypeCheckerDidNot	checker left no answer	deleted (elaboration does not run after a failed check; an invariant is P0004)	9
 Value	CalleeWhoseFunctionValueHasNoFunction	control flow and let forms	implemented; break/continue/return outside its target E0185	6
-Value	CarrierOfChildReadByItsParent	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
 Value	Closure	syntax kinds not typed here	unreachable, deleted	6
 Value	ClosureParameterThatIsNotName	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	ClosureWithAnotherNumberOfParametersThan	control flow and let forms	implemented; break/continue/return outside its target E0185	6
@@ -45,7 +40,6 @@ Value	Continue	syntax kinds not typed here	unreachable, deleted	6
 Value	Contribution	syntax kinds not typed here	unreachable, deleted	6
 Value	DeferredLetOfTypeWithNoZero	control flow and let forms	implemented; break/continue/return outside its target E0185 (T298)	6
 Value	DeferredLetWhosePatternIsNotName	control flow and let forms	implemented; break/continue/return outside its target E0185	6
-Value	DriveOfChildCarrierThatIsNot	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
 Value	EmptyStatement	syntax kinds not typed here	unreachable, deleted	6
 Value	EnumOfOneVariantWhoseTagHas	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	EnumWhoseTagHasMoreThan64Levels	types	unimplemented; L110	6
@@ -53,14 +47,9 @@ Value	CastToWidthWrittenAsExpression	types	unimplemented; L115 (T753)	6
 Value	SumThroughWrittenAdd	iterators	unimplemented; L114 (T753)	6
 Value	EventPassedAsSelf	elaboration values	implemented (T279)	6
 Value	ExpressionStatement	syntax kinds not typed here	unreachable, deleted	6
-Value	ExpressionTypeCheckerGaveNoValueType	checker left no answer	deleted (elaboration does not run after a failed check; an invariant is P0004) (T582)	9
 Value	ExternFunction	the four extern rows	re-owned (foreign-models)	outside
 Value	ExternModule	the four extern rows	re-owned (foreign-models)	outside
 Value	FieldAccess	syntax kinds not typed here	unreachable, deleted	6
-Value	FieldAccessThatIsNotItemOf	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
-Value	FieldOfChildOfChild	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
-Value	FieldOfElementOfArrayOfBundles	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
-Value	FieldOfSomethingThatIsNotName	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
 Value	FieldOfTypeInValueType	types	implemented or the code of the type rule	6
 Value	FlipType	syntax kinds not typed here	unreachable, deleted	6
 Value	ForLoop	syntax kinds not typed here	unreachable, deleted	6
@@ -84,7 +73,6 @@ Value	InsideTupleType	syntax kinds not typed here	unreachable, deleted	6
 Value	IntegerType	syntax kinds not typed here	unreachable, deleted	6
 Value	IsEmptyOfRangeWithMissingBound	unnamed by any sub-family (design D-1)	implemented (T302)	6
 Value	ItemInsideBlock	items in odd positions	implemented	6
-Value	ItemOfChildPlacedInGenerationRead	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
 Value	IteratorConsumerWithOtherArgumentsThanRow	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	IteratorMethodOutsideAppendix	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	IteratorThatIsNotChainWrittenWhere	control flow and let forms	implemented; break/continue/return outside its target E0185	6
@@ -105,16 +93,11 @@ Value	MatchWhoseLastArmHasGuard	control flow and let forms	implemented; break/co
 Value	MethodCall	syntax kinds not typed here	unreachable, deleted	6
 Value	MethodOutsideCatalogue	unnamed by any sub-family (design D-1)	E0161 (T302)	6
 Value	NameAsValue	syntax kinds not typed here	unreachable, deleted	6
-Value	NameOfChildThatIsNotOne	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
 Value	NameOfWhichHasFieldsUsedAs	unnamed by any sub-family (design D-1)	E0161 (T302)	6
 Value	NameWhoseTypeIsNotValueType	control flow and let forms	implemented; break/continue/return outside its target E0185 (T582)	6
-Value	NameWhoseTypeIsUnknown	checker left no answer	deleted (elaboration does not run after a failed check; an invariant is P0004)	9
 Value	NameWithNoValueHere	unnamed by any sub-family (design D-1)	E0161 (T302)	6
-Value	NodeDeclaredInGenerationOfModuleParent	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
 Value	NodeOfChildReadAsValue	unnamed by any sub-family (design D-1)	E0180 (T302)	6
-Value	NodeOfChildReadByItsParent	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
 Value	NodeOrPortReadAsValue	six rows named with their codes	E0180	6
-Value	OfWholeArrayOfCarriersOrOf	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
 Value	OperatorAdd	syntax kinds not typed here (operators)	implemented as the trait call of P1.2 (operators are calls)	6
 Value	OperatorBitAnd	syntax kinds not typed here (operators)	implemented as the trait call of P1.2 (operators are calls)	6
 Value	OperatorBitOr	syntax kinds not typed here (operators)	implemented as the trait call of P1.2 (operators are calls)	6
@@ -134,14 +117,10 @@ Value	OperatorShiftRight	syntax kinds not typed here (operators)	implemented as 
 Value	OperatorSubtract	syntax kinds not typed here (operators)	implemented as the trait call of P1.2 (operators are calls)	6
 Value	OutsideFunctionThatReturnsOption	six rows named with their codes	E0185 outside a function, E0180 with no Try impl	6
 Value	ParamBlockOnCall	syntax kinds not typed here	unreachable, deleted	6
-Value	ParamOfAnotherModule	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
-Value	ParamOfChildThatNoPlacementValue	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
 Value	ParenthesizedExpression	syntax kinds not typed here	unreachable, deleted	6
-Value	PartOfArrayOfGeneratedInstancesAs	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
 Value	PathExpression	syntax kinds not typed here	unreachable, deleted	6
 Value	PatternOtherThanNameOrTupleOf	unnamed by any sub-family (design D-1)	implemented (T302)	6
 Value	PatternWithFieldsThatNamesNoVariant	unnamed by any sub-family (design D-1)	E0161 (T302)	6
-Value	PlacementUsedAsValue	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
 Value	PresenceReadThroughFormProbeDoesNotFollow	all	unimplemented; L111 (T660)	6
 Value	RangeExpression	syntax kinds not typed here	unreachable, deleted	6
 Value	RangeOfAnythingButIntegers	control flow and let forms	implemented; break/continue/return outside its target E0185	6
@@ -153,7 +132,6 @@ Value	ResolvedCarrierWhoseDriveTypeHasNo	unnamed by any sub-family (design D-1)	
 Value	Return	syntax kinds not typed here	unreachable, deleted	6
 Value	ReturnOutsideFunctionThatReturnsEarly	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	RevOfIteratorThatWasFiltered	control flow and let forms	implemented; break/continue/return outside its target E0185	6
-Value	RowReadAsValue	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
 Value	SelfParameter	syntax kinds not typed here	unreachable, deleted	6
 Value	SignalStatement	syntax kinds not typed here	unreachable, deleted	6
 Value	SimparamNameThatIsNotTextLiteral	types	implemented or the code of the type rule	6
@@ -166,7 +144,6 @@ Value	TextValueWithNoConstant	types	unimplemented; a `str` asked as an IR consta
 Value	ThatReadsParam	unnamed by any sub-family (design D-1)	implemented (T1) (T302)	6
 Value	ThisExpression	syntax kinds not typed here	unreachable, deleted	6
 Value	ThisType	syntax kinds not typed here	unreachable, deleted	6
-Value	TopModuleItsElaborationFailedWithoutDiagnostic	checker left no answer	deleted (elaboration does not run after a failed check; an invariant is P0004)	9
 Value	TryExpression	syntax kinds not typed here	unreachable, deleted	6
 Value	TupleExpression	syntax kinds not typed here	unreachable, deleted	6
 Value	TupleLetComponentThatIsNotName	control flow and let forms	implemented; break/continue/return outside its target E0185	6
@@ -182,7 +159,6 @@ Value	UnderConditionThatBindsLocal	elaboration values	implemented; structure cho
 Value	UnderExitThatSetsFlag	elaboration values	implemented; a device site after an exit held by a flag (T278)	6
 Value	UnderIfLet	elaboration values	implemented; structure chosen at run time E0133, carried E0112, a name parameter not const E0188	6
 Value	UnitType	syntax kinds not typed here	unreachable, deleted	6
-Value	UnresolvedName	checker left no answer	deleted (elaboration does not run after a failed check; an invariant is P0004)	9
 Value	UsedAsType	syntax kinds not typed here	unreachable, deleted	6
 Value	UsedAsValue	syntax kinds not typed here	unreachable, deleted	6
 Value	ValueParameterInWhereOfFn	six rows named with their codes	E0188	6
@@ -266,73 +242,6 @@ Analog	SiteFunctionUsedAsValue	node and probe arguments	refused by name, GAPS L1
 Analog	AnalogLetBindingLocalReadAlone	node and probe arguments	refused by name, GAPS L116 (a parent's read of a child's `analog` `let`)	6
 Analog	AnalogLetPlacingModuleOrSource	node and probe arguments	refused by name, GAPS L116 (a parent's read of a child's `analog` `let`)	6
 Analog	AnalogLetReadingBranchFlow	node and probe arguments	refused by name, GAPS L116 (a parent's read of a child's `analog` `let`)	6
-Digital	ArgumentAtArrayPortOfNodesThat	arrays of carriers	implemented, element by element; a length not const E0188	8
-Digital	ArrayOfNodesOrPartOfNested	arrays of carriers	implemented, element by element; a length not const E0188	8
-Digital	ArrayOfResolvedCarriers	arrays of carriers	implemented, element by element; a length not const E0188	8
-Digital	ArrayOfWhoseLengthIsNotConstant	arrays of carriers	implemented, element by element; a length not const E0188	8
-Digital	CarrierWhoseValueTypeHasNoValue	CarrierOfSingleVariantEnum, CarrierWhoseValueTypeHasNoValue	implemented (single variant), E0112 (no value)	8
-Digital	CommitOrDefinitionOfWholeArrayOf	arrays of carriers	implemented, element by element; a length not const E0188	8
-Digital	DelayedDefinitionOfElementOfArrayOf	arrays of carriers	implemented, element by element; a length not const E0188	8
-Digital	DriveValue	LetInsideDefinition, DriveValue, Field*, Element*, Index*PastIts	implemented; out of range E0342 or E0105	8
-Digital	ElementOfArrayWhoseLengthIsNot	arrays of carriers	implemented, element by element; a length not const E0188	8
-Digital	ElementOfValueThatIsNoArray	arrays of carriers	implemented, element by element; a length not const E0188	8
-Digital	FieldOfBundleThatIsNoCarrier	LetInsideDefinition, DriveValue, Field*, Element*, Index*PastIts	implemented; out of range E0342 or E0105	8
-Digital	FieldOfBundleThatIsNoNode	LetInsideDefinition, DriveValue, Field*, Element*, Index*PastIts	implemented; out of range E0342 or E0105	8
-Digital	FieldOfElementOfArrayOfBundles	LetInsideDefinition, DriveValue, Field*, Element*, Index*PastIts	implemented; out of range E0342 or E0105	8
-Digital	FieldOfTypeThatHasNone	LetInsideDefinition, DriveValue, Field*, Element*, Index*PastIts	implemented; out of range E0342 or E0105	8
-Digital	FieldOfValueThatIsNoTuple	LetInsideDefinition, DriveValue, Field*, Element*, Index*PastIts	implemented; out of range E0342 or E0105	8
-Digital	IndexOfArrayOfCarriersPastIts	LetInsideDefinition, DriveValue, Field*, Element*, Index*PastIts	implemented; out of range E0342 or E0105	8
-Digital	IndexOfArrayOfNodesPastIts	LetInsideDefinition, DriveValue, Field*, Element*, Index*PastIts	implemented; out of range E0342 or E0105	8
-Digital	InitialValueOfArrayOfNodesOther	arrays of carriers	implemented, element by element; a length not const E0188	8
-Digital	InitialValueOfArrayOfNodesThat	arrays of carriers	implemented, element by element; a length not const E0188	8
-Digital	InitialValueOfNestedArrayOfCarriers	arrays of carriers	implemented, element by element; a length not const E0188	8
-Digital	LetInsideDefinition	LetInsideDefinition, DriveValue, Field*, Element*, Index*PastIts	implemented; out of range E0342 or E0105	8
-Digital	OfConstArgument	ValueInputPortOfType, generic-argument rows	implemented; E0187	8
-Digital	PartOfNestedArrayOfCarriersAs	arrays of carriers	implemented, element by element; a length not const E0188	8
-Digital	TargetThatIsNotCarrierOfThis	unnamed by any sub-family (design D-1)	E0222 (T343)	8
-Digital	ValueInputPortOfType	ValueInputPortOfType, generic-argument rows	corrected in 3b: a type that is no node or carrier in a device's port list is E0324 whatever the placement (T522, T475), and a composite or type-parameter operand of a module with a result is admitted (T517, T475); the form stays for an operand of a module with a result that no value is (a module); implemented; E0187	8
-Digital	WithGenericArguments	ValueInputPortOfType, generic-argument rows	implemented; E0187	8
-Digital	WithTheseGenericArguments	ValueInputPortOfType, generic-argument rows	implemented; E0187	8
-Digital	WithoutItsTypeArgument	ValueInputPortOfType, generic-argument rows	implemented; E0187	8
-Structure	AnalogLoopWhoseVariableIsNotName	generation (L76)	implemented; a gap read E0342	7
-Structure	ArrayOfTemplatesInsideArrayOfTemplates	templates	implemented	7
-Structure	ArrayOfTemplatesThatIsNotArray	templates	implemented	7
-Structure	ArrayOfTemplatesThatIsNotWritten	templates	implemented	7
-Structure	BoolInitialValue	initial values and params (SM-09, L93, SM-04, SM-06)	implemented; E0311 where T2 says, E0210 past param	8
-Structure	CallOfFunctionThatEmitsInsideDdx	under ddx and recursion	implemented; E0126; the no-body cases re-owned	6
-Structure	CallOfFunctionWithNoBodyInside	under ddx and recursion	implemented; E0126; the no-body cases re-owned	6
-Structure	CallWhoseArgumentsTypeCheckerDidNot	under ddx and recursion	implemented; E0126; the no-body cases re-owned	6
-Structure	ChoiceOfArraysOfTemplatesWithNo	templates	implemented	7
-Structure	CompositeInitialValue	initial values and params (SM-09, L93, SM-04, SM-06)	implemented; E0311 where T2 says, E0210 past param	8
-Structure	CompositeValueOfTypeThatHasNo	initial values and params (SM-09, L93, SM-04, SM-06)	implemented; E0311 where T2 says, E0210 past param	8
-Structure	ConditionThatIsNotBool	generation (L76)	implemented; a gap read E0342	7
-Structure	ConstArgumentThatIsNotIntegerOr	const arguments	implemented; wrong type E0180	6
-Structure	ConstArgumentThatIsStillParameter	const arguments	implemented; wrong type E0180	6
-Structure	ExpressionAtOutCarrierPort	instances (L95)	implemented; an expression at an out port E0314; feedback with no unknown E0353	7
-Structure	FeedbackOfThroughInstanceWhoseValueIs	instances (L95)	implemented; an expression at an out port E0314; feedback with no unknown E0353	7
-Structure	GenerationConditionThatIsNotBool	generation (L76)	implemented; a gap read E0342	7
-Structure	GenerationForOverAnythingButRangeWith	generation (L76)	implemented; a gap read E0342	7
-Structure	GenerationForWhoseVariableIsNotName	generation (L76)	implemented; a gap read E0342	7
-Structure	GenericArgumentThatIsStillParameter	const arguments	implemented; wrong type E0180	6
-Structure	HoistedModuleThatHolds	templates	implemented	7
-Structure	IndexThatIsNotInteger	generation (L76)	implemented; a gap read E0342	7
-Structure	IntegerOrNumberWidthInitialValue	initial values and params (SM-09, L93, SM-04, SM-06)	implemented; E0311 where T2 says, E0210 past param	8
-Structure	ItemDeclaredInGenerationIfThatNot	templates	implemented	7
-Structure	LetDeclaredInGenerationIfThatNot	templates	implemented	7
-Structure	LetInParamValue	initial values and params (SM-09, L93, SM-04, SM-06)	implemented; E0311 where T2 says, E0210 past param	8
-Structure	LetOfChildWhoseTypeIsNot	templates	implemented	7
-Structure	LetWrittenInGenerationReadAsNo	templates	implemented	7
-Structure	ModuleResult	templates	implemented	7
-Structure	ParamOfType	initial values and params (SM-09, L93, SM-04, SM-06)	implemented; E0311 where T2 says, E0210 past param	8
-Structure	ParamOfTypeThatHasNoValue	initial values and params (SM-09, L93, SM-04, SM-06)	implemented; E0311 where T2 says, E0210 past param	8
-Structure	PlacementInsideBlockOfModuleThatIsNotHoisted	instances (L95)	implemented; an expression at an out port E0314; feedback with no unknown E0353	7
-Structure	PlacementThatSets	templates	implemented	7
-Structure	PlacementThroughTemplateValue	templates	implemented	7
-Structure	PortDefaultValue	templates	implemented	7
-Structure	RecursionReachedFromAnalogWhoseFunctionReturns	under ddx and recursion	implemented; E0126; the no-body cases re-owned	6
-Structure	RecursionThroughFunctionWithoutBody	under ddx and recursion	implemented; E0126; the no-body cases re-owned	6
-Structure	StrThatIsNotTextAfterExpansion	under ddx and recursion	implemented; E0126; the no-body cases re-owned	6
-Structure	WindowOfArrayOfCarriersAtOut	templates	implemented	7
 Structure	AnalogLetThroughTemplate	templates	refused by name, GAPS L116 (a parent's read of a child's `analog` `let`)	6
 Item	BehaviorBlock	all	row deleted; a parse error or E0383, E0121, E0303; value items in a block legal	9
 Item	ConstItem	all	row deleted; a parse error or E0383, E0121, E0303; value items in a block legal	9

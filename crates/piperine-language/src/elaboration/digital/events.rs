@@ -57,15 +57,9 @@ impl DigitalLowering<'_, '_, '_> {
                     continue;
                 }
                 // a reaction made by a generation `for` reads its loop variables as the constants of its iteration
-                for (variable, value) in &iteration.values {
-                    scope.values.unrolled.bind(*variable, piperine_ir::TypeConstant::Integer(*value));
-                }
-                scope.digital.ordinals = iteration.ordinals.clone();
+                self.enter_iteration(scope, &iteration);
                 self.lower_reaction(scope, child);
-                scope.digital.ordinals.clear();
-                for (variable, _) in &iteration.values {
-                    scope.values.unrolled.unbind(*variable);
-                }
+                crate::elaboration::elaborator::Elaboration::leave_iteration(scope, &iteration);
             }
         }
     }
@@ -207,8 +201,12 @@ impl DigitalLowering<'_, '_, '_> {
             Some(Builtin::Changed) if let Some(param) = self.param_of(scope, recv) => Some(vec![Disjunct { source: EventSource::ParamChanged(param), discrete: Vec::new(), continuous: Vec::new(), origin }]),
             Some(Builtin::Changed) if let ElementLookup::Found(element) = self.element_lookup(scope, recv) => {
                 // `on lines[k].changed()`: the event of that element only; `k` folds (QC4)
-                let at = self.folded_element(scope, recv, element)?;
-                Some(vec![Disjunct { source: EventSource::ElementChanged { carrier: element.carrier, element: at }, discrete: Vec::new(), continuous: Vec::new(), origin }])
+                let at = self.folded_element(scope, recv, element, "the element of an event head")?;
+                let source = match element.separate {
+                    Some(_) => EventSource::Changed(element.carrier + at as u32),
+                    None => EventSource::ElementChanged { carrier: element.carrier, element: at },
+                };
+                Some(vec![Disjunct { source, discrete: Vec::new(), continuous: Vec::new(), origin }])
             }
             Some(Builtin::Changed) => {
                 let carrier = self.carrier_of(scope, recv)?;
@@ -400,7 +398,7 @@ impl DigitalLowering<'_, '_, '_> {
             && let Some(PomResolution::Declaration(decl)) = self.state.design.path_node(*path).segments.last().map(|s| s.resolution)
             && let Some(index) = self.structure().frame_carrier(scope.values.frame, decl)
         {
-            return Some(index);
+            return self.whole_array(scope.values.frame, decl, scope.values.file, node.span).map(|()| index);
         }
         self.refuse(scope.values.file, node.span, AnalogForm::ReceiverThatIsNotCarrierOfThis);
         None
@@ -432,6 +430,11 @@ impl DigitalLowering<'_, '_, '_> {
             Builtin::Prev => match self.element_lookup(scope, recv) {
                 ElementLookup::Found(element) => Some(self.element_previous(scope, element, origin)),
                 ElementLookup::Failed => None,
+                // `prev` of a sub-array is `E0211` (§5.1.7): the checker lets no such call through
+                ElementLookup::Part(_) => {
+                    self.internal_error("`prev` of a sub-array of carriers, which the checker refuses");
+                    None
+                }
                 ElementLookup::No => {
                     let carrier = self.carrier_of(scope, recv)?;
                     Some(self.previous(carrier, origin))
@@ -440,7 +443,14 @@ impl DigitalLowering<'_, '_, '_> {
             Builtin::Inflow => self.analog().lower_inflow(scope, recv, origin),
             // `s.others()`: the resolution of every drive but the body's own (§5.2.7)
             Builtin::Others => {
-                let carrier = self.carrier_of(scope, recv)?;
+                let carrier = match self.element_lookup(scope, recv) {
+                    ElementLookup::Found(element) => {
+                        let at = self.folded_element(scope, recv, element, "the element whose `others()` is read")?;
+                        element.carrier + at as u32
+                    }
+                    ElementLookup::Failed => return None,
+                    ElementLookup::Part(_) | ElementLookup::No => self.carrier_of(scope, recv)?,
+                };
                 let value = self.state.digital.structure.carriers[carrier as usize].value_type.clone();
                 self.state.digital.structure.others_read.insert(carrier);
                 Some(self.emit(Expression::Others(carrier), value, origin))

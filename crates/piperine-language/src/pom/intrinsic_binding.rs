@@ -123,8 +123,6 @@ pub enum CalleeMethod {
     Ln1p,
     /// `o.unwrap()`: a fault on `None`.
     Unwrap,
-    /// `o.expect("msg")`: a fault with `msg` on `None`.
-    Expect,
     /// `c.then(|| v)` on a `bool`.
     Then,
     /// `c.then_some(v)` on a `bool`.
@@ -266,7 +264,6 @@ impl IntrinsicBinding {
             LanguageItem::BoolThen => Some(CalleeMethod::Then),
             LanguageItem::BoolThenSome => Some(CalleeMethod::ThenSome),
             LanguageItem::OptionUnwrap => Some(CalleeMethod::Unwrap),
-            LanguageItem::OptionExpect => Some(CalleeMethod::Expect),
             LanguageItem::ArrayLen => Some(CalleeMethod::ArrayLen),
             LanguageItem::ArrayIsEmpty => Some(CalleeMethod::ArrayIsEmpty),
             LanguageItem::ArrayIter => Some(CalleeMethod::ArrayIter),

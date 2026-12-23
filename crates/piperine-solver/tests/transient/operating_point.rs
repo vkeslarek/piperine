@@ -5,6 +5,7 @@
 
 use piperine_device_fixtures::circuits::CircuitBuilding;
 use piperine_device_fixtures::mixed_design;
+use piperine_device_fixtures::solver_devices::parity_baseline::ThresholdComparator;
 use piperine_device_fixtures::digital;
 use piperine_abi::layout::{HIGH, LOW};
 use piperine_solver::device_authoring::{AnalogReference, BindBound, ParamValue, BindPort};
@@ -12,11 +13,11 @@ use piperine_solver::prelude::{CircuitBuilder, AnalysisContext};
 
 #[test]
 fn a_mixed_loop_settles_at_its_operating_point() {
-    // Round 1 solves on the code bind seeded (no value: 0 V); the first instant
-    // inverts q (LOW) to code HIGH. Round 2: `a` = 1 V crosses the reference, the
-    // comparator goes HIGH, its edge clocks code (HIGH) into q, and the inverter
-    // makes code LOW. Round 3: `a` = 0 V crosses back, the comparator goes LOW
-    // (a falling edge: q holds). Nothing an analog function reads changes: settled.
+    // `code = not q` settles to HIGH before the first solve (§16 step 2), so round 1 solves `a` = 1 V.
+    // No `cross` fires there (§16 O1): the comparator takes its level from its `START` reaction
+    // (`cross(e) || (init() && e > 0.0)`), goes HIGH, its edge clocks code (HIGH) into q, and the
+    // inverter makes code LOW. Round 2: `a` = 0 V crosses back, the comparator goes LOW (a falling
+    // edge: q holds). Nothing an analog function reads changes: settled.
     let (b, a, r) = LoopOperatingPoint::mixed_loop("q");
     let mut circuit = b.build().expect("build");
     let op = circuit.dc(AnalysisContext::default()).expect("dc").solve().expect("the loop settles");
@@ -27,7 +28,7 @@ fn a_mixed_loop_settles_at_its_operating_point() {
     assert_eq!(LoopOperatingPoint::bytes_of(bound, "q"), HIGH.to_vec(), "q");
     assert_eq!(LoopOperatingPoint::bytes_of(bound, "code"), LOW.to_vec(), "code = not q");
     assert_eq!(LoopOperatingPoint::bytes_of(bound, "cmp"), LOW.to_vec(), "v(a) < v(r)");
-    assert_eq!(mixed_design::ReactionCounts::of("comparator"), 2, "up in round 2, down in round 3");
+    assert_eq!(mixed_design::ReactionCounts::of("comparator"), 2, "up at START, down in round 2");
     assert_eq!(mixed_design::ReactionCounts::of("dff"), 1, "one rising edge");
     assert_eq!(mixed_design::ReactionCounts::of("settle"), 1, "SETTLE fires once");
 }
@@ -86,8 +87,8 @@ impl LoopOperatingPoint {
         bound.digital.read(id).to_vec()
     }
 
-    /// The DAC drives `a` from `code`, the comparator compares `a` with a 0.5 V
-    /// reference `r` and drives `cmp`; `code` comes from `code_from` through the
+    /// The DAC drives `a` from `code`, the comparator compares `a` with 0.5 V,
+    /// the potential of the reference node `r`, and drives `cmp`; `code` comes from `code_from` through the
     /// inverter. The flip-flop is clocked by `cmp` and samples `code` into `q`.
     fn mixed_loop(code_from: &str) -> (CircuitBuilder, AnalogReference, AnalogReference) {
         let mut b = CircuitBuilder::new("mixed loop");
@@ -96,7 +97,7 @@ impl LoopOperatingPoint {
         let r = b.node("r");
         CircuitBuilding::add_voltage_source(&mut b, "vr", 0.5, &r, &gnd);
         b.device(mixed_design::BitDigitalToAnalog::module(), "dac", &[("vref", ParamValue::Real(1.0))], &[LoopOperatingPoint::net("code"), BindPort::Node(a.clone())]);
-        b.device(mixed_design::Comparator::module(), "cmp", &[], &[BindPort::Node(a.clone()), BindPort::Node(r.clone()), LoopOperatingPoint::net("cmp")]);
+        b.device(ThresholdComparator::module(), "cmp", &[("threshold", ParamValue::Real(0.5))], &[BindPort::Node(a.clone()), LoopOperatingPoint::net("cmp")]);
         b.device(digital::DataFlipFlop::module(), "ff", &[], &[LoopOperatingPoint::net("cmp"), LoopOperatingPoint::net("code"), LoopOperatingPoint::net("q")]);
         b.device(digital::Inverter::module(), "inv", &[], &[LoopOperatingPoint::net(code_from), LoopOperatingPoint::net("code")]);
         b.device(mixed_design::SettleCount::module(), "settle", &[], &[]);

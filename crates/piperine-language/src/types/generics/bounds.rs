@@ -73,7 +73,12 @@ impl<'c, 'd> BoundCheck<'c, 'd> {
                 {
                     return true;
                 }
-                let entries = crate::types::analog::nature::ResolveImpls::new(self.checker).of(nature);
+                // a carrier satisfies the bound by the `impl`s written for what it holds (§4 rule 8), a nature named alone by its own
+                let mut impls = crate::types::analog::nature::ResolveImpls::new(self.checker);
+                let entries = match ty {
+                    CheckedType::Carrier { value, .. } => impls.of_carrier(nature, value),
+                    _ => impls.of(nature),
+                };
                 entries.iter().any(|entry| {
                     let given: Vec<GenericValue> = [entry.driven.clone(), entry.value.clone()].into_iter().take(asked.len()).map(GenericValue::Type).collect();
                     self.arguments_fit(Vec::new(), None, &given, &asked)
@@ -548,7 +553,7 @@ impl BoundCheck<'_, '_> {
                 Some(fields) => fields.iter().all(|field| self.record_part(&field.value_type)),
                 None => false,
             },
-            CheckedType::Enum(_) => self.checker.trait_typing().repr_levels(ty).is_some() || self.checker.expressions().is_plain_composite(ty, true),
+            CheckedType::Enum(_) => self.checker.trait_typing().repr_levels(ty).is_some() || self.checker.expressions().is_plain_composite(ty),
             other => self.impl_exists(LanguageItem::RecordValue, other),
         }
     }
@@ -721,6 +726,11 @@ impl GenericsSolver<'_, '_> {
         // §3.1.2: the parameters of an `impl` take their bounds from the declaration of the type it is written for
         found.extend(self.inherited_bounds(param));
         found
+    }
+
+    /// Whether the type parameter `param` is bounded by `Probe`, the bound of a reference to a branch (§14.2.2).
+    pub(in crate::types) fn is_probe_bounded(&self, param: DeclarationId) -> bool {
+        self.bounds_of(param).iter().any(|bound| matches!(bound, GenericBound::Trait { declaration, .. } if self.state.design.language_items().item(*declaration) == Some(LanguageItem::Probe)))
     }
 
     /// The bounds the declaration gives the parameter `param` of an `impl` (`impl<T> Window<T>` with

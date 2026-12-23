@@ -24,6 +24,11 @@ impl ParseDiagnostics {
         Rich::custom(span, Custom { code: f.code, message: f.message.into(), help: Some(f.help.into()) })
     }
 
+    /// The diagnostic of `a..=` or `..=` with no upper bound, which no production derives (B.3.3 item 10).
+    pub(crate) fn unbounded_inclusive_range() -> Custom {
+        Custom { code: "E0900", message: "`..=` takes an upper bound".into(), help: Some("write `a..=b`, or `a..` for a range with no end".into()) }
+    }
+
     /// The diagnostic of a left side that is not a `place`.
     pub(crate) fn not_a_place() -> Custom {
         Custom {

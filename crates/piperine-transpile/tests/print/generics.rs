@@ -292,7 +292,7 @@ struct ChainedSpelling;
 impl ChainedSpelling {
     /// `name` spelled one mark at a time, then any other character that is not a Rust identifier's by its code point.
     fn of(name: &str) -> String {
-        let marks = [(" -> ", "_r"), ("module `", "_n"), ("`", ""), ("::<", "_g"), ("<", "_g"), (", ", "_c"), (">", "_e"), ("~", "_v"), (".", "_d"), ("$", "_s"), ("=", "_q"), (",", "_c"), ("-", "_m"), ("+", "_p"), ("; ", "_l"), ("(", "_t"), (")", "_z"), ("[", "_i"), ("]", "_j")];
+        let marks = [(" -> ", "_r"), ("module `", "_n"), ("`", ""), ("::<", "_g"), ("<", "_g"), (", ", "_c"), (">", "_e"), ("~", "_v"), (".", "_d"), ("$", "_s"), ("#[", "_s"), ("=", "_q"), (",", "_c"), ("-", "_m"), ("+", "_p"), ("; ", "_l"), ("(", "_t"), (")", "_z"), ("[", "_i"), ("]", "_j")];
         let spelled = marks.iter().fold(name.to_string(), |name, (mark, spelling)| name.replace(mark, spelling));
         spelled.chars().map(|c| if c.is_ascii_alphanumeric() || c == '_' { c.to_string() } else { format!("_u{:x}", c as u32) }).collect()
     }
@@ -306,7 +306,7 @@ impl ChainedSpelling {
             "rev3~1",
             "gate.x",
             "require.pass",
-            "above$0.init$0.up",
+            "above#[0].init#[0].up",
             "match$0",
             "swap::<f64>",
             "widen::<3, u8>",

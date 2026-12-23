@@ -81,7 +81,7 @@ impl<'a> MemberResolution<'a> {
                     let (code, message, label) = if missing && matches!(reader.receiver(*recv), MemberReceiver::AnalogLets(_)) {
                         ("E0343", format!("no `analog` `let` `{}` at the top level of an `analog` block of module `{module_name}`", name.text), "no such item")
                     } else if missing {
-                        ("E0343", format!("no item `{}` in module `{module_name}`", name.text), "no such item")
+                        ("E0161", format!("no item `{}` in module `{module_name}`", name.text), "no such item")
                     } else if probe_operands.contains(&expr) {
                         // §6 rule 7: a probe or a contribution on a node the module cannot reach.
                         ("E0244", format!("the node `{}` of module `{module_name}` is not `pub`: the module cannot reach it (§6 rule 7)", name.text), "node out of reach")
@@ -131,7 +131,7 @@ impl<'a> MemberResolution<'a> {
 
     /// The member `name` of the receiver expression: what it names, and the
     /// module whose item it is when the item is not `pub` or does not exist
-    /// (`true`): both are `E0343` (§8.4.8). `inst.analog`, written as the base of a further field and naming no item of its
+    /// (`true`): `E0343` for the first, `E0161` for the second (§8.2.8). `inst.analog`, written as the base of a further field and naming no item of its
     /// module, is the path component of the module's `analog` `let`s and no value of its own (§8.2.8).
     fn field(&self, expr: BodyExpressionId, recv: BodyExpressionId, name: &str, owner: DeclarationId) -> (PomResolution, Option<(DeclarationId, bool)>) {
         let deferred = (PomResolution::Deferred(DeferReason::ReceiverTypeUnknown), None);

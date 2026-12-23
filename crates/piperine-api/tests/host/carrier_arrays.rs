@@ -24,6 +24,16 @@ module Gap() { signal none: [Bit<u8>; 0]; signal bl: [Electrical; 0]; }\n\
 module Hoist() -> f64 { signal e: [Bit<u8>; 0]; 1.0 }\n\
 module Bench() { signal clk: Bit; let osc = Osc(clk) { f: 1G }; let memory = Memory(clk); let ladder = Ladder(); let wide = Wide(); let gap = Gap(); let p = Hoist(); }\n";
 
+/// Arrays written whole and by rows: edge `n` of the first two commits row `n` of `grid`, each edge the whole of `copy`; `row`
+/// and `late` are defined by a row and by a whole array.
+const WHOLE_ARRAYS: &str = "pub module Osc(out clk: Bit = false) { f: f64 = 200M where f > 0.0; }\n\
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }\n\
+module Cells(in clk: Bit) {\n    signal n: Bit<u8> = 0;\n    signal grid: [[Bit<u8>; 2]; 2] = [[1, 2], [3, 4]];\n    signal still: [[Bit<u8>; 2]; 2] = [[1, 2], [3, 4]];\n\
+    signal row: [Bit<u8>; 2]; row = grid[1];\n    signal late: [Bit<u8>; 2] = [0; 2]; late = row after 2n;\n    signal copy: [[Bit<u8>; 2]; 2] = [[0; 2]; 2];\n\
+    signal copied: [Bit<u8>; 4]; copied = [copy[0][0], copy[0][1], copy[1][0], copy[1][1]];\n    signal started: [Bit<u8>; 4]; started = [still[0][0], still[0][1], still[1][0], still[1][1]];\n}\n\
+digital for Cells { on clk.rise() { n <- n + 1; if n < 2 { grid[n] <- [10 + n, 20 + n]; } copy <- grid; } }\n\
+module Bench() { signal clk: Bit; let osc = Osc(clk) { f: 1G }; let cells = Cells(clk); }\n";
+
 /// The last row of the transient of `DESIGN` over the probes `print`.
 struct Run;
 
@@ -38,11 +48,22 @@ impl Run {
         Run::session_of("Bench", print)
     }
 
+    /// The elements of the array cell `cell`, `count` of them, in order.
+    fn elements(cell: &TableCell, count: usize) -> Vec<TableCell> {
+        let TableCell::Composite(whole) = cell else { panic!("a whole array is one composite cell: {cell:?}") };
+        (0..count).map(|k| whole.leaf(&format!("[{k}]")).unwrap_or_else(|| panic!("element {k}"))).collect()
+    }
+
     /// [`session`](Self::session) with `top` as the top module.
     fn session_of(top: &str, print: &[&str]) -> Result<Session, Failure> {
+        Run::session_over(DESIGN, top, print)
+    }
+
+    /// [`session_of`](Self::session_of) over the text `design`.
+    fn session_over(design: &str, top: &str, print: &[&str]) -> Result<Session, Failure> {
         let directory = tempfile::tempdir().expect("tmp");
         let file = directory.path().join("arrays.msl");
-        std::fs::write(&file, DESIGN).expect("write the model");
+        std::fs::write(&file, design).expect("write the model");
         let project = ApiProject::file(&file)?;
         let overrides = RequestOverrides {
             analysis: Some("transient".into()),
@@ -81,6 +102,91 @@ fn array_probes_read_an_element_and_the_whole_array() {
         TableCell::Real(volts) => assert!((volts - 1.0).abs() < 1e-9, "`bl[2]` is 3 V * 1 kOhm / 3 kOhm = 1 V: {volts} V"),
         ref other => panic!("a node is a real: {other:?}"),
     }
+}
+
+#[test]
+fn own01_ac5_a_whole_array_and_a_row_are_written_element_by_element() {
+    // §5.1.8, §8.2.10: the edges at 0.5 ns and 1.5 ns commit the rows `[10, 20]` and `[11, 21]` of `grid` at a run-time row, the
+    // edge at 2.5 ns copies the whole of it, `row` is defined by its row 1, `late` by `row` 2 ns later; `still` keeps its nested
+    // initial value, row by row
+    let probes = ["Bench.cells.row", "Bench.cells.late", "Bench.cells.copied", "Bench.cells.started"];
+    let session = Run::session_over(WHOLE_ARRAYS, "Bench", &probes).and_then(|mut session| session.run(Rc::new(RefCell::new(Ignore))));
+    let table = session.unwrap_or_else(|f| panic!("{f}"));
+    let row = Run::last(&table);
+    assert_eq!(Run::elements(&row[1], 2), [11, 21].map(TableCell::Integer));
+    assert_eq!(Run::elements(&row[2], 2), [11, 21].map(TableCell::Integer));
+    assert_eq!(Run::elements(&row[3], 4), [10, 20, 11, 21].map(TableCell::Integer));
+    assert_eq!(Run::elements(&row[4], 4), [1, 2, 3, 4].map(TableCell::Integer));
+}
+
+/// Definitions that loop and call a closure: `n` counts four edges and stops.
+const LOOPED: &str = "pub module Osc(out clk: Bit = false) { f: f64 = 200M where f > 0.0; }\n\
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }\n\
+module Loops(in clk: Bit) {\n    signal n: Bit<u8> = 0;\n    signal xs: [Bit<u8>; 3] = [1, 2, 3];\n\
+    signal sum: Bit<u8>; sum = { let t: u8 = 0; for x in xs { t = t + x; } t + n };\n\
+    signal late: Bit<u8> = 0; late = { let t = n; while t < 20 { t = t + 3; } t } after 1n;\n\
+    signal applied: Bit<u8>; applied = { let f = |x: u8| x + n; f(1) + f(2) };\n}\n\
+digital for Loops { on clk.rise() { if n < 4 { n <- n + 1; } } }\n\
+module Bench() { signal clk: Bit; let osc = Osc(clk) { f: 1G }; let loops = Loops(clk); }\n";
+
+#[test]
+fn a_definition_runs_a_loop_and_a_closure() {
+    // §8.2.19: at `n = 0` the sum of `xs` is 6, the first of 0, 3, 6, .. that is 20 or more would be 21 and comes 1 ns later (the
+    // start is the 0 written), and `(1 + 0) + (2 + 0)` is 3; at `n = 4` they are 6 + 4, 22 (4, 7, .., 22) and (1 + 4) + (2 + 4)
+    let session = Run::session_over(LOOPED, "Bench", &["Bench.loops.sum", "Bench.loops.late", "Bench.loops.applied"]).and_then(|mut session| session.run(Rc::new(RefCell::new(Ignore))));
+    let table = session.unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!(table.rows[0][1..], [6, 0, 3].map(TableCell::Integer), "at the start");
+    assert_eq!(Run::last(&table)[1..], [10, 22, 11].map(TableCell::Integer), "after four edges");
+}
+
+/// An array of three nets that sum their drives, driven whole by `Fixed`, at one element by `One` and by the host's module, at a
+/// run-time element by `Writer` (2 ns); `Reader` reads a run-time element and its own `others`.
+const RESOLVED_ARRAYS: &str = "nature Total; impl Discrete<f64> for Total {}\n\
+impl Resolve<f64> for Total { fn resolve<const N: usize>(d: [f64; N]) -> f64 { d.iter().sum() } }\n\
+module Fixed(bus: [Total; 3]) { bus = [1.0, 2.0, 3.0]; }\n\
+module One(a: Total) { a = 10.0; }\n\
+module Writer(bus: [Total; 3] = [0.0, 0.0, 0.5]) { signal n: Bit<u8> = 0; }\n\
+digital for Writer { on at(1n) { n <- 1; } on at(2n) { bus[n] <- 100.0; } }\n\
+module Reader(bus: [Total; 3], out seen: Bit<f64>, out rest: Bit<f64>) { signal k: Bit<u8> = 1; seen = bus[k]; bus[1] = 1000.0; rest = bus[1].others(); }\n\
+module Bench() { signal bus: [Total; 3]; signal seen: Bit<f64>; signal rest: Bit<f64>; bus[2] = 7.0;\n\
+let fixed = Fixed(bus); let one = One(bus[1]); let writer = Writer(bus); let reader = Reader(bus, seen, rest); }\n";
+
+#[test]
+fn an_array_of_resolved_carriers_is_one_net_per_element() {
+    // §5.1.8, §5.2.1: element 0 is 1 of `Fixed` + 0 of `Writer` = 1; element 1 is 2 + 10 of `One` + 1000 of `Reader` + 100 that
+    // `Writer` commits at 2 ns through a run-time index = 1112; element 2 is 3 + 7 of `Bench` + 0.5 that `Writer` starts at = 10.5.
+    // `Reader` reads element 1 at a run-time index, and what the others drive there, 1112 - 1000 = 112. The name of the array is
+    // one column per element
+    let session = Run::session_over(RESOLVED_ARRAYS, "Bench", &["Bench.bus", "Bench.seen", "Bench.rest"]).and_then(|mut session| session.run(Rc::new(RefCell::new(Ignore))));
+    let table = session.unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!(table.columns[1..], ["Bench.bus[0]", "Bench.bus[1]", "Bench.bus[2]", "Bench.seen", "Bench.rest"].map(String::from));
+    assert_eq!(Run::last(&table)[1..], [1.0, 1112.0, 10.5, 1112.0, 112.0].map(TableCell::Real));
+}
+
+/// A pair whose fields are defined apart, one of them after a delay, an element of an array of pairs with a field defined, and a
+/// net of drives of another type than it reads, driven after a delay.
+const FIELD_DEFINITIONS: &str = "#[derive(Repr)] struct Pair { n: u8, m: u8 }\n\
+#[derive(Repr, PartialEq)] enum Edge { Down, Up }\n\
+nature Line; impl Discrete<bool> for Line {}\n\
+impl Resolve<Edge, bool> for Line { fn resolve<const N: usize>(d: [Edge; N]) -> bool { d.iter().any(|e| e == Edge::Up) } }\n\
+module Late(in go: Bit, a: Line = Edge::Down) { a = if go { Edge::Up } else { Edge::Down } after 1n; }\n\
+module Bench() { signal x: Bit<u8> = 3; signal go: Bit = false; signal line: Line;\n\
+signal st: Bit<Pair> = Pair { n: 1, m: 2 }; st.n = x; st.m = x after 2n;\n\
+signal kept: Bit<Pair> = Pair { n: 1, m: 2 }; kept.m = x;\n\
+signal many: [Bit<Pair>; 2] = [Pair { n: 5, m: 6 }; 2]; many[1].n = x;\n\
+let late = Late(go, line); }\n\
+digital for Bench { on at(5n) { x <- 9; go <- true; } }\n";
+
+#[test]
+fn definitions_of_fields_and_a_delayed_drive_keep_their_values() {
+    // §8.2.20, §12.1.4: `x` is 3, then 9 from 5 ns, printed every 5 ns. `st.n` follows it at once and `st.m` 2 ns later, `kept.n`
+    // keeps its initial value 1 and `many[1].m` its 6, and `line` is high once `Late` drives `Up`, 1 ns after `go`
+    let probes = ["Bench.st.n", "Bench.st.m", "Bench.kept.n", "Bench.kept.m", "Bench.many[0].n", "Bench.many[1].n", "Bench.many[1].m", "Bench.line"];
+    let session = Run::session_over(FIELD_DEFINITIONS, "Bench", &probes).and_then(|mut session| session.run(Rc::new(RefCell::new(Ignore))));
+    let table = session.unwrap_or_else(|f| panic!("{f}"));
+    let row = |numbers: [i128; 7], line: bool| numbers.map(TableCell::Integer).into_iter().chain([TableCell::Bool(line)]).collect::<Vec<_>>();
+    assert_eq!(table.rows[0][1..], row([3, 2, 1, 3, 5, 3, 6], false), "at 0: `st.m` starts at 2");
+    assert_eq!(Run::last(&table)[1..], row([9, 9, 1, 9, 5, 9, 6], true), "at 20 ns");
 }
 
 #[test]
@@ -204,5 +310,81 @@ fn an_internal_net_is_no_name_a_probe_can_print() {
             Err(Failure::Host { code: "E0801", message }) => assert_eq!(message, format!("`{entry}` names nothing in the design: no node, net, param, operating-point variable or `i(<instance>)` of that path")),
             other => panic!("{entry}: E0801 expected, found {:?}", other.map(|_| "a session")),
         }
+    }
+}
+
+/// A design with generated arrays: `q` lacks the iterations 1 and 3, `g` is nested and whole, `n` is an array of nodes that lacks
+/// iteration 1; `at` is 1 from the first edge on.
+const GAPPED: &str = "module Load(a: Electrical) { }\nanalog for Load { i(a, gnd) +> v(a, gnd) / 1000.0 - 1m; }\n\
+module Top() {\n    signal clk: Bit;\n    let osc = Osc(clk) { f: 1G };\n    signal at: Bit<u8> = 0;\n\
+    for k in 0..4 { if k % 2 == 0 { signal q: Bit<u8> = (k as u8) + 10; } }\n\
+    for i in 0..2 { for j in 0..2 { signal g: Bit<u8> = (i * 2 + j) as u8; } }\n\
+    for k in 0..3 { if k != 1 { signal n: Electrical; let load = Load(n); } }\n}\n\
+digital for Top { on clk.rise() { at <- 1; } }\n";
+
+impl Run {
+    /// The table of the transient, 20 ns long, of the `Top` of `source` over `print`.
+    fn table_of_source(source: &str, print: &[&str]) -> Result<Table, Failure> {
+        let directory = tempfile::tempdir().expect("tmp");
+        let file = directory.path().join("gapped.msl");
+        std::fs::write(&file, format!("pub module Osc(out clk: Bit = false) {{ f: f64 = 200M where f > 0.0; }}\ndigital for Osc {{ on clk.changed() {{ clk <- !clk after 0.5 / f; }} }}\n{source}")).expect("write the model");
+        let project = ApiProject::file(&file)?;
+        let overrides = RequestOverrides {
+            analysis: Some("transient".into()),
+            top: Some("Top".into()),
+            stop: Some(2e-8),
+            print_step: Some(5e-9),
+            max_step: Some(1e-9),
+            print: print.iter().map(|p| p.to_string()).collect(),
+            ..RequestOverrides::default()
+        };
+        let spec = project.request(None, &overrides)?;
+        Session::open(&project, &spec, &CompileCache::shared().settings())?.run(Rc::new(RefCell::new(Ignore)))
+    }
+}
+
+#[test]
+fn a_generated_array_with_a_gap_is_named_by_its_iterations() {
+    // GEN-01 (§8.2.7, §21 rule 2): `Top.q[2]` is the element of iteration 2 (its initial value 12), whatever place it is stored
+    // at; the name of the array lists the elements there are, and so does that of an array of nodes (1 mA in 1 kOhm: 1 V)
+    let table = Run::table_of_source(GAPPED, &["Top.q[2]", "Top.q", "Top.n", "Top.g[1][0]", "Top.g"]).unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!(table.columns[1..], ["Top.q[2]", "Top.q[0]", "Top.q[2]", "Top.n[0]", "Top.n[2]", "Top.g[1][0]", "Top.g"].map(String::from));
+    let row = Run::last(&table);
+    assert_eq!(row[1..4], [12, 10, 12].map(TableCell::Integer));
+    assert!(matches!(row[5], TableCell::Real(volts) if (volts - 1.0).abs() < 1e-9), "n[2] is 1 mA * 1 kOhm: {:?}", row[5]);
+    assert_eq!(row[6], TableCell::Integer(2), "g[1][0] is 1 * 2 + 0");
+    let TableCell::Composite(whole) = &row[7] else { panic!("the whole array is one composite cell: {:?}", row[7]) };
+    assert_eq!(whole.leaf("[1][1]"), Some(TableCell::Integer(3)), "a nested array prints nested");
+}
+
+#[test]
+fn an_absent_element_of_a_generated_array_is_no_name() {
+    // §21 rule 2: a gap has no name; the refusal names the elements there are
+    for (entry, elements) in [("Top.q[1]", "[0], [2]"), ("Top.q[4]", "[0], [2]"), ("Top.n[1]", "[0], [2]")] {
+        match Run::table_of_source(GAPPED, &[entry]) {
+            Err(Failure::Host { code: "E0801", message }) => assert!(message.contains(entry) && message.contains(elements), "{message}"),
+            other => panic!("{entry} is refused: {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn an_index_of_the_run_that_meets_a_gap_ends_the_run() {
+    // GEN-01 AC 3 (§8.2.7): `z = q[at]` is 10 while `at` is 0; the first edge makes it 1, the iteration with no element: E0105
+    let reading = GAPPED.replace("signal at: Bit<u8> = 0;", "signal at: Bit<u8> = 0;\n    signal z: Bit<u8>;\n    z = q[at];");
+    match Run::table_of_source(&reading, &["Top.z"]) {
+        Err(Failure::Host { code: "E0105", message }) => assert!(message.contains("the generated array `q` has no element at that index"), "{message}"),
+        other => panic!("the run fails: {other:?}"),
+    }
+}
+
+#[test]
+fn an_index_of_the_run_past_an_inner_level_ends_the_run() {
+    // §1 rule 11: `g[0][at + 1]` of a 2 x 2 array is 1 while `at` is 0; with `at` 1 it is past the inner level and ends the run
+    // (E0105): it is not `g[1][0]`, the element stored next
+    let reading = GAPPED.replace("signal at: Bit<u8> = 0;", "signal at: Bit<u8> = 0;\n    signal z: Bit<u8>;\n    z = g[0][at + 1];");
+    match Run::table_of_source(&reading, &["Top.z"]) {
+        Err(Failure::Host { code: "E0105", message }) => assert!(message.contains("the index is out of range for a level of 2 elements"), "{message}"),
+        other => panic!("the run fails: {other:?}"),
     }
 }

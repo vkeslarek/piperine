@@ -1,6 +1,7 @@
 //! `Verdict`: pass or fail of one run under `piperine test`. The records of the
 //! reserved `checks` stream are the checks; a check whose `pass` is not true fails
-//! the run. Every check record counts, a passing one too: what a terminal hides never reaches
+//! the run, except a `cover`, which counts its hits by name and never fails.
+//! Every check record counts, a passing one too: what a terminal hides never reaches
 //! this type's input as a filter. A `sim` record with `failed = true` (what `fatal` writes) fails
 //! the run with its `msg`. The last
 //! margin of each `target` is kept and never fails it (the user's decision X3: a target informs, `require` is the constraint).
@@ -18,12 +19,14 @@ pub struct ApiVerdict {
     fatal: Option<Record>,
     /// The last margin of each target name, in the order of its first record.
     targets: Vec<(String, f64)>,
+    /// The hits of each `cover` name, in the order of its first record; 0 for one never hit.
+    covers: Vec<(String, usize)>,
 }
 
 impl ApiVerdict {
     /// An empty verdict: no check seen, none failed. Hand it to a run as a `RecordSink`.
     pub fn new() -> ApiVerdict {
-        ApiVerdict { checks: 0, failed: Vec::new(), fatal: None, targets: Vec::new() }
+        ApiVerdict { checks: 0, failed: Vec::new(), fatal: None, targets: Vec::new(), covers: Vec::new() }
     }
 
     /// Judges `records`, the whole record stream of a run, through the sink: counts those of
@@ -54,6 +57,12 @@ impl ApiVerdict {
         &self.targets
     }
 
+    /// The hits of each `cover`, by name, in the order of the first record of each name. A cover never hit is
+    /// there with 0 and fails nothing.
+    pub fn covers(&self) -> &[(String, usize)] {
+        &self.covers
+    }
+
     /// How many checks the run wrote, passing ones included.
     pub fn checks(&self) -> usize {
         self.checks
@@ -80,7 +89,7 @@ impl Default for ApiVerdict {
 
 impl RecordSink for ApiVerdict {
     /// A record of the `checks` stream is counted, and kept when its `pass` is not true (a
-    /// `target` keeps its margin instead); the first `sim` record whose `failed` is true is kept
+    /// `target` keeps its margin instead, a `cover` counts a hit when its `pass` is true); the first `sim` record whose `failed` is true is kept
     /// as the fatal one; every other record is dropped, so a run's memory
     /// holds the failures only.
     fn record(&mut self, record: &Record) {
@@ -92,6 +101,15 @@ impl RecordSink for ApiVerdict {
         }
         self.checks += 1;
         let field = |name: &str| record.fields.iter().find(|(n, _)| n == name).map(|(_, f)| f);
+        if field("kind") == Some(&ApiRecordField::Text("cover".into())) {
+            let Some(ApiRecordField::Text(name)) = field("name") else { return };
+            let hit = usize::from(field(ReservedField::Pass.name()) == Some(&ApiRecordField::Bool(true)));
+            match self.covers.iter_mut().find(|(n, _)| n == name) {
+                Some(kept) => kept.1 += hit,
+                None => self.covers.push((name.clone(), hit)),
+            }
+            return;
+        }
         if field("kind") == Some(&ApiRecordField::Text("target".into())) {
             let Some(ApiRecordField::Text(name)) = field("name") else { return };
             let margin = match field(ReservedField::Margin.name()) {
@@ -120,6 +138,7 @@ mod tests {
         fn check(name: &str, pass: ApiRecordField) -> Record {
             Record {
                 time: 1e-6,
+                microstep: 0,
                 instance: "Top.mon".into(),
                 stream: "checks".into(),
                 fields: vec![("kind".into(), ApiRecordField::Text("require".into())), ("name".into(), ApiRecordField::Text(name.into())), ("pass".into(), pass)],
@@ -129,16 +148,17 @@ mod tests {
         }
 
         fn other(stream: &str) -> Record {
-            Record { time: 0.0, instance: "Top.mon".into(), stream: stream.into(), fields: vec![("pass".into(), ApiRecordField::Bool(false))], iteration: None, analysis: None }
+            Record { time: 0.0, microstep: 0, instance: "Top.mon".into(), stream: stream.into(), fields: vec![("pass".into(), ApiRecordField::Bool(false))], iteration: None, analysis: None }
         }
 
         fn sim(fields: Vec<(String, ApiRecordField)>) -> Record {
-            Record { time: 2e-9, instance: "Top.m".into(), stream: "sim".into(), fields, iteration: None, analysis: None }
+            Record { time: 2e-9, microstep: 0, instance: "Top.m".into(), stream: "sim".into(), fields, iteration: None, analysis: None }
         }
 
         fn target(name: &str, margin: ApiRecordField) -> Record {
             Record {
                 time: 1e-6,
+                microstep: 0,
                 instance: "Top.mon".into(),
                 stream: "checks".into(),
                 fields: vec![("kind".into(), ApiRecordField::Text("target".into())), ("name".into(), ApiRecordField::Text(name.into())), ("margin".into(), margin)],

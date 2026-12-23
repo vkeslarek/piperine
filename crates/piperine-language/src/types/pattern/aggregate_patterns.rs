@@ -129,6 +129,10 @@ impl PatternTyping<'_, '_> {
         let element = (**element).clone();
         let arity = usize::try_from(*length).ok()?;
         let rest_at = pats.iter().position(|p| self.is_rest_pattern(*p));
+        if pats.iter().filter(|p| self.is_rest_pattern(**p)).count() > 1 {
+            self.coded(file, "E0184", span, "`..` appears once in a pattern (§1.6.7)".to_string(), "more than one `..`");
+            return None;
+        }
         let fixed = pats.len() - usize::from(rest_at.is_some());
         let mut matched = Vec::new();
         let mut columns: Vec<Option<PatternId>> = Vec::new();

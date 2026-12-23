@@ -79,6 +79,9 @@ pub(super) struct TimeLoop {
     pub(super) origin: f64,
     /// The stop time, in seconds since `origin`.
     pub(super) stop: f64,
+    /// The time of the tick whose instant runs at the stop, in seconds since `origin`: `stop` itself but for an exact
+    /// stop, which may lie to either side of it (§15).
+    pub(super) stop_instant: f64,
     pub(super) time_step: f64,
     pub(super) steps_accepted: usize,
     /// Attempts rejected by the truncation-error test.
@@ -120,6 +123,7 @@ impl TimeLoop {
             current_time: start_time,
             origin: 0.0,
             stop: stop_time,
+            stop_instant: stop_time,
             time_step,
             steps_accepted: 0,
             rejected_truncation: 0,

@@ -42,7 +42,7 @@ digital<T> for Dff<T> {
 
 | Aspect | Trace |
 | --- | --- |
-| Drives | `Dff` holds the one drive of `q`, written by commits (§5.2). `q` has the initial value `reset`, committed at `(0, 0)`, so `T` needs no `Default`. |
+| Drives | `Dff` holds the one drive of `q`, written by commits (§5.2; the table of §8.2.10). `q` has the initial value `reset`, committed at `(0, 0)`, so `T` needs no `Default`. |
 | Events | `a || b` fires when either fires; the reaction runs once even when both do (§13 rule 1). |
 | Reset low from the start | `rst_n` starts low and `changed()` fires at `(0, 0)`, but `fall()` does not: `prev()` is the initial value, so a carrier that starts low has not fallen (§13 rule 6, §22.1). A model that must reset at the start writes `init()`. The first commit of `reset` is a change, so `q.changed()` fires at `(0, 0)`. |
 | Clock high from the start | `clk.rise()` does not fire at `(0, 0)`: a clock that starts high has not risen (§22.1). The first edge is the first change after the start. |

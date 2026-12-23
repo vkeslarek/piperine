@@ -152,12 +152,18 @@ module Vco(vctl: Electrical, out clk: Bit = false) {
     f0: f64 = 1G;
     kvco: f64 = 100M;
     let ph = idtmod(f0 + kvco * v(vctl), 0.0, 1.0, -0.5); // phase in [-0.5, 0.5)
+    signal rising: Tracked;
+    signal falling: Tracked;
+}
+analog for Vco {
+    potential(rising) +> ph + 0.25;
+    potential(falling) +> ph - 0.25;
+    bound_step(0.05 / f0);
 }
 digital for Vco {
-    on above(ph + 0.25) { clk <- true; }
-    on cross(ph - 0.25) { clk <- false; }
+    on above(rising) { clk <- true; }
+    on cross(falling) { clk <- false; }
 }
-analog for Vco { bound_step(0.05 / f0); }
 ```
 
 Events compose: `rise`, `fall`, `changed`, `cross`, `above`, `at`, `every`, `init` and `settle`,

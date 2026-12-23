@@ -14,7 +14,8 @@
 use super::DigitalLowering;
 use super::drive_overlaps::DriveWay;
 use super::element_commits::PlaceTarget;
-use super::elements::{ElementLookup, ElementRef};
+use super::elements::{ArrayBase, ElementLookup, ElementRef};
+use super::signal_where::SignalCommit;
 use piperine_ir::{CarrierRole, Expression, ExpressionId as LoweredExpr, IrOrigin, Statement, StatementId as LoweredStmt, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
@@ -138,9 +139,10 @@ impl DigitalLowering<'_, '_, '_> {
             BodyExpressionKind::Index { .. } => match self.element_lookup(scope, expr) {
                 ElementLookup::Found(element) => {
                     let origin = self.expression_origin(expr);
-                    Some(BoundReference::Place(self.element_place(scope, out, element, guard, &origin)))
+                    Some(self.element_reference(scope, out, element, guard, &origin))
                 }
                 ElementLookup::Failed => None,
+                ElementLookup::Part(_) => self.unknown_reference(scope, expr),
                 ElementLookup::No => self.named_place(scope, expr),
             },
             BodyExpressionKind::If { condition, then, else_: Some(else_) } => {
@@ -195,11 +197,12 @@ impl DigitalLowering<'_, '_, '_> {
         if carried.count.is_some() {
             return self.unknown_reference(scope, expr);
         }
-        Some(BoundReference::Place(PlaceTarget { carrier, element: None, constant: None, path: Vec::new() }))
+        Some(BoundReference::Place(PlaceTarget::of_carrier(carrier)))
     }
 
-    /// The place of the element `element`, an index the run computes held in a local.
-    fn element_place(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, element: ElementRef, guard: Option<LoweredExpr>, origin: &IrOrigin) -> PlaceTarget {
+    /// What the element `element` stands for, an index the run computes held in a local: a place, or, for an element the run
+    /// chooses of an array of resolved carriers, one of its carriers.
+    fn element_reference(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, element: ElementRef, guard: Option<LoweredExpr>, origin: &IrOrigin) -> BoundReference {
         let index = match element.constant {
             Some(_) => element.index,
             None => {
@@ -208,7 +211,15 @@ impl DigitalLowering<'_, '_, '_> {
                 self.held(scope, out, "reference.index", guarded, origin)
             }
         };
-        PlaceTarget { carrier: element.carrier, element: Some(index), constant: element.constant, path: Vec::new() }
+        match (element.separate, element.constant) {
+            (Some(_), Some(at)) => BoundReference::Place(PlaceTarget::of_carrier(element.carrier + at as u32)),
+            (Some(count), None) => {
+                let index = self.checked_position(index, count, origin);
+                let index = self.held(scope, out, "reference.position", index, origin);
+                self.chosen_carrier((element.carrier, count), index, origin)
+            }
+            (None, constant) => BoundReference::Place(PlaceTarget { element: Some(index), constant, ..PlaceTarget::of_carrier(element.carrier) }),
+        }
     }
 
     /// `value` where `guard` holds, else `otherwise`; `value` itself with no guard.
@@ -227,7 +238,7 @@ impl DigitalLowering<'_, '_, '_> {
     }
 
     /// A read of a new local named `name` holding `value`, its `let` appended to `out`.
-    fn held(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, name: &str, value: LoweredExpr, origin: &IrOrigin) -> LoweredExpr {
+    pub(super) fn held(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, name: &str, value: LoweredExpr, origin: &IrOrigin) -> LoweredExpr {
         let ty = self.type_of(value);
         let local = self.store_local(scope, out, name.to_string(), value);
         self.emit(Expression::Local(local), ty, origin.clone())
@@ -237,7 +248,7 @@ impl DigitalLowering<'_, '_, '_> {
     pub(in crate::elaboration) fn read_reference(&mut self, scope: &ElaboratorScope, reference: &BoundReference, origin: IrOrigin) -> LoweredExpr {
         match reference {
             BoundReference::Place(place) => match place.element {
-                Some(index) => self.carrier_element_read(scope, ElementRef { carrier: place.carrier, index, constant: place.constant }, origin),
+                Some(index) => self.carrier_element_read(scope, ArrayBase::of_carrier(place.carrier).element(index, place.constant), origin),
                 None => self.carrier_read(place.carrier, origin),
             },
             BoundReference::Choice { condition, then, otherwise } => {
@@ -279,7 +290,7 @@ impl DigitalLowering<'_, '_, '_> {
             }
             None => None,
         };
-        let statement = self.commit_statement(scope, reference, (span, &origin), value, after);
+        let Some(statement) = self.commit_statement(scope, reference, (span, &origin), value, after) else { return false };
         out.push(statement);
         true
     }
@@ -293,21 +304,21 @@ impl DigitalLowering<'_, '_, '_> {
     }
 
     /// The statement that commits `value` to the place of `reference` the conditions choose.
-    fn commit_statement(&mut self, scope: &ElaboratorScope, reference: &BoundReference, at: (crate::msl::Span, &IrOrigin), value: LoweredExpr, after: Option<LoweredExpr>) -> LoweredStmt {
+    fn commit_statement(&mut self, scope: &mut ElaboratorScope, reference: &BoundReference, at: (crate::msl::Span, &IrOrigin), value: LoweredExpr, after: Option<LoweredExpr>) -> Option<LoweredStmt> {
         let (span, origin) = at;
         match reference {
             BoundReference::Place(place) => {
                 self.record_drive_site(place, DriveWay::Commit, scope.values.file, span);
                 self.state.digital.structure.committed.insert(place.carrier);
-                self.statement(Statement::Commit { carrier: place.carrier, value, after, target: place.commit_target() })
+                self.guarded_commit(scope, SignalCommit { carrier: place.carrier, value, after, target: place.commit_target() }, at)
             }
             BoundReference::Choice { condition, then, otherwise } => {
-                let then = self.commit_statement(scope, then, at, value, after);
-                let otherwise = self.commit_statement(scope, otherwise, at, value, after);
+                let then = self.commit_statement(scope, then, at, value, after)?;
+                let otherwise = self.commit_statement(scope, otherwise, at, value, after)?;
                 let then = self.emit(Expression::Block { statements: vec![then], value: None }, ValueType::Unit, origin.clone());
                 let otherwise = self.emit(Expression::Block { statements: vec![otherwise], value: None }, ValueType::Unit, origin.clone());
                 let chosen = self.emit(Expression::If { condition: *condition, then, otherwise }, ValueType::Unit, origin.clone());
-                self.statement(Statement::Expression(chosen))
+                Some(self.statement(Statement::Expression(chosen)))
             }
         }
     }

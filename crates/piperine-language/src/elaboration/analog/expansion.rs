@@ -20,7 +20,6 @@ use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::value::environment::BoundEnvironment;
 use super::symbolic::ResultShape;
 use super::unroll::{DEPTH, Expansion};
-use crate::refusal::forms::StructureForm;
 use crate::msl::Span;
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId};
 use crate::elaboration::functions::instances::ConcreteValue;
@@ -141,10 +140,8 @@ impl AnalogLowering<'_, '_, '_> {
         if matches!(&self.state.design.declaration_data(function).kind, DeclarationKind::Fn(f) if f.abi.is_some()) {
             return None;
         }
-        let Some(binding) = self.state.types.binding(call).map(<[_]>::to_vec) else {
-            self.elaboration.refuse(scope.values.file, self.state.design.expression_node(call).span, StructureForm::CallWhoseArgumentsTypeCheckerDidNot);
-            return Some(None);
-        };
+        // a call whose arguments the check did not bind has nothing to expand: it is lowered as any call is, which says why
+        let Some(binding) = self.state.types.binding(call).map(<[_]>::to_vec) else { return Some(None) };
         // a generic `fn` runs for the arguments the checker read from the call
         if self.state.design.declaration_data(function).generics_span.is_some() {
             let Some(instance) = self.functions().concrete_instance(call) else { return Some(None) };
@@ -169,7 +166,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// after a diagnostic.
     pub(in crate::elaboration) fn expand_associated_call(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, function: DeclarationId, instance: Vec<ConcreteValue>) -> Option<LoweredExpr> {
         let Some(binding) = self.state.types.binding(call).map(<[_]>::to_vec) else {
-            self.elaboration.refuse(scope.values.file, self.state.design.expression_node(call).span, StructureForm::CallWhoseArgumentsTypeCheckerDidNot);
+            self.internal_error("a call whose arguments the check did not bind reached the expansion under a derivative");
             return None;
         };
         let substitution = (!instance.is_empty()).then(|| self.instance_substitution(function, &instance));
@@ -178,8 +175,23 @@ impl AnalogLowering<'_, '_, '_> {
         expanded.or_else(|| self.call_for_the_differentiator(scope, call, before))
     }
 
-    /// `expand` under the substitution of the instance, when there is one.
+    /// Whether the call of `function` with the argument `slots` is the differentiator's to run, never expanded: a function that emits
+    /// writes its records where it is called, and a `str` chosen at run time has no text to bind a parameter to.
+    fn is_left_to_the_differentiator(&mut self, scope: &ElaboratorScope, function: DeclarationId, slots: &[Option<BodyExpressionId>]) -> bool {
+        if self.state.types.emits(function).is_some() {
+            return true;
+        }
+        let params = self.state.design.declaration_data(function).children.iter().copied().filter(|child| matches!(self.state.design.declaration_data(*child).kind, DeclarationKind::FnParam(_)));
+        let texts: Vec<BodyExpressionId> = params.zip(slots).filter(|(param, _)| self.typed_local(*param) == Some(CheckedType::Str)).filter_map(|(_, slot)| *slot).collect();
+        texts.into_iter().any(|text| !self.digital().is_text_known(scope, text))
+    }
+
+    /// `expand` under the substitution of the instance, when there is one; the call itself when it is the differentiator's.
     fn expand_under(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, function: DeclarationId, slots: Vec<Option<BodyExpressionId>>, substitution: Option<Substitution>) -> Option<LoweredExpr> {
+        if self.is_left_to_the_differentiator(scope, function, &slots) {
+            let before = self.state.diagnostics.len();
+            return self.call_for_the_differentiator(scope, call, before);
+        }
         let outer = substitution.map(|substitution| self.state.constants.set_substitution(substitution));
         let expanded = self.expand_placed(scope, call, function, &slots);
         if let Some(outer) = outer {
@@ -237,14 +249,8 @@ impl AnalogLowering<'_, '_, '_> {
         let span = self.state.design.expression_node(call).span;
         let data = self.state.design.declaration_data(function).clone();
         let DeclarationKind::Fn(f) = &data.kind else { return None };
-        let Some(body) = f.body.clone() else {
-            self.refuse(scope.values.file, span, StructureForm::CallOfFunctionWithNoBodyInside);
-            return None;
-        };
-        if self.state.types.emits(function).is_some() {
-            self.refuse(scope.values.file, span, StructureForm::CallOfFunctionThatEmitsInsideDdx);
-            return None;
-        }
+        // a function with no body has nothing to expand: the call is lowered as any call is, which says why
+        let body = f.body.clone()?;
         if !self.may_expand(scope, function, span) {
             return None;
         }
@@ -261,7 +267,12 @@ impl AnalogLowering<'_, '_, '_> {
         let shape = std::mem::replace(&mut scope.analog.result_shape, shape);
         let symbolic = scope.analog.symbolic_calls;
         scope.analog.symbolic_calls = symbolic || scope.analog.differentiated || self.function_reach(function).differentiates;
+        // the body is run in the file the function is written in; a fault in another than the call's is labelled with it
+        let caller = scope.values.enter_callee(data.file, span);
+        let (reported, site) = (self.state.diagnostics.len(), scope.values.called_from);
         let value = crate::stack::Stack::deep(|| self.run_body(scope, &body, span));
+        scope.values.leave_callee(caller);
+        self.label_call(reported, data.file, site);
         scope.analog.symbolic_calls = symbolic;
         scope.analog.result_shape = shape;
         scope.analog.expanding.pop();
@@ -295,13 +306,8 @@ impl AnalogLowering<'_, '_, '_> {
                 (_, None) => ExpansionArgument::Value { param: *param, value: self.values().lower_omitted(scope, call, index)?, folded: None },
                 (_, Some(arg)) if self.holds_site_callable(scope, arg) => ExpansionArgument::Callable { param: *param, source: arg },
                 (_, Some(arg)) if self.state.types.handle(*param) => ExpansionArgument::Handle { param: *param, target: self.functions().handle_argument_target(scope, arg) },
-                (Some(CheckedType::Str), Some(arg)) => match self.digital().text_of(scope, arg) {
-                    Some(text) => ExpansionArgument::Text { param: *param, text },
-                    None => {
-                        self.elaboration.refuse(scope.values.file, self.state.design.expression_node(arg).span, StructureForm::StrThatIsNotTextAfterExpansion);
-                        return None;
-                    }
-                },
+                // a `str` chosen at run time is a value like any other: the index of its text
+                (Some(CheckedType::Str), Some(arg)) if self.digital().is_text_known(scope, arg) => ExpansionArgument::Text { param: *param, text: self.digital().required_text(scope, arg)? },
                 (_, Some(arg)) => {
                     let folded = self.fold_scalar(scope, arg);
                     ExpansionArgument::Value { param: *param, value: self.values().lower_expression(scope, arg)?, folded }

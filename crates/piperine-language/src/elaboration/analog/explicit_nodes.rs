@@ -148,7 +148,12 @@ impl ExplicitNodes {
 
     /// The explicit nodes of the body's own module that read as module-body `let`s do.
     pub(in crate::elaboration) fn of_the_body(&self) -> impl Iterator<Item = &ExplicitNode> {
-        self.nodes.iter().filter(|node| node.frame == 0 && node.signal.holding == Holding::Body)
+        self.of_frame(0)
+    }
+
+    /// The explicit nodes of the frame `frame` that read as module-body `let`s do.
+    pub(in crate::elaboration) fn of_frame(&self, frame: usize) -> impl Iterator<Item = &ExplicitNode> {
+        self.nodes.iter().filter(move |node| node.frame == frame && node.signal.holding == Holding::Body)
     }
 
     /// The values of the nodes of the body's own module that read as module-body `let`s do.
@@ -330,11 +335,22 @@ impl<'s, 'd, 't> ExplicitSearch<'s, 'd, 't> {
         }))
     }
 
-    /// The candidates another module reads: named by a field expression, or by the value of a `let` of this module that one names.
+    /// Whether `node` is given to a port of an operator that another module reads by its name (`c.op.p`), directly or through the
+    /// operators that port is given to: the reader finds a node of the body there (`reach/slots.rs`). `visited` holds the ports asked about.
+    pub(super) fn is_given_to_a_reached_port(&self, uses: &NodeUses, node: DeclarationId, reached: &ReachedItems, visited: &mut BTreeSet<DeclarationId>) -> bool {
+        uses.uses.get(&node).into_iter().flatten().any(|(_, named)| match named {
+            NodeUse::Passed { module, port } if visited.insert(*port) => reached.names_item(self.elaboration.state.design, *port) || self.is_given_to_a_reached_port(&NodeUses::of(self.elaboration, *module), *port, reached, visited),
+            _ => false,
+        })
+    }
+
+    /// The candidates another module reads: named by a field expression, by the value of a `let` of this module that one names, or as a
+    /// port of an operator they are given to.
     pub(super) fn read_by_others(&self, reached: &ReachedItems) -> BTreeSet<DeclarationId> {
         let design = self.elaboration.state.design;
         let is_reached = |declaration: DeclarationId| reached.names_item(design, declaration);
-        let mut read: BTreeSet<DeclarationId> = self.definitions.keys().copied().filter(|signal| is_reached(*signal)).collect();
+        let is_read = |signal: &DeclarationId| is_reached(*signal) || self.is_given_to_a_reached_port(&self.uses, *signal, reached, &mut BTreeSet::new());
+        let mut read: BTreeSet<DeclarationId> = self.definitions.keys().copied().filter(is_read).collect();
         for child in &design.declaration_data(self.module).children {
             for binding in design.declaration_data(*child).children.iter().filter(|binding| is_reached(**binding)) {
                 if let Some(value) = self.elaboration.body_let_value(*binding) {
@@ -608,7 +624,7 @@ impl NodeUses {
             None => elaboration.call_arguments(call).into_iter().map(Some).collect(),
         };
         let ports = design.declaration_data(module).children.iter().copied().filter(|child| matches!(design.declaration_data(*child).kind, DeclarationKind::Port(_)));
-        let is_node = |port: &DeclarationId| (elaboration.state.types.carrier(*port).is_none() || elaboration.state.types.node_array(*port).is_some()) && !elaboration.is_value_input(*port) && !design.is_bundle_owner(*port);
+        let is_node = |port: &DeclarationId| (elaboration.state.types.carrier(*port).is_none() || elaboration.state.types.node_array(*port).is_some()) && !elaboration.is_operand(*port) && !design.is_bundle_owner(*port);
         ports.zip(slots).filter(|(port, _)| is_node(port)).filter_map(|(port, slot)| Some((elaboration.peel_parentheses(slot?), NodeUse::Passed { module, port }))).collect()
     }
 }
@@ -673,19 +689,6 @@ impl AnalogLowering<'_, '_, '_> {
         let found = Rc::new(found);
         self.state.structure.explicit_signals.insert(module, found.clone());
         found
-    }
-
-    /// Whether an `analog` block of `module` holds a statement other than the contributions that define its explicit nodes, which
-    /// give a body none.
-    pub(in crate::elaboration) fn writes_statements(&mut self, module: DeclarationId) -> bool {
-        let explicit = self.explicit_signals(module);
-        let design = self.state.design;
-        let DeclarationKind::Module(data) = &design.declaration_data(module).kind else { return false };
-        let defines = |statement: &BodyStatementId| matches!(&design.statement_node(*statement).kind, BodyStatementKind::Contribution { left, .. } if explicit.iter().any(|signal| signal.target == *left));
-        data.behaviors.iter().any(|block| match &design.declaration_data(*block).kind {
-            DeclarationKind::Behavior(behavior) => behavior.kind == BehaviorKind::Analog && (behavior.body.is_empty() || !behavior.body.iter().all(defines)),
-            _ => false,
-        })
     }
 
     /// The `signal`s of `module` that are one node each of a signal-flow nature it names, with no initial value: a starting value
@@ -801,9 +804,7 @@ impl AnalogLowering<'_, '_, '_> {
                 lowered
             }
         };
-        if node.frame == 0 {
-            self.note_explicit_node(scope, &node, expression);
-        }
+        self.note_explicit_node(scope, &node, expression);
         Some(true)
     }
 

@@ -132,6 +132,21 @@ def test_record_fields_use_the_value_contract(records_run: tuple[piperine.Sessio
         first.field("missing")
 
 
+OFF_GRID_RUN = """
+[run.main]
+analysis = "transient"
+stop = 3.3333333333e-8
+top = "Top"
+print = ["Top.a"]
+"""
+
+
+def test_a_stop_off_the_tick_grid_is_reached_at_its_tick(tmp_path: Path) -> None:
+    package = write_project(tmp_path, "off_grid", OFF_GRID_RUN, {"src/lib.msl": PLAIN_SOURCE})
+    table = piperine.Project.open(package).session("main").run()
+    assert abs(table["time"][-1] - 3.3333333333e-8) <= 0.5e-15
+
+
 def test_a_record_snapshot_never_consumes_the_records(records_run: tuple[piperine.Session, piperine.Table]) -> None:
     session, _ = records_run
     first = session.records

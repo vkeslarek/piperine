@@ -243,6 +243,12 @@ impl ExpressionTyping<'_, '_> {
         self.modules().template_value(expr, module, &fields, None)
     }
 
+    /// The type of the value the template expression `expr` applies again (P5.5): the read of the declaration `base`.
+    pub(in crate::types) fn template_base_type(&mut self, expr: BodyExpressionId, base: crate::pom::DeclarationId) -> Option<CheckedType> {
+        let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
+        self.declaration_value(expr, base, file, span)
+    }
+
     /// A function's name used as a value: reached, typed from its signature.
     fn function_value(&mut self, expr: BodyExpressionId) -> Option<CheckedType> {
         let decl = self.function_named(expr)?;
@@ -468,6 +474,7 @@ impl ExpressionTyping<'_, '_> {
                 let bitwise = op != BinaryOperator::Rem;
                 let waits = self.operands_wait_for_use(whole, lhs, rhs);
                 let (first, _) = self.literal_last(lhs, rhs);
+                let mark = self.state.diagnostics.count();
                 // `%` of two floats of one width is the truncated remainder (§1.5.22); a struct, an enum or a type parameter takes the operator from the `impl` of its trait; a built-in type does when the
                 // project writes an `impl` of the trait for it and the right operand is no bare literal (Appendix H.10)
                 let first_ty = match self.operator_by_trait(whole, op, lhs, rhs) {
@@ -481,30 +488,35 @@ impl ExpressionTyping<'_, '_> {
                     // M1 operators do, an `f64`
                     None if !bitwise => Some(CheckedType::F64),
                     None => {
-                        self.refuse_binary_operator(file, span, op);
+                        self.mistyped_operator(file, span, op, mark);
                         None
                     }
                 }
             }
-            BinaryOperator::Shl | BinaryOperator::Shr => match self.infer(lhs) {
-                Some(t) if t.is_integer() => {
-                    self.shift_amount(rhs);
-                    Some(t)
+            BinaryOperator::Shl | BinaryOperator::Shr => {
+                let mark = self.state.diagnostics.count();
+                match self.infer(lhs) {
+                    Some(t) if t.is_integer() => {
+                        self.shift_amount(rhs);
+                        Some(t)
+                    }
+                    Some(t) if Self::takes_operator_traits(&t) => OperatorTrait::of_binary(op).and_then(|operator| self.operator_call(whole, operator, lhs, &t, Some(rhs))),
+                    _ => {
+                        self.mistyped_operator(file, span, op, mark);
+                        None
+                    }
                 }
-                Some(t) if Self::takes_operator_traits(&t) => OperatorTrait::of_binary(op).and_then(|operator| self.operator_call(whole, operator, lhs, &t, Some(rhs))),
-                _ => {
-                    self.refuse_binary_operator(file, span, op);
-                    None
-                }
-            },
+            }
         }
     }
 
-    /// Refuses the binary operator `op` the checker does not type, by the name of its form; `%` is typed for every
-    /// number and has none.
-    fn refuse_binary_operator(&mut self, file: FileId, span: Span, op: BinaryOperator) {
-        if let Some(form) = RefusedForm::binary_operator(op) {
-            self.refuse(file, span, form);
+    /// `E0180` at `span` for operands the operator `op` does not accept (§1.5), unless typing them, from `mark` on,
+    /// already said what is wrong.
+    fn mistyped_operator(&mut self, file: FileId, span: Span, op: BinaryOperator, mark: usize) {
+        let Some(operator) = OperatorTrait::of_binary(op) else { return };
+        if self.state.diagnostics.count() == mark {
+            let symbol = operator.symbol();
+            self.coded(file, "E0180", span, format!("mismatched types: the operator `{symbol}` does not accept these operands (§1.5)"), "no such operator for these operands");
         }
     }
 
@@ -632,9 +644,16 @@ impl ExpressionTyping<'_, '_> {
             let (found, wanted) = (source.name(self.state.design), target.name(self.state.design));
             self.coded(file, "E0182", span, format!("no `as` conversion from `{found}` to `{wanted}`"), &format!("`{found}` does not convert `as` `{wanted}`"));
         }
-        // a cast to the same type is a conversion like any other: a value that may be a closure that captures does not become
-        // a written function pointer through it (§1.2.10, §1.2.11)
+        // a cast to the same type is the value, with the warning `W0101` (§1.4.5), and a conversion like any other: a value
+        // that may be a closure that captures does not become a written function pointer through it (§1.2.10, §1.2.11)
         if let Some(source) = source.filter(|found| *found == target) {
+            let file = self.file_of_expression(operand);
+            let span = self.state.design.expression_node(operand).span;
+            let name = target.name(self.state.design);
+            // a closure that captures has no function pointer type: its cast to one is `E0180`, not a cast to its own type
+            if !self.may_capture(&source) {
+                self.checker.warn(file, "W0101", span, format!("`as {name}` casts a `{name}` to its own type: the value is unchanged"), &format!("already a `{name}`"));
+            }
             self.convert_capture(operand, &source, &target);
         }
         Some(target)
@@ -880,12 +899,13 @@ impl ExpressionTyping<'_, '_> {
                 Some(width) => Some(width),
                 None if let Some(read) = self.primitive_owned_constant(expr) => read,
                 None => {
-                    self.refuse(file, node.span, ValueForm::UnresolvedName);
+                    let written = self.state.design.path_node(*path).segments.iter().map(|segment| segment.name.text.as_str()).collect::<Vec<_>>().join("::");
+                    self.coded(file, "E0161", node.span, format!("`{written}` does not resolve (§1.1)"), "names nothing");
                     None
                 }
             },
             PomResolution::Unresolved => {
-                self.refuse(file, node.span, ValueForm::UnresolvedName);
+                self.broken_invariant(file, node.span, "a name the resolver left unresolved reached the checker with no diagnostic");
                 None
             }
         }
@@ -984,7 +1004,7 @@ impl ExpressionTyping<'_, '_> {
             if self.state.values.fn_where {
                 self.refuse(file, span, ValueForm::ValueParameterInWhereOfFn);
             } else {
-                self.refuse(file, span, ValueForm::NameWhoseTypeIsUnknown);
+                self.broken_invariant(file, span, "the checker gave no type to a name that is read");
             }
         }
         local

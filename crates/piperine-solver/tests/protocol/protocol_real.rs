@@ -37,8 +37,12 @@ fn a_clock_nothing_analog_reads_adds_no_step() {
     };
     assert_eq!(clocked.stats.steps_accepted, plain.stats.steps_accepted);
     assert_eq!(clocked.len(), plain.len());
+    // §15 T7: a step on whose tick an instant is due lands on the tick itself; no accepted time changes its tick.
+    let tick = 1.0e-15;
     for (a, b) in clocked.iter().zip(plain.iter()) {
-        assert_eq!(a.time(), b.time(), "the clock moved an accepted time");
+        let own = (b.time() / tick).round();
+        assert_eq!((a.time() / tick).round(), own, "the clock moved an accepted time");
+        assert!(a.time() == b.time() || a.time() == own * tick, "{:e} is neither {:e} nor its tick", a.time(), b.time());
     }
 }
 

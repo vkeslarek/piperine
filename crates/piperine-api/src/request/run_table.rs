@@ -100,6 +100,8 @@ impl RequestSource {
             "maxrounds" => keys.maxrounds = Some(count()?),
             "maxmicro" => keys.maxmicro = Some(count()?),
             "max_steps" => keys.max_steps = Some(count()?),
+            "ttol" => keys.ttol = Some(real()?),
+            "dt_min" => keys.dt_min = Some(real()?),
             "input" => keys.input = Some(text()?),
             "output" => keys.output = Some(text()?),
             "wrt" => keys.with_respect_to = Some(RequestGiven { value: strings()?, at }),

@@ -23,6 +23,7 @@ pub mod noise_report;
 pub mod parity_baseline;
 pub mod probe_selection;
 pub mod protocol_crossings;
+pub mod protocol_host;
 pub mod protocol_real;
 pub mod protocol_transient;
 pub mod pz_device_fault;

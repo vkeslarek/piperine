@@ -80,7 +80,7 @@ impl<'a> TypeCheck<'a> {
             Expression::Break(value) => self.break_form(walk, visit, *value),
             Expression::Continue => self.leave_loop(walk, &visit.origin, visit.position, None, false),
             Expression::Return(value) => self.return_form(walk, visit, *value),
-            Expression::Panic { message } => self.panic_form(walk, visit, *message),
+            Expression::Panic { message, shown } => self.panic_form(walk, visit, *message, *shown),
             Expression::FunctionRef(function) => self.function_reference(walk, visit, *function),
             Expression::CallValue { callee, arguments: args } => self.call_value(walk, visit, *callee, args),
             Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } => self.aggregate_form(walk, visit),
@@ -734,9 +734,10 @@ impl<'a> TypeCheck<'a> {
     }
 
     /// `panic(message)`: the message is a `str`; the form's own type is the one its position asks for.
-    fn panic_form(&mut self, walk: &mut CodeWalk, visit: &ExpressionVisit, message: ExpressionId) {
+    fn panic_form(&mut self, walk: &mut CodeWalk, visit: &ExpressionVisit, message: ExpressionId, shown: Option<ExpressionId>) {
         self.want(walk, message, &ValueType::Text, "the message of a `panic`");
         walk.pending.push(WalkStep::Expression(message, visit.position));
+        walk.pending.extend(shown.map(|shown| WalkStep::Expression(shown, visit.position)));
     }
 
     /// A `break`, with the value it carries.

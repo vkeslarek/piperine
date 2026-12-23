@@ -1011,6 +1011,7 @@ generated items to be what the tool does.
 3. WHEN a nature has `Resolve` at an instantiation, a generic nature included THEN the system SHALL give one drive to each module that can name the carrier, the `impl` chosen with the nature's arguments.
 4. IF a direction is written on a port that is no one-driver port THEN the system SHALL report `E0310`.
 5. WHEN an initial value, a definition, a commit or a connection is written for an array of carriers THEN the system SHALL apply it to each element.
+6. IF a signal's type, or the element type of its array, is no nature (a value type, a struct of values, a type parameter bound by no nature) THEN the system SHALL report `E0187` naming the discrete form `Bit<T>`.
 
 **OWN-02. What `= expr` means, per drive (T2; CD-7, CD-32, CD-87, CD-126, SC-2, SC-10).**
 
@@ -1035,6 +1036,7 @@ generated items to be what the tool does.
 4. IF a host `set` gives a param a value that fails its `where`, or the `where` of a module that reads it, a scalar param and a leaf of a composite param alike, with or without a device pin THEN the system SHALL refuse the `set` with `E0802`.
 5. IF a param fails its `where` at elaboration THEN the system SHALL report `E0317`.
 6. IF a model calls `Option::expect` THEN the system SHALL report `E0161`; `unwrap` SHALL stay.
+7. IF a signal with a `where` is connected to an `out` port of an instance THEN the system SHALL report `E0318`: every value it has is one its own module commits.
 
 **STRM-01. Streams are global (F4; CD-22, SC-3, H17).**
 
@@ -1347,6 +1349,13 @@ statement, and the tracking files rewritten.
 
 ---
 
+**MEM-01. A finished parse holds no memory (added 2026-12-23, a find of the verification of `sc-6-stack`).**
+The parser's recursive grammar referred to itself by strong references, so each file's grammar, mostly those of `std`,
+stayed on the heap for the life of the process: 4 to 5 MB a design, 7 GB for a test process of 184 designs.
+
+**Acceptance Criteria**:
+1. WHEN a text is parsed again and the earlier results are dropped THEN the live heap SHALL be what it was before the parse.
+
 ## Changes to programs accepted today
 
 Every program that checks and runs on `main` c4cb78069 and would be refused, or would behave otherwise, after this
@@ -1389,6 +1398,8 @@ from the critics' probes. It is what was found; COMPAT-01 makes each phase re-ch
 | Forms that pass today's constancy check of `delay` and `convolve` without being shown constant | CD-21, `E0452`, `E0458` | POS-03, SM-08 |
 | An initial value on a body node that an ideal source contradicts | CD-7, `E0503` | OWN-02 |
 | `= value` on a continuous port or on a bundle port | CD-87, `E0311`, `E0264` | OWN-02 |
+| A signal of a type that is no nature (`signal x: f64 = 1.0;`, an array or a struct of values, a `T: Repr`), which is accepted with no diagnostic today: `E0187`, the discrete form being `Bit<T>` | §5.1.4, `E0187` | OWN-01 |
+| An initial value of an array of carriers whose length differs from the array's once a param folds (`signal b: [Bit<u8>; n] = [0; 2];` with `n = 3`), which is accepted today with every element 0 or stops with `P0004`: `E0210` | §5.1.5, `E0210` | OWN-02 |
 | An inherent `impl` on a nature of another crate: `impl Bit<bool> { fn twice(self) -> bool { .. } }` in a user file (probe `h1`), the spec's `impl Thermal { fn celsius(self) .. }` example, the handle tests of three crates. The author writes a trait of the crate and implements it for the nature | CD-27 applied to natures, `E0187`; open question 5 | VIS-02, NAME-06 |
 | An inherent `impl T {}` outside `T`'s crate or on a built-in type; `impl Nature for T`; a repeated generic name; generic arguments on a non-generic alias; two overlapping impls | CD-27, CD-31, CD-35, CD-36; `E0187`, `E0162` | VIS-02, NAME-03, CALL-05 |
 | `#[doc("x")]`, `#[derive = "Repr"]`; a quantity key written twice | CD-44, CD-103; `E0904`, `E0204` | DIAG-01, DIAG-04 |
@@ -1418,11 +1429,13 @@ from the critics' probes. It is what was found; COMPAT-01 makes each phase re-ch
 | A `fn` whose result type is `fn(..) -> R` and that returns a closure that captures (`fn scaled(k: f64) -> fn(f64) -> f64` giving a closure of `y` that gives `y * k`, then `scaled(v(a) * v(a))(2.0)`, 0.98 today at `v(a)` = 0.7; the callee form `scaler(4.0)(0.35)` of a template test, 1.4 today): the result is a function pointer, so the closure is refused by name where it is returned, `P0001` "a closure that captures where a function pointer `fn(..) -> R` is expected (only a closure that captures nothing coerces to one) is not supported yet" (L85); a closure that captures nothing is returned as before | §1.2.10, §1.2.11; the orchestrator's ruling of 2026-12-12, the user AFK, pending the user's review | ELAB-10 |
 | A chain of derivatives that runs today, a differentiating `ddt` whose argument depends on the value of another differentiating `ddt`, whether its value is within the transient tolerance or not: a `ddt` of a `ddt` inline, through a node or a current, in a `for` with a constant trip count once unrolled or under `ddx` (at the default step `ddt(ddt(v(a) * 1u))` under the cubic `v(a)` = 1e9 t³ is off by 0.18 V of 6 V at 1 ms and `ddt(ddt(v(a) / ω²))` under a 1 kHz sine by 0.025 of 1); a differentiator whose output moves a node another differentiator reads, through any element, as a differentiator of 1 + 1e6 t² driving 1 kΩ into 100 nF with a second differentiator of the RC node, which runs today within `TRAN_VOLTAGE` (2·(1 − e^(−t/100 µs)) V); a chain through `delay` (`ddt(delay(ddt(x), 10u))`, up to about 1.4 % off today (−1.4 % to +2.0 % over the run)); and a `ddt` of a `ddt` read only by an `above` event, which fires today at 503.4 µs where its threshold is crossed at 500 µs: `E0512` before the operating point, at every step, naming the `ddt`s by instance and source position; a small-signal analysis runs it, and a `ddt(ddt(..))` of its own unknown, which integrates, runs as today | §17.2 Resolution "a derivative of a derivative", `E0512`; the orchestrator's ruling of 2026-12-13, the user AFK, pending the user's review | EVAL-05 |
 | A host write of a tag that names no variant of an enum or an `Option` (`--param Top.q.tag=2`, which reads `None` today) | PARA REVISÃO: the verification of T250 (V4), `E0802` | EVAL-01 |
+| A `--param` or a host `set` that makes the `where` of a module over its params false (`E0802`; no one judges it after elaboration today) | CD-86; the rule that a `where` holds for every value | CHK-01 |
 
 ### Runs today, behaves otherwise after
 
 | Change | Required by | Requirement |
 | --- | --- | --- |
+| A module that only reaches a resolved carrier it never writes and gives no initial value holds no drive of it, even when its parent drives it through `inst.name` (it held one at the `Default` of the drive type) | §5.2, `impl Resolve` | OWN-01 |
 | An anonymous instance has its own path and params, and its records carry its path (they were its placer's); `<module>$<k>` becomes `<module>#[<k>]`; the default table of `run` hides anonymous instances | CD-11, CD-120 | CALL-03, GEN-03 |
 | A stream is one for the design, addressed by name, not per instance | CD-22 | STRM-01 |
 | A record carries `t` and `n` (the tick is printed today): every record golden moves | CD-68 | STRM-02 |
@@ -1434,6 +1447,7 @@ from the critics' probes. It is what was found; COMPAT-01 makes each phase re-ch
 | The code of a diagnostic, for a program refused before and after: `E0122` becomes the code of the position; `E0443` for a `cross` or `at` placed in a reaction body becomes `E0350` (probe `cr`); `E0210` for an `analysis`-stage read in an initial value becomes `E0323`; `!` on an `Event`, or a `bool` on the left of `&&` with an `Event` on the right, outside a guard and a reaction body: `E0440` becomes `E0180`; `?` in a function whose result type is not an `Option`: `E0185` becomes `E0180` | P4.4, P2.7, SC-12, amendments A1 and A2 | STAGE-03, ELAB-06, POS-02, NAME-11, NAME-12 |
 | A single root file named by a keyword (`module.msl`): `E0171` today, the crate `module_` after | H18; open question 21 | CORE-03 |
 | A device of `std::spice` that implements `InstanceMultiplicity` reports its named `let`s per copy where it reported totals, at `m` other than 1; node potentials and port flows do not move | amendment A4 | INST-01, SM-22 |
+| The `temper` argument of the closure of a behavioural source of `std::spice` is the temperature of the run, set for an analysis or the circuit, where it was the fixed param `temp`, 300.15 K in kelvin, whatever the run's temperature | amendment A4; PARA REVISAO (T481) | SM-19 |
 | A signal-flow signal whose one driver does not read it is no unknown of the solve: it leaves the count of unknowns and the convergence test, and reads the same value. A `ddt`, a `delay`, a `convolve`, a `cross` and a `limit` are no instances: their `#[k]` paths leave the instance list, and a `cross` read in a `fn` or a reaction body gets the code an edge of a discrete carrier gets there, no longer `E0350` | amendment A4 (A4.7) | HIST-01, HIST-02 |
 | A bound param value of a placement is judged by the checker at stage `param` (§8.1.19), where the elaborator judged it after: a port, a signal or a probe in it is `E0321` from the checker, and an `analysis`-stage function in it (`now()`, `temperature()`) is `E0323` where it was `E0321` (`Leaf { r: now() }`) | SM-04 | SM-04 |
 | A placement of a module with a value input and no result, whose value inputs are param values, is an instance with its own path and body, holding each value input as a param, where its body was hoisted into its placer's (`let a = Amp(1.0, s);` is the instance `Top.a`); a value input that reads the placer's state is still hoisted | SM-11 | SM-11 |
@@ -1447,6 +1461,8 @@ from the critics' probes. It is what was found; COMPAT-01 makes each phase re-ch
 | The code of a diagnostic, for a `ddt` of a `ddt` that fails its transient today (at the default step, `E0508` at the smallest step under the ramp `v(a)` = 1 + 1000 t, on a node held at 1 V and for `ddt(ddt(ddt(v(a) * 1n)))` under the ramp and the parabola; the step budget spent for `ddt(ddt(v(a) * 1u))` under the parabola `v(a)` = 1 + 1e6 t² and for the third derivative under the cubic and a 1 kHz sine; and a `slew` of a value a differentiator moves, whose own `ddt` differentiates it, the step budget spent at 2e-9 s): `E0512` before the operating point, naming the `ddt`s by instance and source position | §17.2 Resolution "a derivative of a derivative", `E0512`; the orchestrator's ruling of 2026-12-13, the user AFK, pending the user's review | EVAL-05 |
 | A `ddx` of a local that a `loop` assigns by its break value (`m = loop { n += 1; if n > 2 { break v(a) * v(a); } }` then `ddx(m, v(a))`), or of a `let` bound to such a `loop`, which on `main` runs and reads 0 whatever the break value (a silent 0 where the derivative is 1.4): the replay after the loop carries the break value, so the `ddx` reads the derivative of the value the loop gives | §11 rule 12, Part IV §14.2; PARA REVISAO (T506) | EVAL-08 |
 | A host names the leaves of an `Option` as every enum's (the variant column is the value's path, then `Some.0`; `tag` for `--param`), not `o.some` and `o.value`, and JSON Lines writes a `Some` of an `Option` as `{"Some": x}` | PARA REVISÃO: the verification of T250 (V4, V9) | EVAL-01 |
+| An index of an array of arrays of carriers that the run computes past an inner level (`g[r][c]` with `c` past the length of a row): it read the element of the next row, and it ends the run with `E0105` | §1 rule 11; T324. Approved: 2026-12-23 - user: "Aprovo as três mudanças" | GEN-01 |
+| The code of a diagnostic, for a program refused before and after: an item a child of an instance does not have is `E0161` and one not elaborated `E0342`, where both were `E0343`, which keeps the item that is not `pub` (§8.2.8); a param of a type that holds no value (`Electrical`, `fn(f64) -> f64`) is `E0180` and a `let` that reads itself through a child of its own module `E0332`, both `P0001` before | T325 and T326. Approved: 2026-12-23 - user: "Aprovo as três mudanças" | GEN-02 |
 
 ### Refused today, legal after, with no decision behind it
 
@@ -1512,6 +1528,7 @@ Each of the first six removes an exception (open question 14); the seventh row i
 | `ddx`, `ac_stim` and `bound_step` in a module-body `let`, a value input, the input of a core module (`last_accepted` included) and the body of a `fn`, a method or a closure called from one of them (`let rate = ddx(n, v(g, s));`, `E0450` today, §14.2.1 exception 12) | the user, 2026-12-22 ("ddx no let do corpo analog é ok!"; "os métodos intrinsec analog são permitidos em qualquer lugar do método") | SM-23 |
 | A host path `<instance>.analog.<name>` to a top-level `let` of an `analog` block, one that shadows a param among them (`--print Top.m1.analog.rd`, `E0801` today) | the coordinator's ruling of 2026-12-22, PARA REVISÃO | SM-24 |
 | A fourth argument of `delay`, its order of interpolation (`delay(x, td, None, Some(DelayInterpolation::Quadratic))`, a call with too many arguments today) | SM-SC25 | SM-25 |
+| A generation `for` over an array, a named range or an iterator, with any irrefutable pattern (`for (k, r) in values.iter().enumerate() { … }`, `P0001` today), and a param whose type holds a `str` or a module in a part (`(str, usize)`, `Cell?`) | §1.8.9, §8.1.15, §8.2.23; T326. Approved: 2026-12-23 - user: "Aprovo as três mudanças" | REF-07 |
 
 ### Not a change
 
@@ -1813,8 +1830,9 @@ to a task: `tasks.md` is not written before approval.
 | PROOF-04 | P2: Proof and records | 11 | Pending |
 | COMPAT-01 | P1: Changes to programs accepted today | every phase | Pending |
 | COMPAT-02 | P1: Changes to programs accepted today | every phase | Pending |
+| MEM-01 | P1: A finished parse holds no memory | 6j | Pending |
 
-**Coverage:** 122 requirements, 436 acceptance criteria (amendment A4 added 14 requirements and 60 criteria, two and thirteen of them by its decision A4.7); 0 mapped to tasks (spec and design only).
+**Coverage:** 123 requirements, 437 acceptance criteria (amendment A4 added 14 requirements and 60 criteria, two and thirteen of them by its decision A4.7); 0 mapped to tasks (spec and design only).
 
 ---
 ## Dependencies and size

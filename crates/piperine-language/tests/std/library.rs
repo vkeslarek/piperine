@@ -856,7 +856,7 @@ fn intrinsics_are_exactly_the_engine_table() {
     let intrinsic = |d: &piperine_language::pom::Declaration<'_>| d.as_function().is_some_and(|f| f.is_intrinsic()) || d.as_module().is_some_and(|m| m.is_intrinsic()) || d.as_struct().is_some_and(|s| s.is_intrinsic());
     let intrinsics: BTreeSet<String> = design.std_crate().declarations().into_iter().filter(intrinsic).filter_map(StdDesign::engine_name).collect();
     assert_eq!(intrinsics, StdSpecIndex::engine_table());
-    assert_eq!(intrinsics.len(), 52);
+    assert_eq!(intrinsics.len(), 53);
 }
 
 #[test]
@@ -1419,11 +1419,13 @@ impl OperatorImpls {
 fn every_number_type_implements_its_operators() {
     let design = StdDesign::embedded();
     let wanted = |types: &[&str]| types.iter().map(|name| name.to_string()).collect::<BTreeSet<String>>();
-    for operator in ["Add", "Sub", "Mul", "Div"] {
-        assert_eq!(OperatorImpls::self_types(&design, &format!("traits::{operator}")), wanted(&["UInt<N>", "Int<N>", "Float<N>", "Complex"]), "`{operator}` is implemented for each number family and for `Complex` (§22.14)");
+    // `SFix` and `UFix` add, subtract and multiply, and declare no `Div` (§22.1.9 rule 3)
+    for operator in ["Add", "Sub", "Mul"] {
+        assert_eq!(OperatorImpls::self_types(&design, &format!("traits::{operator}")), wanted(&["UInt<N>", "Int<N>", "Float<N>", "Complex", "SFix<N, F>", "UFix<N, F>"]), "`{operator}` is implemented for each number family, `Complex` (§22.14) and the fixed-point types");
     }
+    assert_eq!(OperatorImpls::self_types(&design, "traits::Div"), wanted(&["UInt<N>", "Int<N>", "Float<N>", "Complex"]), "`Div` is implemented for each number family and for `Complex` (§22.14)");
     assert_eq!(OperatorImpls::self_types(&design, "traits::Rem"), wanted(&["UInt<N>", "Int<N>", "Float<N>"]), "`Rem` is implemented for each number family");
-    assert_eq!(OperatorImpls::self_types(&design, "traits::Neg"), wanted(&["Int<N>", "Float<N>", "Complex"]), "`Neg` has no unsigned impl");
+    assert_eq!(OperatorImpls::self_types(&design, "traits::Neg"), wanted(&["Int<N>", "Float<N>", "Complex", "SFix<N, F>"]), "`Neg` has no unsigned impl");
     assert_eq!(OperatorImpls::self_types(&design, "traits::PartialEq"), wanted(&["UInt<N>", "Int<N>", "Float<N>", "Logic<N>", "bool", "str"]), "the numbers, `bool` and `str` in `std::numbers`, and `Logic<N>` in `std::logic`");
     assert_eq!(OperatorImpls::self_types(&design, "traits::PartialOrd"), wanted(&["UInt<N>", "Int<N>", "Float<N>", "str"]), "`bool` has no ordering");
 }
@@ -1766,6 +1768,24 @@ fn the_behavioral_sources_take_a_law_over_their_controls() {
 }
 
 #[test]
+fn sm19_ac1_declare_behavioral_sources_controls_param_value_f() {
+    // SM-19 AC 1: the two behavioural sources take `controls: [Electrical; V]` and `value: F` over them; the two sensing
+    // sources take `controls`, `sense_p` and `sense_n` too, and their law takes the three lists and the environment
+    let design = StdDesign::embedded();
+    let plain = ("const V: usize, F: Fn([Electrical; V], BehavioralEnvironment) -> f64", &["p", "n", "controls"][..]);
+    let sensing = ("const V: usize, const I: usize, F: Fn([Electrical; V], [Electrical; I], [Electrical; I], BehavioralEnvironment) -> f64", &["p", "n", "controls", "sense_p", "sense_n"][..]);
+    for (name, (generics, ports)) in [("BehavioralVoltageSource", plain), ("BehavioralCurrentSource", plain), ("SensingBehavioralVoltageSource", sensing), ("SensingBehavioralCurrentSource", sensing)] {
+        let module = design.std_crate().find(&format!("spice::source::behavioral::{name}")).and_then(|d| d.as_module()).unwrap_or_else(|| panic!("std declares {name}"));
+        let found: Vec<&str> = module.ports().iter().filter_map(|port| port.name()).collect();
+        assert_eq!(found, ports, "{name}");
+        let declared: Vec<&str> = module.generics().iter().map(|generic| generic.text()).collect();
+        assert_eq!(declared.join(", "), generics, "{name}");
+        let value = module.param("value").unwrap_or_else(|| panic!("{name} has the param `value`"));
+        assert_eq!((value.value_type().text(), value.is_required()), ("F", true), "{name}'s law is required");
+    }
+}
+
+#[test]
 fn sm25_ac1_delay_declares_its_order() {
     // SM-25 AC 1: `std::core` declares `DelayInterpolation { Linear, Quadratic, Mixed }`, the prelude makes it visible by its
     // single name, and `delay` takes it as its fourth parameter, `#[stage(const)] order: Option<DelayInterpolation>`
@@ -1840,4 +1860,77 @@ fn sm27_complex_is_read_only_by_a_design_that_names_it() {
     }
     let misplaced = CheckedSource::standard_findings("#[on_demand]\nmod own { }\nmodule Top(a: Electrical) { }\n");
     assert_eq!(misplaced.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0904"], "{misplaced:?}");
+}
+
+/// The devices of `std::spice` that take a multiplicity `m`, and the row of §22.13 rule 11 each has.
+struct MultiplicityAdoption;
+
+impl MultiplicityAdoption {
+    /// The modules of `std::spice` with a param `m`.
+    const WITH_MULTIPLIER: [&str; 12] = [
+        "BehavioralCurrentSource",
+        "BehavioralVoltageSource",
+        "Bjt",
+        "Capacitor",
+        "CurrentControlledCurrentSource",
+        "CurrentSource",
+        "Diode",
+        "GeometricInductor",
+        "Inductor",
+        "SemiconductorCapacitor",
+        "SensingBehavioralCurrentSource",
+        "SensingBehavioralVoltageSource",
+    ];
+
+    /// The `.msl` sources under `directory`, their texts joined.
+    fn sources(directory: &std::path::Path) -> String {
+        let mut paths: Vec<PathBuf> = std::fs::read_dir(directory).expect("a directory of the library").map(|entry| entry.expect("an entry").path()).collect();
+        paths.sort();
+        paths.iter().map(|path| if path.is_dir() { Self::sources(path) } else if path.extension().is_some_and(|extension| extension == "msl") { std::fs::read_to_string(path).expect("a source") } else { String::new() }).collect()
+    }
+
+    /// The rows of the adoption table of §22.13 rule 11 as `(devices cell, adopts cell, reason cell)`.
+    fn rows() -> Vec<(String, String, String)> {
+        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/spec/part_vii_stdlib.md");
+        let page = std::fs::read_to_string(path).expect("part VII");
+        let from = page.find("| Device | Adopts `InstanceMultiplicity` | Why |").expect("the adoption table");
+        page[from..]
+            .lines()
+            .skip(2)
+            .map(str::trim)
+            .take_while(|line| line.starts_with('|'))
+            .filter_map(|line| {
+                let cells: Vec<&str> = line.trim_matches('|').split('|').map(str::trim).collect();
+                match cells[..] {
+                    [devices, adopts, why] => Some((devices.to_string(), adopts.to_string(), why.to_string())),
+                    _ => None,
+                }
+            })
+            .collect()
+    }
+}
+
+#[test]
+fn sm22_ac2_device_without_instancemultiplicity_has_row_reason() {
+    let sources = MultiplicityAdoption::sources(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("std/spice"));
+    let rows = MultiplicityAdoption::rows();
+    for device in MultiplicityAdoption::WITH_MULTIPLIER {
+        let adopts = sources.contains(&format!("InstanceMultiplicity for {device} ")) || sources.contains(&format!("InstanceMultiplicity for {device}<"));
+        let row = rows.iter().find(|(devices, _, _)| devices.contains(&format!("`{device}`"))).unwrap_or_else(|| panic!("`{device}` has no row of §22.13 rule 11"));
+        assert_eq!(row.1 == "yes", adopts, "`{device}`: the table and the sources differ");
+        assert!(!row.2.is_empty(), "`{device}` has no reason");
+    }
+}
+
+#[test]
+fn no_msl_source_calls_expect() {
+    // CHK-01 AC 6: `Option::expect` left the library, so no `.msl` source of the workspace, of its tests or of its examples
+    // calls it
+    let repository = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let calls: Vec<PathBuf> = ["crates", "tests", "examples"]
+        .into_iter()
+        .flat_map(|directory| StdDesign::msl_files(&repository.join(directory)))
+        .filter(|path| std::fs::read_to_string(path).expect("an msl source is UTF-8").contains(".expect("))
+        .collect();
+    assert_eq!(calls, Vec::<PathBuf>::new(), "`.msl` sources that call `Option::expect`");
 }

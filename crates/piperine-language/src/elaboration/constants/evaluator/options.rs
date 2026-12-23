@@ -34,35 +34,22 @@ impl ConstEval<'_, '_> {
         }
     }
 
-    /// `unwrap` and `expect` of an `Option` (H.4 rule 2), the intrinsic methods of `Option`: the payload of `Some`, a panic on
-    /// `None`; `None` for any other method.
+    /// `unwrap` of an `Option` (H.4 rule 2), the intrinsic method of `Option`: the payload of `Some`, a panic on `None`;
+    /// `None` for any other method.
     pub(super) fn option_row(&mut self, expr: BodyExpressionId, method: CalleeMethod, recv: BodyExpressionId, bindings: &Bindings) -> Option<Result<TypeConstant, ConstFault>> {
-        if !matches!(method, CalleeMethod::Unwrap | CalleeMethod::Expect) {
+        if !matches!(method, CalleeMethod::Unwrap) {
             return None;
         }
         Some(self.run_option_row(expr, recv, bindings))
     }
 
-    /// What the panic of the `unwrap` or `expect` call `expr` on a `None` says: the message of an `expect` (H.4 rule 2), its
-    /// last argument, when it is a text the evaluation knows.
-    fn panic_of_none(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> String {
-        let message = match &self.design.expression_node(expr).kind {
-            BodyExpressionKind::MethodCall { arguments, .. } | BodyExpressionKind::Call { arguments, .. } => arguments.last().map(|argument| argument.value),
-            _ => None,
-        };
-        match message.and_then(|message| self.text_of_expression(message, bindings).ok()) {
-            Some((_, text)) => format!("`expect` of a `None`: {text} (H.4 rule 2)"),
-            None => "`unwrap` of a `None` (H.4 rule 2)".to_string(),
-        }
-    }
-
-    /// `unwrap` or `expect` of the `Option` `recv`.
+    /// `unwrap` of the `Option` `recv`.
     fn run_option_row(&mut self, expr: BodyExpressionId, recv: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         let receiver = self.fold(recv, bindings)?;
         let (_, parts) = self.parts_of(expr, receiver, "an `Option` row over a value")?;
         match parts.first().copied() {
             Some(value) => Ok(value),
-            None => Err(ConstFault::Panic { expression: expr, what: self.panic_of_none(expr, bindings) }),
+            None => Err(ConstFault::Panic { expression: expr, what: "`unwrap` of a `None` (H.4 rule 2)".to_string() }),
         }
     }
 

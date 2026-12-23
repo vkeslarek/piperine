@@ -238,7 +238,8 @@ fn a_shift_takes_any_integer_amount() {
     assert_eq!(CheckedSource::codes(&d), ["E0180"]);
     assert_eq!(CheckedSource::snippet(&src, &d[0]), "true");
     let (_, d) = CheckedSource::body_diagnostics("", "let x = 1.0; let a = x << 2;");
-    assert_eq!(CheckedSource::codes(&d), ["P0001"]);
+    // re-pinned (DIAG-02 AC 2): an operand the operator does not accept is `E0180`, never `P0001`
+    assert_eq!(CheckedSource::codes(&d), ["E0180"]);
     assert!(d[0].diagnostic.message.contains("`<<`"), "{}", d[0].diagnostic.message);
 }
 

@@ -311,7 +311,7 @@ struct ObservedRun;
 impl ObservedRun {
     /// The change helper `change`.
     fn change(path: &str, time: f64) -> SideObservation {
-        SideObservation { path: path.into(), analysis: SideAnalysisKind::OperatingPoint, time, kind: ObservationKind::Change { bytes: vec![1] } }
+        SideObservation { path: path.into(), analysis: SideAnalysisKind::OperatingPoint, time, microstep: 0, kind: ObservationKind::Change { bytes: vec![1] } }
     }
 
     /// The rig helper `rig`.

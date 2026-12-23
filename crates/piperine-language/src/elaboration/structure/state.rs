@@ -3,9 +3,11 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use piperine_ir::BodyId;
+use piperine_ir::{BodyId, Child};
 
+use super::anonymous::WrittenPlacements;
 use super::body::{ModulePlan, ParamPlan};
+use super::children::ChildPlan;
 use crate::elaboration::digital::carriers::CarrierFrame;
 use crate::elaboration::constants::Bindings;
 use super::generation::GeneratedItems;
@@ -29,6 +31,8 @@ pub(in crate::elaboration) struct StructureTables {
     pub(super) instance_param_plans: BTreeMap<FunctionInstance, Vec<ParamPlan>>,
     /// How deep each body requested so far sits in the chain of module instances that asked for it (`generic_bodies.rs`).
     pub(super) body_depths: BTreeMap<BodyKey, usize>,
+    /// The top module: the one no instance connects.
+    pub(in crate::elaboration) top: Option<DeclarationId>,
     /// The body being lowered.
     pub(in crate::elaboration) lowering: Option<BodyKey>,
     /// The key params of each reached module with a body (`structural.rs`).
@@ -37,8 +41,13 @@ pub(in crate::elaboration) struct StructureTables {
     pub(in crate::elaboration) body_variants: BodyVariants,
     /// The frames of the body being lowered: frame 0 is its own module.
     pub(in crate::elaboration) frames: Vec<CarrierFrame>,
-    /// The index each placement of the body being lowered takes among its children (`reach/fields.rs`).
-    pub(super) child_indices: BTreeMap<BodyExpressionId, u32>,
+    /// The index each instance of a module with no result takes among the children of the body being lowered, by the frame that
+    /// places it and its placement, one iteration of a generation each (`children.rs`).
+    pub(super) child_indices: BTreeMap<(usize, PlacementKey), u32>,
+    /// The index the next child of the body being lowered takes.
+    pub(super) next_child: u32,
+    /// The children of the body being lowered, by index: those its own module places and those the operators in it do.
+    pub(super) placed_children: BTreeMap<u32, (Child, ChildPlan)>,
     /// The items of the body being lowered that are written inside generation, and how each unrolls (`generation.rs`).
     pub(in crate::elaboration) generated: GeneratedItems,
     /// The values of the key params of the body being lowered: what its initial values fold over.
@@ -47,14 +56,15 @@ pub(in crate::elaboration) struct StructureTables {
     pub(super) reach_frames: BTreeMap<(usize, PlacementKey), usize>,
     /// What the design reads through a child of a child, by module (`reach/demands.rs`).
     pub(in crate::elaboration) nested_demands: NestedDemands,
-    /// The modules refused for a cause of their own that a read through them meets: one that declares a node in generation
-    /// (`reach/fields.rs`), a hoisted one that holds a placement (`hoist.rs`). A read through one of them adds no second diagnostic.
+    /// The modules whose placement as an operator never ends, refused once (`hoist.rs`).
     pub(in crate::elaboration) refused_modules: BTreeSet<DeclarationId>,
-    /// The `if`s and `match`es of each module whose arms make structure, found once (`conditional_arms.rs`).
+    /// The operators being opened, by the frame that places each: an argument that reads the instance it places meets one
+    /// (`hoist.rs`).
+    pub(super) operators_opening: BTreeSet<(usize, PlacementKey)>,
+    /// The `if`s and `match`es of each module whose arms make structure, found once (`choices.rs`).
     pub(super) structural_choices: BTreeMap<DeclarationId, Vec<BodyExpressionId>>,
-    /// How many placements of a module an unrolled loop has hoisted so far, by the frame that
-    /// places them (`unroll.rs`).
-    pub(super) unrolled_names: BTreeMap<(usize, DeclarationId), u32>,
+    /// The path component of each placement of a module as its source writes it, found once (`anonymous.rs`).
+    pub(super) written_placements: BTreeMap<DeclarationId, WrittenPlacements>,
     /// The `where` of each param a hoisted placement defers, by the frame of the placement: a condition that does not fold, checked
     /// when the run starts (`hoist.rs`, `PlacementParams::deferred_conditions`).
     pub(in crate::elaboration) deferred_conditions: Vec<(usize, super::deferred_where::DeferredCondition)>,
@@ -73,18 +83,22 @@ impl StructureTables {
             param_plans: BTreeMap::new(),
             instance_param_plans: BTreeMap::new(),
             body_depths: BTreeMap::new(),
+            top: None,
             lowering: None,
             keys: KeyParams::default(),
             body_variants: BodyVariants::default(),
             frames: Vec::new(),
             child_indices: BTreeMap::new(),
+            next_child: 0,
+            placed_children: BTreeMap::new(),
             generated: GeneratedItems::default(),
             body_keys: Bindings::new(),
             reach_frames: BTreeMap::new(),
             nested_demands: NestedDemands::known(demands),
             refused_modules: BTreeSet::new(),
+            operators_opening: BTreeSet::new(),
             structural_choices: BTreeMap::new(),
-            unrolled_names: BTreeMap::new(),
+            written_placements: BTreeMap::new(),
             deferred_conditions: Vec::new(),
             explicit_signals: BTreeMap::new(),
             reached_items: None,

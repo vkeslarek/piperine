@@ -29,7 +29,7 @@ use piperine_abi::raw::{RawShape, SESSION_DEFAULT, ShapeField, GROUND, ShapeLayo
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
 use piperine_abi::shape::specification::{ContinuousPinSpecification, DelayInterpolation, DiscretePinSpecification, FunctionSpecification, Linkage, Read, SmallSignalSourceKind, SmallSignalSourceSpecification, TermEnd, TermOperator, TermSpecification, Write};
 use piperine_abi::shape::index::{TermIndex, WritePosition};
-use piperine_ir::{ValueAnalysisKind, Body, Branch, BranchKind, Dependencies, ValueEnvironment, Operator, IrOrigin, IrReal, Statement, DependencyTarget as Query, Terminal};
+use piperine_ir::{ValueAnalysisKind, Body, EventSource, Branch, BranchKind, Dependencies, ValueEnvironment, Operator, IrOrigin, IrReal, Statement, DependencyTarget as Query, Terminal};
 
 mod authored;
 mod builder;
@@ -811,7 +811,11 @@ impl BodyPlan {
             all.union(set);
         }
         // and the statements that can fault, which run whatever reads them
-        all.union(&ReadSet::target(body, Query::Fault));
+        let faults = ReadSet::target(body, Query::Fault);
+        all.union(&faults);
+        // a term affine in the pins is computed with every pin read as 0, where a statement that faults by what a pin holds would
+        // answer for a point the circuit is not at: such a body is evaluated at the iterate alone
+        let faults_by_pins = faults.0.iter().any(|source| source.is_pin());
         let mut writes: Vec<(PlanTarget, Option<&ReadSet>)> = terms.iter().zip(&sets).map(|(t, set)| (PlanTarget::Term(*t), Some(set))).collect();
         writes.extend((0..times.len() as u32).map(|k| (PlanTarget::DelayTime(k), None)));
         writes.extend((0..traced.len() as u32).map(|k| (PlanTarget::Trace(k), None)));
@@ -819,6 +823,7 @@ impl BodyPlan {
         plan.affine = terms
             .iter()
             .map(|t| match t {
+                _ if faults_by_pins => false,
                 PlanTerm::Flow(b) => body.is_affine(*b),
                 // which kind a switch branch's equation takes is decided per solve (§11 rule 2)
                 PlanTerm::Eq(b) => body.branches()[*b as usize].kind != BranchKind::Switch && body.is_affine(*b),
@@ -1090,9 +1095,10 @@ impl BodyPlan {
         Self::queries(body).iter().any(|q| body.dependencies(*q).environment.contains(&ValueEnvironment::TemperatureGiven))
     }
 
-    /// The analysis kinds some target of the body reads, in `ValueAnalysisKind` order.
+    /// The analysis kinds some target of the body reads, and `Transient` for a body with an `at`, in `ValueAnalysisKind`
+    /// order.
     fn reads_analysis(body: Body<'_>) -> Vec<ValueAnalysisKind> {
-        let kinds: BTreeSet<ValueAnalysisKind> = Self::queries(body)
+        let mut kinds: BTreeSet<ValueAnalysisKind> = Self::queries(body)
             .iter()
             .flat_map(|q| body.dependencies(*q).environment)
             .filter_map(|e| match e {
@@ -1100,6 +1106,10 @@ impl BodyPlan {
                 _ => None,
             })
             .collect();
+        // an `at` is armed in a transient alone (§16.1 rule 3), so its arming reaction reads whether one is running
+        if body.events().iter().any(|e| matches!(e.source, EventSource::At(_))) {
+            kinds.insert(ValueAnalysisKind::Transient);
+        }
         kinds.into_iter().collect()
     }
 

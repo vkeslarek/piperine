@@ -3,7 +3,6 @@
 //! `let` that reads itself is `E0332`, or `E0353` when the cycle passes through a result that depends
 //! directly on its input (§8.3.5).
 
-use crate::refusal::forms::StructureForm;
 use crate::msl::Span;
 use crate::pom::{CallClass, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, ModuleData, PomResolution};
 
@@ -31,8 +30,7 @@ impl ModuleTyping<'_, '_> {
                 self.coded(file, "E0301", name_span, message, "no result");
             }
             (None, Some(result)) => {
-                let span = self.state.design.expression_node(result).span;
-                self.refuse(file, span, StructureForm::ModuleResult);
+                // the parser reported it (`E0302`): the expression is typed for its own faults
                 self.expressions().infer(result);
             }
             (None, None) => {}
@@ -64,7 +62,12 @@ impl ModuleTyping<'_, '_> {
     /// Whether the `let` name `binding` names an instance: its `let`'s value (through parentheses) is a placement of a module
     /// (§8.2.14), not a template (§8.4.1).
     pub(in crate::types) fn binds_an_instance(&self, binding: DeclarationId) -> bool {
-        let Some(parent) = self.state.design.declaration_data(binding).parent else { return false };
+        let declared = self.state.design.declaration_data(binding);
+        // the `let` of a block inside the value has the item as its parent too, and names no instance
+        if !matches!(&declared.kind, DeclarationKind::Binding(data) if data.origin == crate::pom::BindingOrigin::BodyLet) {
+            return false;
+        }
+        let Some(parent) = declared.parent else { return false };
         let DeclarationKind::Let(data) = &self.state.design.declaration_data(parent).kind else { return false };
         let mut value = data.value;
         while let BodyExpressionKind::Parenthesized(inner) = &self.state.design.expression_node(value).kind {
@@ -152,7 +155,10 @@ impl ModuleTyping<'_, '_> {
             let message = format!("the `let` `{name}` reads its own name through other `let`s, {cycle}, and no module on the way has a result to feed back (§8.2.16)");
             self.coded(file, "E0332", span, message, "a `let` that reads itself");
         } else {
-            self.refuse_with(file, span, StructureForm::FeedbackOfThroughInstanceWhoseValueIs, [name.to_string()]);
+            // the value holds the placement and more (`let y = 2.0 * idt(y);`): its type waits for this read, which is the real
+            // every unknown is, held to the type the value turns out to have (`hold_accepted_feedback`)
+            self.state.modules.accepted_feedback.insert(binding);
+            return Some(CheckedType::F64);
         }
         self.state.values.poison(binding);
         None
@@ -164,6 +170,18 @@ impl ModuleTyping<'_, '_> {
             OpenPlacement::DirectCore => true,
             OpenPlacement::Module(module) => self.result_depends_directly(module),
         }
+    }
+
+    /// `E0180` (§8.3.5, §14.15.1): the module-body `let` `binding`, read in its own value through an instance and so typed there
+    /// as an `f64`, has the value type `typed`, which is not `f64`.
+    pub(super) fn hold_accepted_feedback(&mut self, file: FileId, span: Span, binding: DeclarationId, typed: &CheckedType) {
+        if !self.state.modules.accepted_feedback.remove(&binding) || self.state.literals.takes(typed, &CheckedType::F64) {
+            return;
+        }
+        let name = self.state.design.declaration_data(binding).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
+        let found = typed.name(self.state.design);
+        let message = format!("the `let` `{name}` is read in its own value through an instance, as an `f64`, and its value is `{found}` (§8.3.5, §14.15.1)");
+        self.coded(file, "E0180", span, message, "expected `f64`");
     }
 
     /// Whether `module` declares a result (`-> T`), the value an instance of it feeds back (§8.3.5).

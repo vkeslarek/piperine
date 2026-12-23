@@ -2,8 +2,8 @@
 //! writes them. A row says what its position admits (the latest stage), whether `emit` and a placement may stand there, and
 //! which code reports an expression that exceeds it. The table is data only: each row family of phase 5b plugs its judge in
 //! beside it (`judge.rs`, `rows/`), and a guard (`stages::the_position_table_is_the_spec_table`) holds it to the spec's
-//! table, cell by cell. Two cells of B.2.1 still leave out a code that is not defined yet, the `E0231` clauses of row 11 and
-//! `E0607` of row 5; the task that defines each adds it here, and to the spec, when it lands.
+//! table, cell by cell. The `E0231` of row 11 is not the judge's: the run and the elaborator report it (§5.1.11), the judge
+//! reports the row's first code.
 
 use super::Stage;
 
@@ -161,7 +161,7 @@ pub const POSITIONS: [PositionRow; 24] = [
         admits: Admits::Stage(Stage::Const),
         emits: Emits::NotApplicable,
         places: InstancePlacement::No,
-        codes: &["E0602"],
+        codes: &["E0602", "E0607"],
     },
     PositionRow {
         number: 6,
@@ -215,7 +215,7 @@ pub const POSITIONS: [PositionRow; 24] = [
         admits: Admits::Stage(Stage::Param),
         emits: Emits::No,
         places: InstancePlacement::No,
-        codes: &["E0318"],
+        codes: &["E0318", "E0231"],
     },
     PositionRow {
         number: 12,
@@ -291,7 +291,7 @@ pub const POSITIONS: [PositionRow; 24] = [
     },
     PositionRow {
         number: 20,
-        position: "body `let`; argument of a value input; result expression; event head of `on`; the other inputs of the core modules, the input of `last_accepted` included (its result is `solve`, so it has no direct dependence on its input, §8.3.5)",
+        position: "body `let`; operand of a module with a result; result expression; event head of `on`; the other operands of the core modules, the operand of `last_accepted` included (its result is `solve`, so it has no direct dependence on its input, §8.3.5)",
         structural: false,
         admits: Admits::Stage(Stage::Linearized),
         emits: Emits::No,

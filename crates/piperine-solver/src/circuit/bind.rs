@@ -128,11 +128,17 @@ impl ParamValue {
             }
             _ => return Err("the value does not fit the first field of the layout".into()),
         }
-        // a layout whose second field is a BOOL `known` flag (a session parameter's) says the value was given
-        if let Some(flag) = layout.fields.iter().nth(1).filter(|f| f.name.as_str() == "known" && f.leaf == leaf::BOOL) {
-            if let Some(byte) = bytes.get_mut(flag.offset as usize) {
-                *byte = 1;
-            }
+        Ok(bytes)
+    }
+
+    /// The bytes of the value the session gave in the layout of a `SESSION_PARAMETER` pin: [`encode`](Self::encode),
+    /// and a second field named `known`, of leaf `BOOL`, set to 1 (ABI §5.3). A field of that name on a pin of
+    /// another linkage is an ordinary field.
+    pub(crate) fn encode_session(&self, layout: &ShapeLayout) -> std::result::Result<Vec<u8>, String> {
+        let mut bytes = self.encode(layout)?;
+        let flag = layout.fields.iter().nth(1).filter(|field| field.name.as_str() == "known" && field.leaf == leaf::BOOL);
+        if let Some(byte) = flag.filter(|_| !matches!(self, ParamValue::Bytes(_))).and_then(|flag| bytes.get_mut(flag.offset as usize)) {
+            *byte = 1;
         }
         Ok(bytes)
     }
@@ -363,6 +369,9 @@ pub struct BindBound {
     /// The host's writes to param nets between analyses: committed at the
     /// start of every analysis after the `init`s (ABI Annex D).
     pub host_writes: Vec<(DigitalNetId, Vec<u8>)>,
+    /// Each net the host wrote since the last operating point, with the value the engine held before the first of those
+    /// writes: what the next point of a sweep commits (§16.1 rule 1).
+    pub host_changes: Vec<(DigitalNetId, Vec<u8>)>,
     /// The run's temperature and whether the run set it, each when it is not
     /// what its net was seeded with: committed at the start of every analysis
     /// (the `TEMPERATURE` and `TEMPERATURE_GIVEN` globals hold the session's
@@ -403,8 +412,16 @@ impl BindBound {
                 path: format!("{}.{}", t.instance, t.watch),
                 analysis: Default::default(),
                 time,
+                microstep: 0,
                 kind: ObservationKind::Trace { iteration: t.iteration as u32, bytes: t.bytes },
             });
+        }
+    }
+
+    /// The warnings of the assembly, as the sink reads them.
+    pub(crate) fn drain_warnings(&mut self, time: f64, out: &mut Vec<SideObservation>) {
+        for warning in self.analog.drain_warnings() {
+            out.push(SideObservation { path: warning.instance, analysis: Default::default(), time, microstep: 0, kind: ObservationKind::Warning { code: warning.code, message: warning.message } });
         }
     }
 
@@ -429,6 +446,13 @@ impl BindBound {
     pub(crate) fn net_bytes(&self, name: &str, value: &ParamValue) -> Result<(DigitalNetId, Vec<u8>)> {
         let fail = |why: String| AnalogError::simple(SolverDomain::Device, format!("net `{name}`: {why}"));
         let net = self.digital.plan().net_by_name(name).ok_or_else(|| fail("no discrete net of the design has that name".into()))?;
+        let session = name.strip_prefix('$').is_some_and(|parameter| self.names.nets.get(&format!("named:{parameter}")) == Some(&net));
+        let value = if session {
+            let layout = self.digital.plan().net_layout(net).ok_or_else(|| fail("no device pin reads it, so it has no layout".into()))?;
+            return Ok((net, value.encode_session(layout).map_err(fail)?));
+        } else {
+            value
+        };
         let bytes = match (self.digital.plan().net_layout(net), self.slice_layouts.get(&net)) {
             (Some(layout), _) => BindBound::encoded(layout, value),
             (None, Some(slice)) => slice.with_shape_layout(|layout| BindBound::encoded(layout, value)),
@@ -1124,7 +1148,7 @@ impl Bind<'_> {
                     }
                     return Err(Bind::error(path, format!("global `{pname}` names a session parameter nobody set")));
                 };
-                let bytes = value.encode(pin.layout).map_err(|e| Bind::error(path, format!("`{pname}`: {e}")))?;
+                let bytes = value.encode_session(pin.layout).map_err(|e| Bind::error(path, format!("`{pname}`: {e}")))?;
                 Ok(Some((format!("named:{pname}"), format!("${pname}"), Some(bytes))))
             }
         }
@@ -1219,6 +1243,6 @@ impl Bind<'_> {
         }
         let digital = EngineDigital::new(digital_plan, DigitalLimits { max_delta_cycles: microsteps, ..DigitalLimits::default() }, time_point_rule);
         let (holds, vntol, branch_abstol, analyses) = (self.holds, self.vntol, self.branch_abstol, self.analyses);
-        Ok(BindBound { analog, digital, names, holds, vntol, branch_abstol, analyses, host_writes: Vec::new(), temperature: Vec::new(), microsteps, slice_layouts })
+        Ok(BindBound { analog, digital, names, holds, vntol, branch_abstol, analyses, host_writes: Vec::new(), host_changes: Vec::new(), temperature: Vec::new(), microsteps, slice_layouts })
     }
 }

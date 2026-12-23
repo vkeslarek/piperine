@@ -100,6 +100,7 @@ These are excluded by design. Each has no construct in the language (Appendix B.
 | G.71 | Value semantics: no reference, no move, no `mut` | Closed |
 | G.72 | Explicit unknowns: no value carries a flag; `Logic`, `Option` and `Default` say what a type may hold; the implementation meets it in every layer | Closed |
 | G.73 | Aliases: a module with some params bound, under a name | Closed |
+| G.74 | No type and no trait form for a continuous value: a device takes a closure, an operator takes operands | Closed |
 
 ## Open items
 
@@ -314,8 +315,8 @@ Each item is in force through the `Resolution` note cited, which refers back her
 | G.50 | §13 rule 11 | the argument of `at` is a discrete expression: no probe, `now()`, `freq()`, `gmin()`, `source_scale()` or `is_static()` | the design says only that `now()` is not an input |
 | G.51 | §8.2.21 | an undelayed definition forbids an initial value on the levels it defines | a new static error; no model of this specification is hit |
 | G.52 | §13 rule 16, §5.3.11 | `p.changed()` never fires at `(0, 0)`; a `set` made before the run binds the param | the design commits such a `set` at `(0, 0)` like an initial value |
-| G.53 | §8.4.4 | a placement through a template value takes no param block; a placement through an alias, a name, takes one (§8.6.6, §8.6.10, G.73) | removes `cell(c) { m: 2.0 }` |
-| G.54 | §8.5 | Superseded (generics phase D, 2026-11-23): `m` and `dtemp` are no implicit params; the run sets a temperature and a multiplicity that `temperature()` and `multiplicity()` return | the design had implicit params |
+| G.53 | §8.4.4 | a placement takes connections and a param block whatever its head, a module, an alias or a template value (§8.6.6, §8.6.10, G.73); `X(conns) { block }` is `X { block }(conns)` | `cell(c) { m: 2.0 }` is `cell { m: 2.0 }(c)`; `E0361` is retired |
+| G.54 | §8.5 | Superseded (generics phase D, 2026-11-23): `m` and `dtemp` are no implicit params; the run sets a temperature and a multiplicity that `temperature()` and `multiplicity()` return. **2026-12-11, A4: the scaling returns as a trait a module implements (`InstanceMultiplicity`, §8.5.6); the implicit params stay withdrawn and the temperature stays the run's** | the design had implicit params |
 | G.56 | §8.3.6 | every core result but that of `last_accepted` has a direct dependence on its operands or its carrier | `let y = noise(f(y));` is an error |
 | G.58 | §11 rule 3 | the selector rule also binds the flow contributions of a potential-capable branch; a probed short is not merged | extends the rule, with one exception clause |
 | G.59 | §6 rule 5 | `p.inflow()` includes the branches of child instances that end on `p` | the design says "this module's branches" |
@@ -415,7 +416,12 @@ For review: that no primitive numeric type implements `Default`, which differs f
 
 **Status: Closed.** Decided (2026-11-27, user: "`alias CMim = SemiconductorCapacitor { cj: 2m, ... };` … at instantiation it requires only the necessary params, with replace allowed … It makes sense for all models. This would be a language amendment worth doing."; the feature `spice-models`): an `alias` item names a module with some of its params bound; a placement through it binds what is left and may replace what the alias bound.
 In force: §8.6, §8.1.18, §8.4.4, §21 rules 11 and 12, A.1, B.1 (row 59), B.2.3 note 3, B.3.2, B.3.5 amendment 10, B.3.6.
-The keyword is `alias`, not `template`: a template is already a value, complete and placed with connections only (§8.4); an alias may leave required params unbound, and a placement through it takes a block. G.53 stands for template values. The language keeps no type alias (B.3.6): an alias names a module. Four codes are new: `E0380` to `E0383`.
+The keyword is `alias`, not `template`: a template is already a value, with every required param bound (§8.4); an alias may leave required params unbound, and is known by its name where it is written. A placement through either takes a block (G.53). The language keeps no type alias (B.3.6): an alias names a module. Four codes are new: `E0380` to `E0383`.
+
+### G.74 No type for a continuous value
+
+**Status: Closed.** Decided (amendment A4, 2026-12-11): there is no type `Analog<T>` for a continuous value and no trait form `impl Analog<Output = T>`. A device takes an expression as a closure param over its control ports; an operator keeps operands. `Analog<T>` is a closure under another name, and a lifted type would need every control form lifted over it (P3); the trait form needs `impl Trait` and associated types, which MSL does not have (B.3.6). The derivative of a carrier's potential is adopted apart from this (decision A4.7, HIST-01).
+In force: §8.1.4, §8.3, §22.13.
 
 ## Closed items
 
@@ -429,6 +435,8 @@ The keyword is `alias`, not `template`: a template is already a value, complete 
 | G.43 | A hold that agrees with a potential contribution on the same node | always an error: a hold is a potential source, and a loop of potential contributions is singular whether or not the values agree | §16 |
 | G.44 | Host actions between two runs of a continued transient; the old stop time | a host `set` or drive is a commit collected at the resume instant. The old stop time remains a time point. | §16.4.1 |
 | G.67 | Two blanket traits in scope with one method name | method lookup is two ranks (the inherent `impl`s of the receiver's type, then the traits implemented for it, the trait in scope or not); two candidates in one rank are `E0164` naming both, and the call is written by path (`Tr::f(x)`), which chooses the nature's impl first and the value's after. The first-in-declaration-order rule and the "report an ambiguity" review note are gone | §3.7.8, §3.1.7, `E0164` |
+| G1 | Whether the language has a fixed-point type (question 1 of the specification approved on 2026-11-18, not item G.1) | approved then as a core type with a literal and `as`; changed on 2026-12-11: a library in MSL. `SFix<const N: usize, const F: usize>` and `UFix<N, F>` of `std::values` are structs over `Int<N>` and `UInt<N>` with `#[derive(Repr)]`, no intrinsic, no literal, no `as`: `SFix::<16, 4>::from(2.5)` holds the bits of the `Int<16>` 40 and `to_f64()` gives 2.5. Two values of equal `N` and `F` add as their integers wrap; different `F` is `E0180` naming the missing `impl`; `SFix<N, F> * SFix<M, G>` is `SFix<{ N + M }, { F + G }>`, exact | §22.1.9, §22.7, `E0180` |
+| G2 | Where a signal may be checked (question 2 of the same specification, not item G.2) | `where` on a signal, kept as approved, with the code `E0231` (`E0230` is `prev()` or `changed()` on a node): `signal code: Bit<u8> = 0 where code <= 168;`. A commit that makes it false fails the analysis with `E0231` naming the carrier, the value and the reaction; a false initial value is `E0231` at elaboration | §5.1.11, §8.1.1, `E0231` |
 | D1 | Which forms a reader of Rust would expect are not in the language | Appendix B.3.6 is the complete list of what is removed: type aliases, associated types, `static` items, trait-bound `where`, `impl Trait`, qualified paths, restricted `pub(..)`, loop labels, pattern parameters, references and the markers `mut`, `ref` and `move` (V1, V2). In: function-pointer types `fn(T) -> U` and a negative literal as a const generic argument. | B.3.6, §1 rule 2, A.1 |
 | D2 | Which library names exist | a closed catalogue, every item of it declared in the standard library (§22.7 to §22.12): numeric methods of floats and integers, `Option` combinators, arrays, ranges, ten iterator adaptors, derivable traits. Everything else is `E0161`. (Superseded as "without a declaration" by S4 to S6, index.md §0.11: the names are `std` declarations since the method catalogue was declared.) | Appendix H, §3.4.2 |
 | D3 | `gnd`, `Nature` and `str` | `gnd` is a contextual keyword, the literal of the reference node, that no item and no binding takes (`E0457`); `Nature` and `str` are declarations of `std::core`, shadowed like any prelude name. | §6 rule 1, A.1 rule 6 and rule 8 |
@@ -436,7 +444,7 @@ The keyword is `alias`, not `template`: a template is already a value, complete 
 | D6 | Generic names of a behavior block | the block repeats the module's generic names in the same order and introduces none of its own. | §10 rule 6, B.3.3 item 14 |
 | D7 | `&` in argument position | superseded by V1: no position takes a borrow, an argument is the value, and `E0102` is retired. | §1 rule 2, §3.2 |
 | D8 | What `E0910` counts | nesting up to 256 levels (delimiters, blocks, unary and type nesting) and 4096 chain links summed over the tokens of one statement, the links of the conditions of `else if` arms included (CD-96). | A.6 |
-| D9 | Where docs and attributes may be written | before every item, field, variant, `match` arm and statement, and before reactions, definitions, generation and nature quantities; the docs of a quantity and of a reaction are metadata, those of a statement are kept and ignored. | A.4, §21 |
+| D9 | Where docs and attributes may be written | before every item, field, variant, `match` arm and statement, and before reactions, definitions, generation and nature quantities, and before an `analog for` and a `digital for` block, whose doc is kept in the metadata of the block; the docs of a quantity and of a reaction are metadata, those of a statement are kept and ignored. | A.4, §21 |
 | D10 | Identifier patterns | a plain identifier pattern that resolves to a constant, a unit variant or a unit struct is that path, not a binding. | §1 rule 14 |
 | D11 | Structural checks the elaborator reports | `E0320`, `E0140`, `E0370`, `E0201` and `E0263` are reported under the specification's codes, at name resolution. | §8.5.7, §3.2.9, §8.4, §4, B.3.3 |
 | D12 | Out-of-range literals | `E0909`: an SI-suffixed float literal whose nearest `f64` is infinite, an unsuffixed one whose nearest value of its own type is infinite (checked per format); an integer literal past its suffix type, or past 128 bits without a suffix. | A.2 rule 8, A.6, §1 rule 7 |

@@ -25,6 +25,8 @@ impl<'s> PeriodicRunner<'s> {
         options.time_step = max_step;
         options.max_time_step = max_step;
         options.max_steps = session.spec.options.max_steps.map(|budget| budget as usize);
+        options.ttol = session.spec.options.ttol;
+        options.min_time_step = session.spec.options.dt_min;
         // a kept step of the orbit holds the operating-point variables a probe names (§21 rule 6)
         options.record_operating_point_variables = session.probes.iter().any(|probe| matches!(probe, Probe::Variable { .. }));
         let orbit = circuit

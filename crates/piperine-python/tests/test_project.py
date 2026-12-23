@@ -43,6 +43,7 @@ def test_a_passing_check_reports_what_it_covered(repository: Path) -> None:
     assert checked.runs == 2
     assert checked.crates >= 1
     assert checked.typed is True
+    assert checked.warnings == ()
 
 
 def test_one_check_failure_raises_its_mapped_exception(repository: Path) -> None:

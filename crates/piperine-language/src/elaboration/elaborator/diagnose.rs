@@ -3,7 +3,8 @@
 use crate::elaboration::constants::ConstFault;
 use super::Elaboration;
 use crate::refusal::forms::ValueForm;
-use crate::msl::Diagnostic;
+use crate::elaboration::value::state::OuterCall;
+use crate::msl::{Diagnostic, ForeignLabel};
 use crate::refusal::{Refusal, RefusedForm};
 use crate::msl::Span;
 use crate::pom::{DesignDiagnostic, FileId};
@@ -76,10 +77,27 @@ impl<'d, 't> Elaboration<'d, 't> {
     /// Records `diagnostic`, once: a construct lowered more than once (a guard and its arm's body)
     /// reports the same refusal at the same place twice, which is one finding.
     pub(in crate::elaboration) fn report(&mut self, file: FileId, diagnostic: Diagnostic) {
-        let found = DesignDiagnostic { file, diagnostic };
-        if !self.state.diagnostics.contains(&found) {
-            self.state.diagnostics.push(found);
+        // said once, whether or not an earlier saying of it was labelled with the call that reached it
+        let said = self.state.diagnostics.iter().any(|seen| seen.file == file && Diagnostic { foreign: Vec::new(), ..seen.diagnostic.clone() } == diagnostic);
+        if !said {
+            self.state.diagnostics.push(DesignDiagnostic { file, diagnostic });
         }
+    }
+
+    /// Labels `site` on each diagnostic of `file` reported since there were `before`: the user's call that reaches
+    /// that file.
+    pub(in crate::elaboration) fn label_call(&mut self, before: usize, file: FileId, site: Option<OuterCall>) {
+        let Some(site) = site else { return };
+        let label = self.call_label(site);
+        for found in self.state.diagnostics.iter_mut().skip(before).filter(|found| found.file == file && found.diagnostic.foreign.is_empty()) {
+            found.diagnostic.foreign.push(label.clone());
+        }
+    }
+
+    /// The label of the call `site` in its own file.
+    pub(in crate::elaboration) fn call_label(&self, site: OuterCall) -> ForeignLabel {
+        let data = self.state.design.file_data(site.file);
+        ForeignLabel { name: data.name.clone(), text: data.text.clone(), span: site.span, label: "reached from this call".to_string() }
     }
 
     /// What the builder gave back, or `P0004` for a body id it never handed out (a bug of the elaborator, not of the model);
@@ -109,6 +127,22 @@ impl<'d, 't> Elaboration<'d, 't> {
         self.report(file, Diagnostic::new("P0004", format!("internal error: {what}"), span, "this is a bug in the elaborator, not in the model"));
     }
 
+    /// `P0004` at `span`: elaboration runs only after a clean check, so `what` missing from its tables is a bug in the
+    /// compiler, not in the model. After another diagnostic the missing answer is that fault, said once.
+    pub(in crate::elaboration) fn broken_invariant(&mut self, file: FileId, span: Span, what: &str) {
+        if self.state.diagnostics.is_empty() {
+            self.report(file, Diagnostic::new("P0004", format!("internal error: {what}"), span, "this is a bug in the elaborator, not in the model"));
+        }
+    }
+
+    /// [`internal_error`](Self::internal_error) for something that gave nothing while the run has reported nothing: what an earlier
+    /// diagnostic explains is not reported again, and nothing vanishes silently.
+    pub(in crate::elaboration) fn unexplained(&mut self, what: &str) {
+        if self.state.diagnostics.is_empty() {
+            self.internal_error(what);
+        }
+    }
+
     /// `P0001` at `span`, naming `form`: a construct inside the type-checked subset that elaboration does not lower.
     pub(in crate::elaboration) fn refuse(&mut self, file: FileId, span: Span, form: impl Into<RefusedForm>) {
         self.report(file, Refusal::of(form).diagnostic(span));
@@ -118,28 +152,6 @@ impl<'d, 't> Elaboration<'d, 't> {
     pub(in crate::elaboration) fn refuse_with(&mut self, file: FileId, span: Span, form: impl Into<RefusedForm>, details: impl IntoIterator<Item = String>) {
         let refusal = details.into_iter().fold(Refusal::of(form), Refusal::with_detail);
         self.report(file, refusal.diagnostic(span));
-    }
-
-    /// [`refuse`](Self::refuse) unless the read through the frame `frame` passes through a module refused for its own
-    /// cause (`refused_modules`): that refusal is the read's, reported once. Any other refusal of the run, of another module or of
-    /// another read, hides nothing.
-    pub(in crate::elaboration) fn refuse_unless_refused(&mut self, frame: usize, file: FileId, span: Span, form: impl Into<RefusedForm>) {
-        if !self.reads_through_refused(frame) {
-            self.refuse(file, span, form);
-        }
-    }
-
-    /// Whether the frame `frame`, or a frame it hangs from, is of a module refused for its own cause (`refused_modules`).
-    pub(in crate::elaboration) fn reads_through_refused(&self, frame: usize) -> bool {
-        let mut at = Some(frame);
-        while let Some(index) = at {
-            let Some(held) = self.state.structure.frames.get(index) else { return false };
-            if self.state.structure.refused_modules.contains(&held.module) {
-                return true;
-            }
-            at = held.parent;
-        }
-        false
     }
 
     /// `P0001` for something that failed to lower while no diagnostic was reported: the one place the elaborator says

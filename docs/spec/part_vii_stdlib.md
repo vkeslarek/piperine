@@ -36,6 +36,8 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | §22.13 | `std::spice` | `spice/mod.msl`, `spice/*.msl` |
 | §22.14 | `std::complex` | `complex.msl` |
 
+`std::values` holds the fixed-point numbers `SFix` and `UFix` too (§22.1.9), beside the functions of values and the edges of `Bit`.
+
 **Implemented by the engine.**
 
 | Item | Entry | Reason |
@@ -110,6 +112,7 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `init` | module, result `Event` | §22.1.6 | `changed` |
 | `every` | module, result `Event` | §22.1.7 | `at` |
 | `since` | module, result `f64` | §22.1.8 | `changed`, `now` |
+| `SFix`, `UFix` | value types | §22.1.9 | `Int`, `UInt`, `Add`, `Mul`, `From` |
 | `State` | nature | §22.2.1 | `Potential`, `Flow` |
 | `Value`, `Rate` | quantity struct | §22.2.1 | — |
 | `pos`, `rate` | `fn` | §22.2.1 | `potential`, `flow` |
@@ -168,6 +171,7 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `Nature`, `Fn` | intrinsic trait | §22.8.1 | §3, §4 |
 | `Discrete`, `Potential`, `Flow`, `Continuous`, `Conservative` | trait | §22.8.1 | §4 |
 | `Probe` | intrinsic trait | §22.8.1 | §14.2.2 |
+| `InstanceMultiplicity` | trait | §22.8.1 | §8.5.6 |
 | `RecordFields` | intrinsic trait | §22.8.1 | §3.2.13 |
 | `EnumWithoutFields` | intrinsic trait | §22.8.1 | §1.3.7, §1.4.5 |
 | `Changes`, `Shared`, `Conserved` | intrinsic trait | §22.8.1 | §5.1.7, §5.2.7, §6 rule 10 |
@@ -642,7 +646,7 @@ digital for every {
 
 1. The `n`-th firing is at `t0 + n · period`, rounded to a tick (§15), for `n = 0, 1, …`.
 2. Each firing commits `k`, which re-arms the `at` (§13 rule 4).
-3. `t0` and `period` are value inputs. A change of a carrier or param they read re-arms the `at` with the current `k`.
+3. `t0` and `period` are operands. A change of a carrier or param they read re-arms the `at` with the current `k`.
 4. `every` never fires where time does not advance (§16.1.3).
 5. A continued transient keeps `k` and the armed time (§16.4). The sequence continues.
 
@@ -690,6 +694,110 @@ digital<T> for since<T> {
 | `since(s)` | `0 − t`: `inf` before the first change, `0` after one at `(0, ·)` | `now() − t` | `now() − t` | as the equilibrium solve |
 
 In an analysis run at a transient's last instant `now()` is that instant (§16.2), in every column.
+
+#### 22.1.9 `SFix` and `UFix`
+
+Fixed-point numbers are a library of `std::values`, written in MSL. No intrinsic, no literal and no `as` rule is involved: the value is an integer, the scale is the const argument, and the operators are the `impl`s of the traits of §22.7.
+
+```rust
+/// A signed fixed-point number of `N` bits whose last `F` bits are the fraction: the value is `raw / 2^F`.
+#[derive(Repr, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
+pub struct SFix<const N: usize, const F: usize> {
+    /// The integer that holds the number: the value times `2^F`.
+    pub raw: Int<N>,
+}
+
+/// An unsigned fixed-point number of `N` bits whose last `F` bits are the fraction: the value is `raw / 2^F`.
+#[derive(Repr, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
+pub struct UFix<const N: usize, const F: usize> {
+    /// The integer that holds the number: the value times `2^F`.
+    pub raw: UInt<N>,
+}
+
+impl<const N: usize, const F: usize> From<f64> for SFix<N, F> {
+    /// The fixed-point number nearest toward zero: `(x * 2^F)` truncated and clamped as `as` does (§1.4.5).
+    fn from(x: f64) -> SFix<N, F> {
+        SFix { raw: (x * 2.0.powi(F as i32)) as Int<N> }
+    }
+}
+
+impl<const N: usize, const F: usize> SFix<N, F> {
+    /// The value as a real: `raw / 2^F`.
+    pub fn to_f64(self) -> f64 {
+        (self.raw as f64) / 2.0.powi(F as i32)
+    }
+}
+
+impl<const N: usize, const F: usize> From<f64> for UFix<N, F> {
+    /// The fixed-point number nearest toward zero: `(x * 2^F)` truncated and clamped as `as` does, at zero below it
+    /// (§1.4.5).
+    fn from(x: f64) -> UFix<N, F> {
+        UFix { raw: (x * 2.0.powi(F as i32)) as UInt<N> }
+    }
+}
+
+impl<const N: usize, const F: usize> UFix<N, F> {
+    /// The value as a real: `raw / 2^F`.
+    pub fn to_f64(self) -> f64 {
+        (self.raw as f64) / 2.0.powi(F as i32)
+    }
+}
+
+impl<const N: usize, const F: usize> Add for SFix<N, F> {
+    /// The sum of the two integers, wrapping as they do.
+    fn add(self, rhs: SFix<N, F>) -> SFix<N, F> {
+        SFix { raw: self.raw + rhs.raw }
+    }
+}
+
+impl<const N: usize, const F: usize> Sub for SFix<N, F> {
+    /// The difference of the two integers, wrapping as they do.
+    fn sub(self, rhs: SFix<N, F>) -> SFix<N, F> {
+        SFix { raw: self.raw - rhs.raw }
+    }
+}
+
+impl<const N: usize, const F: usize> Add for UFix<N, F> {
+    /// The sum of the two integers, wrapping as they do.
+    fn add(self, rhs: UFix<N, F>) -> UFix<N, F> {
+        UFix { raw: self.raw + rhs.raw }
+    }
+}
+
+impl<const N: usize, const F: usize> Sub for UFix<N, F> {
+    /// The difference of the two integers, wrapping as they do.
+    fn sub(self, rhs: UFix<N, F>) -> UFix<N, F> {
+        UFix { raw: self.raw - rhs.raw }
+    }
+}
+
+impl<const N: usize, const F: usize> Neg for SFix<N, F> {
+    /// The negation of the integer, wrapping: the least value is its own negation.
+    fn neg(self) -> SFix<N, F> {
+        SFix { raw: -self.raw }
+    }
+}
+
+impl<const N: usize, const F: usize, const M: usize, const G: usize> Mul<SFix<M, G>, SFix<{ N + M }, { F + G }>> for SFix<N, F> {
+    /// The exact product: each integer is widened to `N + M` bits, which hold it.
+    fn mul(self, rhs: SFix<M, G>) -> SFix<{ N + M }, { F + G }> {
+        SFix { raw: (self.raw as Int<{ N + M }>) * (rhs.raw as Int<{ N + M }>) }
+    }
+}
+
+impl<const N: usize, const F: usize, const M: usize, const G: usize> Mul<UFix<M, G>, UFix<{ N + M }, { F + G }>> for UFix<N, F> {
+    /// The exact product: each integer is widened to `N + M` bits, which hold it.
+    fn mul(self, rhs: UFix<M, G>) -> UFix<{ N + M }, { F + G }> {
+        UFix { raw: (self.raw as UInt<{ N + M }>) * (rhs.raw as UInt<{ N + M }>) }
+    }
+}
+```
+
+1. `SFix` holds an `Int<N>` and `UFix` a `UInt<N>`; each derives `Repr`, the comparisons, `Hash`, `Debug` and `Default`, so it is a value type a carrier, a signal and a port take. Comparisons compare the integers, so only two values of equal `N` and `F` compare.
+2. `SFix::<16, 4>::from(2.5)` holds the bits of the `Int<16>` 40, and `to_f64()` gives 2.5. `From<f64>` truncates toward zero and clamps at the bounds of the integer, at zero for `UFix`.
+3. `+` and `-` of two values of equal `N` and `F` give the integer sum or difference, wrapping as `Int<N>` does (`UInt<N>` for `UFix`); `-` on one `SFix` negates its integer. Two values of different `F` added or compared have no impl and are `E0180`. `Div` is not declared.
+4. `SFix<N, F> * SFix<M, G>` is `SFix<{ N + M }, { F + G }>` and holds the exact product, because each operand is widened to `N + M` bits before the integer product, and the product of two values of `N` and `M` bits fits `N + M` bits (`UFix` alike).
+5. Nothing narrows a result: a model that wants `SFix<N, F>` back writes the narrowing it means (a shift of `raw`, then `as Int<N>`), where the loss is visible.
 
 ---
 
@@ -777,7 +885,7 @@ pub module noise_table<const N: usize>(name: Option<str>) -> f64 {
 1. Each use is one instance, hence one noise source (§11.1). Two uses are independent. One instance read in two contributions is fully correlated.
 2. `name` groups sources in reports. It has no effect on correlation.
 3. `psd` is read only where the source is a source (§16.2). `flicker_noise` is never evaluated at `freq() == 0`.
-4. Nothing multiplies noise power: a model that wants a multiplicity scales `psd` itself (§8.5).
+4. `psd` is that of one copy: it is scaled by the multiplicity of the instance (§8.5.6), and by nothing else.
 
 > **Resolution.** `table` is a param, an array passed to `table_model` by value (§1.4.6). The definition is `noise(table_model(freq(), table, "1C"), name)`: linear interpolation, the end values held outside the table (Verilog-AMS LRM 2.4 §4.6.4.3).
 
@@ -1049,7 +1157,7 @@ Static semantics:
 1. The branch `(y, gnd)` is a switch branch (§11 rule 2). Its selector is `hold`.
 2. `reset` **MUST NOT** depend on a probe (§11 rule 3). It may read params, discrete carriers and the environment.
 3. A discrete carrier read in `reset` or `ic` passes through `level` (§3.3.5).
-4. `ic` and `x` are value inputs. They **MAY** probe and are differentiated (§8.3.1).
+4. `ic` and `x` are operands. They **MAY** probe and are differentiated (§8.3.1).
 5. An instance **MAY** read its own result in `x`: `let y = idt(f(y));` is `y' = f(y)` (§8.3.5).
 6. `S` selects the tolerances: the potential `abstol` of `S` for the state, its flow `abstol` for the row.
 
@@ -1191,7 +1299,7 @@ digital for slew {
 
 | Argument | Meaning | Left out |
 | --- | --- | --- |
-| `x` | the input; a value input, so it **MAY** probe (§8.1) | required |
+| `x` | the input; an operand, so it **MAY** probe (§8.1) | required |
 | `rise` | the largest upward rate, a positive number | no bound |
 | `fall` | the largest downward rate, given as a positive number | no bound |
 
@@ -1342,7 +1450,7 @@ analog<N, D> for zi_nd<N, D> {
 
 > **Resolution.** The sample carrier is named `vout` here. The design names it `out`, which is a reserved word (Appendix A.1).
 
-> **Resolution.** At each placement, `period` **MUST** be a discrete expression that is constant during an analysis. `at` (§13 rule 11) and `delay` without `max` (§14.6.2) require it, per instance, after value inputs are substituted.
+> **Resolution.** At each placement, `period` **MUST** be a discrete expression that is constant during an analysis. `at` (§13 rule 11) and `delay` without `max` (§14.6.2) require it, per instance, after operands are substituted.
 
 1. The transfer function is `H(z) = Σ num[k]·z^−k / (1 + Σ den[k]·z^−(k+1))`. The leading denominator coefficient is 1 and is not written.
 2. `num` and `den` are params, given in a param block: `zi_nd(v(inp), 1u) { num: [0.5, 0.5], den: [] }`.
@@ -1405,17 +1513,13 @@ fn den_q<const D: usize>(poles: [(f64, f64); D]) -> [f64; D] {
 pub module zi_zp<const N: usize, const D: usize>(x: f64, period: f64) -> f64 {
     zeros: [(f64, f64); N] where conjugate_closed(zeros);
     poles: [(f64, f64); D] where conjugate_closed(poles);
-    zi_nd::<{
-        N + 1
-    }, D>(x, period) { num: poly_q(zeros), den: den_q(poles) }
+    zi_nd::<{ N + 1 }, D>(x, period) { num: poly_q(zeros), den: den_q(poles) }
 }
 
 pub module zi_zd<const N: usize, const D: usize>(x: f64, period: f64) -> f64 {
     zeros: [(f64, f64); N] where conjugate_closed(zeros);
     den: [f64; D];
-    zi_nd::<{
-        N + 1
-    }, D>(x, period) { num: poly_q(zeros), den }
+    zi_nd::<{ N + 1 }, D>(x, period) { num: poly_q(zeros), den }
 }
 
 pub module zi_np<const N: usize, const D: usize>(x: f64, period: f64) -> f64 {
@@ -1509,27 +1613,19 @@ analog<N, D> for laplace_nd<N, D> {
 pub module laplace_zp<const N: usize, const D: usize>(x: f64) -> f64 where N <= D {
     zeros: [(f64, f64); N] where conjugate_closed(zeros);
     poles: [(f64, f64); D] where conjugate_closed(poles);
-    laplace_nd::<{
-        N + 1
-    }, {
-        D + 1
-    }>(x) { num: poly_s(zeros), den: poly_s(poles) }
+    laplace_nd::<{ N + 1 }, { D + 1 }>(x) { num: poly_s(zeros), den: poly_s(poles) }
 }
 
 pub module laplace_zd<const N: usize, const D: usize>(x: f64) -> f64 where N < D {
     zeros: [(f64, f64); N] where conjugate_closed(zeros);
     den: [f64; D];
-    laplace_nd::<{
-        N + 1
-    }, D>(x) { num: poly_s(zeros), den }
+    laplace_nd::<{ N + 1 }, D>(x) { num: poly_s(zeros), den }
 }
 
 pub module laplace_np<const N: usize, const D: usize>(x: f64) -> f64 where N <= D + 1 {
     num: [f64; N];
     poles: [(f64, f64); D] where conjugate_closed(poles);
-    laplace_nd::<N, {
-        D + 1
-    }>(x) { num, den: poly_s(poles) }
+    laplace_nd::<N, { D + 1 }>(x) { num, den: poly_s(poles) }
 }
 ```
 
@@ -1538,7 +1634,7 @@ pub module laplace_np<const N: usize, const D: usize>(x: f64) -> f64 where N <= 
 3. A complex root **MUST** appear with its conjugate. The leading denominator coefficient of `laplace_nd` **MUST** be non-zero (`den[D - 1] != 0.0`): `den: [1.0, 0.0]` would give `H(s) = s`, improper, with fewer poles than the `D - 1` states of rule 5. A zero leading coefficient (so also a denominator that is identically zero) is an error. Each is a false `where` of the param: `E0317`.
 4. `laplace_nd` requires `D >= 1` and `N <= D`: a proper transfer function. A placement that breaks it is `E0304`.
 5. The filter is realized with `ddt` on internal `State` nodes, in the controllable canonical form. Its states obey the jump rule (§15.2.1). With `D == 1` there is no state and the result is `num[0] * x / den[0]`.
-6. `x` is a value input: it **MAY** probe and is differentiated.
+6. `x` is an operand: it **MAY** probe and is differentiated.
 7. Applied to a noise result, the filter is `H(jω)·n` (§11.1).
 
 > **Resolution.** The transfer function and the number of states are normative; the controllable canonical form is the definition above.
@@ -2221,7 +2317,7 @@ digital<T> for inertial<T> {
 
 1. The result follows `x` once `x` has been stable for `tpd`. A pulse shorter than `tpd` does not pass.
 2. Every change of `x` re-arms the `at` (§13 rule 4). Only the last pending change survives.
-3. `tpd` is a value input. It **MAY** depend on the value being delayed.
+3. `tpd` is an operand. It **MAY** depend on the value being delayed.
 4. The result is generic over `T`. It delays a `Bit` or the drive of a resolved net alike.
 5. The result reads a discrete carrier only. It **MAY** be read in a definition (§8.2.5).
 6. In an operating point there is no "before" to wait out: the result follows `x` at the next microstep.
@@ -2280,7 +2376,7 @@ pub fn log(severity: Severity, msg: str) {
 }
 ```
 
-1. `log` writes a record to the `log` stream of the calling instance (§19 rule 2).
+1. `log` writes a record to the stream `log`, one for the design, with the path of the calling instance (§19 rule 2).
 2. `log` is callable wherever `emit` is: reactions and `analog` (§3).
 3. From `analog`, a `log` record is a trace. It is written at every evaluation, rejected iterations included (§19 rule 3).
 4. A message with values in it is a record: `emit("log", msg: "overrange", vin: v(inp));`. There is no format-string syntax.
@@ -2704,6 +2800,7 @@ The core primitives of §14 are declared in `std::core`, file `core.msl`, and re
 5. The argument of `analysis` is a variant of `Analysis`, written with its enum (`Analysis::Dc`); a bare `Dc` names nothing unless the model writes `use std::core::Analysis::*;`. `Static` is no analysis: the equilibrium solve is `is_static()`.
 6. A trait of `std` may carry `#[stage(S)]`: a read of a carrier whose nature implements the trait is of stage `S` (the latest, when several of its traits carry one, a supertrait included). `Discrete` is `#[stage(discrete)]`, so a read of a discrete carrier is `discrete`; the compiler names no nature and no carrier for it. The methods `changed`, `prev` and `others` are `discrete` over a discrete receiver, and `inflow` is `continuous`, each by its own declaration; the receiver is an input with no limit (rule 1), so `lines[k].changed()` with `k` read from `now()` is `solve`.
 7. `panic` carries no `#[stage]` and has no effect: it may stand wherever an expression may, a `fn`, a closure, an `analog` block, a reaction and a const context included, and its stage is that of its argument. Its parameter `T` is written by no parameter, so the call never gives a value, and `T` is what `::<..>` writes, else the type its position expects (the other operand's, for an operator), else `!`, which fits wherever a value is expected, as `return`'s does (§1.5.16): a branch that ends in such a call needs no value. A `let` that writes neither a type nor `::<..>` has nothing to take `T` from (`E0181`). The message is a `str` of any stage: a text the run chooses is the text the fault names. A body runs a statement that holds a `panic` whether or not anything reads what the statement computes.
+8. `InstanceMultiplicity` is an ordinary trait of `std::core`: a module implements it with `impl`, and the simulator consults it at the instance boundary by the identity of its declaration, as the binder consults `Omittable`. `self` is the template of the module (§3.1.4). `count` is judged at stage `analysis`. §8.5.6 says what the simulator does with it.
 
 #### 22.8.1 `std::core`
 
@@ -2956,6 +3053,13 @@ impl<T: EnumWithoutFields, const M: usize> As<UInt<M>> for T {
 impl<T: EnumWithoutFields, const M: usize> As<Int<M>> for T {
     extern "intrinsic" fn cast(self) -> Int<M>;
 }
+
+/// A module whose instance stands for `count` identical copies side by side, their matching nodes joined (§8.5.6): the
+/// simulator multiplies what the instance and everything under it adds to a flow, and the model writes one copy.
+pub trait InstanceMultiplicity {
+    /// The number of copies: finite and positive in a run (`E0105`). It reads the params of the module and `simparam`.
+    fn count(self) -> f64;
+}
 ```
 
 #### 22.8.2 `std::core::solve`
@@ -3133,8 +3237,8 @@ pub extern "intrinsic" fn emit<F: RecordFields>(
 ```
 
 1. `emit` writes one record to the stream `stream` (§19): a site. Its fields are the named variadic's, written or forwarded (§3.2.15), in the order written.
-2. The stream is a text known at elaboration (§1.2.9): its parameter is declared `#[stage(const)]` (§22.8), and a stream that is not is `E0602` (Appendix B.2.1, row 5). Calling `emit` is the effect *emits* (§3 table), which a call carries through the functions it reaches; where `emit` may not stand it is `E0601` (§19 rule 10).
-3. Every rule of §19 holds for it: where it may stand (rule 10), its field types (rule 11, `RecordValue`), and the reserved streams (rules 4, 14, 15).
+2. The stream is a text known at elaboration (§1.2.9): its parameter is declared `#[stage(const)]` (§22.8), and a stream that is not is `E0602` (Appendix B.2.1, row 5), one that is not identifiers joined by `.` is `E0607` (§19 rule 16). Calling `emit` is the effect *emits* (§3 table), which a call carries through the functions it reaches; where `emit` may not stand it is `E0601` (§19 rule 10).
+3. Every rule of §19 holds for it: where it may stand (rule 10), its field types (rule 11, `RecordValue`), and the reserved streams (rules 4, 14, 15). The streams are global: a name is one stream for the design (§19).
 
 ### 22.10 Arrays, ranges and iterators
 
@@ -3375,9 +3479,6 @@ impl<T> Option<T> {
     /// The payload of a `Some`; panics on `None` (§1 rule 11).
     pub extern "intrinsic" fn unwrap(self) -> T;
 
-    /// The payload of a `Some`; panics on `None` with `msg`.
-    pub extern "intrinsic" fn expect(self, msg: str) -> T;
-
     /// The payload of a `Some`, `d` on `None`; `d` is always evaluated.
     pub fn unwrap_or(self, d: T) -> T {
         match self {
@@ -3423,6 +3524,7 @@ impl<T> Option<T> {
 1. `Option<u8>` is ordered by the derive (`None` below every `Some`); `Option<bool>` is not, because `bool` has no `PartialOrd`. `() == ()` holds.
 2. `Option` carries `RecordValue` and `TableRow` by the structural impls of P1.4 (a record field or a table cell of type `T?` whose `T` has them), not by a rule that names it.
 3. `x as T?` is `(x as T)?`. The POM keeps `T?` as written.
+4. `Option::expect` is no method of the library: a call is `E0161`. `unwrap` stays; a param that must hold a condition says so in a `where` (§8.1.1).
 
 ### 22.12 The methods of the numbers and `bool`
 
@@ -4150,9 +4252,18 @@ impl<const N: usize> Repr for Float<N> {
 8. **Types and defaults.** A real is `f64`, or `Option<f64>` where ngspice reads whether it was given or computes its default from other params. A count is `u32`; a selector is `i32` with a `where` listing the values the model accepts; a flag is `bool`; a group of exclusive flags is an enum. A `where` is written where ngspice's setup refuses the value. Every param has a `///` text: the meaning, the unit in brackets and, where the name differs, ngspice's.
 9. **Polarity.** The type of a transistor is the param `polarity`, an enum of ngspice's keywords with ngspice's default (`BjtPolarity::Npn`, `MosfetPolarity::Nmos`).
 10. **Temperature.** A device has the params `temp` (`Option<f64>`, degrees Celsius), `dtemp` (`f64 = 0.0`, kelvin) and `tnom` (`f64 = 27.0`, degrees Celsius). `std::spice::temperature::device_kelvin(temp, dtemp)` is the device's temperature in kelvin: `temp + CELSIUS_TO_KELVIN` when `temp` is given, else `temperature().unwrap_or(REFERENCE_TEMPERATURE) + dtemp`. Every model calls it and none reads `temperature()` itself.
-11. **Multiplicity.** The effective multiplicity of a device is its `m` param, else `multiplicity()`, else `DEFAULT_MULTIPLICITY` (§8.5.5); the model scales its currents, charges and noise by it.
+11. **Multiplicity.** The effective multiplicity of a device is its `m` param, else `multiplicity()`, else `DEFAULT_MULTIPLICITY` (§8.5.5): `std::spice::multiplicity::parallel_count(m)`. A device that implements `InstanceMultiplicity` with that count writes one copy, and the simulator applies the copies (§8.5.6); any other scales its currents, charges and noise itself. The `resistors` of the library adopt the trait when they join it *(PARA REVISÃO, spec-closure T483: the library has none today)*.
+
+    | Device | Adopts `InstanceMultiplicity` | Why |
+    | --- | --- | --- |
+    | `Bjt`, `Capacitor`, `SemiconductorCapacitor`, `VoltageControlledCurrentSource`, `CurrentSource` | yes | ngspice's code is the parallel rule |
+    | `Diode` | no | ngspice folds `area * m` into the model: the answers agree but for `gmin` and the Newton path, and rule 4 asks for ngspice's equations in ngspice's order |
+    | `Inductor`, `GeometricInductor` | no | `L / m` with the mutual term unscaled is ngspice's own rule |
+    | `BehavioralVoltageSource`, `BehavioralCurrentSource`, `SensingBehavioralVoltageSource`, `SensingBehavioralCurrentSource` | no | `m` scales the expression, a voltage too, and `reciprocm` divides |
+    | `CurrentControlledCurrentSource` | no | its sensing branch is its own, and the parallel rule would read one copy's share of the control |
 12. **Initial conditions.** `off` starts the Newton iteration with a device's junctions at 0 V and changes the path to the operating point, never the answer. A param `ic…` is `Option<f64>`: given, the branch is held at the value in the operating point of a transient (§16) and released at the first step.
 13. **Notice.** The files that restate ngspice carry ngspice's notice (`std/spice/NOTICE`), and each module's description names the ngspice files it derives from.
+14. **An expression is a closure param over the control ports.** A device that takes an expression takes a param of closure type, `F: Fn(..) -> f64`, and calls it in its `analog` block with its own ports (§8.4). The behavioural sources are `BehavioralVoltageSource<const V: usize, F: Fn([Electrical; V], BehavioralEnvironment) -> f64>(p, n, controls)` and `BehavioralCurrentSource`, written `BehavioralVoltageSource(y, gnd, [a, b]) { value: |[a, b], _| 2.0 * v(a, b) }`; `BehavioralEnvironment { time, temper, hertz }` carries what ngspice's expression reads besides the controls, as an argument, because a closure may not read `now()` or `temperature()` (`E0323`). `temper` is the run's temperature in degrees Celsius, not the instance's. A device that reads a current owns a sensing branch, a short between two ports, and is a module of its own, `SensingBehavioralVoltageSource` and `SensingBehavioralCurrentSource` with `sense_p` and `sense_n` (rule 7: a port is never optional), whose closure takes `[Electrical; I], [Electrical; I]` and reads `i(sp, sn)`.
 15. **A waveform is a template param.** A thing with state and events is not a closure: the independent sources `VoltageSource` and `CurrentSource` take a template param `waveform: W` with `W: Waveform + Fn() -> f64`, defaulting to `no_waveform`, placed in the `analog` block. `Waveform` is a trait of `std::spice::source` with the constant `GIVEN: bool`, so the source knows whether to fall back to `dc`. The waveform is written `VoltageSource(a, gnd) { waveform: pulse { v1: 0.0, v2: 1.0, tr: 1n, tf: 1n } }`, and a source with no waveform is written `VoltageSource(a, gnd) { dc: Some(1.0) }`; `dc`, `acmag` and `acphase` are params as before.
 
 ### 22.14 Complex numbers

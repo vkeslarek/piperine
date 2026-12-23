@@ -371,9 +371,17 @@ impl Literal {
     /// crate `std` only.
     pub const INTRINSIC_ABI: &'static str = "intrinsic";
 
+    /// The ABI string of a function written for C (§3 rule 10).
+    pub const C_ABI: &'static str = "C";
+
     /// Whether this literal is the ABI string `"intrinsic"`.
     pub fn is_intrinsic_abi(&self) -> bool {
         matches!(&self.kind, LiteralKind::Str { text, .. } if text == Self::INTRINSIC_ABI)
+    }
+
+    /// Whether this literal is the ABI string `"C"`.
+    pub fn is_c_abi(&self) -> bool {
+        matches!(&self.kind, LiteralKind::Str { text, .. } if text == Self::C_ABI)
     }
 
     /// The value of a string literal: escapes processed, a raw string verbatim.
@@ -822,6 +830,8 @@ pub enum SyntaxStatementKind {
         value_type: SyntaxType,
         /// Initial value, if written.
         initial_value: Option<SyntaxExpression>,
+        /// `where` expression, if written (§5.1.11).
+        where_: Option<SyntaxExpression>,
     },
     /// `on event { .. }`, a `digital` form, parsed for the same reason.
     Reaction(SyntaxReaction),
@@ -1196,7 +1206,7 @@ pub enum ModuleItemKind {
         /// `where` expression, if written.
         where_: Option<SyntaxExpression>,
     },
-    /// `signal name: sigtype = init;`
+    /// `signal name: sigtype = init where cond;`
     Signal {
         /// Signal name.
         name: Identifier,
@@ -1204,6 +1214,8 @@ pub enum ModuleItemKind {
         value_type: SyntaxType,
         /// Initial value, if written.
         initial_value: Option<SyntaxExpression>,
+        /// `where` expression, if written (§5.1.11).
+        where_: Option<SyntaxExpression>,
     },
     /// A module-body `let` binding.
     Let {

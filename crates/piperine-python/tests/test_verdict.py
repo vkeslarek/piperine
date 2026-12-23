@@ -1,4 +1,4 @@
-"""Verdicts from the Rust host: pass/fail, checks, fatal records and target margins.
+"""Verdicts from the Rust host: pass/fail, checks, fatal records, target margins and cover hits.
 
 The verdict is ``ApiVerdict``'s. A model ``fatal`` is an outcome of a completed run, not an
 exception; a target's margin, negative or not, informs and never fails a check; before a completed
@@ -20,6 +20,15 @@ module Mon() {}
 digital for Mon {
     on at(0.5u) { target("gain", -0.25); }
     on at(1u) { require("ok", true); }
+}
+module Top() { let m = Mon(); }
+"""
+
+COVER_SOURCE = """
+module Mon() {}
+digital for Mon {
+    on at(0.5u) { cover("seen", true); }
+    on at(1u) { cover("never", false); cover("seen", false); }
 }
 module Top() { let m = Mon(); }
 """
@@ -102,6 +111,16 @@ def test_a_negative_target_does_not_fail_a_passing_require(tmp_path: Path) -> No
     assert verdict.checks == 2
     assert verdict.failed == ()
     assert verdict.targets == (("gain", -0.25),)
+
+
+def test_covers_count_their_hits_by_name_and_never_fail_a_run(tmp_path: Path) -> None:
+    package = write_project(tmp_path, "covers", NEGATIVE_TARGET_RUN, {"src/lib.msl": COVER_SOURCE})
+    session = piperine.Project.open(package).session("main")
+    session.run()
+    verdict = session.verdict()
+    assert verdict.covers == (("seen", 1), ("never", 0))
+    assert verdict.passed is True
+    assert verdict.checks == 3
 
 
 def test_a_verdict_before_a_completed_run_refuses(repository: Path) -> None:

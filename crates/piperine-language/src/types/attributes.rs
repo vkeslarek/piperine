@@ -75,25 +75,65 @@ impl AttributeSite {
     }
 }
 
+/// The input an attribute of A.1's table is written with (its "Form" column).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum AttributeForm {
+    /// A parenthesized list of paths.
+    Paths,
+    /// A parenthesized list.
+    Listed,
+    /// `= "..."`.
+    Assigned,
+    /// The name alone.
+    Bare,
+}
+
+impl AttributeForm {
+    /// Whether `input` is written in this form.
+    fn holds(self, input: &AttributeInputNode) -> bool {
+        match (self, input) {
+            (AttributeForm::Paths, AttributeInputNode::List(arguments)) => arguments.iter().all(|argument| matches!(argument, AttributeArgumentNode::Path(_))),
+            (AttributeForm::Listed, AttributeInputNode::List(_)) | (AttributeForm::Assigned, AttributeInputNode::Eq(_)) | (AttributeForm::Bare, AttributeInputNode::None) => true,
+            _ => false,
+        }
+    }
+
+    /// How the form of the attribute `name` reads in a message.
+    fn describe(self, name: &str) -> String {
+        match self {
+            AttributeForm::Paths => format!("`#[{name}(a, b)]`, a parenthesized list of paths"),
+            AttributeForm::Listed => format!("`#[{name}(..)]`, its arguments in parentheses"),
+            AttributeForm::Assigned => format!("`#[{name} = \"..\"]`, `=` and a string"),
+            AttributeForm::Bare => format!("`#[{name}]`, the name alone"),
+        }
+    }
+}
+
 /// Appendix A.1's table of recognized attributes, as data: each attribute name with the one kind of
-/// item it may sit on.
+/// item it may sit on and the form of its input.
 pub(super) struct AttributeCatalogue;
 
 impl AttributeCatalogue {
     /// The rows of A.1's table.
-    const ROWS: [(&'static str, AttributeSite); 7] = [
-        ("derive", AttributeSite::Type),
-        ("repr", AttributeSite::Enum),
-        ("derivative", AttributeSite::ExternFunction),
-        ("link", AttributeSite::ExternModule),
-        ("doc", AttributeSite::DocComment),
-        ("stage", AttributeSite::IntrinsicItem),
-        ("on_demand", AttributeSite::StandardNamespace),
+    const ROWS: [(&'static str, AttributeSite, AttributeForm); 7] = [
+        ("derive", AttributeSite::Type, AttributeForm::Paths),
+        ("repr", AttributeSite::Enum, AttributeForm::Listed),
+        ("derivative", AttributeSite::ExternFunction, AttributeForm::Paths),
+        ("link", AttributeSite::ExternModule, AttributeForm::Listed),
+        ("doc", AttributeSite::DocComment, AttributeForm::Assigned),
+        ("stage", AttributeSite::IntrinsicItem, AttributeForm::Listed),
+        ("on_demand", AttributeSite::StandardNamespace, AttributeForm::Bare),
     ];
 
     /// The kind of item the attribute `name` may sit on, or `None` when A.1 does not list it.
     fn site(name: &str) -> Option<AttributeSite> {
-        Self::ROWS.iter().find(|(row, _)| *row == name).map(|(_, site)| *site)
+        Self::ROWS.iter().find(|(row, _, _)| *row == name).map(|(_, site, _)| *site)
+    }
+
+    /// The fault of the input of the attribute `name`, when its row states another form.
+    fn form_fault(name: &str, input: &AttributeInputNode) -> Option<String> {
+        let form = Self::ROWS.iter().find(|(row, _, _)| *row == name).map(|(_, _, form)| *form)?;
+        (!form.holds(input)).then(|| format!("`#[{name}]` is written {}: this is not a form A.1 lists for it", form.describe(name)))
     }
 }
 
@@ -174,10 +214,10 @@ impl AttributeCatalogue {
         let message = match Self::site(&name) {
             None => format!("the attribute `#[{name}]` is not one A.1 lists: attributes are not an extension point"),
             Some(site) if location == AttributeLocation::Item && !site.holds(design, owner) => format!("the attribute `#[{name}]` sits on {owner_name}, but A.1 allows it only on {}", site.describe()),
-            Some(AttributeSite::DocComment) => return None,
+            Some(AttributeSite::DocComment) => Self::form_fault(&name, &attr.input)?,
             Some(site) if location == AttributeLocation::Statement => format!("the attribute `#[{name}]` sits on a statement of {owner_name}, but A.1 allows it only on {}", site.describe()),
             Some(site) if location == AttributeLocation::MatchArm => format!("the attribute `#[{name}]` sits on an arm of a `match` in {owner_name}, but A.1 allows it only on {}", site.describe()),
-            Some(_) => return None,
+            Some(_) => Self::form_fault(&name, &attr.input)?,
         };
         Some(MisplacedAttribute { file, span: attr.span, message })
     }

@@ -185,11 +185,13 @@ fn sm29_ac2_a_read_under_a_generation_if_follows_its_arm() {
     // not elaborated, not read: nothing loads `s`
     let values = Bench::new(&items(false), body, "").operating_point(&["s"]);
     Bench::assert_close("arm not taken", 10.0, values[0]);
-    // read where the placement does not exist: the error of a missing item, also under an `analog` `if`, whose arms both name theirs
-    for block in [guarded, "    i(s, gnd) +> load.analog.twice;\n"] {
-        let refusal = Bench::new(&items(false), body, block).refusal();
-        assert!(refusal.contains("E0342") && refusal.contains("`load` is declared in an arm"), "{refusal}");
-    }
+    // under an `analog` `if` of the same `const`, only the arm taken is elaborated (§14 rule 9, P3.7): the read in the other
+    // does not exist, and nothing loads `s`
+    let values = Bench::new(&items(false), body, guarded).operating_point(&["s"]);
+    Bench::assert_close("read in the pruned arm", 10.0, values[0]);
+    // read where the placement does not exist: the error of a missing item
+    let refusal = Bench::new(&items(false), body, "    i(s, gnd) +> load.analog.twice;\n").refusal();
+    assert!(refusal.contains("E0342") && refusal.contains("`load` is declared in an arm"), "{refusal}");
 }
 
 #[test]

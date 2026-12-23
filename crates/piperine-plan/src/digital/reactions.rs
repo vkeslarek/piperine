@@ -3,7 +3,7 @@
 use piperine_abi::raw::{GROUND, aspect};
 use piperine_abi::shape::index::{DiscretePinIndex, EventPinIndex};
 use piperine_abi::shape::specification::{CommitSiteSpecification, ReactionSpecification};
-use piperine_ir::{Body, EventSource, Expression, ExpressionId, Ir, IrOrigin, Projection, Statement, DependencyTarget as Query, ValueType};
+use piperine_ir::{Body, EventSource, Expression, ExpressionId, Ir, IrOrigin, Projection, Statement, DependencyTarget as Query, ValueAnalysisKind, ValueType};
 
 use crate::array::ArrayPin;
 use crate::pin::PinLayout;
@@ -61,6 +61,16 @@ impl StatementPlan {
     pub fn commit_through(ir: &Ir, carrier: u32, ty: &ValueType, count: Option<u64>, after: Option<ExpressionId>, path: &[Projection]) -> StatementPlan {
         let range = if count.is_some() || !path.is_empty() { ArrayPin::range(ir, ty, path) } else { None };
         StatementPlan { range, ..Self::commit(ir, carrier, after) }
+    }
+
+    /// The one statement of the reaction of drive `k` of `body`, a definition with `after`: a commit of what the
+    /// definition names, a whole carrier or one element of an array of carriers.
+    pub fn of_delayed(body: Body<'_>, k: u32) -> StatementPlan {
+        let Some(drive) = body.drives().get(k as usize) else { return StatementPlan::commit(body.ir(), u32::MAX, None) };
+        let Some(held) = body.carriers().get(drive.carrier as usize) else { return StatementPlan::commit(body.ir(), drive.carrier, drive.after) };
+        let statement = StatementPlan::commit_through(body.ir(), drive.carrier, &held.value_type, held.count, drive.after, &[]);
+        // a delayed definition of a resolved carrier commits its drive pin
+        if PlanDigital::is_resolved(body, drive.carrier) { StatementPlan { target: PlanTarget::ResolvedDrive(drive.carrier), ..statement } } else { statement }
     }
 
     /// The statement of an emit site of stream `s`: the whole of its `RECORD` pin, due at the
@@ -212,7 +222,7 @@ impl PlanDigital {
             }
             let k = k as u32;
             let set = ReadSet([PlanSource::Delayed(k), PlanSource::DelayedChanged(k)].into_iter().collect());
-            let name = format!("drive:{}.changed", Self::carrier_name(body, d.carrier));
+            let name = format!("{}.changed", Self::drive_name(body, k));
             let plan = BodyPlan::function(PlanMode::DelayedEvent(k), &set, vec![(PlanTarget::DelayedEventPin(k), None)]);
             Self::declare_function(s, pins, body, functions, name, &d.origin, plan);
         }
@@ -247,7 +257,6 @@ impl PlanDigital {
 
     /// Declares the reactions of `body`: its own, then one per drive with `after`.
     pub(crate) fn reactions(s: &mut PlanShape, pins: &PlanPins, body: Body<'_>) -> Vec<ReactionPlan> {
-        let ir = body.ir();
         let mut reactions = Vec::new();
         for (k, r) in body.reactions().iter().enumerate() {
             let plan = ReactionPlan {
@@ -270,12 +279,9 @@ impl PlanDigital {
                 mode: ReactionMode::Delayed(k),
                 on: vec![delayed.event],
                 reads: set.0.into_iter().collect(),
-                statements: vec![match StatementPlan::commit(ir, d.carrier, d.after) {
-                    statement if Self::is_resolved(body, d.carrier) => StatementPlan { target: PlanTarget::ResolvedDrive(d.carrier), ..statement },
-                    statement => statement,
-                }],
+                statements: vec![StatementPlan::of_delayed(body, k)],
             };
-            let name = format!("drive:{}", Self::carrier_name(body, d.carrier));
+            let name = Self::drive_name(body, k);
             Self::declare(s, pins, body, &name, &Self::at(&d.origin), &plan);
             reactions.push(plan);
         }
@@ -284,6 +290,8 @@ impl PlanDigital {
             let event = k as u32;
             let mut set = ReadSet::target(body, Query::At(event));
             set.0.insert(PlanSource::Time);
+            // `at` is armed in a transient alone (§16.1 rule 3)
+            set.0.insert(PlanSource::Analysis(ValueAnalysisKind::Transient));
             let mut on: Vec<u32> = pins.start.into_iter().collect();
             on.extend(pins.rearms.get(k).map_or(&[][..], Vec::as_slice).iter().map(|(_, pin)| *pin));
             let plan = ReactionPlan {

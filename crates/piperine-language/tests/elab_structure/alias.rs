@@ -130,8 +130,10 @@ fn each_refusal_has_its_code_its_span_and_the_names_the_rule_lists() {
     let dynamic = AliasPlacements::refused("alias Warm = SemiconductorCapacitor { cj: now() };\n", "    let c = Warm(a, b) { l: 1u, w: 1u };");
     // re-pinned: `now()` reads the solve, so a bound value (row 8 of T1) is `E0321`; `E0323` is the code of an `analysis`-stage read
     assert!(dynamic.iter().any(|(code, _, at)| code == "E0321" && at == "now()"), "a bound value is a const expression: {dynamic:?}");
-    let value = AliasPlacements::refused("const T: SemiconductorCapacitor = CMim { l: 1u, w: 1u };\n", "    let c = T(a, b) { l: 2u };");
-    assert!(value.iter().any(|(code, _, _)| code == "E0361"), "a template value takes no block: {value:?}");
+    // P5.5: a template value takes a block, which binds it again; what the template bound and the block leaves stays
+    let value = AliasPlacements::ir("const T: SemiconductorCapacitor = CMim { l: 3.0, w: 1.0 };\n", "    let c = T(a, b) { l: 2.0 };");
+    assert_eq!(AliasPlacements::param(&value, "Top.c", "l"), AliasPlacements::real(2.0));
+    assert_eq!(AliasPlacements::param(&value, "Top.c", "w"), AliasPlacements::real(1.0));
     let ranged = "module Ranged(a: Electrical, b: Electrical) {\n    r: f64 where r > 0.0;\n}\nanalog for Ranged { i(a, b) +> v(a, b) / r; }\nalias Negative = Ranged { r: -1.0 };\n";
     let false_where = AliasPlacements::refused(ranged, "    let fine = Negative(a, b) { r: 1.0 };\n    let wrong = Negative(a, b);");
     assert_eq!(false_where.iter().filter(|(code, _, _)| code == "E0317").count(), 1, "only the instance whose final `r` is negative: {false_where:?}");

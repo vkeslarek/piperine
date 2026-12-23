@@ -15,7 +15,7 @@ pub struct AnalogSite {
     pub origin: IrOrigin,
     /// A `limit` read under a condition: the conjunction of the enclosing conditions, a `bool`
     /// lowered standalone (outside every condition). When it is false the limiter does not run
-    /// and the held value stays (ABI §6.2, §14.7.4). `None` for a `limit` at the top of the
+    /// and the held value stays (ABI §6.2; specification §14.7.4). `None` for a `limit` at the top of the
     /// `analog` block and for every `ac_stim` site, which needs none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub enabled: Option<ExpressionId>,
@@ -179,18 +179,5 @@ pub struct WholeDerivative {
     /// session's `chgtol`.
     pub abstol: Option<IrReal>,
     /// Source location of the `ddt`.
-    pub origin: IrOrigin,
-}
-
-/// A module placed in an expression whose node or `analog` statements joined this body (Appendix
-/// C.1.1): `name` is the placement's name in the body (`lag`, `Lag$1`), `module` the placed
-/// module. The IR keeps the walkable record so a reader sees what was placed where.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Hoisted {
-    /// Name of the placement in the body.
-    pub name: String,
-    /// Name of the placed module.
-    pub module: String,
-    /// Source location of the placement.
     pub origin: IrOrigin,
 }

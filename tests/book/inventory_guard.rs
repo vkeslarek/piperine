@@ -231,12 +231,12 @@ impl Tree {
 
 #[test]
 fn the_book_reads_every_block() {
-    // RE-01 AC 1: the Book has 23 chapters and 372 code blocks (the run examples of PYH-15.2 stand in the chapters that teach each thing, bash, Python and Rust, and the host chapter, 23, keeps two scenarios: 55 blocks in all, where the first host chapter had 25; the foreign-models examples left the Book, three blocks; 280 before explicit-unknowns added the four nets of "Driving with strength", 287 before the swappable MOSFET of generics phase D added two; 314 since the device ABI became two chapters, `abi` rewritten and `device-authoring` new, ahead of `device-abi-simplification`; "Writing a device" prints only compiled regions or lines of golden files, one block per listing: 355 with the resistor by hand, 362 with the attributes, 371 with the flip-flop, 378 with the diode, 369 with the text of the approved chapter, 370 with the refusal message of a host write, 371 with the refusals of the nine rules of a shape, 375 with the alias section's three listings and the alias card of the cheat sheet, 376 with the low-pass of `convolve`) (a mermaid diagram is not one), 122 of
-    // them `msl`; every block has a distinct id that reads back, and every chapter has prose
+    // RE-01 AC 1: the Book has 23 chapters and 373 code blocks (the run examples of PYH-15.2 stand in the chapters that teach each thing, bash, Python and Rust, and the host chapter, 23, keeps two scenarios: 55 blocks in all, where the first host chapter had 25; the foreign-models examples left the Book, three blocks; 280 before explicit-unknowns added the four nets of "Driving with strength", 287 before the swappable MOSFET of generics phase D added two; 314 since the device ABI became two chapters, `abi` rewritten and `device-authoring` new, ahead of `device-abi-simplification`; "Writing a device" prints only compiled regions or lines of golden files, one block per listing: 355 with the resistor by hand, 362 with the attributes, 371 with the flip-flop, 378 with the diode, 369 with the text of the approved chapter, 370 with the refusal message of a host write, 371 with the refusals of the nine rules of a shape, 375 with the alias section's three listings and the alias card of the cheat sheet, 376 with the low-pass of `convolve`, 373 with the instance with no name of the command-line chapter) (a mermaid diagram is not one), 134 of
+    // them `msl` (the instance with no name of the command-line chapter is the last); every block has a distinct id that reads back, and every chapter has prose
     let book = Book::read();
     assert_eq!(book.chapters().len(), 23, "the chapters of the Book: {:?}", book.chapters());
-    assert_eq!(book.blocks().len(), 372, "the code blocks of the Book");
-    assert_eq!(book.blocks().iter().filter(|block| block.language() == "msl").count(), 133, "the `msl` blocks of the Book");
+    assert_eq!(book.blocks().len(), 373, "the code blocks of the Book");
+    assert_eq!(book.blocks().iter().filter(|block| block.language() == "msl").count(), 134, "the `msl` blocks of the Book");
     let mut seen = Vec::new();
     for block in book.blocks() {
         let id = block.id().to_string();
@@ -264,6 +264,14 @@ fn every_table_row_of_the_book_is_whole() {
     assert_eq!(Book::read().broken_table_rows(), Vec::<String>::new(), "the Book's table rows");
     let planted = Book::from_html("<table>\n<tr><td>a</td></tr><\n<tr><td>b</td></tr>t\n</table>\n".to_string());
     assert_eq!(planted.broken_table_rows().len(), 2, "a stray character after a row is found");
+}
+
+#[test]
+fn no_listing_calls_expect() {
+    // CHK-01 AC 6: `Option::expect` left the library, so no `msl` block calls it. The `.expect(` of the Rust blocks is the
+    // method of Rust's own `Result` and `Option`, which stays.
+    let calls: Vec<String> = Book::read().blocks().iter().filter(|block| block.language() == "msl" && block.text().contains(".expect(")).map(|block| block.id().to_string()).collect();
+    assert_eq!(calls, Vec::<String>::new(), "`msl` blocks that call `Option::expect`");
 }
 
 #[test]

@@ -31,7 +31,7 @@ impl LabelledBody {
 fn the_check_of_a_param_goes_by_its_own_name_or_by_the_label_it_judges() {
     let own = LabelledBody::names(&LabelledBody::ir(None));
     assert!(own.0.contains(&"check:g".to_string()) && own.1.contains(&"check:g".to_string()), "{own:?}");
-    let labelled = LabelledBody::names(&LabelledBody::ir(Some("laplace_nd$0.den")));
-    assert!(labelled.0.contains(&"check:laplace_nd$0.den".to_string()) && labelled.1.contains(&"check:laplace_nd$0.den".to_string()), "{labelled:?}");
+    let labelled = LabelledBody::names(&LabelledBody::ir(Some("laplace_nd#[0].den")));
+    assert!(labelled.0.contains(&"check:laplace_nd#[0].den".to_string()) && labelled.1.contains(&"check:laplace_nd#[0].den".to_string()), "{labelled:?}");
     assert!(!labelled.0.contains(&"check:g".to_string()), "{labelled:?}");
 }

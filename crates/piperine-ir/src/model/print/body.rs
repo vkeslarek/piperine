@@ -22,7 +22,7 @@ impl<'a> IrPrinter<'a> {
         self.structure(scope, body);
         self.locals(1, &body.locals);
         self.children(scope, body);
-        self.drives(scope, body);
+        self.drives(PrintScope { locals: body.locals_of_drives(), ..scope }, body);
         self.events(scope, body);
         self.behavior(scope, body);
     }
@@ -280,6 +280,10 @@ impl<'a> IrPrinter<'a> {
 
     /// The `drive` lines.
     fn drives(&mut self, scope: PrintScope<'_>, body: &BodyData) {
+        if !body.drive_locals.is_empty() {
+            self.line(1, "drive locals");
+            self.locals(2, &body.drive_locals);
+        }
         for drive in &body.drives {
             let mut text = format!("drive {}", IrPrinter::carrier(scope, drive.carrier));
             if let Some(element) = drive.element {

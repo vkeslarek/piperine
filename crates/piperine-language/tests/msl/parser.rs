@@ -221,7 +221,7 @@ impl GrammarWalk {
         let src = "signal x: Bit<u8> = 0;";
         let it = ParsedSource::module_item(src);
         assert_eq!(SyntaxReading::text(src, &it.span), src);
-        let ModuleItemKind::Signal { name, value_type: ty, initial_value: init } = &it.kind else { panic!("{:?}", it.kind) };
+        let ModuleItemKind::Signal { name, value_type: ty, initial_value: init, .. } = &it.kind else { panic!("{:?}", it.kind) };
         assert_eq!(name.name, "x");
         SyntaxReading::assert_path_type(ty, &["Bit"]);
         assert!(init.is_some());
@@ -1417,4 +1417,37 @@ fn name16_ac1_nature_n_written_accept_body_refused_parse() {
         }
         assert_eq!(SyntaxReading::text(src, &Location(diagnostic.span())), &src[src.find('{').unwrap_or_default()..], "the body is what is refused");
     }
+}
+
+#[test]
+fn diag01_ac2_doc_comment_attribute_written_analog_digital_accept() {
+    // DIAG-01 AC 2 (A.4 rule 1): a doc comment or an attribute on a behavior block parses with no diagnostic
+    for block in ["analog for M { }", "digital for M { }"] {
+        for head in ["/// The block.", "#[doc = \"The block.\"]"] {
+            let src = format!("module M() {{ }}\n{head}\n{block}\n");
+            let result = SourceParser::parse(&src);
+            assert!(result.diagnostics.is_empty(), "{src}: {:?}", result.diagnostics);
+            assert_eq!(result.file.items.len(), 2, "{src}");
+        }
+    }
+}
+
+#[test]
+fn a_signal_takes_a_where() {
+    let src = "signal code: Bit<u8> = 0 where code <= 168;";
+    let it = ParsedSource::module_item(src);
+    assert_eq!(SyntaxReading::text(src, &it.span), src);
+    let ModuleItemKind::Signal { name, initial_value: init, where_, .. } = &it.kind else { panic!("{:?}", it.kind) };
+    assert_eq!(name.name, "code");
+    assert!(init.is_some());
+    let condition = where_.as_ref().expect("the `where` is read");
+    assert_eq!(SyntaxReading::text(src, &condition.span), "code <= 168");
+    // no initial value: the `where` stands after the type
+    let it = ParsedSource::module_item("signal n: Bit<u8> where n != 3;");
+    let ModuleItemKind::Signal { initial_value: init, where_, .. } = &it.kind else { panic!("{:?}", it.kind) };
+    assert!(init.is_none() && where_.is_some());
+    // the printer writes it back
+    let parsed = SourceParser::parse("module M() { signal code: Bit<u8> = 0 where code <= 168; }");
+    let printed = SyntaxPrinter::print(&parsed.file);
+    assert!(printed.contains("signal code: Bit<u8> = 0 where code <= 168;"), "{printed}");
 }

@@ -13,6 +13,7 @@ use crate::types::stage::MisplacedPlacement;
 use super::ModuleTyping;
 use super::tables::OpenPlacement;
 use crate::types::carrier::coverage::ElementCoverage;
+use crate::types::carrier::initial_values::UnstartedPort;
 use crate::types::traits::derives::DerivedTrait;
 use crate::types::analog::nature_rules::NatureRules;
 use crate::types::{Callee, Substitution, CheckedType};
@@ -31,46 +32,29 @@ impl ModuleTyping<'_, '_> {
     }
 
     /// `dir name: Nature;` — a node, or a carrier of `Bit<T>` that takes a direction (`E0310`).
-    /// A default is the first commit of an `out` carrier (`E0210`); on any other port it is
-    /// outside the subset.
+    /// A default is the first commit of an `out` carrier or of a resolved one, and what an `in` port of the top starts at
+    /// (`E0210`); on any other port it is `E0311`.
     pub(in crate::types) fn port(&mut self, decl: DeclarationId, port: &PortData, file: FileId) {
         let ty = self.listed_port_type(decl, port, file);
         if let Some(carrier) = ty.clone().filter(|t| self.is_carrier_port_type(t)) {
             self.state.result.carriers.insert(decl, carrier);
         }
         let span = self.state.design.type_node(port.value_type).span;
-        // an array of carriers is directed as its element is (CV-23): the direction is the array's
-        let kind = ty.as_ref().map(|t| t.innermost().clone());
-        match (&kind, port.direction) {
-            (Some(CheckedType::Carrier { nature, .. }), None) if NatureRules::of(self.state.design, *nature).one_driver => {
-                self.coded(file, "E0310", span, "a port of a discrete nature takes `in` or `out` (§8.1.5)".to_string(), "no direction");
-            }
-            (Some(CheckedType::Carrier { nature, .. }), Some(_)) if NatureRules::of(self.state.design, *nature).resolved => {
-                self.coded(file, "E0310", span, "a port of a resolved nature takes no direction: its drives are combined by `resolve` (§8.1.5)".to_string(), "unexpected direction");
-            }
-            (Some(CheckedType::Node(_)), Some(_)) => {
-                self.coded(file, "E0310", span, "a port of a continuous nature takes no direction (§8.1.5)".to_string(), "unexpected direction");
-            }
-            (Some(value), Some(_)) if !matches!(value, CheckedType::Node(_) | CheckedType::Carrier { .. }) => {
-                self.coded(file, "E0310", span, "a value input takes no direction (§8.1.5)".to_string(), "unexpected direction");
-            }
-            _ => {}
-        }
+        self.carriers().port_direction(ty.as_ref(), port.direction, file, span);
         let Some(default) = port.default else { return };
         match (&ty, port.direction) {
+            // the initial value of a resolved port is the module's first drive of it, of the driven type (§5.2.3), and that of an
+            // array of them the first drive of each element
+            (Some(resolved), None) if self.is_resolved(resolved) => self.analog().resolved_initial(decl, resolved, default),
             // an array of carriers takes an array of values: `[x; K]` or `[a, b, c]` (§5.1.8)
             (Some(array @ CheckedType::Array(..)), Some(crate::msl::ast::Direction::Out | crate::msl::ast::Direction::In)) if array.is_carrier_element() && matches!(array.innermost(), CheckedType::Carrier { .. }) => {
                 let value = array.read_value();
                 self.state.positions.note(default, 10, "the initial value of a port");
                 self.within(TypeCheckContext::Const, |this| this.expressions().check_as(default, &value, "E0210"));
             }
-            // the initial value of a resolved port is the module's first drive of it, of the driven type (§5.2.3)
-            (Some(CheckedType::Carrier { nature, .. }), None) if NatureRules::of(self.state.design, *nature).resolved => {
-                self.analog().resolved_initial(decl, *nature, default);
-            }
-            (Some(value), _) if !matches!(value, CheckedType::Node(_) | CheckedType::Carrier { .. }) => {
+            (Some(value), _) if !matches!(value.innermost(), CheckedType::Node(_) | CheckedType::Carrier { .. }) && !self.is_nature_parameter(value.innermost()) => {
                 let span = self.state.design.expression_node(default).span;
-                self.coded(file, "E0311", span, "a value input takes no initial value (§8.1.7)".to_string(), "no initial value here");
+                self.carriers().misplaced_initial_value(UnstartedPort::ValueInput, file, span);
                 self.state.positions.note_refused_input(decl);
                 self.expressions().infer(default);
             }
@@ -79,15 +63,24 @@ impl ModuleTyping<'_, '_> {
                 self.state.positions.note(default, 10, "the initial value of a port");
                 self.within(TypeCheckContext::Const, |this| this.expressions().check_as(default, value, "E0210"));
             }
-            _ => {
+            (Some(node), _) if !matches!(node.innermost(), CheckedType::Carrier { .. }) => {
                 let span = self.state.design.expression_node(default).span;
-                self.refuse(file, span, StructureForm::PortDefaultValue);
+                self.carriers().misplaced_initial_value(UnstartedPort::Node, file, span);
+                self.expressions().infer(default);
+            }
+            // a carrier with the wrong direction (`E0310`) or a type that did not resolve is refused already
+            _ => {
                 self.expressions().infer(default);
             }
         }
     }
 
-    /// `name: T = default where cond;` — `T` is `f64`, `bool`, an integer, a unit enum, an `Option`, a module (its value a template `Name { params }`) or a struct, tuple or array of plain data; `where` is `bool` (`E0318`).
+    /// Whether `ty` is a carrier of a nature that combines drives, or an array of them.
+    fn is_resolved(&self, ty: &CheckedType) -> bool {
+        matches!(ty.innermost(), CheckedType::Carrier { nature, value } if NatureRules::of_carrier(self.state.design, *nature, value).resolved)
+    }
+
+    /// `name: T = default where cond;`: `T` is a value type a param may hold (§8.1.15), a number, `bool`, an enum, `str`, a module (its value a template `Name { params }`) or a struct, tuple, array or `Option` of them; `where` is `bool` (`E0318`).
     pub(in crate::types) fn param(&mut self, decl: DeclarationId, param: &ParamData) {
         let ty = self.expressions().lower_type(param.value_type).and_then(|ty| match ty {
             // a `str` param is an elaboration value: its text is fixed at elaboration (§8.1.19)
@@ -103,7 +96,8 @@ impl ModuleTyping<'_, '_> {
             other => {
                 let node = self.state.design.type_node(param.value_type).clone();
                 let file = self.state.design.declaration_data(node.owner).file;
-                self.checker.refuse_with(file, node.span, StructureForm::ParamOfType, [other.name(self.checker.state.design).to_string()]);
+                let found = other.name(self.checker.state.design).to_string();
+                self.checker.mismatch_text(file, node.span, "a value type a param may hold, no node, carrier, event, function value, range or iterator (§8.1.15)", &found);
                 None
             }
         });
@@ -116,6 +110,12 @@ impl ModuleTyping<'_, '_> {
             self.state.positions.note(default, 7, "the default of a param");
             self.state.positions.note_default_owner(default, decl);
             self.within(TypeCheckContext::Const, |this| this.expressions().check(default, &expected));
+        }
+        // the value nothing binds is folded from the body of `omitted` (§8.1.17), so the check reaches it
+        if let (Some(ty), None) = (&ty, param.default)
+            && let Some(omitted) = self.expressions().omission(ty)
+        {
+            self.reach(omitted.item);
         }
         if let Some(cond) = param.where_ {
             self.state.positions.note(cond, 9, "the `where` of a param");
@@ -144,11 +144,46 @@ impl ModuleTyping<'_, '_> {
         }
     }
 
+    /// The type of the initial value of an array of nodes: an array of its shape with an `f64` for each node.
+    fn potentials_of(nodes: &CheckedType) -> CheckedType {
+        match nodes {
+            CheckedType::Array(element, length) => CheckedType::Array(Box::new(Self::potentials_of(element)), length.clone()),
+            _ => CheckedType::F64,
+        }
+    }
+
+    /// `E0187` and `true` for the signal `decl` whose type, or whose element type in an array, is a value type: a signal is
+    /// a carrier of a nature (§5.1.4), and a value is held by `Bit<T>`. A struct of value fields is a value type; a struct
+    /// of carriers is a bundle, whose fields are the signals judged here.
+    fn refused_plain_signal(&mut self, decl: DeclarationId, written: BodyTypeId, found: &CheckedType) -> bool {
+        let element = found.innermost();
+        let nature = match element {
+            CheckedType::Node(_) | CheckedType::Carrier { .. } => true,
+            CheckedType::Param(parameter) => self.state.design.is_nature_generic(*parameter) || self.is_nature_parameter(element),
+            _ => false,
+        };
+        if nature {
+            return false;
+        }
+        let file = self.state.design.declaration_data(decl).file;
+        let span = self.state.design.type_node(written).span;
+        let name = self.state.design.declaration_data(decl).name.as_ref().map_or_else(String::new, |n| n.text.clone());
+        let element = element.source_name(self.state.design);
+        let message = format!("`{element}` does not implement `Nature`: the signal `{name}` is a carrier of a nature (§5.1.4), and a discrete signal that holds a `{element}` is a `Bit<{element}>`");
+        self.coded(file, "E0187", span, message, "no nature");
+        true
+    }
+
     /// `signal name: Nature = init;` — a node whose initial value is an `f64`, or a carrier of
     /// `Bit<T>` whose initial value is a `T`; either is `E0210` when the type differs or the
     /// value reads a carrier or a probe (§5.1.5).
     pub(in crate::types) fn signal(&mut self, decl: DeclarationId, signal: &SignalData) {
         let ty = self.carriers().port_type(signal.value_type);
+        if let Some(found) = ty.as_ref()
+            && self.refused_plain_signal(decl, signal.value_type, found)
+        {
+            return;
+        }
         if let Some(carrier) = ty.clone().filter(|t| self.is_carrier_port_type(t)) {
             let held = self.generated_type(decl, carrier);
             self.state.result.carriers.insert(decl, held);
@@ -160,17 +195,19 @@ impl ModuleTyping<'_, '_> {
             let held = self.generated_type(decl, node.clone());
             self.state.result.carriers.insert(decl, held);
         }
+        if let Some(condition) = signal.where_ {
+            let generated = !self.generation_loops(decl).is_empty();
+            self.carriers().signal_where(decl, ty.as_ref(), generated, condition);
+        }
         let (Some(ty), Some(init)) = (ty, signal.initial_value) else { return };
-        if let CheckedType::Carrier { nature, .. } = &ty
-            && NatureRules::of(self.state.design, *nature).resolved
-        {
-            return self.analog().resolved_initial(decl, *nature, init);
+        if self.is_resolved(&ty) {
+            return self.analog().resolved_initial(decl, &ty, init);
         }
         let value = match &ty {
             CheckedType::Carrier { value, .. } => (**value).clone(),
             // an array of carriers: the array of their values (`[0; 8]`); an array of nodes: an array of `f64`
             array @ CheckedType::Array(..) if matches!(array.innermost(), CheckedType::Carrier { .. }) => array.read_value(),
-            CheckedType::Array(_, length) => CheckedType::Array(Box::new(CheckedType::F64), length.clone()),
+            array @ CheckedType::Array(..) => Self::potentials_of(array),
             _ => CheckedType::F64,
         };
         self.state.positions.note(init, 10, "the initial value of a signal");
@@ -245,6 +282,7 @@ impl ModuleTyping<'_, '_> {
         match ty {
             // a `str` is bound as any value: its reads stand for its text (§20 rule 1, T607)
             Some(ty) => {
+                self.hold_accepted_feedback(file, pat.span, *binding, &ty);
                 // inside a generation `for` the binding is the array of its element (§8.2.23)
                 let held = self.generated_type(decl, ty);
                 self.state.result.locals.insert(*binding, held);
@@ -262,9 +300,13 @@ impl ModuleTyping<'_, '_> {
         let node = self.state.design.expression_node(expr).clone();
         let file = self.file_of_expression(expr);
         let BodyExpressionKind::Call { callee, arguments: args, params, .. } = &node.kind else { return None };
+        let core = self.state.design.language_items().item(module).filter(|item| item.is_core_module());
+        if core.is_some() && self.analog().core_module_is_misplaced(expr, module, args) {
+            return None;
+        }
         // §8.3.4: a function, a closure and a reaction body place no instance, nor does a const context: a placement in a
         // const position is the position's own row of T1 (Appendix B.2.1, "Places"), which the judge reports
-        if matches!(self.state.values.context(), TypeCheckContext::Function | TypeCheckContext::Reaction | TypeCheckContext::Const) {
+        if core.is_none() && matches!(self.state.values.context(), TypeCheckContext::Function | TypeCheckContext::Reaction | TypeCheckContext::Const) {
             // a placement in a reaction body or a function body is a position of row 22 or 24 of T1, which the judge reports
             // (`E0350`); the module is recorded for it, since the callee may be a template value
             self.state.result.callees.insert(expr, Callee::Module(module));
@@ -279,18 +321,22 @@ impl ModuleTyping<'_, '_> {
         let mut through_value = false;
         let fields: Vec<BodyFieldInitializer> = match &callee_node.kind {
             // through an alias, its chain's bindings come first and the block's replace them (§8.6.6)
-            BodyExpressionKind::Struct { fields, class: StructClass::Template(m), .. } if *m == module && params.is_none() => self.state.design.fields_through_alias(self.state.design.alias_named_by(*callee), fields),
+            // `T { a } (c) { b }` is `T { a, b } (c)` (P5.5); a head that applies a value again reads it
+            BodyExpressionKind::Struct { fields, class: StructClass::Template(m), .. } if *m == module => {
+                if let Some(base) = self.state.design.template_base(*callee) {
+                    self.expressions().template_base_type(*callee, base);
+                    through_value = true;
+                }
+                let written = self.state.design.rebound_fields(fields, params.as_deref().unwrap_or(&[]));
+                self.state.design.fields_through_alias(self.state.design.alias_named_by(*callee), &written)
+            }
             BodyExpressionKind::Path(_) if matches!(self.state.design.declaration_data(module).kind, DeclarationKind::Module(_)) && self.callee_is(*callee, module) => self.state.design.fields_through_alias(self.state.design.alias_named_by(*callee), params.as_deref().unwrap_or(&[])),
             // `cell(c)`, `C1(c)` or `nch(l, w)(c)`: a call through a template value, a param, a `const` or a function's
-            // result of module type (§8.4.4); the module's ports are connected, the param block belongs to the template, so
-            // one on the placement is `E0361`
+            // result of module type (§8.4.4); the module's ports are connected, and a param block binds the template
+            // further: `cell(c) { p }` is `cell { p } (c)` (P5.5)
             _ if self.callee_is_template_of(*callee, module) => {
-                if params.is_some() {
-                    let name = self.state.design.declaration_data(module).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
-                    self.coded(file, "E0361", node.span, format!("a placement through a template value of module `{name}` takes no param block: the template holds the params (§8.4.4)"), "param block on a placement through a template value");
-                }
                 through_value = true;
-                Vec::new()
+                params.clone().unwrap_or_default()
             }
             // the head's value is no template of the module: a value of another type is a mismatch (§1.5); a head that has no
             // type was refused where it is typed, and the placement adds nothing to that
@@ -306,13 +352,19 @@ impl ModuleTyping<'_, '_> {
             }
         };
         // the arguments of a generic module placed through a template value are the ones its type names, `G<2>` (§8.4.3)
-        let generic = self.state.design.declaration_data(module).generics_span.is_some();
+        // a core module's type parameters are the function types its declaration bounds them by, so it has no argument to infer
+        let generic = core.is_none() && self.state.design.declaration_data(module).generics_span.is_some();
+        if !generic && core.is_none() {
+            self.require_head_arguments(*callee, module);
+        }
         let through_template = (generic && through_value).then(|| self.generics().template_substitution(*callee, module));
         // pushed before the arguments are typed: a `let` that feeds back through its own placement is judged by §8.3.5
-        self.state.modules.begin_placement(OpenPlacement::Module(module));
+        self.state.modules.begin_placement(OpenPlacement::of(module, core));
         // recorded before the arguments are typed, which infer the generic arguments: a feedback through the placement reads it
-        self.state.result.callees.insert(expr, Callee::Module(module));
-        self.state.result.expressions[callee.index()] = Some(CheckedType::module(module));
+        self.state.result.callees.insert(expr, core.map_or(Callee::Module(module), Callee::Core));
+        if core.is_none() {
+            self.state.result.expressions[callee.index()] = Some(CheckedType::module(module));
+        }
         let substitution = if through_template.is_some() {
             through_template
         } else if generic {
@@ -325,12 +377,18 @@ impl ModuleTyping<'_, '_> {
         } else {
             None
         };
-        self.reach(module);
+        // a core module has no body to check: it is the simulator's (§8.5.17)
+        if core.is_none() {
+            self.reach(module);
+        }
         let outer = self.state.generics.replace_placement_substitution(substitution.clone());
-        self.connections(expr, module, args, file);
+        let connected = self.connections(expr, module, args, file);
         self.state.generics.replace_placement_substitution(outer);
         self.state.modules.placing.pop();
-        self.param_block(&fields, substitution.as_ref(), true);
+        if let Some(item) = core {
+            self.analog().note_core_inputs(module, item, args, &connected?);
+        }
+        self.param_block(&fields, substitution.as_ref());
         let placed = self.placement_type(module)?;
         Some(substitution.map_or(placed.clone(), |substitution| substitution.apply(&placed)))
     }
@@ -391,14 +449,16 @@ impl ModuleTyping<'_, '_> {
     /// carrier or a discrete expression at an `in` port, a carrier the parent may hand over at
     /// an `out` port, an expression of its type for a value input (§3.2). They bind to the ports by the one binder
     /// (§3.2): their count is the port count (`E0312`), or for a module with value inputs or a result, from the required
-    /// ones to all of them, a trailing `Option` input being left out as `None` (`E0141`).
-    fn connections(&mut self, expr: BodyExpressionId, module: DeclarationId, args: &[BodyArgument], file: FileId) {
+    /// ones to all of them, a trailing `Option` input being left out as `None` (`E0141`). The argument each port took, in order;
+    /// `None` when they do not bind.
+    fn connections(&mut self, expr: BodyExpressionId, module: DeclarationId, args: &[BodyArgument], file: FileId) -> Option<Vec<Option<BodyExpressionId>>> {
+        let is_core = self.state.design.language_items().item(module).is_some_and(|item| item.is_core_module());
         let ports: Vec<(DeclarationId, BodyTypeId, Option<crate::msl::ast::Direction>)> = self.state.design.declaration_data(module).children.iter().filter_map(|c| match &self.state.design.declaration_data(*c).kind {
             DeclarationKind::Port(p) => Some((*c, p.value_type, p.direction)),
             _ => None,
         }).collect();
         // a bundle port has no type of its own: its fields are the leaves it stands for (`bundle.rs`)
-        let kinds: Vec<Option<CheckedType>> = ports.iter().map(|(decl, ty, _)| if self.state.design.is_bundle_owner(*decl) { None } else { self.generics().port_type_under_placement(*ty) }).collect();
+        let kinds: Vec<Option<CheckedType>> = ports.iter().map(|(decl, ty, _)| if self.state.design.is_bundle_owner(*decl) { None } else if is_core { self.analog().core_port_type(module, *ty) } else { self.generics().port_type_under_placement(*ty) }).collect();
         let call_rule = matches!(&self.state.design.declaration_data(module).kind, DeclarationKind::Module(m) if m.return_type.is_some()) || ports.iter().any(|(d, _, _)| self.is_value_input(*d));
         // the connections bind as the arguments of every call do (§3.2): a trailing `Option` operand may be left out, and a
         // wrong count is `E0141`, or `E0312` for a module with no result and no operand
@@ -408,19 +468,24 @@ impl ModuleTyping<'_, '_> {
             for (value, _) in &binding.bound {
                 self.expressions().infer(*value);
             }
-            return;
+            return None;
         }
-        let Some(slots) = self.expressions().record_binding(expr, binding, None) else { return };
+        let slots = self.expressions().record_binding(expr, binding, None)?;
         for (index, kind) in kinds.iter().cloned().enumerate() {
             let (port_decl, _, dir) = ports[index];
             let Some(value) = slots.get(index).copied().flatten() else {
                 // a value input left out: a position that holds only where it is `None` holds here
-                self.state.positions.note_given_input(expr, port_decl, None);
+                if !is_core {
+                    self.state.positions.note_given_input(expr, port_decl, None);
+                }
                 continue;
             };
             if self.state.design.is_bundle_owner(port_decl) {
                 self.connect_bundle(value, port_decl);
                 continue;
+            }
+            if kind.as_ref().is_some_and(|k| self.is_carrier_port_type(k)) {
+                self.discarded_port_value(value, port_decl);
             }
             match kind {
                 Some(carrier @ CheckedType::Carrier { .. }) => self.connect_carrier(value, dir, &carrier),
@@ -438,6 +503,8 @@ impl ModuleTyping<'_, '_> {
                         self.mismatch(file, span, &expected, &found);
                     }
                 }
+                // an input of a core module: the rows its declaration gives it are noted once every input is typed
+                Some(operand) if is_core => self.expressions().check_argument(value, &operand),
                 // A value input: any expression of its type, a probe included (§8.1.13).
                 Some(operand) => self.connect_value_input(expr, port_decl, value, &operand),
                 None => {
@@ -445,6 +512,22 @@ impl ModuleTyping<'_, '_> {
                 }
             }
         }
+        Some(slots)
+    }
+
+    /// `W0301` at the connection `value` of an `in` port written with `= value`: the connection gives the value and the
+    /// written one is discarded (§8.1.7).
+    fn discarded_port_value(&mut self, value: BodyExpressionId, port: DeclarationId) {
+        let data = self.state.design.declaration_data(port);
+        let DeclarationKind::Port(written) = &data.kind else { return };
+        if written.direction != Some(crate::msl::ast::Direction::In) || written.default.is_none() {
+            return;
+        }
+        let name = data.name.as_ref().map_or("", |n| n.text.as_str());
+        let message = format!("the `= value` of the `in` port `{name}` is discarded: this connection gives its value (§8.1.7)");
+        let file = self.file_of_expression(value);
+        let span = self.state.design.expression_node(value).span;
+        self.checker.warn(file, "W0301", span, message, "gives the port's value");
     }
 
     /// The argument `value` of the placement `call` to the value input `port` of type `operand`: any expression of its type, a
@@ -527,8 +610,14 @@ impl ModuleTyping<'_, '_> {
 
     /// The parent hands the carrier `decl` to an `out` port of an instance: a signal of the
     /// parent or an `out` port of the parent (an `in` port is not the parent's to hand over,
-    /// `E0314`). The drive is the instance's from here on.
+    /// `E0314`). The drive is the instance's from here on, so a signal with a `where`, whose commits are
+    /// the parent's to check, is not handed over (`E0318`, §5.1.11).
     pub(super) fn hand_over(&mut self, decl: DeclarationId, arg: BodyExpressionId, span: Span, file: FileId) {
+        if matches!(&self.state.design.declaration_data(decl).kind, DeclarationKind::Signal(s) if s.where_.is_some()) {
+            let message = "a signal with a `where` is connected to an `out` port: its `where` is checked at the commits of the module that declares it, so that module drives it (§5.1.11)".to_string();
+            self.coded(file, "E0318", span, message, "a signal with a `where` at an `out` port");
+            return;
+        }
         if matches!(&self.state.design.declaration_data(decl).kind, DeclarationKind::Port(p) if p.direction == Some(crate::msl::ast::Direction::In)) {
             let message = "an `in` port of the parent is connected to an `out` port: the parent may not hand over what it does not drive (§8.1.11)".to_string();
             self.coded(file, "E0314", span, message, "an `in` port at an `out` port");
@@ -632,7 +721,7 @@ impl ModuleTyping<'_, '_> {
             // the element as the source names it: `mem[2]`, `lanes[1].a` for a field of an array of bundles
             let name = self.state.design.element_naming(decl).name(&element.subscript());
             // a resolved carrier has as many drives as modules hand it down or define it (§5.2.1): nothing here is a second one
-            if matches!(self.state.result.carriers.get(&decl).map(CheckedType::innermost), Some(CheckedType::Carrier { nature, .. }) if NatureRules::of(self.state.design, *nature).resolved) {
+            if matches!(self.state.result.carriers.get(&decl).map(CheckedType::innermost), Some(CheckedType::Carrier { nature, value }) if NatureRules::of_carrier(self.state.design, *nature, value).resolved) {
                 continue;
             }
             let twice = given.give(decl, element);
@@ -669,7 +758,7 @@ impl ModuleTyping<'_, '_> {
                 continue;
             }
             let Some(held) = self.state.result.carriers.get(decl).cloned() else { continue };
-            let mut coverage = ElementCoverage::of(&held);
+            let mut coverage = self.carriers().coverage_of(*decl, &held);
             for element in handed_of.get(decl).into_iter().flatten() {
                 coverage.cover(*element);
             }
@@ -703,7 +792,7 @@ impl ModuleTyping<'_, '_> {
             }) else {
                 continue;
             };
-            if NatureRules::of(self.state.design, nature).resolved {
+            if NatureRules::of_carrier(self.state.design, nature, &value).resolved {
                 self.analog().missing_resolved_initial_value(decl);
                 continue;
             }
@@ -715,7 +804,7 @@ impl ModuleTyping<'_, '_> {
             if !self.carriers().has_initial(decl) {
                 self.reach_written_defaults(&value);
             }
-            if !is_carrier || self.carriers().has_initial(decl) || !NatureRules::of(self.state.design, nature).one_driver || self.trait_typing().implements(&value, DerivedTrait::Default) {
+            if !is_carrier || self.carriers().has_initial(decl) || !NatureRules::of_carrier(self.state.design, nature, &value).one_driver || self.trait_typing().implements(&value, DerivedTrait::Default) {
                 continue;
             }
             // each element needs its own driver: the elements no driver names have neither value nor initial value (§3.3.4, §8.2.20)
@@ -746,16 +835,16 @@ impl ModuleTyping<'_, '_> {
     }
 
     /// `{ name: value }` of a placement or a template (`placement` tells which): each value against the declared type of its param.
-    pub(super) fn param_block(&mut self, fields: &[BodyFieldInitializer], substitution: Option<&Substitution>, placement: bool) {
+    pub(super) fn param_block(&mut self, fields: &[BodyFieldInitializer], substitution: Option<&Substitution>) {
         // a length of the placed module over its const params is judged under the arguments the placement gives them
         let under = substitution.map_or_else(Vec::new, Substitution::const_terms);
         let outer = self.state.generics.replace_length_under(under);
-        self.param_fields(fields, substitution, placement);
+        self.param_fields(fields, substitution);
         self.state.generics.replace_length_under(outer);
     }
 
     /// The fields of [`ModuleTyping::param_block`], each against the declared type of its param.
-    fn param_fields(&mut self, fields: &[BodyFieldInitializer], substitution: Option<&Substitution>, placement: bool) {
+    fn param_fields(&mut self, fields: &[BodyFieldInitializer], substitution: Option<&Substitution>) {
         for field in fields {
             let param = match field.resolution {
                 PomResolution::Declaration(d) => match &self.state.design.declaration_data(d).kind {
@@ -766,8 +855,9 @@ impl ModuleTyping<'_, '_> {
             };
             // a param of a generic module's type `T` takes the type the placement gave `T`
             let declared = param.and_then(|t| self.expressions().lower_type(t)).map(|ty| substitution.map_or(ty.clone(), |given| self.generics().substitute(given, &ty)));
-            // a value of a placement is a position of row 8; a template is judged as one (§8.4.6, `E0362`)
-            if placement && !matches!(declared, Some(CheckedType::Module(_))) {
+            // a value of a block is a position of row 8, a placement's, an alias's and a template's (§8.1.19); a template bound
+            // there is judged by its own block, and a block in a function body has the stage its caller gives it
+            if self.state.values.context() != TypeCheckContext::Function && !matches!(declared, Some(CheckedType::Module(_))) {
                 self.state.positions.note(field.value, 8, "a bound param value");
             }
             match declared {

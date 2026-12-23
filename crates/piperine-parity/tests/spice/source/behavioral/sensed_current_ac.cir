@@ -1,0 +1,8 @@
+* the small-signal gain of an expression over a sensed current
+V1 a 0 DC 1 AC 1
+Vs a mid 0
+R2 mid 0 1000
+B1 out 0 V=2000*i(Vs)
+R1 out 0 1000
+.ac dec 5 1k 10Meg
+.end

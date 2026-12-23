@@ -136,7 +136,7 @@ impl<'s, 'd, 't> ElementSearch<'s, 'd, 't> {
         let module = elaboration.state.structure.frames[frame].module;
         let params = elaboration.frame_bindings(frame);
         let uses = NodeUses::of(elaboration, module);
-        let read_apart = elaboration.arrays_read_by_others(module, &arrays, reached);
+        let read_apart = elaboration.arrays_read_by_others(module, &arrays, &uses, reached);
         let arrays = arrays.into_iter().filter(|array| !read_apart.contains(array)).collect();
         let writes = elaboration.writes_of_block_lets(module);
         let mut search = ElementSearch { elaboration, module, frame, params, shapes: BTreeMap::new(), arrays, signals, reads: BTreeMap::new(), definitions: BTreeMap::new(), branches: BTreeSet::new(), writes };
@@ -435,7 +435,7 @@ impl<'s, 'd, 't> ElementSearch<'s, 'd, 't> {
         if let Some(known) = self.shapes.get(&array) {
             return known.clone();
         }
-        let shape = self.elaboration.state.constants.typed_node_array(array).and_then(|typed| self.elaboration.digital().shape_in(&typed, self.frame));
+        let shape = self.elaboration.state.constants.typed_node_array(array).and_then(|typed| self.elaboration.digital().shape_in(&typed, self.frame, array));
         self.shapes.insert(array, shape.clone());
         shape
     }
@@ -450,10 +450,13 @@ impl Elaboration<'_, '_> {
         inside
     }
 
-    /// The arrays among `arrays`, all of `module`, that another module reads: by name, or through a `let` of `module` one reads.
-    fn arrays_read_by_others(&self, module: DeclarationId, arrays: &[DeclarationId], reached: &ReachedItems) -> BTreeSet<DeclarationId> {
-        let mut read = ExplicitSearch::over(self, module, NodeUses::none()).read_by_others(reached);
-        read.extend(arrays.iter().copied().filter(|array| reached.names_item(self.state.design, *array)));
+    /// The arrays among `arrays`, all of `module`, that another module reads: by name, through a `let` of `module` one reads, or as a port
+    /// of an operator `uses` give one to.
+    fn arrays_read_by_others(&self, module: DeclarationId, arrays: &[DeclarationId], uses: &NodeUses, reached: &ReachedItems) -> BTreeSet<DeclarationId> {
+        let search = ExplicitSearch::over(self, module, NodeUses::none());
+        let mut read = search.read_by_others(reached);
+        let is_read = |array: &DeclarationId| reached.names_item(self.state.design, *array) || search.is_given_to_a_reached_port(uses, *array, reached, &mut BTreeSet::new());
+        read.extend(arrays.iter().copied().filter(is_read));
         read
     }
 

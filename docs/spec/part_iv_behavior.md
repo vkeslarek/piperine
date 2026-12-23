@@ -120,7 +120,7 @@ conjunction of the conditions of the `if` and `match` arms that enclose it.
   **MUST** depend only on what is constant during a solve: params, discrete carriers and the
   environment (§14.4), `now()` and `is_static()` included. A selector that depends on a probe,
   or on a result that reads a node, is an elaboration error. The check is made per instance, after
-  value inputs are substituted (§8.3.9).
+  operands are substituted (§8.3.9).
   - When the selectors of a branch depend on params only, its kind is fixed at elaboration, and
     those params are structural (§8.1.2).
   - A call of a function whose body reads nothing but its arguments (no probe, no environment
@@ -131,7 +131,7 @@ conjunction of the conditions of the `if` and `match` arms that enclose it.
     It keeps a flow unknown only if the module probes that flow, directly or through `inflow()`.
   - Every other potential-capable branch keeps its flow unknown.
 - **§11 rule 5** Everything is differentiated automatically with respect to every probe, through
-  function calls, value inputs and results. An `if` on a probe chooses between expressions, never
+  function calls, operands and results. An `if` on a probe chooses between expressions, never
   between kinds (§11 rule 3). How smooth the model is there is the author's business.
 - **§11 rule 6** Every named `let` of an `analog` block is an **operating-point variable**: the host
   reads it by path after an analysis, at `<instance>.analog.<name>` and, when it shadows no item of its module, at
@@ -156,7 +156,7 @@ conjunction of the conditions of the `if` and `match` arms that enclose it.
   **MUST** a loop whose `ddx` reads its own result through what the loop carries (§14.2.3).
 - **§11 rule 13** `analog` reads a discrete carrier like any expression (§3.3.6): a carrier of
   `bool`, an integer, a float or an enum is read directly, and a `Logic` through a function that
-  returns an `f64` or a `bool`. The same holds for the value inputs of `noise` and the arguments
+  returns an `f64` or a `bool`. The same holds for the operands of `noise` and the arguments
   other than the carrier of the functions over a carrier (§14 rule 3a), wherever they stand.
 - **§11 rule 14** There is no indirect contribution. An implicit equation is the row of an internal
   node (the `Nullor` example).
@@ -170,7 +170,7 @@ conjunction of the conditions of the `if` and `match` arms that enclose it.
 > **Resolution.** §11 rule 10 rejects a branch from a node to itself. §11 rule 12 requires a constant trip
 > count around a contribution, as §8.3.4 does around a placement.
 
-> **Resolution.** §11 rule 13 applies §3.3.6 to the value inputs of the four solver-evaluated core
+> **Resolution.** §11 rule 13 applies §3.3.6 to the operands of the four solver-evaluated core
 > modules even when the placement is in a body `let`.
 
 **Dynamic semantics**
@@ -599,7 +599,7 @@ A **guard** is the right operand of `&&` whose left operand is an `Event`.
   core method of the trait `Changes<V>` (P1.5).
 - **§13 rule 11** The argument of `at` has stage at most `discrete` (Appendix B.2.1, row 14): no probe, no `now()`, no
   `freq()`, no `gmin()`, no `source_scale()`, no `is_static()`, no `is_operating_point()`, no result of `last_accepted`. The stage is judged where the
-  excess is written or reached through a function, a `let` or a value input: after operands are substituted, the instance
+  excess is written or reached through a function, a `let` or an operand: after operands are substituted, the instance
   is checked as if the caller's expression were written there (§8.3.9). The code is `E0442`; the message names the chain.
 - **§13 rule 12** The first argument of `cross` is a carrier or a node of a nature `N: Continuous`, with an optional second for a
   branch: it crosses the potential, `a - b`. A threshold, a difference with a constant and a quantity that is not a potential (a
@@ -669,11 +669,13 @@ A **guard** is the right operand of `&&` whose left operand is an `Event`.
   meaning there (§13 rule 9). The read takes the second rank of the method lookup of §3.7.8 (the candidates of `Event` first, then those of `bool`). Where an `Event` is read as a `bool` outside a guard and a reaction body the code is `E0441`.
 - **§13 rule 4** **`at` fires once for each value of its argument.**
   1. It is armed at `(0, 0)`, after the initial values settle, with its argument's value, rounded
-     to the tick (§15).
+     to the tick by rule T2 of §15. A value outside the tick range is `E0502`, which names the
+     instance, the `at` and the instant (§15 Errors).
   2. It is re-armed when the carriers and params in the argument change its value.
   3. A time already past does not fire. A time equal to the
      current one fires at the next microstep. A later time is a scheduled time (§17.2).
-  4. `at` never fires in an analysis without time (§16.1.3).
+  4. `at` never fires, and is never armed, in an analysis without time (§16.1.3): `op`, `dc` and
+     the operating point of `ac`. In the operating point of a transient it is armed as step 1 says.
 
   The argument is any `f64` expression of stage at most `discrete` (rule 11); a `let`, an `if` and a `match`, one that binds the payload of an `Option` included
   (`at(match d { Some(t) => t + 1n, None => 1n })`), are expressions like any, and `at` is
@@ -737,7 +739,7 @@ Any of them is restricted to an analysis with a guard: `init() && analysis(Analy
 | --- | --- | --- |
 | `E0440` | retired (amendment A1): `!` on an `Event` and `bool && Event` outside a guard and a reaction body are `E0180`, naming the missing impl (`Not for Event`, `LogicalAnd<Event> for bool`) (§13 rule 1); the check stays until it is removed (phase 4g) | elaboration |
 | `E0441` | an `Event` read as a `bool` outside a guard or a reaction body (`cross(a)` included); an `Event` committed where the type is not `bool`, or carried (§13 rule 8) | elaboration |
-| `E0442` | the argument of `at` is later than `discrete`, written there or reached through a function, a `let` or a value input (§13 rule 11) | elaboration |
+| `E0442` | the argument of `at` is later than `discrete`, written there or reached through a function, a `let` or an operand (§13 rule 11) | elaboration |
 | `E0444` | the `ttol` or `etol` of `cross` reads a value later than `param`: a carrier, a probe or an `analysis`-stage read (§13 rule 21) | elaboration |
 | §12.1 | a `bool` as the head of `on` (`E0430`) | elaboration |
 | §5.3 | `changed()` or `prev()` on a node (`E0230`) | elaboration |
@@ -908,7 +910,7 @@ them. A function over a carrier is declared like `potential` (`N: Continuous`) a
   `analysis` stand in every run-time position and in a position that admits `analysis`; those of stage `solve` stand where a
   position admits `solve` (not in a definition, §8.2.5, nor the argument of `at`). No environment function stands in a `const`
   context (§8.1.21).
-- **§14 rule 5** The value inputs of `noise`, and the arguments of the functions of rule 3a other than the carrier
+- **§14 rule 5** The operands of `noise`, and the arguments of the functions of rule 3a other than the carrier
   (`td`, `max`, the kernel of `convolve`, the `f` and `seed` of `limit`), are expressions read by the solver, of any stage up to `linearized` (Appendix B.2.1,
   row 20 in a module body, row 23 in `analog`; §14.2.1) or the earlier stage rows 1, 15, 17 and 19 give. A position takes any
   expression of its type and stage: `let`, `if let`, `match`, loops, a call of any function and an `Option` binding are legal
@@ -928,7 +930,7 @@ them. A function over a carrier is declared like `potential` (`N: Continuous`) a
   a rejected one (§17.2.3). It is kept by an analysis run at a transient's last instant (§16.4).
 - **§14 rule 9** A core module's state advances whatever run-time control flow surrounds its placement (§8.3.14), and an `if`
   or `match` whose condition has stage `const` elaborates only the arm taken (P3.7): the instance of the other arm does not
-  exist and has no state. A condition of a later stage keeps every arm, so every instance in it advances. Its value inputs
+  exist and has no state. A condition of a later stage keeps every arm, so every instance in it advances. Its operands
   are evaluated at every accepted solution for that purpose. **The history of a function over a carrier is the carrier's**: it
   advances at every accepted solution whether or not a call of the function executes, and a call under an untaken branch reads
   it and adds nothing.
@@ -965,7 +967,7 @@ entering the module at its port `p`.
 **Static semantics**
 
 - **§14.1.1** A probe is a continuous expression (§8.2). It is allowed in `analog`, event
-  expressions, reaction bodies, body `let`s and value inputs. It is an error in a definition, an
+  expressions, reaction bodies, body `let`s and operands. It is an error in a definition, an
   anonymous definition, the argument of `at` and a const context.
 - **§14.1.2** Its nodes follow §11 rule 9. `b` left out is `gnd`. A probe of `(a, a)` reads 0 (§6 rule 9).
 - **§14.1.3** A probe call is also the left side of a contribution (§11 rule 8) and the second
@@ -979,7 +981,8 @@ entering the module at its port `p`.
   final solution of the time point; under `cross`, each successive solution
   (§13 rule 5).
 
-- **§14.1.6** A flow probe and `p.inflow()` are not scaled: nothing in the core reads a multiplicity (§8.5).
+- **§14.1.6** A flow probe and `p.inflow()` are scaled by the simulator, not by a model, wherever an instance has a
+  multiplicity: §8.5.6 says how. Nothing in the core reads a multiplicity.
 
 ### 14.2 `ddx`
 
@@ -988,7 +991,7 @@ entering the module at its port `p`.
 **Static semantics**
 
 - **§14.2.1** `ddx`, `ac_stim` and `bound_step` are the stage `linearized`, and **they stand wherever the module computes a run-time
-  value**: a statement of the `analog` block (row 23), a module-body `let`, the argument of a value input, a result expression, an
+  value**: a statement of the `analog` block (row 23), a module-body `let`, an operand of a module with a result, a result expression, an
   event head and an input of a core module, `last_accepted`'s included (row 20), and the body of a `fn`, a method or a closure, which
   admits what its call site admits (row 24). The stage list alone decides: a reaction body admits at most `continuous` (row 22), so
   one written or reached there is `E0450`, because a reaction runs at an event instant on a solution already solved and no
@@ -1017,7 +1020,7 @@ entering the module at its port `p`.
     instantiation of `f`, made once. A call `f(a)` under a `ddx` becomes `f'(a, da)`: the body runs once, so a function that emits a
     trace emits once. A recursive `f` has a recursive `f'`.
   - *The unit.* `ddx(e, p)` reads `de` where it stands, so the tangent statements of the statement prefix of the enclosing `analog`
-    block, and of the body `let`s it reads, exist for the leaf `p`. A value input is the placer's expression, read where the instance
+    block, and of the body `let`s it reads, exist for the leaf `p`. An operand is the placer's expression, read where the instance
     reads it, so it is differentiated as written.
   - *The one refusal.* A call through a `fn` pointer has no `f'` to name. If any argument's tangent is not identically zero it is
     `E0459`; otherwise its tangent is that of the environment of the function it holds: 0 for a named `fn`, which captures nothing,
@@ -1145,7 +1148,7 @@ is the potential of the branch from `a` to `b` as it was `td` ago. `b` is last a
 - **§14.6.2** Without `max`, `td` **MUST** have stage at most `analysis` (Appendix B.2.1, row 15; exception 8): an expression
   over params, constants and the environment constant during an analysis. The test is the stage of the expression and never
   what the compiler happens to know, so a `td` that reaches a probe, a carrier or the environment of the solve through a
-  function, a `let` or a value input is `E0452` at the argument; the message names the chain. With `max`, `td` **MAY** be any
+  function, a `let` or an operand is `E0452` at the argument; the message names the chain. With `max`, `td` **MAY** be any
   expression of stage at most `continuous`, and its value is limited to `max`. `max` itself sizes the delay line, so it
   **MUST** have stage at most `analysis` by the same test (row 15): a function's result or `temperature()` is legal, a `max`
   that reaches a probe, a carrier or the environment of the solve is `E0452`. *(PARA REVISÃO, pending user review)*
@@ -1210,9 +1213,9 @@ Newton moves the potential of the branch from `a` to `b` per iteration. §18 def
 
 **Static semantics**
 
-- **§14.8.1** `psd` is a value input and **MAY** read `freq()`. Any expression of its type and stage is legal there: a call of a
+- **§14.8.1** `psd` is an operand and **MAY** read `freq()`. Any expression of its type and stage is legal there: a call of a
   `fn`, a `let` that calls one, an `if let` that binds an `Option`, and `multiplicity()` (stage `analysis`). It is lowered in the
-  block's scope like every value input, so a noise density written through a function gives the same density as the expression
+  block's scope like every operand, so a noise density written through a function gives the same density as the expression
   written inline. `name` is a `str` known at elaboration (a `#[stage(const)]` parameter, Appendix B.2.1, row 1); it only
   groups sources in reports.
 - **§14.8.2** Correlation is instance identity (§11.1.8).
@@ -1222,7 +1225,8 @@ the operating point and the point's `freq()` (§11.1.9).
 
 - **§14.8.3** `psd` is read only where the instance is a source, so `k / freq().powf(exp)` is
   never evaluated at `freq() == 0`.
-- **§14.8.4** `psd` is a one-sided density in the squared unit of the contribution per hertz. Nothing scales it (§8.5.3).
+- **§14.8.4** `psd` is a one-sided density in the squared unit of the contribution per hertz. The core scales it by the
+  instance's multiplicity (§8.5.6), and nothing else does.
 - **§14.8.5** Read in a reaction or an event argument, the result is 0.
 
 ### 14.9 `cross`, `at`, `changed`, `settle`
@@ -1244,6 +1248,8 @@ Per analysis, all four follow §13 rule 19.
 - **§14.9.1** A located `cross` makes its instant a time point. It makes a jump only if what
   `analog` reads changes (§17.2).
 - **§14.9.2** An `at` time is a scheduled time. It is a time point only under §17.2.2.
+- **§14.9.3** A `cross` whose `e` is not finite in a solution fires no crossing, raises the warning `W0501` and the
+  analysis goes on (§17.3).
 
 Two calls of `cross` with the same carrier branch and tolerances are one crossing; the state is the carrier's. Whether two equal calls
 are kept as one crossing or two is not observable, since both are located at the same instants; every crossing written in a design, in
@@ -1368,7 +1374,7 @@ analog for Lowpass { v(b) +> y; }
 **Static semantics**
 
 - **§14.15.1** `a` is a carrier; an `f64` expression is `E0187` (§5.3.12). The result has stage `solve`, so it is read wherever a
-  position admits `solve`, a body `let`, a value input or an `analog` statement among them, and not in a definition or the
+  position admits `solve`, a body `let`, an operand or an `analog` statement among them, and not in a definition or the
   argument of `at` (`E0336`, `E0442`). Of a signal whose expression reads a `ddx` it is the partial derivative at the accepted
   solution.
 - **§14.15.2** It places nothing: it is a function over a carrier, callable in a `fn`, a closure and a reaction body (§14 rule 3a).

@@ -244,16 +244,22 @@ impl ExpressionGrammar {
     fn range<'a, I: In<'a>>(operand: P<'a, I, SyntaxExpression>) -> P<'a, I, SyntaxExpression> {
         let prefix_range = Self::range_operator()
             .then(operand.clone().or_not())
-            .map_with(|(inclusive, hi), e| {
+            .validate(|(inclusive, hi), e, emitter| {
+                if inclusive && hi.is_none() {
+                    emitter.emit(Rich::custom(e.span(), ParseDiagnostics::unbounded_inclusive_range()));
+                }
                 Self::node(SyntaxExpressionKind::Range { low: None, high: hi.map(Box::new), inclusive }, e.span())
             })
             .boxed();
         let infix_range = operand
             .clone()
             .then(Self::range_operator().then(operand.or_not()).or_not())
-            .map_with(|(lo, tail), e| match tail {
+            .validate(|(lo, tail), e, emitter| match tail {
                 None => lo,
                 Some((inclusive, hi)) => {
+                    if inclusive && hi.is_none() {
+                        emitter.emit(Rich::custom(e.span(), ParseDiagnostics::unbounded_inclusive_range()));
+                    }
                     Self::node(SyntaxExpressionKind::Range { low: Some(Box::new(lo)), high: hi.map(Box::new), inclusive }, e.span())
                 }
             })
@@ -388,8 +394,12 @@ impl ExpressionGrammar {
 
     /// `.name`, `.name(args)`, `.0` or `.0.1`.
     fn method_or_field<'a, I: In<'a>>(handles: &Handles<'a, I>) -> impl Parser<'a, I, Postfix, Extra<'a>> + Clone + use<'a, I> {
-        let tuple_index = select! { Token::Integer(s) => s }
-            .map_with(|name, e| Identifier { name, raw: false, span: Location(e.span()) });
+        let tuple_index = select! { Token::Integer(s) => s }.validate(|name: String, e, emitter| {
+            if !Self::is_tuple_index(&name) {
+                emitter.emit(Rich::custom(e.span(), Self::no_tuple_index(&name)));
+            }
+            Identifier { name, raw: false, span: Location(e.span()) }
+        });
         TokenInput::punctuation(Punctuation::Dot).ignore_then(TokenInput::first_of(vec![
             TokenInput::identifier()
                 .then(TypeGrammar::generic_arguments(handles, true).or_not())
@@ -401,14 +411,22 @@ impl ExpressionGrammar {
         ]))
     }
 
+    /// Whether `text` is the spelling of a tuple index: decimal digits with no `_`, no suffix and no leading zero (A.8
+    /// rule 17).
+    fn is_tuple_index(text: &str) -> bool {
+        text.bytes().all(|c| c.is_ascii_digit()) && (text.len() == 1 || !text.starts_with('0'))
+    }
+
+    /// The `E0900` of `text` written where a tuple index is.
+    fn no_tuple_index(text: &str) -> Custom {
+        Custom { code: "E0900", message: format!("`{text}` is not a tuple index"), help: Some("a tuple index is `0`, `1`, ..: decimal digits with no `_`, suffix or leading zero".into()) }
+    }
+
     /// `0.1` after a dot: two tuple indexes lexed as one float.
     fn nested_tuple_index<'a, I: In<'a>>() -> impl Parser<'a, I, (Identifier, Identifier), Extra<'a>> + Clone {
         select! { Token::Float { raw, .. } => raw }.try_map(|raw: String, span: Span| {
             match raw.split_once('.') {
-                Some((a, b))
-                    if !a.is_empty()
-                        && !b.is_empty()
-                        && a.bytes().chain(b.bytes()).all(|c| c.is_ascii_digit()) =>
+                Some((a, b)) if !a.is_empty() && !b.is_empty() && Self::is_tuple_index(a) && Self::is_tuple_index(b) =>
                 {
                     let mid = span.start + a.len();
                     Ok((
@@ -416,10 +434,7 @@ impl ExpressionGrammar {
                         Identifier { name: b.to_string(), raw: false, span: Location(Span::new(mid + 1, span.end)) },
                     ))
                 }
-                _ => Err(Rich::custom(
-                    span,
-                    Custom { code: "E0900", message: format!("`{raw}` is not a tuple index"), help: None },
-                )),
+                _ => Err(Rich::custom(span, Self::no_tuple_index(&raw))),
             }
         })
     }
@@ -461,7 +476,10 @@ impl ExpressionGrammar {
             .collect::<Vec<_>>()
             .then(TokenInput::punctuation(Punctuation::Comma).or_not())
             .delimited_by(TokenInput::punctuation(Punctuation::LeftParenthesis), TokenInput::punctuation(Punctuation::RightParenthesis))
-            .map_with(|(mut items, trailing), e| {
+            .validate(|(mut items, trailing), e, emitter| {
+                if items.is_empty() && trailing.is_some() {
+                    emitter.emit(Rich::custom(e.span(), Custom { code: "E0900", message: "`(,)` is no tuple".into(), help: Some("the empty tuple is `()`".into()) }));
+                }
                 if items.len() == 1 && trailing.is_none() {
                     Self::node(SyntaxExpressionKind::Parenthesized(Box::new(items.remove(0))), e.span())
                 } else {
@@ -854,7 +872,7 @@ impl ExpressionGrammar {
         ])
     }
 
-    /// `signal name: T [= init];`: a module and `digital` form, parsed here so a context check can
+    /// `signal name: T [= init] [where cond];`: a module and `digital` form, parsed here so a context check can
     /// name it where it is not allowed.
     fn signal_statement<'a, I: In<'a>>(handles: &Handles<'a, I>) -> impl Parser<'a, I, SyntaxStatement, Extra<'a>> + Clone + use<'a, I> {
         TokenInput::keyword(Keyword::Signal)
@@ -862,8 +880,9 @@ impl ExpressionGrammar {
             .then_ignore(TokenInput::punctuation(Punctuation::Colon))
             .then(TypeGrammar::signal_type(handles))
             .then(TokenInput::punctuation(Punctuation::Eq).ignore_then(handles.expression.clone()).or_not())
+            .then(TokenInput::keyword(Keyword::Where).ignore_then(handles.expression.clone()).or_not())
             .then_ignore(TokenInput::punctuation(Punctuation::Semi))
-            .map_with(|((name, ty), init), e| Self::statement_node(SyntaxStatementKind::Signal { name, value_type: ty, initial_value: init }, e.span()))
+            .map_with(|(((name, ty), init), where_), e| Self::statement_node(SyntaxStatementKind::Signal { name, value_type: ty, initial_value: init, where_ }, e.span()))
     }
 
     /// `on event { .. }`: a module and `digital` form, parsed here so a context check can name it

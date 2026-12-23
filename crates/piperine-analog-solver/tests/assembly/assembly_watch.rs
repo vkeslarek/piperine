@@ -310,15 +310,18 @@ fn a_nan_cross_watch_is_unknown_and_never_fires() {
 }
 
 #[test]
-fn an_infinite_cross_watch_fails_the_solve() {
-    // FIX-05 AC 4: plus or minus infinity fails the solve naming the watch (ABI A4).
+fn an_infinite_cross_watch_warns_and_never_fires() {
+    // DIAG-03 AC 4 (§17.3, ABI §9.5): plus or minus infinity fires nothing and raises `W0501` naming the watch.
     let m = FixtureModules::all();
     let (net, n) = Circuits::netlist(2, &[]);
     for inf in [f64::INFINITY, f64::NEG_INFINITY] {
         let c = Circuits::instance("cmp", m.comparator, vec![Circuits::at(&n[0]), Circuits::at(&n[1])], vec![Discrete(0)]);
         let mut assembly = Assembly::new(AnalogPlan::bind(vec![c], &net).expect("bind"));
-        let err = assembly.accept(&[inf, 0.0], AssemblySolves::at_time(0.0)).expect_err("an infinite watch fails").to_string();
-        assert!(err.contains("watch `up`") && err.contains("not finite") && err.contains(&format!("{inf}")), "{err}");
+        let accepted = assembly.accept(&[inf, 0.0], AssemblySolves::at_time(0.0)).expect("an infinite watch is accepted");
+        assert_eq!(accepted.fired, vec![]);
+        let warnings = assembly.drain_warnings();
+        assert!(warnings.iter().all(|w| w.code == "W0501" && w.instance == "cmp"), "{warnings:?}");
+        assert!(warnings.iter().any(|w| w.message.contains("watch `up`") && w.message.contains("not finite") && w.message.contains(&format!("{inf}"))), "{warnings:?}");
     }
 }
 
@@ -417,13 +420,13 @@ impl DeviceImplementation for TraceOnlyFunction {
 }
 
 #[test]
-fn a_function_that_writes_only_traces_is_never_called() {
+fn a_function_that_writes_only_traces_is_called_once_for_what_it_reads() {
     let module = ShapeParts::module_of::<TraceOnlyFunction>(&TRACE_ONLY_MODULE, "TraceOnly");
     let (net, n) = Circuits::netlist(1, &[]);
     let instance = Circuits::instance("top.t", module, vec![Circuits::at(&n[0])], vec![]);
     let mut assembly = Assembly::new(AnalogPlan::bind(vec![instance], &net).expect("bind"));
     assembly.assemble_dc(&[0.7], AssemblySolves::at_rest()).expect("assemble");
     assembly.accept(&[0.7], AssemblySolves::at_rest()).expect("accept");
-    assert_eq!(TRACE_ONLY_CALLS.load(Ordering::SeqCst), 0, "a trace never causes a call (ABI 6.6)");
-    assert!(assembly.drain_traces().is_empty(), "so it records nothing");
+    assert_eq!(TRACE_ONLY_CALLS.load(Ordering::SeqCst), 1, "every solve calls it, and the acceptance reads the same bytes (ABI 7.2)");
+    assert_eq!(assembly.drain_traces().len(), 1, "so it records its one evaluation");
 }

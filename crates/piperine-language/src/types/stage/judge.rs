@@ -10,7 +10,7 @@
 //! "Places" column is read the same way: a row whose rule says `judges_placements` has each instance placed in its position
 //! reported with the code of its cell.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use crate::msl::Span;
 use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyWalk, CallClass, DeclarationId, DeclarationKind, FileId, PomResolution};
@@ -20,7 +20,7 @@ use crate::types::Callee;
 use super::effect::EmissionJudge;
 use super::content::ContentStage;
 use super::inference::{StageCause, StageInference, StageTable};
-use super::purity::PureFunction;
+use super::purity::{PureFunction, PurityRule};
 use super::input_positions::InputPositions;
 use super::rows::RowRules;
 use super::{Admits, Emits, InstancePlacement, PositionRow, Stage, StageLink, POSITIONS};
@@ -65,7 +65,7 @@ pub(in crate::types) struct PositionSites {
     /// The positions that hold only where a call gives some value input `None` (`PositionSite::when_none`), the callee's own and
     /// those a caller's argument took on: never judged themselves, they make an argument a position once a call is matched.
     conditional_sites: Vec<PositionSite>,
-    /// The `resolve` functions that MUST be pure (§4 rule 8), judged once every declaration is typed (`purity.rs`).
+    /// The functions that MUST be pure (a `resolve`, §4 rule 8; a `count`, §8.5.6), judged once every declaration is typed (`purity.rs`).
     pure_functions: Vec<PureFunction>,
     /// The param whose default each row 7 expression is: a param read there is structural only when it is declared before that
     /// param (§8.1.2, "the default of a later param"), so the default of a param does not make the param itself structural.
@@ -109,7 +109,13 @@ impl PositionSites {
     /// Record that `function`, the `resolve` of the `impl` written `head`, MUST be pure (§4 rule 8): the judge reports `E0203` when
     /// it reads the solve or emits.
     pub(in crate::types) fn note_pure_function(&mut self, function: DeclarationId, head: &str) {
-        self.pure_functions.push(PureFunction { function, head: head.to_string() });
+        self.pure_functions.push(PureFunction { function, head: head.to_string(), rule: PurityRule::DrivesCombine });
+    }
+
+    /// Record that `function` is the `count` of the `impl InstanceMultiplicity` written `head` (§8.5.6): the judge reports `E0321` when
+    /// it reads the solve or emits.
+    pub(in crate::types) fn note_count(&mut self, function: DeclarationId, head: &str) {
+        self.pure_functions.push(PureFunction { function, head: head.to_string(), rule: PurityRule::CopiesCounted });
     }
 
     /// Record that `default` is the default of the param `owner`.
@@ -299,14 +305,13 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
         false
     }
 
-    /// `E0203` for each `resolve` of `pure_functions` that reads the solve or emits (§4 rule 8): it runs wherever drives combine.
+    /// The code of its rule (`PurityRule`) for each of `pure_functions` that reads the solve or emits.
     fn judge_purity(&mut self, table: &StageTable, pure_functions: &[PureFunction]) {
         for pure in pure_functions {
             let design = self.checker.state.design;
             let Some(reason) = pure.reason_to_refuse(design, table) else { continue };
             let data = design.declaration_data(pure.function);
-            let message = format!("{}: `resolve` {reason}, and it MUST be pure (§4 rule 8)", pure.head);
-            self.checker.coded(data.file, "E0203", data.span, message, "not an `impl Resolve<X, V>`");
+            self.checker.coded(data.file, pure.rule.code(), data.span, pure.rule.message(&pure.head, &reason), pure.rule.label());
         }
     }
 
@@ -401,7 +406,7 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
             if reach.call.is_none() && !(reach.written && judges_written) {
                 return false;
             }
-            table.chain(site.expression)
+            self.chain_left(table, site.expression, limit)
         };
         if self.already_said(site) {
             return false;
@@ -526,6 +531,34 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
             pending.extend(BodyWalk::new(design).expression_children(&design.expression_node(at).kind));
         }
         reach
+    }
+
+    /// The chain from `root` to what is later than `limit` in it and not said yet: the table's own, unless that reads through
+    /// a `let` already reported, when it is the chain of the first later part that does not.
+    fn chain_left(&self, table: &StageTable, root: BodyExpressionId, limit: Stage) -> Vec<StageLink> {
+        let chain = table.chain(root);
+        if !self.through_reported(table, &chain) {
+            return chain;
+        }
+        let design = self.checker.state.design;
+        let walk = BodyWalk::new(design);
+        let mut pending = VecDeque::from(walk.expression_children(&design.expression_node(root).kind));
+        while let Some(at) = pending.pop_front() {
+            if table.stage(at).is_none_or(|stage| stage <= limit) {
+                continue;
+            }
+            let left = table.chain(at);
+            if !left.is_empty() && !self.through_reported(table, &left) {
+                return left;
+            }
+            pending.extend(walk.expression_children(&design.expression_node(at).kind));
+        }
+        chain
+    }
+
+    /// Whether `chain` is read through a `let` whose value was reported at its own position.
+    fn through_reported(&self, table: &StageTable, chain: &[StageLink]) -> bool {
+        chain.iter().any(|link| matches!(link, StageLink::Through(declaration) if table.value_root(*declaration).is_some_and(|value| self.reported_values.contains(&value))))
     }
 
     /// Whether `chain` is read through a `const`.

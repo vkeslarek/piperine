@@ -2,7 +2,8 @@
 //! Watches, `accept`). At an accepted solution: a `VAR` watch's bytes become
 //! readable by instance path and name; a `CROSS` watch whose value went from
 //! `≤ 0` at the previous accepted solution to `> 0` at this one reports its
-//! event pin as fired; the smallest `CAP` value bounds the next step. A
+//! event pin as fired; a `CROSS` value that is not finite fires nothing and is
+//! the run warning `W0501`; the smallest `CAP` value bounds the next step. A
 //! `TRACE` watch is recorded at every evaluation of its function that writes
 //! it (anything but the all-zero canonical empty value of P3), stamped with
 //! the Newton iteration, and is not part of a snapshot: a record survives a
@@ -23,6 +24,17 @@ pub struct WatchAccepted {
     pub fired: Vec<(usize, EventPinIndex)>,
     /// The smallest `CAP` value evaluated here; infinite when there is none.
     pub cap: f64,
+}
+
+/// A warning the analog side raised at an accepted solution (§0.2): the host reads it as a record on `sim`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RunWarning {
+    /// The warning's code, `Wppnn`.
+    pub code: &'static str,
+    /// Path of the instance that raised it.
+    pub instance: String,
+    /// What happened.
+    pub message: String,
 }
 
 /// One `TRACE` record.
@@ -86,8 +98,8 @@ impl<'a> Watches<'a> {
 
     /// Applies the accepted solution's watches of instance `index`: its crossings, then its step bounds, then its
     /// operating-point variables; `slots` are the assembly's discrete slots (a crossing's tolerances).
-    pub fn accept(&self, index: usize, st: &mut InstanceState, slots: &SlotView<'_>, acc: &mut WatchAccepted) -> Result<(), AnalogError> {
-        self.accept_crossings(index, st, slots, acc)?;
+    pub fn accept(&self, index: usize, st: &mut InstanceState, slots: &SlotView<'_>, acc: &mut WatchAccepted, warnings: &mut Vec<RunWarning>) -> Result<(), AnalogError> {
+        self.accept_crossings(index, st, slots, acc, warnings)?;
         self.accept_step_bounds(st, acc)?;
         for (variable, plan) in self.instance.variables.iter().enumerate() {
             if let Some((fi, write)) = plan.value {
@@ -98,23 +110,22 @@ impl<'a> Watches<'a> {
     }
 
     /// The crossings that rose through zero at the accepted solution fire their event pins.
-    fn accept_crossings(&self, index: usize, st: &mut InstanceState, slots: &SlotView<'_>, acc: &mut WatchAccepted) -> Result<(), AnalogError> {
+    fn accept_crossings(&self, index: usize, st: &mut InstanceState, slots: &SlotView<'_>, acc: &mut WatchAccepted, warnings: &mut Vec<RunWarning>) -> Result<(), AnalogError> {
         let inst = self.instance;
         for (crossing, w) in inst.crossings.iter().enumerate() {
             let Some((fi, write)) = w.value else { continue };
             let v = st.functions[fi].f64(write);
-            // ABI §9.5: NaN is an unknown value, not a failure; it fires nothing at this solution
-            // and, with no previous value kept, nothing at the next one. Only an infinity fails.
-            if v.is_infinite() {
-                return Err(AnalogError::device(format!(
-                    "instance `{}`: watch `{}` ({}) is not finite: {v} (ABI §9.5)",
-                    inst.path, w.name, w.origin
-                )));
-            }
             self.tolerance(w, "ttol", w.ttol, slots)?;
             self.tolerance(w, "etol", w.etol, slots)?;
-            if v.is_nan() {
+            // docs/spec §17.3, ABI §9.5: a value that is not finite is no failure; it fires nothing at this solution
+            // and, with no previous value kept, nothing at the next one.
+            if !v.is_finite() {
                 st.watched.crossings[crossing] = None;
+                warnings.push(RunWarning {
+                    code: "W0501",
+                    instance: inst.path.clone(),
+                    message: format!("watch `{}` ({}): the expression of a `cross` is not finite: {v}; the crossing does not fire (§17.3)", w.name, w.origin),
+                });
                 continue;
             }
             let before = st.watched.crossings[crossing].replace(v);

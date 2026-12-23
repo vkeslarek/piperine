@@ -306,7 +306,7 @@ impl ValueLowering<'_, '_, '_> {
     pub(in crate::elaboration) fn lower_omitted(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, slot: usize) -> Option<LoweredExpr> {
         let span = self.state.design.expression_node(call).span;
         let Some(omission) = self.state.types.omitted(call, slot).cloned() else {
-            self.elaboration.refuse(scope.values.file, span, ValueForm::CallWhoseArgumentsTypeCheckerDidNot);
+            self.elaboration.broken_invariant(scope.values.file, span, "a parameter left out whose default the checker did not name");
             return None;
         };
         let origin = self.expression_origin(call);
@@ -394,39 +394,12 @@ impl ValueLowering<'_, '_, '_> {
         self.option_when(&ty, present, value, origin)
     }
 
-    /// `o.unwrap()` and `o.expect(msg)` (H.4 rule 2): the payload of `Some`, a run fault naming the message on `None`.
-    pub(super) fn lower_unwrap(&mut self, scope: &mut ElaboratorScope, method: CalleeMethod, recv: BodyExpressionId, args: &[BodyExpressionId], ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
-        let message = match (method, args) {
-            (CalleeMethod::Expect, [message]) => match self.digital().text_of(scope, *message) {
-                Some(text) => text,
-                // a `str` the run chooses is a value like any other: the fault reads the one the run holds
-                None => return self.lower_expect_of_a_run_time_text(scope, recv, *message, ty, origin),
-            },
-            _ => "called `Option::unwrap()` on a `None` value".to_string(),
-        };
+    /// `o.unwrap()` (H.4 rule 2): the payload of `Some`, a run fault on `None`.
+    pub(super) fn lower_unwrap(&mut self, scope: &mut ElaboratorScope, recv: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+        let message = "called `Option::unwrap()` on a `None` value".to_string();
         let variant = self.option_variant(LanguageItem::OptionSome)?;
         let option = self.lower_expression(scope, recv)?;
         Some(self.emit(Expression::Unwrap { expression: option, variant, field: 0, message }, ty, origin))
-    }
-
-    /// `o.expect(msg)` with a `msg` chosen at run time: the receiver and the message are each evaluated once, as arguments
-    /// of the method are, then the payload of `Some` or the panic of `msg`.
-    fn lower_expect_of_a_run_time_text(&mut self, scope: &mut ElaboratorScope, recv: BodyExpressionId, message: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
-        let variant = self.option_variant(LanguageItem::OptionSome)?;
-        let option = self.lower_expression(scope, recv)?;
-        let text = self.lower_expression(scope, message)?;
-        let mut statements = Vec::new();
-        let held = self.digital().store_local(scope, &mut statements, "expect.self".to_string(), option);
-        let why = self.digital().store_local(scope, &mut statements, "expect.msg".to_string(), text);
-        let option_type = self.type_of(option);
-        let tested = self.emit(Expression::Local(held), option_type.clone(), origin.clone());
-        let is_some = self.emit(Expression::IsVariant { expression: tested, variant }, ValueType::Bool, origin.clone());
-        let read = self.emit(Expression::Local(held), option_type, origin.clone());
-        let payload = self.emit(Expression::Unwrap { expression: read, variant, field: 0, message: String::new() }, ty.clone(), origin.clone());
-        let why = self.emit(Expression::Local(why), ValueType::Text, origin.clone());
-        let fault = self.emit_panic(why, &ty, origin.clone());
-        let chosen = self.emit(Expression::If { condition: is_some, then: payload, otherwise: fault }, ty.clone(), origin.clone());
-        Some(self.emit(Expression::Block { statements, value: Some(chosen) }, ty, origin))
     }
 
     /// Whether `expr` is a call of `Some`, the variant of `std/option.msl`.

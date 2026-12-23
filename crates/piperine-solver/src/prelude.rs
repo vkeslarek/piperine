@@ -16,7 +16,7 @@
 pub use piperine_analog_solver::netlist::{AnalogReference, AnalogVariable, BranchIdentifier, AnalogNetlist, NodeIdentifier};
 pub use crate::circuit::bind::{ParamValue, BindPort};
 pub use crate::circuit::builder::CircuitBuilder;
-pub use crate::circuit::instance::CircuitInstance;
+pub use crate::circuit::instance::{CircuitInstance, ParamWrite, WriteRefusal};
 pub use crate::circuit::introspect::{ProbeSelection, IntrospectValue, ValueKind};
 pub use crate::circuit::net::{CircuitNet, CircuitNetKind};
 
@@ -34,7 +34,7 @@ pub use crate::analyses::sensitivity::{
     ParamDerivative, ParamRequest, ParamStampCollector, SensitivityEngine,
 };
 pub use crate::analyses::sp::{SpOptions, SpPort, SpSolver};
-pub use crate::analyses::transient::{Keep, Reentry, TransientAnalysisOptions};
+pub use crate::analyses::transient::{ExactStop, Keep, Reentry, StopTick, TransientAnalysisOptions};
 pub use crate::analyses::AnalysisContext;
 pub use crate::circuit::ground::GroundName;
 pub use piperine_analog_solver::tolerances::{Policy, Tolerances};

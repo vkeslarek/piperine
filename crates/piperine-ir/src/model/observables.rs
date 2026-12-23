@@ -5,6 +5,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::ids::{BodyId, ExpressionId};
+use crate::model::observed_mirrors::ObservedMirrors;
 use crate::model::{Ir, IrOrigin};
 
 /// Where a named value is written in its module.
@@ -110,14 +111,18 @@ impl ObservableNames<'_> {
 
 impl Ir {
     /// This design with the named `let`s `wanted` marks observed (`Observable::observed`), each named by its body and its
-    /// index in `Body::observables`, and every other one not: the design a host that reads those `let`s compiles. Only the
-    /// marks change, so every handle of the design still names what it named.
+    /// index in `Body::observables`, and every other one not: the design a host that reads those `let`s compiles. The marks
+    /// change, and each element of an array of carriers a wanted `let` reads gets its mirror (`ObservedMirrors`), added after
+    /// the carriers, the nets and the expressions there are, so every handle of the design still names what it named.
     pub fn with_observed(&self, wanted: &[(BodyId, usize)]) -> Ir {
         let mut design = self.clone();
         for (b, body) in design.bodies.iter_mut().enumerate() {
             for (k, observable) in body.observables.iter_mut().enumerate() {
                 observable.observed = wanted.iter().any(|(id, at)| id.index() == b && *at == k);
             }
+        }
+        for (body, at) in wanted {
+            ObservedMirrors::observe(&mut design, *body, *at);
         }
         design
     }

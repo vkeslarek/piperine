@@ -4,8 +4,10 @@
 //! an undone instant leaves nothing. Trace records of the analog side are kept
 //! after every attempt, rejected or not (ABI §6.6), and delivered once an
 //! acceptance reaches their time, so the host reads one stream in time order;
-//! at one time the solve's traces come before its instant. With no sink
-//! nothing is kept.
+//! at one time the solve's traces come before its instant. Warnings of an
+//! accepted solution are replaced when that solution is, and are delivered at
+//! the next flush whatever their time and whatever the sink's interest. With no
+//! sink nothing is kept.
 
 use super::sides::{InstantDelivery, SideAnalysisKind, SideObservation, SideObservations, Tick};
 
@@ -59,9 +61,11 @@ pub(super) struct SinkDelivery {
     traces: Vec<SideObservation>,
     /// The trace records the analog side drains, before they join `traces`.
     scratch: Vec<SideObservation>,
+    /// The warnings of the accepted solution of the step under way.
+    warnings: Vec<SideObservation>,
     /// What the discrete side drains into, and the room of the observations delivered before.
     drained: SideObservations,
-    /// The observations one `flush` delivers, each with its source (0 a trace, 1 the discrete side) and its place in
+    /// The observations one `flush` delivers, each with its source (0 a trace, 1 a warning, 2 the discrete side) and its place in
     /// the stream before the sort: reused from flush to flush.
     stream: Vec<(u8, usize, SideObservation)>,
     /// The traces a `flush` leaves for a later acceptance: reused from flush to flush.
@@ -89,8 +93,9 @@ impl SinkDelivery {
         self.pending.len()
     }
 
-    /// Drops what was buffered after `mark` (an undone instant), keeping its room.
+    /// Drops what was buffered after `mark` (an undone instant), keeping its room, and the warnings of the undone solution.
     pub(super) fn restore(&mut self, mark: usize) {
+        self.revoke_warnings();
         for o in self.pending.drain(mark.min(self.pending.len())..) {
             self.drained.reuse(o);
         }
@@ -123,6 +128,24 @@ impl SinkDelivery {
         }
     }
 
+    /// Keeps the warnings `drain` yields, for the accepted solution just solved.
+    pub(super) fn keep_warnings(&mut self, analysis: SideAnalysisKind, drain: impl FnOnce(&mut Vec<SideObservation>)) {
+        drain(&mut self.scratch);
+        if self.sink.is_none() {
+            self.scratch.clear();
+            return;
+        }
+        for mut o in self.scratch.drain(..) {
+            o.analysis = analysis;
+            self.warnings.push(o);
+        }
+    }
+
+    /// Drops the warnings of a solution another one replaces.
+    pub(super) fn revoke_warnings(&mut self) {
+        self.warnings.clear();
+    }
+
     /// Delivers everything buffered, final at the accepted time `upto`, with
     /// the traces up to that time, in time order (traces first at one time).
     /// The observations go out of the buffers and back into the drain's room, so a flush allocates nothing once the
@@ -138,8 +161,11 @@ impl SinkDelivery {
             }
         }
         self.later = std::mem::replace(&mut self.traces, later);
-        for o in self.pending.drain(..) {
+        for o in self.warnings.drain(..) {
             stream.push((1, stream.len(), o));
+        }
+        for o in self.pending.drain(..) {
+            stream.push((2, stream.len(), o));
         }
         // by time, traces first at one time, then in the order they were buffered: the order of a stable sort
         stream.sort_unstable_by(|a, b| a.2.time.total_cmp(&b.2.time).then(a.0.cmp(&b.0)).then(a.1.cmp(&b.1)));
@@ -161,7 +187,7 @@ impl SinkDelivery {
 
     /// The number of observations waiting for an acceptance.
     pub(super) fn buffered(&self) -> usize {
-        self.pending.len() + self.traces.len()
+        self.pending.len() + self.traces.len() + self.warnings.len()
     }
 }
 

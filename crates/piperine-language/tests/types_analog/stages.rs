@@ -383,9 +383,10 @@ fn the_position_table_is_the_spec_table() {
         assert_eq!(spec[4], row.places_cell(), "row {}: places", row.number);
         assert_eq!(CodeWords::of(&spec[5]), row.codes, "row {}: the codes of the last cell", row.number);
     }
-    // the code B.2.1 restored at row 17, and the two it leaves out until their tasks define them
+    // the codes B.2.1 restored at rows 17, 11 and 5
     assert!(POSITIONS[16].codes.contains(&"E0444"), "row 17 names E0444");
-    assert!(!POSITIONS.iter().any(|row| row.codes.contains(&"E0231") || row.codes.contains(&"E0607")), "E0231 (T330) and E0607 (T360) are not in the table yet");
+    assert_eq!(POSITIONS[10].codes, ["E0318", "E0231"], "row 11 names E0318 and E0231");
+    assert_eq!(POSITIONS[4].codes, ["E0602", "E0607"], "row 5 names E0602 and E0607");
 }
 
 #[test]
@@ -510,7 +511,7 @@ impl ReassignedLocals {
 }
 
 #[test]
-fn stage_of_locals_that_reassign_each_other_is_linear_work() {
+fn stage_of_locals_that_assign_each_other_again_is_linear_work() {
     // T758: the stage of a ring of reassigned locals is one least fixed point, reached in work linear in the source. A walk
     // that decides a part again on every path through the ring is exponential: four times the locals would be far past
     // five times the decisions.

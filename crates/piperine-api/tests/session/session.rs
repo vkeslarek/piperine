@@ -15,7 +15,7 @@ use piperine_api::{CompileStage, SessionBuilt, Failure, RequestOverrides, ParamV
 use piperine_solver::prelude::{AnalysisContext, TransientAnalysisOptions};
 use piperine_transpile::Settings;
 use piperine_parity::compile_cache::CompileCache;
-use piperine_parity::sinks::Ignore;
+use piperine_parity::sinks::{Ignore, Kept};
 
 /// Writing an executable and exec'ing it races with another thread's `fork` holding the write
 /// descriptor (ETXTBSY); the tests that build take turns.
@@ -59,11 +59,11 @@ impl SessionOpening {
         CompileCache::shared().settings()
     }
 
-    /// A session of the lone file `text` with `overrides`.
+    /// A session of the lone file `text` with `overrides`; a refusal of the request is the failure.
     fn open(text: &str, overrides: &RequestOverrides, settings: &Settings) -> Result<Session, Failure> {
         let (_dir, file) = LoneSource::lone(text);
         let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
-        let spec = project.request(None, overrides).unwrap_or_else(|f| panic!("{f}"));
+        let spec = project.request(None, overrides)?;
         Session::open(&project, &spec, settings)
     }
 
@@ -753,17 +753,15 @@ fn a_structural_enum_passed_through_a_wrapper_selects_the_variant() {
 
 #[test]
 fn a_refused_text_is_named_as_the_user_wrote_it() {
-    // a write the circuit refuses (the instance runs nothing, so it has no pin for the param) names the param and the text the user
-    // gave, `Open` or `Some(0.5)`, never the enum's tag or the `value` leaf of an `Option`.
+    // CORE-03 AC 2: the instance runs nothing, so no pin holds the param and nothing derives from it; the `set` is the
+    // host's table's alone and is accepted, an enum's variant and an `Option` alike.
     let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let settings = CompileCache::shared().settings();
     let source = "enum Mode { Short, Open }\nmodule Top() { md: Mode = Mode::Short; vs: Option<f64>; signal a: Electrical; }\n";
     for (entry, text) in [("Top.md", "Open"), ("Top.vs", "Some(0.5)")] {
         let overrides = RequestOverrides { param_texts: vec![(entry.to_string(), text.to_string())], ..SessionOpening::flags("op", Some("Top")) };
-        match SessionOpening::open(source, &overrides, &settings) {
-            Err(Failure::Host { code: "E0802", message }) => assert!(message.contains(entry) && message.contains(&format!("`{text}`")) && !message.contains("value`"), "{message}"),
-            Err(other) => panic!("{entry}={text}: E0802 naming the text, found {other}"),
-            Ok(_) => panic!("{entry}={text}: accepted"),
+        if let Err(refused) = SessionOpening::open(source, &overrides, &settings) {
+            panic!("{entry}={text}: accepted, found {refused}");
         }
     }
 }
@@ -821,4 +819,170 @@ fn a_carrier_of_a_struct_with_an_f32_field_prints() {
     };
     assert_eq!(leaf(&last[1]), "K { v: 2.5 }");
     assert_eq!(leaf(&last[2]), "G<f32> { v: 1.5 }");
+}
+
+/// The designs a transient stop is tried on: analog alone, mixed, and digital alone.
+struct StopDesigns;
+
+impl StopDesigns {
+    /// An RC of 1 us on a source: `Top.b` is printed.
+    fn analog() -> String {
+        format!("{DEVICES}pub module Capacitor(p: Electrical, n: Electrical) {{ signal q: Charge; c: f64 = 1.0; }}\nanalog for Capacitor {{ charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }}\nmodule Top() {{\n    signal a: Electrical;\n    signal b: Electrical;\n    let v1 = Vsource(a, gnd) {{ dc: 1.0 }};\n    let r1 = Resistor(a, b) {{ r: 1k }};\n    let c1 = Capacitor(b, gnd) {{ c: 1.0e-9 }};\n}}\n")
+    }
+
+    /// The RC beside a digital module that raises `Top.q` at 20 fs.
+    fn mixed() -> String {
+        let analog = Self::analog().replace("    let v1", "    signal q: Bit;\n    let m = Late(q);\n    let v1");
+        format!("module Late(out q: Bit = false) {{}}\ndigital for Late {{ on at(2e-14) {{ q <- true; }} }}\n{analog}")
+    }
+
+    /// The digital module alone.
+    fn digital() -> String {
+        "module Late(out q: Bit = false) {}\ndigital for Late { on at(2e-14) { q <- true; } }\nmodule Top() {\n    signal q: Bit;\n    let m = Late(q);\n}\n".to_string()
+    }
+
+    /// Each design with the signal it prints.
+    fn all() -> [(&'static str, String, &'static str); 3] {
+        [("analog", Self::analog(), "Top.b"), ("mixed", Self::mixed(), "Top.b"), ("digital", Self::digital(), "Top.q")]
+    }
+
+    /// The times of the rows of a transient of `source` to `stop`, on the grid `print_step` when given.
+    fn times(source: &str, signal: &str, stop: f64, print_step: Option<f64>, settings: &Settings) -> Result<Vec<f64>, Failure> {
+        let overrides = RequestOverrides { stop: Some(stop), print_step, print: vec![signal.to_string()], ..SessionOpening::flags("transient", Some("Top")) };
+        let table = SessionOpening::open(source, &overrides, settings)?.run(Rc::new(RefCell::new(Ignore)))?;
+        Ok(table.rows.iter().map(|row| match row[0] {
+            TableCell::Real(time) => time,
+            ref other => panic!("a time, found {other:?}"),
+        }).collect())
+    }
+}
+
+/// Half the default tick of 1 fs: what a time may lie from the instant the host asked for (§15 T2).
+const HALF_TICK: f64 = 0.5e-15;
+
+#[test]
+fn a_transient_ends_at_the_tick_of_a_stop_off_the_grid() {
+    // §15 T2: the stop is scheduled at the tick nearest the time the host gave, and a run that reaches that tick is
+    // complete, whether the tick lies below the stop or above it; on a print grid the last row is at the stop
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let settings = CompileCache::shared().settings();
+    for (name, source, signal) in StopDesigns::all() {
+        for stop in [3.3333333333e-8, 3.3333333333e-9, 3.3333333333e-10, 1.0000004e-9, 1.0005e-13, 6.6666666667e-10] {
+            let times = StopDesigns::times(&source, signal, stop, None, &settings).unwrap_or_else(|failure| panic!("{name} to {stop:e}: {failure}"));
+            let last = *times.last().expect("rows");
+            assert!((last - stop).abs() <= HALF_TICK, "{name} to {stop:e}: the last row is at {last:e}");
+            let grid = StopDesigns::times(&source, signal, stop, Some(stop / 10.0), &settings).unwrap_or_else(|failure| panic!("{name} to {stop:e} on a grid: {failure}"));
+            assert_eq!(grid.len(), 11, "{name} to {stop:e}: {grid:?}");
+            assert!((grid[10] - stop).abs() <= HALF_TICK, "{name} to {stop:e}: {grid:?}");
+        }
+    }
+}
+
+#[test]
+fn a_stop_or_a_max_step_of_zero_ticks_is_refused_and_one_that_rounds_to_a_tick_runs() {
+    // §15 T2: the stop and `max_step` are each the tick nearest the time given. 0.4 fs is zero ticks, so no step
+    // reaches it; 0.6 fs is one tick
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let settings = CompileCache::shared().settings();
+    for (name, source, signal) in StopDesigns::all() {
+        let refused = StopDesigns::times(&source, signal, 4e-16, None, &settings).expect_err("no step fits in zero ticks").to_string();
+        assert!(refused.contains("4e-16") && refused.contains("no step reaches it"), "{name}: {refused}");
+        for stop in [6e-16, 1e-15, 2e-15, 3e-15] {
+            let times = StopDesigns::times(&source, signal, stop, None, &settings).unwrap_or_else(|failure| panic!("{name} to {stop:e}: {failure}"));
+            assert!((times.last().expect("rows") - stop).abs() <= HALF_TICK, "{name} to {stop:e}: {times:?}");
+        }
+    }
+    let largest = |max_step: f64| RequestOverrides { stop: Some(2e-14), max_step: Some(max_step), print: vec!["Top.b".into()], ..SessionOpening::flags("transient", Some("Top")) };
+    match SessionOpening::open(&StopDesigns::analog(), &largest(4e-16), &settings) {
+        Err(Failure::Host { code: "P0010", message }) => assert!(message.contains("`max_step`") && message.contains("zero ticks"), "{message}"),
+        Err(other) => panic!("P0010 naming max_step, found {other}"),
+        Ok(_) => panic!("a max_step of zero ticks is accepted"),
+    }
+    // the longest step of the run is `max_step` on the grid: 0.6 fs is 1 tick and 1.6 fs is 2
+    for (max_step, ticks) in [(6e-16, 1.0), (1.4e-15, 1.0), (1.6e-15, 2.0)] {
+        let mut session = SessionOpening::open(&StopDesigns::analog(), &largest(max_step), &settings).unwrap_or_else(|failure| panic!("{failure}"));
+        let table = session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|failure| panic!("max_step {max_step:e}: {failure}"));
+        let times: Vec<f64> = table.rows.iter().map(|row| match row[0] { TableCell::Real(time) => time, ref other => panic!("a time, found {other:?}") }).collect();
+        // the last step is left out: it ends at the stop when its end lies within two ticks of it (C.2.1)
+        // the first step too is on the grid
+        assert!(times.iter().all(|time| (time / 1e-15 - (time / 1e-15).round()).abs() < 1e-6), "max_step {max_step:e}: {times:?}");
+        let longest = times[..times.len() - 1].windows(2).map(|pair| pair[1] - pair[0]).fold(0.0, f64::max);
+        assert!((longest - ticks * 1e-15).abs() <= HALF_TICK, "max_step {max_step:e}: the longest step is {longest:e} in {times:?}");
+    }
+}
+
+#[test]
+fn a_finish_on_the_tick_of_the_stop_keeps_the_last_print_row() {
+    // §15 T2: 3.3333333333 ns and 3.33333333333 ns are the same tick, so the last multiple of the print step, which
+    // lies a third of a tick past it, is the finishing point
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let settings = CompileCache::shared().settings();
+    let source = format!("module Ends() {{}}\ndigital for Ends {{ on at(3.33333333333e-9) {{ finish(); }} }}\n{}", StopDesigns::analog().replace("    let v1", "    let e = Ends();\n    let v1"));
+    let times = StopDesigns::times(&source, "Top.b", 3.3333333333e-9, Some(1.1111111111e-9), &settings).unwrap_or_else(|failure| panic!("{failure}"));
+    assert_eq!(times.len(), 4, "{times:?}");
+}
+
+#[test]
+fn e0502_says_whether_an_at_or_a_commit_scheduled_the_time() {
+    // §15 T2: the report names the statement that scheduled the time, the `at` or the commit
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let settings = CompileCache::shared().settings();
+    let top = "module Top() {\n    signal q: Bit;\n    let m = Far(q);\n}\n";
+    for (statement, what) in [("on at(1e30) { q <- true; }", "`at`"), ("on init() { q <- true after 1e30; }", "commit")] {
+        let source = format!("module Far(out q: Bit = false) {{}}\ndigital for Far {{ {statement} }}\n{top}");
+        let failure = StopDesigns::times(&source, "Top.q", 1e-9, None, &settings).expect_err("1e30 s is no tick").to_string();
+        for part in ["E0502", what, "`Top.m`"] {
+            assert!(failure.contains(part), "{statement}: `{failure}` does not name {part}");
+        }
+    }
+}
+
+#[test]
+fn a_looser_ttol_locates_a_crossing_later() {
+    // Appendix C.2.1: `ttol` is the session's crossing time tolerance. The source steps to 1 V at the first tick and
+    // the RC charges with tau = R C = 1 us, so v(b) = 1 - exp(-t / tau) crosses 0.321 V at
+    // t = -tau ln(1 - 0.321) = 1e-6 x 0.387134 = 3.87134e-7 s (the step at 1e-15 s does not show at this scale). By
+    // default (1e-12 s) the crossing is located there, within the integration's error; with `ttol` 1e-8 s the search
+    // stops once the bracket is under 10 ns, past the crossing by more than 1 ns and by no more than 10 ns
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let settings = CompileCache::shared().settings();
+    let source = format!("{DEVICES}pub module Capacitor(p: Electrical, n: Electrical) {{ signal q: Charge; c: f64 = 1.0; }}\nanalog for Capacitor {{ charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }}\nmodule Step(p: Electrical, n: Electrical, in go: Bit) {{}}\nanalog for Step {{ v(p, n) +> if go {{ 1.0 }} else {{ 0.0 }}; }}\nmodule Raise(out q: Bit = false) {{}}\ndigital for Raise {{ on at(1e-15) {{ q <- true; }} }}\nmodule Watch(a: Electrical) {{}}\ndigital for Watch {{ on cross(v(a) - 0.321) {{ emit(\"hit\", k: 1); }} }}\nmodule Top() {{\n    signal a: Electrical;\n    signal b: Electrical;\n    signal go: Bit;\n    let k = Raise(go);\n    let v1 = Step(a, gnd, go);\n    let r1 = Resistor(a, b) {{ r: 1k }};\n    let c1 = Capacitor(b, gnd) {{ c: 1.0e-9 }};\n    let w = Watch(b);\n}}\n");
+    let found = |ttol: Option<f64>| {
+        let overrides = RequestOverrides { stop: Some(1e-6), ttol, ..SessionOpening::flags("transient", Some("Top")) };
+        let mut session = SessionOpening::open(&source, &overrides, &settings).unwrap_or_else(|failure| panic!("{failure}"));
+        let kept = Rc::new(RefCell::new(Kept::default()));
+        session.run(kept.clone()).unwrap_or_else(|failure| panic!("{failure}"));
+        let records = kept.borrow();
+        assert_eq!(records.0.len(), 1, "{:?}", records.0);
+        records.0[0].time
+    };
+    let analytic = -1e-6 * (1.0_f64 - 0.321).ln();
+    let (default, loose) = (found(None), found(Some(1e-8)));
+    assert!((default - analytic).abs() < 1e-10, "by default the crossing is at {default:e}, analytically {analytic:e}");
+    assert!(loose - analytic > 1e-9 && loose - analytic <= 1e-8, "with ttol 1e-8 it is at {loose:e}, analytically {analytic:e}");
+}
+
+#[test]
+fn core03_ac3_where_run_key_ttol_dt_min_given() {
+    // CORE-03 AC 3, Appendix C.2.1: `dt_min` is the smallest step the transient takes and `ttol` the session's
+    // crossing time tolerance. An RC to 1 us with `dt_min = max_step = 0.1 us` takes no step under 0.1 us;
+    // a value that is not finite and positive is refused before anything compiles, naming the key
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let settings = CompileCache::shared().settings();
+    let source = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\npub module Capacitor(p: Electrical, n: Electrical) { signal q: Charge; c: f64 = 1.0; }\nanalog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }\npub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\nmodule Top() {\n    signal a: Electrical;\n    signal b: Electrical;\n    let v1 = Vsource(a, gnd) { dc: 1.0 };\n    let r1 = Resistor(a, b) { r: 1k };\n    let c1 = Capacitor(b, gnd) { c: 1.0e-9 };\n}\n";
+    let run = |ttol: Option<f64>, dt_min: Option<f64>| {
+        let overrides = RequestOverrides { stop: Some(1e-6), max_step: Some(1e-7), ttol, dt_min, ..SessionOpening::flags("transient", Some("Top")) };
+        SessionOpening::open(source, &overrides, &settings)
+    };
+    let mut session = run(Some(1e-9), Some(1e-7)).unwrap_or_else(|failure| panic!("{failure}"));
+    session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|failure| panic!("{failure}"));
+    let smallest = session.statistics().expect("a transient ran").analog().min_time_step;
+    assert!(smallest >= 1e-7 * (1.0 - 1e-9), "no step is under dt_min: {smallest:e}");
+    for (ttol, dt_min, key) in [(Some(0.0), None, "ttol"), (Some(f64::INFINITY), None, "ttol"), (None, Some(-1e-15), "dt_min"), (None, Some(f64::NAN), "dt_min"), (None, Some(1e-6), "dt_min")] {
+        match run(ttol, dt_min) {
+            Err(Failure::Host { code: "P0010", message }) => assert!(message.contains(&format!("`{key}`")), "{key}: {message}"),
+            Err(other) => panic!("{key}: P0010 naming it, found {other}"),
+            Ok(_) => panic!("{key}: accepted"),
+        }
+    }
 }

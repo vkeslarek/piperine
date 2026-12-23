@@ -12,6 +12,7 @@ abscissae
 absent
 absolute
 absorb
+absorbs
 abstract
 accept
 acceptance
@@ -56,6 +57,8 @@ admits
 admittance
 admitted
 adopt
+adopting
+adoption
 advance
 advances
 advancing
@@ -92,6 +95,7 @@ allowance
 allowed
 allows
 alone
+along
 already
 also
 alternating
@@ -115,6 +119,8 @@ analyses
 analysis
 analytic
 analyze
+ancestor
+ancestors
 anchor
 anchored
 anchors
@@ -222,6 +228,7 @@ backs
 backticked
 backward
 bad
+balances
 band
 bang
 bank
@@ -556,6 +563,7 @@ complex
 component
 components
 compose
+composed
 composes
 composite
 composites
@@ -572,6 +580,7 @@ condition
 conditional
 conditions
 conductance
+conductances
 conductor
 cone
 configuration
@@ -620,6 +629,7 @@ contextual
 continuation
 continue
 continues
+continuing
 continuity
 continuous
 contract
@@ -768,6 +778,7 @@ delivery
 delta
 demand
 demands
+denied
 denies
 denominator
 dense
@@ -797,6 +808,7 @@ described
 describes
 describing
 description
+descriptor
 deserialize
 design
 designs
@@ -817,6 +829,7 @@ deviation
 deviations
 device
 devices
+diag
 diagnose
 diagnosed
 diagnoses
@@ -861,6 +874,7 @@ disabled
 disagreements
 disagrees
 discard
+discarded
 discards
 discharge
 discharged
@@ -1047,6 +1061,7 @@ exceptions
 excerpt
 excerpts
 exchange
+excites
 excluded
 excludes
 exclusion
@@ -1100,9 +1115,11 @@ extrapolation
 extreme
 extremes
 facade
+facet
 fact
 factor
 factorization
+factors
 factory
 facts
 fail
@@ -1274,6 +1291,7 @@ galleries
 gallery
 gamma
 gap
+gapped
 gaps
 gate
 gated
@@ -1425,6 +1443,7 @@ identical
 identically
 identifier
 identifiers
+identify
 identity
 idle
 ieee
@@ -1535,6 +1554,7 @@ interlocks
 intermediate
 intern
 internal
+interned
 interpolated
 interpolates
 interpolation
@@ -1617,6 +1637,7 @@ kit
 knee
 knot
 know
+knowing
 known
 knows
 knuth
@@ -1625,6 +1646,7 @@ labeled
 labelled
 labels
 laboratory
+lack
 lacks
 ladder
 ladders
@@ -1691,6 +1713,7 @@ lexical
 libraries
 library
 librarys
+lies
 life
 lifecycle
 lifetime
@@ -1915,6 +1938,9 @@ multi
 multiple
 multiples
 multiplicity
+multiplied
+multiplier
+multipliers
 multiplies
 multiply
 must
@@ -2406,6 +2432,7 @@ rebase
 rebases
 rebind
 rebinds
+rebound
 rebuild
 rebuilds
 rebuilt
@@ -2600,6 +2627,7 @@ reuses
 reverse
 reversed
 reversible
+review
 revoke
 rewind
 rewinds
@@ -2608,6 +2636,7 @@ rewrite
 rewriter
 rewriters
 rewrites
+rewritten
 rig
 right
 ring
@@ -2717,10 +2746,12 @@ semantics
 semi
 send
 sense
+sensing
 sensitivities
 sensitivity
 sentence
 sentences
+separate
 sequence
 sequencer
 sequences
@@ -2952,6 +2983,7 @@ string
 strings
 strip
 stripped
+strm
 strobe
 strong
 stronger
@@ -3244,13 +3276,16 @@ underscore
 underscores
 undo
 undocumented
+undoes
 undone
 undriven
+unelaborated
 unequal
 unescape
 unevaluated
 unexecuted
 unexpected
+unexplained
 unfenced
 unfit
 unfoldable
@@ -3317,6 +3352,7 @@ unshared
 unsigned
 unsized
 unstable
+unstarted
 unsupported
 untaken
 unterminated
@@ -3330,6 +3366,7 @@ unwritten
 up
 update
 upper
+uppercase
 upstream
 upward
 urls
@@ -3407,8 +3444,11 @@ want
 wanted
 wants
 warm
+warn
+warned
 warning
 warnings
+warns
 was
 watch
 watchdog

@@ -1,9 +1,16 @@
 //! `Metadata`: what a design declares, read from the IR and the session with no analysis: every param of every instance with its type, value, `where` text and whether it is
 //! structural; the top's ports with their direction and type; every record stream with its
-//! fields. The value of a param is the one the run uses (a `set` of the request is applied).
+//! fields; the `pub` items and the `emit` sites (`metadata/items.rs`). The value of a param is the one the run uses (a `set` of the
+//! request is applied).
 
-use piperine_ir::{CarrierRole, InstanceHandle, ParamOrigin, TypeConstant, Ir, NodeRole, ValueType};
+mod items;
+
+use piperine_ir::{CarrierRole, HoistedParam, InstanceHandle, OperatorHandle, ParamOrigin, TypeConstant, Ir, NodeRole, ValueType};
 use piperine_language::pom::{Design, Reflect};
+use piperine_plan::PinLayout;
+
+pub(crate) use items::DeclaredItems;
+pub use items::{ItemInfo, SiteInfo};
 
 use crate::composite::CellShape;
 use crate::params::Params;
@@ -139,6 +146,10 @@ pub struct Metadata {
     pub streams: Vec<StreamInfo>,
     /// Every alias of the design with the instances placed through it.
     pub aliases: Vec<AliasInfo>,
+    /// The `pub` items of all instances.
+    pub items: Vec<ItemInfo>,
+    /// Every `emit` site of all instances.
+    pub sites: Vec<SiteInfo>,
 }
 
 impl Metadata {
@@ -152,19 +163,44 @@ impl Metadata {
 
     /// The metadata of `ir`, each param shown with its value in `held`, the table a run starts
     /// from: the elaborated value, a `set`'s, or what a placement derives from a `set` param.
-    pub(crate) fn of(ir: &Ir, held: &Params, declared_aliases: &[DeclaredAlias]) -> Metadata {
-        Metadata { params: Self::params_of(ir, held), ports: Self::ports_of(ir), streams: Self::streams_of(ir), aliases: Self::aliases(ir, declared_aliases) }
+    pub(crate) fn of(ir: &Ir, held: &Params, declared: &DeclaredItems) -> Metadata {
+        Metadata { params: Self::params_of(ir, held), ports: Self::ports_of(ir), streams: Self::streams_of(ir), aliases: Self::aliases(ir, &declared.aliases), items: declared.items(ir), sites: SiteInfo::of(ir) }
     }
 
     /// Every param of every instance, in instance and declaration order.
     fn params_of(ir: &Ir, held: &Params) -> Vec<ParamInfo> {
         let mut params = Vec::new();
         for instance in ir.instances() {
-            for (i, param) in instance.body().params().iter().enumerate() {
+            for (i, param) in instance.body().params().iter().enumerate().filter(|(_, param)| !param.is_inherited()) {
                 params.push(Self::param_info(ir, held, &instance, i, param));
+            }
+            for operator in ir.operators_of(instance) {
+                params.extend(operator.params().iter().map(|param| Self::operator_param_info(ir, &operator, param)));
             }
         }
         params
+    }
+
+    /// The param `param` of an instance of a module with a result (§8.3), fixed at elaboration in the code of the body that holds it: its
+    /// value, or the absent cell for one the placement derives from a param of its placer, which is read by printing its path.
+    fn operator_param_info(ir: &Ir, operator: &OperatorHandle<'_>, param: &HoistedParam) -> ParamInfo {
+        let value = match (&param.value_type, param.value) {
+            (ValueType::Text, Some(TypeConstant::Integer(index))) => u32::try_from(index).ok().and_then(|index| ir.text(index)).map(|text| TableCell::Text(text.to_string())),
+            (value_type, Some(constant)) => PinLayout::bytes_in(ir, value_type, constant).and_then(|bytes| match CellShape::of(ir, value_type) {
+                Some(shape) => shape.decode(&bytes).ok(),
+                None => TableCell::decode(value_type, &bytes).ok(),
+            }),
+            (_, None) => None,
+        };
+        ParamInfo {
+            path: format!("{}.{}", operator.path(), param.name),
+            name: param.name.clone(),
+            value_type: ir.written(&param.value_type),
+            value: value.unwrap_or(TableCell::Absent),
+            check: None,
+            structural: true,
+            origin: ParamSource::recorded(&param.origin),
+        }
     }
 
     /// The cell of a composite or enum param as the table holds it; `None` for any other type.
@@ -287,7 +323,7 @@ mod tests {
         let body = b.body(BodySpec { name: "Top".into(), origin: origin.clone(), params: vec![param("given"), param("missing")], nodes: vec![], branches: vec![], limits: vec![], stimuli: vec![], locals: vec![], analog: None, children: vec![] });
         let top = b.instance(InstanceSpec { path: "Top".into(), name: "Top".into(), body, parent: None, nodes: vec![], params: vec![TypeConstant::Real(piperine_ir::IrReal::new(2.0))], origin });
         let ir = b.finish(top);
-        let metadata = Metadata::of(&ir, &Params::of(&ir), &[]);
+        let metadata = Metadata::of(&ir, &Params::of(&ir), &DeclaredItems::default());
         let values: Vec<(&str, &TableCell)> = metadata.params.iter().map(|p| (p.name.as_str(), &p.value)).collect();
         assert_eq!(values.len(), 2, "{values:?}");
         assert!(values.iter().any(|(name, value)| *name == "missing" && **value == TableCell::Absent), "{values:?}");

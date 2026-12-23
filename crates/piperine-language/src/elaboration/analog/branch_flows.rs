@@ -30,8 +30,9 @@ impl AnalogLowering<'_, '_, '_> {
         leaves.dedup();
         let mut values = LeafValues { sums: Vec::new(), done: std::collections::HashMap::new() };
         for branch in leaves {
-            let ends = scope.analog.branches.get(branch as usize).map(|b| (b.plus, b.minus))?;
-            let sum = self.flow_sum(scope, ends.0, ends.1, span, origin)?;
+            let ends = scope.analog.branches.get(branch).map(|b| (b.plus, b.minus))?;
+            let owner = scope.analog.branches.owner(branch)?;
+            let sum = self.flow_sum(scope, owner, ends, span, origin)?;
             values.sums.push((branch, sum));
         }
         Some(self.rewrite_leaves(derivative, &mut values))
@@ -51,10 +52,11 @@ impl AnalogLowering<'_, '_, '_> {
             let Some(kind) = self.state.builder.expression_kind(at).cloned() else { continue };
             if let Expression::Flow { branch } = kind
                 && !values.sums.iter().any(|(known, _)| *known == branch)
-                && let Some(ends) = scope.analog.branches.get(branch as usize).map(|b| (b.plus, b.minus))
-                && self.sums_flow(scope, ends)
+                && let Some(ends) = scope.analog.branches.get(branch).map(|b| (b.plus, b.minus))
+                && let Some(owner) = scope.analog.branches.owner(branch)
+                && self.sums_flow(scope, owner, ends)
             {
-                let sum = self.flow_sum(scope, ends.0, ends.1, span, origin)?;
+                let sum = self.flow_sum(scope, owner, ends, span, origin)?;
                 values.sums.push((branch, sum));
             }
             open.extend(kind.operands());
@@ -89,11 +91,11 @@ impl AnalogLowering<'_, '_, '_> {
         self.emit(rebuilt, value_type, origin)
     }
 
-    /// The flow of the branch between `plus` and `minus` as a read of its local, negated when the read names the branch
+    /// The flow of the branch between `plus` and `minus` of the instance of `owner` as a read of its local, negated when the read names the branch
     /// the other way round than the sum does; `None` after a diagnostic: the
     /// module reads the flow where the `analog` block holds no local for it.
-    pub(super) fn flow_sum(&mut self, scope: &mut ElaboratorScope, plus: Terminal, minus: Terminal, span: Span, origin: &IrOrigin) -> Option<LoweredExpr> {
-        let Some(at) = scope.analog.flow_sums.iter().position(|sum| Self::same_branch((sum.plus, sum.minus), (plus, minus))) else {
+    pub(super) fn flow_sum(&mut self, scope: &mut ElaboratorScope, owner: usize, (plus, minus): (Terminal, Terminal), span: Span, origin: &IrOrigin) -> Option<LoweredExpr> {
+        let Some(at) = scope.analog.flow_sums.iter().position(|sum| sum.frame == owner && Self::same_branch((sum.plus, sum.minus), (plus, minus))) else {
             let message = "the flow of a branch without a potential contribution is read where the analog block holds no sum of it".to_string();
             self.report(scope.values.file, Diagnostic::new("E0353", message, span, "no unknown holds the flow here"));
             return None;
@@ -102,7 +104,7 @@ impl AnalogLowering<'_, '_, '_> {
         // where code stands alone the sum is no local: a pending, patched when every contribution is known
         let value = if scope.analog.flow_reads_pending {
             let pending = self.emit(Expression::Real(piperine_ir::IrReal::new(0.0)), ValueType::F64, origin.clone());
-            self.state.analog.flow_reads.push(FlowRead { pending, plus: scope.analog.flow_sums[at].plus, minus: scope.analog.flow_sums[at].minus, span, file: scope.values.file });
+            self.state.analog.flow_reads.push(FlowRead { pending, frame: owner, plus: scope.analog.flow_sums[at].plus, minus: scope.analog.flow_sums[at].minus, span, file: scope.values.file });
             pending
         } else {
             self.emit(Expression::Local(local), ValueType::F64, origin.clone())
@@ -123,12 +125,12 @@ impl AnalogLowering<'_, '_, '_> {
     pub(super) fn open_flow_sums(&mut self, scope: &mut ElaboratorScope, module: DeclarationId) -> Vec<LoweredStmt> {
         let mut statements = Vec::new();
         for (plus, minus) in self.flow_read_branches(scope, module) {
-            if scope.analog.flow_sums.iter().any(|sum| Self::same_branch((sum.plus, sum.minus), (plus, minus))) || self.written_potential(scope, plus, minus).is_some() {
+            if self.sums_flow(scope, scope.values.frame, (plus, minus)) || self.written_potential(scope, plus, minus).is_some() {
                 continue;
             }
             let local = scope.values.locals.len() as u32;
             scope.values.locals.push(Local { name: format!("flow${local}"), value_type: ValueType::F64, mutable: true });
-            scope.analog.flow_sums.push(FlowSum { plus, minus, local });
+            scope.analog.flow_sums.push(FlowSum { frame: scope.values.frame, plus, minus, local });
             let origin = self.state.locator.origin(scope.values.file, self.state.design.declaration_data(module).span);
             let zero = self.emit(Expression::Real(piperine_ir::IrReal::new(0.0)), ValueType::F64, origin);
             statements.push(self.statement(Statement::Let { local, initial_value: zero }));
@@ -171,11 +173,11 @@ impl AnalogLowering<'_, '_, '_> {
         if !self.state.analog.standalone_flows.iter().any(|ends| Self::same_branch(*ends, (plus, minus))) {
             return;
         }
-        let Some(sum) = scope.analog.flow_sums.iter().find(|sum| Self::same_branch((sum.plus, sum.minus), (plus, minus))).copied() else { return };
+        let Some(sum) = scope.analog.flow_sums.iter().find(|sum| sum.frame == scope.values.frame && Self::same_branch((sum.plus, sum.minus), (plus, minus))).copied() else { return };
         let reported = self.state.diagnostics.len();
         let term = self.standalone_term(scope, rhs, span, sum.plus != plus);
         self.state.diagnostics.truncate(reported);
-        self.state.analog.flow_terms.push(FlowTerm { plus: sum.plus, minus: sum.minus, term });
+        self.state.analog.flow_terms.push(FlowTerm { frame: sum.frame, plus: sum.plus, minus: sum.minus, term });
     }
 
     /// The right side `rhs` of a contribution lowered with no local in reach, guarded, negated when `negated`.
@@ -201,7 +203,7 @@ impl AnalogLowering<'_, '_, '_> {
         let pending_reads: std::collections::BTreeMap<LoweredExpr, usize> = reads.iter().enumerate().map(|(at, read)| (read.pending, at)).collect();
         let mut broken = vec![false; reads.len()];
         for (at, read) in reads.iter().enumerate() {
-            let own: Vec<&FlowTerm> = terms.iter().filter(|term| Self::same_branch((term.plus, term.minus), (read.plus, read.minus))).collect();
+            let own: Vec<&FlowTerm> = terms.iter().filter(|term| term.frame == read.frame && Self::same_branch((term.plus, term.minus), (read.plus, read.minus))).collect();
             if own.iter().any(|term| term.term.is_none()) {
                 self.refuse(read.file, read.span, crate::refusal::forms::AnalogForm::FlowSumContributionThatBindsLocal);
                 broken[at] = true;
@@ -222,16 +224,16 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// Whether the terms of the branch `read` names reach, through the pending_reads they hold, a read of the same branch.
     fn sum_reads_itself(&self, read: &FlowRead, terms: &[FlowTerm], reads: &[FlowRead], pending_reads: &std::collections::BTreeMap<LoweredExpr, usize>) -> bool {
-        let mut pending = vec![(read.plus, read.minus)];
-        let mut visited: Vec<(Terminal, Terminal)> = Vec::new();
-        while let Some(ends) = pending.pop() {
-            for term in terms.iter().filter(|term| Self::same_branch((term.plus, term.minus), ends)).filter_map(|term| term.term) {
+        let mut pending = vec![(read.frame, (read.plus, read.minus))];
+        let mut visited: Vec<(usize, (Terminal, Terminal))> = Vec::new();
+        while let Some((frame, ends)) = pending.pop() {
+            for term in terms.iter().filter(|term| term.frame == frame && Self::same_branch((term.plus, term.minus), ends)).filter_map(|term| term.term) {
                 for reached in self.pending_reads_in(term, pending_reads) {
-                    let next = (reads[reached].plus, reads[reached].minus);
-                    if Self::same_branch(next, (read.plus, read.minus)) {
+                    let next = (reads[reached].frame, (reads[reached].plus, reads[reached].minus));
+                    if next.0 == read.frame && Self::same_branch(next.1, (read.plus, read.minus)) {
                         return true;
                     }
-                    if !visited.iter().any(|seen| Self::same_branch(*seen, next)) {
+                    if !visited.iter().any(|seen| seen.0 == next.0 && Self::same_branch(seen.1, next.1)) {
                         visited.push(next);
                         pending.push(next);
                     }
@@ -279,7 +281,7 @@ impl AnalogLowering<'_, '_, '_> {
     fn patch_flow_read(&mut self, read: &FlowRead, terms: &[FlowTerm]) {
         let origin = self.state.builder.expression_origin(read.pending).cloned();
         let Some(origin) = origin else { return };
-        let own: Vec<(Terminal, LoweredExpr)> = terms.iter().filter(|term| Self::same_branch((term.plus, term.minus), (read.plus, read.minus))).filter_map(|term| term.term.map(|value| (term.plus, value))).collect();
+        let own: Vec<(Terminal, LoweredExpr)> = terms.iter().filter(|term| term.frame == read.frame && Self::same_branch((term.plus, term.minus), (read.plus, read.minus))).filter_map(|term| term.term.map(|value| (term.plus, value))).collect();
         let mut total: Option<LoweredExpr> = None;
         for (_, value) in own {
             total = Some(match total {
@@ -350,9 +352,8 @@ impl AnalogLowering<'_, '_, '_> {
     /// The statement that adds the `addends` of a flow contribution to the branch `(plus, minus)` to the local of its
     /// sum, appended to `out`.
     pub(super) fn accumulate_flow(&mut self, scope: &ElaboratorScope, out: &mut Vec<LoweredStmt>, branch: u32, addends: &[Addend], span: Span) {
-        let Some(made) = scope.analog.branches.get(branch as usize).map(|b| (b.plus, b.minus)) else { return };
-        let ends = made;
-        let Some(sum) = scope.analog.flow_sums.iter().find(|sum| Self::same_branch((sum.plus, sum.minus), ends)).copied() else { return };
+        let Some(made) = scope.analog.branches.get(branch).map(|b| (b.plus, b.minus)) else { return };
+        let Some(sum) = scope.analog.flow_sums.iter().find(|sum| sum.frame == scope.values.frame && Self::same_branch((sum.plus, sum.minus), made)).copied() else { return };
         let origin = self.state.locator.origin(scope.values.file, span);
         let mut total: Option<LoweredExpr> = None;
         let flipped = sum.plus != made.0;
@@ -367,8 +368,8 @@ impl AnalogLowering<'_, '_, '_> {
         out.push(self.statement(Statement::Assign { place: Place { local: sum.local, path: Vec::new() }, operator: Some(BinaryOp::Add), value }));
     }
 
-    /// Whether the flow of the branch `(plus, minus)` has a local that sums it.
-    pub(super) fn sums_flow(&self, scope: &ElaboratorScope, ends: (Terminal, Terminal)) -> bool {
-        scope.analog.flow_sums.iter().any(|sum| Self::same_branch((sum.plus, sum.minus), ends))
+    /// Whether the flow of the branch `(plus, minus)` of the instance of `owner` has a local that sums it.
+    pub(super) fn sums_flow(&self, scope: &ElaboratorScope, owner: usize, ends: (Terminal, Terminal)) -> bool {
+        scope.analog.flow_sums.iter().any(|sum| sum.frame == owner && Self::same_branch((sum.plus, sum.minus), ends))
     }
 }

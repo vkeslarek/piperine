@@ -16,6 +16,36 @@ use crate::pom::{BodyExpressionKind, DeclarationId, BodyExpressionId, LanguageIt
 use crate::types::CheckedType;
 
 impl ValueLowering<'_, '_, '_> {
+    /// The call `expr` of a method of a module on the instance a `count` is of (`self.width()`), inlined: its `self` is the instance,
+    /// whose params are values of the run. `None` for any other expression; `Some(None)` after a diagnostic.
+    pub(super) fn lower_receiver_method(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, origin: &piperine_ir::IrOrigin) -> Option<Option<LoweredExpr>> {
+        let BodyExpressionKind::MethodCall { receiver, arguments, .. } = &self.state.design.expression_node(expr).kind else { return None };
+        let (receiver, written) = (*receiver, arguments.iter().map(|argument| argument.value).collect::<Vec<_>>());
+        self.analog().instance_receiver(scope, receiver)?;
+        let Some(crate::types::Callee::Method(function)) = self.state.types.callee(expr) else { return None };
+        let slots: Vec<Option<BodyExpressionId>> = match self.state.types.binding(expr) {
+            Some(slots) => slots.to_vec(),
+            None => std::iter::once(receiver).chain(written).map(Some).collect(),
+        };
+        let instance = if self.is_trait_function(function) {
+            self.trait_function_instance(scope, expr, function, receiver)
+        } else if self.is_generic_impl_item(function) {
+            self.method_impl_arguments(scope, expr, function, receiver)
+        } else {
+            Some(Vec::new())
+        };
+        let Some(instance) = instance else { return Some(None) };
+        let outer = (!instance.is_empty()).then(|| {
+            let substitution = self.instance_substitution(function, &instance);
+            self.state.constants.set_substitution(substitution)
+        });
+        let value = self.digital().inline_emitting_value(scope, (expr, &slots), function, origin.clone());
+        if let Some(outer) = outer {
+            self.state.constants.set_substitution(outer);
+        }
+        Some(value)
+    }
+
     /// The call `receiver.f(arguments)` of the method `function`: the receiver and the arguments lowered
     /// in the order of its parameters, a `Call` of the method's variant (for a function of a trait, the instance for the type
     /// of the receiver). `None` after a diagnostic.

@@ -417,6 +417,148 @@ fn sensitivity_with_respect_to_a_derived_param_is_refused() {
 /// edges, reading `now()` and its params) over 1 kOhm and 1 nF, written here from its parts.
 const PSS_RC: &str = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\npub module Capacitor(p: Electrical, n: Electrical) { signal q: Charge; c: f64 where c >= 0.0; }\nanalog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }\nmodule Pulse(p: Electrical) { amp: f64 = 1.0; width: f64 = 2u; period: f64 = 4u; edge: f64 = 1p; }\nanalog for Pulse {\n    let ph = now() - period * (now() / period).floor();\n    let level = if ph < edge { ph / edge } else if ph < width { 1.0 } else if ph < width + edge { 1.0 - (ph - width) / edge } else { 0.0 };\n    v(p) +> amp * level;\n}\nmodule PssRc() {\n    signal vin: Electrical;\n    signal vout: Electrical;\n    let src = Pulse(vin);\n    let r1 = Resistor { r: 1k }(vin, vout);\n    let c1 = Capacitor { c: 1n }(vout, gnd);\n}\n";
 
+/// A sine of 1 V into an RC with 2 pi f R C = 1, so the steady state is `sin(2 pi f t - pi/4) / sqrt 2`.
+struct SineRc;
+
+impl SineRc {
+    fn source(frequency: f64) -> String {
+        let omega = 2.0 * std::f64::consts::PI * frequency;
+        let capacitance = 1.0 / (omega * 1e3);
+        format!("pub module Resistor(p: Electrical, n: Electrical) {{ r: f64 where r > 0.0; }}\nanalog for Resistor {{ i(p, n) +> v(p, n) / r; }}\npub module Capacitor(p: Electrical, n: Electrical) {{ signal q: Charge; c: f64 where c >= 0.0; }}\nanalog for Capacitor {{ charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }}\nmodule Sine(p: Electrical) {{ }}\nanalog for Sine {{ v(p) +> ({omega:e} * now()).sin(); }}\nmodule Top() {{\n    signal a: Electrical;\n    signal b: Electrical;\n    let s = Sine(a);\n    let r1 = Resistor {{ r: 1k }}(a, b);\n    let c1 = Capacitor {{ c: {capacitance:e} }}(b, gnd);\n}}\n")
+    }
+}
+
+#[test]
+fn pss_solves_a_period_that_is_no_whole_number_of_ticks_and_ends_at_it() {
+    // §16.3: the period is exact, not a tick. The orbit of the RC is the analytic one
+    for frequency in [300e3, 3e6, 7e6, 13.56e6, 30e6, 300e6, 1e9, 2.4e9] {
+        let period = 1.0 / frequency;
+        // one frequency shoots after a warm-up that is no whole number of ticks either
+        let tstab = if frequency == 13.56e6 { 10.0 * period } else { 0.0 };
+        let overrides = RequestOverrides {
+            analysis: Some("pss".into()),
+            top: Some("Top".into()),
+            period: Some(period),
+            tstab: Some(tstab),
+            print: vec!["b".into()],
+            ..RequestOverrides::default()
+        };
+        let table = AnalysisRun::run_text(&SineRc::source(frequency), overrides).unwrap_or_else(|failure| panic!("{frequency:e} Hz: {failure}"));
+        let times = TableReading::times(&table);
+        let last = *times.last().expect("rows");
+        assert!((last - tstab - period).abs() <= period * 1e-12, "{frequency:e} Hz: the period from {tstab:e} ends at {last:e}");
+        for (time, value) in times.iter().zip(table.rows.iter().map(|row| TableReading::real(&row[1]))) {
+            let expected = (2.0 * std::f64::consts::PI * frequency * time - std::f64::consts::FRAC_PI_4).sin() / 2f64.sqrt();
+            assert!((value - expected).abs() < 2e-3, "{frequency:e} Hz at {time:e}: {value} is not {expected}");
+        }
+    }
+}
+
+/// A clock that toggles a bit every `T / divisions`, `divisions` even, beside the sine of `SineRc` or driving its RC.
+struct ClockedRc;
+
+impl ClockedRc {
+    /// The modules of the clock, of the source the clock drives, and of the reader of the sine at each edge: `near`
+    /// says whether the sine was within 0.1 uV of zero there.
+    const MODULES: &str = "module Clock(out q: Bit = false) { half: f64; }\ndigital for Clock { on init() || q.changed() { q <- !q after half; } }\nmodule Driver(p: Electrical, in q: Bit) {}\nanalog for Driver { v(p) +> if q { 1.0 } else { 0.0 }; }\nmodule Reader(a: Electrical, in q: Bit, out near: Bit = true) {}\ndigital for Reader { on q.changed() { near <- v(a) < 1e-7 && v(a) > -1e-7; } }\n";
+
+    /// `SineRc` with a clock beside it, driving nothing.
+    fn beside(frequency: f64, divisions: f64) -> String {
+        Self::with(&SineRc::source(frequency), &format!("signal q: Bit;\n    let k = Clock(q) {{ half: {:e} }};", 1.0 / frequency / divisions))
+    }
+
+    /// `beside`, with a reader of the sine at each edge.
+    fn read(frequency: f64, divisions: f64) -> String {
+        Self::beside(frequency, divisions).replace("signal q: Bit;", "signal q: Bit;\n    signal near: Bit;\n    let m = Reader(a, q, near);")
+    }
+
+    /// The RC of `SineRc` driven by the clock in place of the sine.
+    fn driving(frequency: f64, divisions: f64) -> String {
+        Self::beside(frequency, divisions).replace("let s = Sine(a);", "let s = Driver(a, q);")
+    }
+
+    /// `source` with `MODULES`, and with `parts` first in `Top`.
+    fn with(source: &str, parts: &str) -> String {
+        format!("{}{}", Self::MODULES, source.replace("module Top() {", &format!("module Top() {{\n    {parts}")))
+    }
+
+    /// The steady state of `driving` at `time`: an exponential from edge to edge, the source at 0 V first.
+    fn driven_orbit(frequency: f64, divisions: f64, time: f64) -> f64 {
+        let (half, tau) = (1.0 / frequency / divisions, 1.0 / (2.0 * std::f64::consts::PI * frequency));
+        let edges = (time / half * (1.0 + 1e-12)).floor();
+        let decay = (-(time - edges * half) / tau).exp();
+        let high = 1.0 / (1.0 + (-half / tau).exp());
+        if edges % 2.0 == 0.0 { high * decay } else { 1.0 - high * decay }
+    }
+
+    /// One period of `source` after `tstab`, `prints` in its columns; it ends at `tstab + 1 / frequency` itself.
+    fn period(source: &str, frequency: f64, tstab: f64, prints: &[&str]) -> Table {
+        let period = 1.0 / frequency;
+        let overrides = RequestOverrides {
+            analysis: Some("pss".into()),
+            top: Some("Top".into()),
+            period: Some(period),
+            tstab: Some(tstab),
+            print: prints.iter().map(|name| name.to_string()).collect(),
+            ..RequestOverrides::default()
+        };
+        let table = AnalysisRun::run_text(source, overrides).unwrap_or_else(|failure| panic!("{frequency:e} Hz after {tstab:e} s: {failure}"));
+        assert_eq!(TableReading::times(&table).last(), Some(&(tstab + period)), "{frequency:e} Hz after {tstab:e} s");
+        table
+    }
+}
+
+#[test]
+fn pss_keeps_its_period_with_a_clock_edge_on_the_last_tick() {
+    // §15 T8, §16.3: with a clock of T/2 or T/4 the last edge of the period is due on the tick nearest T, or on one
+    // before it, wherever T lies between two ticks. The clock drives nothing: the orbit is the RC's own
+    let cases = [
+        (7e6, 2.0), (13.56e6, 2.0), (15e6, 2.0), (21e6, 2.0), (27.12e6, 2.0), (33e6, 2.0), (70e6, 2.0), (130e6, 2.0), (433.92e6, 2.0),
+        (13.56e6, 4.0), (21e6, 4.0), (27.12e6, 4.0), (130e6, 4.0), (433.92e6, 4.0),
+    ];
+    for (frequency, divisions) in cases {
+        for tstab in [0.0, 1.0 / frequency, 4.0 / frequency] {
+            let table = ClockedRc::period(&ClockedRc::beside(frequency, divisions), frequency, tstab, &["b"]);
+            for row in &table.rows {
+                let (time, value) = (TableReading::real(&row[0]), TableReading::real(&row[1]));
+                let expected = (2.0 * std::f64::consts::PI * frequency * time - std::f64::consts::FRAC_PI_4).sin() / 2f64.sqrt();
+                assert!((value - expected).abs() < 2e-3, "{frequency:e} Hz, T/{divisions}, at {time:e}: {value} is not {expected}");
+            }
+        }
+    }
+}
+
+#[test]
+fn pss_of_an_rc_a_clock_drives_is_the_analytic_orbit() {
+    // §16.3: the clock's edges move the orbit. At 27.12 and 433.92 MHz two periods round to one tick more than twice
+    // one: the edge at the end of the second period is still its last tick, so both ends hold the value before it
+    for (frequency, divisions) in [(7e6, 2.0), (13.56e6, 2.0), (15e6, 2.0), (13.56e6, 4.0), (21e6, 4.0), (27.12e6, 4.0), (130e6, 4.0), (433.92e6, 4.0)] {
+        for tstab in [0.0, 1.0 / frequency, 4.0 / frequency] {
+            let table = ClockedRc::period(&ClockedRc::driving(frequency, divisions), frequency, tstab, &["b"]);
+            for row in &table.rows {
+                let (time, value) = (TableReading::real(&row[0]), TableReading::real(&row[1]));
+                let expected = ClockedRc::driven_orbit(frequency, divisions, time);
+                assert!((value - expected).abs() < 3e-3, "{frequency:e} Hz, T/{divisions}, at {time:e}: {value} is not {expected}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_reaction_on_the_last_tick_of_a_period_reads_the_solution_at_the_period_itself() {
+    // §15 T8 at 433.92 MHz: T is 2304572.271 ticks and the sine is zero there, 0.74 uV off at the tick nearest T, where
+    // the clock's second edge is due. The first edge, at half of that tick, reads 0.37 uV
+    let frequency = 433.92e6;
+    let table = ClockedRc::period(&ClockedRc::read(frequency, 2.0), frequency, 0.0, &["near", "q"]);
+    let bits = |row: &[TableCell]| (row[1].clone(), row[2].clone());
+    let (low, high) = (bits(&table.rows[0]).1, bits(&table.rows[0]).0);
+    assert_ne!(low, high, "the clock starts low and `near` starts true");
+    let last = table.rows.last().expect("rows");
+    assert_eq!(bits(last), (high, low.clone()), "the second edge ran at T, where the sine is zero");
+    let before = &table.rows[table.rows.len() - 2];
+    assert_eq!(bits(before).0, low, "the first edge read the sine off its zero");
+}
+
 #[test]
 fn pss_gives_one_period_of_rows() {
     // HII-07 AC 1: `time` first, one column per printed signal, rows from t0 to t0 + T
@@ -510,17 +652,16 @@ fn pss_takes_the_sessions_step_budget() {
 #[test]
 fn a_where_holds_at_equality_and_reads_the_other_params() {
     // Part III 8.1 and §0.3: `x >= 0.0` takes 0; `v_release < v_pick` is checked against the
-    // pick's value now. Each entry of a table is one host `set`, applied in order, and §8.1.23
-    // re-checks every dependent `where` at each: a table that passes through an invalid state is
-    // refused even when its end state is valid
+    // pick's value now. The entries of a table are one write (§23.1 rule 6): every value is in place
+    // before each dependent `where` is judged, once
     // `fixtures/bounded_params.msl`: a `Thresh` with a param bounded below by a constant
     // (`x >= 0.0`) and one bounded by another param (`v_release < v_pick`); the CLI tests share it
     let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/bounded_params.msl");
     let overrides = |params: &[(&str, f64)]| AnalysisOverrides::with_params(RequestOverrides { top: Some("Top".into()), ..AnalysisOverrides::op(&["a"]) }, params);
-    for accepted in [&[("Top.t.x", 0.0)][..], &[("Top.t.v_release", 1.5)], &[("Top.t.v_release", 1.2)], &[("Top.t.v_release", 0.5), ("Top.t.v_pick", 1.0)]] {
+    for accepted in [&[("Top.t.x", 0.0)][..], &[("Top.t.v_release", 1.5)], &[("Top.t.v_release", 1.2)], &[("Top.t.v_release", 0.5), ("Top.t.v_pick", 1.0)], &[("Top.t.v_pick", 1.0), ("Top.t.v_release", 0.5)]] {
         AnalysisRun::run(&file, overrides(accepted)).unwrap_or_else(|f| panic!("{accepted:?}: {f}"));
     }
-    for refused in [&[("Top.t.x", -1.0)][..], &[("Top.t.v_release", 2.0)], &[("Top.t.v_release", 2.5)], &[("Top.t.v_pick", 1.0)], &[("Top.t.v_pick", 1.0), ("Top.t.v_release", 0.5)], &[("Top.t.v_pick", 1.0), ("Top.t.v_release", 1.5)]] {
+    for refused in [&[("Top.t.x", -1.0)][..], &[("Top.t.v_release", 2.0)], &[("Top.t.v_release", 2.5)], &[("Top.t.v_pick", 1.0)], &[("Top.t.v_pick", 1.0), ("Top.t.v_release", 1.5)]] {
         match AnalysisRun::run(&file, overrides(refused)) {
             Err(Failure::Host { code: "E0802", .. }) => {}
             other => panic!("{refused:?}: expected E0802, found {other:?}"),

@@ -19,11 +19,11 @@ Structure is resolved at elaboration. A call is a residual call, lowered as writ
 | templates, aliases, binning functions | evaluation: a template is a module with some params bound (§8.4); an alias is a named template stored as written, its chain to its module a derived walk | §8.4, §8.6 |
 | generics, const generics | one specialisation per tuple of type and const arguments (P3.3, third class); a length is the value an expression evaluates to at an instantiation | §8.1, §3.8 |
 | generation `for` / `if` | unrolling over params and constants | §8.2 |
-| value inputs, results, named expressions | a placement of a module with a result or a value input is an instance or is inlined into its placer, as C.1.2 says; its result is a named value that the placer may read any number of times, each read the same value (P5.4) | §8.2, §8.3 |
+| operands, results, named expressions | a placement of a module with a result or an operand is an instance or is inlined into its placer, as C.1.2 says; its result is a named value that the placer may read any number of times, each read the same value (P5.4) | §8.2, §8.3 |
 | functions and closures | the partial evaluator of P3: a call whose signature has an elaboration-value type is specialised once per tuple of its type and const arguments and the leaf sets of its elaboration-value arguments, and the specialisation is memoised and called; every other call is a residual call | §3, §3.9 |
 | an explicit node (a signal-flow node whose one driver does not read it) | the substitution of its driver's expression at each read; one history for the node, kept as a term; no unknown | §6 rule 19 |
 
-> **Note (informative).** An implementation may inline a call, a value input or an instance into its placer. Inlining is a choice of the plan, not a fact of the language: no rule of the specification depends on it, and a known value is never substituted outside a required evaluation (P3.3, P3.10).
+> **Note (informative).** An implementation may inline a call, an operand or an instance into its placer. Inlining is a choice of the plan, not a fact of the language: no rule of the specification depends on it, and a known value is never substituted outside a required evaluation (P3.3, P3.10).
 | the standard library | it is ordinary source: lowered like user code | §22 |
 
 ### C.1.2 The lowering table
@@ -38,7 +38,7 @@ Structure is resolved at elaboration. A call is a residual call, lowered as writ
 | node, `= v` | internal node; Newton's starting value, and a hold during a transient's operating point | |
 | `=` defining a discrete carrier | a combinational cell, evaluated in topological order; a loop among resolved drives is one strongly connected component, relaxed from empty | |
 | `=` with `after`, `<-` with `after` | a delayed commit in a transport queue per statement and level | |
-| `let` and value inputs | a placement of a module with a result or a value input: an instance with its own path, params and branches when the module has no result, the placement is in a module body and its placer has neither a result nor a value input, and each value input is a param value (§8.3); every other such placement is inlined into the placer, its nodes named under its name. A placement of a module with neither, in a module body: an instance wherever its placer keeps one. A body `let` an `analog` block reads twice or more whose value cannot fault, holds no site and reads no continuous value (a `let` of a chain, below, may read one, not a branch flow) is one `let` local at the top of the block; every other body `let` is inlined at each read, except that a value with no local of its own (a definition, a `ddt` state, a closure's body, an operating-point variable) binds in a block of its own each `let` of a chain: one whose value reads a `let`, cannot fault and is read twice or more by the `let`s of the body | no instance for the inlined placement: a host read of it by name is `E0801` (L104); a module with neither placed in an inlined placer is `P0001` (L95) |
+| `let` and operands | an instance with its own path whose result is a named value the placer reads, fused into the code of its placer or not by the plan: the path, the params and the branches are kept in the metadata (§8.3). A body `let` an `analog` block reads twice or more whose value cannot fault, holds no site and reads no continuous value (a `let` of a chain, below, may read one, not a branch flow) is one `let` local at the top of the block; every other body `let` is inlined at each read, except that a value with no local of its own (a definition, a `ddt` state, a closure's body, an operating-point variable) binds in a block of its own each `let` of a chain: one whose value reads a `let`, cannot fault and is read twice or more by the `let`s of the body | |
 | `analog for M` | `iter` region | |
 | `+>` | `+=` contribution, split into resistive and reactive parts | |
 | switch branch | a branch whose kind is chosen per solve | |
@@ -53,7 +53,7 @@ Structure is resolved at elaboration. A call is a residual call, lowered as writ
 | `extern "osdi" module` | foreign (OSDI) instance | |
 | `extern "cosim" module` | a digital region that calls the foreign step function | |
 
-A row carries a status only when `GAPS.md` lists the refusal. Five of the six rows that said "gap (G.6)" run, and each is held by a test: `Tran` on nets of a `Resolve<Driven>` nature by `source_carriers` of `piperine-parity` (the resolved drives); a switch branch by the `switch` target of `source_behavior` (`a_switch_changes_kind_at_the_step_after_the_instant`); a `limit` with a user `f` by the `source_behavior` target of `piperine-parity` (`the_limexp_diode_series_twin_agrees_with_ngspice`, whose `limexp` is a `limit` over a closure `f`, run against ngspice); a landing that is located again by `source_execution`'s `landings` target (`a_crossing_whose_landing_does_not_cross_is_located_again_and_fires`); event times as integer ticks by `buck_closed_loop`, which counts them. The sixth, `let` and value inputs, runs for a placement whose value inputs are param values, its path, params and branch kept whatever the plan fuses (`piperine-plan`'s `circuit` target, `sm11_ac2_keep_path_branch_currents_instance_value_input`), and keeps its status for the inlined placement.
+A row carries a status only when `GAPS.md` lists the refusal. Five of the six rows that said "gap (G.6)" run, and each is held by a test: `Tran` on nets of a `Resolve<Driven>` nature by `source_carriers` of `piperine-parity` (the resolved drives); a switch branch by the `switch` target of `source_behavior` (`a_switch_changes_kind_at_the_step_after_the_instant`); a `limit` with a user `f` by the `source_behavior` target of `piperine-parity` (`the_limexp_diode_series_twin_agrees_with_ngspice`, whose `limexp` is a `limit` over a closure `f`, run against ngspice); a landing that is located again by `source_execution`'s `landings` target (`a_crossing_whose_landing_does_not_cross_is_located_again_and_fires`); event times as integer ticks by `buck_closed_loop`, which counts them. The sixth, `let` and operands, runs for every placement: its path, params and branches are kept whatever the plan fuses (`piperine-plan`'s `circuit` target, `sm11_ac2_keep_path_branch_currents_instance_value_input`, and the `elab_structure` target of `piperine-language`, `call03_ac1_m_conns_block_written_statement_bound_let`).
 
 Notes on single rows:
 
@@ -67,7 +67,7 @@ Notes on single rows:
 
 ## C.2 Reference implementation
 
-How the Piperine solver meets Part V. Every number is a default; the host may change those that have a run key (the run keys of §23: `reltol`, `abstol`, `vntol`, `trtol`, `temp`, `resolution`, `maxrounds`, `maxmicro`, `max_steps`, `max_step`); the other numbers are fixed by the implementation and are listed in C.2.1 for the reader, not as a promise.
+How the Piperine solver meets Part V. Every number is a default; the host may change those that have a run key (the run keys of §23: `reltol`, `abstol`, `vntol`, `trtol`, `temp`, `resolution`, `maxrounds`, `maxmicro`, `max_steps`, `ttol`, `dt_min`, and a transient request's `max_step`, which is a run key too); the other numbers are fixed by the implementation and are listed in C.2.1 for the reader, not as a promise.
 
 The device contract the solver runs against is the device ABI of [`docs/abi/`](../abi/index.md).
 
@@ -110,7 +110,7 @@ The device contract the solver runs against is the device ABI of [`docs/abi/`](.
 | `gmin` | 1e-12 S | §16 step 3 |
 | hold conductance | 10¹² S | §16 |
 | `trtol` | 7 | §17.2.1 |
-| default `ttol` of `cross` | 1 ps | §17.3 rule 2 |
+| default `ttol` of `cross` | 1 ps; the run key is `ttol` | §17.3 rule 2 |
 | default `etol` of `cross` | the potential `abstol`, 1 µV | §17.3 rule 2 |
 | step controller | `kp` 0.7, `ki` 0.4, growth in \[0.2, 1.5\], rejection ÷ 8 | §17.2 |
 | restart step after a delivered change or a host `set` | at most 0.1 of the smaller of the last step and the gap to the next scheduled time point; after a host `set` also a tenth of the last step, floored at the minimum step; the step is tested with the first-order estimate, retaken at an eighth | §15.2.6 |
@@ -119,8 +119,8 @@ The device contract the solver runs against is the device ABI of [`docs/abi/`](.
 | step at the floor | one retake at `min_time_step` after a larger attempt failed; Newton failing at the floor, `E0508`; the error test failing at the floor, accepted and counted | §17.2 |
 | limiting activity | `abs(x̂ − x) > 1e-6 + 1e-4 · abs(x)` | §18 rule 5 |
 | iterations of Newton's method in one solve | 500; the run key is none. The next iteration ends the solve with `E0505` at an operating point and `E0508` in a step | §16 step 4, §17.1 |
-| minimum time step | 1 fs; no run key | §17.2 |
-| maximum time step | the stop time divided by 100; the run key is `max_step`, read by a transient request | §17.2 |
+| minimum time step | 1 fs; the run key is `dt_min` | §17.2 |
+| maximum time step | the stop time divided by 100, rounded to the nearest tick and never below one; the run key is `max_step`, read by a transient request. A `max_step` and a stop time are each the nearest tick, and only zero ticks is refused (PARA REVISAO) | §15, §17.2 |
 | budget of transient steps | 2 000 000 attempts; the run key is `max_steps`. A transient that spends it stops and says where it was | §17.2 |
 | `temperature` | none: the model reads `None` and chooses; the recommended fallback is `AMBIENT_TEMPERATURE` (300.15 K, 27 degrees C), `temperature().unwrap_or(AMBIENT_TEMPERATURE)` | §14 |
 

@@ -147,6 +147,8 @@ impl ValueLowering<'_, '_, '_> {
         };
         let statements = if tail.is_some() { &body.statements[..body.statements.len() - 1] } else { &body.statements[..] };
         let (mut inner, last) = self.lower_statements(scope, statements)?;
+        // an expanded recursion whose decision folded to the arm that leaves makes no call after it (§3 rule 12)
+        let tail = tail.filter(|_| scope.analog.expanding.is_empty() || !self.state.values.divergences.leaves(&inner, last));
         if let Some(last) = last {
             inner.push(self.statement(Statement::Expression(last)));
             if scope.values.inline_exits.last_mut().is_some_and(|frame| std::mem::take(&mut frame.loop_flagged)) {

@@ -30,6 +30,7 @@ const SPELLINGS: &[(&str, &str)] = &[
     ("~", "_v"),
     (".", "_d"),
     ("$", "_s"),
+    ("#[", "_s"),
     ("=", "_q"),
     (",", "_c"),
     ("-", "_m"),
@@ -170,11 +171,11 @@ impl Text {
         format!("{word}_")
     }
 
-    /// A name the front end made, spelled with Rust's characters. Three characters mark such a
+    /// A name the front end made, spelled with Rust's characters. These characters mark such a
     /// name and none is in an MSL name or in Rust's: `~` a function variant (`rev3~1`), `.` a
-    /// hoisted item under its frame (`gate.x`, `require.pass`), `$` a numbered placement or local
-    /// (`above$0`, `match$0`). They print as `_v`, `_d` and `_s`: `rev3_v1`, `gate_dx`,
-    /// `above_s0_dinit_s0_dup`, snake-case names (contract.md D9). The name of a body variant
+    /// hoisted item under its frame (`gate.x`, `require.pass`), `$` a numbered local
+    /// (`match$0`). They print as `_v`, `_d` and `_s`: `rev3_v1`, `gate_dx`, `match_s0`; the `#[` of an unnamed placement
+    /// (`above#[0].init#[0].up`) prints as `_s` too, `above_s0_j_dinit_s0_j_dup`: snake-case names (contract.md D9). The name of a body variant
     /// (`Sw~short=1,gain=-0.5`) adds `=`, `,` and `-`, printed `_q`, `_c` and `_m`. The name of a
     /// The name of a resolver body (`Total<f64>$resolve~2+others0`) adds `+`, printed `_p`.
     /// The name of an element of an array of nodes (`bl[2]`, `g[1][0]`) adds `[` and `]`, printed `_i` and `_j`
@@ -186,12 +187,12 @@ impl Text {
     /// `Pair_g_nSquare_e`. `word::<(u8, bool)>` is `word_g_tu8_cbool_z_e`. `swap::<f64>` is `swap_gf64_e`, `Pair<Pair<f64>, u8>` is `Pair_gPair_gf64_e_cu8_e`
     /// and `Pair<Pair<f64, u8>>` is `Pair_gPair_gf64_cu8_e_e`, so nested argument lists spell apart. Two names of one owner that
     /// spell alike are refused where the owner is printed, never shadowed. A front-end name is also
-    /// lowercased: an unnamed placement is `<module>$<k>`, with the module's own capital (`Lag$0.y`,
-    /// analog-structure design 5), which prints `lag_s0_dy`, never `Lag_s0_dy` (a non-snake-case
+    /// lowercased: an unnamed placement is `<module>#[<k>]`, with the module's own capital (`Lag#[0].y`,
+    /// analog-structure design 5), which prints `lag_s0_j_dy`, never `Lag_s0_j_dy` (a non-snake-case
     /// variable, a rustc warning).
     fn spelled(name: &str) -> String {
         let spelled = Self::spelled_cased(name);
-        if name.contains(['~', '.', '$']) || name.contains("::<") { spelled.to_ascii_lowercase() } else { spelled }
+        if name.contains(['~', '.', '$', '#']) || name.contains("::<") { spelled.to_ascii_lowercase() } else { spelled }
     }
 
     /// The Rust name of an instance of a generic type, `Pair<f64>`: spelled as a generic instance and in upper camel

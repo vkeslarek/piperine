@@ -402,6 +402,17 @@ mod param_rows {
     }
 
     #[test]
+    fn a_template_held_in_a_let_has_its_block_judged() {
+        // POS-02 AC 1, §8.1.19: the block of a template held in a `let` and called is a position of row 8 like the block of a
+        // placement: a probe or a read of the solve is `E0321`, and a value over the params is admitted
+        let items = "module Leaf(a: Electrical) { gain: f64 = 1.0; }\nfn clock() -> f64 { now() }\n";
+        let held = |value: &str| format!("{items}module Top() {{ k: f64 = 2.0; signal n: Electrical; let t = Leaf {{ gain: {value} }}; let l = t(n); }}");
+        PositionSource::assert_refused(&held("v(n)"), "E0321", "v(n)", &["v"]);
+        PositionSource::assert_refused(&held("clock()"), "E0321", "clock()", &["clock", "now"]);
+        CheckedSource::assert_standard_top_clean(&held("k * 3.0"), "Top");
+    }
+
+    #[test]
     fn pos02_ac2_where_param_reads_later_param_carrier_probe() {
         // POS-02 AC 2, row 9: the `where` of a param reads this param and earlier ones: a later param, a carrier, a probe or
         // the solve is `E0318`, and a condition that is no `bool` too; a read through a function names the chain
@@ -773,6 +784,22 @@ mod value_input_positions {
 /// One fault is said once.
 mod one_fault_once {
     use piperine_language_fixtures::checked::CheckedSource;
+
+    #[test]
+    fn the_e0103_of_a_width_names_the_width() {
+        // T647: the `E0103` of a width that does not fold names the width and its row, not the words of a generic argument
+        let found = FaultSource::diagnostics_of("fn clock() -> f64 { now() }\nmodule Top() { a: UInt<{ clock() as usize }> = 1; }");
+        assert_eq!(found.iter().map(|(code, _, _)| code.as_str()).collect::<Vec<_>>(), ["E0103"], "{found:?}");
+        assert!(found[0].2.contains("width") && found[0].2.contains("row 2") && !found[0].2.contains("generic argument"), "{}", found[0].2);
+    }
+
+    #[test]
+    fn a_fault_already_said_is_not_the_chain() {
+        // T645: the `E0450` at `y` says `ac_stim`; the one at `z` names the `ac_stim` written in it, not `y`
+        let found = FaultSource::diagnostics_of("module Top() { let y = ac_stim(1.0); let z = y + ac_stim(2.0); }");
+        assert_eq!(found.iter().map(|(code, at, _)| (code.as_str(), at.as_str())).collect::<Vec<_>>(), [("E0450", "ac_stim(1.0)"), ("E0450", "y + ac_stim(2.0)")], "{found:?}");
+        assert!(found[1].2.contains("`ac_stim`") && !found[1].2.contains("`y`"), "{}", found[1].2);
+    }
 
     /// The sources of the single-fault cases.
     struct FaultSource;

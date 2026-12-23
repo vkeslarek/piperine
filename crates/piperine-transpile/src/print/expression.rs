@@ -35,6 +35,7 @@ use piperine_ir::{ValueAnalysisKind,
     PresencePart, Terminal, UnaryOp, ValueType,
 };
 
+use crate::print::digital::commit_checks::FaultText;
 use crate::TranspileError;
 use crate::print::analog::carriers::CarrierLift;
 use crate::print::expression::carrier_array::{CarrierFacts, ElementRead};
@@ -244,8 +245,13 @@ impl<'a> ExpressionPrinter<'a> {
         }
     }
 
-    /// The printer of the code of a drive or an event of `body`: its locals are the body's, a
-    /// real is a plain `f64`.
+    /// The printer of the code of a drive of `body`: its locals are the drives' (`Body::drive_locals`), a real is a
+    /// plain `f64`.
+    pub fn of_drive(ir: &'a Ir, body: Body<'a>) -> ExpressionPrinter<'a> {
+        Self::of_digital(ir, body).with_locals(body, body.drive_locals())
+    }
+
+    /// The printer of the code of an event of `body`: its locals are the body's, a real is a plain `f64`.
     pub fn of_digital(ir: &'a Ir, body: Body<'a>) -> ExpressionPrinter<'a> {
         ExpressionPrinter { plain: true, ..Self::of_body(ir, body) }
     }
@@ -739,7 +745,7 @@ impl<'a> ExpressionPrinter<'a> {
     /// the control; the value and the slope are read at the value of `x`, and the tangent of `x` goes through the slope
     /// (`Real::compose`), so the derivative of a contribution is that of the interpolant (§22.2.15 rule 5); plain code reads the
     /// value alone.
-    fn table_piece(&self, x: ExpressionId, table: &[(piperine_ir::IrReal, piperine_ir::IrReal)], control: &piperine_ir::TableControl, part: TablePart) -> Result<ExpressionPiece, TranspileError> {
+    fn table_piece(&self, e: ExpressionId, x: ExpressionId, table: &[(piperine_ir::IrReal, piperine_ir::IrReal)], control: &piperine_ir::TableControl, part: TablePart) -> Result<ExpressionPiece, TranspileError> {
         let samples: Vec<String> = table.iter().map(|(a, v)| format!("({}, {})", Text::real(a.get()), Text::real(v.get()))).collect();
         // `x` initializes a `let`: no operator binds it, so it takes no parentheses
         let at = self.piece(x)?.at(Precedence::Low);
@@ -752,8 +758,10 @@ impl<'a> ExpressionPrinter<'a> {
             TablePart::Slope => "x_.compose(model_.slope(x_.value()), model_.derivative(x_.value(), 2))".to_string(),
             TablePart::Derivative(order) => format!("x_.compose(model_.derivative(x_.value(), {order}), model_.derivative(x_.value(), {}))", order + 1),
         };
+        let origin = self.ir.expression_origin(e);
+        let call = format!("{}:{}:{}", origin.file, origin.line, origin.column);
         Ok(ExpressionPiece::new(
-            format!("{{ static TABLE_: std::sync::OnceLock<runtime::TableModel> = std::sync::OnceLock::new(); let model_ = TABLE_.get_or_init(|| runtime::TableModel::new(&[{}], \"{}\")); let x_ = {at}; {result} }}", samples.join(", "), control.text()),
+            format!("{{ static TABLE_: std::sync::OnceLock<runtime::TableModel> = std::sync::OnceLock::new(); let model_ = TABLE_.get_or_init(|| runtime::TableModel::new(&[{}], \"{}\", {call:?})); let x_ = {at}; {result} }}", samples.join(", "), control.text()),
             Precedence::Atom,
         ))
     }
@@ -829,9 +837,9 @@ impl<'a> ExpressionPrinter<'a> {
                 };
                 atom(format!("{}.{name}()", self.receiver_text(*arg)?))
             }
-            Expression::Table { abscissa: x, table, control } => self.table_piece(*x, table, control, TablePart::Value),
-            Expression::TableSlope { abscissa: x, table, control } => self.table_piece(*x, table, control, TablePart::Slope),
-            Expression::TableDerivative { abscissa: x, order, table, control } => self.table_piece(*x, table, control, TablePart::Derivative(*order)),
+            Expression::Table { abscissa: x, table, control } => self.table_piece(e, *x, table, control, TablePart::Value),
+            Expression::TableSlope { abscissa: x, table, control } => self.table_piece(e, *x, table, control, TablePart::Slope),
+            Expression::TableDerivative { abscissa: x, order, table, control } => self.table_piece(e, *x, table, control, TablePart::Derivative(*order)),
             // a closure is a function value, the `Rc<dyn Fn>` every function value is, printed as that type
             Expression::Closure { .. } => self.typed_function_value(e, self.closure_value(e)?),
             Expression::Dispatch { value, arms } => self.dispatch(e, *value, arms),
@@ -898,7 +906,7 @@ impl<'a> ExpressionPrinter<'a> {
             Expression::Break(value) => self.leave_loop(e, *value),
             Expression::Continue => self.continue_loop(e),
             Expression::Return(value) => self.return_from_function(e, *value),
-            Expression::Panic { message } => self.panic_with(e, *message),
+            Expression::Panic { message, shown } => self.panic_with(e, *message, *shown),
             Expression::FunctionRef(function) => self.typed_function_value(e, self.function_value(*function)?),
             Expression::CallValue { callee, arguments: args } => self.call_value(e, *callee, args),
             Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::Unwrap { .. } | Expression::Default(_) => self.aggregate(e),
@@ -910,6 +918,15 @@ impl<'a> ExpressionPrinter<'a> {
     /// parameters; as a value it is in an `Rc` with its parameters typed (`typed_closure`).
     pub fn closure(&self, e: ExpressionId) -> Result<String, TranspileError> {
         self.closure_text(e, false)
+    }
+
+    /// The function `e` of a `limit` (§14.7.1): a closure as it is written, a named function as the closure that calls it.
+    pub(super) fn limiter(&self, e: ExpressionId) -> Result<String, TranspileError> {
+        let Expression::FunctionRef(function) = self.ir.expression(e) else {
+            return self.closure(e);
+        };
+        let call = self.call_text(*function, vec!["proposed".to_string(), "previous".to_string()]);
+        Ok(format!("move |proposed, previous| {call}"))
     }
 
     /// The closure `e` with each parameter written with its Rust type, the checked type of its local:
@@ -1031,10 +1048,25 @@ impl<'a> ExpressionPrinter<'a> {
         }
     }
 
+    /// Whether `receiver` is a plain Rust float (`f32`, or `f64` outside analog code).
+    fn is_native_float(&self, receiver: ExpressionId) -> bool {
+        match self.ir.expression_type(receiver) {
+            ValueType::F32 => true,
+            ValueType::F64 => self.plain,
+            _ => false,
+        }
+    }
+
     /// `receiver.method(args)`, each row by its MSL name (`Method::name`).
     fn method(&self, method: ValueMethod, receiver: ExpressionId, args: &[ExpressionId]) -> Result<ExpressionPiece, TranspileError> {
         if let (Some(function), [other]) = (self.native_float_function(method, receiver), args) {
             let call = format!("runtime::numbers::arithmetic::NativeFloats::{function}({}, {})", self.expression(receiver)?, self.expression(*other)?);
+            return Ok(ExpressionPiece::new(call, Precedence::Atom));
+        }
+        if let (ValueMethod::Clamp, [lo, hi]) = (method, args)
+            && self.is_native_float(receiver)
+        {
+            let call = format!("runtime::real::PlainClamp::clamped({}, {}, {})", self.first_argument_text(receiver)?, self.expression(*lo)?, self.expression(*hi)?);
             return Ok(ExpressionPiece::new(call, Precedence::Atom));
         }
         let name = method.name();
@@ -1070,6 +1102,16 @@ impl<'a> ExpressionPrinter<'a> {
         Ok(piece.at(Precedence::Atom))
     }
 
+    /// The receiver of a method printed as the first argument of a call by path: bare, a finite real literal in
+    /// plain code still with its width.
+    fn first_argument_text(&self, receiver: ExpressionId) -> Result<String, TranspileError> {
+        let text = self.expression(receiver)?;
+        if self.plain && matches!(self.ir.expression(receiver), Expression::Real(r) if r.get().is_finite()) {
+            return Ok(format!("{text}f64"));
+        }
+        Ok(text)
+    }
+
     /// The Rust operator `op` prints as and how strongly it binds; `real` is a real in an `R`
     /// context, which has no bit or shift operator (§12 of the analog subset).
     pub(super) fn operator(&self, e: ExpressionId, op: BinaryOp, real: bool) -> Result<(&'static str, Precedence), TranspileError> {
@@ -1101,7 +1143,7 @@ impl<'a> ExpressionPrinter<'a> {
     /// `panic(message)`: the fault of the run naming the text `message` holds, spelled in place when it is one text,
     /// else read from the design's text table by the value `message` computes. Its type is written when it has one: an
     /// operand or a method receiver gives Rust nothing to take the type of what never returns from.
-    fn panic_with(&self, e: ExpressionId, message: ExpressionId) -> Result<ExpressionPiece, TranspileError> {
+    fn panic_with(&self, e: ExpressionId, message: ExpressionId, shown: Option<ExpressionId>) -> Result<ExpressionPiece, TranspileError> {
         let written = match self.ir.expression(message) {
             Expression::Integer(index) => u32::try_from(*index).ok().and_then(|index| self.ir.text(index)),
             _ => None,
@@ -1110,12 +1152,16 @@ impl<'a> ExpressionPrinter<'a> {
             Some(written) => format!("{written:?}.to_string()"),
             None => format!("{}.to_string()", self.held_text(message)?),
         };
+        let text = match shown {
+            Some(shown) => FaultText { printer: self }.followed_by(text, shown)?,
+            None => text,
+        };
         let ty = self.ir.expression_type(e);
         if *ty == ValueType::Unit {
             return Ok(ExpressionPiece::new(format!("runtime::Panic::raise({text})"), Precedence::Atom));
         }
         let ty = self.rust_type(ty, &self.path)?;
-        Ok(ExpressionPiece::new(format!("({{ let never: {ty} = runtime::Panic::raise({text}); never }})"), Precedence::Atom))
+        Ok(ExpressionPiece::new(format!("runtime::Panic::raise_as::<{ty}>({text})"), Precedence::Atom))
     }
 
     /// The text the `str` value `expr` holds, read from the design's table.

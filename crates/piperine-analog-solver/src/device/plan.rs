@@ -129,7 +129,7 @@ pub(crate) struct FnPlan {
     /// One byte per partial: 1 when a Newton solve seeds it (against a
     /// continuous pin or a held value; never against a param).
     pub seed: Vec<u8>,
-    /// Writes a term or a limit: needed by every Newton solve.
+    /// Writes a term or a limit, or is called for itself (ABI §7.2): needed by every Newton solve.
     pub rows: bool,
     /// Writes a limit's proposed or held value: runs before the readers.
     pub limits: bool,
@@ -803,7 +803,7 @@ impl AnalogPlan {
     fn bind_functions(tables: &mut InstanceTables, reading: &ShapeReading<'_, '_>) -> Result<Vec<FnPlan>, AnalogError> {
         let mut functions = Vec::new();
         for (function, specification) in reading.view.functions() {
-            if !FunctionKind::is_called(specification) {
+            if FunctionKind::of(specification) != FunctionKind::Analog {
                 continue;
             }
             tables.claim_writes(reading, function, specification, functions.len())?;
@@ -862,7 +862,7 @@ impl AnalogPlan {
             reads,
             write_lengths: specification.writes.iter().map(|typed| typed.byte_length as usize).collect(),
             seed,
-            rows: limits || writes(&[Aspect::TermValue]),
+            rows: limits || writes(&[Aspect::TermValue]) || FunctionKind::is_called_for_itself(specification.writes.iter().map(|typed| typed.write.aspect())),
             limits,
             stimulus: source_writes(SmallSignalSourceKind::Stimulus),
             noise: source_writes(SmallSignalSourceKind::Noise),
@@ -907,7 +907,7 @@ struct InstanceTables {
 
 impl InstanceTables {
     /// Records that function `function` (the `fi`th analog one) writes what `specification` lists: each write, by
-    /// its position, fills the row of the table it names; a term's value written by two functions is an error.
+    /// its position, fills the row of the table it names; a facet written twice is an error.
     fn claim_writes(&mut self, reading: &ShapeReading<'_, '_>, function: FunctionIndex, specification: &FunctionSpecification<'_>, fi: usize) -> Result<(), AnalogError> {
         self.function_names.push(specification.name.to_string());
         for (position, typed) in specification.writes.iter().enumerate() {
@@ -915,22 +915,40 @@ impl InstanceTables {
             let index = typed.write.index();
             let outside = |what: &str| reading.outside(what, index);
             match typed.write.aspect() {
-                Aspect::LimitProposed => self.limits[reading.limit(index)?].proposed = at,
-                Aspect::LimitValue => self.limits[reading.limit(index)?].limited = at,
-                Aspect::SmallSignalSourceStrength => self.claim_strength(reading, specification, index, at)?,
-                Aspect::TermDelay => self.terms.get_mut(index as usize).ok_or_else(|| outside("term"))?.delay = at,
+                Aspect::LimitProposed => {
+                    let limit = &mut self.limits[reading.limit(index)?];
+                    Self::claim(&self.function_names, &mut limit.proposed, at, "proposed value")
+                        .map_err(|detail| AnalogError::device_entry(reading.path, "limit", &limit.name, &limit.origin, detail))?;
+                }
+                Aspect::LimitValue => {
+                    let limit = &mut self.limits[reading.limit(index)?];
+                    Self::claim(&self.function_names, &mut limit.limited, at, "value")
+                        .map_err(|detail| AnalogError::device_entry(reading.path, "limit", &limit.name, &limit.origin, detail))?;
+                }
+                Aspect::SmallSignalSourceStrength => self.claim_strength(reading, index, at)?,
+                Aspect::TermDelay => {
+                    let term = self.terms.get_mut(index as usize).ok_or_else(|| outside("term"))?;
+                    Self::claim(&self.function_names, &mut term.delay, at, "delay")
+                        .map_err(|detail| AnalogError::device_entry(reading.path, "term", &term.name, &term.origin, detail))?;
+                }
                 Aspect::TermKernelValue => self.terms.get_mut(index as usize).ok_or_else(|| outside("term"))?.kernel.second_integral = at,
                 Aspect::TermSteadyGain => self.terms.get_mut(index as usize).ok_or_else(|| outside("term"))?.kernel.steady_gain = at,
                 Aspect::TermResponse => self.terms.get_mut(index as usize).ok_or_else(|| outside("term"))?.kernel.response = at,
                 Aspect::TermValue => {
                     let term = self.terms.get_mut(index as usize).ok_or_else(|| outside("term"))?;
-                    if term.value.is_some() {
-                        return Err(AnalogError::device_entry(reading.path, "term", &term.name, &term.origin, "written by two functions".into()));
-                    }
-                    term.value = at;
+                    Self::claim(&self.function_names, &mut term.value, at, "value")
+                        .map_err(|detail| AnalogError::device_entry(reading.path, "term", &term.name, &term.origin, detail))?;
                 }
-                Aspect::CrossingValue => self.crossings.get_mut(index as usize).ok_or_else(|| outside("crossing"))?.value = at,
-                Aspect::OperatingPointVariableValue => self.variables.get_mut(index as usize).ok_or_else(|| outside("variable"))?.value = at,
+                Aspect::CrossingValue => {
+                    let crossing = self.crossings.get_mut(index as usize).ok_or_else(|| outside("crossing"))?;
+                    Self::claim(&self.function_names, &mut crossing.value, at, "value")
+                        .map_err(|detail| AnalogError::device_entry(reading.path, "crossing", &crossing.name, &crossing.origin, detail))?;
+                }
+                Aspect::OperatingPointVariableValue => {
+                    let variable = self.variables.get_mut(index as usize).ok_or_else(|| outside("variable"))?;
+                    Self::claim(&self.function_names, &mut variable.value, at, "value")
+                        .map_err(|detail| AnalogError::device_entry(reading.path, "operating-point variable", &variable.name, &variable.origin, detail))?;
+                }
                 Aspect::StepBound => self.claim_step_bound(function, WritePosition::at(position as u32), at),
                 _ => {}
             }
@@ -938,16 +956,22 @@ impl InstanceTables {
         Ok(())
     }
 
-    /// Records that `specification` writes the strength of the small-signal source `index` at `at`; a second function
-    /// writing it is refused, naming the source and both functions (ABI §10, one writer per strength).
-    fn claim_strength(&mut self, reading: &ShapeReading<'_, '_>, specification: &FunctionSpecification<'_>, index: u32, at: Option<(usize, usize)>) -> Result<(), AnalogError> {
-        let source = &mut self.sources[reading.source(index)?];
-        if let Some((first, _)) = source.strength {
-            let detail = format!("its strength is written by two functions, `{}` and `{}`", self.function_names[first], specification.name);
-            return Err(AnalogError::device_entry(reading.path, "small-signal source", &source.name, &source.origin, detail));
+    /// Records `at` as the one writer of a written facet, whose function is the last of `function_names`; a second
+    /// write is refused, naming the facet and both functions (ABI §10, one writer per written facet).
+    fn claim(function_names: &[String], writer: &mut Option<(usize, usize)>, at: Option<(usize, usize)>, facet: &str) -> Result<(), String> {
+        if let Some((first, _)) = *writer {
+            let second = function_names.last().map_or("", String::as_str);
+            return Err(format!("its {facet} is written by two functions, `{}` and `{second}` (ABI §10, one writer per written facet)", function_names[first]));
         }
-        source.strength = at;
+        *writer = at;
         Ok(())
+    }
+
+    /// Records that function writes the strength of the small-signal source `index` at `at`.
+    fn claim_strength(&mut self, reading: &ShapeReading<'_, '_>, index: u32, at: Option<(usize, usize)>) -> Result<(), AnalogError> {
+        let source = &mut self.sources[reading.source(index)?];
+        Self::claim(&self.function_names, &mut source.strength, at, "strength")
+            .map_err(|detail| AnalogError::device_entry(reading.path, "small-signal source", &source.name, &source.origin, detail))
     }
 
     /// Records the function and write position of the step bound that function `function` writes at `write`.

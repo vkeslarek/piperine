@@ -4,11 +4,14 @@ mod carrier;
 pub(super) mod book;
 pub(super) mod coverage;
 pub(super) mod definition;
+pub(super) mod drives;
 pub(super) mod element_target;
 mod event;
+pub(super) mod initial_values;
 mod reaction;
 pub(super) mod nature_identity;
 pub(super) mod resolve_choice;
+mod signal_where;
 pub(super) mod tables;
 
 use std::ops::{Deref, DerefMut};

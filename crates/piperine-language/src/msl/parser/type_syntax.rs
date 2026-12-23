@@ -212,7 +212,12 @@ impl TypeGrammar {
 
         let flip = TokenInput::keyword(Keyword::Flip)
             .ignore_then(ty.clone())
-            .map_with(move |t, e| mk(SyntaxTypeKind::Flip(Box::new(t)), e.span()));
+            .validate(move |t: SyntaxType, e, emitter| {
+                if matches!(t.kind, SyntaxTypeKind::Flip(_)) {
+                    emitter.emit(Rich::custom(e.span(), Custom { code: "E0900", message: "`flip flip` is no type".into(), help: Some("`flip` is written once".into()) }));
+                }
+                mk(SyntaxTypeKind::Flip(Box::new(t)), e.span())
+            });
 
         // `&T`, `&&T`, `&mut T`: removed (B.3.6); reported at the head, read as the type it borrows.
         let reference = TokenInput::reference_head().then(ty.clone()).validate(|(head, inner), _, emitter| {

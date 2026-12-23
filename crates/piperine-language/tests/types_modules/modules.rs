@@ -36,12 +36,12 @@ fn params_are_f64_or_bool() {
 
     // An integer, enum or `Option` param is accepted since params-and-io T30
     // (`integer_enum_and_option_params_type_check`); a `str` param is an elaboration value and checks (§8.1.19); an `Event`
-    // param is outside the subset.
+    // is no value type a param may hold (§8.1.15), `E0180`.
     let design = CheckedSource::design_of(&format!("{NATURES}module Top() {{ a: str; }}"));
     Types::check(&design, "Top").expect("a `str` param is an elaboration value");
     for ty in ["Event"] {
         let (src, d) = NatureSource::diagnostics(&format!("module Top() {{ a: {ty}; }}"));
-        assert_eq!(CheckedSource::codes(&d), ["P0001"], "{ty}");
+        assert_eq!(CheckedSource::codes(&d), ["E0180"], "{ty}");
         assert!(CheckedSource::snippet(&src, &d[0]).starts_with(ty.split('<').next().unwrap_or(ty)), "{ty}: {}", CheckedSource::snippet(&src, &d[0]));
     }
 }
@@ -313,10 +313,11 @@ fn a_module_typed_param_takes_a_template() {
 
 #[test]
 fn a_param_block_on_a_placement_through_a_param_is_e0361() {
-    // PI-04 AC 3, §8.4.4: the params belong to the template, so `cell(x) { cs: 2.0 }` is E0361
-    let (src, d) = NatureSource::diagnostics(&format!("{CELLS}module Top(x: E) {{ cell: Cell = Cell {{ cs: 30.0 }}; let c1 = cell(x) {{ cs: 2.0 }}; }}"));
-    assert_eq!(CheckedSource::codes(&d), ["E0361"]);
-    assert!(CheckedSource::snippet(&src, &d[0]).starts_with("cell(x)"), "{}", CheckedSource::snippet(&src, &d[0]));
+    // §8.4.4 (CALL-05 AC 1, P5.5): the code `E0361` of the name is retired, a template applied again binds again: `cell(x) { cs: 2.0 }` is `cell { cs: 2.0 }(x)`
+    let design = CheckedSource::design_of(&format!("{NATURES}{CELLS}module Top(x: E) {{ cell: Cell = Cell {{ cs: 30.0 }}; let c1 = cell(x) {{ cs: 2.0 }}; }}"));
+    if let Err(found) = Types::check(&design, "Top") {
+        panic!("{:?}", CheckedSource::codes(&found));
+    }
 }
 
 #[test]

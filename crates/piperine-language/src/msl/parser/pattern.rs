@@ -76,12 +76,14 @@ impl PatternGrammar {
         let lit_or_range = neg_lit
             .clone()
             .then(range_op.clone().then(bound.clone().or_not()).or_not())
-            .map_with(move |(lo, tail), e| match tail {
+            .validate(move |(lo, tail), e, emitter| match tail {
                 None => mk(SyntaxPatternKind::Literal(Box::new(lo)), e.span()),
-                Some((inclusive, hi)) => mk(
-                    SyntaxPatternKind::Range { low: Some(Box::new(lo)), high: hi.map(Box::new), inclusive },
-                    e.span(),
-                ),
+                Some((inclusive, hi)) => {
+                    if inclusive && hi.is_none() {
+                        emitter.emit(Rich::custom(e.span(), ParseDiagnostics::unbounded_inclusive_range()));
+                    }
+                    mk(SyntaxPatternKind::Range { low: Some(Box::new(lo)), high: hi.map(Box::new), inclusive }, e.span())
+                }
             });
 
         // `ref x`, `mut x`, `ref mut x`: each marker is a reserved word (`E0903`), the name is read as plain.
@@ -118,7 +120,7 @@ impl PatternGrammar {
             .separated_by(TokenInput::punctuation(Punctuation::Comma))
             .allow_trailing()
             .collect::<Vec<_>>()
-            .then(TokenInput::punctuation(Punctuation::DotDot).ignore_then(TokenInput::punctuation(Punctuation::Comma).or_not()).or_not())
+            .then(TokenInput::punctuation(Punctuation::DotDot).or_not())
             .delimited_by(TokenInput::punctuation(Punctuation::LeftBrace), TokenInput::punctuation(Punctuation::RightBrace));
         let tuple_body = pat
             .clone()
@@ -153,6 +155,9 @@ impl PatternGrammar {
                         },
                     ));
                 }
+            }
+            if let Some(Tail::Range(true, None)) = &tail {
+                emitter.emit(Rich::custom(e.span(), ParseDiagnostics::unbounded_inclusive_range()));
             }
             (path, tail, e.span())
         })

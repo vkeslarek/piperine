@@ -1,9 +1,11 @@
-//! The elaborator over structure: the analog-structure forms, modules and placements, reach through nested children, generation, generic modules and instances, handles, templates, files read at elaboration, the forms that are not lowered yet, and the buck example. Each former target is a module of this one.
+//! The elaborator over structure: the analog-structure forms, modules and placements, reach through nested children, generation, generic modules and instances, handles, templates, files read at elaboration, the forms the refusal table once held, the forms that are not lowered yet, and the buck example. Each former target is a module of this one.
 
 
 mod alias;
+mod anonymous;
 mod bound_params;
 mod buck_converter;
+mod choices;
 mod files;
 mod generation;
 mod generic_modules;
@@ -13,6 +15,7 @@ mod instances;
 mod nested_reach;
 mod structure;
 mod structure_choice;
+mod structure_forms;
 mod templates;
 mod value_params;
 mod refused_placements;

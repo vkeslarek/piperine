@@ -17,7 +17,7 @@ use super::flow::FlowStamp;
 use super::limit::{LimitState, Limits};
 use super::slot_view::SlotView;
 use super::small_signal::{ComplexStamps, NoiseColumn, SmallSignal, StimulusColumn, TermLinearization};
-use super::watch::{WatchAccepted, TraceRecord, Watched, Watches};
+use super::watch::{RunWarning, WatchAccepted, TraceRecord, Watched, Watches};
 use super::plan::{AmbientRead, AnalogPlan, DeviceInstancePlan, DevicePlanSource, FnPlan, KernelRole, TermPlan};
 use crate::error::{AnalogError, RunCode, SolverDomain};
 use crate::math::integration::DdtState;
@@ -313,6 +313,8 @@ pub struct Assembly {
     scratch: Vec<u8>,
     /// `TRACE` records not yet drained; never part of a snapshot (A5).
     traces: Vec<TraceRecord>,
+    /// The warnings of accepted solutions not yet drained; never part of a snapshot.
+    warnings: Vec<RunWarning>,
     /// Newton iterations since the last recorded converged solve.
     iteration: u64,
     /// The transient stage of the last assembly (`None` after an equilibrium one): the stage the
@@ -351,7 +353,7 @@ impl Assembly {
                 watched: Watched::of(inst),
             })
             .collect();
-        Assembly { written: vec![false; slots.len()], previous: slots.clone(), slots, plan, state, scratch: Vec::new(), traces: Vec::new(), iteration: 0, stage: None, compaction: CompactionTolerances::RUN_DEFAULT, jump_read: false }
+        Assembly { written: vec![false; slots.len()], previous: slots.clone(), slots, plan, state, scratch: Vec::new(), traces: Vec::new(), warnings: Vec::new(), iteration: 0, stage: None, compaction: CompactionTolerances::RUN_DEFAULT, jump_read: false }
     }
 
     /// Sets the run's compaction tolerances, which a `CONVOLUTION` term that names none of its own
@@ -459,7 +461,7 @@ impl Assembly {
         let mut acc = WatchAccepted { fired: Vec::new(), cap: f64::INFINITY };
         for (index, (inst, st)) in self.plan.instances.iter().zip(self.state.iter_mut()).enumerate() {
             let slots = SlotView { bytes: &self.slots, written: &self.written };
-            Watches::new(inst).accept(index, st, &slots, &mut acc)?;
+            Watches::new(inst).accept(index, st, &slots, &mut acc, &mut self.warnings)?;
             Limits::new(inst).advance(st, 1);
             for (ti, t) in inst.terms.iter().enumerate() {
                 if t.operator == TermOperator::Delay {
@@ -498,7 +500,7 @@ impl Assembly {
                 let Some((fi, write)) = w.value else { continue };
                 let now = st.functions[fi].f64(write);
                 let Some(before) = st.watched.crossings[wi] else { continue };
-                if before <= 0.0 && now > 0.0 {
+                if before <= 0.0 && now > 0.0 && now.is_finite() {
                     out.push(Rising {
                         instance: index,
                         watch: wi,
@@ -550,6 +552,11 @@ impl Assembly {
     /// Every `TRACE` record written since the last drain, in order.
     pub fn drain_traces(&mut self) -> Vec<TraceRecord> {
         std::mem::take(&mut self.traces)
+    }
+
+    /// Every warning raised since the last drain, in order.
+    pub fn drain_warnings(&mut self) -> Vec<RunWarning> {
+        std::mem::take(&mut self.warnings)
     }
 
     /// The values at `x` of the continuous pins the digital side's reactions

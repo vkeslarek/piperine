@@ -10,7 +10,7 @@ use piperine_ir::{
     Addend, BodyId, BodyNode, BodySpec, Branch, BranchKind, CarrierRole, TypeConstant, Drive, EmitField, ValueEnvironment, Event, EventSource, Expression,
     ExpressionId, IrBuilder, Local, NodeRole, Operator, QuantityRole, IrReal, Statement, Stream, StreamField, Terminal, ValueType,
 };
-use piperine_solver::prelude::NodeIdentifier;
+use piperine_solver::prelude::{AnalysisContext, NodeIdentifier};
 use piperine_solver::protocol::{SideAnalysisKind, ObservationKind};
 use piperine_transpile::{TranspileError, Transpiler};
 
@@ -99,16 +99,16 @@ impl AmendedBodies {
     /// hoisted `above` would give it (contract.md D9) and a `match` local:
     ///
     /// ```text
-    /// signal gate.x: Bit;  signal above$0.init$0.up: Bit;
+    /// signal gate.x: Bit;  signal above#[0].init#[0].up: Bit;
     /// gate.x = clk;
-    /// on gate.x.changed() { above$0.init$0.up <- gate.x; }
-    /// on above$0.init$0.up.changed() { let match$0 = above$0.init$0.up; q <- match$0; }
+    /// on gate.x.changed() { above#[0].init#[0].up <- gate.x; }
+    /// on above#[0].init#[0].up.changed() { let match$0 = above#[0].init#[0].up; q <- match$0; }
     /// ```
     fn hoisted(b: &mut IrBuilder, name: &str, extra: Option<&str>) -> BodyId {
         let body = b.body(Buck::spec(name, F, 1));
         b.carrier(body, Buck::carrier("clk", BIT, CarrierRole::In, None, F, 1, 20)).expect("a body this builder handed out");
         b.carrier(body, Buck::carrier("gate.x", BIT, CarrierRole::Signal, None, F, 2, 5)).expect("a body this builder handed out");
-        b.carrier(body, Buck::carrier("above$0.init$0.up", BIT, CarrierRole::Signal, None, F, 3, 5)).expect("a body this builder handed out");
+        b.carrier(body, Buck::carrier("above#[0].init#[0].up", BIT, CarrierRole::Signal, None, F, 3, 5)).expect("a body this builder handed out");
         b.carrier(body, Buck::carrier("q", BIT, CarrierRole::Out, None, F, 1, 35)).expect("a body this builder handed out");
         if let Some(extra) = extra {
             b.carrier(body, Buck::carrier(extra, BIT, CarrierRole::Signal, None, F, 4, 5)).expect("a body this builder handed out");
@@ -398,15 +398,15 @@ fn hoisted_names_print_as_rust_identifiers() {
     TopClock::clock(&mut w);
     let body = AmendedBodies::hoisted(&mut w.builder, "Hoisted", None);
     // every carrier is bound to a net, a signal to the one its instance declares
-    w.place("h", body, vec![], &[("clk", BIT), ("h.gate.x", BIT), ("h.above$0.init$0.up", BIT), ("q", BIT)]);
+    w.place("h", body, vec![], &[("clk", BIT), ("h.gate.x", BIT), ("h.above#[0].init#[0].up", BIT), ("q", BIT)]);
     // `BuiltDesign::new` asserts the compiler's standard error is empty: no warning on `gate_dx`,
-    // `above_s0_dinit_s0_dup` or `match_s0`
+    // `above_s0_j_dinit_s0_j_dup` or `match_s0`
     let built = BuiltDesign::new(w.finish());
     let seen = built.run(4e-9, 1e-9);
     // q follows clk through the two hoisted carriers: high from the clock's first rise (2.5 ns)
     assert_eq!(seen.transient("q"), [(5 * NS / 2, HIGH.to_vec())]);
     // the ABI pins keep the IR names: the solver names each private pin `<instance>.<pin>`
-    for pin in ["Top.h.gate.x", "Top.h.above$0.init$0.up"] {
+    for pin in ["Top.h.gate.x", "Top.h.above#[0].init#[0].up"] {
         assert!(seen.series_of(pin).contains(&(5 * NS / 2, HIGH.to_vec())), "{pin}: {:?}", seen.series_of(pin));
     }
     assert!(seen.series_of("Top.h.gate_dx").is_empty(), "no pin is named by its Rust spelling");
@@ -414,7 +414,7 @@ fn hoisted_names_print_as_rust_identifiers() {
     // a name that spells like a hoisted one is refused, not shadowed
     let mut w = TopDesign::new();
     let body = AmendedBodies::hoisted(&mut w.builder, "Clash", Some("gate_dx"));
-    w.place("h", body, vec![], &[("clk", BIT), ("h.gate.x", BIT), ("h.above$0.init$0.up", BIT), ("q", BIT), ("h.gate_dx", BIT)]);
+    w.place("h", body, vec![], &[("clk", BIT), ("h.gate.x", BIT), ("h.above#[0].init#[0].up", BIT), ("q", BIT), ("h.gate_dx", BIT)]);
     let transpiler = Transpiler::new(std::sync::Arc::new(w.finish())).unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(
         transpiler.source().err(),
@@ -592,4 +592,37 @@ fn a_previous_value_is_read_in_a_guard_and_in_a_reaction() {
     assert_eq!(seen.transient("p"), [(NS, vec![0]), (2 * NS, vec![3])]);
     // the guard reads the same previous value: 0 at 1 ns (no firing), 3 at 2 ns
     assert_eq!(seen.transient("g"), [(2 * NS, HIGH.to_vec())]);
+}
+
+#[test]
+fn core01_ac5_analysis_has_no_time_op_dc_operating() {
+    // §16.1 rule 3: `on at(0.0) { hit <- true; }` is armed in a transient alone. In an operating point nothing is
+    // armed and `hit` keeps its initial value; in a transient the event is armed at (0, 0) and fires at (0, 1)
+    let design = || {
+        let mut w = TopDesign::new();
+        let body = w.builder.body(Buck::spec("Zero", F, 1));
+        w.builder.carrier(body, Buck::carrier("hit", BIT, CarrierRole::Out, Some(TypeConstant::Bool(false)), F, 1, 14)).expect("a body this builder handed out");
+        let time = DigitalExpressionBuilder::new(&mut w.builder, F, 2, 11).real(0.0);
+        let at = w.builder.event(body, Event { source: EventSource::At(time), guard: None, origin: Buck::origin(F, 2, 8) }).expect("a body this builder handed out");
+        let mut x = DigitalExpressionBuilder::new(&mut w.builder, F, 2, 20);
+        let yes = x.boolean(true);
+        let commit = x.commit(0, yes, None);
+        Buck::reaction(&mut w.builder, body, vec![at], vec![commit], vec![], F, 2);
+        w.place("zero", body, vec![], &[("hit", BIT)]);
+        BuiltDesign::new(w.finish())
+    };
+    let built = design();
+    let mut circuit = built.compiled.circuit().unwrap_or_else(|e| panic!("{e}"));
+    circuit.dc(AnalysisContext::default()).unwrap_or_else(|e| panic!("{e}")).solve().unwrap_or_else(|e| panic!("{e}"));
+    let bound = circuit.bound();
+    let net = *bound.names.nets.get("net:Top.hit").unwrap_or_else(|| panic!("no net `Top.hit`: {:?}", bound.names.nets.keys().collect::<Vec<_>>()));
+    assert_eq!(bound.digital.read(net), LOW, "no `at` is armed in an operating point");
+    // the control: the same design in a transient
+    let rises = design()
+        .run(1e-9, 1e-9)
+        .all()
+        .into_iter()
+        .filter(|o| o.path == "Top.hit" && matches!(&o.kind, ObservationKind::Change { bytes } if *bytes == HIGH.to_vec()))
+        .count();
+    assert_eq!(rises, 1, "armed and fired in the transient");
 }

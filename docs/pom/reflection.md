@@ -841,6 +841,7 @@ assert_eq!(m.param("r").unwrap().value_type().text(), "f64");
 | --- | --- | --- |
 | `value_type(self)` | `ReflectedType<'d>` | The declared type. |
 | `initial_value(self)` | `Option<ReflectedExpression<'d>>` | The `= init` value. |
+| `where_clause(self)` | `Option<ReflectedExpression<'d>>` | The `where` the signal's committed values meet. |
 | `nature(self)` | `Option<ReflectedNature<'d>>` | The nature of the signal's type, through arrays and `flip`. |
 | `generation(self)` | `Option<Generation<'d>>` | The generation the signal is written in, if its parent is one. |
 | `writers(self)` | `Vec<ReflectedWriter<'d>>` | Every definition and commit whose place is rooted at this signal (`s`, `s[i]`, `s.f`), or ends in it as a member of an instance (`c.w`, `c.w[i]`), in source order. |

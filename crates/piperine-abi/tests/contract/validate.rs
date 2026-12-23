@@ -636,3 +636,38 @@ fn the_conditions_of_the_access_table_and_the_two_kinds_of_function_are_enforced
     delay_term.terms[0].operator = term_operator::DELAY;
     assert_eq!(access(delay_term), None);
 }
+
+#[test]
+fn core04_ac1_device_declares_whole_array_discrete_pin_changed() {
+    // CORE-04 AC 1: the owner refuses, naming the rule, `WHOLE_ARRAY` on a pin's change (V4), a `size` under the
+    // structure read (V1), a single-valued pin's initial value of another length (V7) and a second writer of one facet
+    let named = |shape: &SpecifiedShape| shape.refusal().map(|refusal| (refusal.rule.number(), refusal.table, refusal.name));
+    let changed = Cases::changed(|s| s.reactions[0].reads = Leaked::list(vec![RawRead { aspect: aspect::DISCRETE_PIN_CHANGED, index: 2, element: WHOLE_ARRAY }]));
+    assert_eq!(named(&changed), Some(("V4", "reactions", "react".to_string())));
+    let value = Cases::changed(|s| s.reactions[0].reads = Leaked::list(vec![RawRead { aspect: aspect::DISCRETE_PIN_VALUE, index: 2, element: WHOLE_ARRAY }]));
+    assert_eq!(named(&value), None, "the value of the whole array is read");
+    let short = SpecifiedShape::valid().tables_changed(|shape| shape.size -= 1).expect("a short shape is refused");
+    assert_eq!((short.rule.number(), short.table, short.name.as_str()), ("V1", "shape", "size"));
+    let initial = Cases::changed(|s| {
+        s.discrete_pins[0].present = 1;
+        s.discrete_pins[0].initial_value = piperine_abi::raw::Bytes::from_slice(&[0; 4]);
+    });
+    assert_eq!(named(&initial), Some(("V7", "discrete_pins", "r".to_string())));
+    // two functions that write one facet: the kernel's response of a `CONVOLUTION` term
+    let second = Cases::changed(|s| {
+        s.terms[0].operator = term_operator::CONVOLUTION;
+        let kernel = vec![RawRead { aspect: aspect::TERM_KERNEL_LAG, index: 0, element: 0 }];
+        let frequency = vec![RawRead { aspect: aspect::FREQUENCY, index: 0, element: 0 }];
+        for (name, reads, written) in [
+            ("kernel", kernel, aspect::TERM_KERNEL_VALUE),
+            ("steady", vec![], aspect::TERM_STEADY_GAIN),
+            ("response", frequency.clone(), aspect::TERM_RESPONSE),
+            ("again", frequency, aspect::TERM_RESPONSE),
+        ] {
+            s.functions.push(Rows::function(name, "t.msl:21:1", reads, vec![Rows::write(written, 0)], vec![]));
+        }
+    });
+    let refusal = second.refusal().expect("a second writer is refused");
+    assert_eq!((refusal.table, refusal.name.as_str()), ("terms", "i"), "{refusal}");
+    assert!(refusal.to_string().contains("2 functions that write its TERM_RESPONSE"), "{refusal}");
+}

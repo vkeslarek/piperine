@@ -585,7 +585,7 @@ struct Receiver {
     spellings: &'static [&'static str],
 }
 
-/// The rows of Appendix H.1 to H.7, the 112 methods a model may call.
+/// The rows of Appendix H.1 to H.7, the 111 methods a model may call.
 pub struct CatalogueRows;
 
 impl CatalogueRows {
@@ -733,10 +733,10 @@ fn no_std_item_is_found_by_its_spelling() {
 
 #[test]
 fn every_method_of_the_appendix_catalogue_is_declared_in_std() {
-    // CC-11 AC 1: each of the 112 rows of H.1 to H.7 is a method of an inherent `impl` in `std` (T112 and T113 declared
+    // CC-11 AC 1: each of the 111 rows of H.1 to H.7 (`Option::expect` left H.4, CHK-01 AC 6) is a method of an inherent `impl` in `std` (T112 and T113 declared
     // them all, so the allowance is empty).
     let rows = CatalogueRows::rows(&CatalogueRows::appendix());
-    assert_eq!(rows.len(), 112, "Appendix H holds 112 method rows: {rows:?}");
+    assert_eq!(rows.len(), 111, "Appendix H holds 111 method rows: {rows:?}");
     LangAllowance::assert_clean(GuardName::METHODS, &CatalogueRows::undeclared(&Design::builder().source("top.msl", "").build(), &rows));
 }
 
@@ -830,9 +830,9 @@ fn a_missing_catalogue_declaration_is_found() {
     let design = Design::builder().std_source("lib.msl", "pub mod prelude;\n").std_source("prelude.msl", "impl f64 { pub fn sqrt(self) -> f64 { self } }").source("top.msl", "").build();
     let rows = CatalogueRows::rows(&CatalogueRows::appendix());
     let undeclared = CatalogueRows::undeclared(&design, &rows);
-    assert_eq!(undeclared.len(), 111);
+    assert_eq!(undeclared.len(), 110);
     let near = Design::builder().std_source("lib.msl", "pub mod prelude;\n").std_source("prelude.msl", "impl f64x { pub fn sqrt(self) -> f64 { self } }\nstruct f64x {}").source("top.msl", "").build();
-    assert_eq!(CatalogueRows::undeclared(&near, &rows).len(), 112, "a receiver is matched whole, not by its prefix");
+    assert_eq!(CatalogueRows::undeclared(&near, &rows).len(), 111, "a receiver is matched whole, not by its prefix");
     assert!(!undeclared.contains(&"H.2::sqrt".to_string()));
     assert!(undeclared.contains(&"H.2::sin".to_string()));
 }

@@ -545,8 +545,8 @@ fn vis02_ac1_inherent_impl_written_outside_crate_declares_type() {
 
 #[test]
 fn vis02_ac2_crate_implements_trait_another_crate_own_module() {
-    // VIS-02 AC 2, §3.7.7: a crate implements a trait of another crate for its own module, nature or struct; an alias is no
-    // type (§8.6.11, §8.6.14), so an `impl` written for one is `E0382` and nothing else
+    // VIS-02 AC 2, §3.7.7: a crate implements a trait of another crate for its own module, nature or struct; an `impl`
+    // written for an alias of its own module is one for that module (§8.6.11, CALL-05 AC 2)
     use piperine_language::pom::CrateGraph;
     let mut graph = CrateGraph::new();
     let app = graph.add_crate("app", "app/lib.msl").unwrap();
@@ -567,7 +567,7 @@ fn vis02_ac2_crate_implements_trait_another_crate_own_module() {
     let src = "use util::Tr;\nmodule M() { }\nalias A = M;\nimpl Tr for A { fn f(self) -> f64 { 1.0 } }\n";
     let design = Design::builder().source("app/lib.msl", src).source("util/lib.msl", lib).crates(graph.clone()).build();
     let codes: Vec<String> = piperine_language::types::Types::check_model(&design).err().unwrap_or_default().into_iter().map(|diagnostic| diagnostic.diagnostic.code.to_string()).collect();
-    assert_eq!(codes, ["E0382"], "{src}");
+    assert!(codes.is_empty(), "{src}: {codes:?}");
 }
 
 #[test]

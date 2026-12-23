@@ -168,16 +168,25 @@ impl AbiCiteRules {
         findings
     }
 
+    /// The section number `rest` begins with, its closing dot dropped, and the text after its digits and dots.
+    fn section_number(rest: &str) -> Option<(&str, &str)> {
+        let length = rest.find(|character: char| !(character.is_ascii_digit() || character == '.')).unwrap_or(rest.len());
+        let number = rest[..length].trim_end_matches('.');
+        number.chars().next().is_some_and(|first| first.is_ascii_digit()).then(|| (number, &rest[number.len()..]))
+    }
+
     /// The citations written in a text: `ABI §n.m.k` (a number of digits and dots, a closing dot dropped) and
-    /// `ABI Annex X`. A marker with no number or no letter after it is a placeholder, not a citation.
+    /// `ABI Annex X`; `ABI §m, §n` and `ABI §m and §n` cite both sections. A marker with no number or no letter after it is a placeholder, not a citation.
     pub fn cites_of(text: &str) -> Vec<String> {
         let mut citations = Vec::new();
         for (at, _) in text.match_indices(Self::SECTION_MARKER) {
-            let rest = &text[at + Self::SECTION_MARKER.len()..];
-            let number: String = rest.chars().take_while(|character| character.is_ascii_digit() || *character == '.').collect();
-            let number = number.trim_end_matches('.');
-            if number.chars().next().is_some_and(|first| first.is_ascii_digit()) {
+            let mut rest = &text[at + Self::SECTION_MARKER.len()..];
+            while let Some((number, after)) = Self::section_number(rest) {
                 citations.push(format!("{}{number}", Self::SECTION_MARKER));
+                match after.strip_prefix(", §").or_else(|| after.strip_prefix(" and §")) {
+                    Some(next) => rest = next,
+                    None => break,
+                }
             }
         }
         for (at, _) in text.match_indices(Self::ANNEX_MARKER) {
@@ -296,6 +305,7 @@ mod tests {
     #[test]
     fn a_citation_is_a_number_of_digits_and_dots_or_an_appendix_letter() {
         assert_eq!(AbiCiteRules::cites_of("see ABI §8.1. And ABI §n.m is a placeholder; ABI Annex E, ABI Annex x"), vec!["ABI §8.1", "ABI Annex E"]);
+        assert_eq!(AbiCiteRules::cites_of("ABI §8.1, §9 and §12.4."), vec!["ABI §8.1", "ABI §9", "ABI §12.4"]);
     }
 
     #[test]

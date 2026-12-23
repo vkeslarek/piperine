@@ -10,7 +10,7 @@ use std::rc::Rc;
 use piperine_api::{CsvTable, JsonRecord, RenderNumber, TableCell, Failure, ApiRecordField, RequestOverrides, ApiProject, Record, RecordSink, RunSpec, Session, Settings, Table, ApiVerdict};
 
 use crate::cli::Out;
-use crate::commands::Locate;
+use crate::commands::{Locate, Warnings};
 use crate::exit::CliExit;
 use crate::render::diagnostic::DiagnosticReport;
 use crate::render::record::RecordLine;
@@ -28,6 +28,8 @@ pub struct RunCommand {
     pub overrides: RequestOverrides,
     /// A flag value that is no number: the run fails with it (`P0010`) before it starts.
     pub refused: Option<String>,
+    /// Treat every warning as an error.
+    pub deny_warnings: bool,
 }
 
 /// Why a run ended before its table: a failure of the request (a usage error when the command
@@ -162,7 +164,8 @@ impl RunCommand {
             let message = "a lone file has no run table: name the analysis with --analysis (op, dc, ac, transient, tf, pz, sens, pss or noise)".to_string();
             return Err(CommandRunStop::Usage(Failure::Host { code: "P0010", message }));
         }
-        let project = self.discover()?;
+        let mut project = self.discover()?;
+        project.set_deny_warnings(self.deny_warnings);
         let name = if self.lone().is_some() { None } else { self.target.as_deref() };
         let (mut spec, settings) = self.selected(&project, name)?;
         let base = self.base(&project)?;
@@ -172,6 +175,7 @@ impl RunCommand {
         }
         // CLI-07 AC 8: said before `rustc` runs, while the user waits for it
         let mut session = Session::open_announced(&project, &spec, &settings, &mut |top| Self::announce(err, &spec.name, top))?;
+        Warnings::write(session.warnings(), err);
         let to = Self::destination(&spec, &base, out)?;
         {
             let mut out = out.borrow_mut();

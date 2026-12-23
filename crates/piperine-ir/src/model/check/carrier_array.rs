@@ -1,12 +1,13 @@
 //! The invariants of arrays of carriers and of nodes: an element form names an
 //! array carrier, its index is an integer, a constant index lies below the count, a whole read is typed as the
 //! array of its elements' values, an element event names an element below the count, and an array of nodes names
-//! consecutive body nodes `name[k]`.
+//! consecutive body nodes `name[k]` (`name[r][c]` for a nested one), in the order of their indexes: an array generation made
+//! may lack some (§8.2.7).
 
 use super::walk::CodeWalk;
 use super::{IdCheck, TypeCheck};
 use crate::ids::ExpressionId;
-use crate::model::{BodyData, CommitTarget, Expression, IrOrigin, Projection, ModelTypeKind, ValueType};
+use crate::model::{BodyData, CommitTarget, ElementNames, Expression, IrOrigin, Projection, ModelTypeKind, ValueType};
 
 impl TypeCheck<'_> {
     /// An element read of carrier `carrier` at `index`: `form` names the read in the message, `value_type` is the type the
@@ -152,8 +153,15 @@ impl TypeCheck<'_> {
 }
 
 impl IdCheck<'_> {
-    /// The arrays of nodes of `body`: each names `count` consecutive nodes, `name[0]` to `name[count - 1]`, and a
-    /// carrier's `count` is never zero.
+    /// The subscripts of `node`, an element of the array `array`: `[1, 0]` for `ps[1][0]`; `None` for any other name.
+    fn element_subscripts(array: &str, node: &str) -> Option<Vec<u32>> {
+        let written = node.strip_prefix(array)?.strip_prefix('[')?.strip_suffix(']')?;
+        written.split("][").map(|subscript| subscript.parse().ok()).collect()
+    }
+
+    /// The arrays of nodes of `body`: each names `count` consecutive nodes, `name[0]` to `name[count - 1]` (`name[0][0]` on for a
+    /// nested array), each index after the one before; one generation made lacks the elements no iteration elaborated. A
+    /// carrier's `count` is never zero, and the names of its elements are one for each.
     pub(super) fn carrier_arrays(&mut self, item: &str, body: &BodyData) {
         for array in &body.node_arrays {
             let end = array.first as u64 + array.count as u64;
@@ -161,18 +169,40 @@ impl IdCheck<'_> {
                 self.findings.report(item.to_string(), array.origin.clone(), format!("array of nodes {} holds nodes {}..{end}, out of range ({} nodes)", array.name, array.first, body.nodes.len()));
                 continue;
             }
+            let mut last: Option<Vec<u32>> = None;
             for k in 0..array.count {
                 let node = &body.nodes[(array.first + k) as usize];
-                let named = format!("{}[{k}]", array.name);
-                if node.name != named {
-                    self.findings.report(item.to_string(), array.origin.clone(), format!("node {} of the array {} is named {}, not {named}", array.first + k, array.name, node.name));
+                let subscripts = Self::element_subscripts(&array.name, &node.name).filter(|subscripts| last.as_ref().is_none_or(|last| last.len() == subscripts.len() && last < subscripts));
+                if subscripts.is_none() {
+                    self.findings.report(item.to_string(), array.origin.clone(), format!("node {} of the array {} is named {}, which is no element after the one before it", array.first + k, array.name, node.name));
+                    break;
                 }
+                last = subscripts;
             }
         }
         for carrier in &body.carriers {
             if carrier.count == Some(0) {
                 self.findings.report(format!("{item} carrier {}", carrier.name), carrier.origin.clone(), format!("carrier {} is an array of no element", carrier.name));
             }
+        }
+        for names in &body.element_names {
+            self.element_names(item, body, names);
+        }
+    }
+
+    /// The names of the elements of one array of carriers: of an array the body has, one place for each of its elements, ascending
+    /// and inside the lengths.
+    fn element_names(&mut self, item: &str, body: &BodyData, names: &ElementNames) {
+        let Some(count) = body.carriers.iter().find(|carrier| carrier.name == names.name).and_then(|carrier| carrier.count) else {
+            self.findings.report(item.to_string(), names.origin.clone(), format!("the element names of {}, which is no array of carriers", names.name));
+            return;
+        };
+        let fits = match &names.held {
+            Some(held) => held.len() as u64 == count && held.windows(2).all(|pair| pair[0] < pair[1]) && held.last().is_none_or(|last| *last < names.places()),
+            None => names.places() == count,
+        };
+        if !fits {
+            self.findings.report(item.to_string(), names.origin.clone(), format!("the element names of {} do not name its {count} elements", names.name));
         }
     }
 

@@ -29,6 +29,7 @@ mod tables;
 mod templates;
 
 pub use composite::{CompositeKind, ConstTree};
+pub(in crate::elaboration) use control::ArmValue;
 pub use presence::ProbedTag;
 
 use std::collections::BTreeMap;
@@ -53,7 +54,7 @@ pub struct ConstEval<'d, 't> {
     open_lets: Vec<DeclarationId>,
     /// The values of the module-body `let`s the outermost read of one evaluated so far: within that read every `let`
     /// of a chain is evaluated once.
-    let_values: BTreeMap<DeclarationId, TypeConstant>,
+    let_values: BTreeMap<generated::LetRead, TypeConstant>,
     /// How deep the reads of module-body `let`s nest.
     let_depth: u32,
     /// The function values the evaluation holds, each named by a composite of the kind `CompositeKind::Function` (`control.rs`).
@@ -88,6 +89,8 @@ pub struct ConstEval<'d, 't> {
     frame_params: Bindings,
     /// The templates the evaluation folded, interned by value: a template is a number, equal templates one (`templates.rs`).
     templates: crate::elaboration::structure::templates::Templates,
+    /// The values of the params whose type holds a template or a `str` in a part, interned by value.
+    held_trees: crate::elaboration::structure::templates::HeldTrees,
     /// The `impl`s of the design, for the calls through a bound (`dispatch.rs`).
     impls: crate::types::ImplTable<'d>,
     /// The bounds that make an evaluation end (Appendix C.2).
@@ -163,7 +166,7 @@ impl<'d, 't> ConstEval<'d, 't> {
     /// `ty` under the substitution of the instance being lowered, an array length written as an expression over the
     /// const parameters (`[f64; N + 1]`) folded to the number it is for these arguments (§3.8.3); one that does not
     /// fold stays generic, and the obligation of the instantiation reports it.
-    pub(super) fn resolved(&self, ty: &CheckedType) -> CheckedType {
+    pub(in crate::elaboration) fn resolved(&self, ty: &CheckedType) -> CheckedType {
         self.folded_lengths(&self.substitution.apply(ty))
     }
 
@@ -184,7 +187,17 @@ impl<'d, 't> ConstEval<'d, 't> {
         self.types.fold_with(expr, values)
     }
 
-    /// `ty` with the lengths that are const expressions folded over the const arguments of the substitution.
+    /// `value`, a generic argument, with a const expression folded and a type folded as [`Self::folded_lengths`] does.
+    fn folded_argument(&self, value: &GenericValue) -> GenericValue {
+        match value {
+            GenericValue::Type(held) => GenericValue::Type(self.folded_lengths(held)),
+            GenericValue::Const(ConstTerm::Expression(expr)) => GenericValue::Const(self.integer(*expr).and_then(|count| i128::try_from(count).ok()).map_or(ConstTerm::Expression(*expr), ConstTerm::Value)),
+            other => other.clone(),
+        }
+    }
+
+    /// `ty` with the lengths, integer widths and const arguments that are const expressions folded over the const
+    /// arguments of the substitution.
     pub(super) fn folded_lengths(&self, ty: &CheckedType) -> CheckedType {
         match ty {
             CheckedType::Array(element, Length::Generic(ConstTerm::Expression(expr))) => {
@@ -204,13 +217,13 @@ impl<'d, 't> ConstEval<'d, 't> {
             }
             CheckedType::Array(element, length) => CheckedType::Array(Box::new(self.folded_lengths(element)), length.clone()),
             CheckedType::Tuple(items) => CheckedType::Tuple(items.iter().map(|item| self.folded_lengths(item)).collect()),
-            CheckedType::Enum(nominal) => CheckedType::Enum(Nominal {
-                declaration: nominal.declaration,
-                arguments: nominal.arguments.iter().map(|argument| match argument {
-                    GenericValue::Type(held) => GenericValue::Type(self.folded_lengths(held)),
-                    other => other.clone(),
-                }).collect(),
-            }),
+            CheckedType::Enum(nominal) => CheckedType::Enum(Nominal { declaration: nominal.declaration, arguments: nominal.arguments.iter().map(|argument| self.folded_argument(argument)).collect() }),
+            CheckedType::Struct(nominal) => CheckedType::Struct(Nominal { declaration: nominal.declaration, arguments: nominal.arguments.iter().map(|argument| self.folded_argument(argument)).collect() }),
+            CheckedType::GenericInteger { signed, width: ConstTerm::Expression(expr) } => match self.integer(*expr).and_then(|count| u32::try_from(count).ok()).filter(|count| *count > 0) {
+                Some(width) if *signed => CheckedType::Integer(width),
+                Some(width) => CheckedType::UnsignedInteger(width),
+                None => ty.clone(),
+            },
             CheckedType::Fn(params, ret, capture) => CheckedType::Fn(params.iter().map(|param| self.folded_lengths(param)).collect(), Box::new(self.folded_lengths(ret)), capture.clone()),
             other => other.clone(),
         }
@@ -259,7 +272,7 @@ impl<'d, 't> ConstEval<'d, 't> {
 
     /// An evaluator for the checked design, with no cached constants or active bindings.
     pub fn new(design: &'d Design, types: &'t Types<'d>) -> Self {
-        ConstEval { design, types, constants: BTreeMap::new(), evaluations: 0, locals: BTreeMap::new(), depth: 0, open_lets: Vec::new(), let_values: BTreeMap::new(), let_depth: 0, functions: Vec::new(), named_functions: BTreeMap::new(), kept: kept_region::KeptRegion::default(), leaving: None, open_demands: Vec::new(), files: IncludedFiles::new(), param_texts: BTreeMap::new(), composites: Vec::new(), texts: Vec::new(), wides: Vec::new(), wides_taken: 0, substitution: crate::types::Substitution::new(), frame_params: Bindings::new(), templates: crate::elaboration::structure::templates::Templates::default(), impls: crate::types::ImplTable::new(design), limits: crate::evaluation::EvaluationLimits::default(), steps: crate::evaluation::StepCounter::default(), probe: None }
+        ConstEval { design, types, constants: BTreeMap::new(), evaluations: 0, locals: BTreeMap::new(), depth: 0, open_lets: Vec::new(), let_values: BTreeMap::new(), let_depth: 0, functions: Vec::new(), named_functions: BTreeMap::new(), kept: kept_region::KeptRegion::default(), leaving: None, open_demands: Vec::new(), files: IncludedFiles::new(), param_texts: BTreeMap::new(), composites: Vec::new(), texts: Vec::new(), wides: Vec::new(), wides_taken: 0, substitution: crate::types::Substitution::new(), frame_params: Bindings::new(), templates: crate::elaboration::structure::templates::Templates::default(), held_trees: crate::elaboration::structure::templates::HeldTrees::default(), impls: crate::types::ImplTable::new(design), limits: crate::evaluation::EvaluationLimits::default(), steps: crate::evaluation::StepCounter::default(), probe: None }
     }
 
     /// Remembers that a `str` param bound to `index` holds `text`.

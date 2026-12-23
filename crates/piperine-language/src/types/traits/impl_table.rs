@@ -332,6 +332,13 @@ impl<'d> ImplTable<'d> {
         Some((nature, written))
     }
 
+    /// Whether the `impl` `implementation`, written for a nature, is written for the carriers of it that hold `value`: every
+    /// carrier of a nature with no parameter, those of the argument it writes for one that takes a type.
+    pub(in crate::types) fn carries(design: &Design, implementation: DeclarationId, value: &CheckedType) -> bool {
+        let DeclarationKind::Impl(data) = &design.declaration_data(implementation).kind else { return false };
+        Self::carried(design, data.self_value_type).is_none_or(|carried| carried.holds(value))
+    }
+
     /// The value type of the carriers an `impl` for the nature `self_ty` names is written for: the first type argument as
     /// written, `bool` when the nature takes one and none is written (§3.1.8). `None` for a type that is not a nature that
     /// takes one.
@@ -352,7 +359,12 @@ impl<'d> ImplTable<'d> {
             BodyTypeKind::Optional(_) => return design.language_items().optional_type_declaration().map_or(ImplTarget::Other, ImplTarget::Declared),
             _ => return ImplTarget::Other,
         };
-        match design.path_node(*path).segments.last().map(|segment| segment.resolution) {
+        // an alias heading an `impl` is its module (§8.6.11)
+        let written = design.path_node(*path).segments.last().map(|segment| match segment.resolution {
+            PomResolution::Declaration(alias) if matches!(design.declaration_data(alias).kind, DeclarationKind::Alias(_)) => design.type_resolution(self_ty),
+            resolution => resolution,
+        });
+        match written {
             Some(resolution) if let Some(primitive) = design.language_items().primitive(resolution) => match primitive {
                 PrimitiveType::Number { family: NumberFamily::Unsigned, width: None } => ImplTarget::Integer { signed: false },
                 PrimitiveType::Number { family: NumberFamily::Signed, width: None } => ImplTarget::Integer { signed: true },

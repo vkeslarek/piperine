@@ -49,6 +49,9 @@ pub(super) struct Checker<'d> {
     pub(super) state: CheckState<'d>,
     /// The declarations reached and not checked yet.
     worklist: DeclarationWorklist,
+    /// Whether this check judges the declarations themselves (the crate check and the pass of its own a top starts), where an
+    /// alias's block is checked; the check of a top types an alias's bindings at each placement through it.
+    judges_declarations: bool,
 }
 
 /// Everything one check holds, one table per concern: what a form of one concern learns is read from that concern's
@@ -110,6 +113,10 @@ pub(super) struct Diagnostics {
     pub(super) list: Vec<DesignDiagnostic>,
     /// The spans already reported: one diagnostic per construct.
     pub(super) reported_spans: BTreeSet<(FileId, usize, usize)>,
+    /// The warnings (§0.2), in report order. They are no refusal, so [`Diagnostics::count`] does not count them.
+    pub(super) warnings: Vec<DesignDiagnostic>,
+    /// The spans already warned about, by code: one warning per construct.
+    pub(super) warned_spans: BTreeSet<(FileId, usize, usize, String)>,
 }
 
 impl<'d> CheckState<'d> {
@@ -136,7 +143,7 @@ impl<'d> CheckState<'d> {
 impl<'d> Checker<'d> {
     /// A check of `design` with nothing reached yet.
     pub(super) fn new(design: &'d Design) -> Self {
-        Checker { state: CheckState::new(design), worklist: DeclarationWorklist::default() }
+        Checker { state: CheckState::new(design), worklist: DeclarationWorklist::default(), judges_declarations: false }
     }
 
     /// The view that types value expressions.
@@ -181,7 +188,8 @@ impl<'d> Checker<'d> {
         }
     }
 
-    /// Check `top` and everything it reaches: the table, or the diagnostics in source order.
+    /// Check `top` and everything it reaches: the table, which holds the warnings, or the errors with the warnings, in
+    /// source order.
     pub(super) fn run(mut self, top: DeclarationId) -> Result<Types<'d>, Vec<DesignDiagnostic>> {
         self.report_misplaced_attributes();
         self.reach(top);
@@ -190,14 +198,17 @@ impl<'d> Checker<'d> {
         self.state.result.settle_float_widths(&settled);
         let headers = Checker::new(self.state.design).every_impl_header();
         self.state.result.adopt_impl_headers(headers);
-        for found in Checker::new(self.state.design).impl_diagnostics() {
+        for found in Checker::new(self.state.design).declaration_diagnostics() {
             self.report(found.file, found.diagnostic);
         }
         self.modules().report_unread_template_locals();
         self.modules().judge_node_choices();
         PositionJudge::new(&mut self).judge();
         if !self.state.diagnostics.list.is_empty() {
-            return Err(self.sorted_diagnostics());
+            let mut found = std::mem::take(&mut self.state.diagnostics.warnings);
+            found.append(&mut self.state.diagnostics.list);
+            Self::in_source_order(&mut found);
+            return Err(found);
         }
         let typed: Vec<BodyExpressionId> = (0..self.state.result.expressions.len()).map(|i| BodyExpressionId(i as u32)).filter(|e| self.state.result.expressions[e.index()].is_some()).collect();
         let stages = StageInference::new(self.state.design, &self.state.result, self.state.analog.bindings()).of_every(typed);
@@ -213,7 +224,10 @@ impl<'d> Checker<'d> {
             structural_params.extend(reader.of_every(&[default]).into_iter().filter(|read| self.state.design.declared_before(*read, owner)));
         }
         let emits = self.state.modules.emitting();
+        let mut warnings = self.state.diagnostics.warnings;
+        Self::in_source_order(&mut warnings);
         let mut result = self.state.result;
+        result.warnings = warnings;
         result.stages = stages;
         result.structural_params = structural_params;
         result.emits = emits;
@@ -225,8 +239,9 @@ impl<'d> Checker<'d> {
     }
 
     /// Check every declaration of `items`, and what they reach, and keep only the diagnostics, in
-    /// source order: the whole-model check (`crate_check.rs`), which builds no table.
-    pub(super) fn run_model(mut self, items: &[DeclarationId]) -> Vec<DesignDiagnostic> {
+    /// source order: the errors and the warnings of the whole-model check (`crate_check.rs`), which builds no table.
+    pub(super) fn run_model(mut self, items: &[DeclarationId]) -> (Vec<DesignDiagnostic>, Vec<DesignDiagnostic>) {
+        self.judges_declarations = true;
         self.report_misplaced_attributes();
         for item in items {
             self.reach(*item);
@@ -234,16 +249,20 @@ impl<'d> Checker<'d> {
         self.drain();
         PositionJudge::new(&mut self).judge();
         self.generic_lists_of_types();
-        self.sorted_diagnostics()
+        let mut warnings = std::mem::take(&mut self.state.diagnostics.warnings);
+        Self::in_source_order(&mut warnings);
+        (self.sorted_diagnostics(), warnings)
     }
 
-    /// The diagnostics of the rules of §3.1 and §3.7 for every `impl` written outside `std` (overlap among them), reached from
-    /// a top or not, as the whole-model check holds them: a header that overlaps another is a fault of the design, not of one
-    /// top. A checker of their own judges them, so the table of the top lists nothing they read.
-    fn impl_diagnostics(mut self) -> Vec<DesignDiagnostic> {
+    /// The diagnostics of the declarations written outside `std` that are judged whether or not a top reaches them, as the
+    /// whole-model check holds them: the rules of §3.1 and §3.7 for every `impl` (overlap among them) and the block of every
+    /// alias (§8.6.4). Such a fault is one of the design, not of one top; a checker of its own judges them, so
+    /// the table of the top lists nothing they read.
+    fn declaration_diagnostics(mut self) -> Vec<DesignDiagnostic> {
+        self.judges_declarations = true;
         for index in 0..self.state.design.declaration_count() {
             let decl = DeclarationId(index as u32);
-            if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Impl(_)) && !self.state.design.is_declared_in_std(decl) {
+            if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Impl(_) | DeclarationKind::Alias(_)) && !self.state.design.is_declared_in_std(decl) {
                 self.reach(decl);
             }
         }
@@ -289,8 +308,13 @@ impl<'d> Checker<'d> {
     /// The diagnostics so far, in source order.
     fn sorted_diagnostics(self) -> Vec<DesignDiagnostic> {
         let mut diagnostics = self.state.diagnostics.list;
-        diagnostics.sort_by_key(|d| (d.file, d.diagnostic.span().start));
+        Self::in_source_order(&mut diagnostics);
         diagnostics
+    }
+
+    /// Orders diagnostics by file and then by the start of their primary span.
+    fn in_source_order(diagnostics: &mut [DesignDiagnostic]) {
+        diagnostics.sort_by_key(|d| (d.file, d.diagnostic.span().start));
     }
 
     /// Run `body` with `context` as the place being checked, then restore the one outside.
@@ -349,7 +373,9 @@ impl<'d> Checker<'d> {
             DeclarationKind::Impl(_) => self.trait_typing().coherence(decl),
             // a struct and an enum are typed where they are declared, used or not (VIS-03): its fields, variants, derives and repr
             DeclarationKind::Struct(_) | DeclarationKind::Enum(_) => self.expressions().declared_type(decl),
-            // an alias is checked at each placement and template written through it, with its bindings (§8.6.6, §8.6.9)
+            // an alias's block is checked where it is declared (§8.6.4); its bindings are typed again at each placement and
+            // template written through it, with the arguments given there (§8.6.6, §8.6.9)
+            DeclarationKind::Alias(_) if self.judges_declarations => self.modules().alias_declaration(decl),
             DeclarationKind::Alias(_) => {}
             other => self.refuse_declaration(decl, RefusedForm::item(other)),
         }
@@ -423,6 +449,11 @@ impl<'d> Checker<'d> {
         self.state.diagnostics.report(file, diagnostic);
     }
 
+    /// A warning at `span` with its code `Wppnn`: [`Diagnostics::warn`].
+    pub(super) fn warn(&mut self, file: FileId, code: &'static str, span: Span, message: String, label: &str) {
+        self.state.diagnostics.warn(file, Diagnostic::warning(code, message, span, label));
+    }
+
     /// A diagnostic of a rule of the specification that carries its own code: [`Diagnostics::coded`].
     pub(super) fn coded(&mut self, file: FileId, code: &'static str, span: Span, message: String, label: &str) {
         self.state.diagnostics.coded(file, code, span, message, label);
@@ -436,6 +467,14 @@ impl<'d> Checker<'d> {
     /// `P0001` at `span`, naming `form` with `details`: [`Diagnostics::refuse_with`].
     pub(super) fn refuse_with(&mut self, file: FileId, span: Span, form: impl Into<RefusedForm>, details: impl IntoIterator<Item = String>) {
         self.state.diagnostics.refuse_with(file, span, form, details);
+    }
+
+    /// `P0004` at `span`: the check was left with no answer for `what` and nothing said why (a bug in the checker, not in
+    /// the model). After another diagnostic the missing answer is that fault, said once.
+    pub(super) fn broken_invariant(&mut self, file: FileId, span: Span, what: &str) {
+        if self.state.diagnostics.count() == 0 {
+            self.coded(file, "P0004", span, format!("internal error: {what}"), "this is a bug in the checker, not in the model");
+        }
     }
 
     /// `P0004` at `span`: the compiler needs the language item `item` and the standard library does not declare it at
@@ -485,6 +524,14 @@ impl Diagnostics {
         let span = diagnostic.span();
         if self.reported_spans.insert((file, span.start, span.end)) {
             self.list.push(DesignDiagnostic { file, diagnostic });
+        }
+    }
+
+    /// One warning per code and construct.
+    pub(super) fn warn(&mut self, file: FileId, diagnostic: Diagnostic) {
+        let span = diagnostic.span();
+        if self.warned_spans.insert((file, span.start, span.end, diagnostic.code.to_string())) {
+            self.warnings.push(DesignDiagnostic { file, diagnostic });
         }
     }
 

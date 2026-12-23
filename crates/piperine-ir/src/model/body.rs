@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::dependencies::DependenciesMemo;
 use crate::ids::{BodyId, ExpressionId, NatureId, StatementId};
 use crate::real::IrReal;
-use crate::model::{Carrier, CarrierWindow, ConvolutionSite, TypeConstant, DelaySite, LastAcceptedSite, Derivative, Drive, EmptyArray, Event, GenericInstance, Hoisted, NodeArray, NoiseSource, Observable, UnlistedObservable, IrOrigin, PartialDerivative, WholeDerivative, DigitalReaction, SessionParameter, AnalogSite, Stream, TraceSite, ValueType};
+use crate::model::{Carrier, CarrierWindow, ConvolutionSite, TypeConstant, DelaySite, LastAcceptedSite, Derivative, Drive, ElementNames, EmptyArray, Event, GenericInstance, Hoisted, NodeArray, NoiseSource, Observable, UnlistedObservable, IrOrigin, PartialDerivative, WholeDerivative, DigitalReaction, SessionParameter, AnalogSite, Stream, TraceSite, ValueType};
 
 /// A module body and the analog, digital and structural records it owns.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -32,6 +32,9 @@ pub struct BodyData {
     /// The arrays declared with no element, each by its name.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) empty_arrays: Vec<EmptyArray>,
+    /// The names of the elements of each array of carriers whose element `k` is not `name[k]`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) element_names: Vec<ElementNames>,
     /// The window of an array of carriers each child's port is given, parallel to `child_carriers`: `None` for a port
     /// bound whole or to a scalar carrier.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -39,6 +42,11 @@ pub struct BodyData {
     /// The definitions `c = value;` and `c = value after d;`, in source order.
     #[serde(default)]
     pub(crate) drives: Vec<Drive>,
+    /// The table of locals the drives read and bind (a loop, or a closure's parameter, in the value of a definition),
+    /// which every drive of the body shares; empty when no drive binds a local of its own, and the drives read `locals`.
+    /// See `Body::drive_locals`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) drive_locals: Vec<Local>,
     /// The events the body's reactions wait on, by index.
     #[serde(default)]
     pub(crate) events: Vec<Event>,
@@ -126,6 +134,11 @@ impl Child {
 }
 
 impl BodyData {
+    /// The table of locals the code of a drive indexes: the drives' own, or the body's when no drive binds a local.
+    pub(crate) fn locals_of_drives(&self) -> &[Local] {
+        if self.drive_locals.is_empty() { &self.locals } else { &self.drive_locals }
+    }
+
     /// Releases the spare capacity of the lists that grow with the size of the body (its params, nodes, children and
     /// each child's own lists, carriers, windows and drives) once the body is built.
     pub(crate) fn release_spare_capacity(&mut self) {
@@ -152,7 +165,7 @@ pub struct BodyParam {
     /// param (a value over the placer's param, §8.1.1) is joined into it.
     pub check: Option<ExpressionId>,
     /// What the check judges when it is more than the param's own `where`: the params whose `where` it holds, by their path in the
-    /// body (`laplace_nd$0.den`), the param's own name first when it has a `where` of its own. `None` when the check is the param's own.
+    /// body (`laplace_nd#[0].den`), the param's own name first when it has a `where` of its own. `None` when the check is the param's own.
     #[serde(default)]
     pub check_label: Option<String>,
     /// Whether the parameter affects the body's elaborated structure.
@@ -214,6 +227,17 @@ pub struct Branch {
 }
 
 impl BodyParam {
+    /// The name of the param number `param` a body takes from the instance number `above` of those above it that stand for more than one
+    /// copy (§8.5.6). It holds a `$`, which no name of MSL has.
+    pub fn inherited_name(above: usize, param: usize) -> String {
+        format!("copies{above}$param{param}")
+    }
+
+    /// Whether the body takes the param from an instance above it, to count its copies: no param of the module, so no host sees it.
+    pub fn is_inherited(&self) -> bool {
+        self.name.contains('$')
+    }
+
     /// The name of the check pin and function of this param's `where`: `check:` and what the check judges, the param's own name
     /// unless a placed module's `where` is joined into it (`check_label`).
     pub fn check_name(&self) -> String {

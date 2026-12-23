@@ -78,6 +78,36 @@ impl DeviceImplementation for ToleranceWatch {
     }
 }
 
+/// A crossing on `ln(v(inp) - v(inn))`, so its value is not finite where `inp` is not above `inn`; the partials there are
+/// zero. Pins and tolerances are `ToleranceWatch`'s.
+pub struct LogWatch;
+static LOG: OnceLock<RawDeviceType> = OnceLock::new();
+
+impl DeviceImplementation for LogWatch {
+    fn default_shape() -> &'static SharedShape {
+        static SHAPE: OnceLock<SharedShape> = OnceLock::new();
+        ShapeParts::shape_of(&SHAPE, CrossingRulesShapes::tolerance_shape)
+    }
+
+    fn create(_: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
+        Ok((LogWatch, Self::default_shape().clone()))
+    }
+
+    fn evaluate(&self, _: FunctionIndex, frame: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+        let error = ShapeParts::real(frame, 0)? - ShapeParts::real(frame, 1)?;
+        frame.write(WritePosition::at(0), &error.ln())?;
+        let slope = if error > 0.0 { error.recip() } else { 0.0 };
+        frame.partials(&[slope, -slope])
+    }
+}
+
+impl LogWatch {
+    /// The module of the device, built once.
+    pub fn module() -> &'static RawDeviceType {
+        ShapeParts::module_of::<LogWatch>(&LOG, "LogComparator")
+    }
+}
+
 impl Riser {
     /// The module of the device, built once.
     pub fn module() -> &'static RawDeviceType {

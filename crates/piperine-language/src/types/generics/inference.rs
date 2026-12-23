@@ -5,12 +5,12 @@
 //! naming it. The call is then typed by the signature with the arguments substituted.
 
 use crate::msl::Span;
-use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, GenericArgumentNode, GenericArgumentsNode, PomResolution, BodyTypeKind};
+use crate::pom::{BodyArgument, BodyFieldInitializer, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, GenericArgumentNode, GenericArgumentsNode, PomResolution, BodyTypeKind};
 
 use super::GenericsSolver;
 use super::bounds::BoundCheck;
 use super::generics::{GenericBound, GenericParameter, GenericSignature, ParameterKind};
-use crate::types::{Capture, ConstTerm, GenericValue, Instantiation, Length, Substitution, CheckedType};
+use crate::types::{Capture, ConstTerm, GenericValue, Instantiation, Length, Nominal, Substitution, CheckedType};
 use crate::types::value::call::CallParameters;
 use crate::types::value::waiting::WaitingForm;
 use crate::types::value::tables::LiftAlternatives;
@@ -515,6 +515,53 @@ impl GenericsSolver<'_, '_> {
             given = self.complete_arguments(&mut target_inference, &target_signature, target, target, file, span)?;
         }
         Some(())
+    }
+
+    /// What the block of the alias `alias` of `module` is checked under where it is declared (§8.6.4): the arguments the
+    /// targets of its chain write, its own generic parameters and those of the aliases it goes through left as written, and
+    /// the `bindings` whose param type names no parameter of the module that is left open.
+    pub(in crate::types) fn alias_block_arguments(&mut self, alias: DeclarationId, module: DeclarationId, bindings: &[BodyFieldInitializer]) -> (Substitution, Vec<BodyFieldInitializer>) {
+        let signature = self.generic_signature(module);
+        let mut inference = Inference::new(&signature);
+        let file = self.state.design.declaration_data(alias).file;
+        let mut given = Substitution::new();
+        for link in self.state.design.alias_chain(alias) {
+            let (DeclarationKind::Alias(data), Some(target)) = (&self.state.design.declaration_data(link).kind, self.state.design.alias_target(link)) else { break };
+            let span = self.state.design.path_node(data.target).span;
+            let mut nodes = Self::angle_arguments(self.state.design.path_node(data.target).segments.last().and_then(|segment| segment.arguments.clone()));
+            if !matches!(self.state.design.declaration_data(target).kind, DeclarationKind::Alias(_)) {
+                // a list longer than the target's is refused at the head that writes through the alias (§8.6.12)
+                nodes.truncate(signature.parameters().len());
+                self.give_written_arguments(&mut inference, &signature, &nodes, target, (&given, file, span));
+                break;
+            }
+            let target_signature = self.generic_signature(target);
+            let mut target_inference = Inference::new(&target_signature);
+            nodes.truncate(target_signature.parameters().len());
+            self.give_written_arguments(&mut target_inference, &target_signature, &nodes, target, (&given, file, span));
+            given = target_inference.found().clone();
+        }
+        let checkable = bindings.iter().filter(|field| {
+            let PomResolution::Declaration(param) = field.resolution else { return true };
+            let DeclarationKind::Param(data) = &self.state.design.declaration_data(param).kind else { return true };
+            let value_type = data.value_type;
+            let declared = self.expressions().lower_type_quietly(value_type);
+            !declared.is_some_and(|declared| self.mentions_open_parameter(&declared, &inference))
+        }).cloned().collect();
+        (inference.found().clone(), checkable)
+    }
+
+    /// The type the alias `alias`, written at `path` as the head of an `impl`, names (§8.6.11): its module with the generic
+    /// arguments the alias fixes over those `path` writes, `Fifo<u8>` for `alias F8 = Fifo::<u8>`. `None` for an alias with
+    /// no module (`E0380`, `E0381`) and after a diagnostic.
+    pub(in crate::types) fn alias_module_type(&mut self, alias: DeclarationId, path: crate::pom::PathId, file: FileId, span: Span) -> Option<CheckedType> {
+        let module = self.state.design.alias_module(alias)?;
+        let signature = self.generic_signature(module);
+        let mut inference = Inference::new(&signature);
+        self.alias_arguments(&mut inference, &signature, (path, alias), file, span)?;
+        let substitution = self.complete_arguments(&mut inference, &signature, module, module, file, span)?;
+        let arguments = signature.parameters().iter().filter_map(|parameter| substitution.get(parameter.declaration).cloned()).collect();
+        Some(CheckedType::Module(Nominal { declaration: module, arguments }))
     }
 
     /// Learns from the arguments: each argument whose type does not depend on its context first, in

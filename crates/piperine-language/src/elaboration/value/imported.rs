@@ -10,7 +10,6 @@ use piperine_ir::{AggregateData, TypeConstant, Expression, ExpressionId as Lower
 use super::ValueLowering;
 use crate::elaboration::constants::{Bindings, CompositeKind, ConstFault, ConstTree};
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::refusal::forms::{StructureForm};
 use crate::pom::{BodyExpressionId, LanguageItem};
 use super::compound::EnumLayout;
 use crate::evaluation::Evaluator;
@@ -20,7 +19,7 @@ impl ValueLowering<'_, '_, '_> {
     /// the IR's composite constants.
     pub(in crate::elaboration) fn composite_constant(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         let Some(ty) = self.typed(expr).and_then(|t| self.values().value_type(&t)) else {
-            return Err(ConstFault::refused(expr, StructureForm::CompositeValueOfTypeThatHasNo));
+            return Err(ConstFault::mistyped(expr, "a composite value whose type has no form a run holds"));
         };
         self.composite_constant_as(expr, bindings, &ty)
     }

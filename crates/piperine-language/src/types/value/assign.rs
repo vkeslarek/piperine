@@ -143,6 +143,10 @@ impl ExpressionTyping<'_, '_> {
     /// `E0183` naming the target, and `None`.
     fn assignable(&mut self, file: FileId, lhs: BodyExpressionId) -> Option<Root> {
         let span = self.state.design.expression_node(lhs).span;
+        if self.writes_a_range(lhs) {
+            self.not_a_place(file, span, "a range index is not a place (§1.5.9): assign the elements it covers".to_string());
+            return None;
+        }
         let Some((decl, projected)) = self.place_root(lhs) else {
             self.not_a_place(file, span, "the left side of an assignment is not a place".to_string());
             return None;
@@ -167,6 +171,16 @@ impl ExpressionTyping<'_, '_> {
         };
         self.not_a_place(file, span, format!("cannot assign to `{name}`: it is {why}, and only a local that a `let` or a pattern binds is a place (§1.5.12)"));
         None
+    }
+
+    /// Whether the place `expr` goes through an index that is a range, `b[1..3]`, which names no place (§1.5.9).
+    fn writes_a_range(&self, expr: BodyExpressionId) -> bool {
+        match &self.state.design.expression_node(expr).kind {
+            BodyExpressionKind::Parenthesized(inner) => self.writes_a_range(*inner),
+            BodyExpressionKind::Field { expression: expr, .. } => self.writes_a_range(*expr),
+            BodyExpressionKind::Index { expression: expr, index } => matches!(self.state.design.expression_node(*index).kind, BodyExpressionKind::Range { .. }) || self.writes_a_range(*expr),
+            _ => false,
+        }
     }
 
     /// The local a place expression is rooted in: through parentheses, fields and indexes to a name.

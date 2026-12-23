@@ -577,7 +577,7 @@ fn the_surveyed_methods_fold_over_constants() {
 fn a_row_that_takes_an_fn_runs_a_functions_name_or_a_closure_variable_as_a_closure_literal() {
     // §3.8.6, Appendix H: `F: Fn(T) -> U` admits a closure, a function's name and a closure variable, so the rows of
     // `Option`, `bool` and the iterators do. A literal is inlined; anything else is called as a function value, and no
-    // closure literal is needed. `expect` takes any `str` elaboration knows: a literal or a `const`.
+    // closure literal is needed.
     let shared = "fn inc(v: u8) -> u8 { v + 1 }\nfn nine() -> u8 { 9 }\nfn small(v: u8) -> bool { v < 3 }\n";
     for (item, call) in [
         ("fn viamap(c: u8) -> u8 { let o = if c > 1 { Some(c) } else { None }; let m = o.map(inc); m.unwrap_or(0) }", "viamap(2)"),
@@ -587,7 +587,6 @@ fn a_row_that_takes_an_fn_runs_a_functions_name_or_a_closure_variable_as_a_closu
         ("fn viafilter(a: [u8; 3]) -> usize { a.iter().filter(small).map(inc).count() }", "viafilter([1, 2, 3])"),
         ("fn viafold(a: [u8; 3]) -> u8 { let step = |acc: u8, x: u8| acc + x; a.iter().fold(0, step) }", "viafold([1, 2, 3])"),
         ("fn viaany(a: [u8; 3]) -> bool { a.iter().any(small) && a.iter().all(small) }", "viaany([1, 2, 3])"),
-        ("const WHY: str = \"it is there\";\nfn named(o: Option<u8>) -> u8 { o.expect(WHY) }", "named(Some(3))"),
     ] {
         let source = ElaborationForms::reaching(&format!("{shared}{item}"), &[call]);
         if let Err(refused) = SourceElaboration::run(&source, "Top") {
@@ -598,23 +597,29 @@ fn a_row_that_takes_an_fn_runs_a_functions_name_or_a_closure_variable_as_a_closu
 
 #[test]
 fn a_str_the_run_chooses_is_read_by_panic_expect_and_a_comparison() {
-    // CAT-03 AC 8 and §1.2.9 (T755): a `str` is a value. One elaboration knows is written where it stands (`unwrap`'s form
-    // with its text); one the run chooses is read from the design's table by the message of `expect` and of `panic`, and
-    // by the ordering comparisons.
-    let read = ElaborationForms::reaching("fn why() -> str { \"it is there\" }\nfn f(o: Option<u8>) -> u8 { o.expect(why()) }", &["f(Some(3))"]);
+    // CAT-03 AC 8 and §1.2.9 (T755): a `str` is a value. One elaboration knows is written where it stands (the text of the
+    // design's table); one the run chooses is read from that table by the message of `panic`, and by the ordering
+    // comparisons. `Option::expect` left the library (CHK-01 AC 6).
+    let read = ElaborationForms::reaching("fn why() -> str { \"it is there\" }\nfn f(c: bool) -> u8 { if c { 1 } else { panic(why()) } }", &["f(true)"]);
     let ir = SourceElaboration::ir(&read, "Top");
-    assert_eq!(ir.expressions().filter_map(|e| match e { Expression::Unwrap { message, .. } => Some(message.clone()), _ => None }).collect::<Vec<_>>(), ["it is there"]);
+    let read = Read { ir: &ir };
+    let written: Vec<Option<&str>> = read
+        .reach_through_calls(read.body_of("f"))
+        .into_iter()
+        .filter_map(|e| match ir.expression(e) { Expression::Panic { message, .. } => Some(match ir.expression(*message) { Expression::Integer(index) => ir.text(u32::try_from(*index).expect("an index")), _ => None }), _ => None })
+        .collect();
+    assert_eq!(written, [Some("it is there")], "{ir}");
     let items = "fn pick(c: bool) -> str { if c { \"b\" } else { \"a\" } }\n\
-                 fn expected(o: Option<u8>, c: bool) -> u8 { o.expect(pick(c)) }\n\
                  fn failed(c: bool) -> u8 { if c { panic(pick(c)) } else { 1 } }\n\
                  fn ordered(c: bool) -> bool { pick(c) < \"b\" }\n\
                  fn same(c: bool) -> bool { let w = pick(c); w == \"a\" }";
-    let ir = SourceElaboration::ir(&ElaborationForms::reaching(items, &["expected(Some(3), true)", "failed(false)", "ordered(true)", "same(true)"]), "Top");
+    let ir = SourceElaboration::ir(&ElaborationForms::reaching(items, &["failed(false)", "ordered(true)", "same(true)"]), "Top");
     assert_eq!(ir.check(), vec![], "{ir}");
     let read = Read { ir: &ir };
-    for name in ["expected", "failed"] {
+    {
+        let name = "failed";
         let reached = read.reach_through_calls(read.body_of(name));
-        let messages: Vec<ValueType> = reached.iter().filter_map(|e| match ir.expression(*e) { Expression::Panic { message } => Some(ir.expression_type(*message).clone()), _ => None }).collect();
+        let messages: Vec<ValueType> = reached.iter().filter_map(|e| match ir.expression(*e) { Expression::Panic { message, .. } => Some(ir.expression_type(*message).clone()), _ => None }).collect();
         assert_eq!(messages, [ValueType::Text], "`{name}` panics with a `str` of the run:\n{}", read.function_text(name));
     }
     for (name, operator) in [("ordered", BinaryOp::LessThan), ("same", BinaryOp::Eq)] {
@@ -628,7 +633,7 @@ fn a_str_the_run_chooses_is_read_by_panic_expect_and_a_comparison() {
 }
 
 #[test]
-fn a_panic_fits_the_type_its_position_expects() {
+fn a_panic_takes_the_type_of_its_position() {
     // T754, §1 rule 11: `panic` gives no value, so a branch of an `if`, an arm of a `match` and a whole body that end in it
     // check, and each is one IR form of the type of its position (§1.5.16), its message the text of the design's table.
     let items = "fn a(c: bool) -> u8 { if c { 1 } else { panic(\"low\") } }\nfn b(o: Option<u8>) -> u8 { match o { Some(x) => x, None => panic(\"none\") } }\nfn d() -> u8 { panic(\"always\") }";
@@ -640,7 +645,7 @@ fn a_panic_fits_the_type_its_position_expects() {
             .reach_through_calls(read.body_of(name))
             .into_iter()
             .filter_map(|e| match ir.expression(e) {
-                Expression::Panic { message } => {
+                Expression::Panic { message, .. } => {
                     let written = match ir.expression(*message) {
                         Expression::Integer(index) => ir.text(u32::try_from(*index).expect("an index")).map(str::to_string),
                         _ => None,
@@ -669,13 +674,13 @@ fn a_panic_on_a_path_that_runs_at_elaboration_is_e0104_with_its_text() {
 #[test]
 fn option_rows_lower_on_the_pair() {
     // CAT-03, as H.4 and C148 amend it (T250; the name is the one msl-fixes cites): an `Option` is the arena enum `std`
-    // declares, and its rows run their MSL bodies, each a `match` over the variant. `unwrap` and `expect` are the IR's
+    // declares, and its rows run their MSL bodies, each a `match` over the variant. `unwrap` is the IR's
     // `Unwrap` of `Some`'s payload with the message of the panic; `unwrap_or_else`, `map`, `and_then`, `or`, `then` and
     // `then_some` build and test the enum's variants. A closure given to a row is an argument of the row's instance, as a
     // closure given to any generic function is (§3.8.6): it is no longer inlined into a pair.
     let some = "let o = if c > 1 { Some(x) } else { None };";
     let items = format!(
-        "fn unw(c: u8, x: u8) -> u8 {{ {some} o.unwrap() + o.expect(\"need the reading\") }}\n\
+        "fn unw(c: u8, x: u8) -> u8 {{ {some} o.unwrap() }}\n\
          fn els(c: u8, x: u8) -> u8 {{ {some} o.unwrap_or_else(|| 9) }}\n\
          fn mp(c: u8, x: u8) -> u8 {{ {some} let m = o.map(|v| v + 1); m.unwrap_or(0) }}\n\
          fn chain(c: u8, x: u8) -> u8 {{ {some} let m = o.and_then(|v| if v > 3 {{ Some(v) }} else {{ None }}); m.unwrap_or(0) }}\n\
@@ -690,10 +695,9 @@ fn option_rows_lower_on_the_pair() {
     }
     let read = Read { ir: &ir };
 
-    // `unwrap` and `expect`: an `Unwrap` of `Some`'s payload each, with the text of its panic
+    // `unwrap`: an `Unwrap` of `Some`'s payload, with the text of its panic
     let unwraps: Vec<String> = read.reach(read.body_of("unw")).into_iter().filter_map(|e| if let Expression::Unwrap { message, .. } = ir.expression(e) { Some(message.clone()) } else { None }).collect();
-    assert_eq!(unwraps.len(), 2);
-    assert!(unwraps.contains(&"called `Option::unwrap()` on a `None` value".to_string()) && unwraps.contains(&"need the reading".to_string()), "{unwraps:?}");
+    assert_eq!(unwraps, ["called `Option::unwrap()` on a `None` value"]);
 
     // every other row builds the enum's variants and tests them, in its body as `std` writes it or, for `then` and
     // `then_some`, as the intrinsic producer builds `Some` or `None`
@@ -937,5 +941,24 @@ fn a_chain_of_analog_lets_is_lowered_once_in_each_value_that_stands_alone() {
         let ir = SourceElaboration::ir(&source, "Top");
         let expressions = ir.expressions().count();
         assert!(expressions <= 64 * LetChain::LINKS, "{expressions} expressions for {contribution}");
+    }
+}
+
+#[test]
+fn a_generic_struct_of_a_module_parameter_is_read_in_its_analog_block() {
+    // T762: `A<N>` under `M<2>` is named by no function of the design; the field of a `let` of that type is read in
+    // `analog<N>`, over a generic function's result and over a literal, by the field and through a second name
+    let design = |value: &str, read: &str| {
+        format!(
+            "struct A<const N: usize> {{ k: [[f64; N]; N] }}\n\
+             fn make<const N: usize>(r: [f64; N]) -> A<N> {{ let k = [[0.0; N]; N]; for i in 0..N {{ k[i][i] = r[i]; }} A {{ k: k }} }}\n\
+             module M<const N: usize>(p: [Electrical; N]) where N >= 1 {{ r: [f64; N]; let approximation = {value}; }}\n\
+             analog<N> for M<N> {{ {read} let total = 0.0; for k in 0..N {{ total += modes[k][k] * v(p[k]); }} i(p[0]) +> 1.0e-3 * total; }}\n\
+             module Top() {{ signal a: Electrical; signal b: Electrical; let m = M::<2> {{ r: [1.0, 2.0] }}([a, b]); }}\n"
+        )
+    };
+    for (value, read) in [("make(r)", "let modes = approximation.k;"), ("A::<N> { k: [[1.0; N]; N] }", "let modes = approximation.k;"), ("make(r)", "let whole = approximation; let modes = whole.k;")] {
+        let ir = SourceElaboration::ir(&design(value, read), "Top");
+        assert_eq!(ir.check(), vec![], "{value}; {read}: {ir}");
     }
 }

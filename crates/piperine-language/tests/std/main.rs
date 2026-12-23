@@ -3,6 +3,7 @@
 
 mod excerpts;
 mod explicit_nodes;
+mod fixed_point;
 mod galleries;
 mod library;
 
