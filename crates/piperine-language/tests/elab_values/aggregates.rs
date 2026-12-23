@@ -244,3 +244,33 @@ fn a_struct_a_bound_names_is_read_without_being_typed() {
     let types: Vec<&str> = text.lines().filter(|line| line.starts_with("type ")).collect();
     assert!(!types.iter().any(|line| line.contains("Tag")), "a struct only a bound names is no type of the design: {types:?}");
 }
+
+#[test]
+fn a_generic_struct_in_a_generic_type_has_the_entry_of_its_instance() {
+    // T895 (fault F7; §3.8.2, §3.8.3): an instance a function of const generics alone reaches gives an entry to every instance its
+    // fields hold, at any depth and in the payload of a variant, and an argument that is an expression over the parameters is a
+    // number there: `Outer<2>` holds an `Inner<2>`, `Case<2>` holds an `Outer<2>`, `Wider<2>` an `Inner<3>`
+    let items = "struct Inner<const N: usize> { pub a: [f64; N] }\n\
+                 struct Outer<const N: usize> { pub inner: Inner<N> }\n\
+                 enum Case<const N: usize> { Held(Outer<N>), Empty }\n\
+                 struct Wider<const N: usize> { pub held: Inner<{ N + 1 }> }\n\
+                 fn make<const N: usize>(x: [f64; N]) -> Outer<N> { Outer { inner: Inner { a: x } } }\n\
+                 fn read<const N: usize>(x: [f64; N]) -> f64 { let c = Case::Held(make(x)); match c { Case::Held(o) => o.inner.a[0], Case::Empty => 0.0 } }\n\
+                 fn widen() -> f64 { let w: Wider<2> = Wider { held: Inner { a: [1.0, 2.0, 3.0] } }; w.held.a[2] }";
+    let ir = SourceElaboration::ir(&ElaborationForms::reaching(items, &["read([1.0, 2.0])", "widen()"]), "Top");
+    assert_eq!(ir.check(), vec![], "{ir}");
+    let id = |name: &str| piperine_ir::IrTypeId(IrReading::arena_entry(&ir, name).0 as u32);
+    let fields = |name: &str| match &IrReading::arena_entry(&ir, name).1.kind {
+        ModelTypeKind::Struct { fields, .. } => fields.iter().map(|(_, held)| held.clone()).collect::<Vec<_>>(),
+        ModelTypeKind::Enum { variants, .. } => variants.iter().flat_map(|variant| variant.fields.iter().map(|(_, held)| held.clone())).collect(),
+    };
+    for count in [2, 3] {
+        assert_eq!(fields(&format!("Inner<{count}>")), [ValueType::Array(Box::new(ValueType::F64), count)]);
+    }
+    assert_eq!(fields("Outer<2>"), [ValueType::Struct(id("Inner<2>"))]);
+    assert_eq!(fields("Case<2>"), [ValueType::Struct(id("Outer<2>"))]);
+    assert_eq!(fields("Wider<2>"), [ValueType::Struct(id("Inner<3>"))]);
+    for name in ["Inner<2>", "Outer<2>", "Case<2>"] {
+        assert_eq!(ir.types().iter().filter(|data| data.name == name).count(), 1, "one entry for `{name}`");
+    }
+}

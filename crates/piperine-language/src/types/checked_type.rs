@@ -301,6 +301,17 @@ impl Nominal {
         format!("<{}>", names.join(", "))
     }
 
+    /// The use with the const terms its arguments are or hold replaced by the numbers `read` gives for them
+    /// ([`CheckedType::reading_terms`]).
+    pub fn reading_terms(&self, read: &dyn Fn(&ConstTerm) -> Option<i128>) -> Nominal {
+        let arguments = self.arguments.iter().map(|argument| match argument {
+            GenericValue::Type(held) => GenericValue::Type(held.reading_terms(read)),
+            GenericValue::Const(term) => GenericValue::Const(read(term).map_or(*term, ConstTerm::Value)),
+            other => other.clone(),
+        });
+        Nominal { declaration: self.declaration, arguments: arguments.collect() }
+    }
+
     /// The type `decl` names with no generic argument.
     pub fn plain(decl: DeclarationId) -> Nominal {
         Nominal { declaration: decl, arguments: Vec::new() }
@@ -441,6 +452,26 @@ impl CheckedType {
                 _ => {}
             }),
             _ => {}
+        }
+    }
+
+    /// The type with each const term it holds, the length of an array or a const argument of a struct or an enum at any
+    /// depth, replaced by the number `read` gives for it; one `read` gives nothing for stays as it is.
+    pub fn reading_terms(&self, read: &dyn Fn(&ConstTerm) -> Option<i128>) -> CheckedType {
+        let within = |ty: &CheckedType| Box::new(ty.reading_terms(read));
+        match self {
+            CheckedType::Array(element, length) => {
+                let count = match length {
+                    Length::Generic(term) => read(term).and_then(|count| u64::try_from(count).ok()),
+                    Length::Fixed(_) => None,
+                };
+                CheckedType::Array(within(element), count.map_or_else(|| length.clone(), Length::Fixed))
+            }
+            CheckedType::Struct(nominal) => CheckedType::Struct(nominal.reading_terms(read)),
+            CheckedType::Enum(nominal) => CheckedType::Enum(nominal.reading_terms(read)),
+            CheckedType::Tuple(items) => CheckedType::Tuple(items.iter().map(|item| item.reading_terms(read)).collect()),
+            CheckedType::Fn(params, ret, capture) => CheckedType::Fn(params.iter().map(|param| param.reading_terms(read)).collect(), within(ret), capture.clone()),
+            other => other.clone(),
         }
     }
 

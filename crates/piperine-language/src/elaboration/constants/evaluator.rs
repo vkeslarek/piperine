@@ -101,7 +101,7 @@ pub struct ConstEval<'d, 't> {
 use std::sync::Arc;
 
 use crate::pom::{ConstData, DeclarationKind, BodyExpressionId, BodyExpressionKind, PomResolution, StructClass, BodyTypeId};
-use crate::types::{CheckedType, ConstTerm, GenericValue, Length, Nominal};
+use crate::types::{CheckedType, ConstTerm, GenericValue};
 
 /// The most nested calls an evaluation follows: a call past it is a panic (§1 rule 11, Q5).
 const CALL_DEPTH: usize = 1024;
@@ -184,36 +184,14 @@ impl<'d, 't> ConstEval<'d, 't> {
         self.types.fold_with(expr, values)
     }
 
-    /// `ty` with the lengths that are const expressions folded over the const arguments of the substitution.
+    /// `ty` with the const terms it holds, an array length or an argument of a generic type, folded over the const arguments
+    /// of the substitution; `T::WIDTH` is the level count of the type `T` is given (§2).
     pub(super) fn folded_lengths(&self, ty: &CheckedType) -> CheckedType {
-        match ty {
-            CheckedType::Array(element, Length::Generic(ConstTerm::Expression(expr))) => {
-                let element = Box::new(self.folded_lengths(element));
-                match self.integer(*expr).and_then(|count| u64::try_from(count).ok()) {
-                    Some(count) => CheckedType::Array(element, Length::Fixed(count)),
-                    None => CheckedType::Array(element, Length::Generic(ConstTerm::Expression(*expr))),
-                }
-            }
-            // `[bool; T::WIDTH]` of an instance is the level count of the type `T` is given (§2)
-            CheckedType::Array(element, Length::Generic(ConstTerm::Width(parameter))) => {
-                let element = Box::new(self.folded_lengths(element));
-                match self.parameter_width(*parameter) {
-                    Some(levels) => CheckedType::Array(element, Length::Fixed(u64::from(levels))),
-                    None => CheckedType::Array(element, Length::Generic(ConstTerm::Width(*parameter))),
-                }
-            }
-            CheckedType::Array(element, length) => CheckedType::Array(Box::new(self.folded_lengths(element)), length.clone()),
-            CheckedType::Tuple(items) => CheckedType::Tuple(items.iter().map(|item| self.folded_lengths(item)).collect()),
-            CheckedType::Enum(nominal) => CheckedType::Enum(Nominal {
-                declaration: nominal.declaration,
-                arguments: nominal.arguments.iter().map(|argument| match argument {
-                    GenericValue::Type(held) => GenericValue::Type(self.folded_lengths(held)),
-                    other => other.clone(),
-                }).collect(),
-            }),
-            CheckedType::Fn(params, ret, capture) => CheckedType::Fn(params.iter().map(|param| self.folded_lengths(param)).collect(), Box::new(self.folded_lengths(ret)), capture.clone()),
-            other => other.clone(),
-        }
+        ty.reading_terms(&|term| match term {
+            ConstTerm::Expression(expression) => self.integer(*expression).and_then(|count| i128::try_from(count).ok()),
+            ConstTerm::Width(parameter) => self.parameter_width(*parameter).map(i128::from),
+            _ => None,
+        })
     }
 
     /// The type the checker gave `expr` under the substitution of the instance being lowered.

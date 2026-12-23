@@ -214,7 +214,7 @@ impl<'d> Coverage<'d> {
             return declared;
         }
         let substitution = Substitution::of(&GenericSignature::of(self.design, nominal.declaration), &nominal.arguments);
-        declared.into_iter().map(|field| FieldType { value_type: substitution.apply(&field.value_type), ..field }).collect()
+        declared.into_iter().map(|field| FieldType { value_type: substitution.instantiate(self.design, &field.value_type), ..field }).collect()
     }
 
     /// An enum: each variant is a constructor opening its fields as columns.

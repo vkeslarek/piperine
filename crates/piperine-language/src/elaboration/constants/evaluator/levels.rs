@@ -11,7 +11,7 @@ use super::composite::CompositeKind;
 use super::control::ControlArgument;
 use super::{ConstEval, ConstFault};
 use crate::pom::{BodyExpressionId, BodyExpressionKind, DeclarationId, DeclarationKind, LanguageItem};
-use crate::types::{CheckedType, GenericSignature, Length, Nominal, Substitution};
+use crate::types::{CheckedType, Length, Nominal, Substitution};
 
 /// Where a value is being laid out or read: the expression a fault names.
 #[derive(Clone, Copy)]
@@ -119,8 +119,7 @@ impl ConstEval<'_, '_> {
     /// The types of the fields of `owner` (the struct `nominal` names, or one of its variants), its arguments in the place of its
     /// parameters.
     fn field_types(&self, nominal: &Nominal, owner: DeclarationId) -> Vec<CheckedType> {
-        let substitution = Substitution::of(&GenericSignature::of(self.design, nominal.declaration), &nominal.arguments);
-        self.types.fields(owner).unwrap_or(&[]).iter().map(|field| self.resolved(&substitution.apply(&field.value_type))).collect()
+        self.types.instance_fields(owner, nominal).iter().map(|field| self.resolved(&field.value_type)).collect()
     }
 
     /// The level count of the hand-written `impl Repr` `entry` for `ty`: the length of the array its `encode` returns.

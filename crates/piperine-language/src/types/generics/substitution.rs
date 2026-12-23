@@ -184,6 +184,16 @@ impl Substitution {
         }
     }
 
+    /// `ty` with every bound parameter replaced, and each const term it holds that is an expression over const parameters (the
+    /// length of `[f64; N + 1]`, the argument of `Inner<{ N + 1 }>`) folded once every parameter it reads is given a value.
+    pub fn instantiate(&self, design: &Design, ty: &CheckedType) -> CheckedType {
+        let values = self.const_values();
+        self.apply(ty).reading_terms(&|term| match term {
+            ConstTerm::Expression(expression) => IntegerFolder::with_values(design, values.clone()).fold(*expression, 16).and_then(|value| i128::try_from(value).ok()),
+            _ => None,
+        })
+    }
+
     /// `value` with every bound parameter replaced, a constant folded as [`Substitution::folded_term`] folds it.
     pub fn folded_value(&self, design: &Design, value: &GenericValue) -> GenericValue {
         match value {
