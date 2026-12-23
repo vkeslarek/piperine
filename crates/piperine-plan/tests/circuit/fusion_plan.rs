@@ -1,8 +1,8 @@
 //! The fusion plan of a design and its report (design.md §8.1 step 3, §8.4 "Closed", §8.6): a domain behind a clock
 //! whose delay is a literal is closed, one behind an expression delay is not and names the input, every instance
-//! left out is listed with its reason, and the plan of one design is one plan.
+//! left out is listed with its reason, an operator runs in the unit of its placer, and the plan of one design is one plan.
 
-use piperine_plan::{FusionExclusion, FusionPlan};
+use piperine_plan::{FrameUnit, FusionExclusion, FusionPlan};
 
 use crate::fusion_source::{CLOCK, DpwmSource, FusionSource, SOURCE, TOGGLE};
 
@@ -79,4 +79,31 @@ fn two_plans_of_one_design_are_equal() {
     assert!(!one.domains.is_empty());
     assert_eq!(one, two);
     assert_eq!(one, PlanDesigns::plan(&first), "planned twice from one elaboration");
+}
+
+#[test]
+fn call03_ac2_not_refuse_change_meaning_placement_because_how() {
+    // CALL-03 AC 2: an operator runs in the unit of its placer, and the domains and the instances left out are those of the design
+    // that writes the operator's code in the placer
+    let source = |y: &str, late: &str| {
+        format!(
+            "{CLOCK}{SOURCE}module Twice(x: u32) -> u32 {{ x + x }}\n\
+             module Add(in a: Bit<u32>, out y: Bit<u32>) {{ {y} }}\n\
+             module Late(in a: Bit<u32>, out y: Bit<u32>) {{ {late} }}\n\
+             module Top() {{\n    signal clk: Bit;\n    signal n: Bit<u32>;\n    signal m: Bit<u32>;\n    signal l: Bit<u32>;\n\
+             \x20   let osc = Osc(clk);\n    let src = Src(clk, n);\n    let add = Add(n, m);\n    let late = Late(n, l);\n}}\n"
+        )
+    };
+    let placed = FusionSource::of(&source("let twice = Twice(a); y = twice;", "let twice = Twice(a); y = twice after 1n;"), "Top");
+    let written = FusionSource::of(&source("y = a + a;", "y = a + a after 1n;"), "Top");
+    let (merged, flat) = (PlanDesigns::plan(&placed), PlanDesigns::plan(&written));
+    let (report, expected) = (merged.report(&placed.ir), flat.report(&written.ir));
+    assert_eq!(report.domains.iter().map(|domain| domain.members.clone()).collect::<Vec<_>>(), [vec!["Top.src".to_string(), "Top.add".to_string()]]);
+    assert_eq!(report.domains.iter().map(|domain| &domain.members).collect::<Vec<_>>(), expected.domains.iter().map(|domain| &domain.members).collect::<Vec<_>>());
+    assert_eq!(report.left, expected.left);
+    let unit = |path: &str| merged.frames.at(path).unwrap_or_else(|| panic!("no frame {path}: {:?}", merged.frames)).unit;
+    assert_eq!(unit("Top.add.twice"), FrameUnit::Domain(0));
+    assert_eq!(unit("Top.late.twice"), FrameUnit::Device(placed.instance("Top.late")), "its placer has a definition with `after`");
+    assert_eq!(merged.frames.all().len(), 2);
+    assert!(flat.frames.all().is_empty());
 }
