@@ -663,3 +663,55 @@ fn eval03_ac2_condition_match_whose_arm_makes_structure_has() {
     let top = ir.bodies().find(|body| body.name() == "Top").expect("the body Top");
     assert_eq!(top.children().len(), 1, "{}", ir.print_structural());
 }
+
+#[test]
+fn a_param_feeds_a_key_param_through_any_expression() {
+    // T896 (fault F5; §8.1.2, §8.1.19): the value given to a param that fixes structure is any expression over params, and every param
+    // it reads is structural whatever form reads it: a `let`, a chain of them, a pattern, an `if`, a `match`, a block, a call.
+    // `count` is 3 each time, so `Lump` places itself down to index 3 and no further
+    let lump = "module Lump(p: Electrical) { index: u32; count: u32; if index < count { let rest = Lump(p) { index: index + 1, count: count }; } }\n\
+                analog for Lump { i(p) +> v(p); }\n\
+                fn same(x: u32) -> u32 { x }\n";
+    let forms = [
+        ("let lumps = n;", "lumps", "n"),
+        ("let given = n; let lumps = given;", "lumps", "n"),
+        ("let (lumps, other) = (n, 1.0);", "lumps", "n"),
+        ("", "if k < 2.0 { 3 } else { 5 }", "k"),
+        ("let chosen = if k < 2.0 { 3u32 } else { 5u32 };", "chosen", "k"),
+        ("", "match n { 3 => 3, _ => 5 }", "n"),
+        ("", "{ let held = n; held }", "n"),
+        ("let lumps = n;", "same(lumps)", "n"),
+    ];
+    for (lets, count, read) in forms {
+        let source = format!("{lump}module M(p: Electrical) {{ n: u32 = 3; k: f64 = 1.5; {lets} let first = Lump(p) {{ index: 1, count: {count} }}; }}\nmodule Top() {{ signal p: Electrical; let d = M(p); }}\n");
+        let ir = SourceElaboration::ir(&source, "Top");
+        assert_eq!(ir.check(), vec![], "{ir}");
+        assert!(ir.instance_at("Top.d.first.rest.rest").is_some(), "`{lets}` `{count}` places the third");
+        assert!(ir.instance_at("Top.d.first.rest.rest.rest").is_none(), "`{lets}` `{count}` places no fourth");
+        let body = ir.instance_at("Top.d").expect("Top.d").body();
+        let structural: Vec<&str> = body.params().iter().filter(|param| param.structural).map(|param| param.name.as_str()).collect();
+        assert_eq!(structural, [read], "`{lets}` `{count}`");
+    }
+
+    // the same in a generic module, whose instance is one body for each value of the param (§8.1.2, §8.2.7)
+    let source = format!("{lump}module M<const N: u32>(p: Electrical) {{ n: u32 = N; deep: bool = true; let lumps = n; if deep {{ let first = Lump(p) {{ index: 1, count: lumps }}; }} }}\nmodule Top() {{ signal p: Electrical; let d = M::<3>(p); let flat = M::<3>(p) {{ deep: false }}; }}\n");
+    let ir = SourceElaboration::ir(&source, "Top");
+    assert_eq!(ir.check(), vec![], "{ir}");
+    assert!(ir.instance_at("Top.d.first.rest.rest").is_some() && ir.instance_at("Top.d.first.rest.rest.rest").is_none(), "three deep");
+    assert!(ir.instance_at("Top.flat").is_some() && ir.instance_at("Top.flat.first").is_none(), "`deep: false` places none");
+}
+
+#[test]
+fn a_selector_that_reads_params_through_a_let_fixes_the_kind() {
+    // T896 (§11 rule 3): a selector over a body `let` of params, or an `if` over them, depends on params only, so it fixes the kind
+    // of the branch as the param itself does: 1.0 selects the potential arm, 0.0 the flow arm
+    for (body, selector) in [("let closed = short > 0.5;", "closed"), ("", "if short > 0.5 { true } else { false }")] {
+        for (short, kind) in [(1.0, BranchKind::Potential), (0.0, BranchKind::Flow)] {
+            let source = format!("module Sw(a: Electrical, b: Electrical) {{ short: f64 = 1.0; {body} }}\nanalog for Sw {{ if ({selector}) {{ v(a, b) +> 1.0; }} else {{ i(a, b) +> 0.0; }} }}\nmodule Top() {{ signal s: Electrical; let m = Sw {{ short: {short:?} }}(s, gnd); }}");
+            let ir = SourceElaboration::ir(&source, "Top");
+            let variant = ir.bodies().find(|b| b.name().starts_with("Sw~short=")).expect("a body of the variant");
+            assert_eq!(variant.branches().iter().map(|b| b.kind).collect::<Vec<_>>(), [kind], "`{selector}` with short = {short}");
+            assert!(variant.params()[0].structural, "`short` is structural");
+        }
+    }
+}
