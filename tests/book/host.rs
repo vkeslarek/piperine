@@ -18,10 +18,15 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use piperine::{Batch, BatchOptions, BatchReport, CompiledDesign, Failure, MonteCarloReport, Project, RequestOverrides, Session, Table, Unwatched};
+use piperine::{Batch, BatchOptions, BatchReport, CompiledDesign, Failure, Fourier, FourierRequest, MonteCarloReport, Project, RequestOverrides, Session, Table, Unobserved, Unwatched};
 use piperine_parity::compile_cache::CompileCache;
-use support::records::KeptRecords;
+use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use support::book::{Block, Book};
+use support::chapter::Chapter;
+use support::faulty::Faulty;
+use support::model::Model;
+use support::printed::Printed;
+use support::records::KeptRecords;
 
 /// The scenarios of the Book: a listing carries `data-host-run`, the text it must print `data-host-output`.
 struct Scenarios;
@@ -157,7 +162,7 @@ impl BuiltListings {
 }
 
 /// The scenarios the Book shows, in its order: the chapter each is taught in is the one that holds its blocks.
-const SCENARIOS: [&str; 14] = ["first", "records", "frame", "verdict", "period", "sweep", "grid", "tolerance", "sizing", "project", "diagnostics", "csv", "metadata", "actions"];
+const SCENARIOS: [&str; 15] = ["first", "records", "frame", "verdict", "period", "sweep", "grid", "tolerance", "sizing", "project", "diagnostics", "csv", "metadata", "actions", "outcome"];
 
 #[test]
 fn the_rust_listings_build_and_print_what_the_book_shows() {
@@ -326,6 +331,41 @@ fn the_library_refuses_and_fails_as_the_chapter_says() {
     let failure = short.run(&mut kept).expect_err("30 steps do not reach 40 us");
     assert_eq!(failure.stage(), "solver", "{failure}");
     assert_eq!(kept.records().iter().map(|record| record.stream.as_str()).collect::<Vec<_>>(), ["half"]);
+}
+
+#[test]
+fn the_outcome_of_the_chapter_holds_its_fourier_tables() {
+    // host~4ae24398 "The distortion comes out a little above the 13.7 % of chapter 15: with no harmonics in the request the
+    // table goes up to the ninth, and the seventh and the ninth add their share."; host~27e38eb8 "A table for each printed
+    // signal: harmonics, with the mean at index 0, and thd, hd2 and hd3 in percent.": the outcome of the `outcome` listing's
+    // request, empty before the run, and the same table computed from the run's rows by `Fourier::of`
+    let chapter = Chapter::read();
+    let model = Model::written("pulse.msl", &format!("{}\n", chapter.text("cli#41")));
+    let request = |harmonics| RequestOverrides {
+        analysis: Some("pss".to_string()),
+        period: Some(4e-6),
+        tstab: Some(8e-6),
+        max_step: Some(1e-9),
+        print: vec!["vout".to_string()],
+        fourier: Some(250e3),
+        harmonics,
+        ..Faulty::operating_point_of("Steady")
+    };
+    let mut session = model.opened(request(None)).unwrap_or_else(|failure| panic!("{failure}"));
+    let before = session.outcome();
+    assert!(before.noise.is_none() && before.fourier.is_empty() && before.statistics.is_none() && before.timing.is_none(), "nothing before the run: {before:?}");
+    let table = session.run(&mut Unobserved).unwrap_or_else(|failure| panic!("{failure}"));
+    assert_eq!(session.outcome().fourier.len(), 1, "one table for the one printed signal");
+    let found = session.outcome().fourier_of("Steady.vout").expect("the Fourier table of the printed signal");
+    assert_eq!(found.harmonics.iter().map(|harmonic| harmonic.index).collect::<Vec<_>>(), (0..=9).collect::<Vec<_>>(), "the mean, then nine harmonics by default");
+    Printed::holds("14.0", found.thd, "the distortion over nine harmonics");
+    let again = Fourier::of(&table, "Steady.vout", &FourierRequest::new(250e3)).unwrap_or_else(|failure| panic!("{failure}"));
+    ToleranceContract::TRAN_VOLTAGE.assert(&Point::new("pulse.msl", "thd from the rows of the table", Coordinate::Frequency(250e3)), found.thd, again.thd);
+
+    let mut shorter = model.opened(request(Some(5))).unwrap_or_else(|failure| panic!("{failure}"));
+    shorter.run(&mut Unobserved).unwrap_or_else(|failure| panic!("{failure}"));
+    let shorter = shorter.outcome().fourier_of("Steady.vout").expect("the Fourier table of the printed signal");
+    Printed::holds("13.7", shorter.thd, "the distortion of chapter 15, over five harmonics");
 }
 
 #[test]
