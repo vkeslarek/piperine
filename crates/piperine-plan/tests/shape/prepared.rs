@@ -113,6 +113,18 @@ fn a_local_read_between_two_writes_is_two_values() {
 }
 
 #[test]
+fn a_write_in_an_arm_a_loop_or_an_argument_parts_the_reads_around_it() {
+    // each write is one step between the read before it and the read after it, wherever in its statement it stands
+    for write in ["if r > 1.0 { s = s * l; }", "for k in 0..3 { s = s * l; }"] {
+        let source = PreparedSource::new(&format!("let s = r.sqrt(); i(p) +> s * v(p); {write} i(p) +> s * v(p) * v(p);"));
+        assert_eq!(source.steps(source.plan().prepared()), ["s", "value", "s", "value"], "{write}");
+    }
+    let source = PreparedSource::new("let s = r.sqrt(); i(p) +> s * v(p); let t = warmed({ s = s * l; s }); i(p) +> s * v(p) + t;");
+    let steps = source.steps(source.plan().prepared());
+    assert_eq!((&steps[..2], steps.iter().filter(|step| *step == "value").count()), (&["s".to_string(), "value".to_string()][..], 3), "s before the call, s after it and t: {steps:?}");
+}
+
+#[test]
 fn one_operation_stays_in_the_block() {
     PreparedSource::assert_none("i(p) +> v(p) / r;");
     PreparedSource::assert_none("let half = r / 2.0; i(p) +> half * v(p);");

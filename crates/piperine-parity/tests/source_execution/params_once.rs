@@ -30,19 +30,22 @@ struct DeviceBench {
 impl DeviceBench {
     /// The bench whose device is the module `Device(a: Electrical)` of `device`.
     fn new(device: &str) -> DeviceBench {
+        Self::placing(device, "signal o: Electrical; let series = Series(s, o); let d = Device(o);")
+    }
+
+    /// The bench of the modules `devices` whose top places the feed at `s`, then `placed`.
+    fn placing(devices: &str, placed: &str) -> DeviceBench {
         let directory = tempfile::tempdir().expect("a directory for the design");
         let text = format!(
             "module Feed(s: Electrical) {{ volts: f64 = 1.0; }}
             analog for Feed {{ v(s, gnd) +> volts + ac_stim(1.0); }}
             module Series(p: Electrical, n: Electrical) {{ r: f64 = 1000.0; }}
             analog for Series {{ i(p, n) +> v(p, n) / r; }}
-            {device}
+            {devices}
             module Bench() {{
                 signal s: Electrical;
-                signal o: Electrical;
                 let feed = Feed(s);
-                let series = Series(s, o);
-                let d = Device(o);
+                {placed}
             }}"
         );
         std::fs::write(directory.path().join("bench.msl"), text).expect("the design is written");
@@ -79,8 +82,13 @@ impl DeviceBench {
 
     /// Whether the body `Device` of `running` prepares a value.
     fn prepares(running: &Running) -> bool {
-        let body = running.ir.bodies().find(|body| body.name() == "Device").expect("the body Device");
-        !BodyPlan::build(body).expect("Device plans").prepared().is_empty()
+        Self::prepares_in(running, "Device")
+    }
+
+    /// Whether the body `name` of `running` prepares a value.
+    fn prepares_in(running: &Running, name: &str) -> bool {
+        let body = running.ir.bodies().find(|body| body.name() == name).unwrap_or_else(|| panic!("no body {name}"));
+        !BodyPlan::build(body).unwrap_or_else(|error| panic!("{name}: {error:?}")).prepared().is_empty()
     }
 
     /// The derivative of `v(o)` by the param `param` of the device: of the difference of two solves (`sens`), then of the
@@ -95,6 +103,60 @@ impl DeviceBench {
         let adjoint = running.circuit.adjoint(AdjointOptions::new(output, params), AnalysisContext::default()).expect("adjoint").solve().expect("the adjoint solves");
         [solved.get(&label, "Bench.d", param).expect("the sensitivity by the param"), adjoint.get(&label, "Bench.d", param).expect("the adjoint by the param")]
     }
+}
+
+/// Devices compiled as one design, device `k` at the node `o<k>` below 1 kOhm from 1 V: each is a block and the conductance it
+/// has by hand, in mS.
+struct DeviceRow<'c> {
+    /// The items and the params every device has.
+    items: &'c str,
+    /// The params of every device.
+    params: &'c str,
+    /// The block and the conductance of each.
+    devices: &'c [(&'c str, f64)],
+}
+
+impl DeviceRow<'_> {
+    /// The row, compiled and bound; each device prepares a value.
+    fn running(&self) -> Running {
+        let modules: Vec<String> = (0..).zip(self.devices).map(|(k, (block, _))| format!("module Device{k}(a: Electrical) {{ {} }}\nanalog for Device{k} {{ {block} }}", self.params)).collect();
+        let placed: Vec<String> = (0..self.devices.len()).map(|k| format!("signal o{k}: Electrical; let series{k} = Series(s, o{k}); let d{k} = Device{k}(o{k});")).collect();
+        let running = DeviceBench::placing(&format!("{}\n{}", self.items, modules.join("\n")), &placed.join("\n")).running();
+        for (k, (block, _)) in self.devices.iter().enumerate() {
+            assert!(DeviceBench::prepares_in(&running, &format!("Device{k}")), "a value is prepared: {block}");
+        }
+        running
+    }
+
+    /// Asserts that the operating point of `running` is the one of the conductances.
+    fn assert(&self, running: &mut Running) {
+        let solved = running.circuit.dc(AnalysisContext::default()).expect("dc").solve().unwrap_or_else(|error| panic!("the operating point solves: {error}"));
+        for (k, (block, millisiemens)) in self.devices.iter().enumerate() {
+            let node = NodeIdentifier::Anonymous(running.ir.node_at(&format!("Bench.o{k}")).expect("the node of the device").id().index());
+            DeviceBench::assert_divider(block, millisiemens * 1e-3, solved.get_node(&node).expect("the potential of the device"));
+        }
+    }
+}
+
+#[test]
+fn a_local_written_between_its_reads_gives_each_read_the_value_it_had_there() {
+    // `s` is 2 before the write that multiplies it by 3. Each block reads it before the write and after it, with the write in the
+    // list of the reads, in an arm (one taken, one not), in a loop (54 after three), in a loop that contributes, in the argument of
+    // a call (6 passed, 12 given), in a part of a tuple and in the contribution itself
+    let row = DeviceRow {
+        items: "fn doubled(x: f64) -> f64 { x + x }",
+        params: "r: f64 = 4.0; l: f64 = 3.0;",
+        devices: &[
+            ("let s = r.sqrt(); i(a, gnd) +> v(a) * 1.0e-3 * s; s = s * l; i(a, gnd) +> v(a) * 1.0e-3 * s;", 2.0 + 6.0),
+            ("let s = r.sqrt(); i(a, gnd) +> v(a) * 1.0e-3 * s; if r > 1.0 { s = s * l; } i(a, gnd) +> v(a) * 1.0e-3 * s; if r > 10.0 { s = 0.0; } i(a, gnd) +> v(a) * 1.0e-3 * s;", 2.0 + 6.0 + 6.0),
+            ("let s = r.sqrt(); i(a, gnd) +> v(a) * 1.0e-3 * s; for k in 0..3 { s = s * l; } i(a, gnd) +> v(a) * 1.0e-3 * s;", 2.0 + 54.0),
+            ("for k in 0..2 { let s = r.sqrt(); i(a, gnd) +> v(a) * 1.0e-3 * s; s = s * l; i(a, gnd) +> v(a) * 1.0e-3 * s; }", 2.0 * (2.0 + 6.0)),
+            ("let s = r.sqrt(); i(a, gnd) +> v(a) * 1.0e-3 * s; let t = doubled({ s = s * l; s }); i(a, gnd) +> v(a) * 1.0e-3 * s; i(a, gnd) +> v(a) * 1.0e-3 * t;", 2.0 + 6.0 + 12.0),
+            ("let p = (r.sqrt(), l); i(a, gnd) +> v(a) * 1.0e-3 * p.0; p.0 = p.0 * l; i(a, gnd) +> v(a) * 1.0e-3 * p.0;", 2.0 + 6.0),
+            ("let s = r.sqrt(); i(a, gnd) +> v(a) * 1.0e-3 * s; i(a, gnd) +> v(a) * 1.0e-3 * doubled({ s = s * l; s }); i(a, gnd) +> v(a) * 1.0e-3 * s;", 2.0 + 12.0 + 6.0),
+        ],
+    };
+    row.assert(&mut row.running());
 }
 
 #[test]

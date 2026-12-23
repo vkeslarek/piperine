@@ -329,6 +329,12 @@ impl<'ir> Constancy<'ir> {
                 }
             }
         }
+        // nor does one hold a write an input makes: it runs where its function evaluates the input
+        for input in &self.inputs {
+            for local in &self.expressions[input].written {
+                self.constant.remove(local);
+            }
+        }
         loop {
             let before = self.constant.len();
             for statement in lists.iter().flatten() {

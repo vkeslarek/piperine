@@ -224,7 +224,7 @@ impl<'c, 'ir> PreparedLayout<'c, 'ir> {
                 }
             }
         }
-        let mut placed: Vec<(SourcePosition, PreparedCode)> = needed.into_iter().map(|statement| (self.demand.position(statement), PreparedCode::Statement(statement))).collect();
+        let mut placed: Vec<(SourcePosition, PreparedCode)> = needed.into_iter().map(|statement| (self.demand.position(statement).clone(), PreparedCode::Statement(statement))).collect();
         placed.extend(self.demand.items.iter().zip(0u32..).map(|(item, index)| (item.position.clone(), PreparedCode::Item(index))));
         placed.sort_by(|(first, _), (second, _)| first.cmp(second));
         placed.into_iter().map(|(_, code)| code).collect()

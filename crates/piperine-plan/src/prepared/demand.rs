@@ -10,7 +10,7 @@ use super::StorableType;
 use super::constancy::Constancy;
 
 /// A place in the source order of a body: the path of indices from the block down, an outer one before those under it.
-#[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) struct SourcePosition(Vec<u32>);
 
 impl SourcePosition {
@@ -75,9 +75,15 @@ impl Demand {
         walk.demand.sorted()
     }
 
-    /// Where `statement` stands.
-    pub(super) fn position(&self, statement: StatementId) -> SourcePosition {
-        self.positions.get(&statement).cloned().unwrap_or_default()
+    /// Where `statement` stands; the walk has met it, for a read stands under the statements that bind what it reads.
+    pub(super) fn position(&self, statement: StatementId) -> &SourcePosition {
+        &self.positions[&statement]
+    }
+
+    /// Whether `statement` runs before what stands at `position`. The walk goes in the order the code runs, so a statement it has
+    /// not met yet does not.
+    fn runs_before(&self, statement: StatementId, position: &SourcePosition) -> bool {
+        self.positions.get(&statement).is_some_and(|at| at < position)
     }
 
     /// The constant statements the functions leave out.
@@ -214,7 +220,7 @@ impl<'c, 'ir> DemandWalk<'c, 'ir> {
                     at = *expression;
                 }
                 Expression::Local(local) => {
-                    let writes = self.constancy.writers(*local).iter().filter(|writer| self.demand.position(**writer) < *position).count();
+                    let writes = self.constancy.writers(*local).iter().filter(|writer| self.demand.runs_before(**writer, position)).count();
                     path.reverse();
                     return Some(PlaceValue { local: *local, writes, path });
                 }
