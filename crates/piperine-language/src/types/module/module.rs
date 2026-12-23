@@ -167,7 +167,7 @@ impl ModuleTyping<'_, '_> {
         let file = self.state.design.declaration_data(decl).file;
         let span = self.state.design.type_node(written).span;
         let name = self.state.design.declaration_data(decl).name.as_ref().map_or_else(String::new, |n| n.text.clone());
-        let element = element.name(self.state.design);
+        let element = element.source_name(self.state.design);
         let message = format!("`{element}` does not implement `Nature`: the signal `{name}` is a carrier of a nature (§5.1.4), and a discrete signal that holds a `{element}` is a `Bit<{element}>`");
         self.coded(file, "E0187", span, message, "no nature");
         true
