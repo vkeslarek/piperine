@@ -44,6 +44,19 @@ impl ConstEval<'_, '_> {
         Some(self.run_option_row(expr, method, recv, args, bindings))
     }
 
+    /// What the panic of the `unwrap` or `expect` call `expr` on a `None` says: the message of an `expect` (H.4 rule 2), its
+    /// last argument, when it is a text the evaluation knows.
+    fn panic_of_none(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> String {
+        let message = match &self.design.expression_node(expr).kind {
+            BodyExpressionKind::MethodCall { arguments, .. } | BodyExpressionKind::Call { arguments, .. } => arguments.last().map(|argument| argument.value),
+            _ => None,
+        };
+        match message.and_then(|message| self.text_of_expression(message, bindings).ok()) {
+            Some((_, text)) => format!("`expect` of a `None`: {text} (H.4 rule 2)"),
+            None => "`unwrap` of a `None` (H.4 rule 2)".to_string(),
+        }
+    }
+
     /// One row of `Option`.
     pub(super) fn run_option_row(&mut self, expr: BodyExpressionId, method: CalleeMethod, recv: BodyExpressionId, args: &[BodyExpressionId], bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         let receiver = self.fold(recv, bindings)?;
@@ -54,7 +67,7 @@ impl ConstEval<'_, '_> {
             (CalleeMethod::IsSome, held) => known(held.is_some()),
             (CalleeMethod::IsNone, held) => known(held.is_none()),
             (CalleeMethod::Unwrap | CalleeMethod::Expect, Some(value)) => Ok(value),
-            (CalleeMethod::Unwrap | CalleeMethod::Expect, None) => Err(ConstFault::Panic { expression: expr, what: "`unwrap` of a `None` (H.4 rule 2)".to_string() }),
+            (CalleeMethod::Unwrap | CalleeMethod::Expect, None) => Err(ConstFault::Panic { expression: expr, what: self.panic_of_none(expr, bindings) }),
             (CalleeMethod::UnwrapOr, Some(value)) => {
                 self.fold(args[0], bindings)?;
                 Ok(value)

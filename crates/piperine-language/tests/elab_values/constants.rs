@@ -241,3 +241,11 @@ fn ref01_ac1_row_constant_family_reached_evaluate_form_type() {
     let forms = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/refusal/forms.rs")).expect("the refusal table is readable");
     assert!(!forms.contains("ConstantForm"), "the `Constant` family and its rows are deleted");
 }
+
+#[test]
+fn an_expect_of_a_none_says_its_message_at_elaboration() {
+    // H.4 rule 2 (T264): the diagnostic of `expect` carries its message, `E0104` at elaboration
+    let source = "fn o() -> u8? { None }\nconst K: u8 = o().expect(\"no tap\");\nmodule Top() { p: u8 = K; }";
+    let Err(found) = WrittenPosition::value_of(source) else { panic!("{source} is refused") };
+    assert!(found.iter().any(|(code, message)| code == "E0104" && message.contains("`expect` of a `None`: no tap")), "{found:?}");
+}
