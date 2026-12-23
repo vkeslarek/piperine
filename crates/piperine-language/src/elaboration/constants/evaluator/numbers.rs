@@ -406,14 +406,14 @@ impl ConstEval<'_, '_> {
                 let digits = NumberLiteral::new(text).plain_digits();
                 match digits.parse::<f64>() {
                     Ok(value) => known(TypeConstant::Real(IrReal::new(value))),
-                    Err(_) => Err(ConstFault::mistyped(expr, "an integer literal")),
+                    Err(_) => Err(ConstFault::internal(expr, "an integer literal the check gave no type")),
                 }
             }
             LiteralKind::Integer(text) => match (self.width(expr), NumberLiteral::new(text).integer_value()) {
                 // An `i8` literal `128` is the operand of a unary `-` (the checker allowed it): it
                 // wraps to -128 here and the minus wraps it back.
                 (Some(width), Some(value)) => known(width.wrap(value as i128)),
-                _ => Err(ConstFault::mistyped(expr, "an integer literal")),
+                _ => Err(ConstFault::internal(expr, "an integer literal the check gave no type")),
             },
             LiteralKind::Str { .. } => self.literal_text(expr, kind),
         }
