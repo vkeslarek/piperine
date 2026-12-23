@@ -284,6 +284,16 @@ impl TangentFrame {
         TangentFrame { kind, locals, tangent_of: BTreeMap::new(), function_values: BTreeMap::new(), held, per_call, written: Vec::new(), loops: Vec::new(), exit_loops: BTreeSet::new(), closure_exits: Vec::new(), closure_calls: BTreeSet::new(), point: HeldAtPoint::default(), reading_point: false, unread: 0, need: Need::default(), bound, values: scan.values, written_tangents: Written::default(), deferred: BTreeSet::new(), pairs: BTreeMap::new(), deferred_parts: BTreeSet::new(), widened: BTreeSet::new(), root: None, pending: BTreeSet::new(), waiting: Vec::new(), changing: BTreeMap::new(), tangent_statements: 0 }
     }
 
+    /// Adds what the code `body` says of the locals from `first` on, which the walk just added for it.
+    pub(crate) fn scan_added(&mut self, builder: &IrBuilder, first: u32, body: ExpressionId) {
+        let added = Self::scanned(builder, self.kind, Vec::new(), &[], Some(body));
+        self.held.extend(added.held);
+        self.held.extend((first..).zip(self.locals.iter().skip(first as usize)).filter(|(_, local)| local.mutable).map(|(local, _)| local));
+        self.per_call.extend(added.per_call);
+        self.bound.extend(added.bound);
+        self.values.extend(added.values);
+    }
+
     /// Whether `local` is held from its first binding: a read of it is bound before a statement written after it may change it.
     pub(crate) fn holds(&self, local: u32) -> bool {
         self.held.contains(&local)

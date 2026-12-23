@@ -152,6 +152,11 @@ impl Differentiation<'_> {
         self.moved(expression, TangentLayout::IN_PLACE)
     }
 
+    /// A copy of `expression` whose locals sit `first` places further on.
+    pub(crate) fn copied_past(&mut self, expression: ExpressionId, first: u32) -> Result<ExpressionId, NotDifferentiable> {
+        self.moved(expression, TangentLayout { params: 0, tangent_params: first })
+    }
+
     /// A copy of `statement` over the same locals.
     pub(crate) fn copied_statement(&mut self, statement: StatementId, origin: &IrOrigin) -> Result<StatementId, NotDifferentiable> {
         self.moved_statement(statement, TangentLayout::IN_PLACE, origin)

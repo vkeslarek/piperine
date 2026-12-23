@@ -781,6 +781,9 @@ impl Differentiation<'_> {
     /// `function(arguments)`, wanted: the pair the tangent function of `function` returns, bound, when an argument moves.
     fn flat_call(&mut self, expression: ExpressionId, function: FunctionId, arguments: &[ExpressionId], value_type: &ValueType, origin: &IrOrigin) -> Result<Flat, NotDifferentiable> {
         let differentiated = self.calls_a_tangent_function(function);
+        if differentiated && self.is_written_out(function, arguments) {
+            return self.flat_written_call(expression, function, arguments, value_type, origin);
+        }
         let asked: Vec<(ExpressionId, bool)> = arguments.iter().map(|argument| (*argument, differentiated)).collect();
         let flats = self.flat_operands(&asked, true)?;
         if !flats.iter().any(|flat| flat.moves) {
@@ -857,7 +860,7 @@ impl Differentiation<'_> {
     }
 
     /// `expression` becomes `value`, code the walk made and `need` does not know, walked.
-    fn flat_in_its_place(&mut self, expression: ExpressionId, value: ExpressionId) -> Result<Flat, NotDifferentiable> {
+    pub(super) fn flat_in_its_place(&mut self, expression: ExpressionId, value: ExpressionId) -> Result<Flat, NotDifferentiable> {
         self.builder.replace_expression(expression, Expression::Block { statements: Vec::new(), value: Some(value) });
         self.flat_all(value)
     }
@@ -986,7 +989,7 @@ impl Differentiation<'_> {
     }
 
     /// Writes `let local = value;`, the statement `statement`, and the tangent of `value`, walked with the result `flat`, beside it.
-    fn let_in_place(&mut self, statement: StatementId, local: u32, value: ExpressionId, flat: Flat) -> Result<(), NotDifferentiable> {
+    pub(super) fn let_in_place(&mut self, statement: StatementId, local: u32, value: ExpressionId, flat: Flat) -> Result<(), NotDifferentiable> {
         self.write_given(statement)?;
         let origin = self.origin_of(value);
         let function = self.frozen_function(value);

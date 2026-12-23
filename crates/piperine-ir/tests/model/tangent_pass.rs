@@ -722,6 +722,47 @@ fn a_ddx_in_a_closure_and_an_argument_through_a_pointer_are_refused() {
 }
 
 #[test]
+fn a_function_given_a_closure_is_written_where_it_is_called() {
+    // `apply(f, x) = f(f(x)) + x`, `f = |q| q * q * k` with `k = v(a)`: at `u`, `f(f(u)) = k^3 u^4`. With `u = 2 v`, `16 v^7 + 2 v`:
+    // `112 v^6 + 2` and `672 v^5`; one copy of `apply` a call, so two calls add
+    let function_type = ValueType::Fn(vec![ValueType::F64], Box::new(ValueType::F64));
+    let program = |b: &mut IrBuilder| {
+        let mut s = Writer::new(b);
+        let (f, x) = (s.local(0, function_type.clone()), s.local(1, ValueType::F64));
+        let inner = s.add(Expression::CallValue { callee: f, arguments: vec![x] }, ValueType::F64);
+        let outer = s.local(0, function_type.clone());
+        let twice = s.add(Expression::CallValue { callee: outer, arguments: vec![inner] }, ValueType::F64);
+        let x = s.local(1, ValueType::F64);
+        let sum = s.binary(BinaryOp::Add, twice, x);
+        let apply = s.function("apply", &[("f", function_type.clone()), ("x", ValueType::F64)], &[], ValueType::F64, sum);
+        let k = s.variable();
+        let bind = s.bind(0, k);
+        let (p, q, k) = (s.local(1, ValueType::F64), s.local(1, ValueType::F64), s.local(0, ValueType::F64));
+        let square = s.binary(BinaryOp::Mul, p, q);
+        let body = s.binary(BinaryOp::Mul, square, k);
+        let closure = s.add(Expression::Closure { params: vec![1], body }, function_type.clone());
+        let hold = s.bind(2, closure);
+        let call = |s: &mut Writer<'_>| {
+            let (two, v) = (s.real(2.0), s.variable());
+            let argument = s.binary(BinaryOp::Mul, two, v);
+            let f = s.local(2, function_type.clone());
+            s.add(Expression::Call { function: apply, arguments: vec![f, argument] }, ValueType::F64)
+        };
+        let (first, second) = (call(&mut s), call(&mut s));
+        let value = s.binary(BinaryOp::Add, first, second);
+        let locals = vec![Program::local("k", ValueType::F64, false), Program::local("q", ValueType::F64, false), Program::local("f", function_type.clone(), false)];
+        Program { locals, statements: vec![bind, hold], value }
+    };
+    let v: f64 = 0.7;
+    // the machine runs a closure over the locals of the code that calls it, so only the code of the pass, where the call is written out, runs
+    for (order, derivative) in [(1, 2.0 * (112.0 * v.powi(6) + 2.0)), (2, 2.0 * 672.0 * v.powi(5))] {
+        let (value, found) = TangentPass::nth(order, v, program);
+        value.assert_close(&Value::Real(2.0 * (16.0 * v.powi(7) + 2.0 * v)), 1e-12, "the value");
+        found.assert_close(&Value::Real(derivative), 1e-12, "the derivative");
+    }
+}
+
+#[test]
 fn a_closure_called_on_its_own_result_reads_each_argument_once() {
     // `f(f(v))` with `f = |x| x * k`, `k = 3v`: v (3v)² = 9v³; and `h(h(v))` with `h = |x| x * x`: v⁴
     let x = 0.7f64;

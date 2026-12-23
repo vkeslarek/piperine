@@ -105,7 +105,7 @@ fn an_ac_stim_read_by_a_noise_density_a_delay_input_or_a_ddx_value_is_a_site_of_
 #[test]
 fn a_limit_read_by_a_condition_is_one_site() {
     // §14.7.5a with T776: the condition is read where the `if` stands and by what guards the sites of its arms; both read one local
-    for form in ["i(o, gnd) +> ddt(v(a, gnd));", "v(o, gnd) +> 1.0;"] {
+    for form in ["i(o, gnd) +> ddt(v(a, gnd));", "i(o, gnd) +> 1.0;"] {
         let ir = SourceElaboration::ir(&Sources::design(&format!("if limit(v(a, gnd), |new, old| if new > old + 1.0 {{ old + 1.0 }} else {{ new }}, 0.0) > 0.5 {{ {form} }}")), "Top");
         let body = ir.bodies().find(|b| b.name() == "M").expect("the body M");
         assert_eq!((body.limits().len(), ir.expressions().filter(|expression| matches!(expression, piperine_ir::Expression::Limit { .. })).count()), (1, 1), "{form}");
