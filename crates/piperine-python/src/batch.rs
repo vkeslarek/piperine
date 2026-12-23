@@ -2,11 +2,13 @@
 //! the run with the keywords over it, lays the arguments of the batch over its batch keys, builds one `CompiledDesign` and runs
 //! the batch with the GIL released. Each point reaches the Python callback with the GIL, on the calling thread, in index order.
 //!
-//! A batch is stopped by one `CancelToken`, the request's own `cancel` or a fresh one. The pending signals are read at each
-//! point, so `KeyboardInterrupt` cancels the token and is raised once the batch has returned; an exception of the callback does
-//! the same. A point that is running when the signal arrives is seen when it ends.
+//! The batch runs on a thread of its own while the calling thread waits ([`SignalWait`]). It is stopped by one `CancelToken`,
+//! the request's own `cancel` or a fresh one: a signal whose handler raises cancels it, which stops a point inside its
+//! analysis, and the exception is raised once the batch has returned; an exception of the callback does the same.
 
 use std::sync::Arc;
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::thread;
 
 use piperine_api::{
     Batch, BatchOptions, BatchReport, BatchSink, CancelToken, CheckVerdict, Combine, CompiledDesign, Distribution, DrawOutcome, DrawScope, Failure,
@@ -18,6 +20,7 @@ use pyo3::types::{PyBool, PyDict, PyString, PyTuple};
 
 use crate::failure::{FailureMap, MappedFailure};
 use crate::request::KeywordOverrides;
+use crate::signal_wait::SignalWait;
 use crate::table::NativeTable;
 use crate::value::PythonValue;
 
@@ -155,44 +158,37 @@ impl<'py> BatchArguments<'py> {
     }
 }
 
-/// What the batch is lent while it runs: the Python callback, the token and the first exception raised.
-struct PointSink {
-    /// The host's `on_point`, which the facade wraps.
-    callback: Option<Py<PyAny>>,
-    /// The batch's token, cancelled by an exception.
-    token: CancelToken,
-    /// The exception of the callback or of a signal, raised when the batch has returned.
-    raised: Option<PyErr>,
+/// What the thread of a batch tells the calling thread.
+enum BatchMessage {
+    /// A point is done, in the order of the points; the thread waits until it is answered.
+    Point {
+        /// The number of the point.
+        index: u32,
+        /// The value of each param the point sets.
+        values: Vec<(String, HostValue)>,
+        /// The table of its run, or why it has none.
+        result: Result<PointResult, MappedFailure>,
+    },
+    /// The batch returned.
+    Done(Result<BatchReport, Failure>),
 }
 
-impl PointSink {
-    /// Reads the pending signals, then calls the callback with the point's index, values and result: the table of a point that
-    /// ran, else the exception of its failure.
-    fn deliver(&self, py: Python<'_>, index: u32, values: &[(String, HostValue)], result: &Result<PointResult, Failure>) -> PyResult<()> {
-        py.check_signals()?;
-        let Some(callback) = &self.callback else { return Ok(()) };
-        let given = PyDict::new(py);
-        for (path, value) in values {
-            given.set_item(path, PythonValue::of_cell(py, &value.cell())?)?;
-        }
-        let outcome = match result {
-            Ok(point) => Py::new(py, NativeTable { table: point.table.clone() })?.into_any(),
-            Err(failure) => FailureMap::create(py, &MappedFailure::of(failure))?,
-        };
-        callback.call1(py, (index, given, outcome))?;
-        Ok(())
-    }
+/// The sink the batch is lent on its own thread: each point goes to the calling thread, which the batch waits for, so that a
+/// token the callback cancels stops the batch before its next point.
+struct PointRelay {
+    /// Where the points go.
+    messages: Sender<BatchMessage>,
+    /// Where the calling thread says it is done with one.
+    answers: Receiver<()>,
 }
 
-impl BatchSink for PointSink {
-    /// Delivers the point; after the first exception nothing more is delivered.
+impl BatchSink for PointRelay {
+    /// Hands the point over and waits. A caller that is gone answers nothing and waits for nothing.
     fn point(&mut self, index: u32, values: &[(String, HostValue)], result: &Result<PointResult, Failure>) {
-        if self.raised.is_some() {
-            return;
-        }
-        if let Err(error) = Python::with_gil(|py| self.deliver(py, index, values, result)) {
-            self.raised = Some(error);
-            self.token.cancel();
+        let result = result.as_ref().map(Clone::clone).map_err(MappedFailure::of);
+        if self.messages.send(BatchMessage::Point { index, values: values.to_vec(), result }).is_ok() {
+            // an error here is the caller gone, which the batch's token already answers
+            let _ = self.answers.recv();
         }
     }
 }
@@ -345,21 +341,78 @@ impl<'py> PyBatch<'py> {
         Batch::of(&self.spec).map_err(|failure| FailureMap::keyword(self.arguments.given.py(), &failure))
     }
 
-    /// Builds the design and runs `batch` on it, the GIL released, then raises what the callback or a signal raised.
+    /// Builds the design and runs `batch` on it, both on a thread of their own, while this one hands each point to the
+    /// callback and reads the pending signals; then raises what the callback or a signal raised. A build that is running
+    /// when the token is cancelled ends first: `rustc` is not stopped, and no point starts after it.
     fn run(&self, batch: &Batch) -> PyResult<BatchReport> {
         let py = self.arguments.given.py();
         let settings = Settings::from_environment().map_err(|error| FailureMap::raised(py, &Failure::Backend(error.to_string())))?;
-        let (project, spec) = (&self.project, &self.spec);
-        let design = py.allow_threads(|| CompiledDesign::build(project, spec, &settings)).map_err(|failure| FailureMap::raised(py, &failure))?;
-        py.check_signals()?;
+        let (project, spec, settings) = (&*self.project, &self.spec, &settings);
         let options = BatchOptions { jobs: spec.jobs, cancel: Some(self.token.clone()) };
-        let mut sink = PointSink { callback: self.on_point.as_ref().map(|callback| callback.clone_ref(py)), token: self.token.clone(), raised: None };
-        let lent = &mut sink;
-        let ran = py.allow_threads(|| batch.run(&design, spec, &options, lent));
-        if let Some(error) = sink.raised {
-            return Err(error);
-        }
+        let options = &options;
+        let mut wait = SignalWait::new(self.token.clone());
+        let ran = thread::scope(|scope| -> Result<BatchReport, Failure> {
+            let (messages, mut received) = mpsc::channel();
+            let (answer, answers) = mpsc::channel();
+            let worker = thread::Builder::new()
+                .name("piperine-batch".to_string())
+                .spawn_scoped(scope, move || {
+                    let mut relay = PointRelay { messages: messages.clone(), answers };
+                    let ran = CompiledDesign::build(project, spec, settings).and_then(|design| {
+                        if options.cancel.as_ref().is_some_and(CancelToken::is_cancelled) {
+                            return Err(Failure::Cancelled);
+                        }
+                        batch.run(&design, spec, options, &mut relay)
+                    });
+                    // nobody is left to tell when the calling thread is gone
+                    let _ = messages.send(BatchMessage::Done(ran));
+                })
+                .map_err(|error| Failure::Backend(format!("could not start the batch thread: {error}")))?;
+            let ran = loop {
+                match wait.receive(py, &mut received) {
+                    Some(BatchMessage::Point { index, values, result }) => {
+                        self.deliver(py, &mut wait, index, &values, result);
+                        // the thread is gone only when it panicked, which the join below reports
+                        let _ = answer.send(());
+                    }
+                    Some(BatchMessage::Done(ran)) => break Some(ran),
+                    None => break None,
+                }
+            };
+            match (worker.join(), ran) {
+                (Ok(()), Some(ran)) => ran,
+                _ => Err(Failure::Backend("the batch thread stopped without a result".to_string())),
+            }
+        });
+        wait.finish()?;
         ran.map_err(|failure| FailureMap::raised(py, &failure))
+    }
+
+    /// Hands a point to the callback: its index, its values and the table of a point that ran, else the exception of its
+    /// failure. After the first exception nothing more is handed over; an exception of the callback is such a one.
+    fn deliver(&self, py: Python<'_>, wait: &mut SignalWait, index: u32, values: &[(String, HostValue)], result: Result<PointResult, MappedFailure>) {
+        wait.read_signals(py);
+        let Some(callback) = &self.on_point else { return };
+        if wait.interrupted() {
+            return;
+        }
+        if let Err(error) = PyBatch::call(py, callback, index, values, result) {
+            wait.hold(error);
+        }
+    }
+
+    /// Calls `on_point(index, values, outcome)`.
+    fn call(py: Python<'_>, callback: &Py<PyAny>, index: u32, values: &[(String, HostValue)], result: Result<PointResult, MappedFailure>) -> PyResult<()> {
+        let given = PyDict::new(py);
+        for (path, value) in values {
+            given.set_item(path, PythonValue::of_cell(py, &value.cell())?)?;
+        }
+        let outcome = match result {
+            Ok(point) => Py::new(py, NativeTable { table: point.table })?.into_any(),
+            Err(failure) => FailureMap::create(py, &failure)?,
+        };
+        callback.call1(py, (index, given, outcome))?;
+        Ok(())
     }
 
     /// The `RequestError(P0010)` of a batch this host refuses.

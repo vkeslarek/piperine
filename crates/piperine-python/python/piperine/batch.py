@@ -5,8 +5,8 @@ the batch (each ``None`` leaves the run table's key), ``jobs``, ``on_point`` and
 ``Session``. ``on_point(index, values, outcome)`` is called on the calling thread, in the order of the
 points: ``values`` maps each param the point sets to its value, ``outcome`` is a :class:`PointResult` or
 the :class:`piperine.Failure` of a point that did not run. ``KeyboardInterrupt``, or any exception of
-``on_point``, cancels the batch and is raised once the running points are done; a ``cancel=`` token the
-caller cancels raises :class:`piperine.CancelledError`.
+``on_point``, cancels the batch: a running point stops inside its analysis and the exception is raised. A
+``cancel=`` token the caller cancels raises :class:`piperine.CancelledError`.
 """
 
 from __future__ import annotations

@@ -9,6 +9,7 @@
 //! - `design`: a design built once that opens sessions, and the token that cancels a run.
 //! - `session`: opening a selected run over the host's settings.
 //! - `batch`: a sweep, a Monte Carlo run and an optimization over one compiled design, and their reports.
+//! - `signal_wait`: the wait of the calling thread on a running analysis, which `KeyboardInterrupt` cancels.
 //! - `record`: the collector and the Python mirror of one delivered record.
 //! - `table`: the typed result table as columns of cells.
 //! - `value`: one typed cell or record field as its Python value.
@@ -41,6 +42,10 @@ mod design;
 /// The native session mirror.
 #[cfg(feature = "python")]
 mod session;
+
+/// The wait that reads signals while an analysis runs.
+#[cfg(feature = "python")]
+mod signal_wait;
 
 /// The native batch calls and their reports.
 #[cfg(feature = "python")]
