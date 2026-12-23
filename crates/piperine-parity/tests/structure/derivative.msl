@@ -652,8 +652,8 @@ module RebindAtCallBench() {
 }
 analog for RebindAtCallBench { v(a, gnd) +> 0.7; }
 
-/// A constant argument of a chosen closure assigned in an `if` arm before the call: what the arm leaves is not known at the
-/// call, so the argument may move and the call is refused (`E0459`).
+/// A constant argument of a chosen closure assigned in an `if` arm before the call: the argument holds what the arm that ran left,
+/// with its tangent.
 module ArmBeforeCall(a: Electrical, o: Electrical) {}
 analog for ArmBeforeCall {
     let k = v(a, gnd) * v(a, gnd);

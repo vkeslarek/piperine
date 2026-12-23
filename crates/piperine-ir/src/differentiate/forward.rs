@@ -955,12 +955,13 @@ impl Differentiation<'_> {
     /// Notes what the locals hold after `statement`, for which no tangent statement is written here: the one `beside` it was
     /// written by an earlier walk, or no `ddx` reads it.
     fn note_given(&mut self, statement: StatementId, data: &Statement, beside: Option<TangentStatement>) -> Result<(), NotDifferentiable> {
-        let (local, value, whole) = match data {
-            Statement::Let { local, initial_value } => (*local, *initial_value, true),
-            Statement::Assign { place, operator, value } => (place.local, *value, place.path.is_empty() && operator.is_none()),
+        let (local, value, function) = match data {
+            Statement::Let { local, initial_value } => (*local, *initial_value, self.frozen_function(*initial_value)),
+            Statement::Assign { place, operator: None, value } => (place.local, *value, self.function_after(place, *value)),
+            // an operator works on a number: the functions beside it stay
+            Statement::Assign { place, value, .. } => (place.local, *value, self.code()?.point.function_value(place.local)),
             _ => return Ok(()),
         };
-        let function = if whole { self.frozen_function(value) } else { None };
         let frame = self.code()?;
         frame.note_written(local, function, beside.is_some_and(|beside| beside.zero));
         if !matches!(data, Statement::Let { .. }) {
@@ -1052,7 +1053,7 @@ impl Differentiation<'_> {
         let tangent = if carries { self.written_tangent(tangent, becomes, &origin) } else { self.again(becomes) };
         // the whole local holds what it was given; a part written leaves its tangent 0 only where it was and the part's is
         let whole = place.path.is_empty();
-        let function = if whole { self.frozen_function(becomes) } else { None };
+        let function = self.function_after(&place, becomes);
         let path = self.path_again(&place.path);
         self.write_tangent(Statement::Assign { place: Place { local: slot, path }, operator: None, value: tangent }, &origin)?;
         let frame = self.code()?;

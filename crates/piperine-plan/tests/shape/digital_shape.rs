@@ -1073,9 +1073,9 @@ impl Resolved {
 
     /// The resolver of two `bool` drives into a `u8`: `v = resolve(d0, d1)` over one instance per count.
     fn resolver(b: &mut IrBuilder) -> BodyId {
-        let zero = b.expression(piperine_ir::Expression::Integer(0), ValueAliases::unsigned(8), Resolved::at(4));
         let by_count: Vec<_> = (0..=2u64)
             .map(|count| {
+                let zero = b.expression(piperine_ir::Expression::Integer(0), ValueAliases::unsigned(8), Resolved::at(4));
                 b.function(piperine_ir::BuildFunctionSpec {
                     name: format!("resolve~{count}"),
                     origin: Resolved::at(4),

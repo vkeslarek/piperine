@@ -107,6 +107,11 @@ impl SiteUses {
         !Self::expressions_in(builder, id).into_iter().filter_map(|at| builder.expression_kind(at)).any(stands_in_the_block)
     }
 
+    /// Whether `id` holds a `limit` or an `ac_stim`, whose site reads the statement it is in.
+    pub(super) fn holds_a_solver_input(builder: &IrBuilder, id: LoweredExpr) -> bool {
+        Self::expressions_in(builder, id).into_iter().filter_map(|at| builder.expression_kind(at)).any(|kind| matches!(kind, Expression::Limit { .. } | Expression::Stimulus { .. }))
+    }
+
     // ---- where the marks are ------------------------------------------------------------------
 
     /// Notes what `id` holds; whether it holds a mark and whether it leaves a loop outside it.

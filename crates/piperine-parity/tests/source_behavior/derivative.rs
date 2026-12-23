@@ -272,8 +272,8 @@ fn a_call_of_a_function_value_reads_its_argument_and_callee_as_they_are_at_the_c
     for ((node, value), found) in nodes.iter().zip([3.8, 1.47, 1.47, 2.8]).zip(DerivativeOperatingPoint::outputs_of("RebindAtCallBench", &nodes)) {
         ToleranceContract::DC_VOLTAGE.assert(&Point::new("rebind at the call", &format!("v({node})"), Coordinate::Time(0.0)), value, found);
     }
-    // an argument assigned in an arm before the call may move there: `E0459`
-    assert_eq!(DerivativeOperatingPoint::refusal_codes(&DerivativeModels::project(), "ArmBeforeCallBench"), ["E0459"]);
+    // an argument an arm that did not run would have assigned: `f(2)`, `2 k`, 4 x = 2.8
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("arm before the call", "v(o)", Coordinate::Time(0.0)), 2.8, DerivativeOperatingPoint::output_of("ArmBeforeCallBench", "o"));
 }
 
 #[test]

@@ -45,13 +45,16 @@ impl AnalogLowering<'_, '_, '_> {
         let (variable, reversed) = self.ddx_variable_of(scope, probe, terminals)?;
         let value = self.values().lower_expression(scope, value)?;
         let value_type = self.type_of(value);
+        // a `limit` or an `ac_stim` runs in a statement of the block, whether the derivative reads its value or not
+        let mut statements = Vec::new();
+        let value = if SiteUses::holds_a_solver_input(&self.state.builder, value) { self.values().read_once(scope, &mut statements, "ddx_value", value, &origin) } else { value };
         let derivative = self.emit(Expression::Ddx { value, variable }, value_type.clone(), origin.clone());
         self.state.analog.undifferentiated.push(UndifferentiatedCall { derivative, file: scope.values.file, span });
         let derivative = if reversed { self.emit(Expression::Unary { operator: piperine_ir::UnaryOp::Neg, expression: derivative }, value_type, origin.clone()) } else { derivative };
         let probe_span = self.state.design.expression_node(probe).span;
         let name = self.state.design.file_data(scope.values.file).text.get(probe_span.range()).unwrap_or("probe").to_string();
-        self.state.digital.structure.partial_derivatives.push(PartialDerivative { name, origin });
-        Some(derivative)
+        self.state.digital.structure.partial_derivatives.push(PartialDerivative { name, origin: origin.clone() });
+        Some(self.values().after(statements, derivative, &origin))
     }
 
     /// `statements`, the code of an `analog` block or of a reaction over the locals of `scope`, with every `ddx` in them replaced by

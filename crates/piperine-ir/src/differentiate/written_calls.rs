@@ -11,14 +11,14 @@ use crate::ids::{ExpressionId, FunctionId};
 use crate::model::{Expression, IrOrigin, Statement, ValueType};
 
 use super::forward::Flat;
-use super::shape::Tangent;
+use super::shape::{Tangent, TangentShape};
 use super::{Differentiation, NotDifferentiable};
 
 impl Differentiation<'_> {
     /// Whether the call of `function` with `arguments` is written where it stands.
     pub(crate) fn is_written_out(&self, function: FunctionId, arguments: &[ExpressionId]) -> bool {
         let Some(data) = self.builder.function_data(function) else { return false };
-        let is_given_a_function = data.params.iter().zip(arguments).any(|(param, argument)| matches!(param.value_type, ValueType::Fn(..)) && self.frozen_function(*argument).is_some());
+        let is_given_a_function = data.params.iter().zip(arguments).any(|(param, argument)| TangentShape::holds_function(self.builder, &param.value_type) && self.frozen_function(*argument).is_some());
         is_given_a_function && self.builder.tangent_function(function).is_none() && !self.calls_itself(function)
     }
 

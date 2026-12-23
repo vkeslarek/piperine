@@ -60,7 +60,7 @@ pub(crate) struct TangentStatement {
 }
 
 /// A walk over the expressions reached from one through operands, which gives each once however many parents read it.
-struct OperandWalk {
+pub(super) struct OperandWalk {
     /// The expressions met and not given yet.
     open: Vec<ExpressionId>,
     /// Every expression met.
@@ -69,17 +69,17 @@ struct OperandWalk {
 
 impl OperandWalk {
     /// The walk from `root`.
-    fn from(root: ExpressionId) -> Self {
+    pub(super) fn from(root: ExpressionId) -> Self {
         OperandWalk { open: vec![root], met: BTreeSet::from([root]) }
     }
 
     /// The next expression of the walk, whose operands [`OperandWalk::follow`] adds.
-    fn next(&mut self) -> Option<ExpressionId> {
+    pub(super) fn next(&mut self) -> Option<ExpressionId> {
         self.open.pop()
     }
 
     /// Adds `operands` to what the walk gives, but for those it has met.
-    fn follow(&mut self, operands: Vec<ExpressionId>) {
+    pub(super) fn follow(&mut self, operands: Vec<ExpressionId>) {
         for operand in operands {
             if self.met.insert(operand) {
                 self.open.push(operand);
@@ -431,30 +431,6 @@ impl Differentiation<'_> {
             return Ok(value);
         }
         Ok(self.add_expression(Expression::Block { statements, value: Some(value) }, body_type.clone(), &origin))
-    }
-
-    /// The function value `value` holds, as an expression that names its leaves whatever is written after it: `value` itself
-    /// when it reads no held local of a function type, what a held local holds here when it is a read of one (`point.rs`),
-    /// and `None` when the leaves are not named or a held function value it reads may change before the call.
-    pub(crate) fn frozen_function(&self, value: ExpressionId) -> Option<ExpressionId> {
-        self.dispatch_of(value)?;
-        let frame = self.frame.as_ref()?;
-        if let Some(Expression::Local(local)) = self.builder.expression_kind(value)
-            && frame.holds(*local)
-        {
-            return frame.point.function_value(*local);
-        }
-        // a closure's body runs where it is called, over its params and the copies of what it captured
-        let held_function = |local: u32| frame.holds(local) && matches!(frame.locals.get(local as usize).map(|l| &l.value_type), Some(ValueType::Fn(..)));
-        let mut walk = OperandWalk::from(value);
-        while let Some(at) = walk.next() {
-            match self.builder.expression_kind(at) {
-                Some(Expression::Local(local)) if held_function(*local) => return None,
-                Some(Expression::Closure { .. }) | None => {}
-                Some(kind) => walk.follow(kind.operands()),
-            }
-        }
-        Some(value)
     }
 
     /// Whether `expression` reads a local held from its first binding, which a statement written after it may change.

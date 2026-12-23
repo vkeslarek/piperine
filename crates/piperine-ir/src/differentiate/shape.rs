@@ -78,6 +78,27 @@ impl TangentShape {
         }
     }
 
+    /// Whether a value of `value_type` is a function value or has one in it.
+    pub(crate) fn holds_function(builder: &IrBuilder, value_type: &ValueType) -> bool {
+        Self::holds_function_within(builder, value_type, &mut Vec::new())
+    }
+
+    /// [`TangentShape::holds_function`], with the nominal types `inside` already being asked about.
+    fn holds_function_within(builder: &IrBuilder, value_type: &ValueType, inside: &mut Vec<IrTypeId>) -> bool {
+        match value_type {
+            ValueType::Fn(..) => true,
+            ValueType::Tuple(parts) => parts.iter().any(|part| Self::holds_function_within(builder, part, inside)),
+            ValueType::Array(element, _) => Self::holds_function_within(builder, element, inside),
+            ValueType::Struct(id) | ValueType::Enum(id) if !inside.contains(id) => {
+                inside.push(*id);
+                let holds = builder.type_entry(*id).is_some_and(|data| Self::field_types(&data.kind).iter().any(|field| Self::holds_function_within(builder, field, inside)));
+                inside.pop();
+                holds
+            }
+            _ => false,
+        }
+    }
+
     /// Whether a value of `value_type` may hold a value of a type it is part of, whose tangent would be rebuilt without end.
     pub(crate) fn is_recursive(builder: &IrBuilder, value_type: &ValueType) -> bool {
         Self::recurs(builder, value_type, &mut Vec::new())

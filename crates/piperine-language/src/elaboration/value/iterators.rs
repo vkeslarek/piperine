@@ -282,7 +282,7 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// `value` after `statements`: a block when there are any.
-    pub(super) fn after(&mut self, statements: Vec<LoweredStmt>, value: LoweredExpr, origin: &IrOrigin) -> LoweredExpr {
+    pub(in crate::elaboration) fn after(&mut self, statements: Vec<LoweredStmt>, value: LoweredExpr, origin: &IrOrigin) -> LoweredExpr {
         if statements.is_empty() {
             return value;
         }
