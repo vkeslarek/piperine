@@ -370,6 +370,9 @@ impl<'r> CellReader<'r> {
     /// a force of the host, the bytes under it, so that a function that writes a part of the net never hands forced
     /// bytes back as its own.
     fn fill_write(&self, c: &CellReading, out: &mut [u8]) {
+        if !self.store.is_forcing() {
+            return self.fill(c, 0, out);
+        }
         let CellSource::Pin { pin, aspect: PinAspect::Value } = c.source else { return self.fill(c, 0, out) };
         let under = match self.pins[pin] {
             DigitalBinding::Net(net) => self.store.under_force(net, self.store.array(net).map(|_| 0)),
