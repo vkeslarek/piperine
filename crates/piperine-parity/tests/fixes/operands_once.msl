@@ -1,0 +1,47 @@
+// The operands of `get` and `contains` are evaluated once each, in the order they are written (§1.5.18, H.6): an argument that
+// assigns a local assigns it once. Rows `a<k>` and nets `lv<k>`.
+module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+// the element at 1 is 2, and `n` is 1: 2 + 10
+fn row1() -> f64 { let n = 0usize; let o = [1.0, 2.0, 3.0].get({ n += 1; n }); o.unwrap_or(0.0) + 10.0 * n as f64 }
+// 1 is not below 1, and `n` is 1
+fn row2() -> f64 { let n = 0; let held = (0..1).contains({ n += 1; n }); (if held { 100.0 } else { 0.0 }) + n as f64 }
+// the bounds are read before the argument assigns the local they read: 5 is in 0..=5
+fn row3() -> f64 { let n = 5; let held = (0..=n).contains({ n -= 5; n + 5 }); (if held { 100.0 } else { 0.0 }) + n as f64 }
+// the argument is evaluated where the low bound alone decides
+fn row4() -> f64 { let n = 0; let held = (7..9).contains({ n += 1; n }); (if held { 100.0 } else { 0.0 }) + n as f64 }
+// the array is read before the index assigns it
+fn row5() -> f64 { let a = [1.0, 2.0]; let o = a.get({ a = [7.0, 8.0]; 1 }); o.unwrap_or(0.0) + a[0] }
+fn pick(which: u8) -> f64 { if which == 1 { row1() } else if which == 2 { row2() } else if which == 3 { row3() } else if which == 4 { row4() } else { row5() } }
+module P(p: Electrical) { which: u8 = 1; level: f64 = pick(which); }
+analog for P { v(p, gnd) +> level; }
+module B(p: Electrical) { which: u8 = 1; }
+analog for B { v(p, gnd) +> pick(which); }
+module BenchP() {
+    signal a1: Electrical; let load1 = Resistor { r: 1k }(a1, gnd); let s1 = P(a1);
+    signal a2: Electrical; let load2 = Resistor { r: 1k }(a2, gnd); let s2 = P { which: 2 }(a2);
+    signal a3: Electrical; let load3 = Resistor { r: 1k }(a3, gnd); let s3 = P { which: 3 }(a3);
+    signal a4: Electrical; let load4 = Resistor { r: 1k }(a4, gnd); let s4 = P { which: 4 }(a4);
+    signal a5: Electrical; let load5 = Resistor { r: 1k }(a5, gnd); let s5 = P { which: 5 }(a5);
+}
+module BenchB() {
+    signal a1: Electrical; let load1 = Resistor { r: 1k }(a1, gnd); let s1 = B(a1);
+    signal a2: Electrical; let load2 = Resistor { r: 1k }(a2, gnd); let s2 = B { which: 2 }(a2);
+    signal a3: Electrical; let load3 = Resistor { r: 1k }(a3, gnd); let s3 = B { which: 3 }(a3);
+    signal a4: Electrical; let load4 = Resistor { r: 1k }(a4, gnd); let s4 = B { which: 4 }(a4);
+    signal a5: Electrical; let load5 = Resistor { r: 1k }(a5, gnd); let s5 = B { which: 5 }(a5);
+}
+module Osc(out clk: Bit = false) {
+    f: f64 = 500M where f > 0.0;
+}
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+module Drive(in clk: Bit, out lv: Bit<f64> = 0.0) { which: u8 = 1; }
+digital for Drive { on clk.rise() { lv <- pick(which); } }
+module BenchD() {
+    signal clk: Bit; let o = Osc(clk);
+    signal lv1: Bit<f64>; let d1 = Drive(clk, lv1);
+    signal lv2: Bit<f64>; let d2 = Drive { which: 2 }(clk, lv2);
+    signal lv3: Bit<f64>; let d3 = Drive { which: 3 }(clk, lv3);
+    signal lv4: Bit<f64>; let d4 = Drive { which: 4 }(clk, lv4);
+    signal lv5: Bit<f64>; let d5 = Drive { which: 5 }(clk, lv5);
+}

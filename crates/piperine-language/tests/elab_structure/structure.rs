@@ -164,6 +164,33 @@ fn a_probe_in_the_selector_of_a_potential_capable_branch_is_e0414() {
 }
 
 #[test]
+fn a_probe_reaches_a_selector_through_what_the_block_assigns_and_aggregates() {
+    // §11 rule 3: the selector reads the probe through an assigned local, an assignment a probe decides, a part of a tuple, an
+    // element, the variant a probe chose and a loop a probe ends
+    for analog in [
+        "let b = 0.0; if v(p) > 0.5 { b = 1.0; } if b > 0.5 { v(p, n) +> 1.0; }",
+        "let b = 0.0; b += v(p); if b > 0.5 { v(p, n) +> 1.0; }",
+        "let t = (v(p) > 0.5, 1.0); if t.0 { v(p, n) +> 1.0; }",
+        "let t = (0.0, 1.0); t.0 = v(p); if t.0 > 0.5 { v(p, n) +> 1.0; }",
+        "let a = [0.0, v(p)]; if a[1] > 0.5 { v(p, n) +> 1.0; }",
+        "let o = if v(p) > 0.5 { Some(1.0) } else { None }; if let Some(x) = o { v(p, n) +> 1.0; }",
+        "let b = 0.0; while b < v(p) { b += 1.0; } if b > 2.5 { v(p, n) +> 1.0; }",
+    ] {
+        let (codes, _, message) = Device::refusal(analog);
+        assert_eq!(codes, ["E0414"], "{analog}");
+        assert!(message.contains("(p, n)") && message.contains("the probe of (p, gnd)"), "{analog}: {message}");
+    }
+    // a value beside the probe, one the block assigned since and one it assigns later read none: a switch branch
+    for analog in [
+        "let t = (v(p), now() > 1u); if t.1 { v(p, n) +> 1.0; }",
+        "let b = v(p); b = now(); if b > 1u { v(p, n) +> 1.0; }",
+        "let b = now(); if b > 1u { v(p, n) +> 1.0; } b = v(p);",
+    ] {
+        assert_eq!(Device::kinds(&Device::ir(analog)), [BranchKind::Switch], "{analog}");
+    }
+}
+
+#[test]
 fn a_probe_selecting_between_flow_contributions_is_accepted() {
     // §11 rule 3 binds a branch that has a potential contribution: a probe may choose between the
     // flow contributions of a branch that has none, and between the expressions of a potential
@@ -715,5 +742,15 @@ fn a_selector_that_reads_params_through_a_let_fixes_the_kind() {
             assert_eq!(variant.branches().iter().map(|b| b.kind).collect::<Vec<_>>(), [kind], "`{selector}` with short = {short}");
             assert!(variant.params()[0].structural, "`short` is structural");
         }
+    }
+}
+
+#[test]
+fn an_unrolled_loop_over_a_range_wider_than_64_bits_names_its_count_past_the_bound() {
+    // §1 rule 11: 2^30 iterations are more than 2^24, whatever the type of the bounds
+    for (range, count) in [("0u128..(1u128 << 30)", "1073741824"), ("0u128..=(1u128 << 30)", "1073741825"), ("0..(1 << 30)", "1073741824")] {
+        let (codes, _, message) = Device::refusal(&format!("for k in {range} {{ i(p, n) +> 0.0; }}"));
+        assert_eq!(codes, ["E0104"], "{range}");
+        assert!(message.contains(count), "{range}: {message}");
     }
 }

@@ -50,10 +50,12 @@ pub(in crate::elaboration) enum SymbolicStep {
 pub(in crate::elaboration) struct SymbolicPass {
     /// The loop.
     pub(in crate::elaboration) looped: BodyExpressionId,
-    /// The value a range counts at this pass, the place of the element, or how many passes ran before it.
-    pub(in crate::elaboration) position: i128,
-    /// The position after the last one, of a `for`.
-    pub(in crate::elaboration) end: Option<i128>,
+    /// How many passes ran before it.
+    pub(in crate::elaboration) position: usize,
+    /// How many passes a `for` has.
+    pub(in crate::elaboration) end: Option<usize>,
+    /// The integers a `for` over a range counts, one a pass.
+    pub(in crate::elaboration) counted: Option<std::rc::Rc<[TypeConstant]>>,
     /// The array a `for` goes over, as it was where the loop began.
     pub(in crate::elaboration) sequence: Option<EventSourceBinding>,
     /// Whether what the condition of a `while` tests ran for this pass and is held. An exit in it leaves the loop around this one.
@@ -367,13 +369,17 @@ impl AnalogLowering<'_, '_, '_> {
     /// Binds the pattern `pattern` of the `for` of `pass` to what this pass goes over: the number of a range, or the element of the
     /// array as it was where the loop began. `None` after a diagnostic.
     pub(in crate::elaboration) fn bind_pass(&mut self, scope: &mut ElaboratorScope, pattern: PatternId, pass: &SymbolicPass) -> Option<()> {
-        let Some(sequence) = &pass.sequence else {
+        let place = pass.position;
+        if let Some(value) = pass.counted.as_deref().and_then(|counted| counted.get(place)) {
             for name in self.state.design.pattern_bindings(pattern) {
-                self.hold_constant(scope, name, TypeConstant::Integer(pass.position), pass.looped);
+                self.hold_constant(scope, name, *value, pass.looped);
             }
             return Some(());
+        }
+        let Some(sequence) = &pass.sequence else {
+            self.internal_error("a pass of a `for` over neither a range nor an array");
+            return None;
         };
-        let place = usize::try_from(pass.position).ok()?;
         let element_type = match self.typed(sequence.source()) {
             Some(CheckedType::Array(element, _)) => Some(*element),
             _ => None,

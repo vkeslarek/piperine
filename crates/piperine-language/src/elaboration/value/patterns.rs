@@ -290,6 +290,12 @@ impl ValueLowering<'_, '_, '_> {
         if scope.digital.no_locals || self.simple_read(scrutinee) {
             return Some((PatternSubject::Reread(scrutinee), Vec::new()));
         }
+        self.held_subject(scope, scrutinee)
+    }
+
+    /// The value of `scrutinee` held in a local of its own, whatever a guard assigns after, and the `let` that binds it; `None` after a
+    /// diagnostic.
+    pub(super) fn held_subject(&mut self, scope: &mut ElaboratorScope, scrutinee: BodyExpressionId) -> Option<(PatternSubject, Vec<LoweredStmt>)> {
         let lowered = self.lower_expression(scope, scrutinee)?;
         let ty = self.type_of(lowered);
         let index = scope.values.locals.len() as u32;

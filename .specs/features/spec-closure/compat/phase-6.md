@@ -301,3 +301,12 @@ the head pins the earlier behaviour (grep of the `if` and `match` selectors of e
   passed: `H([v(p), v(p)])` with `x: [f64; n]` and `n = 3` elaborated. Lengths inside the type arguments of an `Option` or of another
   generic type, a range, an iterator and a function type are compared as well, for a generic function too.
 - T897, accepted-after: `[f64; N + n]` in a generic module, over a generic parameter and a param, folds in the body; it was `E0104`.
+
+## The phase 6 review, findings 1 to 12 (2026-12-23)
+
+- Behaves-otherwise: a `break` after a run's `continue` (1), a length or `WIDTH` with a cast or a wrap (3), a written operator at elaboration
+  (4), `p.part op= v` beside an event (5), a closure over an assigned name in the head of a `for` (6), the inner choice of an event function
+  (7), an argument of `get` and `contains` that assigns (9) and a guard that assigns the scrutinee (10) now do what the specification says.
+- Accepted-after: a generation (2), an unrolled loop, a compiled loop and the loop of an event function (11) over a range wider than 64
+  bits; an assignment to the variable of an unrolled loop (12, §1.5.12: the name a `for` binds is a local, and so a place).
+- Refused-after: `E0414` where a selector reads a probe through an assigned local, a tuple, a field, an element or a payload (8, §11 rule 3).

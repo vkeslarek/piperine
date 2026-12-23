@@ -9,10 +9,9 @@
 //! event: two equal guards are two pins that fire together, never two different values.
 
 use super::DigitalLowering;
-use piperine_ir::{Event, Expression, ExpressionId as LoweredExpr, IrOrigin, ValueType};
+use piperine_ir::{Event, EventSource, Expression, ExpressionId as LoweredExpr, IrOrigin, ValueType};
 
 use super::elements::ElementLookup;
-use super::events::Disjunct;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::msl::Diagnostic;
 use crate::pom::{BodyExpressionId, BodyExpressionKind};
@@ -60,8 +59,9 @@ impl DigitalLowering<'_, '_, '_> {
         let disjuncts = disjuncts?;
         let mut arms = Vec::with_capacity(disjuncts.len());
         for disjunct in disjuncts {
-            let event = self.read_event(&disjunct);
-            arms.push(self.fired_arm(event, disjunct.continuous, disjunct.origin)?);
+            let guard = self.split_guard(&disjunct);
+            let event = self.read_event(&disjunct.source, &guard.discrete, &disjunct.origin);
+            arms.push(self.fired_arm(event, guard.continuous, disjunct.origin)?);
         }
         self.disjunction(&arms)
     }
@@ -88,14 +88,14 @@ impl DigitalLowering<'_, '_, '_> {
         self.conjunction(&operands)
     }
 
-    /// The event of the body that `disjunct` reads: an unguarded one equal to it (§13 rule 2, the
+    /// The event of the body that a read of `source` under the conjuncts `discrete` is: an unguarded one equal to it (§13 rule 2, the
     /// head's first), else one appended.
-    pub(super) fn read_event(&mut self, disjunct: &Disjunct) -> u32 {
-        if disjunct.discrete.is_empty()
-            && let Some(held) = self.state.digital.structure.events.iter().position(|e: &Event| e.guard.is_none() && e.source == disjunct.source)
+    pub(super) fn read_event(&mut self, source: &EventSource, discrete: &[LoweredExpr], origin: &IrOrigin) -> u32 {
+        if discrete.is_empty()
+            && let Some(held) = self.state.digital.structure.events.iter().position(|e: &Event| e.guard.is_none() && e.source == *source)
         {
             return held as u32;
         }
-        self.add_event(disjunct.source.clone(), &disjunct.discrete, disjunct.origin.clone())
+        self.add_event(source.clone(), discrete, origin.clone())
     }
 }

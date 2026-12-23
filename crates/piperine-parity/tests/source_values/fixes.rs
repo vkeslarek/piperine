@@ -1354,3 +1354,39 @@ fn the_closures_of_a_loop_over_a_sequence_capture_by_value() {
     // `filter(|x| x < g)` keeps 1 and 2 of 3; a closure that leaves early gives 2 + 4 + 0; the second sequence of a `zip`, 4 + 8
     FixesReadings::assert_rows(&["loop_captures.msl"], &[3.0, 3.0, 6.0, 12.0]);
 }
+
+#[test]
+fn the_operands_of_get_and_contains_are_evaluated_once_in_their_order() {
+    // §1.5.18: `get({ n += 1; n })` of 1, 2, 3 is 2 with `n` 1; `(0..1).contains({ n += 1; n })` is false with `n` 1; `0..=n` is
+    // 0..=5 before the argument leaves `n` 0; a value below `7` still counts 1; `a.get` reads 2 of the old array and 7 of the new
+    FixesReadings::assert_rows(&["operands_once.msl"], &[12.0, 1.0, 100.0, 1.0, 9.0]);
+}
+
+#[test]
+fn a_guard_that_assigns_the_scrutinee_leaves_the_later_tests_what_it_was() {
+    // the second arm binds 1 while `w` is 5: 1 + 50; the literal `1` still matches after `w = 2`; a guard that holds binds 4, not 9
+    FixesReadings::assert_rows(&["guard_assigns.msl"], &[51.0, 3.0, 4.0]);
+}
+
+#[test]
+fn a_loop_of_the_run_counts_integers_wider_than_64_bits() {
+    // §1.8.9: 1, 2, 3 as digits; an empty range and 5; 1 and 3 past a `continue`; -2, -1, 0 as 1, 2, 3 and a `break` at 1; the sum of
+    // a `map`; the two last values of `u128`
+    FixesReadings::assert_rows(&["wide_loops.msl"], &[123.0, 5.0, 13.0, 123.0, 6.0, 2.0]);
+}
+
+#[test]
+fn a_loop_that_unrolls_goes_over_a_range_wider_than_64_bits() {
+    // 1 + 2 + 3 A into 1 ohm; the element at 0 takes 1 A and the one at 2 takes 3 A
+    for (node, value) in [("a1", 6.0), ("a2", 1.0), ("a3", 3.0)] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("Bench", &format!("v({node})"), Coordinate::OperatingPoint), value, FixesReadings::node_op("wide_unrolled_loop.msl", "Bench", node));
+    }
+}
+
+#[test]
+fn an_iteration_of_an_unrolled_loop_assigns_its_own_variable() {
+    // §1.5.12, §1.8.9: `k += 1` over 0 and 1 gives 1 + 2; `k = 10` in the second of three iterations gives 0 + 10 + 2
+    for (node, value) in [("a1", 3.0), ("a2", 12.0)] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("Bench", &format!("v({node})"), Coordinate::OperatingPoint), value, FixesReadings::node_op("unrolled_variable_assigned.msl", "Bench", node));
+    }
+}

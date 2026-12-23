@@ -506,3 +506,22 @@ fn an_operator_assigned_to_a_part_beside_an_event_applies_to_what_the_part_held(
     assert_eq!(run.instants(SideAnalysisKind::Transient, "raised"), [10 * NS, 30 * NS], "one operator");
     assert_eq!(run.instants(SideAnalysisKind::Transient, "scaled"), [10 * NS, 30 * NS], "two, one over the other");
 }
+
+#[test]
+fn an_inner_choice_of_an_event_function_is_read_only_under_the_outer_one() {
+    // §13 rule 8 with §1.8.3: `n` is 0 and `o` is `None` at the edges of 10 ns and 20 ns, where `10 / n` and the payload would fail, and 3
+    // and `Some(true)` at 30 ns, where 10 / 3 = 3. `divided` is every change while `n` is 0, then a rise (3 > 2); `opened` a
+    // fall, then a rise; `matched` a fall, then every change (3 is not 2); `later`, whose outer choice reads the instant, as `divided`
+    let run = Scenario::of("event_functions.msl", "NestedBench").transient(50e-9, 10e-9);
+    assert_eq!(run.instants(SideAnalysisKind::Transient, "divided"), [10 * NS, 20 * NS, 30 * NS], "an `if` in an `if`");
+    assert_eq!(run.instants(SideAnalysisKind::Transient, "opened"), [20 * NS, 30 * NS], "a guard past a `let .. else`");
+    assert_eq!(run.instants(SideAnalysisKind::Transient, "matched"), [20 * NS, 30 * NS], "a `match` in a `match`");
+    assert_eq!(run.instants(SideAnalysisKind::Transient, "later"), [10 * NS, 20 * NS, 30 * NS], "under a choice made in the body");
+}
+
+#[test]
+fn an_event_function_runs_a_loop_over_a_range_wider_than_64_bits() {
+    // §1.8.9 with §13 rule 7: the second pass returns `c.rise()`, 10 ns and 30 ns; a loop that ran no pass would give the fall, 20 ns
+    let run = Scenario::of("event_functions.msl", "SteppedBench").transient(50e-9, 10e-9);
+    assert_eq!(run.instants(SideAnalysisKind::Transient, "stepped"), [10 * NS, 30 * NS]);
+}

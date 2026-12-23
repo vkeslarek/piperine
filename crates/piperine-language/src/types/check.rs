@@ -243,6 +243,7 @@ impl<'d> Checker<'d> {
         Self::in_source_order(&mut warnings);
         let mut result = self.state.result;
         result.warnings = warnings;
+        result.folded_lengths = super::folded_lengths::FoldedLengths::of_a_settled_check();
         result.stages = stages;
         result.structural_params = structural_params;
         result.emits = emits;

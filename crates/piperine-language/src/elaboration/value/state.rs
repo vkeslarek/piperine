@@ -55,8 +55,6 @@ pub(in crate::elaboration) struct UnrolledLoop {
     /// How many compiled loops (`ValueScope::loops`) the code sat in where the loop began: the exit is this loop's when no
     /// compiled loop has been opened since.
     pub(in crate::elaboration) loops: usize,
-    /// How many conditions of arms (`AnalogScope::conditions`) enclosed the loop where it began.
-    pub(in crate::elaboration) conditions: usize,
     /// The `break`s and `continue`s met under a condition that did not fold, in the order they were lowered.
     pub(in crate::elaboration) exits: Vec<RuntimeExit>,
     /// The local a `break` of the loop sets, declared unset before the first iteration; `None` until one is met.
@@ -76,7 +74,6 @@ impl UnrolledLoop {
             may_leave,
             decisions: scope.values.decisions,
             loops: scope.values.loops.len(),
-            conditions: scope.analog.conditions.len(),
             exits: Vec::new(),
             left: None,
             skipped: None,
@@ -178,13 +175,10 @@ pub(in crate::elaboration) struct ValueScope {
     /// holds a site, an event, and any `let` of code that binds no local (`inline_lets`).
     pub(in crate::elaboration) let_sources: BTreeMap<DeclarationId, BodyExpressionId>,
     /// The initializer of each local a plain `let` bound: a condition that reads the local reads
-    /// what it holds (`selectors.rs`).
+    /// what it holds (`analog/probe_flow.rs`).
     pub(in crate::elaboration) local_initializers: BTreeMap<u32, LoweredExpr>,
     /// The names each function or closure that reaches a site was bound among, by the name bound (`intrinsic_reach.rs`).
     pub(in crate::elaboration) callable_environments: BTreeMap<DeclarationId, std::rc::Rc<crate::elaboration::digital::emitting_callables::CapturedNames>>,
-    /// The conditions under which each flag of an exit of an unrolled loop is set (`control.rs`): a condition that reads the flag
-    /// reads them (`selectors.rs`).
-    pub(in crate::elaboration) exit_conditions: BTreeMap<u32, Vec<LoweredExpr>>,
     /// Whether a plain `let` binds no local and stands for its source expression at each read: the argument of an event is an
     /// expression of its own, which has no local to bind one to (§13 rule 4).
     pub(in crate::elaboration) inline_lets: bool,
@@ -247,7 +241,6 @@ impl ValueScope {
             let_sources: BTreeMap::new(),
             local_initializers: BTreeMap::new(),
             callable_environments: BTreeMap::new(),
-            exit_conditions: BTreeMap::new(),
             inline_lets: false,
             loops: Vec::new(),
             result: None,

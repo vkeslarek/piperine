@@ -8,13 +8,16 @@
 //! is taken by an `impl` whose integer type holds every value it is written with; two that take it leave the choice to the
 //! default `i32` when exactly one of them takes that, and are otherwise `E0181`, as two that take a float literal are.
 
-use std::collections::HashMap;
+use std::cell::RefCell;
+use std::collections::{BTreeSet, HashMap};
+use std::rc::Rc;
 
 use crate::msl::Span;
 use crate::pom::{BodyExpressionId, BodyExpressionKind, DeclarationId, FileId, PomResolution};
 
 use super::ExpressionTyping;
 
+use crate::types::generics::substitution::ClosedLiterals;
 use crate::types::{CheckedType, ConstTerm, GenericValue, Substitution};
 
 /// The default width of a float literal no use fixes (§1.4.2).
@@ -230,6 +233,10 @@ pub(in crate::types) struct LiteralMark {
 pub(in crate::types) struct LiteralVariables {
     /// Each variable by its number.
     slots: Vec<VariableSlot>,
+    /// The variables of the declarations being checked.
+    open: BTreeSet<u32>,
+    /// What each variable of the declarations whose end was reached is.
+    closed: Rc<RefCell<ClosedLiterals>>,
     /// The literals typed by a variable, in the order they were typed.
     literals: Vec<OpenLiteral>,
     /// The variable of each integer literal typed with no type expected, by where it is written: a literal typed again (an
@@ -289,6 +296,7 @@ impl LiteralVariables {
     pub(in crate::types) fn float_literal(&mut self, file: FileId, span: Span, raw: &str) -> CheckedType {
         let variable = self.slots.len() as u32;
         self.slots.push(VariableSlot::Open);
+        self.open.insert(variable);
         self.literals.push(OpenLiteral { file, span, raw: raw.to_string(), variable, negated: None });
         CheckedType::open_float(variable)
     }
@@ -302,6 +310,7 @@ impl LiteralVariables {
         }
         let variable = self.slots.len() as u32;
         self.slots.push(VariableSlot::Integer(IntegerSlot { signed: None, width: None, caller: None, values: WrittenValues::of(value, negated) }));
+        self.open.insert(variable);
         self.literals.push(OpenLiteral { file, span, raw: raw.to_string(), variable, negated: Some(negated) });
         self.integer_literals.insert((file, span), variable);
         CheckedType::OpenInteger(variable)
@@ -788,6 +797,10 @@ impl LiteralVariables {
                 _ => {}
             }
         }
+        for variable in self.open.split_off(&(mark.variables as u32)) {
+            let (width, integer) = self.settled_variable(variable);
+            self.closed.borrow_mut().hold(variable, width, integer);
+        }
         let literals = self.literals.split_off(mark.literals.min(self.literals.len()));
         for literal in &literals {
             self.integer_literals.remove(&(literal.file, literal.span));
@@ -958,28 +971,43 @@ impl LiteralVariables {
     }
 
     /// [`LiteralVariables::settled`] as it would be had `open` taken the type `wanted`; nothing is written.
-    pub(in crate::types) fn settled_with(&self, open: &CheckedType, wanted: &CheckedType) -> Substitution {
-        let mut trial = self.clone();
-        let _met = trial.meet(open, wanted);
-        trial.settled()
+    pub(in crate::types) fn settled_with(&mut self, open: &CheckedType, wanted: &CheckedType) -> Substitution {
+        // an open type is of a variable of a declaration being checked, and so is each variable tied to it
+        let held: Vec<(u32, VariableSlot)> = self.open.iter().map(|variable| (*variable, self.slots[*variable as usize])).collect();
+        let links = self.width_links.clone();
+        let _met = self.meet(open, wanted);
+        let settled = self.settled();
+        for (variable, slot) in held {
+            self.slots[variable as usize] = slot;
+        }
+        self.width_links = links;
+        settled
     }
 
     /// The substitution that replaces every variable of the check by the type it settled to, or by its default (§1.4.2) when
     /// no declaration's end reached it: what the result keeps once the check is done, no variable left.
     pub(in crate::types) fn settled(&self) -> Substitution {
-        let mut substitution = Substitution::new();
-        for variable in 0..self.slots.len() as u32 {
-            match self.integer_slot(variable) {
-                Some(slot) => {
-                    let defaulted = slot.defaulted();
-                    let width = defaulted.caller.map_or_else(|| ConstTerm::Value(i128::from(defaulted.width.unwrap_or(DEFAULT_INTEGER_WIDTH))), ConstTerm::Param);
-                    substitution.bind_width(variable, width);
-                    substitution.bind_integer(variable, defaulted.known_type(variable, variable));
-                }
-                None => substitution.bind_width(variable, ConstTerm::Value(i128::from(self.width(variable).unwrap_or(DEFAULT_WIDTH)))),
+        let mut substitution = Substitution::over_closed(&self.closed);
+        for variable in &self.open {
+            let (width, integer) = self.settled_variable(*variable);
+            substitution.bind_width(*variable, width);
+            if let Some(ty) = integer {
+                substitution.bind_integer(*variable, ty);
             }
         }
         substitution
+    }
+
+    /// The width `variable` settled to, or its default, and, for that of an integer literal, its type.
+    fn settled_variable(&self, variable: u32) -> (ConstTerm, Option<CheckedType>) {
+        match self.integer_slot(variable) {
+            Some(slot) => {
+                let defaulted = slot.defaulted();
+                let width = defaulted.caller.map_or_else(|| ConstTerm::Value(i128::from(defaulted.width.unwrap_or(DEFAULT_INTEGER_WIDTH))), ConstTerm::Param);
+                (width, Some(defaulted.known_type(variable, variable)))
+            }
+            None => (ConstTerm::Value(i128::from(self.width(variable).unwrap_or(DEFAULT_WIDTH))), None),
+        }
     }
 }
 

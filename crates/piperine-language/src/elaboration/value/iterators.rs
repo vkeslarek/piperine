@@ -395,17 +395,38 @@ impl ValueLowering<'_, '_, '_> {
         self.emit(Expression::Block { statements, value: Some(value) }, value_type, origin.clone())
     }
 
+    /// `span`, a length of an integer type wider than 64 bits, or 2^63 when it is more: no loop runs that many times (§1 rule 11), so
+    /// either ends one alike, and the cast to `usize` keeps it.
+    fn capped_length(&mut self, scope: &mut ElaboratorScope, span: LoweredExpr, origin: &IrOrigin) -> LoweredExpr {
+        let ty = self.type_of(span);
+        // held where the range is not empty: the difference of the bounds of an empty one may have no value
+        let mut statements = Vec::new();
+        let held = self.hold(scope, &mut statements, "span", span);
+        let (compared, kept) = (self.read(scope, held, origin), self.read(scope, held, origin));
+        let (limit, most) = (self.emit(Expression::Integer(1 << 63), ty.clone(), origin.clone()), self.emit(Expression::Integer(1 << 63), ty.clone(), origin.clone()));
+        let past = self.emit(Expression::Binary { operator: BinaryOp::GreaterThan, left: compared, right: limit }, ValueType::Bool, origin.clone());
+        let capped = self.emit(Expression::If { condition: past, then: most, otherwise: kept }, ty, origin.clone());
+        self.after(statements, capped, origin)
+    }
+
     /// The number of integers of the range of `element` whose bounds are held in `bounds`, a
     /// `usize` held in a local (H.6 rule 3): nothing when the bound is not above the first value.
     fn range_length(&mut self, scope: &mut ElaboratorScope, prelude: &mut Vec<LoweredStmt>, bounds: (u32, u32), element: &ValueType, inclusive: bool, origin: &IrOrigin) -> LoweredExpr {
         let usize_ty = ValueType::UnsignedInteger(64);
-        let wide = if matches!(element, ValueType::Integer(_)) { ValueType::Integer(64) } else { usize_ty.clone() };
+        let wide = if element.is_wide_integer() {
+            element.clone()
+        } else if matches!(element, ValueType::Integer(_)) {
+            ValueType::Integer(64)
+        } else {
+            usize_ty.clone()
+        };
         let (low, high) = (self.read(scope, bounds.0, origin), self.read(scope, bounds.1, origin));
         let test = if inclusive { BinaryOp::GreaterEqual } else { BinaryOp::GreaterThan };
         let nonempty = self.emit(Expression::Binary { operator: test, left: high, right: low }, ValueType::Bool, origin.clone());
         let (high, low) = (self.read(scope, bounds.1, origin), self.read(scope, bounds.0, origin));
         let (high, low) = (self.emit(Expression::Cast { expression: high, to: wide.clone() }, wide.clone(), origin.clone()), self.emit(Expression::Cast { expression: low, to: wide.clone() }, wide.clone(), origin.clone()));
         let span = self.emit(Expression::Binary { operator: BinaryOp::Sub, left: high, right: low }, wide.clone(), origin.clone());
+        let span = if element.is_wide_integer() { self.capped_length(scope, span, origin) } else { span };
         let mut count = self.emit(Expression::Cast { expression: span, to: usize_ty.clone() }, usize_ty.clone(), origin.clone());
         if inclusive {
             let one = self.emit(Expression::Integer(1), usize_ty.clone(), origin.clone());
@@ -816,13 +837,24 @@ impl ValueLowering<'_, '_, '_> {
     /// `r.contains(x)` of a range (H.6 rule 1): each bound the range has is tested.
     fn lower_range_contains(&mut self, scope: &mut ElaboratorScope, recv: BodyExpressionId, sought: BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
         let Some((lo, hi, inclusive)) = self.range_parts(scope, recv) else { return self.held_range_contains(scope, recv, sought, origin) };
-        let mut tests = Vec::new();
-        if let Some(lo) = lo {
-            let (low, value) = (self.lower_expression(scope, lo)?, self.lower_expression(scope, sought)?);
+        // the bounds and the value sought are evaluated once each, in the order they are written (§1.5.18)
+        let (mut statements, mut tests) = (Vec::new(), Vec::new());
+        let writes = [lo, hi, Some(sought)].into_iter().flatten().any(|operand| self.assigns(operand));
+        let low = match lo {
+            Some(lo) => Some(self.held_operand(scope, &mut statements, ("low", lo), writes, &origin)?),
+            None => None,
+        };
+        let high = match hi {
+            Some(hi) => Some(self.held_operand(scope, &mut statements, ("high", hi), writes, &origin)?),
+            None => None,
+        };
+        let sought = self.reread_operand(scope, &mut statements, ("sought", sought), &origin)?;
+        if let Some(low) = low {
+            let value = self.read_again(sought);
             tests.push(self.emit(Expression::Binary { operator: BinaryOp::LessEqual, left: low, right: value }, ValueType::Bool, origin.clone()));
         }
-        if let Some(hi) = hi {
-            let (value, high) = (self.lower_expression(scope, sought)?, self.lower_expression(scope, hi)?);
+        if let Some(high) = high {
+            let value = self.read_again(sought);
             let op = if inclusive { BinaryOp::LessEqual } else { BinaryOp::LessThan };
             tests.push(self.emit(Expression::Binary { operator: op, left: value, right: high }, ValueType::Bool, origin.clone()));
         }
@@ -833,7 +865,37 @@ impl ValueLowering<'_, '_, '_> {
         while let Some(earlier) = tests.pop() {
             result = self.emit(Expression::Binary { operator: BinaryOp::And, left: earlier, right: result }, ValueType::Bool, origin.clone());
         }
-        Some(result)
+        Some(self.after(statements, result, &origin))
+    }
+
+    /// Whether evaluating `operand` assigns a local.
+    pub(super) fn assigns(&self, operand: BodyExpressionId) -> bool {
+        !self.state.constants.written_in(operand).is_empty()
+    }
+
+    /// The operand `operand`, named after `what`, read where the result needs it: held in `statements` when one of the operands
+    /// beside it assigns a local (`writes`) or it may fail, for it is evaluated in its order whatever the others give. A scope that
+    /// holds no locals reads it in place. `None` after a diagnostic.
+    fn held_operand(&mut self, scope: &mut ElaboratorScope, statements: &mut Vec<LoweredStmt>, (what, operand): (&str, BodyExpressionId), writes: bool, origin: &IrOrigin) -> Option<LoweredExpr> {
+        let value = self.lower_expression(scope, operand)?;
+        Some(self.held_value(scope, statements, (what, value), writes, origin))
+    }
+
+    /// [`Self::held_operand`] of the operand lowered to `value`.
+    fn held_value(&mut self, scope: &mut ElaboratorScope, statements: &mut Vec<LoweredStmt>, (what, value): (&str, LoweredExpr), writes: bool, origin: &IrOrigin) -> LoweredExpr {
+        let state = &mut self.elaboration.state;
+        if scope.digital.no_locals || !writes && !state.builder.expression_can_fault(&mut state.values.fault_free, value) {
+            return value;
+        }
+        let local = self.hold(scope, statements, what, value);
+        self.read(scope, local, origin)
+    }
+
+    /// The operand `operand`, named after `what`, for more than one read ([`Self::read_again`]): computed once, in `statements`. A
+    /// scope that holds no locals computes it at each read. `None` after a diagnostic.
+    fn reread_operand(&mut self, scope: &mut ElaboratorScope, statements: &mut Vec<LoweredStmt>, (what, operand): (&str, BodyExpressionId), origin: &IrOrigin) -> Option<LoweredExpr> {
+        let value = self.lower_expression(scope, operand)?;
+        Some(if scope.digital.no_locals { value } else { self.read_once(scope, statements, what, value, origin) })
     }
 
     /// `r.is_empty()` of a range (H.6 rule 2): `!(lo < hi)`, `!(lo <= hi)` for `..=`, `false` for one that lacks a bound.
@@ -872,12 +934,17 @@ impl ValueLowering<'_, '_, '_> {
             (CalleeMethod::ArrayFirst, _, _) => self.emit(Expression::Integer(0), usize_ty.clone(), origin.clone()),
             (CalleeMethod::ArrayLast, _, _) => self.emit(Expression::Integer(i128::from(count - 1)), usize_ty.clone(), origin.clone()),
             (CalleeMethod::ArrayGet, _, [index]) => {
-                let wanted = self.lower_expression(scope, *index)?;
+                // the array and then the index are evaluated once each (§1.5.18)
+                let mut statements = Vec::new();
+                let writes = self.assigns(recv) || self.assigns(*index);
+                let array = self.held_value(scope, &mut statements, ("array", array), writes, &origin);
+                let wanted = self.reread_operand(scope, &mut statements, ("index", *index), &origin)?;
                 let limit = self.emit(Expression::Integer(i128::from(count)), usize_ty.clone(), origin.clone());
                 let inside = self.emit(Expression::Binary { operator: BinaryOp::LessThan, left: wanted, right: limit }, ValueType::Bool, origin.clone());
-                let index = self.lower_expression(scope, *index)?;
+                let index = self.read_again(wanted);
                 let read = self.emit(Expression::Index { expression: array, index }, *element, origin.clone());
-                return self.option_when(&ty, inside, read, origin);
+                let element = self.option_when(&ty, inside, read, origin.clone())?;
+                return Some(self.after(statements, element, &origin));
             }
             _ => return None,
         };

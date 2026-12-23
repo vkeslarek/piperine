@@ -94,7 +94,7 @@ impl ExpressionPrinter<'_> {
 
     /// The wide integer type `ty` as the path its associated functions are called through:
     /// `runtime::WideUnsignedInteger::<200, 4>`.
-    fn wide_path(&self, ty: &ValueType, e: ExpressionId) -> Result<String, TranspileError> {
+    pub(super) fn wide_path(&self, ty: &ValueType, e: ExpressionId) -> Result<String, TranspileError> {
         match ty {
             ValueType::UnsignedInteger(width) if *width > 64 => Ok(format!("runtime::WideUnsignedInteger::<{width}, {}>", width.div_ceil(64))),
             ValueType::Integer(width) if *width > 64 => Ok(format!("runtime::WideInteger::<{width}, {}>", width.div_ceil(64))),

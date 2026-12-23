@@ -374,3 +374,25 @@ fn a_written_operator_evaluates_each_operand_once() {
         assert_eq!(WrittenPosition::value_of(&source), Ok(value.to_string()), "{form}: {source}");
     }
 }
+
+#[test]
+fn a_length_read_again_has_the_value_of_the_instance_that_reads_it() {
+    // §3.8.3: one written length is 2 * 2 + 1 = 5 in `both::<2>()` and 2 * 300 + 1 = 601 in `both::<300>()`, and the cast 2 and 44, however
+    // often and in whatever order the instances are read; a length over a constant is one value in both, 3 * 4 = 12
+    let items = "const SIDE: usize = 3 * side();\nfn side() -> usize { 4 }\n\
+                 fn both<const N: usize>() -> usize { let a = [0.0; N * 2 + 1]; let b = [0.0; (N as u8) as usize]; let c = [0.0; SIDE + 0]; (a.len() * 100 + b.len()) * 100 + c.len() }\n";
+    for (form, value) in [("both::<2>()", "50212"), ("both::<300>()", "6014412"), ("both::<2>() + both::<300>() + both::<2>()", "6114836")] {
+        let source = format!("{items}module Top() {{ p: usize = {form}; }}");
+        assert_eq!(WrittenPosition::value_of(&source), Ok(value.to_string()), "{form}: {source}");
+    }
+}
+
+#[test]
+fn a_loop_over_one_hundred_thousand_wide_integers_ends_with_their_sum() {
+    // §1.8.9: 0 + 1 + .. + 99 999 is 100 000 * 99 999 / 2, each integer a constant of its own past 2^100; a search of the constants made
+    // so far at each one would make this 5 * 10^9 comparisons
+    let source = "fn base() -> u128 { 1u128 << 100 }\n\
+                  fn total() -> usize { let s = 0usize; for k in base()..(base() + 100_000u128) { s += (k - base()) as usize; } s }\n\
+                  module Top() { p: usize = total(); }";
+    assert_eq!(WrittenPosition::value_of(source), Ok("4999950000".to_string()));
+}

@@ -97,7 +97,9 @@ impl ValueLowering<'_, '_, '_> {
 
     /// `match scrutinee { arms }`, whose value has the base type `base`.
     pub(super) fn lower_match(&mut self, scope: &mut ElaboratorScope, scrutinee: BodyExpressionId, arms: &[BodyArm], base: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
-        let (subject, binding) = self.subject_of(scope, scrutinee)?;
+        // the scrutinee is evaluated once (§1.7), so the tests after a guard that assigns read what it was
+        let guard_assigns = arms.iter().filter_map(|arm| arm.guard).any(|guard| self.assigns(guard));
+        let (subject, binding) = if guard_assigns && !scope.digital.no_locals { self.held_subject(scope, scrutinee)? } else { self.subject_of(scope, scrutinee)? };
         let chain = self.arms_chain(scope, &subject, arms, &base, &origin)?;
         if binding.is_empty() {
             return Some(chain);

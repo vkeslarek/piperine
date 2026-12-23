@@ -127,6 +127,8 @@ pub struct Types<'d> {
     pub(super) assigned: BTreeSet<DeclarationId>,
     /// What the literal variables a type of the table still holds are read as while the check runs (§1.4.4); empty once it is done.
     pub(super) settled_literals: Substitution,
+    /// The const expressions evaluated since the check ended (`folded_lengths.rs`).
+    pub(super) folded_lengths: super::folded_lengths::FoldedLengths,
     /// The warnings of the check (§0.2).
     pub(super) warnings: Vec<DesignDiagnostic>,
 }
@@ -323,6 +325,7 @@ impl<'d> Types<'d> {
             structural_params: BTreeSet::new(),
             assigned: BTreeSet::new(),
             settled_literals: Substitution::new(),
+            folded_lengths: super::folded_lengths::FoldedLengths::default(),
             warnings: Vec::new(),
         }
     }
@@ -438,7 +441,8 @@ impl<'d> Types<'d> {
             return Some(number);
         }
         self.value_type(expr)?;
-        crate::elaboration::ConstEval::over_numbers(self.design, self, &values).counted(expr)
+        let given = |read| values.get(&read).and_then(|number| i128::try_from(*number).ok());
+        self.folded_once(expr, given, || crate::elaboration::ConstEval::over_numbers(self.design, self, &values).counted(expr))
     }
 
     /// What the literal variables a type of the table still holds are read as.
