@@ -3,7 +3,7 @@
 //! The tangent function of such a function would take the function as a pointer, which names no `f'`. The call knows what it gives,
 //! so its body is written in its place, its params bound to the arguments: inside it each call of the param is dispatched to the leaf
 //! the argument holds (`dispatch`), whose own tangent is taken. A function that calls itself has no such copy, and a function whose
-//! tangent function is given (`#[derivative]`) or made needs none.
+//! tangent function is given (`#[derivative]`) or made needs none. A value whose leaves the call does not know keeps its rule in the copy: its arguments must be held.
 
 use std::collections::BTreeSet;
 
@@ -15,10 +15,10 @@ use super::shape::{Tangent, TangentShape};
 use super::{Differentiation, NotDifferentiable};
 
 impl Differentiation<'_> {
-    /// Whether the call of `function` with `arguments` is written where it stands.
-    pub(crate) fn is_written_out(&self, function: FunctionId, arguments: &[ExpressionId]) -> bool {
+    /// Whether a call of `function` is written where it stands: it is given a function value, or a composite with one in it.
+    pub(crate) fn is_written_out(&self, function: FunctionId) -> bool {
         let Some(data) = self.builder.function_data(function) else { return false };
-        let is_given_a_function = data.params.iter().zip(arguments).any(|(param, argument)| TangentShape::holds_function(self.builder, &param.value_type) && self.frozen_function(*argument).is_some());
+        let is_given_a_function = data.params.iter().any(|param| TangentShape::holds_function(self.builder, &param.value_type));
         is_given_a_function && self.builder.tangent_function(function).is_none() && !self.calls_itself(function)
     }
 

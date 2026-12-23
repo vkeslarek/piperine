@@ -781,7 +781,7 @@ impl Differentiation<'_> {
     /// `function(arguments)`, wanted: the pair the tangent function of `function` returns, bound, when an argument moves.
     fn flat_call(&mut self, expression: ExpressionId, function: FunctionId, arguments: &[ExpressionId], value_type: &ValueType, origin: &IrOrigin) -> Result<Flat, NotDifferentiable> {
         let differentiated = self.calls_a_tangent_function(function);
-        if differentiated && self.is_written_out(function, arguments) {
+        if differentiated && self.is_written_out(function) {
             return self.flat_written_call(expression, function, arguments, value_type, origin);
         }
         let asked: Vec<(ExpressionId, bool)> = arguments.iter().map(|argument| (*argument, differentiated)).collect();
