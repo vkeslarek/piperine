@@ -53,7 +53,10 @@ scattering matrix over a frequency sweep, reads `ports`, the nodes of the top th
 ports, and `z0`, their reference impedance (50 Ω when not given, one number for every port or
 one per port). A `transient` or a `pss` run reads `fourier`, a fundamental in hertz, and with
 it `harmonics` (9 when not given, at most 99): the host then gives, beside the rows of the run,
-a Fourier table of each analog signal it prints over the last period of the fundamental.
+a Fourier table of each analog signal it prints over the last period of the fundamental. A table's
+`thd`, `hd2` and `hd3` are in percent of the fundamental. Each **MUST** be `NaN`, never 0, when
+there is nothing to take it from: no fundamental, or no listed harmonic that it needs (`thd` and
+`hd2` need `harmonics` of 2 or more, `hd3` of 3 or more).
 Appendix C.2.1 lists the defaults.
 
 These are not model text (§8.1.3).

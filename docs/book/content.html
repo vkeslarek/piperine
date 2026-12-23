@@ -12292,7 +12292,7 @@ freq        onoise        inoise
 onoise_total  5.699734e-8
 inoise_total  4.069336e-7</pre>
 
-<p><strong>Periodic steady state.</strong> <code>period</code> is the period of the drive. The solver first runs a transient of length <code>tstab</code>, then repeats one period until the state at its end equals the state at its start; the table is one period of that orbit. It needs a circuit with a periodic source, and chapter 15 runs one. With <code>fourier</code>, here or on a transient, every printed signal also gets the table of its harmonics and its distortion.</p>
+<p><strong>Periodic steady state.</strong> <code>period</code> is the period of the drive. The solver first runs a transient of length <code>tstab</code>, then repeats one period until the state at its end equals the state at its start; the table is one period of that orbit. It needs a circuit with a periodic source, and chapter 15 runs one. With <code>fourier</code>, here or on a transient, every printed signal also gets the table of its harmonics and its distortion. A current through a capacitor is 0&nbsp;A in the row at time 0, which is the operating point's, as in ngspice; a window that begins at time 0 takes in that row, so ask for two periods or more.</p>
 
 <p><strong>Scattering parameters.</strong> <code>ports</code> names the nodes where waves enter and leave, and the grid is the one of AC. The circuit is linearized at its operating point, with each port joined to ground through its reference impedance <code>z0</code>, and excited one port at a time. Chapter 15 runs one and reads its table.</p>
 

@@ -1,6 +1,6 @@
 //! The periodic steady state.
 
-use piperine_solver::prelude::PssAnalysisOptions;
+use piperine_solver::prelude::{PssAnalysisOptions, Solver};
 
 use super::run::AnalysisRun;
 use crate::failure::Failure;
@@ -21,7 +21,7 @@ impl<'s> PeriodicRunner<'s> {
 
     /// The orbit of a circuit driven with period `period`, after a transient of `tstab`.
     pub(super) fn solve(self, period: f64, tstab: f64, max_step: Option<f64>, print_step: Option<f64>) -> Result<Table, Failure> {
-        let AnalysisRun { session, mut circuit, design, held, .. } = self.run;
+        let AnalysisRun { session, circuit, delivery, design, held, .. } = self.run;
         let mut options = PssAnalysisOptions::new(period).with_tstab(tstab);
         options.time_step = max_step;
         options.max_time_step = max_step;
@@ -33,8 +33,9 @@ impl<'s> PeriodicRunner<'s> {
         // and the flow of each term of a printed branch that is no potential branch
         let flows = session.probes.iter().map(|probe| probe.flow_outputs(&circuit)).collect::<Result<Vec<_>, Failure>>()?;
         options.record_terms = flows.concat();
-        let orbit = circuit
-            .pss(options, session.context.clone())
+        let mut solver = Solver::new(circuit).with_context(session.context.clone()).with_sink(delivery).build();
+        let orbit = solver
+            .pss(options)
             .and_then(|pss| pss.solve())
             .map_err(|error| Failure::from_fault("pss", error, None, &design))?;
         // the orbit starts at `tstab` and holds one period

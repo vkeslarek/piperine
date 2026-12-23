@@ -1,6 +1,6 @@
 //! The DC sensitivity of the printed signals to params.
 
-use piperine_solver::prelude::{CircuitNet, SensitivityAnalysisOptions};
+use piperine_solver::prelude::{CircuitNet, SensitivityAnalysisOptions, Solver};
 
 use super::Session;
 use super::run::AnalysisRun;
@@ -20,7 +20,7 @@ impl<'s> SensitivityRunner<'s> {
 
     /// The sensitivity of each printed signal to each param `wrt` names.
     pub(super) fn solve(self) -> Result<Table, Failure> {
-        let AnalysisRun { session, mut circuit, design, .. } = self.run;
+        let AnalysisRun { session, circuit, delivery, design, .. } = self.run;
         let nets = circuit.nets();
         // a printed signal is a solved net, or the current of a branch that is no potential branch, which the solver
         // differentiates through its terms and keeps under `i(<instance>)`, the probe's own label
@@ -37,8 +37,9 @@ impl<'s> SensitivityRunner<'s> {
             }
         }
         let params = session.with_respect_to.iter().map(|path| (path.instance.clone(), path.param.clone())).collect();
-        let result = circuit
-            .sensitivity(SensitivityAnalysisOptions::new(outputs, params).with_terms(flows.concat()), session.context.clone())
+        let mut solver = Solver::new(circuit).with_context(session.context.clone()).with_sink(delivery).build();
+        let result = solver
+            .sensitivity(SensitivityAnalysisOptions::new(outputs, params).with_terms(flows.concat()))
             .and_then(|sens| sens.solve())
             .map_err(|error| Failure::from_fault("sens", error, None, &design))?;
         Table::sensitivities(&session.probes, &keys, &session.with_respect_to, &result)

@@ -17,6 +17,7 @@ use crate::circuit::instance::CircuitInstance;
 use crate::circuit::net::CircuitNet;
 use crate::circuit::result::{DcAnalysisResult, FlowTerm};
 use piperine_analog_solver::error::{AnalogError, SolverDomain};
+use crate::analyses::adapters::HostHooks;
 use crate::analyses::dc::DcSolver;
 use piperine_analog_solver::tolerances::Policy;
 use crate::AnalysisContext;
@@ -92,6 +93,8 @@ pub struct SensitivitySolver<'a> {
     context: AnalysisContext,
     /// Convergence tunables applied to every inner operating point (MD-04).
     pub policy: Policy,
+    /// The host's sink, which the operating point the derivatives are about is delivered to.
+    host: HostHooks<'a>,
 }
 
 impl<'a> SensitivitySolver<'a> {
@@ -101,7 +104,13 @@ impl<'a> SensitivitySolver<'a> {
         options: SensitivityAnalysisOptions,
         context: AnalysisContext,
     ) -> crate::circuit::result::Result<Self> {
-        Ok(Self { circuit, options, context, policy: Policy::default() })
+        Ok(Self { circuit, options, context, policy: Policy::default(), host: Default::default() })
+    }
+
+    /// The analysis with its operating point delivered to the host's sink of `host`, as an `ac` run delivers its own.
+    pub(crate) fn observed_by(mut self, host: HostHooks<'a>) -> Self {
+        self.host = host;
+        self
     }
 
     /// Validate one `(label, param)` pair and return its current value: the
@@ -164,6 +173,16 @@ impl<'a> SensitivitySolver<'a> {
         Ok(PerturbedPoint { values, flows })
     }
 
+    /// Solves the operating point the derivatives are about, delivered to the host; the points around it are the
+    /// differences' own and deliver nothing.
+    fn solve_nominal(&mut self) -> crate::circuit::result::Result<()> {
+        let mut operating_point = DcSolver::new(self.circuit, self.context.clone())?;
+        operating_point.policy = self.policy.clone();
+        operating_point.host = self.host.clone();
+        operating_point.solve()?;
+        Ok(())
+    }
+
     /// The flow of `term` at the operating point just solved, whose acceptance evaluated every term there.
     fn flow_at_equilibrium(&self, term: &FlowTerm) -> crate::circuit::result::Result<f64> {
         self.circuit.abi.analog.accepted_flow(&term.instance, &term.term, true).ok_or_else(|| {
@@ -198,6 +217,7 @@ impl<'a> SensitivitySolver<'a> {
             currents.push(self.param_value(label, param)?);
         }
         self.check_outputs()?;
+        self.solve_nominal()?;
 
         let mut result = SensitivityResult { derivatives: std::collections::HashMap::new() };
         let params = self.options.params.clone();
