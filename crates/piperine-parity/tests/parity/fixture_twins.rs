@@ -95,6 +95,8 @@ impl FixtureTwin {
         FixtureTwin { fixture: "nmos3_id_vgs", family: "mos3", model: "tests/spice/mosfet/mos3/nmos3_id_vgs.msl", reading: Reading::Sweep { swept: "vg", measured: "vd", rows: 26 } },
         FixtureTwin { fixture: "nmos3_load", family: "mos3", model: "tests/spice/mosfet/mos3/nmos3_load.msl", reading: Reading::OperatingPoint(&["d"]) },
         FixtureTwin { fixture: "noise_mos3_linear", family: "mos3", model: "tests/spice/mosfet/mos3/noise_mos3_linear.msl", reading: Reading::Noise { node: "d", rows: 21 } },
+        FixtureTwin { fixture: "noise_csw", family: "switch", model: "tests/fixture_twins/noise_csw.msl", reading: Reading::Noise { node: "a", rows: 11 } },
+        FixtureTwin { fixture: "noise_switch_off", family: "switch", model: "tests/fixture_twins/noise_switch_off.msl", reading: Reading::Noise { node: "a", rows: 11 } },
     ];
 
     /// The twin's file.
