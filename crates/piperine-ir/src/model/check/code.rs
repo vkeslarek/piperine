@@ -8,6 +8,15 @@ use super::{ClassCheck, TypeCheck};
 use crate::ids::ExpressionId;
 use crate::model::{BodyData, CarrierRole, ChildValue, ConvolutionSite, EventSource, Expression, Local, ObservableScope, Projection, ValueType};
 
+/// The locals the inputs of a site read.
+#[derive(Clone, Copy)]
+struct SiteLocals<'a> {
+    /// The site's own table; empty when its inputs read the body's.
+    own: &'a [Local],
+    /// Which of the body's locals are bound where the `analog` block ends.
+    block: &'a [bool],
+}
+
 impl TypeCheck<'_> {
     /// Walks the code of every body, then of every function.
     pub(super) fn code(&mut self) {
@@ -32,17 +41,19 @@ impl TypeCheck<'_> {
             self.walk_from(&mut walk, WalkStep::Expression(check, WalkPosition::top()));
         }
         self.child_param_values(body);
+        let mut block_locals = vec![false; body.locals.len()];
         if let Some(analog) = &body.analog {
             let mut walk = CodeWalk::new(Owner::of_body(ir, body, true, format!("body {}", body.name)), 0);
             for &statement in analog {
                 self.walk_from(&mut walk, WalkStep::Statement(statement, WalkPosition::top(), true));
             }
             self.site_claims(&walk);
+            block_locals = walk.bound;
         }
         self.observables(body);
         self.drives(body);
         self.events(body);
-        self.primitive_inputs(body);
+        self.primitive_inputs(body, &block_locals);
         for (k, reaction) in body.reactions.iter().enumerate() {
             let mut owner = Owner::of_body(ir, body, false, format!("body {} reaction {k}", body.name));
             owner.locals = reaction.locals.iter().map(|l| l.value_type.clone()).collect();
@@ -168,68 +179,68 @@ impl TypeCheck<'_> {
     }
 
     /// What the primitives of a body evaluate on their own: a `limit`'s `enabled` (a `bool`), a
-    /// derivative's state and `abstol`, a delay's input, time and maximum, a noise density (`f64`s).
-    fn primitive_inputs(&mut self, body: &BodyData) {
+    /// derivative's state and `abstol`, a delay's input, time and maximum, a noise density (`f64`s). Each is read where
+    /// the `analog` block ends: it may read the locals `block_locals` marks, those a top-level `let` of the block binds.
+    fn primitive_inputs(&mut self, body: &BodyData, block_locals: &[bool]) {
         let ir = self.reader.ir;
         for (k, site) in body.limits.iter().enumerate() {
             let Some(enabled) = site.enabled else { continue };
-            let mut walk = CodeWalk::new(Owner::of_body(ir, body, false, format!("body {} limit {k}", body.name)), 0);
+            let mut walk = CodeWalk::at_block_end(Owner::of_body(ir, body, false, format!("body {} limit {k}", body.name)), block_locals);
             self.require_type(&walk, enabled, &ValueType::Bool);
             self.walk_from(&mut walk, WalkStep::Expression(enabled, WalkPosition::top()));
         }
         for (k, site) in body.derivatives.iter().enumerate() {
             let roots: Vec<ExpressionId> = [site.state].into_iter().chain(site.abstol).collect();
-            self.value_input(body, format!("body {} derivative {k}", body.name), &roots);
+            self.value_input(body, format!("body {} derivative {k}", body.name), &roots, block_locals);
         }
         for (k, site) in body.delays.iter().enumerate() {
             let roots: Vec<ExpressionId> = [site.input, site.time].into_iter().chain(site.maximum).collect();
-            self.value_input_over(body, format!("body {} delay {k}", body.name), &roots, &site.locals);
+            self.value_input_over(body, format!("body {} delay {k}", body.name), &roots, SiteLocals { own: &site.locals, block: block_locals });
         }
         for (k, site) in body.last_accepted.iter().enumerate() {
-            self.value_input(body, format!("body {} last_accepted {k}", body.name), &[site.input]);
+            self.value_input(body, format!("body {} last_accepted {k}", body.name), &[site.input], block_locals);
         }
         for (k, source) in body.noise_sources.iter().enumerate() {
-            self.value_input(body, format!("body {} noise source {k}", body.name), &[source.density]);
+            self.value_input(body, format!("body {} noise source {k}", body.name), &[source.density], block_locals);
         }
         for (k, site) in body.convolutions.iter().enumerate() {
             let roots: Vec<ExpressionId> = [site.input, site.steady].into_iter().chain(site.relative_tolerance).chain(site.absolute_tolerance).collect();
             let item = format!("body {} convolution {k}", body.name);
-            self.value_input_over(body, item.clone(), &roots, &site.locals);
-            self.kernel_closures(body, item, site);
+            self.value_input_over(body, item.clone(), &roots, SiteLocals { own: &site.locals, block: block_locals });
+            self.kernel_closures(body, item, site, block_locals);
         }
     }
 
     /// The two closures of convolution site `site` of `body`, named `item`: walked as one owner's code over the
-    /// site's own locals, with no type of their own required here (their call sites in the backends give the lag
+    /// site's locals, with no type of their own required here (their call sites in the backends give the lag
     /// and the frequency).
-    fn kernel_closures(&mut self, body: &BodyData, item: String, site: &ConvolutionSite) {
-        let mut owner = Owner { value_input: true, ..Owner::of_body(self.reader.ir, body, false, item) };
-        owner.locals = site.locals.iter().map(|l| l.value_type.clone()).collect();
-        owner.mutable = site.locals.iter().map(|l| l.mutable).collect();
-        let mut walk = CodeWalk::new(owner, 0);
+    fn kernel_closures(&mut self, body: &BodyData, item: String, site: &ConvolutionSite, block_locals: &[bool]) {
+        let mut walk = self.site_walk(body, item, SiteLocals { own: &site.locals, block: block_locals });
         for root in [site.second_integral, site.response] {
             self.walk_from(&mut walk, WalkStep::Expression(root, WalkPosition::top()));
         }
     }
 
     /// The `f64` values of one primitive of `body`, named `item`, walked as one owner's code that
-    /// may read an `ac_stim` site.
-    fn value_input(&mut self, body: &BodyData, item: String, roots: &[ExpressionId]) {
-        let owner = Owner { value_input: true, ..Owner::of_body(self.reader.ir, body, false, item) };
-        self.walk_value_roots(owner, roots);
+    /// may read an `ac_stim` site and the locals `block_locals` marks.
+    fn value_input(&mut self, body: &BodyData, item: String, roots: &[ExpressionId], block_locals: &[bool]) {
+        self.value_input_over(body, item, roots, SiteLocals { own: &[], block: block_locals });
     }
 
-    /// As `value_input`, over the site's own table of `locals` in place of the body's.
-    fn value_input_over(&mut self, body: &BodyData, item: String, roots: &[ExpressionId], locals: &[Local]) {
+    /// The walk of the inputs of the site of `body` named `item`, over `locals`.
+    fn site_walk(&self, body: &BodyData, item: String, locals: SiteLocals<'_>) -> CodeWalk {
         let mut owner = Owner { value_input: true, ..Owner::of_body(self.reader.ir, body, false, item) };
-        owner.locals = locals.iter().map(|l| l.value_type.clone()).collect();
-        owner.mutable = locals.iter().map(|l| l.mutable).collect();
-        self.walk_value_roots(owner, roots);
+        if locals.own.is_empty() {
+            return CodeWalk::at_block_end(owner, locals.block);
+        }
+        owner.locals = locals.own.iter().map(|l| l.value_type.clone()).collect();
+        owner.mutable = locals.own.iter().map(|l| l.mutable).collect();
+        CodeWalk::new(owner, 0)
     }
 
-    /// The `f64` roots walked as one owner's code.
-    fn walk_value_roots(&mut self, owner: Owner, roots: &[ExpressionId]) {
-        let mut walk = CodeWalk::new(owner, 0);
+    /// As `value_input`, over the site's own table of locals when it has one.
+    fn value_input_over(&mut self, body: &BodyData, item: String, roots: &[ExpressionId], locals: SiteLocals<'_>) {
+        let mut walk = self.site_walk(body, item, locals);
         for &root in roots {
             self.require_type(&walk, root, &ValueType::F64);
             self.walk_from(&mut walk, WalkStep::Expression(root, WalkPosition::top()));

@@ -171,8 +171,8 @@ impl<'a> Body<'a> {
         self.sources_of(target).fired.iter().copied().collect()
     }
 
-    /// What flows into `target`, the reads its partials are taken against: for a branch's flow or charge and a `limit` site's
-    /// input, its `dependencies` without the reads of the statements of the `analog` block that only run with it (a statement
+    /// What flows into `target`, the reads its partials are taken against: for a branch's flow or charge and the
+    /// input of a `limit`, derivative, delay, convolution or last-accepted site, its `dependencies` without the reads of the statements of the `analog` block that only run with it (a statement
     /// kept whole for one local runs every arm, but an arm that feeds another branch moves nothing into this one); for any other
     /// target, its `dependencies`.
     pub fn partial_dependencies(&self, target: DependencyTarget) -> Dependencies {
@@ -196,6 +196,10 @@ impl<'a> Body<'a> {
             DependencyTarget::Flow(i) => (&dependencies.flow_partials, i, "branch"),
             DependencyTarget::Charge(i) => (&dependencies.charge_partials, i, "branch"),
             DependencyTarget::Limit(i) => (&dependencies.limit_partials, i, "limit site"),
+            DependencyTarget::Derivative(i) => (&dependencies.derivative_partials, i, "derivative site"),
+            DependencyTarget::DelayInput(i) => (&dependencies.delay_partials, i, "delay site"),
+            DependencyTarget::ConvolutionInput(i) => (&dependencies.convolution_partials, i, "convolution site"),
+            DependencyTarget::LastAcceptedInput(i) => (&dependencies.last_accepted_partials, i, "last-accepted site"),
             _ => return self.sources_of(target),
         };
         match list.get(i as usize) {

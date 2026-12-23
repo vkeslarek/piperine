@@ -104,8 +104,12 @@ impl<'a> DependencyWalk<'a> {
     fn limit_read(&mut self, id: ExpressionId, site: u32, seeded: bool) -> SourceValue {
         self.site_depth -= 1;
         let mut own = Sources::default();
-        for value in self.pop_count(2 + usize::from(seeded)) {
+        let values = self.pop_count(2 + usize::from(seeded));
+        for value in &values {
             own.join(&value.sources);
+        }
+        if let (Some(input), Some(slot)) = (values.first(), self.limit_inputs.get_mut(site as usize)) {
+            slot.join(&input.sources);
         }
         match self.limits.get_mut(site as usize) {
             Some(slot) => slot.join(&own),

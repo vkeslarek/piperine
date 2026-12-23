@@ -10,13 +10,13 @@
 //! statement holding a contribution or a trace gets the sums it adds to and a trace buffer of its own, which nothing reads: a contribution is the business of `terms`, a trace is never recorded by
 //! a function that writes no trace (ABI §6.6 rule 4).
 
-use piperine_ir::{ExpressionId, StatementId, ValueType};
+use piperine_ir::{ExpressionId, ValueType};
 use piperine_plan::{PlanMode, PlanSource, PlanTarget};
 
 use crate::TranspileError;
 use crate::print::frame::FrameAccess;
 use crate::print::analog::Slice;
-use crate::print::{AnalogPrinter, RecordPrinter, Text};
+use crate::print::{AnalogPrinter, Text};
 
 /// Prints the operating-point variables of one body from its plan.
 #[derive(Debug)]
@@ -30,23 +30,6 @@ impl<'p, 'a> OperatingPointPrinter<'p, 'a> {
         OperatingPointPrinter { printer }
     }
 
-    /// Whether the declaration `line` (`let mut <name> = ..`) declares a name one of `statements` uses.
-    fn declares_one_of(line: &str, statements: &[String]) -> bool {
-        let Some(rest) = line.split("let mut ").nth(1) else { return true };
-        let name: String = rest.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
-        statements.iter().any(|statement| Self::names(statement, &name))
-    }
-
-    /// Whether `text` holds the identifier `name` as a whole word, not as part of a longer identifier.
-    fn names(text: &str, name: &str) -> bool {
-        let identifier = |c: char| c.is_ascii_alphanumeric() || c == '_';
-        text.match_indices(name).any(|(at, _)| {
-            let before = text[..at].chars().next_back().is_none_or(|c| !identifier(c));
-            let after = text[at + name.len()..].chars().next().is_none_or(|c| !identifier(c));
-            before && after
-        })
-    }
-
     /// `operating_point_block` and `operating_point`, for function `k` of the plan, which runs `PlanMode::OperatingPoint`.
     pub fn function(&self, k: usize) -> Result<String, TranspileError> {
         let printer = self.printer;
@@ -54,8 +37,7 @@ impl<'p, 'a> OperatingPointPrinter<'p, 'a> {
             return Err(printer.unsupported(&format!("function {k} as the operating-point function")));
         };
         let values = self.values(&f.writes)?;
-        let block_length = printer.body.analog().map_or(0, <[StatementId]>::len);
-        let slice = printer.slice_before(PlanMode::OperatingPoint, &values, block_length, |_| false);
+        let slice = printer.input_slice(PlanMode::OperatingPoint, &values);
         let reads: Vec<(usize, PlanSource)> = f.reads.iter().copied().enumerate().filter(|(_, s)| slice.sources.contains(s)).collect();
         let mut t = Text::new();
         t.comment(&format!("{}: its operating-point variables", printer.body.name()), printer.body.origin());
@@ -85,20 +67,9 @@ impl<'p, 'a> OperatingPointPrinter<'p, 'a> {
         let mut outputs = Vec::with_capacity(values.len());
         for value in values {
             types.push(printer.values.type_of(printer.ir.expression_type(*value))?);
-            outputs.push(printer.values.expression(*value)?);
+            outputs.push(printer.values_in(PlanMode::OperatingPoint).expression(*value)?);
         }
-        let mut statements = Vec::with_capacity(slice.statements.len());
-        for id in &slice.statements {
-            statements.push(printer.values.statement(*id)?);
-        }
-        // only the sums and flags a kept statement adds to: the slice keeps no contribution it needs no value of
-        let declarations = printer.sums.as_ref().map(|sums| sums.declarations()).unwrap_or_default();
-        let mut lines: Vec<String> = declarations.into_iter().filter(|line| Self::declares_one_of(line, &statements)).collect();
-        let traces = printer.body.traces().len();
-        if traces > 0 && statements.iter().any(|line| Self::names(line, RecordPrinter::TRACES)) {
-            lines.push(format!("let mut {}: [Option<Vec<u8>>; {traces}] = Default::default();", RecordPrinter::TRACES));
-        }
-        lines.extend(statements);
+        let mut lines = printer.slice_lines(PlanMode::OperatingPoint, slice)?;
         lines.push(format!("({},)", outputs.join(", ")));
         t.line(&format!("fn operating_point_block<R: RuntimeReal>({}) -> ({},) {{", printer.block_params(reads)?, types.join(", ")));
         t.indented(|t| {

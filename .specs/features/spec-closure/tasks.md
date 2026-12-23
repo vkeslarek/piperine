@@ -151,7 +151,7 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 6d | Structure: unrolling, required and residual | T266–T268, T506, T507 | 5 |
 | 6e | Reactions and definitions | T269–T278 | 10 |
 | 6f | Elaboration values stand everywhere; A4: closure params | T279–T289, T476–T478, T585–T587, T591, T599, T657 | 20 |
-| 6g | `analog` and the body | T290–T296, T580, T593, T606, T659, T660, T757 | 13 |
+| 6g | `analog` and the body | T290–T296, T580, T593, T606, T659, T660, T757, T775–T778 | 17 |
 | 6h | The `Value` and `Analog` families; one evaluator | T297–T306, T559, T715 | 12 |
 | 6i | spice-models needs (SC22, SC24, SC25, SC26, SC27, SC28, SC29) | T730–T738 | 9 |
 | 7a | Phase 7 opens; instances without hoisting; A4: multiplicity | T307–T313, T479–T480 | 9 |
@@ -1657,7 +1657,7 @@ T230 -> T657
 Selectors, core-module inputs and `ddx` through the evaluator; the three language-side `ddx` files and the five inliners deleted; generation; the `Option` pair lowering deleted.
 
 ```
-starts: T290, T294, T295, T659, T660
+starts: T290, T294, T295, T659, T660, T775
 T269 -> T290
 T290 -> T291
 T291 -> T292
@@ -1674,6 +1674,11 @@ T290 -> T593
 T593 -> T296
 T290 -> T606
 T292 -> T757
+T775 -> T776
+T776 -> T291
+T776 -> T777
+T292 -> T778
+T777 -> T778
 T292 -> T580
 T230 -> T659
 T230 -> T660
@@ -1681,7 +1686,7 @@ T230 -> T660
 
 | Lane | Tasks, in order | Waits for (other lanes of this sub-phase) |
 | --- | --- | --- |
-| front end: elaboration | T290, T291, T292, T293, T294, T295, T593, T606, T296, T580, T659, T660, T757 | — |
+| front end: elaboration | T290, T775, T776, T291, T777, T292, T293, T294, T295, T593, T606, T296, T580, T659, T660, T757, T778 | — |
 
 **Merge point 6g**: after T296, T659 and T660, every lane of 6g is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
 
@@ -11235,9 +11240,9 @@ A function with no `self` and a constant of a trait reached through a type param
 
 #### T291: Core-module inputs through the evaluator
 
-**What**: The inputs of `noise`, `convolve`, `ddt`, `delay`, `at` lower in the block's scope through the evaluator; the rework of T58, T60, T72 is deleted and their tests pass.
+**What**: The inputs of `noise`, `convolve`, `ddt`, `delay`, `last_accepted`, `bound_step`, `ac_stim`, of a guarded `limit` and of `at` lower in the block's scope, where the call stands (widened 2026-12-23 by the growth diagnosis; T776 does the core modules); the rework of T58, T60, T72 is deleted and their tests pass.
 **Where**: `crates/piperine-language/src/elaboration/analog/noise.rs`
-**Depends on**: T290
+**Depends on**: T290, T776
 **Requirement**: SM-01, SM-08, SM-13
 **Touches**: front end
 **Executor**: Sonnet
@@ -11250,6 +11255,89 @@ A function with no `self` and a constant of a trait reached through a type param
 **Tests**: the tests of phase 1
 **Gate**: Build; Run parity-behavior; Run lang-elab-analog
 **Commit**: `refactor(lang): core-module inputs through the evaluator`
+
+---
+
+#### T775: A site input may read the locals of the block
+
+**What**: The back end refused a derivative state, a last-accepted input and a noise density that reads a local of the `analog` block, so the elaborator copied the chain into each. An input is now read where the block ends: `Ir::check` takes a local a top-level `let` binds, the dependency walk gives what it holds, and the printer binds the input after the block or slices the block into the function of its own. In a function evaluated at a solution alone (`PlanMode::is_at_solution`: a noise density, the operating-point variables) a `limit` is its input.
+**Where**: `crates/piperine-transpile/src/print/analog/inputs.rs`
+**Depends on**: none
+**Requirement**: EVAL-03
+**Touches**: front end
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] `site_inputs::a_state_that_reads_a_local_is_bound_in_the_block` passes: the bytes of `terms_block` over (links, sites) in {20, 40} x {4, 8} have no mixed term (`transpile-print`)
+- [ ] `operators::a_density_reads_a_limited_local_as_its_input` passes (`transpile-analog`)
+- [ ] `operators::a_state_reads_what_the_block_computed` passes (`transpile-analog`)
+
+**Tests**: integration: `crates/piperine-transpile/tests/print/site_inputs.rs`, `crates/piperine-transpile/tests/analog/operators.rs`
+**Gate**: Build; Run transpile-print; Run transpile-analog
+**Commit**: `feat(transpile): a site input may read the locals of the block`
+
+---
+
+#### T776: Site inputs lowered where the call stands
+
+**What**: Every input of a core module is lowered once, in the scope of the block where the call stands, and bound to a local at the top of the block; the assignment notes, the sources of `let`s, the standalone scope and the replays are deleted. Under a run-time condition an input that reads what the arm binds reads a shadow of the arm's statements, one per source statement (`analog/site_shadow.rs`).
+**Where**: `crates/piperine-language/src/elaboration/analog/site_shadow.rs`
+**Depends on**: T775
+**Requirement**: EVAL-03
+**Touches**: front end
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] `values::an_assignment_lowers_its_value_once` passes (`lang-elab-values`)
+- [ ] `values::sites_do_not_copy_the_chain` passes (`lang-elab-values`)
+- [ ] `values::a_limit_at_the_head_of_a_chain_is_read_as_a_local` passes (`lang-elab-values`)
+- [ ] `values::a_site_under_an_if_shadows_each_statement_once` passes (`lang-elab-values`)
+- [ ] `values::a_loop_exit_read_by_a_ddt_is_linear_in_its_passes` passes (`lang-elab-values`)
+
+**Tests**: integration: `crates/piperine-language/tests/elab_values/values.rs`
+**Gate**: Build; Run lang-elab-values; Run lang-elab-analog; Run parity-behavior
+**Commit**: `refactor(lang): site inputs lowered where the call stands`
+
+---
+
+#### T777: A module-body `let` is bound once per root
+
+**What**: Each function and each root binds each module-body `let` it reads once: at the top of the root when its value cannot fault, else at its first read inside the innermost block that holds every read. The read counts and the slots kept for them are deleted.
+**Where**: `crates/piperine-language/src/elaboration/value/bound_lets.rs`
+**Depends on**: T776
+**Requirement**: EVAL-03
+**Touches**: front end
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] `values::a_faulting_body_let_is_bound_once_where_it_is_read` passes (`lang-elab-values`)
+- [ ] the chain tests of T759 and T761 hold the exact increment a link costs (`lang-elab-values`)
+
+**Tests**: integration: `crates/piperine-language/tests/elab_values/values.rs`
+**Gate**: Build; Run lang-elab-values
+**Commit**: `refactor(lang): a body let is bound once per root`
+
+---
+
+#### T778: An IR expression has one parent
+
+**What**: `IrBuilder` and `Ir::check` hold the invariant every pass over the IR relies on: an expression is a tree, and a value used twice is a local. A second parent is a broken invariant, named with the expression.
+**Where**: `crates/piperine-ir/src/model/check.rs`
+**Depends on**: T292, T777
+**Requirement**: EVAL-03
+**Touches**: front end
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] `check::an_expression_with_two_parents_is_refused` passes (`ir-model`)
+
+**Tests**: integration: `crates/piperine-ir/tests/model/check.rs`
+**Gate**: Build; Run ir-model
+**Commit**: `feat(ir): an expression has one parent`
 
 ---
 
@@ -17133,7 +17221,7 @@ Proof: run lang-elab-analog | test operators::an_option_argument_of_a_core_modul
 | ELAB-13 | 4 | C421–C424 | T519, T478 | 3b, 6f |
 | EVAL-01 | 6 | C143–C148 | T246, T250, T258, T259, T265, T293, T296, T305, T716, T752, T753 | 6a, 6b, 6c, 6g, 6h |
 | EVAL-02 | 3 | C149–C151 | T241, T244 | 6a |
-| EVAL-03 | 6 | C152–C157 | T242, T243, T251, T267, T268, T754 | 6a, 6b, 6c, 6d |
+| EVAL-03 | 6 | C152–C157 | T242, T243, T251, T267, T268, T754, T775, T776, T777, T778 | 6a, 6b, 6c, 6d, 6g |
 | EVAL-04 | 4 | C158–C161 | T253, T254, T255, T256, T257, T715, T750, T751, T755 | 6c, 6h |
 | EVAL-05 | 6 | C162–C167 | T269, T270, T271, T272, T273, T274, T290, T294 | 6e, 6g |
 | EVAL-06 | 3 | C168–C170 | T314 | 7b |

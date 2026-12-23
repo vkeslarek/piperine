@@ -160,6 +160,8 @@ pub struct ExpressionReads {
     /// By body carrier: the variable holding whether the drive net its pin reads is present (the `driving` byte, read
     /// by a `resolve` of the carriers it gathers).
     pub driving: Vec<String>,
+    /// Whether the code is evaluated at a solution alone (`PlanMode::is_at_solution`): a `limit` prints as its input.
+    pub at_solution: bool,
 }
 
 /// Which part of the interpolant of a `table_model` a printed piece reads.
@@ -884,6 +886,7 @@ impl<'a> ExpressionPrinter<'a> {
                 Some(name) => Ok(self.carrier_value(e, self.read(name))),
                 None => Err(self.unsupported(e, "the previous value of a carrier")),
             },
+            Expression::Limit { unlimited, .. } if self.analog.as_ref().is_some_and(|reads| reads.at_solution) => self.piece(*unlimited),
             Expression::Limit { site, .. } => match self.analog.as_ref().and_then(|r| r.limits.get(*site as usize)) {
                 Some(name) => atom(name.clone()),
                 None => Err(self.unsupported(e, "limit")),

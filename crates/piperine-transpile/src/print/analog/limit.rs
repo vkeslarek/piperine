@@ -107,10 +107,7 @@ impl<'a> AnalogPrinter<'a> {
         let returns = if site.seed.is_some() { "(R, impl Fn(R, R) -> R, R)" } else { "(R, impl Fn(R, R) -> R)" };
         t.comment(&format!("{}.analog, `limit` site `{name}`: its input, its function and its seed", self.body.name()), site_origin);
         t.line(&format!("fn {name}_limit_block<R: RuntimeReal>({}) -> {returns} {{", params));
-        let mut lines = Vec::new();
-        for id in &slice.statements {
-            lines.push(self.values.statement(*id)?);
-        }
+        let mut lines = self.slice_lines(mode, &slice)?;
         let mut tuple = vec![self.values.expression(site.input)?, self.values.closure(site.function)?];
         if let Some(seed) = site.seed {
             tuple.push(self.values.expression(seed)?);

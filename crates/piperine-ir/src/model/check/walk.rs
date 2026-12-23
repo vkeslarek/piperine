@@ -201,6 +201,16 @@ impl CodeWalk {
         walk
     }
 
+    /// A walk of `owner`'s code where the `analog` block of its body ends, with the locals `bound` marks bound.
+    pub(super) fn at_block_end(owner: Owner, bound: &[bool]) -> Self {
+        let mut walk = CodeWalk::new(owner, 0);
+        for (slot, held) in walk.bound.iter_mut().zip(bound) {
+            *slot = *held;
+        }
+        walk.intern_scope();
+        walk
+    }
+
     /// Interns the current `bound` set as the scope id of the visits that follow.
     pub(super) fn intern_scope(&mut self) {
         let next = self.scopes.len() as u32;

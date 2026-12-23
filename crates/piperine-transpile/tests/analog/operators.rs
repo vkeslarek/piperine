@@ -135,6 +135,24 @@ fn the_noise_function_writes_its_density_and_faults_454() {
 }
 
 #[test]
+fn a_density_reads_a_limited_local_as_its_input() {
+    // §14.7.4 and §18: at a solution a `limit` is its input. The density `vd * vd` of `let vd = limit(v(a), |new, old| old)`
+    // is evaluated in a sweep, so `noise:0` reads the potential of `a` and the frequency, and no `limit` site:
+    // `v(a) = 0.5` gives `0.25`. The square is computed from the `let`, which the function holds.
+    let device = CompiledDevice::of_body(Operators::noise_of_a_limited_value(), "Op");
+    assert_eq!(device.run("noise:0", &[&FedBytes::real(0.5), &FedBytes::real(1e3)]).expect("a density"), [0.25]);
+}
+
+#[test]
+fn a_state_reads_what_the_block_computed() {
+    // §14 rule 9: with `x0 = v(a)` and `x1 = x0 * x0 + x0`, the state of `ddt(x1 * td)` at `v(a) = 0.5`, `td = 2` is
+    // `(0.25 + 0.5) * 2 = 1.5`; `terms` writes the flow `D0`, the rate `D0` and `-1.5`.
+    let device = CompiledDevice::of_body(Operators::states_over_a_chain(2, 1), "Op");
+    let written = device.run("terms", &[&FedBytes::real(0.5), &FedBytes::real(0.25), &FedBytes::real(2.0)]).expect("terms");
+    assert_eq!(written, [0.25, 0.25, -1.5]);
+}
+
+#[test]
 fn a_reaction_reads_noise_as_zero() {
     // §14.8.5: a reaction reads a noise source as 0. `on en.changed() { q <- noise > 0.5 }` is a
     // commit of `false`, whatever the source's density, and the reaction reads no input.

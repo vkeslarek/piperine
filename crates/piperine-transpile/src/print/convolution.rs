@@ -1,8 +1,8 @@
 //! `ConvolutionPrinter`: the convolution sites of a body (§14.14, ABI §6.1.1).
 //!
 //! A site's input is the argument of a core module, evaluated at every accepted solution whatever control flow
-//! surrounds the call (§14 rule 9): `terms_block` binds it first, as `convolution<k>_input_`, before the block and
-//! outside every condition. The site's two terms write the output pin `convolution<k>.value` (its own value `u`)
+//! surrounds the call (§14 rule 9): `terms_block` binds it as `convolution<k>_input_`, outside every condition
+//! (`InputBindings`). The site's two terms write the output pin `convolution<k>.value` (its own value `u`)
 //! and `-convolution<k>_input_`. Its kernel is written by three functions of its own, each a block generic over
 //! `RuntimeReal` run over `f64`: `convolution<k>_kernel` calls the `second_integral` closure at the lag the solver
 //! asks for, `convolution<k>_steady` evaluates `steady`, `convolution<k>_response` calls the `response` closure at
@@ -10,23 +10,13 @@
 //! gives. None declares a partial (ABI §7.3, condition 4); a value that is not finite is the solver's to refuse
 //! (`E0507`, §14.14.11).
 
-use std::collections::BTreeSet;
-
 use piperine_ir::{ConvolutionSite, Expression, ExpressionId};
 use piperine_plan::{FunctionPlan, PlanMode, PlanSource, PlanTarget};
 
 use crate::TranspileError;
+use crate::print::analog::inputs::InputBindings;
 use crate::print::frame::FrameAccess;
 use crate::print::{AnalogPrinter, Text};
-
-/// The bindings of a body's convolution inputs: the lines, and the reads they use.
-#[derive(Debug, Default)]
-pub struct ConvolutionStates {
-    /// The `let` of every site's input, in site order.
-    pub lines: Vec<String>,
-    /// The reads the bindings use.
-    pub sources: BTreeSet<PlanSource>,
-}
 
 /// What one kernel function of a site computes, as its block returns it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -95,25 +85,26 @@ impl<'p, 'a> ConvolutionPrinter<'p, 'a> {
         Text::generated(&format!("convolution{k}_input"))
     }
 
-    /// The `let` of each site's input, in site order, and what it reads. The locals it binds are the
-    /// site's own, printed over its table.
-    pub fn states(&self) -> Result<ConvolutionStates, TranspileError> {
-        let body = self.printer.body;
-        let mut states = ConvolutionStates::default();
-        for (k, site) in body.convolutions().iter().enumerate() {
-            let k = k as u32;
-            let mut locals = BTreeSet::new();
-            self.printer.reads(site.input, PlanMode::Terms, &mut locals, &mut states.sources);
-            states.lines.push(format!("let {} = {};", Self::input_name(k), self.printer.site_values(&site.locals).expression(site.input)?));
+    /// The `let` of each site's input, in site order, and what it reads.
+    pub fn states(&self) -> Result<InputBindings, TranspileError> {
+        let mut states = InputBindings::default();
+        for (k, site) in self.printer.body.convolutions().iter().enumerate() {
+            states.bind(self.printer, &Self::input_name(k as u32), &site.locals, site.input)?;
         }
         Ok(states)
     }
 
     /// The value of the closure or function `e` of `site` called at `argument`, lent as a `&dyn Fn` whose
     /// signature types its parameter: `{ let call_: &dyn Fn(R) -> R = &(move |lag| ..); call_(kernel_lag_) }`,
-    /// printed over the site's own locals.
+    /// printed over the site's own locals when it has a table of them.
     fn called(&self, site: &ConvolutionSite, e: ExpressionId, argument: &str) -> Result<String, TranspileError> {
-        let values = self.printer.site_values(&site.locals);
+        let own;
+        let values = if site.locals.is_empty() {
+            &self.printer.values
+        } else {
+            own = self.printer.site_values(&site.locals);
+            &own
+        };
         let callee = match self.printer.ir.expression(e) {
             Expression::Closure { .. } => values.closure(e)?,
             _ => values.expression(e)?,
@@ -136,19 +127,18 @@ impl<'p, 'a> ConvolutionPrinter<'p, 'a> {
         let expression = part.expression(site);
         let value = match part.argument(f) {
             Some(argument) => self.called(site, expression, &printer.read_name(argument))?,
-            None => printer.site_values(&site.locals).expression(expression)?,
+            None => printer.site_input(f.mode, &site.locals, expression)?,
         };
         let name = format!("convolution{index}_{}", part.suffix());
         let reads: Vec<(usize, PlanSource)> = f.reads.iter().copied().enumerate().collect();
-        let (mut locals, mut used) = (BTreeSet::new(), BTreeSet::new());
-        printer.reads(expression, f.mode, &mut locals, &mut used);
+        let mut used = printer.input_slice(f.mode, &[expression]).sources;
         used.extend(part.argument(f));
         let block_reads: Vec<(usize, PlanSource)> = reads.iter().copied().filter(|(_, s)| used.contains(s)).collect();
         let returns = if part == KernelPart::Response { "(R, R)" } else { "R" };
         let mut t = Text::new();
         t.comment(&format!("{}.convolution {index}: its {}", printer.body.name(), part.suffix()), &site.origin);
         t.line(&format!("fn {name}_block<R: RuntimeReal>({}) -> {returns} {{", printer.block_params(&block_reads)?));
-        t.indented(|t| t.line(&value));
+        printer.input_block(&mut t, f.mode, &[expression], value)?;
         t.line("}");
         t.line("");
         let names: Vec<String> = f.reads.iter().map(|s| printer.read_name(*s)).collect();
@@ -187,7 +177,7 @@ impl<'p, 'a> ConvolutionPrinter<'p, 'a> {
         };
         let name = format!("convolution{index}_tolerances");
         let reads: Vec<(usize, PlanSource)> = f.reads.iter().copied().enumerate().collect();
-        let mut values = Vec::with_capacity(f.writes.len());
+        let (mut values, mut roots) = (Vec::with_capacity(f.writes.len()), Vec::with_capacity(f.writes.len()));
         for w in &f.writes {
             let given = match w {
                 PlanTarget::ConvolutionRelativeTolerance(_) => site.relative_tolerance,
@@ -198,11 +188,12 @@ impl<'p, 'a> ConvolutionPrinter<'p, 'a> {
                 return Err(printer.unsupported(&format!("the write {w:?} of the tolerances of convolution site {index}")));
             };
             values.push(printer.values.expression(given)?);
+            roots.push(given);
         }
         let mut t = Text::new();
         t.comment(&format!("{}.convolution {index}: its compaction tolerances", printer.body.name()), &site.origin);
         t.line(&format!("fn {name}_block<R: RuntimeReal>({}) -> [R; {}] {{", printer.block_params(&reads)?, values.len()));
-        t.indented(|t| t.line(&format!("[{}]", values.join(", "))));
+        printer.input_block(&mut t, f.mode, &roots, format!("[{}]", values.join(", ")))?;
         t.line("}");
         t.line("");
         let names: Vec<String> = f.reads.iter().map(|s| printer.read_name(*s)).collect();
