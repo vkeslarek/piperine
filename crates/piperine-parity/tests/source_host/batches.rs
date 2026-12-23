@@ -203,7 +203,7 @@ impl Centring {
 
     /// The yield with the threshold at `threshold`.
     fn share_at(&self, threshold: f64) -> f64 {
-        let spec = self.fixture.spec.with_values(&[("vth".to_string(), HostValue::Real(threshold))]).unwrap_or_else(|f| panic!("vth = {threshold}: {f}"));
+        let spec = self.fixture.spec.with_values(&self.fixture.design, &[("vth".to_string(), HostValue::Real(threshold))]).unwrap_or_else(|f| panic!("vth = {threshold}: {f}"));
         let report = self.monte_carlo.run(&self.fixture.design, &spec, &BatchOptions::default(), &mut Unwatched);
         report.unwrap_or_else(|f| panic!("vth = {threshold}: {f}")).yield_share
     }
