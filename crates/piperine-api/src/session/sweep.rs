@@ -28,6 +28,8 @@ impl<'s> DcSweepRunner<'s> {
         // that lands a hair under)
         let count = ((to - from) / step + 1e-9).floor() as usize + 1;
         let mut points = Vec::with_capacity(count);
+        // the terms of each printed branch that is no potential branch: a resistive one, a charge one or both
+        let flows = session.probes.iter().map(|probe| probe.flow_outputs(&circuit)).collect::<Result<Vec<_>, Failure>>()?;
         // one solver for the sweep, so that every point's records go to the run's one sink
         let mut solver = Solver::new(circuit).with_context(session.context.clone()).with_sink(delivery).build();
         for k in 0..count {
@@ -41,9 +43,10 @@ impl<'s> DcSweepRunner<'s> {
             let circuit = solver.circuit();
             let held = session.held_params(circuit, &[])?;
             let net = |path: &str| Session::discrete(circuit, path).or_else(|| Session::held_bytes(&held, path));
-            let term = |instance: &str, name: &str| circuit.bound().analog.term_value(instance, name);
+            // what a term adds to its branch at an equilibrium: its flow, and 0 for a charge, whose time derivative is zero there
+            let term = |instance: &str, name: &str| circuit.bound().analog.accepted_flow(instance, name, true);
             let variable = |instance: &str, name: &str| circuit.bound().analog.var(instance, name).map(<[u8]>::to_vec);
-            points.push((value, Table::point(&session.probes, &result, &net, &term, &variable)?));
+            points.push((value, Table::point(&session.probes, &result, &flows, &net, &term, &variable)?));
         }
         Ok(Table::sweep(&swept.label(), &session.probes, points))
     }

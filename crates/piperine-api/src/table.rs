@@ -186,30 +186,32 @@ impl Table {
     }
 
     /// The operating point: columns `signal` and `value`, one row per probe in order. `net`
-    /// gives the bytes of a discrete net by its path.
-    pub fn operating_point(probes: &[Probe], result: &DcAnalysisResult, net: &dyn Fn(&str) -> Option<Vec<u8>>, term: &dyn Fn(&str, &str) -> Option<f64>, variable: &dyn Fn(&str, &str) -> Option<Vec<u8>>) -> Result<Table, Failure> {
+    /// gives the bytes of a discrete net by its path; `flows` and `term` are those of [`Table::point`].
+    pub fn operating_point(probes: &[Probe], result: &DcAnalysisResult, flows: &[Vec<FlowTerm>], net: &dyn Fn(&str) -> Option<Vec<u8>>, term: &dyn Fn(&str, &str) -> Option<f64>, variable: &dyn Fn(&str, &str) -> Option<Vec<u8>>) -> Result<Table, Failure> {
         let rows = probes
             .iter()
-            .zip(Table::point(probes, result, net, term, variable)?)
+            .zip(Table::point(probes, result, flows, net, term, variable)?)
             .map(|(probe, value)| vec![TableCell::Text(probe.label()), value])
             .collect();
         Ok(Table { columns: vec!["signal".into(), "value".into()], rows })
     }
 
-    /// The value of every probe at one operating point, in order; `term` gives the value of a
-    /// flow term of an instance at the solution just taken, and `variable` the bytes of an operating-point variable of
+    /// The value of every probe at one operating point, in order. The current of a branch that is no potential branch is the sum
+    /// of the terms `flows` gives at its probe's place, each read by `term` as what it adds to the branch at the solution just
+    /// taken (a charge term adds nothing at an operating point, where the time derivative is zero), and `variable` the bytes of an operating-point variable of
     /// an instance at it.
-    pub fn point(probes: &[Probe], result: &DcAnalysisResult, net: &dyn Fn(&str) -> Option<Vec<u8>>, term: &dyn Fn(&str, &str) -> Option<f64>, variable: &dyn Fn(&str, &str) -> Option<Vec<u8>>) -> Result<Vec<TableCell>, Failure> {
+    pub fn point(probes: &[Probe], result: &DcAnalysisResult, flows: &[Vec<FlowTerm>], net: &dyn Fn(&str) -> Option<Vec<u8>>, term: &dyn Fn(&str, &str) -> Option<f64>, variable: &dyn Fn(&str, &str) -> Option<Vec<u8>>) -> Result<Vec<TableCell>, Failure> {
         probes
             .iter()
-            .map(|probe| {
+            .enumerate()
+            .map(|(at, probe)| {
                 let value = match probe {
                     Probe::Node { id, .. } => result.get_node(id).map(TableCell::Real),
                     Probe::Flow { branch, .. } => result.get_branch(branch.clone()).map(TableCell::Real),
                     Probe::Net { path, value_type: ty } => net(path).map(|bytes| TableCell::decode(ty, &bytes)).transpose()?,
                     Probe::Param { path, value_type: ty } => net(path).map(|bytes| TableCell::decode_param(ty, &bytes)).transpose()?,
                     Probe::Shaped { path, shape, leaf, .. } => net(path).map(|bytes| Probe::shown(shape, leaf.as_deref(), &bytes)).transpose()?,
-                    Probe::Term { instance, term: name } => term(instance, name).map(TableCell::Real),
+                    Probe::Term { .. } => Table::terms_of(probe, flows, at)?.iter().map(|asked| term(&asked.instance, &asked.term)).sum::<Option<f64>>().map(TableCell::Real),
                     Probe::Empty { .. } => Some(Probe::empty_array()),
                     Probe::OperatingPointVariable { path, instance, name, value_type, shape } => variable(instance, name).map(|bytes| ObservablePath::cell(path, value_type, shape.as_ref(), &bytes)).transpose()?,
                 };
