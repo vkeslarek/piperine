@@ -278,24 +278,14 @@ impl FunctionLowering<'_, '_, '_> {
     }
 
     /// `match scrutinee { arms }` that yields the event. A scrutinee that folds takes its arm. One decided at the instant
-    /// forks the run per arm, the event of arm `k` guarded by the tests that select it: no earlier pattern matched
-    /// and this one did. An arm with a guard or a name in its pattern is refused. `None` after a diagnostic.
+    /// forks the run per arm, the event of arm `k` guarded by the tests that select it: no earlier arm matched
+    /// and this one did, its guard included. The names a pattern binds are read as the values they are bound to. `None` after a
+    /// diagnostic.
     fn run_event_match(&mut self, scope: &mut ElaboratorScope, scrutinee: BodyExpressionId, arms: &[BodyArm], steps: &mut Vec<SymbolicStep>, at: Span) -> Option<SymbolicFlow<Vec<Disjunct>>> {
         if let Some(selected) = self.analog().folded_selection(scope, scrutinee, arms) {
+            self.bind_arm_names(scope, scrutinee, &arms[selected])?;
             steps.push(SymbolicStep::Expression { expression: arms[selected].body, value: true });
             return Some(SymbolicFlow::Next);
-        }
-        let subject = PatternSubject::Reread(scrutinee);
-        for arm in arms {
-            let span = self.state.design.expression_node(arm.body).span;
-            if arm.guard.is_some() {
-                self.refuse(scope.values.file, span, EventFunctionForm::MatchArmWithGuardInFunctionThat);
-                return None;
-            }
-            if !self.values().test_pattern(scope, &subject, arm.pattern)?.bindings.is_empty() {
-                self.refuse(scope.values.file, span, EventFunctionForm::MatchArmWhosePatternBindsNameIn);
-                return None;
-            }
         }
         scope.values.decisions += 1;
         let all = self.event_of_arms(scope, scrutinee, arms, at);
@@ -303,20 +293,39 @@ impl FunctionLowering<'_, '_, '_> {
         Some(SymbolicFlow::Done(all?))
     }
 
-    /// The disjuncts of every arm of a `match` on `scrutinee`, each guarded by the tests that select its arm.
+    /// Binds each name the pattern of `arm` gives, over `scrutinee`, to the value it stands for, where the body of the arm
+    /// reads it. `None` after a diagnostic.
+    fn bind_arm_names(&mut self, scope: &mut ElaboratorScope, scrutinee: BodyExpressionId, arm: &BodyArm) -> Option<()> {
+        if self.state.design.pattern_bindings(arm.pattern).is_empty() {
+            return Some(());
+        }
+        let matched = self.values().test_pattern(scope, &PatternSubject::Reread(scrutinee), arm.pattern)?;
+        scope.analog.values.extend(matched.bindings);
+        Some(())
+    }
+
+    /// The disjuncts of every arm of a `match` on `scrutinee`, each guarded by the tests that select its arm. A guard or a
+    /// binding pattern among the arms tested has its tests read where no local is bound, so a name is its value.
     fn event_of_arms(&mut self, scope: &mut ElaboratorScope, scrutinee: BodyExpressionId, arms: &[BodyArm], at: Span) -> Option<Vec<Disjunct>> {
         let before = Environment::of(scope);
         let mut all = Vec::new();
         for (position, arm) in arms.iter().enumerate() {
+            self.bind_arm_names(scope, scrutinee, arm)?;
             let body = vec![SymbolicStep::Expression { expression: arm.body, value: true }];
             let found = self.run_event_steps(scope, body, at);
             before.clone().restore(scope);
             let last = position + 1 == arms.len();
             let earlier: Vec<_> = arms[..position].iter().map(ArmSelector::of).collect();
+            let names_read = arms[..=position].iter().any(|arm| arm.guard.is_some() || !self.state.design.pattern_bindings(arm.pattern).is_empty());
             for mut disjunct in found? {
-                let tests = self.values().standalone_arm_tests(scope, scrutinee, &earlier, (!last).then(|| ArmSelector::of(arm)))?;
-                for test in tests {
-                    self.digital().add_conjunct(scope, test, scope.values.locals.len(), &mut disjunct);
+                let locals = scope.values.locals.len();
+                let held = scope.digital.no_locals;
+                scope.digital.no_locals = held || names_read;
+                let tests = self.values().standalone_arm_tests(scope, scrutinee, &earlier, (!last || arm.guard.is_some()).then(|| ArmSelector::of(arm)));
+                scope.digital.no_locals = held;
+                before.clone().restore(scope);
+                for test in tests? {
+                    self.digital().add_conjunct(scope, test, locals, &mut disjunct);
                 }
                 all.push(disjunct);
             }

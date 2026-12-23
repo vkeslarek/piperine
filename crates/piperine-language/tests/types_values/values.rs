@@ -756,3 +756,16 @@ fn an_array_length_wraps_at_its_operand_type() {
     let (_, found) = CheckedSource::body_diagnostics("", "let a: [f64; 255u8 + 1u8] = [0.0; 256];");
     assert_eq!(CheckedSource::codes(&found), ["E0180"]);
 }
+
+/// A model writes `Range<T>` and `Iterator<T>` on a `let`, a parameter, a result and a struct field (H.9).
+#[test]
+fn elab06_ac2_range_t_iterator_t_written_type_model() {
+    let items = "fn total(r: Range<u32>) -> u32 { r.sum() }\nfn count_of(i: Iterator<u32>) -> usize { i.count() }\n\
+                 fn span() -> Range<u8> { 0u8..4u8 }\nstruct Span { r: Range<u8> }";
+    let body = "let r: Range<u8> = 0u8..4u8; let i: Iterator<u32> = (0u32..4u32).map(|x| x + 1); let a = total(0u32..4u32); \
+                let b = count_of((0u32..4u32).map(|x| x)); let c = span(); let d = Span { r: 0u8..4u8 }.r;";
+    let found = CheckedSource::standard_local_types(items, body, &["r", "i", "a", "b", "c", "d"]);
+    let bytes = CheckedType::Range { element: Box::new(CheckedType::UnsignedInteger(8)), iterable: true };
+    let words = CheckedType::Iterator { element: Box::new(CheckedType::UnsignedInteger(32)), reversible: false };
+    assert_eq!(found, [bytes.clone(), words, CheckedType::UnsignedInteger(32), CheckedType::UnsignedInteger(64), bytes.clone(), bytes]);
+}

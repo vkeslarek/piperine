@@ -12,7 +12,7 @@ impl Memory {
 }
 
 #[test]
-fn elab02_ac2_mem_addr_usize_7_written_addr_signal() {
+fn elab02_ac2_memory_address_usize_7_written_address_signal() {
     SourceElaboration::ir(&Memory::source("", "mem[addr as usize] <- 7;"), "Top");
 }
 
@@ -25,7 +25,7 @@ fn elab02_ac3_index_dispatched_commit_read_out_range_run() {
 }
 
 #[test]
-fn elab02_ac4_guarded_commit_d_0_ys_0_acc() {
+fn elab02_ac4_guarded_commit_d_0_outputs_0_accumulator() {
     let source = "module Sum<const D: usize>(in clk: Bit, in acc: Bit<u8>) { signal ys: [Bit<u8>; D] = [0; D]; }\n\
         digital<D> for Sum<D> { on clk.rise() { if D > 0 { ys[0] <- acc; } } }\n\
         module Top(in clk: Bit, in acc: Bit<u8>) { let s = Sum::<0>(clk, acc); }\n";

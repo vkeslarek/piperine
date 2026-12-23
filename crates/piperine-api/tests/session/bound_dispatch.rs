@@ -1328,13 +1328,15 @@ fn a_trait_impl_is_reached_by_a_path_through_an_owner() {
 }
 
 /// `Self` in an `impl` is the type it is written for (§3.7.9), so `Self::k(self)` is that `impl`'s `k`: 32 through
-/// `impl G<f32>` and 64 through `impl G<f64>`, 6432, whichever is written first.
+/// `impl G<f32>` and 64 through `impl G<f64>`, 6432, whichever is written first. A literal with no suffix is one both
+/// `impl`s accept, so it is `E0181` (§1.4.2).
 #[test]
 fn self_with_self_in_a_concrete_impl_calls_its_own_method() {
     let narrow = "impl G<f32> { fn k(self) -> f64 { 32.0 } fn m(self) -> f64 { Self::k(self) } }";
     let wide = "impl G<f64> { fn k(self) -> f64 { 64.0 } fn m(self) -> f64 { Self::k(self) } }";
     for items in [format!("struct G<T> {{ v: T }}\n{narrow}\n{wide}"), format!("struct G<T> {{ v: T }}\n{wide}\n{narrow}")] {
-        BoundDispatchDesign::assert_in_every_position(&items, "(G { v: 1.0f32 }).m() + (G { v: 1.0 }).m() * 100.0", 6432.0);
+        BoundDispatchDesign::assert_in_every_position(&items, "(G { v: 1.0f32 }).m() + (G { v: 1.0f64 }).m() * 100.0", 6432.0);
+        BoundDispatchDesign::assert_refused_in_every_position(&items, "(G { v: 1.0 }).m()", "E0181");
     }
 }
 
@@ -1455,4 +1457,29 @@ fn a_generic_function_is_a_value_wherever_something_gives_its_arguments() {
     }
     let held = format!("{items}\nmodule Top() {{ let g = idf; let y = g(2.0); }}\ndigital for Top {{ on at(1u) {{ emit(\"r\", g: y); }} }}\n");
     assert_eq!(BoundDispatchDesign::emitted(&held), [("g".to_string(), 2.0)]);
+}
+
+/// A function that takes a range or an iterator runs it in every position (H.9): `0..4` sums to 6, `2..5` has 3 elements,
+/// and the elements of an array, reversed or not, sum to 6.
+#[test]
+fn a_function_takes_a_range_or_an_iterator_in_every_position() {
+    let items = "fn total(r: Range<u32>) -> u32 { r.sum() }\nfn size(r: Range<u32>) -> usize { let mut n = 0usize; for i in r { n += 1; } n }\n\
+                 fn add(i: Iterator<f64>) -> f64 { i.sum() }";
+    for (expression, wanted) in [
+        ("total(0u32..4u32) as f64", 6.0),
+        ("size(2u32..5u32) as f64", 3.0),
+        ("add([1.0, 2.0, 3.0].iter())", 6.0),
+        ("add([1.0, 2.0, 3.0].iter().rev())", 6.0),
+    ] {
+        BoundDispatchDesign::assert_in_every_position(items, expression, wanted);
+    }
+}
+
+/// A `str` pattern and the name of a unit struct as a pattern (§1.6.3, §1.6.6) match in every position.
+#[test]
+fn a_str_and_a_unit_struct_pattern_match_in_every_position() {
+    let items = "struct U;\nfn pick(s: str) -> f64 { match s { \"off\" => 1.0, \"on\" => 2.0, _ => 3.0 } }\nfn one(u: U) -> f64 { match u { U => 4.0 } }";
+    for (expression, wanted) in [("pick(\"on\")", 2.0), ("pick(\"idle\")", 3.0), ("one(U)", 4.0)] {
+        BoundDispatchDesign::assert_in_every_position(items, expression, wanted);
+    }
 }

@@ -185,7 +185,7 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// `let name = <iterator or range>;` binds no value: the name stands for the chain.
-    pub(super) fn is_sequence_binding(&self, binding: crate::pom::DeclarationId) -> bool {
+    pub(in crate::elaboration) fn is_sequence_binding(&self, binding: crate::pom::DeclarationId) -> bool {
         matches!(self.typed_local(binding), Some(CheckedType::Iterator { .. } | CheckedType::Range { .. }))
     }
 

@@ -5,9 +5,9 @@ front-end-scaling	Run workspace	flag --workspace is not one the proof ledger can
 # interpreter-removal T13: the frozen ir-rust run line `backend::` no longer selects the moved test; the test stays, held by the guard of the suite.
 ir-rust	C50	run backend names no test bench_library::the_rust_bench_runs_loaded_modules
 # spec-closure (approved 2026-12-11): its proofs name tests its tasks write; each row is deleted as its test lands (the stale check enforces it).
-spec-closure	C109	run lang-elab-digital names no test commits::elab02_ac2_mem_addr_usize_7_written_addr_signal
+spec-closure	C109	run lang-elab-digital names no test commits::elab02_ac2_memory_address_usize_7_written_address_signal
 spec-closure	C110	run lang-elab-digital names no test commits::elab02_ac3_index_dispatched_commit_read_out_range_run
-spec-closure	C111	run lang-elab-digital names no test commits::elab02_ac4_guarded_commit_d_0_ys_0_acc
+spec-closure	C111	run lang-elab-digital names no test commits::elab02_ac4_guarded_commit_d_0_outputs_0_accumulator
 spec-closure	C112	run lang-elab-digital names no test commits::elab02_ac5_commit_s_selector_not_const_drive_checks
 spec-closure	C123	run lang-elab-values names no test elaboration_values::elab06_ac1_bundle_array_carriers_template_str_range_iterator
 spec-closure	C124	run lang-types-values names no test values::elab06_ac2_range_t_iterator_t_written_type_model
@@ -163,7 +163,7 @@ spec-closure	C402	run lang-std names no test library::sm22_ac2_device_without_in
 spec-closure	C403	run parity-twins names no test spice::sm22_ac3_parity_suite_m_1_adoption_no_number
 spec-closure	C416	run lang-elab-analog names no test closure_params::elab12_ac1_module_calls_param_closure_type_analog_ports
 spec-closure	C417	run lang-elab-analog names no test closure_params::elab12_ac2_ddx_f_v_a_v_a_closure_param
-spec-closure	C418	run api-params names no test closure_environment::elab12_ac3_closure_captured_param_host_sets_recompute_environment
+spec-closure	C418	run api-params names no test closure_environment::elab12_ac3_closure_captured_param_host_sets_computes_environment_again
 spec-closure	C419	run lang-types-analog names no test closure_params::elab12_ac4_bound_closure_probes_captured_node_reads_now
 spec-closure	C420	run lang-elab-analog names no test closure_params::elab12_ac5_module_placed_body_closure_e0350
 spec-closure	C421	run lang-types-analog names no test closure_params::elab13_ac1_closure_probes_own_parameters_bound_param_accept

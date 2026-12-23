@@ -15,7 +15,7 @@ const CAPTURING: &str = "module Dev<F: Fn(f64) -> f64>(o: Electrical, c: Electri
     module Top() { k: f64 = 2.0; signal c: Electrical; signal o: Electrical; let s = Vsource(c); let d = Dev(o, c) { f: |x: f64| k * x * x }; let r = Load(o); }\n";
 
 #[test]
-fn elab12_ac3_closure_captured_param_host_sets_recompute_environment() {
+fn elab12_ac3_closure_captured_param_host_sets_computes_environment_again() {
     let directory = tempfile::tempdir().expect("tmp");
     let file = directory.path().join("design.msl");
     std::fs::write(&file, CAPTURING).expect("write");

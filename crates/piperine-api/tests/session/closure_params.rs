@@ -1,5 +1,5 @@
-//! The values of a param of closure type called in the `analog` block, each computed by hand, and of a
-//! commit to an element a run-time index chooses.
+//! The values of a param of closure type called in the `analog` block, each computed by hand, of a
+//! commit to an element a run-time index chooses, and of a drive whose definition loops at run time.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -80,4 +80,18 @@ fn a_commit_through_a_run_time_index_writes_the_chosen_element() {
         let failure = WrittenDesign::run(&memory(commit), overrides()).0.err().unwrap_or_else(|| panic!("`{commit}` must fail"));
         assert!(matches!(&failure, Failure::Host { code, .. } if code.to_string() == "E0105"), "{failure}");
     }
+}
+
+/// A drive whose definition is a loop, run again when the signal it reads changes: at `a = 5` the `for` gives `0 + 1 + 2 + 5`
+/// = 8 and the `loop` gives `a + 1` = 6; after `a <- 9`, 12 and 10.
+#[test]
+fn a_loop_inside_a_drive_runs_at_each_change_of_what_it_reads() {
+    let source = "module Top() { signal a: Bit<u8> = 5; signal d: Bit<u8>; signal e: Bit<u8>;\n\
+         d = { let s = 0u8; for k in 0u8..3u8 { s += k; } s + a };\n\
+         e = { let i = 0u8; loop { i += 1u8; if i > a { break i; } } };\n}\n\
+         digital for Top { on at(1u) { emit(\"r\", d: d as f64, e: e as f64); a <- 9; } on at(2u) { emit(\"r\", d: d as f64, e: e as f64); } }\n";
+    let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("transient".into()), stop: Some(3e-6), ..RequestOverrides::default() };
+    let (outcome, records) = WrittenDesign::run(source, overrides);
+    outcome.unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!(records, [8.0, 6.0, 12.0, 10.0]);
 }

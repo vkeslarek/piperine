@@ -3,7 +3,6 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::refusal::RefusedForm;
 use crate::refusal::forms::StructureForm;
 use crate::msl::{Diagnostic, Span};
 use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, Direction, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, FileId, LetData, ParamData, BodyPatternKind, PortData, PomResolution, SignalData, StructClass, BodyTypeId};
@@ -225,7 +224,7 @@ impl ModuleTyping<'_, '_> {
             return;
         }
         let BodyPatternKind::Identifier { sub: None, binding, resolution: PomResolution::Unresolved, .. } = &pat.kind else {
-            self.refuse(file, pat.span, RefusedForm::pattern(&pat.kind));
+            self.coded(file, "E0180", pat.span, "a `let` of a module body takes a name or a tuple of names (§8.2.13)".to_string(), "no other pattern here");
             self.carriers().infer_event_position(data.value);
             return;
         };

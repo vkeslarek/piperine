@@ -18,8 +18,7 @@ use piperine_ir::{BinaryOp, Expression, ExpressionId as LoweredExpr, Local, IrOr
 use super::compound::EnumLayout;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::analog::selectors::{ArmCondition, ArmSelector, ExitStandalone};
-use crate::refusal::forms::PatternForm;
-use crate::msl::Span;
+use crate::msl::{Diagnostic, Span};
 use crate::pom::{BlockNode, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, LiteralKind, PatternId, BodyPatternKind, PomResolution, BodyStatementId};
 
 /// The scrutinee of a `match`, as each test reads it.
@@ -81,7 +80,7 @@ impl ValueLowering<'_, '_, '_> {
                     ValueType::Enum(_) => self.test_variant_pattern(scope, subject, pat, &base, origin),
                     ValueType::Tuple(_) | ValueType::Struct(_) => self.test_aggregate_pattern(scope, subject, pat, &base, origin),
                     _ => {
-                        self.refuse(scope.values.file, node.span, PatternForm::PatternWithFieldsOverValueThatIs);
+                        self.report(scope.values.file, Diagnostic::new("E0180", "mismatched types: a pattern with fields over a value that has none".to_string(), node.span, "not a pattern of this type"));
                         None
                     }
                 }
@@ -111,7 +110,7 @@ impl ValueLowering<'_, '_, '_> {
             }
             BodyPatternKind::Identifier { resolution: res @ (PomResolution::Declaration(_) | PomResolution::PreludeFamily { .. } | PomResolution::Ground), sub: None, .. } => self.test_named_value(scope, subject, *res, origin),
             _ => {
-                self.refuse(scope.values.file, node.span, PatternForm::ThisPattern);
+                self.report(scope.values.file, Diagnostic::new("E0180", "mismatched types: a pattern that tests no value of this type".to_string(), node.span, "not a pattern of this type"));
                 None
             }
         }
@@ -119,6 +118,10 @@ impl ValueLowering<'_, '_, '_> {
 
     /// `subject == the value the path names`: a unit variant or a `const`.
     fn test_named_value(&mut self, scope: &mut ElaboratorScope, subject: &PatternSubject, res: PomResolution, origin: IrOrigin) -> Option<PatternTest> {
+        // a unit struct has one value, so its name matches every one
+        if let PomResolution::Declaration(declaration) = res && matches!(self.state.design.declaration_data(declaration).kind, DeclarationKind::Struct(_)) {
+            return Some(PatternTest::everything());
+        }
         let read = self.read_subject(scope, subject, origin.clone())?;
         let base = self.type_of(read);
         // An enum value is tested for its variant.

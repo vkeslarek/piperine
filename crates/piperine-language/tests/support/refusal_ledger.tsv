@@ -85,7 +85,6 @@ Value	ItemOfChildPlacedInGenerationRead	reach	implemented; no such item E0161, n
 Value	IteratorConsumerWithOtherArgumentsThanRow	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	IteratorMethodOutsideAppendix	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	IteratorThatIsNotChainWrittenWhere	control flow and let forms	implemented; break/continue/return outside its target E0185	6
-Value	IteratorTypeWrittenInModel	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	LengthOrBoundThatIsNotInteger	unnamed by any sub-family (design D-1)	E0180 (T302)	6
 Value	LetElse	syntax kinds not typed here	unreachable, deleted	6
 Value	LetPatternThatIsNotName	control flow and let forms	implemented; break/continue/return outside its target E0185	6
@@ -142,7 +141,6 @@ Value	PresenceReadThroughFormProbeDoesNotFollow	all	unimplemented; L111 (T660)	6
 Value	RangeExpression	syntax kinds not typed here	unreachable, deleted	6
 Value	RangeOfAnythingButIntegers	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	RangeThatIsNotWrittenWhereIt	control flow and let forms	implemented; break/continue/return outside its target E0185	6
-Value	RangeTypeWrittenInModel	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	RangeWithoutBound	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	ReferenceOfUnknownCarriers	elaboration values	implemented (T279)	6
 Value	ResolvedCarrierWhoseDriveTypeHasNo	unnamed by any sub-family (design D-1)	E0187 (T302)	6
@@ -187,24 +185,6 @@ Value	WhereThatIsNotBool	unnamed by any sub-family (design D-1)	E0318 (T302)	6
 Value	WhileLoop	syntax kinds not typed here	unreachable, deleted	6
 Value	WithWidthThatIsNotIntegerLiteral	syntax kinds not typed here	unreachable, deleted	6
 Value	ZipOfIteratorThatWasFiltered	control flow and let forms	implemented; break/continue/return outside its target E0185	6
-Pattern	ArrayPattern	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
-Pattern	AsPattern	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
-Pattern	BindingPattern	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
-Pattern	LetWithPatternAndNoValue	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
-Pattern	LiteralPattern	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
-Pattern	NameAsPattern	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
-Pattern	OrPattern	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
-Pattern	PathPattern	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
-Pattern	Pattern	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
-Pattern	PatternNamingSomethingThatIsNoStruct	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
-Pattern	PatternWithFieldsOverValueThatIs	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
-Pattern	RangePattern	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
-Pattern	RestPattern	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
-Pattern	StructPattern	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
-Pattern	ThisPattern	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
-Pattern	TuplePattern	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
-Pattern	TupleStructPattern	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
-Pattern	WildcardPattern	all	implemented; a pattern over a type it cannot match E0180, a second .. E0184	6
 Analog	AnalysisOfSomethingOtherThanAnAnalysisVariant	event forms	implemented	6
 Analog	AssignmentToSomethingThatIsNoName	"binds a local" inputs	implemented	6
 Analog	BoundStepInsideClosureOrOptionMethod	"binds a local" inputs	implemented	6
@@ -355,8 +335,6 @@ EventFunction	FunctionThatReturnsEventAndHasNo	all (L75)	implemented; an on head
 EventFunction	FunctionThatReturnsEventThatDoesNot	all (L75)	implemented; an on head with more than one leaf set at run time E0133	6
 EventFunction	FunctionThatReturnsEventWithEmptyBody	all (L75)	implemented; an on head with more than one leaf set at run time E0133	6
 EventFunction	IfLetInFunctionThatReturnsEvent	all (L75)	implemented; an on head with more than one leaf set at run time E0133	6
-EventFunction	MatchArmWhosePatternBindsNameIn	all (L75)	implemented; an on head with more than one leaf set at run time E0133	6
-EventFunction	MatchArmWithGuardInFunctionThat	all (L75)	implemented; an on head with more than one leaf set at run time E0133	6
 EventFunction	MethodThatReturnsEventThatNoImpl	all (L75)	implemented; an on head with more than one leaf set at run time E0133	6
 EventFunction	StatementThatIsNoLetAssignmentIf	all (L75)	implemented; an on head with more than one leaf set at run time E0133	6
 EventFunction	StatementThatIsNoLetOfNameBefore	all (L75)	implemented; an on head with more than one leaf set at run time E0133	6

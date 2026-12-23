@@ -24,4 +24,7 @@ fn ref02_ac1_row_pattern_family_reached_match_pattern_pattern() {
         let (_, found) = CheckedSource::body_diagnostics("", body);
         assert_eq!(CheckedSource::codes(&found), ["E0180"], "{body}");
     }
+    // only a name is declared without a value (§1.7.5)
+    let (_, found) = CheckedSource::body_diagnostics("", "let (a, b): (u8, u8);");
+    assert_eq!(CheckedSource::codes(&found), ["E0183"]);
 }
