@@ -1,13 +1,13 @@
-//! A batch of the host library against closed forms: the response of a swept RC family, and the spread and the yield
-//! of a Monte Carlo divider. The fixtures are the batch tests' own (`piperine-api/tests/fixtures`); every expected
+//! A batch of the host library against closed forms: the response of a swept RC family, the spread and the yield of a
+//! Monte Carlo divider, the optimum of a sized RC and the yield of a centred threshold. The fixtures are the batch tests' own (`piperine-api/tests/fixtures`); every expected
 //! number is derived in the comment of its test, and every bound is `ToleranceContract`'s.
 
-use std::f64::consts::{PI, SQRT_2};
+use std::f64::consts::{PI, SQRT_2, TAU};
 use std::path::PathBuf;
 
 use piperine_api::{
-    BatchOptions, BatchSink, CompiledDesign, Distribution, DrawScope, Failure, HostValue, MonteCarlo, MonteCarloReport, PointResult, Project, RequestOverrides, RunSpec,
-    Spread, Sweep, SweepAxis, TableCell, Unwatched, Vary,
+    Batch, BatchOptions, BatchReport, BatchSink, Combine, CompiledDesign, Distribution, DrawScope, Failure, HostValue, Method, MonteCarlo, MonteCarloReport, Objective,
+    Optimize, OptimizeReport, PointResult, Project, RequestOverrides, RunSpec, Spread, Sweep, SweepAxis, TableCell, Unwatched, Vary,
 };
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::host::HostRun;
@@ -141,4 +141,107 @@ fn smo08_the_divider_yield_matches_its_closed_form() {
     let spread = DividerSpread::run();
     let bound = ToleranceContract::STATISTICAL_STANDARD_ERRORS * (share * (1.0 - share) / f64::from(DividerSpread::DRAWS)).sqrt();
     assert!((spread.report.yield_share - share).abs() <= bound, "yield {}", spread.report.yield_share);
+}
+
+/// The reading of an optimization's report.
+struct Best;
+
+impl Best {
+    /// The value of the param `path` at the best candidate.
+    fn value(report: &OptimizeReport, path: &str) -> f64 {
+        match report.best.iter().find(|(name, _)| name == path) {
+            Some((_, value)) => *value,
+            None => panic!("no `{path}` in {:?}", report.best),
+        }
+    }
+}
+
+#[test]
+fn smo14_ac12_size_rc_reaches_its_closed_form_optimum() {
+    // `bw_margin = 2e4 * 2 pi r c - 1` grows with the product `r c`, and `area_margin = 1 - (r / 2e4 + c / 2e-9) >= 0`
+    // bounds the sum of `x = r / 2e4` and `y = c / 2e-9` by 1. The product `x y` under `x + y <= 1` is largest at
+    // `x = y = 1/2`: `r = 1e4`, `c = 1e-9`, and there the margin is `2e4 * 2 pi * 1e-5 - 1`
+    let (resistance, capacitance) = (1e4, 1e-9);
+    let fixture = BatchFixture::built("batch_size_rc.msl", BatchFixture::transient(&[]));
+    let optimize = Optimize {
+        vary: vec!["r".into(), "c".into()],
+        objectives: vec!["bw_margin".into()],
+        constraints: vec!["area_margin".into()],
+        combine: Combine::WorstMargin,
+        method: Method::NelderMead,
+        objective: Objective::Targets,
+        max_iterations: 400,
+    };
+    let report = optimize.run(&fixture.design, &fixture.spec, &BatchOptions::default(), &mut Unwatched).unwrap_or_else(|f| panic!("optimize: {f}"));
+    let at = Point::new("batch_size_rc", "r", Coordinate::OperatingPoint);
+    ToleranceContract::OPTIMUM.assert(&at, resistance, Best::value(&report, "SizeRc.r"));
+    let at = Point::new("batch_size_rc", "c", Coordinate::OperatingPoint);
+    ToleranceContract::OPTIMUM.assert(&at, capacitance, Best::value(&report, "SizeRc.c"));
+    let at = Point::new("batch_size_rc", "bw_margin", Coordinate::OperatingPoint);
+    let margin = report.margins.iter().find(|(name, _)| name == "bw_margin").unwrap_or_else(|| panic!("no `bw_margin` in {:?}", report.margins)).1;
+    ToleranceContract::OPTIMUM.assert(&at, 2e4 * TAU * resistance * capacitance - 1.0, margin);
+}
+
+/// The centring of the comparator's threshold: 400 draws of its offset, seed 11, at every candidate.
+struct Centring {
+    /// `batch_centre` with its transient.
+    fixture: BatchFixture,
+    /// The draws of the offset, the same at every candidate.
+    monte_carlo: MonteCarlo,
+}
+
+impl Centring {
+    /// The draws each candidate takes.
+    const DRAWS: u32 = 400;
+
+    /// The fixture and its draws.
+    fn new() -> Centring {
+        let offset = Vary { param: "cmp.offset".into(), distribution: Distribution::Normal { spread: Spread::Absolute(0.01) }, per: DrawScope::Instance };
+        let monte_carlo = MonteCarlo { draws: Centring::DRAWS, seed: 11, vary: vec![offset], constraints: Vec::new() };
+        Centring { fixture: BatchFixture::built("batch_centre.msl", BatchFixture::transient(&[])), monte_carlo }
+    }
+
+    /// The yield with the threshold at `threshold`.
+    fn share_at(&self, threshold: f64) -> f64 {
+        let spec = self.fixture.spec.with_values(&[("vth".to_string(), HostValue::Real(threshold))]).unwrap_or_else(|f| panic!("vth = {threshold}: {f}"));
+        let report = self.monte_carlo.run(&self.fixture.design, &spec, &BatchOptions::default(), &mut Unwatched);
+        report.unwrap_or_else(|f| panic!("vth = {threshold}: {f}")).yield_share
+    }
+
+    /// The optimization of the yield over `vth`, as the request of `mc` with `objective = "yield"` runs it.
+    fn centred(&self) -> OptimizeReport {
+        let optimize = Optimize {
+            vary: vec!["vth".into()],
+            objectives: Vec::new(),
+            constraints: Vec::new(),
+            combine: Combine::WorstMargin,
+            method: Method::NelderMead,
+            objective: Objective::Yield,
+            max_iterations: 200,
+        };
+        let mut spec = self.fixture.spec.clone();
+        spec.monte_carlo = Some(self.monte_carlo.clone());
+        spec.optimize = Some(optimize);
+        let batch = match Batch::of(&spec) {
+            Ok(Some(batch)) => batch,
+            other => panic!("an optimization of a yield, found {other:?}"),
+        };
+        match batch.run(&self.fixture.design, &spec, &BatchOptions::default(), &mut Unwatched) {
+            Ok(BatchReport::Optimize(report)) => report,
+            other => panic!("the report of an optimization, found {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn smo15_ac1_centring_raises_the_yield_to_its_closed_form() {
+    // a draw passes when `|vth + offset - 0.5| < 0.015` with `offset` normal of `sd = 0.01`. The share is largest with
+    // `vth` at 0.5, the window then 1.5 `sd` to each side: `erf(1.5 / sqrt(2))`
+    let share = 0.866_385_597_462_283_8;
+    let centring = Centring::new();
+    let report = centring.centred();
+    let (at_start, at_best) = (centring.share_at(0.49), centring.share_at(Best::value(&report, "Centre.vth")));
+    assert!(at_best >= at_start, "the yield went from {at_start} to {at_best}");
+    let bound = ToleranceContract::STATISTICAL_STANDARD_ERRORS * (share * (1.0 - share) / f64::from(Centring::DRAWS)).sqrt();
+    assert!((at_best - share).abs() <= bound, "yield {at_best}");
 }
