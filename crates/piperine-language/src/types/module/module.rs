@@ -263,9 +263,13 @@ impl ModuleTyping<'_, '_> {
         let node = self.state.design.expression_node(expr).clone();
         let file = self.file_of_expression(expr);
         let BodyExpressionKind::Call { callee, arguments: args, params, .. } = &node.kind else { return None };
+        let core = self.state.design.language_items().item(module).filter(|item| item.is_core_module());
+        if core.is_some() && self.analog().core_module_is_misplaced(expr, module, args) {
+            return None;
+        }
         // §8.3.4: a function, a closure and a reaction body place no instance, nor does a const context: a placement in a
         // const position is the position's own row of T1 (Appendix B.2.1, "Places"), which the judge reports
-        if matches!(self.state.values.context(), TypeCheckContext::Function | TypeCheckContext::Reaction | TypeCheckContext::Const) {
+        if core.is_none() && matches!(self.state.values.context(), TypeCheckContext::Function | TypeCheckContext::Reaction | TypeCheckContext::Const) {
             // a placement in a reaction body or a function body is a position of row 22 or 24 of T1, which the judge reports
             // (`E0350`); the module is recorded for it, since the callee may be a template value
             self.state.result.callees.insert(expr, Callee::Module(module));
@@ -311,16 +315,19 @@ impl ModuleTyping<'_, '_> {
             }
         };
         // the arguments of a generic module placed through a template value are the ones its type names, `G<2>` (§8.4.3)
-        let generic = self.state.design.declaration_data(module).generics_span.is_some();
-        if !generic {
+        // a core module's type parameters are the function types its declaration bounds them by, so it has no argument to infer
+        let generic = core.is_none() && self.state.design.declaration_data(module).generics_span.is_some();
+        if !generic && core.is_none() {
             self.require_head_arguments(*callee, module);
         }
         let through_template = (generic && through_value).then(|| self.generics().template_substitution(*callee, module));
         // pushed before the arguments are typed: a `let` that feeds back through its own placement is judged by §8.3.5
-        self.state.modules.begin_placement(OpenPlacement::Module(module));
+        self.state.modules.begin_placement(OpenPlacement::of(module, core));
         // recorded before the arguments are typed, which infer the generic arguments: a feedback through the placement reads it
-        self.state.result.callees.insert(expr, Callee::Module(module));
-        self.state.result.expressions[callee.index()] = Some(CheckedType::module(module));
+        self.state.result.callees.insert(expr, core.map_or(Callee::Module(module), Callee::Core));
+        if core.is_none() {
+            self.state.result.expressions[callee.index()] = Some(CheckedType::module(module));
+        }
         let substitution = if through_template.is_some() {
             through_template
         } else if generic {
@@ -333,11 +340,17 @@ impl ModuleTyping<'_, '_> {
         } else {
             None
         };
-        self.reach(module);
+        // a core module has no body to check: it is the simulator's (§8.5.17)
+        if core.is_none() {
+            self.reach(module);
+        }
         let outer = self.state.generics.replace_placement_substitution(substitution.clone());
-        self.connections(expr, module, args, file);
+        let connected = self.connections(expr, module, args, file);
         self.state.generics.replace_placement_substitution(outer);
         self.state.modules.placing.pop();
+        if let Some(item) = core {
+            self.analog().note_core_inputs(module, item, args, &connected?);
+        }
         self.param_block(&fields, substitution.as_ref());
         let placed = self.placement_type(module)?;
         Some(substitution.map_or(placed.clone(), |substitution| substitution.apply(&placed)))
@@ -399,14 +412,16 @@ impl ModuleTyping<'_, '_> {
     /// carrier or a discrete expression at an `in` port, a carrier the parent may hand over at
     /// an `out` port, an expression of its type for a value input (§3.2). They bind to the ports by the one binder
     /// (§3.2): their count is the port count (`E0312`), or for a module with value inputs or a result, from the required
-    /// ones to all of them, a trailing `Option` input being left out as `None` (`E0141`).
-    fn connections(&mut self, expr: BodyExpressionId, module: DeclarationId, args: &[BodyArgument], file: FileId) {
+    /// ones to all of them, a trailing `Option` input being left out as `None` (`E0141`). The argument each port took, in order;
+    /// `None` when they do not bind.
+    fn connections(&mut self, expr: BodyExpressionId, module: DeclarationId, args: &[BodyArgument], file: FileId) -> Option<Vec<Option<BodyExpressionId>>> {
+        let is_core = self.state.design.language_items().item(module).is_some_and(|item| item.is_core_module());
         let ports: Vec<(DeclarationId, BodyTypeId, Option<crate::msl::ast::Direction>)> = self.state.design.declaration_data(module).children.iter().filter_map(|c| match &self.state.design.declaration_data(*c).kind {
             DeclarationKind::Port(p) => Some((*c, p.value_type, p.direction)),
             _ => None,
         }).collect();
         // a bundle port has no type of its own: its fields are the leaves it stands for (`bundle.rs`)
-        let kinds: Vec<Option<CheckedType>> = ports.iter().map(|(decl, ty, _)| if self.state.design.is_bundle_owner(*decl) { None } else { self.generics().port_type_under_placement(*ty) }).collect();
+        let kinds: Vec<Option<CheckedType>> = ports.iter().map(|(decl, ty, _)| if self.state.design.is_bundle_owner(*decl) { None } else if is_core { self.analog().core_port_type(module, *ty) } else { self.generics().port_type_under_placement(*ty) }).collect();
         let call_rule = matches!(&self.state.design.declaration_data(module).kind, DeclarationKind::Module(m) if m.return_type.is_some()) || ports.iter().any(|(d, _, _)| self.is_value_input(*d));
         // the connections bind as the arguments of every call do (§3.2): a trailing `Option` operand may be left out, and a
         // wrong count is `E0141`, or `E0312` for a module with no result and no operand
@@ -416,14 +431,16 @@ impl ModuleTyping<'_, '_> {
             for (value, _) in &binding.bound {
                 self.expressions().infer(*value);
             }
-            return;
+            return None;
         }
-        let Some(slots) = self.expressions().record_binding(expr, binding, None) else { return };
+        let slots = self.expressions().record_binding(expr, binding, None)?;
         for (index, kind) in kinds.iter().cloned().enumerate() {
             let (port_decl, _, dir) = ports[index];
             let Some(value) = slots.get(index).copied().flatten() else {
                 // a value input left out: a position that holds only where it is `None` holds here
-                self.state.positions.note_given_input(expr, port_decl, None);
+                if !is_core {
+                    self.state.positions.note_given_input(expr, port_decl, None);
+                }
                 continue;
             };
             if self.state.design.is_bundle_owner(port_decl) {
@@ -446,6 +463,8 @@ impl ModuleTyping<'_, '_> {
                         self.mismatch(file, span, &expected, &found);
                     }
                 }
+                // an input of a core module: the rows its declaration gives it are noted once every input is typed
+                Some(operand) if is_core => self.expressions().check_argument(value, &operand),
                 // A value input: any expression of its type, a probe included (§8.1.13).
                 Some(operand) => self.connect_value_input(expr, port_decl, value, &operand),
                 None => {
@@ -453,6 +472,7 @@ impl ModuleTyping<'_, '_> {
                 }
             }
         }
+        Some(slots)
     }
 
     /// The argument `value` of the placement `call` to the value input `port` of type `operand`: any expression of its type, a
