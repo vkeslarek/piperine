@@ -318,6 +318,7 @@ Each term has one defining occurrence. The table points at it.
 | alias, target (of an alias) | [§8.6](part_iii_structure.md#86-aliases) |
 | active (of a `limit` instance) | [§18](part_v_execution.md#18-limiting) rule 5 |
 | `analog` block | [§11](part_iv_behavior.md#11-analog) |
+| anonymous instance | [§8.3.3](part_iii_structure.md#83-instances-inside-expressions) (path `<module>#[<k>]`) |
 | analysis, `Analysis` | [§11.1](part_iv_behavior.md#111-one-block-every-analysis) |
 | behavior block | [§10](part_iv_behavior.md#10-behavior-blocks) |
 | bench | [§23](part_viii_host.md#23-testbenches-and-optimization) |

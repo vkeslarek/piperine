@@ -314,7 +314,7 @@ Each item is in force through the `Resolution` note cited, which refers back her
 | G.50 | §13 rule 11 | the argument of `at` is a discrete expression: no probe, `now()`, `freq()`, `gmin()`, `source_scale()` or `is_static()` | the design says only that `now()` is not an input |
 | G.51 | §8.2.21 | an undelayed definition forbids an initial value on the levels it defines | a new static error; no model of this specification is hit |
 | G.52 | §13 rule 16, §5.3.11 | `p.changed()` never fires at `(0, 0)`; a `set` made before the run binds the param | the design commits such a `set` at `(0, 0)` like an initial value |
-| G.53 | §8.4.4 | a placement through a template value takes no param block; a placement through an alias, a name, takes one (§8.6.6, §8.6.10, G.73) | removes `cell(c) { m: 2.0 }` |
+| G.53 | §8.4.4 | a placement takes connections and a param block whatever its head, a module, an alias or a template value (§8.6.6, §8.6.10, G.73); `X(conns) { block }` is `X { block }(conns)` | `cell(c) { m: 2.0 }` is `cell { m: 2.0 }(c)`; `E0361` is retired |
 | G.54 | §8.5 | Superseded (generics phase D, 2026-11-23): `m` and `dtemp` are no implicit params; the run sets a temperature and a multiplicity that `temperature()` and `multiplicity()` return | the design had implicit params |
 | G.56 | §8.3.6 | every core result has a direct dependence on its value inputs | `let y = delay(f(y), td);` is an error |
 | G.58 | §11 rule 3 | the selector rule also binds the flow contributions of a potential-capable branch; a probed short is not merged | extends the rule, with one exception clause |
@@ -415,7 +415,7 @@ For review: that no primitive numeric type implements `Default`, which differs f
 
 **Status: Closed.** Decided (2026-11-27, user: "`alias CMim = SemiconductorCapacitor { cj: 2m, ... };` … at instantiation it requires only the necessary params, with replace allowed … It makes sense for all models. This would be a language amendment worth doing."; the feature `spice-models`): an `alias` item names a module with some of its params bound; a placement through it binds what is left and may replace what the alias bound.
 In force: §8.6, §8.1.18, §8.4.4, §21 rules 11 and 12, A.1, B.1 (row 59), B.2.3 note 3, B.3.2, B.3.5 amendment 10, B.3.6.
-The keyword is `alias`, not `template`: a template is already a value, complete and placed with connections only (§8.4); an alias may leave required params unbound, and a placement through it takes a block. G.53 stands for template values. The language keeps no type alias (B.3.6): an alias names a module. Four codes are new: `E0380` to `E0383`.
+The keyword is `alias`, not `template`: a template is already a value, with every required param bound (§8.4); an alias may leave required params unbound, and is known by its name where it is written. A placement through either takes a block (G.53). The language keeps no type alias (B.3.6): an alias names a module. Four codes are new: `E0380` to `E0383`.
 
 ## Closed items
 
