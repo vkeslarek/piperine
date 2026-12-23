@@ -276,10 +276,10 @@ Two potential sources on one node make the matrix singular: `E0503` names `force
 
 `LiveTransient::analyze` (`analyses/last_instant.rs`):
 
-1. saves the engine (`checkpoint`), the assembly (`snapshot`) **and its slots** (`slots`, `written`, `previous`, which `AssemblySnapshot` does not hold), `host_writes`, `host_changes`, the recipe's values a `Dc` sweep writes, the Newton rows, and what a term's flow is read from: the last evaluation of each function and the assembly's `stage` (a `DDT` flow is a companion current of that stage);
-2. gives the engine back to the circuit and runs `DcSolver::at_instant(circuit, context, InstantPoint { time, tick, solution, linkage })`: the discrete side continues (`continue_sweep`, `continuing`), the protocol starts at `tick`, the instant is reopened at its next microstep, Newton starts from `solution` with no homotopy first;
+1. sets aside the engine (`EngineDigital::set_aside`: the originals leave, with their journals, and the analysis works on copies), the whole assembly (`Assembly::set_aside`: what `AssemblySnapshot` holds, the slots, and what a term's flow is read from, the last evaluation of each function and the `stage`), `host_writes`, `host_changes`, `sweep_solution`, and the recipe's values a sweep writes. The Newton rows stay in the run's parts, which an analysis never touches: it builds solvers of its own;
+2. lends the engine to the circuit and runs `DcSolver::at_instant(circuit, context, InstantPoint { time, tick, solution, linkage })`: the discrete side continues (`continue_sweep`, `continuing`), the protocol starts at `tick`, and each solved point is a fresh instant from microstep 0 of that tick, as every round of an operating point and every sweep point is. Newton starts from `solution`, the transient's final one; a sweep point after the first starts from the point before (Part V §16.1 rule 5) and, when Newton does not converge from there, from `solution`. The homotopies come only after that fails;
 3. for `Ac` and `Noise`, builds the small-signal solver on that point (`AcSolver::at_point`, `NoiseSolver::at_point`) instead of solving one; `now()` in the sweep is the instant (§16.2 rule 3);
-4. restores everything, also after a failure.
+4. puts everything back, also after a failure or a cancel.
 
 **`is_static()` is false while the solve is an equilibrium.** `SolveEnvironment::is_static` means two things today: what a device reads and that the solve is an equilibrium (`Assembly::accept` hands it to the convolution history). It splits into `is_static` (read by devices) and `equilibrium` (used by the solver). `InstantMode::is_static` is the reactions' side of the first.
 
