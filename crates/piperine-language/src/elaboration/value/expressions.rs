@@ -41,19 +41,26 @@ impl ValueTypes<'_> {
             CheckedType::Unit => Some(ValueType::Unit),
             CheckedType::UnsignedInteger(n) => Some(ValueType::UnsignedInteger(*n)),
             CheckedType::Integer(n) => Some(ValueType::Integer(*n)),
+            // a `str` taken or given by a closure is the index of its text, as one held by a composite value
             CheckedType::Fn(params, ret, _) => {
-                let params: Option<Vec<ValueType>> = params.iter().map(|p| self.of(p)).collect();
-                Some(ValueType::Fn(params?, Box::new(self.of(ret)?)))
+                let params: Option<Vec<ValueType>> = params.iter().map(|p| self.part(p)).collect();
+                Some(ValueType::Fn(params?, Box::new(self.part(ret)?)))
             }
             // A struct, an enum, a tuple and an array are the arena's entries and their composition.
             // a `str` held by a composite value is the leaf that selects its text (§22.9.1 rule 3)
-            CheckedType::Struct(_) | CheckedType::Enum(_) | CheckedType::Tuple(_) | CheckedType::Array(..) => self.arena.of(ty, |part| self.of(part).or_else(|| matches!(part, CheckedType::Str).then_some(ValueType::Text))),
+            CheckedType::Struct(_) | CheckedType::Enum(_) | CheckedType::Tuple(_) | CheckedType::Array(..) => self.arena.of(ty, |part| self.part(part)),
             CheckedType::Node(_) | CheckedType::AnyNode | CheckedType::Module(_) | CheckedType::Carrier { .. } | CheckedType::Event | CheckedType::Str | CheckedType::Never | CheckedType::Range { .. } | CheckedType::Iterator { .. } => None,
             // a record type is the fields of a call, each lowered where it is written (§3.2.13): no value holds one
             CheckedType::Record(_) => None,
             // the elaborator reads types through the substitution (T32): a parameter never reaches the IR
             CheckedType::Param(_) | CheckedType::GenericInteger { .. } | CheckedType::OpenInteger(_) | CheckedType::GenericFloat { .. } => None,
         }
+    }
+
+    /// The IR type of `ty` as a part of another value: [`Self::of`], and for a `str` the index of its text
+    /// (`ValueType::Text`, §22.9.1 rule 3).
+    fn part(&self, ty: &CheckedType) -> Option<ValueType> {
+        self.of(ty).or_else(|| matches!(ty, CheckedType::Str).then_some(ValueType::Text))
     }
 }
 
