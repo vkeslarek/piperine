@@ -180,6 +180,10 @@ const COMMANDS: &[CommandRow] = &[
             ArgumentRow { id: "wrt", kind: ArgumentKind::Texts { value: "PARAM" }, help: "sens: a param to differentiate by (repeatable)" },
             ArgumentRow { id: "period", kind: ArgumentKind::Real { value: "SECONDS" }, help: "pss: the period of the drive" },
             ArgumentRow { id: "tstab", kind: ArgumentKind::Real { value: "SECONDS" }, help: "pss: the length of the transient that comes before the orbit (default 0)" },
+            ArgumentRow { id: "sweeps", kind: ArgumentKind::Texts { value: "AXIS" }, help: "one axis of a sweep: <path>=<from>:<to>:<step> or <path>=<v1>,<v2>,.. (repeatable)" },
+            ArgumentRow { id: "mc", kind: ArgumentKind::Text { value: "KEY=VALUE,.." }, help: "a Monte Carlo run: draws=<n>,seed=<s>" },
+            ArgumentRow { id: "vary", kind: ArgumentKind::Texts { value: "ENTRY" }, help: "a param drawn: <param>=<dist>,<key>=<value>,.. (repeatable)" },
+            ArgumentRow { id: "jobs", kind: ArgumentKind::Count { value: "N" }, help: "how many points of a batch run at once (default one for each core)" },
         ],
     },
     CommandRow {
@@ -428,6 +432,10 @@ impl Cli {
             simparam: Cli::simparam_entries(m).0,
             table_file: None,
             record_file: None,
+            sweeps: texts("sweeps"),
+            mc: text("mc"),
+            vary: texts("vary"),
+            jobs: count("jobs").map(|jobs| jobs as usize),
         }
     }
 
@@ -615,6 +623,10 @@ mod tests {
             simparam: vec![("gain".into(), 2.0), ("bias".into(), 0.5)],
             table_file: None,
             record_file: None,
+            sweeps: texts("sweeps"),
+            mc: text("mc"),
+            vary: texts("vary"),
+            jobs: count("jobs").map(|jobs| jobs as usize),
         };
         assert_eq!(overrides, want);
         // a flag not given leaves its field alone, and a bad value is a usage error
