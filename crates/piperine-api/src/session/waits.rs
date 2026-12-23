@@ -3,8 +3,8 @@
 //! A wait is read twice: against the design, before the circuit is bound again or anything runs (`check_waits`), and against the
 //! plan of the circuit that runs, whose nets and unknowns the solver watches (`host_waits`).
 
-use piperine_ir::ValueType;
-use piperine_solver::prelude::{AnalogVariable, CircuitInstance, CrossDirection, GroundName, HostWait, NetId, NodeIdentifier, SideObservation};
+use piperine_ir::{ReservedStream, ValueType};
+use piperine_solver::prelude::{AnalogVariable, CircuitInstance, CrossDirection, GroundName, HostWait, NetId, NodeIdentifier};
 use piperine_digital_solver::plan::DigitalPlan;
 
 use super::Session;
@@ -12,7 +12,6 @@ use super::host_carrier::HostCarrier;
 use super::host_write::CarrierWrite;
 use crate::failure::Failure;
 use crate::probe::Probe;
-use crate::record::Record;
 use crate::run_control::Wait;
 
 /// What a carrier is waited to do.
@@ -33,6 +32,8 @@ enum FoundWait {
     Carrier(HostCarrier, CarrierEvent),
     /// A record on one of the streams of these pin paths.
     Record(Vec<String>),
+    /// A record of the reserved stream `sim`: on the streams of these pin paths, or of a force or a release of the host's.
+    Simulation(Vec<String>),
     /// A time, seconds.
     Time(f64),
     /// A crossing of the potential between two nodes, `None` for the ground.
@@ -51,7 +52,7 @@ enum FoundWait {
 impl FoundWait {
     /// Whether it watches the discrete side, which a fused unit does not show.
     fn is_discrete(&self) -> bool {
-        matches!(self, FoundWait::Carrier(..) | FoundWait::Record(_))
+        matches!(self, FoundWait::Carrier(..) | FoundWait::Record(_) | FoundWait::Simulation(_))
     }
 
     /// The wait as the solver takes it on `circuit`, whose digital plan is `plan`.
@@ -67,6 +68,9 @@ impl FoundWait {
                 }
             }
             FoundWait::Record(paths) => HostWait::Record(FoundWait::record_nets(plan, &paths)?),
+            // a design that writes no record on `sim` still has the host's own there
+            FoundWait::Simulation(paths) if paths.is_empty() => HostWait::RecordOrForce(Vec::new()),
+            FoundWait::Simulation(paths) => HostWait::RecordOrForce(FoundWait::record_nets(plan, &paths)?),
             FoundWait::Time(time) => HostWait::Time(time),
             FoundWait::Cross { plus, minus, level, direction } => HostWait::Cross { plus: FoundWait::unknown(circuit, plus)?, minus: FoundWait::unknown(circuit, minus)?, level, direction },
         })
@@ -145,6 +149,9 @@ impl WaitReading<'_> {
 
     /// The streams named `stream`, of every instance: `E0801` when no instance has one, `E0802` when only `analog` writes it.
     fn record(&self, stream: &str) -> Result<FoundWait, Failure> {
+        if ReservedStream::Simulation.is(stream) {
+            return Ok(FoundWait::Simulation(self.session.streams.pins_named(stream).unwrap_or_default()));
+        }
         let paths = self.session.streams.pins_named(stream).map_err(|refused| self.placed(refused))?;
         let written: Vec<String> = paths.into_iter().filter(|path| self.session.streams.has_instant(path)).collect();
         if written.is_empty() {
@@ -156,7 +163,7 @@ impl WaitReading<'_> {
     /// A time to come: `E0806` for one that is past.
     fn time(&self, time: f64) -> Result<FoundWait, Failure> {
         let past = self.session.transient().is_some_and(|transient| match transient.digital_plan().resolution.tick_of(time) {
-            Ok(tick) => tick.0 <= transient.at().tick.0,
+            Ok(tick) => tick.0 <= transient.at().tick,
             Err(_) => false,
         });
         if past || time < 0.0 || !time.is_finite() {
@@ -217,10 +224,5 @@ impl Session {
     pub(crate) fn host_waits(&self, waits: &[Wait]) -> Result<Vec<HostWait>, Failure> {
         let (Some(circuit), Some(plan)) = (self.bound_circuit(), self.digital_plan()) else { return Err(Session::ran()) };
         self.found_waits(waits)?.into_iter().map(|found| found.on(circuit, plan)).collect()
-    }
-
-    /// The record a `Wait::Record` fired on, whether or not the run keeps its stream.
-    pub(crate) fn waited_record(&self, observed: &SideObservation) -> Result<Record, Failure> {
-        self.streams.decode_any(observed).unwrap_or_else(|| Err(Failure::Backend(format!("the observation on `{}` a wait fired on is no record", observed.path))))
     }
 }

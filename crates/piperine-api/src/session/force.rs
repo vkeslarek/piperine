@@ -13,6 +13,8 @@ use super::host_write::CarrierWrite;
 use crate::failure::Failure;
 use crate::host::{ActionTime, SessionAction};
 use crate::host_value::HostValue;
+use crate::params::{Changed, Params};
+use crate::pins::PinPins;
 use crate::request::RequestAnalysis;
 use crate::run_control::{At, SessionCall};
 
@@ -123,22 +125,53 @@ impl Session {
     }
 
     /// Gives `to`, this session's design bound another way, everything the host said on `from` before the run: the forceable
-    /// nodes, the params and the nets it wrote.
+    /// nodes, the params and the nets it wrote. The params are given from the session's table: a circuit that gained a forceable
+    /// node keeps the ones set before in its recipe, and no more among its writes.
     pub(crate) fn given_again(&self, from: &CircuitInstance, to: &mut CircuitInstance) -> Result<(), Failure> {
         let refused = |what: &str, error: String| Failure::Backend(format!("{what} cannot be given again to the circuit of an interactive run: {error}"));
         for node in &self.forceable_nodes {
             to.forceable(node).map_err(|error| refused(&format!("the forceable node `{node}`"), error.to_string()))?;
         }
+        self.params_again(to)?;
         let bound = from.bound();
         for (net, bytes) in &bound.host_writes {
-            let value = ParamValue::Bytes(bytes.clone());
-            let holder = bound.names.params.iter().find(|(holder, held)| *held == net && to.bound().names.params.contains_key(*holder)).map(|(holder, _)| holder.clone());
+            // the params are the table's, given above
+            if bound.names.params.values().any(|held| held == net) {
+                continue;
+            }
             let name = bound.digital.plan().nets[net.0 as usize].name.clone();
-            let given = match &holder {
-                Some((instance, param)) => to.set(instance, param, value),
-                None => to.write_net(&name, value),
-            };
-            given.map_err(|error| refused(&format!("the value of `{name}`"), error.to_string()))?;
+            to.write_net(&name, ParamValue::Bytes(bytes.clone())).map_err(|error| refused(&format!("the value of `{name}`"), error.to_string()))?;
+        }
+        Ok(())
+    }
+
+    /// Writes to `to` every param of the session's table a pin of it holds and whose value is not the one the design
+    /// elaborated to. A `where` may read another param, so one that is refused is written again after the others; one refused
+    /// when no other is left fails.
+    fn params_again(&self, to: &mut CircuitInstance) -> Result<(), Failure> {
+        let fresh = Params::with_plan(self.ir(), self.params.plan().clone());
+        let mut left: Vec<Changed> = Vec::new();
+        for instance in self.ir().instances() {
+            for param in instance.body().params() {
+                let (path, name) = (instance.path(), param.name.as_str());
+                let Some(standing) = self.params.standing(path, name).filter(|_| to.holds(path, name)) else { continue };
+                if fresh.standing(path, name).is_none_or(|elaborated| elaborated.param_value() != standing.param_value()) {
+                    left.push(standing);
+                }
+            }
+        }
+        while !left.is_empty() {
+            let (before, mut refusal) = (left.len(), None);
+            left.retain(|change| match to.set(&change.instance, &change.param, change.param_value()) {
+                Ok(_) => false,
+                Err(error) => {
+                    refusal = Some(Failure::Backend(format!("`{}` cannot be set again on the circuit of an interactive run: {error}", change.label())));
+                    true
+                }
+            });
+            if let Some(refusal) = refusal.filter(|_| left.len() == before) {
+                return Err(refusal);
+            }
         }
         Ok(())
     }
@@ -190,7 +223,7 @@ impl Session {
 
     /// The tick `time` falls at; the first of all for an action before the run.
     fn tick_of(&self, time: ActionTime) -> Result<i64, Failure> {
-        let now = self.transient().map_or(i64::MIN, |transient| transient.at().tick.0);
+        let now = self.transient().map_or(i64::MIN, |transient| transient.at().tick);
         let ActionTime::Later(seconds) = time else { return Ok(now) };
         let plan = self.digital_plan().ok_or_else(Session::ran)?;
         plan.resolution.tick_of(seconds).map(|tick| tick.0).map_err(|error| Failure::Host { code: "E0806", message: format!("{seconds:e} s is no time of the run: {error}") })

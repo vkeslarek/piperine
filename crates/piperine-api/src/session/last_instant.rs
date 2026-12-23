@@ -283,7 +283,7 @@ impl Session {
         due.sort_by(|a, b| a.at.total_cmp(&b.at));
         let mut table = self.params.clone();
         for set in due {
-            let changes = table.changes(&set.path.instance, &set.path.param, set.value, self.design.compiled())?;
+            let changes = Session::changes_of(&table, self.design.compiled(), self.ir(), &set.path, &set.value)?;
             table.apply(&changes);
         }
         Ok(table)

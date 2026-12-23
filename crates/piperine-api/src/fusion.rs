@@ -54,6 +54,15 @@ impl FusionDecision {
         FusionDecision { reasons: holds.into_iter().filter(|(held, _)| *held).map(|(_, reason)| reason).collect() }
     }
 
+    /// This decision for a run the host stops at an instant, or whose carriers it forces: never fused, `Interactive` last
+    /// among its reasons.
+    pub(crate) fn interactive(mut self) -> FusionDecision {
+        if !self.reasons.contains(&FusionOff::Interactive) {
+            self.reasons.push(FusionOff::Interactive);
+        }
+        self
+    }
+
     /// Whether the run is fused.
     pub fn is_fused(&self) -> bool {
         self.reasons.is_empty()
@@ -101,6 +110,11 @@ impl FusionRunReport {
             FusionChoice::Members => Vec::new(),
         };
         FusionRunReport { decision, modes, plan: report }
+    }
+
+    /// This report for a run the host stops or forces (§23.1): the design's plan is as it was, and no domain of it runs.
+    pub(crate) fn interactive(self) -> FusionRunReport {
+        FusionRunReport { decision: self.decision.interactive(), modes: Vec::new(), plan: self.plan }
     }
 
     /// The report as lines of text: the decision, the mode each domain runs in, then the plan's report.

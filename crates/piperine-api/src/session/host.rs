@@ -11,7 +11,6 @@
 //! writes of one param at one time the last given wins.
 
 use piperine_ir::{CarrierRole, ValueType};
-use piperine_solver::device_authoring::IntrospectValue;
 use piperine_digital_solver::plan::DigitalPlan;
 use piperine_solver::prelude::{ActAt, LiveAction, LiveTransient, ParamValue, SetOutcome};
 
@@ -54,11 +53,6 @@ pub(crate) struct TimedChange {
 }
 
 impl TimedChange {
-    /// The write the transient performs after the step to `at`.
-    pub fn action(&self) -> HostAction {
-        HostAction::Set { path: ParamPath { instance: self.change.instance.clone(), param: self.change.param.clone() }, value: self.change.scheduled(), at: self.at }
-    }
-
     /// The write a live transient performs at `at`.
     fn live_action(&self) -> LiveAction {
         LiveAction::Set { path: self.change.instance.clone(), param: self.change.param.clone(), value: self.change.param_value() }
@@ -84,15 +78,6 @@ impl TimedChange {
         }
         resent
     }
-}
-
-/// A host action due after the start of a transient that runs in one call.
-#[derive(Debug, Clone)]
-pub(crate) enum HostAction {
-    /// The discrete net `net` of the plan takes `value`.
-    Drive { net: String, value: ParamValue, at: f64 },
-    /// The param takes `value`.
-    Set { path: ParamPath, value: IntrospectValue, at: f64 },
 }
 
 /// An action a host gave, its checks passed. A carrier is a name until the action is given to a run, whose circuit may be bound
@@ -133,16 +118,6 @@ pub(crate) struct ScheduledAction {
     pub at: ActAt,
     /// The action as a refusal names it: ``the drive of `clk` ``.
     pub named: String,
-}
-
-impl ScheduledAction {
-    /// The action for a transient that runs in one call; `P0001` for a force or a release, which it does not take.
-    fn whole_run(&self) -> Result<HostAction, Failure> {
-        match (&self.action, self.at) {
-            (SessionAction::Drive { net, value }, ActAt::Time(at)) => Ok(HostAction::Drive { net: net.clone(), value: value.clone(), at }),
-            _ => Err(Failure::Host { code: "P0001", message: format!("{} is not given to a run yet: host-iii T21 writes it", self.named) }),
-        }
-    }
 }
 
 /// When an action takes effect, read against where the session is.
@@ -278,15 +253,6 @@ impl Session {
         Ok(changes)
     }
 
-    /// The scheduled actions as the runner of a transient in one call takes them, and what its timed sets change.
-    pub(crate) fn whole_run_actions(&mut self, pins: &dyn PinPins) -> Result<(Vec<HostAction>, Vec<TimedChange>), Failure> {
-        let changes = Session::timed_changes(&self.params, self.design.compiled(), self.ir(), pins, &self.timed_sets)?;
-        let mut actions = self.actions.iter().map(ScheduledAction::whole_run).collect::<Result<Vec<_>, Failure>>()?;
-        self.actions.clear();
-        actions.extend(changes.iter().filter(|change| change.written).map(TimedChange::action));
-        Ok((actions, changes))
-    }
-
     /// Gives `transient`, which was given `sent`, what makes its schedule `wanted`, each write a device pin holds at its time;
     /// everything it was given by then is the result. A write that is not wanted any more stays there, so the next schedule
     /// gives it the value held then.
@@ -303,7 +269,7 @@ impl Session {
     /// values of now, and out of the schedule. Called after each stop of a run, before anything reads a param.
     pub(crate) fn take_due_sets(&mut self) -> Result<(), Failure> {
         let Some(transient) = self.transient() else { return Ok(()) };
-        let (now, resolution) = (transient.at().tick.0, transient.digital_plan().resolution);
+        let (now, resolution) = (transient.at().tick, transient.digital_plan().resolution);
         let is_due = |at: f64| resolution.tick_of(at).is_ok_and(|tick| tick.0 <= now);
         let (mut due, later): (Vec<TimedSet>, Vec<TimedSet>) = self.timed_sets.iter().cloned().partition(|set| is_due(set.at));
         due.sort_by(|a, b| a.at.total_cmp(&b.at));
@@ -456,7 +422,7 @@ impl Session {
             At::Time(time) => time,
         };
         self.refuse_after_the_stop(time, action)?;
-        let now = transient.at().tick.0;
+        let now = transient.at().tick;
         let tick = transient.digital_plan().resolution.tick_of(time).map_err(|error| Failure::Host { code: "E0806", message: format!("{action} is scheduled at {time:e} s: {error}") })?;
         match tick.0.cmp(&now) {
             std::cmp::Ordering::Less => Err(Session::past(time, action)),

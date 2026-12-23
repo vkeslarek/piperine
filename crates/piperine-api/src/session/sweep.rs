@@ -41,7 +41,7 @@ impl<'s> DcSweepRunner<'s> {
                 .and_then(|dc| dc.followed_by_another_point(k + 1 < count).after_another_point(k > 0).solve())
                 .map_err(|error| Failure::from_fault("dc", error, None, &design))?;
             let circuit = solver.circuit();
-            let held = session.held_params(circuit, &[])?;
+            let held = session.held_params(circuit.bound().digital.plan(), &[])?;
             let net = |path: &str| Session::discrete(circuit, path).or_else(|| Session::held_bytes(&held, path));
             // what a term adds to its branch at an equilibrium: its flow, and 0 for a charge, whose time derivative is zero there
             let term = |instance: &str, name: &str| circuit.bound().analog.accepted_flow(instance, name, true);

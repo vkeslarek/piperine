@@ -9,7 +9,6 @@
 
 use piperine_ir::{TypeConstant, Ir, ValueType};
 use piperine_plan::{DeriveBinding, CompositeLayout, DerivePlan, PinLayout};
-use piperine_solver::device_authoring::IntrospectValue;
 use piperine_solver::prelude::ParamValue;
 use piperine_transpile::Compiled;
 
@@ -123,18 +122,6 @@ impl Changed {
         match &self.old_bytes {
             Some(bytes) => ParamValue::Bytes(bytes.clone()),
             None => self.encoded(self.old),
-        }
-    }
-
-    /// The value as a scheduled `set` takes it.
-    pub fn scheduled(&self) -> IntrospectValue {
-        if let Some(bytes) = &self.bytes {
-            return IntrospectValue::Bytes(bytes.clone());
-        }
-        match (&self.value_type, self.derived) {
-            (ValueType::Bool, derived) if derived || Changed::is_flag(self.value) => IntrospectValue::Boolean(self.value != 0.0),
-            (ty, _) if Changed::holds_integer(ty) => IntrospectValue::Integer(self.value as i64),
-            _ => IntrospectValue::Real(self.value),
         }
     }
 

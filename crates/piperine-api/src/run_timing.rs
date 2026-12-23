@@ -1,7 +1,8 @@
 //! How long the phases of a transient run took, as a host reads them after the run (`RunOutcome::timing`): the
 //! setup up to the start's step (the bind into a solver, the operating point and the instant at the start), the
 //! steps after it, and the teardown after the last step (the table, the drop of the solver, the files). A cost per
-//! cycle is the steps' share: the setup and the teardown are paid once per run, whatever its length.
+//! cycle is the steps' share: the setup and the teardown are paid once per run, whatever its length. Of a transient run in
+//! several calls (`Session::run_until`) each phase is the sum over the calls that took a step.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -32,6 +33,13 @@ impl RunTiming {
     /// From the last step observed to the run's return: the table, the drop of the solver and the files.
     pub fn teardown(&self) -> Duration {
         self.teardown
+    }
+}
+
+impl RunTiming {
+    /// The phases of a run whose last call took `later`, each added to the same phase of the calls before it.
+    pub(crate) fn with_call(self, later: RunTiming) -> RunTiming {
+        RunTiming { setup: self.setup + later.setup, steps: self.steps + later.steps, teardown: self.teardown + later.teardown }
     }
 }
 

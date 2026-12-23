@@ -248,8 +248,14 @@ impl Streams {
         self.sites.contains_key(path) || self.external.stream_name(path).is_some()
     }
 
-    /// The record `o` holds, of a stream the run keeps or not; `None` when it is no record.
+    /// The record `o` holds, of a stream the run keeps or not, a force and a release of the host among them; `None` when it is
+    /// no record.
     pub(crate) fn decode_any(&self, o: &SideObservation) -> Option<Result<Record, Failure>> {
+        match &o.kind {
+            ObservationKind::Force { bytes } => return Some(self.force_record(o, bytes)),
+            ObservationKind::Release => return Some(self.release_record(o)),
+            _ => {}
+        }
         let ObservationKind::Record { site, bytes } = &o.kind else { return None };
         let mut record = Record::empty();
         let decoded = self.record_into(o, *site, bytes, &mut record);
@@ -459,7 +465,9 @@ impl Sink for RecordDelivery<'_> {
     /// the traces: nothing else reaches `observe`'s decoding or the recorder.
     fn interest(&self) -> SinkInterest {
         let nets = self.recorder.as_ref().map(|recorder| recorder.borrow().printed_paths()).unwrap_or_default();
-        SinkInterest::Selected { nets, streams: self.streams.read_paths(), traces: self.streams.reads_traces(), commits: self.external.reads_commits() }
+        let mut streams = self.streams.read_paths();
+        streams.extend(self.external.watched_paths().cloned());
+        SinkInterest::Selected { nets, streams, traces: self.streams.reads_traces(), commits: self.external.reads_commits() }
     }
 
     fn observe(&mut self, o: &SideObservation) {

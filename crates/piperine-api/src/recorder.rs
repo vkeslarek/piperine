@@ -508,15 +508,6 @@ impl Recorder {
             .map(|(column, label)| read(column)?.ok_or_else(|| Failure::Backend(format!("the step at {time} holds no value for `{label}`"))))
             .collect()
     }
-
-    /// The table of a run that goes no further; and, when its rows went to a file, how many: such a table holds no row.
-    pub(crate) fn finish(mut self) -> Result<(Table, Option<u64>), Failure> {
-        let written = self.close()?;
-        if written.is_some() {
-            self.table.rows.clear();
-        }
-        Ok((self.table, written))
-    }
 }
 
 /// The solver's step observer of a run: each accepted step goes to the recorder, read through the

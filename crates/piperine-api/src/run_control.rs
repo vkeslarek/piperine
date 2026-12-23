@@ -161,11 +161,6 @@ impl SessionCall {
     fn is_action(self) -> bool {
         matches!(self, SessionCall::Set | SessionCall::Drive | SessionCall::Force | SessionCall::Release)
     }
-
-    /// `P0001` for a call whose task has not landed: `task` is the one of `host-iii` that writes it.
-    pub(crate) fn not_written(self, task: &str) -> Failure {
-        Failure::Host { code: "P0001", message: format!("`Session::{}` is not written yet: host-iii {task} writes it", self.name()) }
-    }
 }
 
 /// What a state does not say of itself and a refusal needs.

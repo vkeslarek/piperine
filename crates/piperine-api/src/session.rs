@@ -60,7 +60,6 @@ use scattering::ScatteringRunner;
 use sensitivity::SensitivityRunner;
 use small_signal::SmallSignalRunner;
 use sweep::DcSweepRunner;
-use transient::TransientRunner;
 
 use crate::cancel::CancelToken;
 use crate::compiled_design::CompiledDesign;
@@ -84,12 +83,11 @@ use crate::run_sink::RunSink;
 use crate::table::Table;
 use crate::table_file::TableFile;
 use crate::project::Project;
-use crate::run_control::SessionCall;
+use crate::run_control::{SessionCall, SessionState, StopReason};
 use crate::request::{RequestAnalysis, RequestOptions, RunSpec};
 use crate::source::NodeSources;
 use crate::compile_timing::{CompileStage, CompileTiming, FrontEndTiming, StageClock};
 use crate::outcome::RunOutcome;
-use crate::run_timing::StepStamps;
 
 /// How the design of a session was built.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -120,9 +118,9 @@ pub struct Session {
     swept: Option<ParamPath>,
     /// The record streams of the design, filtered by the run's `streams`.
     pub(crate) streams: Streams,
-    /// The table the run gave, kept when the request has `plot`: the plot draws the rows the
-    /// run prints (as amended).
-    plotted: Option<Table>,
+    /// The rows of a run whose recorder the session does not hold: none before the run, an analysis's table, what a transient
+    /// that failed had made. Those of a live transient are its recorder's (`Session::table`).
+    rows: Table,
     /// The context every analysis of the run takes, built from the run's options.
     context: AnalysisContext,
     /// The source and the node of a `tf` or `pz` run, resolved against the design.
@@ -148,8 +146,6 @@ pub struct Session {
     pub(crate) params: Params,
     /// What the run gives beside its table; the fusion report alone before it.
     outcome: RunOutcome,
-    /// When the steps of the running transient were observed; taken into the outcome's timing as the run returns.
-    pub(crate) step_stamps: Option<Rc<RefCell<StepStamps>>>,
     /// How long each stage of this session's open took.
     compile_timing: CompileTiming,
     /// How many rows of the table the run's `table_file` holds, once the run has written it.
@@ -514,14 +510,8 @@ impl Session {
         let ResolvedRequest { probes, mut streams, swept, params, texts, nodeset, transfer, with_respect_to, noise } = request;
         let (ir, compiled) = (design.ir(), design.compiled());
         let mut context = Session::context_of(&spec.options);
-        let session_parameters = crate::parameters::SessionParameters::of(ir, &spec.options);
         let decision = FusionDecision::of(&spec.options, ir);
-        let netlist = Session::netlist_of(ir, &spec.options, &session_parameters, decision.choice(&spec.options));
-        let circuit = match &netlist {
-            Some(netlist) => netlist.circuit(compiled),
-            None => compiled.circuit(),
-        };
-        let mut circuit = circuit.map_err(|e| Failure::Backend(format!("the compiled design cannot bind: {e}")))?;
+        let mut circuit = Session::circuit_of(design, &spec.options, decision.choice(&spec.options))?;
         if let Some(swept) = &swept {
             swept.refuse_structural(ir, compiled.external_structure())?;
         }
@@ -535,7 +525,39 @@ impl Session {
         context.nodeset = Session::seeds(&circuit, &nodeset)?;
         let table = Session::initial_params(ir, &params, &texts, compiled, &mut circuit)?;
         let compile_timing = design.compile_timing().with_bind(binding.elapsed());
-        Ok(Session { circuit: Some(circuit), stage: RunStage::Ready, design: design.clone(), spec: spec.clone(), probes, swept, streams, plotted: None, context, transfer, noise, with_respect_to, actions: Vec::new(), timed_sets: Vec::new(), timed_sent: Vec::new(), forceable_nodes: Vec::new(), force_marks: Vec::new(), sources: NodeSources::default(), params: table, outcome: RunOutcome::opened(fusion), step_stamps: None, compile_timing, table_rows: None })
+        // the columns of a transient are its probes; every other table names its own
+        let columns = match &spec.analysis {
+            RequestAnalysis::Transient { .. } => std::iter::once("time".to_string()).chain(probes.iter().map(Probe::label)).collect(),
+            _ => Vec::new(),
+        };
+        let rows = Table { columns, rows: Vec::new() };
+        Ok(Session { circuit: Some(circuit), stage: RunStage::Ready, design: design.clone(), spec: spec.clone(), probes, swept, streams, rows, context, transfer, noise, with_respect_to, actions: Vec::new(), timed_sets: Vec::new(), timed_sent: Vec::new(), forceable_nodes: Vec::new(), force_marks: Vec::new(), sources: NodeSources::default(), params: table, outcome: RunOutcome::opened(fusion), compile_timing, table_rows: None })
+    }
+
+    /// A circuit of `design` with the run's `options`, its instances in units or each as its own device as `fusion` says. The
+    /// design is compiled: nothing is built here.
+    fn circuit_of(design: &CompiledDesign, options: &RequestOptions, fusion: FusionChoice) -> Result<CircuitInstance, Failure> {
+        let (ir, compiled) = (design.ir(), design.compiled());
+        let session_parameters = crate::parameters::SessionParameters::of(ir, options);
+        let circuit = match Session::netlist_of(ir, options, &session_parameters, fusion) {
+            Some(netlist) => netlist.circuit(compiled),
+            None => compiled.circuit(),
+        };
+        circuit.map_err(|error| Failure::Backend(format!("the compiled design cannot bind: {error}")))
+    }
+
+    /// Makes the run about to start one the host may stop at any microstep and force the carriers of (§23.1): every instance is its
+    /// own device, and the fusion report says why. A fused circuit is bound again from the compiled design, with everything the
+    /// host said on it; a refusal leaves the session as it was.
+    pub(crate) fn bind_interactive(&mut self) -> Result<(), Failure> {
+        if self.outcome.fusion.decision.is_fused() {
+            let mut circuit = Session::circuit_of(&self.design, &self.spec.options, FusionChoice::Members)?;
+            self.given_again(self.circuit.as_ref().ok_or_else(Session::ran)?, &mut circuit)?;
+            self.context.nodeset = Session::seeds(&circuit, &Session::nodeset_of(self.ir(), &self.spec)?)?;
+            self.circuit = Some(circuit);
+        }
+        self.outcome.fusion = self.outcome.fusion.clone().interactive();
+        Ok(())
     }
 
     /// The param a `dc` run sweeps, resolved against the design; none for any other analysis.
@@ -878,22 +900,19 @@ impl Session {
     }
 
     /// The request's analysis on the bound circuit, its result as a table; `sink` is lent for this call, and the records of the
-    /// run reach it as the solver delivers them. A session runs once: the analysis takes its
-    /// circuit. A request with a batch key is refused (`P0010`): `Batch::run` runs it.
+    /// run reach it as the solver delivers them. It is `run_until` with no wait and no stop: a suspended transient goes on to its
+    /// stop, and the table is the whole run's, which the session keeps too (`Session::table`). A run its `CancelToken` stopped is
+    /// `Failure::Cancelled`, and a transient is then suspended. A second run is `P0012` until `continue_to` moves the stop. A
+    /// request with a batch key is refused (`P0010`): `Batch::run` runs it.
     pub fn run(&mut self, sink: &mut dyn RunSink) -> Result<Table, Failure> {
         self.refuse_batch()?;
         self.admit(SessionCall::Run)?;
-        let entered = std::time::Instant::now();
-        let table = self.run_to_table(sink);
-        self.outcome.timing = self.step_stamps.take().and_then(|stamps| stamps.borrow().timing(entered, std::time::Instant::now()));
-        // a refusal before the analysis leaves the circuit, and the session, as they were
-        if self.circuit.is_none() {
-            self.stage = match &table {
-                Ok(_) => RunStage::Over,
-                Err(failure) => RunStage::Failed(failure.duplicate()),
-            };
+        if !self.runs_a_transient() {
+            self.run_analysis(sink)?;
+        } else if self.run_on(&[], None, sink)?.reason == StopReason::Cancelled {
+            return Err(Failure::Cancelled);
         }
-        table
+        Ok(self.table().clone())
     }
 
     /// `P0010` when the request asks a batch: many runs, which one session is not.
@@ -905,16 +924,32 @@ impl Session {
         }
     }
 
-    /// `run` without its timing: the checks, the analysis and the files.
-    fn run_to_table(&mut self, sink: &mut dyn RunSink) -> Result<Table, Failure> {
+    /// What a run needs before it starts, said before anything of the session changes: a source on each node port of the top, a
+    /// value on each `in` port, and one use of the rows.
+    pub(crate) fn refuse_unready(&self) -> Result<(), Failure> {
         if self.spec.options.table_file.is_some() && self.spec.plot.is_some() {
             return Err(Failure::Backend("a table file and a plot cannot both be asked: the plot draws rows the file keeps out of memory".into()));
         }
-        if let Some(circuit) = &self.circuit {
-            self.sources.require_all(self.design.ir())?;
-            self.require_inputs(circuit)?;
+        self.sources.require_all(self.design.ir())?;
+        self.require_inputs(self.circuit.as_ref().ok_or_else(Session::ran)?)
+    }
+
+    /// The run of an analysis that is no transient, in one call: its table is kept, and the session is over.
+    pub(crate) fn run_analysis(&mut self, sink: &mut dyn RunSink) -> Result<(), Failure> {
+        self.refuse_unready()?;
+        let circuit = self.circuit.take().ok_or_else(Session::ran)?;
+        match self.analysis_table(circuit, sink) {
+            Ok(table) => {
+                self.rows = table;
+                self.stage = RunStage::Over;
+                Ok(())
+            }
+            Err(failure) => Err(self.failed(failure)),
         }
-        let circuit = self.circuit.take().ok_or_else(|| Failure::Backend("this session has already run: open another".into()))?;
+    }
+
+    /// The table of the analysis on `circuit`, with its files written.
+    fn analysis_table(&mut self, circuit: CircuitInstance, sink: &mut dyn RunSink) -> Result<Table, Failure> {
         let failure = Rc::new(RefCell::new(None));
         let seconds_per_tick = circuit.bound().digital.plan().resolution.seconds_per_tick;
         let table = match self.spec.options.record_file.clone() {
@@ -931,16 +966,13 @@ impl Session {
                 self.analysis(circuit, delivery)
             }
         };
-        let table = self.write_table_file(table);
-        if let (Ok(table), Some(_)) = (&table, &self.spec.plot) {
-            self.plotted.get_or_insert_with(|| table.clone());
+        if let (Ok(table), Some(path)) = (&table, &self.spec.options.table_file) {
+            self.table_rows = Some(TableFile::write_table(path, table)?);
         }
         // a record that could not be decoded is a defect the run reports first: the records
         // before it were delivered, none after it was guessed
-        match failure.borrow_mut().take() {
-            Some(broken) => Err(broken),
-            None => table,
-        }
+        let broken = failure.borrow_mut().take();
+        broken.map_or(table, Err)
     }
 
     /// The solver's sink of this run: the records of the session's streams go to `sink`, and the first that cannot be decoded is
@@ -949,17 +981,6 @@ impl Session {
     fn delivery<'k>(&self, seconds_per_tick: f64, sink: &'k mut dyn RunSink, failure: &Rc<RefCell<Option<Failure>>>) -> Box<RecordDelivery<'k>> {
         let external = ExternalDelivery::new(self.streams.external_read(), seconds_per_tick);
         Box::new(RecordDelivery { streams: self.streams.clone(), sink, failure: failure.clone(), recorder: None, finished: Rc::new(RefCell::new(None)), decoded: Record::empty(), external })
-    }
-
-    /// The table of a run, written to `table_file` now unless the run wrote it as it went (a transient whose columns are all
-    /// single values). A run that failed keeps its own failure.
-    fn write_table_file(&mut self, table: Result<Table, Failure>) -> Result<Table, Failure> {
-        let table = table?;
-        let Some(path) = self.spec.options.table_file.clone() else { return Ok(table) };
-        if self.table_rows.is_none() {
-            self.table_rows = Some(TableFile::write_table(&path, &table)?);
-        }
-        Ok(table)
     }
 
     /// How many rows the run wrote to the `table_file` of its options; `None` before the run or when the options name none.
@@ -982,17 +1003,20 @@ impl Session {
         }
     }
 
-    /// The request's analysis on `circuit`, every observation of the solver to `delivery`: the
-    /// host's changes due in it are derived first, then the runner of the analysis's family runs.
+    /// The request's analysis on `circuit`, which is no transient, every observation of the solver to `delivery`: the runner of
+    /// the analysis's family runs.
     fn analysis<'k>(&'k mut self, circuit: CircuitInstance, delivery: Box<RecordDelivery<'k>>) -> Result<Table, Failure> {
         let design = self.design.ir().clone();
-        let (timed, changes) = self.whole_run_actions(&circuit)?;
-        let held = self.held_params(&circuit, &changes)?;
+        // a time is refused when an action is given, and a force: nothing waits for a run that has no time to land on
+        if let Some(waiting) = self.actions.first() {
+            return Err(Failure::Backend(format!("{} waits for a transient, and this run is `{}`", waiting.named, self.spec.analysis.name())));
+        }
+        let held = self.held_params(circuit.bound().digital.plan(), &[])?;
         let analysis = self.spec.analysis.clone();
-        let run = AnalysisRun { session: self, circuit, delivery, design, held, timed };
+        let run = AnalysisRun { session: self, circuit, delivery, design, held };
         match analysis {
             RequestAnalysis::Op => OperatingPointRunner::new(run).solve(),
-            RequestAnalysis::Transient { stop, max_step, print_step, from } => TransientRunner::new(run).solve(stop, max_step, print_step, from),
+            RequestAnalysis::Transient { .. } => Err(Failure::Backend("a transient runs call by call (`Session::run_on`)".into())),
             RequestAnalysis::Dc { from, to, step, .. } => DcSweepRunner::new(run).solve(from, to, step),
             RequestAnalysis::Ac { from, to, grid } => FrequencyRunner::new(run).ac(from, to, grid),
             RequestAnalysis::Noise { from, to, grid, .. } => FrequencyRunner::new(run).noise(from, to, grid),
@@ -1004,10 +1028,10 @@ impl Session {
         }
     }
 
-    /// The params `print` names that no net of the circuit holds, and every composite param it names, each with the
+    /// The params `print` names that no net of `plan` holds, and every composite param it names, each with the
     /// value the table gives it and the changes of `timed`: a row reads them from here.
-    fn held_params(&self, circuit: &CircuitInstance, timed: &[TimedChange]) -> Result<Vec<Held>, Failure> {
-        self.held_in(&self.probes, &self.params, circuit.bound().digital.plan(), timed)
+    fn held_params(&self, plan: &DigitalPlan, timed: &[TimedChange]) -> Result<Vec<Held>, Failure> {
+        self.held_in(&self.probes, &self.params, plan, timed)
     }
 
     /// [`Session::held_params`] of the entries `probes`, with the values of `table` and the nets of `plan`.
@@ -1135,10 +1159,12 @@ impl Session {
 
     /// The plot of the run that has completed, drawn from the rows of its table: every accepted
     /// step without `print_step`, the grid's rows with it; `P0010` for an operating point, and a
-    /// `Failure` before the run.
+    /// `Failure` before the run and while it is suspended.
     pub fn plot(&self) -> Result<Plot, Failure> {
-        let table = self.plotted.as_ref().ok_or_else(|| Failure::Backend("no plot: the request has no `plot`, or the session has not run".into()))?;
-        Plot::of(table, &self.spec.analysis)
+        if self.spec.plot.is_none() || !matches!(self.state(), SessionState::Finished(_)) {
+            return Err(Failure::Backend("no plot: the request has no `plot`, or the session has not run".into()));
+        }
+        Plot::of(self.table(), &self.spec.analysis)
     }
 
     /// The `top` key, else the one module without ports of the root crate (`P0011` when there

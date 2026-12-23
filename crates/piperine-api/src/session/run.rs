@@ -1,7 +1,8 @@
-//! What one analysis run holds: the session it runs for, the circuit to run it on, where the
-//! solver's observations go, and the host's changes due during it. Each family of analyses has
-//! its own runner over this state (`operating_point`, `transient`, `sweep`, `frequency`,
-//! `small_signal`, `periodic`, `sensitivity`, `scattering`).
+//! What one analysis run holds: the session it runs for, the circuit to run it on and where the
+//! solver's observations go. Each family of analyses has its own runner over this state
+//! (`operating_point`, `sweep`, `frequency`, `small_signal`, `periodic`, `sensitivity`,
+//! `scattering`). A transient lives between two calls of its host, and has a state of its own
+//! (`transient`).
 
 use std::sync::Arc;
 
@@ -10,7 +11,6 @@ use piperine_solver::prelude::CircuitInstance;
 
 use super::Session;
 use crate::held::Held;
-use crate::host::HostAction;
 use crate::record::RecordDelivery;
 
 /// The state every runner takes: one analysis of one session.
@@ -25,6 +25,4 @@ pub(super) struct AnalysisRun<'s> {
     pub(super) design: Arc<Ir>,
     /// The params `print` names that no net holds, with their values.
     pub(super) held: Vec<Held>,
-    /// The host's drives and sets due after the start of a transient.
-    pub(super) timed: Vec<HostAction>,
 }
