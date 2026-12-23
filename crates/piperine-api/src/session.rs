@@ -121,7 +121,7 @@ pub struct Session {
     /// The param a `dc` run sweeps, resolved against the design.
     swept: Option<ParamPath>,
     /// The record streams of the design, filtered by the run's `streams`.
-    pub(crate) streams: Streams,
+    pub(crate) streams: Arc<Streams>,
     /// The rows of a run whose recorder the session does not hold: none before the run, an analysis's table, what a transient
     /// that failed had made. Those of a live transient are its recorder's (`Session::table`).
     rows: Table,
@@ -542,7 +542,7 @@ impl Session {
             _ => Vec::new(),
         };
         let rows = Table { columns, rows: Default::default() };
-        Ok(Session { circuit: Some(circuit), stage: RunStage::Ready, design: design.clone(), spec: spec.clone(), probes, swept, streams, rows, context, transfer, noise, with_respect_to, actions: Vec::new(), timed_sets: Vec::new(), timed_sent: Vec::new(), forceable_nodes: Vec::new(), force_marks: Vec::new(), sources: NodeSources::default(), params: table, outcome: RunOutcome::opened(fusion), compile_timing, table_rows: None })
+        Ok(Session { circuit: Some(circuit), stage: RunStage::Ready, design: design.clone(), spec: spec.clone(), probes, swept, streams: Arc::new(streams), rows, context, transfer, noise, with_respect_to, actions: Vec::new(), timed_sets: Vec::new(), timed_sent: Vec::new(), forceable_nodes: Vec::new(), force_marks: Vec::new(), sources: NodeSources::default(), params: table, outcome: RunOutcome::opened(fusion), compile_timing, table_rows: None })
     }
 
     /// A circuit of `design` with the run's `options`, its instances in units or each as its own device as `fusion` says. The

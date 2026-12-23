@@ -445,7 +445,7 @@ impl RecordField {
 /// it is delivered, each change of a net to the recorder of the run's table; the first record
 /// that cannot be decoded is kept for the run to report.
 pub(crate) struct RecordDelivery<'s> {
-    pub(crate) streams: Streams,
+    pub(crate) streams: Arc<Streams>,
     /// The host's sink, or the records file that hands each record on to it.
     pub(crate) sink: &'s mut dyn RunSink,
     pub(crate) failure: Rc<RefCell<Option<Failure>>>,

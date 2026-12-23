@@ -30,7 +30,7 @@ pub(super) struct TransientCall {
     /// The extern streams its waits name.
     pub(super) watched: ExternalRecords,
     /// The record streams of the design.
-    pub(super) streams: Streams,
+    pub(super) streams: Arc<Streams>,
     /// The design, which a fault names its model by.
     pub(super) design: Arc<Ir>,
 }
@@ -114,7 +114,7 @@ impl Session {
         let mut external = ExternalDelivery::new(self.streams.external_read(), transient.digital_plan().resolution.seconds_per_tick);
         external.stop_at(stop);
         let state = SessionState::Suspended(Instant { time: transient.at().time, microstep: 0 });
-        Ok(LiveRun { transient, state, stop, stop_moved: false, finish: None, recorder, window, external, lines, held, before_set: None })
+        Ok(LiveRun { transient, state, stop, stop_moved: false, finish: None, recorder, window, external, lines, held, held_changed: false, before_set: None })
     }
 
     /// The steps a Fourier table of the request is computed from, of the printed analog signals among `columns`.

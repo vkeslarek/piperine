@@ -10,6 +10,8 @@
 //! the host sets a param of a running transient, and what changed is given to the run again: of two
 //! writes of one param at one time the last given wins.
 
+use std::sync::Arc;
+
 use piperine_ir::{CarrierRole, ValueType};
 use piperine_digital_solver::plan::DigitalPlan;
 use piperine_solver::prelude::{ActAt, LiveAction, LiveTransient, ParamValue, SetOutcome};
@@ -271,6 +273,9 @@ impl Session {
         let Some(transient) = self.transient() else { return Ok(()) };
         let (now, resolution) = (transient.at().tick, transient.digital_plan().resolution);
         let is_due = |at: f64| resolution.tick_of(at).is_ok_and(|tick| tick.0 <= now);
+        if !self.timed_sets.iter().any(|set| is_due(set.at)) {
+            return Ok(());
+        }
         let (mut due, later): (Vec<TimedSet>, Vec<TimedSet>) = self.timed_sets.iter().cloned().partition(|set| is_due(set.at));
         due.sort_by(|a, b| a.at.total_cmp(&b.at));
         let mut table = self.params.clone();
@@ -322,6 +327,7 @@ impl Session {
         let changes = Session::timed_changes(&table, design.compiled(), design.ir(), pins, &sets)?;
         if let RunStage::Live(run) = &mut self.stage {
             self.timed_sent = Session::send(&mut run.transient, &changes, &self.timed_sent, &table)?;
+            run.held_changed = true;
         }
         self.timed_sets = sets;
         self.params = table;
@@ -390,7 +396,7 @@ impl Session {
             other => other,
         })?;
         let entries: Vec<String> = streams.iter().map(|s| s.to_string()).collect();
-        self.streams.keep(&entries)
+        Arc::make_mut(&mut self.streams).keep(&entries)
     }
 
     /// Reports that the session has already run and another must be opened.

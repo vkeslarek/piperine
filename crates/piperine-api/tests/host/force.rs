@@ -127,6 +127,26 @@ fn a_second_force_replaces_the_first_and_one_release_ends_it() {
 }
 
 #[test]
+fn a_force_and_a_release_at_every_stop_leave_what_is_still_to_come() {
+    // the session forgets the forces of the past, never one it is still asked of: at each stop the host forces and schedules
+    // the release, which ends that force and no other
+    let mut session = Forces::counter();
+    session.run_until(&[], Some(1e-7), &mut Ignore).unwrap_or_else(|f| panic!("{f}"));
+    for stop in 2..=20 {
+        let (now, half, next) = (1e-7 * f64::from(stop - 1), 1e-7 * (f64::from(stop) - 0.5), 1e-7 * f64::from(stop));
+        session.force("level", HostValue::Integer(i128::from(stop)), At::Now).unwrap_or_else(|f| panic!("at {now:e} s: {f}"));
+        session.release("level", At::Time(half)).unwrap_or_else(|f| panic!("at {now:e} s: {f}"));
+        session.force("level", HostValue::Integer(i128::from(stop) + 100), At::Now).unwrap_or_else(|f| panic!("at {now:e} s: {f}"));
+        assert_eq!(Forces::refusal(session.release("level", At::Time(next))).0, "P0010", "the release at {half:e} s is still to come");
+        session.run_until(&[], Some(half - 1e-9), &mut Ignore).unwrap_or_else(|f| panic!("{f}"));
+        assert_eq!(session.read("level").expect("a carrier"), TableCell::Integer(i128::from(stop) + 100));
+        session.run_until(&[], Some(next), &mut Ignore).unwrap_or_else(|f| panic!("{f}"));
+        assert_eq!(session.read("level").expect("a carrier"), TableCell::Integer(0));
+    }
+    assert_eq!(Forces::refusal(session.release("level", At::Now)).0, "P0010");
+}
+
+#[test]
 fn a_counter_held_by_its_enable_counts_twenty() {
     // HIII-01, AC 3: the clock rises at 50, 150, ... ns, 30 times in 3 us; the enable is forced low over 1 to 2 us, 10 rises
     let mut session = Forces::counter();

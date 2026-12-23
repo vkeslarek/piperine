@@ -212,8 +212,23 @@ impl Session {
     fn act_on(&mut self, target: ForceTarget, action: SessionAction, time: ActionTime, named: String, holds: bool) -> Result<(), Failure> {
         let tick = self.tick_of(time)?;
         self.act(action, time, named)?;
+        self.drop_past_marks(&target);
         self.force_marks.push(ForceMark { target, tick, holds });
         Ok(())
+    }
+
+    /// Forgets what was done to `target` before the last mark in effect now: no question is asked of a time already past, so a
+    /// host that forces and releases at every stop keeps no more than what is still to come.
+    fn drop_past_marks(&mut self, target: &ForceTarget) {
+        let now = self.transient().map_or(i64::MIN, |transient| transient.at().tick);
+        let is_past = |mark: &ForceMark| &mark.target == target && mark.tick <= now;
+        let last = self.force_marks.iter().enumerate().filter(|(_, mark)| is_past(mark)).max_by_key(|(_, mark)| mark.tick).map(|(place, _)| place);
+        let mut place = 0;
+        self.force_marks.retain(|mark| {
+            let is_kept = !is_past(mark) || Some(place) == last;
+            place += 1;
+            is_kept
+        });
     }
 
     /// Whether `target` is forced at `tick`, every force and release given for then or before done.

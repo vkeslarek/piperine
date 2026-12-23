@@ -41,7 +41,8 @@ impl<T: Clone + PartialEq> HeldChanges<T> {
     /// From the time `from` on the param holds `value`, then what `later` changes; what it held before `from` stays.
     fn revise(&self, initial: &T, from: f64, value: &T, later: &[(f64, T)]) {
         let mut changes = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        changes.retain(|(at, _)| *at < from);
+        let before = changes.partition_point(|(at, _)| *at < from);
+        changes.truncate(before);
         if changes.last().map_or(initial, |(_, held)| held) != value {
             changes.push((from, value.clone()));
         }

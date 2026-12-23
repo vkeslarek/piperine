@@ -54,6 +54,8 @@ pub(crate) struct LiveRun {
     pub(super) lines: Option<RecordLines>,
     /// The printed params no net holds, whose changes the columns of `recorder` read.
     pub(super) held: Vec<Held>,
+    /// The host set a param since `held` was last brought up to date.
+    pub(super) held_changed: bool,
     /// The params as they are at the instant, once a `set` given there made the session's table that of the next microstep;
     /// `None` while the two are the same.
     pub(crate) before_set: Option<Params>,
@@ -269,13 +271,20 @@ impl Session {
         }
     }
 
-    /// The params no net holds, printed by a run that goes on: from here on they have the values of now and the later sets'.
-    fn revise_held(&self) -> Result<(), Failure> {
-        let RunStage::Live(run) = &self.stage else { return Ok(()) };
+    /// The params no net holds, printed by a run that goes on: from here on they have the values of now and the later sets'. A
+    /// call before which the host set nothing derives nothing again.
+    fn revise_held(&mut self) -> Result<(), Failure> {
+        let run = match &self.stage {
+            RunStage::Live(run) if run.held_changed => run,
+            _ => return Ok(()),
+        };
         let changes = Session::timed_changes(&self.params, self.design.compiled(), self.ir(), &run.transient, &self.timed_sets)?;
         let now = self.held_params(run.transient.digital_plan(), &changes)?;
         let time = run.transient.at().time;
         run.held.iter().zip(&now).for_each(|(held, now)| held.revise(now, time));
+        if let RunStage::Live(run) = &mut self.stage {
+            run.held_changed = false;
+        }
         Ok(())
     }
 
