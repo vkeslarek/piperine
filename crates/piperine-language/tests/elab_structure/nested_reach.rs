@@ -150,8 +150,8 @@ fn a_drive_of_a_resolved_carrier_of_a_cell_three_levels_down_is_held_beside_the_
 
 #[test]
 fn a_reach_refused_for_its_cause_reports_that_cause_once() {
-    // GAPS L94, L95: a read through a module that declares a node in generation, and through a hoisted module that holds a placement,
-    // is one `P0001` naming the cause, with no second diagnostic after it
+    // GAPS L94: a read through a module that declares a node in generation is one `P0001` naming the cause, with no second diagnostic
+    // after it
     for (src, cause) in [
         (
             format!("{MODELS}module GenNode(a: Electrical) {{ for j in 0..2 {{ pub signal s: Electrical; }} pub let mid = Level2(a); }}\n{}", ReachingTop::top("let p = GenNode(a);", "potential(o) +> v(p.mid.c0.sn);")),
@@ -161,16 +161,24 @@ fn a_reach_refused_for_its_cause_reports_that_cause_once() {
             format!("{MODELS}module GenNode(a: Electrical) {{ for j in 0..2 {{ pub signal s: Electrical; }} pub let c0 = Cell(a); }}\n{}", ReachingTop::top("let p = GenNode(a);", "potential(o) +> v(p.c0.sn);")),
             "a node declared in generation of a module a parent reads through",
         ),
-        (
-            format!("{MODELS}module HW(x: f64) -> f64 {{ signal n: Electrical; pub let w = Level2(n); x }}\n{}", ReachingTop::top("let h = HW(1.0);", "potential(o) +> v(h.w.c0.sn);")),
-            "a hoisted module that holds a placement of a module that is not hoisted",
-        ),
     ] {
         let found = SourceElaboration::run(&src, "Top").expect_err("the read is refused");
         let messages: Vec<String> = found.iter().map(|d| format!("{} {}", d.diagnostic.code, d.diagnostic.message)).collect();
         assert_eq!(messages.len(), 1, "{messages:?}");
         assert!(messages[0].starts_with("P0001") && messages[0].contains(cause), "{messages:?}");
     }
+}
+
+#[test]
+fn a_read_through_an_instance_of_a_module_with_a_result_reaches_the_child_it_places() {
+    // §8.3, §8.2.8: `HW` has a result, so its code joins the body of `Top`, and the module it places is an instance under it: `Top`
+    // reads the node `sn` of its cell as it reads one of its own children's
+    let source = format!("{MODELS}module HW(x: f64) -> f64 {{ signal n: Electrical; pub let w = Level2(n); x }}\n{}", ReachingTop::top("let h = HW(1.0);", "potential(o) +> v(h.w.c0.sn);"));
+    let ir = SourceElaboration::run(&source, "Top").unwrap_or_else(|found| panic!("{:?}", found.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>()));
+    assert_eq!(ir.check(), vec![], "{ir}");
+    assert!(ir.instance_at("Top.h.w.c0").is_some(), "the cell is an instance under `h`: {ir}");
+    let top = ir.instance_at("Top").expect("the top");
+    assert!(top.body().nodes().iter().any(|node| node.name == "h.w.c0.sn"), "`Top` reaches the node: {ir}");
 }
 
 #[test]
@@ -231,18 +239,16 @@ fn every_read_whose_hops_the_text_names_is_elaborated_in_one_pass() {
 #[test]
 fn a_refusal_of_another_cause_hides_no_refusal_of_a_read() {
     // verification finding 9: a read refused for its own cause (`v(r.h.n)`, a node of a hoisted module read through a child) says so
-    // though the run refused something else before it, a sibling read through a module that declares a node in generation (GAPS L94)
-    // or a hoisted module that holds a placement (L95): only a read through the refused module itself is silent after its cause
+    // though the run refused something else before it, a sibling read through a module that declares a node in generation (GAPS L94):
+    // only a read through the refused module itself is silent after its cause
     let models = format!(
         "{MODELS}module GenNode(a: Electrical) {{ for j in 0..2 {{ pub signal s: Electrical; }} pub let mid = Level2(a); }}\n\
-         module HW(x: f64) -> f64 {{ signal n: Electrical; pub let w = Level2(n); x }}\n\
          module HN(x: f64) -> f64 {{ pub signal n: Electrical; x }}\nmodule MidH(a: Electrical) {{ pub let h = HN(1.0); }}\nmodule TopH(a: Electrical) {{ pub let m = MidH(a); }}\n"
     );
     let own = "a name of a child that is not one of its nodes, as a node";
     for (placement, reads, earlier) in [
         ("let g = GenNode(a); let r = MidH(a);", "v(g.mid.c0.sn) + v(r.h.n)", "a node declared in generation of a module a parent reads through"),
         ("let g = GenNode(a); let r = TopH(a);", "v(g.mid.c0.sn) + v(r.m.h.n)", "a node declared in generation of a module a parent reads through"),
-        ("let h = HW(1.0); let r = MidH(a);", "v(h.w.c0.sn) + v(r.h.n)", "a hoisted module that holds a placement of a module that is not hoisted"),
     ] {
         let found = SourceElaboration::run(&format!("{models}{}", ReachingTop::top(placement, &format!("potential(o) +> {reads};"))), "Top").expect_err("both reads are refused");
         let messages: Vec<String> = found.iter().map(|d| format!("{} {}", d.diagnostic.code, d.diagnostic.message)).collect();

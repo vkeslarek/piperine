@@ -22,14 +22,16 @@ mod function;
 mod function_names;
 mod leaf_enums;
 mod observables;
+mod operators;
 mod types;
 mod value;
 
-pub use analog::{ConvolutionSite, HistoryInterpolation, DelaySite, LastAcceptedSite, Derivative, Hoisted, NoiseSource, PartialDerivative, SessionParameter, AnalogSite, TraceSite, WholeDerivative};
+pub use analog::{ConvolutionSite, HistoryInterpolation, DelaySite, LastAcceptedSite, Derivative, NoiseSource, PartialDerivative, SessionParameter, AnalogSite, TraceSite, WholeDerivative};
 pub use body::{BodyData, BodyNode, Branch, BranchKind, Child, ChildValue, FrozenParam, Inflow, Local, Merge, NodeRole, BodyParam, Reach, ReachedItem, Terminal};
 pub use digital::{Carrier, CarrierRole, CarrierWindow, CommitTarget, Drive, EmitField, EmptyArray, Event, EventSource, NodeArray, DigitalReaction, Stream, StreamField};
 pub(crate) use observables::ObservableNames;
 pub use observables::{Observable, ObservableScope, UnlistedObservable, UnlistedPlacement};
+pub use operators::{Hoisted, HoistedParam, OperatorHandle};
 pub use function::{FunctionData, GenericInstance};
 pub use function_names::FunctionName;
 pub use leaf_enums::{DispatchArm, LeafEnum};

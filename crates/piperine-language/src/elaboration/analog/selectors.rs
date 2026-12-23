@@ -127,8 +127,8 @@ impl AnalogLowering<'_, '_, '_> {
     /// of this file): `E0415` for a potential and a flow contribution that nothing separates. A
     /// branch no contribution reached (a flow read numbered it) keeps the kind it was given.
     pub(in crate::elaboration) fn decide_branch_kinds(&mut self, scope: &mut ElaboratorScope) {
-        for branch in 0..scope.analog.branches.len() {
-            let own: Vec<ContributionRecord> = scope.analog.contributions.iter().filter(|r| r.branch == branch as u32).cloned().collect();
+        for branch in 0..scope.analog.branches.count() {
+            let own: Vec<ContributionRecord> = scope.analog.contributions.iter().filter(|r| r.branch == branch).cloned().collect();
             let of = |quantity: QuantityRole| own.iter().filter(move |r| r.quantity == quantity);
             let (potential, flow) = (of(QuantityRole::Potential).next().is_some(), of(QuantityRole::Flow).next().is_some());
             let kind = match (potential, flow) {
@@ -141,13 +141,13 @@ impl AnalogLowering<'_, '_, '_> {
                 }
                 _ => BranchKind::Switch,
             };
-            scope.analog.branches[branch].kind = kind;
+            scope.analog.branches.set_kind(branch, kind);
         }
     }
 
     /// `E0415` for the branch `branch`, at the later of its two unconditional contributions of
     /// different quantities.
-    fn report_unseparated(&mut self, scope: &ElaboratorScope, branch: usize, own: &[ContributionRecord]) {
+    fn report_unseparated(&mut self, scope: &ElaboratorScope, branch: u32, own: &[ContributionRecord]) {
         let unselected = |quantity: QuantityRole| own.iter().find(|r| r.quantity == quantity && r.unselected());
         let (Some(potential), Some(flow)) = (unselected(QuantityRole::Potential), unselected(QuantityRole::Flow)) else { return };
         let later = if potential.span.start > flow.span.start { potential } else { flow };
@@ -157,9 +157,11 @@ impl AnalogLowering<'_, '_, '_> {
     }
 
     /// `(a, b)`: the nodes of a branch as the module names them, `gnd` for ground.
-    pub(super) fn branch_name(&self, scope: &ElaboratorScope, branch: usize) -> String {
-        let ends = &scope.analog.branches[branch];
-        format!("({}, {})", self.terminal_name(ends.plus), self.terminal_name(ends.minus))
+    pub(super) fn branch_name(&self, scope: &ElaboratorScope, branch: u32) -> String {
+        match scope.analog.branches.get(branch) {
+            Some(ends) => format!("({}, {})", self.terminal_name(ends.plus), self.terminal_name(ends.minus)),
+            None => format!("b{branch}"),
+        }
     }
 
     /// The name of the node `terminal` of the body being lowered.
@@ -179,12 +181,12 @@ impl AnalogLowering<'_, '_, '_> {
     /// of kind `Flow` has no potential contribution, so a probe may select between its flows.
     pub(in crate::elaboration) fn check_selector_rule(&mut self, scope: &ElaboratorScope) {
         for record in &scope.analog.contributions {
-            if scope.analog.branches[record.branch as usize].kind == BranchKind::Flow {
+            if scope.analog.branches.get(record.branch).is_some_and(|branch| branch.kind == BranchKind::Flow) {
                 continue;
             }
             let read = record.conditions.iter().find_map(|c| self.selector_reads(scope, c.expression).probe);
             let Some(probe) = read else { continue };
-            let name = self.branch_name(scope, record.branch as usize);
+            let name = self.branch_name(scope, record.branch);
             let message = format!("a condition enclosing a contribution to the branch {name} reads {probe}: the kind of a branch with a potential contribution is constant during a solve (§11 rule 3)");
             self.report(record.file, Diagnostic::new("E0414", message, record.span, "this contribution is selected by a probe"));
         }
@@ -204,7 +206,7 @@ impl AnalogLowering<'_, '_, '_> {
             let Some(kind) = self.state.builder.expression_kind(id) else { continue };
             let found = match kind {
                 Expression::Probe { plus, minus } => Some(format!("the probe of ({}, {})", self.terminal_name(*plus), self.terminal_name(*minus))),
-                Expression::Flow { branch } => Some(format!("the flow of the branch {}", self.branch_name(scope, *branch as usize))),
+                Expression::Flow { branch } => Some(format!("the flow of the branch {}", self.branch_name(scope, *branch))),
                 Expression::Derivative(_) => Some("a `ddt` result".to_string()),
                 Expression::Delay(_) => Some("a `delay` result".to_string()),
                 Expression::Noise(_) => Some("a `noise` value".to_string()),

@@ -243,12 +243,10 @@ A **path** is the hierarchical name of an item of the elaborated design:
 5. `pub` decides what other models may use (§8.2). The host can observe everything: every
    item of the metadata, `pub` or not. A **named `let`** is such an item: the host reads
    `Top.g.id` when `id` is a `let` at the top level of the body or of an `analog` block of `g`,
-   of a type with `Repr`; its value is the one at the accepted solution (rule 6). Three such
-   `let`s are refused by name, `P0001`, and not read: one whose value places a primitive, a
-   `ddt`, a `delay` or a `convolve` (`GAPS.md` L105); one whose value places a module with a
-   result, bound to the placement (`let l = Load(d);`) or inside an expression
-   (`2.0 * Load(d)`) (`GAPS.md` L104); and one that reads a carrier
-   holding an array, `bus[0]` (`GAPS.md` H20). A path that
+   of a type with `Repr`; its value is the one at the accepted solution (rule 6). One whose value places an instance is
+   read like any other: `let late = 2.0 * delay(v(d), 1n);` reads the output of its `delay`, and
+   `let l = Load(d);` the result of `Load`. One such `let` is refused by name, `P0001`, and not
+   read: one that reads a carrier holding an array, `bus[0]` (`GAPS.md` H20). A path that
    names a `let` of a nested block, or of an elaboration-value type, is `E0801`. A `let` of an
    `analog` block that has the name of a param, a port, a signal or a body `let` of its module
    does not rename the item: **the item of the body keeps the path** `Top.g.rd`, and the

@@ -25,41 +25,39 @@ impl ObservablePath {
     /// (§21 rule 5). An observable the device library does not carry (one whose value reads an array carrier, which no
     /// analog function reads, ABI §7.3 condition 3) is refused by name, `P0001`, never an empty column.
     pub(crate) fn resolve(ir: &Ir, top: &str, entry: &str) -> Option<Result<Probe, Failure>> {
-        let (instance, name) = entry.rsplit_once('.')?;
-        let (paths, analog) = match instance.rsplit_once('.') {
-            Some((owner, component)) if component == Observable::ANALOG_COMPONENT => (vec![owner.to_string(), format!("{top}.{owner}")], true),
-            None if instance == Observable::ANALOG_COMPONENT => (vec![top.to_string()], true),
-            _ => (vec![instance.to_string(), format!("{top}.{instance}")], false),
-        };
-        paths.into_iter().find_map(|path| Self::listed(ir, &path, name, analog))
+        [entry.to_string(), format!("{top}.{entry}")].into_iter().find_map(|path| {
+            // the name of a variable of an operator holds the operator's path (`l.r`), so the instance is the longest one the path has
+            let (instance, name) = path.rmatch_indices('.').find_map(|(dot, _)| Some((ir.instance_at(&path[..dot])?, &path[dot + 1..])))?;
+            Self::listed(ir, instance, name)
+        })
     }
 
-    /// The probe of the observable `name` of the instance at `path`, read under `analog` when `analog` says so; `None` when the
-    /// instance lists none of that name there.
-    fn listed(ir: &Ir, path: &str, name: &str, analog: bool) -> Option<Result<Probe, Failure>> {
-        let instance: InstanceHandle<'_> = ir.instance_at(path)?;
+    /// The name of the `let` `written` names under `analog`, its operator's path before it (`l.analog.id` names `l.id`); `None` for
+    /// a path with no `analog` component before its last.
+    fn under_analog(written: &str) -> Option<String> {
+        let (owner, name) = written.rsplit_once('.')?;
+        let operator = owner.strip_suffix(Observable::ANALOG_COMPONENT)?;
+        (operator.is_empty() || operator.ends_with('.')).then(|| format!("{operator}{name}"))
+    }
+
+    /// The probe of the observable `written`, a path below `instance`; `None` when the instance lists none of that name there.
+    fn listed(ir: &Ir, instance: InstanceHandle<'_>, written: &str) -> Option<Result<Probe, Failure>> {
         let body = instance.body();
-        let written = if analog { format!("{}.{name}", Observable::ANALOG_COMPONENT) } else { name.to_string() };
         let label = format!("{}.{written}", instance.path());
-        let found = if analog {
-            body.observables().iter().position(|observable| observable.scope == ObservableScope::Analog && observable.name == name)
-        } else {
-            body.observables().iter().position(|observable| !observable.shadowed && observable.name == name)
+        let analog = Self::under_analog(written);
+        let found = match &analog {
+            Some(name) => body.observables().iter().position(|observable| observable.scope == ObservableScope::Analog && observable.name == *name),
+            None => body.observables().iter().position(|observable| !observable.shadowed && observable.name == written),
         };
         let Some(k) = found else {
-            if analog {
-                return None;
-            }
-            return body.unlisted_observables().iter().find(|unlisted| unlisted.name == name).map(|unlisted| {
-                let message = match &unlisted.placement {
-                    UnlistedPlacement::Primitive => format!(
-                        "`{label}` is a `let` whose value places a primitive (a `ddt`, a `delay` or a `convolve`): its operating-point variable would add a site to every design, so it is not listed (GAPS.md L105)"
-                    ),
-                    UnlistedPlacement::Module(module) => format!(
-                        "`{label}` is a `let` whose value places the module `{module}` (bound to the placement or inside an expression): that placement is inlined into its placer with no instance of its own, so its value is not listed (GAPS.md L104)"
-                    ),
+            // the elaborator lists such a `let` for the run that prints it alone (`StructuralOverrides::with_observed`)
+            return body.unlisted_observables().iter().find(|unlisted| analog.is_none() && unlisted.name == written).map(|unlisted| {
+                let places = match &unlisted.placement {
+                    UnlistedPlacement::Primitive => "a primitive (a `ddt`, a `delay` or a `convolve`)".to_string(),
+                    UnlistedPlacement::Module(module) => format!("the module `{module}`"),
                 };
-                Err(Failure::Host { code: "P0001", message })
+                let message = format!("`{label}` is a `let` whose value places {places}: its value is kept for a run that prints it, so name it in `print`");
+                Err(Failure::Host { code: "E0801", message })
             });
         };
         if !BodyPlan::can_carry_observable(body, k) {

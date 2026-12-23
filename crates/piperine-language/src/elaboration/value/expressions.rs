@@ -15,7 +15,7 @@ use super::compound::EnumLayout;
 use crate::elaboration::constants::Bindings;
 use crate::elaboration::elaborator::{ElaboratorScope};
 use crate::elaboration::analog::selectors::ArmCondition;
-use crate::refusal::forms::{AnalogForm, StructureForm, ValueForm};
+use crate::refusal::forms::{AnalogForm, ValueForm};
 use crate::elaboration::constants::OperatorImplementation;
 use crate::refusal::RefusedForm;
 use crate::msl::Span;
@@ -904,11 +904,9 @@ impl ValueLowering<'_, '_, '_> {
         let (i, count) = position;
         let mut ok = true;
         match &node.kind {
-            // A module with neither a result nor a value input placed inside a behavior block has no instance to be yet (`GAPS.md` L95)
-            BodyStatementKind::Let { initial_value: Some(placed), .. } | BodyStatementKind::Expression { expression: placed, .. } if self.places_module_that_is_not_hoisted_in_block(scope, *placed) => {
-                let span = self.state.design.expression_node(*placed).span;
-                self.refuse(file, span, StructureForm::PlacementInsideBlockOfModuleThatIsNotHoisted);
-                ok = false;
+            // A module with no result placed inside an `analog` block is an instance, and no statement (§8.3.4, §10 rule 9)
+            BodyStatementKind::Let { initial_value: Some(placed), .. } | BodyStatementKind::Expression { expression: placed, .. } if self.structure().places_in_block(scope, *placed) => {
+                ok &= self.structure().place_in_block(scope, *placed);
             }
             BodyStatementKind::Let { pattern: pat, initial_value: Some(init), else_: None, .. } => ok &= self.lower_let(scope, out, *pat, *init, file, node.span),
             // `let x;`: a local first assigned later (§1.7.5, `control.rs`).
@@ -937,17 +935,6 @@ impl ValueLowering<'_, '_, '_> {
             }
         }
         ok
-    }
-
-    /// Whether `expression`, written as a statement or bound by a `let` of an `analog` block, places a module that is not hoisted
-    /// (neither a result nor a value input): §8.3.4 and §10 rule 9 make it an anonymous instance, which the instance tree, built
-    /// from the placements of a module body, does not hold yet (`GAPS.md` L95).
-    fn places_module_that_is_not_hoisted_in_block(&self, scope: &ElaboratorScope, expression: BodyExpressionId) -> bool {
-        if !scope.analog.in_analog_block {
-            return false;
-        }
-        let peeled = self.peel_parentheses(expression);
-        matches!(self.state.design.expression_node(peeled).kind, BodyExpressionKind::Call { .. }) && matches!(self.state.types.callee(peeled), Some(Callee::Module(_))) && self.hoisted_callee(peeled).is_none()
     }
 
     /// `let pat = init;`: a name or a tuple (one local per component). `false` after a diagnostic.

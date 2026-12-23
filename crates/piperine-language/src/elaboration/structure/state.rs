@@ -3,9 +3,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use piperine_ir::BodyId;
+use piperine_ir::{BodyId, Child};
 
 use super::body::{ModulePlan, ParamPlan};
+use super::children::ChildPlan;
 use crate::elaboration::digital::carriers::CarrierFrame;
 use crate::elaboration::constants::Bindings;
 use super::generation::GeneratedItems;
@@ -37,8 +38,13 @@ pub(in crate::elaboration) struct StructureTables {
     pub(in crate::elaboration) body_variants: BodyVariants,
     /// The frames of the body being lowered: frame 0 is its own module.
     pub(in crate::elaboration) frames: Vec<CarrierFrame>,
-    /// The index each placement of the body being lowered takes among its children (`reach/fields.rs`).
-    pub(super) child_indices: BTreeMap<BodyExpressionId, u32>,
+    /// The index each instance of a module with no result takes among the children of the body being lowered, by the frame that
+    /// places it and its placement, one iteration of a generation each (`children.rs`).
+    pub(super) child_indices: BTreeMap<(usize, PlacementKey), u32>,
+    /// The index the next child of the body being lowered takes.
+    pub(super) next_child: u32,
+    /// The children of the body being lowered, by index: those its own module places and those the operators in it do.
+    pub(super) placed_children: BTreeMap<u32, (Child, ChildPlan)>,
     /// The items of the body being lowered that are written inside generation, and how each unrolls (`generation.rs`).
     pub(in crate::elaboration) generated: GeneratedItems,
     /// The values of the key params of the body being lowered: what its initial values fold over.
@@ -48,7 +54,7 @@ pub(in crate::elaboration) struct StructureTables {
     /// What the design reads through a child of a child, by module (`reach/demands.rs`).
     pub(in crate::elaboration) nested_demands: NestedDemands,
     /// The modules refused for a cause of their own that a read through them meets: one that declares a node in generation
-    /// (`reach/fields.rs`), a hoisted one that holds a placement (`hoist.rs`). A read through one of them adds no second diagnostic.
+    /// (`reach/fields.rs`). A read through one of them adds no second diagnostic.
     pub(in crate::elaboration) refused_modules: BTreeSet<DeclarationId>,
     /// The `if`s and `match`es of each module whose arms make structure, found once (`conditional_arms.rs`).
     pub(super) structural_choices: BTreeMap<DeclarationId, Vec<BodyExpressionId>>,
@@ -74,6 +80,8 @@ impl StructureTables {
             body_variants: BodyVariants::default(),
             frames: Vec::new(),
             child_indices: BTreeMap::new(),
+            next_child: 0,
+            placed_children: BTreeMap::new(),
             generated: GeneratedItems::default(),
             body_keys: Bindings::new(),
             reach_frames: BTreeMap::new(),

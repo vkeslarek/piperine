@@ -2,8 +2,9 @@
 //! structural; the top's ports with their direction and type; every record stream with its
 //! fields. The value of a param is the one the run uses (a `set` of the request is applied).
 
-use piperine_ir::{CarrierRole, InstanceHandle, ParamOrigin, TypeConstant, Ir, NodeRole, ValueType};
+use piperine_ir::{CarrierRole, HoistedParam, InstanceHandle, OperatorHandle, ParamOrigin, TypeConstant, Ir, NodeRole, ValueType};
 use piperine_language::pom::{Design, Reflect};
+use piperine_plan::PinLayout;
 
 use crate::composite::CellShape;
 use crate::params::Params;
@@ -163,8 +164,33 @@ impl Metadata {
             for (i, param) in instance.body().params().iter().enumerate() {
                 params.push(Self::param_info(ir, held, &instance, i, param));
             }
+            for operator in ir.operators_of(instance) {
+                params.extend(operator.params().iter().map(|param| Self::operator_param_info(ir, &operator, param)));
+            }
         }
         params
+    }
+
+    /// The param `param` of an instance of a module with a result (§8.3), fixed at elaboration in the code of the body that holds it: its
+    /// value, or the absent cell for one the placement derives from a param of its placer, which is read by printing its path.
+    fn operator_param_info(ir: &Ir, operator: &OperatorHandle<'_>, param: &HoistedParam) -> ParamInfo {
+        let value = match (&param.value_type, param.value) {
+            (ValueType::Text, Some(TypeConstant::Integer(index))) => u32::try_from(index).ok().and_then(|index| ir.text(index)).map(|text| TableCell::Text(text.to_string())),
+            (value_type, Some(constant)) => PinLayout::bytes_in(ir, value_type, constant).and_then(|bytes| match CellShape::of(ir, value_type) {
+                Some(shape) => shape.decode(&bytes).ok(),
+                None => TableCell::decode(value_type, &bytes).ok(),
+            }),
+            (_, None) => None,
+        };
+        ParamInfo {
+            path: format!("{}.{}", operator.path(), param.name),
+            name: param.name.clone(),
+            value_type: ir.written(&param.value_type),
+            value: value.unwrap_or(TableCell::Absent),
+            check: None,
+            structural: true,
+            origin: ParamSource::recorded(&param.origin),
+        }
     }
 
     /// The cell of a composite or enum param as the table holds it; `None` for any other type.

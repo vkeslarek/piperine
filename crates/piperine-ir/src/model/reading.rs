@@ -367,7 +367,7 @@ impl<'a> Body<'a> {
         Contributions::new(self.ir).of(self.analog().unwrap_or_default())
     }
 
-    /// The modules placed in an expression whose nodes or `analog` statements joined this body.
+    /// The instances of modules with a result this body places, whose items joined it (`operators.rs`), in the order it placed them.
     pub fn hoisted(&self) -> &'a [Hoisted] {
         &self.data().hoisted
     }

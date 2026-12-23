@@ -19,6 +19,10 @@ body A2D
   carrier d: bool out init false
   carrier above$0.init$0.up: bool signal init true
   carrier above$1.init$0.up: bool signal init true
+  hoisted above$0: above
+  hoisted above$0.init$0: init
+  hoisted above$1: above
+  hoisted above$1.init$0: init
   event E0 cross ((probe(a, gnd) - vth) - (hyst / 2.0))
   event E1 changed above$0.init$0.up
   event E2 cross ((vth - (hyst / 2.0)) - probe(a, gnd))
@@ -230,6 +234,8 @@ body Load
   carrier k_inject.t0: f64 signal init 0.0
   carrier k_inject.dt: f64 signal init 0.0
   branch b0 (p, gnd) flow
+  hoisted k_step: transition
+  hoisted k_inject: transition
   unlisted "k_step" module "transition"
   unlisted "k_inject" module "transition"
   drive k_step.x = if step { 1.0 } else { 0.0 }
@@ -334,6 +340,7 @@ body PowerSwitch
   carrier gate.t0: f64 signal init 0.0
   carrier gate.dt: f64 signal init 0.0
   branch b0 (d, s) flow
+  hoisted gate: transition
   observable "gch" Analog = gch
   unlisted "gate" module "transition"
   local gch: f64

@@ -285,3 +285,78 @@ fn eval07_ac2_nesting_instances_passes_instance_depth_limit_c() {
     assert_eq!(SourceElaboration::codes(&err), ["E0341"]);
     assert!(err[0].diagnostic.message.contains("Grow") && err[0].diagnostic.message.contains("1024"), "{}", err[0].diagnostic.message);
 }
+
+/// The designs that place a resistor in every position a placement is written in (§8.3).
+struct PlacedAnywhere;
+
+impl PlacedAnywhere {
+    /// The IR of `design` over the module `Resistor`, checked.
+    fn ir(design: &str) -> piperine_ir::Ir {
+        let source = format!("pub module Resistor(p: Electrical, n: Electrical) {{ r: f64 where r > 0.0; }}\nanalog for Resistor {{ i(p, n) +> v(p, n) / r; }}\n{design}");
+        let ir = SourceElaboration::ir(&source, "Top");
+        assert_eq!(ir.check(), vec![], "{ir}");
+        ir
+    }
+
+    /// The resistance of the resistor at `path`.
+    fn resistance(ir: &piperine_ir::Ir, path: &str) -> f64 {
+        match ir.instance_at(path).unwrap_or_else(|| panic!("no instance at {path}")).param(0) {
+            Some(piperine_ir::TypeConstant::Real(value)) => value.get(),
+            other => panic!("the resistance of {path} is a real, found {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn call03_ac1_m_conns_block_written_statement_bound_let() {
+    // CALL-03 AC 1, §8.3, §8.3.4, §10 rule 9: `M(conns) { block }` is one instance of `M`, with its own path and params, as a
+    // statement of a block, bound by a `let` of it, in the body of a module with a result and inside an expression
+    let statement = PlacedAnywhere::ir("module Placer(p: Electrical) { }\nanalog for Placer { Resistor { r: 1k }(p, gnd); }\nmodule Top() { signal a: Electrical; let x = Placer(a); }");
+    let paths = InstancePaths::instance_paths(&statement);
+    assert_eq!(paths.len(), 3, "the resistor is an instance under `x`: {paths:?}");
+    assert!(paths[2].starts_with("Top.x.Resistor#"), "{paths:?}");
+    assert_eq!(PlacedAnywhere::resistance(&statement, &paths[2]), 1000.0);
+
+    let bound = PlacedAnywhere::ir("module Placer(p: Electrical) { }\nanalog for Placer { let r1 = Resistor { r: 2k }(p, gnd); }\nmodule Top() { signal a: Electrical; let x = Placer(a); }");
+    assert_eq!(InstancePaths::instance_paths(&bound), ["Top", "Top.x", "Top.x.r1"]);
+    assert_eq!(PlacedAnywhere::resistance(&bound, "Top.x.r1"), 2000.0);
+
+    // the placer has a result: it is an instance (an operator of the body of `Top`), and the resistor one under it
+    let under = PlacedAnywhere::ir("module Meter(p: Electrical) -> f64 { let r1 = Resistor { r: 1k }(p, gnd); v(p) }\nmodule Top() { signal a: Electrical; let x = Meter(a); }");
+    assert_eq!(InstancePaths::instance_paths(&under), ["Top", "Top.x.r1"]);
+    assert_eq!(under.operator_at("Top.x").map(|operator| operator.name().to_string()), Some("x".to_string()), "`x` is an instance with a path");
+
+    // an instance of a module with a result inside an expression keeps its path, its params and its branches
+    let inside = PlacedAnywhere::ir("module Load(p: Electrical) -> f64 { r: f64 = 1k; v(p) / r }\nanalog for Load { i(p, gnd) +> v(p) / r; }\nmodule Top() { signal a: Electrical; let twice = 2.0 * Load { r: 4k }(a); let l = Load(a); }");
+    let top = inside.instance_at("Top").expect("the top");
+    let operators: Vec<piperine_ir::OperatorHandle> = inside.operators_of(top).collect();
+    assert_eq!(operators.len(), 2, "one instance for each placement");
+    assert_eq!(operators[1].path(), "Top.l");
+    let held: Vec<Option<piperine_ir::TypeConstant>> = operators.iter().map(|operator| operator.params()[0].value).collect();
+    let real = |value: f64| Some(piperine_ir::TypeConstant::Real(piperine_ir::IrReal::new(value)));
+    assert_eq!(held, [real(4000.0), real(1000.0)]);
+    let branches: Vec<Vec<usize>> = operators.iter().map(|operator| operator.branches().iter().map(|(index, _)| *index).collect()).collect();
+    assert_eq!(branches, [vec![0], vec![1]], "each instance has the branch it contributes to, though both join `a` to ground");
+}
+
+#[test]
+fn a_child_of_an_operator_takes_the_params_its_own_instance_gives() {
+    // §8.3: the resistor an operator places is an instance under it, and its value reads the operator's params, which the operator's
+    // own placement gives over the params of the instance that holds it: 2 (3k) and 2 (5k)
+    let ir = PlacedAnywhere::ir(
+        "module Meter(p: Electrical) -> f64 { k: f64 = 1k; twice: f64 = k * 2.0; let r1 = Resistor { r: twice }(p, gnd); v(p) }\n\
+         module Cell(a: Electrical) { r: f64 = 3k; let x = Meter { k: r }(a); }\nmodule Top() { signal a: Electrical; let c = Cell(a); let d = Cell(a) { r: 5k }; let y = Meter(a); }",
+    );
+    assert_eq!(PlacedAnywhere::resistance(&ir, "Top.c.x.r1"), 6000.0);
+    assert_eq!(PlacedAnywhere::resistance(&ir, "Top.d.x.r1"), 10000.0);
+    assert_eq!(PlacedAnywhere::resistance(&ir, "Top.y.r1"), 2000.0, "the default of `k`");
+}
+
+#[test]
+fn a_placement_in_an_unrolled_loop_is_one_instance_for_each_iteration() {
+    // §8.3.4, §11 rule 12: the loop of the `analog` block is unrolled, and each copy of its body places its own resistor, its value
+    // read under that iteration's variable
+    let ir = PlacedAnywhere::ir("module Placer(p: Electrical) { }\nanalog for Placer { for k in 0..2 { let r1 = Resistor { r: 1k * (k as f64 + 1.0) }(p, gnd); } }\nmodule Top() { signal a: Electrical; let x = Placer(a); }");
+    assert_eq!(InstancePaths::instance_paths(&ir), ["Top", "Top.x", "Top.x.r1[0]", "Top.x.r1[1]"]);
+    assert_eq!((PlacedAnywhere::resistance(&ir, "Top.x.r1[0]"), PlacedAnywhere::resistance(&ir, "Top.x.r1[1]")), (1000.0, 2000.0));
+}

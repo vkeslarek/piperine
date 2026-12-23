@@ -38,8 +38,7 @@ impl AnalogLowering<'_, '_, '_> {
             let origin = spec.origin.clone();
             self.state.digital.structure.nodes.push((spec, plan));
             let inside = Terminal::Node(self.state.digital.structure.nodes.len() as u32 - 1);
-            scope.analog.branches.push(Branch { plus: Terminal::Node(port_node), minus: inside, kind: BranchKind::Potential });
-            let branch = scope.analog.branches.len() as u32 - 1;
+            let branch = scope.analog.branches.add(0, Branch { plus: Terminal::Node(port_node), minus: inside, kind: BranchKind::Potential });
             let data = self.state.design.declaration_data(port);
             scope.analog.contributions.push(ContributionRecord { branch, quantity: QuantityRole::Potential, conditions: Vec::new(), file: data.file, span: data.span });
             let zero = self.values().constant_expression(TypeConstant::Real(IrReal::new(0.0)), ValueType::F64, origin);

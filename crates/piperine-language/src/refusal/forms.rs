@@ -1329,8 +1329,6 @@ pub enum StructureForm {
     GenerationForWhoseVariableIsNotName,
     /// a generic argument that is still a parameter
     GenericArgumentThatIsStillParameter,
-    /// a hoisted module that holds {},
-    HoistedModuleThatHolds,
     /// an index that is not an integer
     IndexThatIsNotInteger,
     /// an integer or number-width initial value
@@ -1351,8 +1349,6 @@ pub enum StructureForm {
     ParamOfType,
     /// a param of a type that has no value in the IR
     ParamOfTypeThatHasNoValue,
-    /// a placement inside a behavior block of a module with neither a result nor a value input
-    PlacementInsideBlockOfModuleThatIsNotHoisted,
     /// a placement that sets `{}`
     PlacementThatSets,
     /// a placement through a template value
@@ -1393,7 +1389,6 @@ impl StructureForm {
         StructureForm::GenerationForOverAnythingButRangeWith,
         StructureForm::GenerationForWhoseVariableIsNotName,
         StructureForm::GenericArgumentThatIsStillParameter,
-        StructureForm::HoistedModuleThatHolds,
         StructureForm::IndexThatIsNotInteger,
         StructureForm::IntegerOrNumberWidthInitialValue,
         StructureForm::ItemDeclaredInGenerationIfThatNot,
@@ -1404,7 +1399,6 @@ impl StructureForm {
         StructureForm::ModuleResult,
         StructureForm::ParamOfType,
         StructureForm::ParamOfTypeThatHasNoValue,
-        StructureForm::PlacementInsideBlockOfModuleThatIsNotHoisted,
         StructureForm::PlacementThatSets,
         StructureForm::PlacementThroughTemplateValue,
         StructureForm::PortDefaultValue,
@@ -1437,7 +1431,6 @@ impl StructureForm {
         RefusalRow { form: RefusedForm::Structure(StructureForm::GenerationForOverAnythingButRangeWith), text: "a generation `for` over anything but a range with both bounds", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Structure(StructureForm::GenerationForWhoseVariableIsNotName), text: "a generation `for` whose variable is not a name", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Structure(StructureForm::GenericArgumentThatIsStillParameter), text: "a generic argument that is still a parameter", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Structure(StructureForm::HoistedModuleThatHolds), text: "a hoisted module that holds {},", owner: RefusalOwner::Gap("L95") },
         RefusalRow { form: RefusedForm::Structure(StructureForm::IndexThatIsNotInteger), text: "an index that is not an integer", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Structure(StructureForm::IntegerOrNumberWidthInitialValue), text: "an integer or number-width initial value", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Structure(StructureForm::ItemDeclaredInGenerationIfThatNot), text: "an item declared in a generation `if` that not every iteration of the `for` around it elaborates (a generated array with gaps)", owner: RefusalOwner::Gap("L76") },
@@ -1448,7 +1441,6 @@ impl StructureForm {
         RefusalRow { form: RefusedForm::Structure(StructureForm::ModuleResult), text: "module result", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Structure(StructureForm::ParamOfType), text: "param of type `{}`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Structure(StructureForm::ParamOfTypeThatHasNoValue), text: "a param of a type that has no value in the IR", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Structure(StructureForm::PlacementInsideBlockOfModuleThatIsNotHoisted), text: "a placement inside a behavior block of a module with neither a result nor a value input", owner: RefusalOwner::Gap("L95") },
         RefusalRow { form: RefusedForm::Structure(StructureForm::PlacementThatSets), text: "a placement that sets `{}`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Structure(StructureForm::PlacementThroughTemplateValue), text: "a placement through a template value", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Structure(StructureForm::PortDefaultValue), text: "port default value", owner: RefusalOwner::Unswept },

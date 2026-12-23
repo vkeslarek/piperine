@@ -555,24 +555,23 @@ An **instance** is one elaborated copy of a module, with its own signals, state 
 **placement** is a syntactic occurrence of the `instance` production: a module name, or a template
 value (§8.4), called with connections.
 
-**A placement written as a statement or bound by a `let` is an instance of `M`**, with its own path, signals, state and params, when
-`M` declares no result, the placement is written in the body of a module and not in a behavior block, and the placer has neither a
-result nor a value input of its own. **An instance of a module with no result is named like any other** when, besides, each value input it is given, if it lists any, is a
-param value (a literal, a const, a param of the placer, `None`, or `Some` of one): bound by a `let` it has the `let`'s name, it keeps
-its path, its params and its branches, and `i(v1)` and `v1.dc` are read and swept by the host as for a
-module with no value input. `i(v1)`, and the input of a transfer analysis named `v1`, is the flow of the instance's source branch: its
+**A placement is an instance**: `M(conns) { block }` creates one instance of `M` wherever it is written and elaborated (a body, an
+`analog` block, a statement, the value of a `let`, a part of an expression), with its own path, signals, state and params, whether `M`
+has a result or not and whether its placer has one or not. Only its connections and its param block enter it (§8.1.15), and
+whatever an implementation fuses (Appendix C), the path and the branch currents of the instance are kept in the metadata, and the host is never answered `E0801` for them.
+So `let l = Load(a);`, with `Load(p: Electrical) -> f64`, is read as `l` (its result), `l.r` (a param) and `i(l)`, and the resistor of
+`module Placer(p: Electrical) -> f64 { let r1 = Resistor { r: 1k }(p, gnd); v(p) }`, placed as `let x = Placer(a);`, as `i(x.r1)` and
+`x.r1.r`.
+
+**An instance of a module with no result is named like any other**: bound by a `let` it has the `let`'s name, it keeps
+its path, its params and its branches, and `i(v1)` and `v1.dc` are read and swept by the host.
+`i(v1)`, and the input of a transfer analysis named `v1`, is the flow of the instance's source branch: its
 potential branch, else its switch branch (a potential contribution under a condition, whose private flow is shaped like a potential
 branch's, [§11](part_iv_behavior.md) rule 2), else its one flow contribution, the first in the body's order when it has several of
-the first two; a body with none of the three, or with several flow contributions and neither branch, is `E0801` naming them. One rule gives the branch to both readers. A transfer analysis excites its input with a unit: a unit potential on a potential or switch branch, and for the one plain flow contribution (a current source, or a load, with no private flow unknown) a unit current leaving the branch's `plus` node and entering its `minus` node, the orientation of the contribution `i(plus, minus) +> x`. The gain of a transfer from a current input is in volts per ampere and its input resistance is the voltage the unit current develops across the branch, `V(minus) - V(plus)`, as SPICE `.tf` reports for a current source. Every other placement of a module that has a result or takes a value input is inlined into the placer: a
-placement of a module with a result (`let l = Load(a);`), a placement written inside a behavior block, a placement in a placer that has a
-result or a value input, and a placement whose value input reads what the placer computes (a probe, a carrier or a result). Its nodes are
-named under the placement's name, but it has no instance of its own, so a host read of its branch current or of its params by that name is
-`E0801` (`GAPS.md` L104). **A placement of a module with neither a result nor a value input**, written in the body of a module, is never
-inlined: it is an instance wherever its placer keeps one, a placer with a value input included (`let r1 = Resistor { r: 1k }(p, gnd);` in
-`module Placer(p: Electrical, g: f64)`, placed as `let x = Placer(a, 1m);`, is read as `i(x.r1)` and `x.r1.r`). In a placer that is itself
-inlined (one with a result, `module Placer(p: Electrical) -> f64`), such a placement has no body to live in, and it is refused, `P0001`
-(`GAPS.md` L95). Written inside a behavior block, where §8.3.4 and §10 rule 9 make it an anonymous instance
-(`analog for Placer { Resistor { r: 1k }(p, gnd); }`), it is refused too, `P0001` (`GAPS.md` L95).
+the first two; a body with none of the three, or with several flow contributions and neither branch, is `E0801` naming them. One rule gives the branch to both readers. A transfer analysis excites its input with a unit: a unit potential on a potential or switch branch, and for the one plain flow contribution (a current source, or a load, with no private flow unknown) a unit current leaving the branch's `plus` node and entering its `minus` node, the orientation of the contribution `i(plus, minus) +> x`. The gain of a transfer from a current input is in volts per ampere and its input resistance is the voltage the unit current develops across the branch, `V(minus) - V(plus)`, as SPICE `.tf` reports for a current source.
+
+The params of an instance of a module with a result are fixed when the design is elaborated: a `set` or a sweep of one is `E0803`, and the
+host gives it a new value through the param of the placer its block reads *(PARA REVISÃO: spec-closure T310)*.
 
 **Static semantics**
 

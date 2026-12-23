@@ -1,6 +1,6 @@
 //! `inst.name` (part III §8.2.8): what a body reads of a `pub` item of one of its children.
 //!
-//! A child that is placed (not hoisted) keeps its own body, so the parent names the child's
+//! A child that is no operator has a body of its own, so the parent names the child's
 //! item through a *reach frame*: a [`Frame`] of the child's module whose names resolve to items
 //! of the parent body that stand for the child's own (§8.2.25: a `pub let` is evaluated in the
 //! reader's context, so its names are read through that frame).
@@ -12,8 +12,9 @@
 //!   (`structural.rs`), so the body variant fixes it, and the frame holds that constant.
 //! * A `pub let` is lowered in the reach frame.
 //!
-//! A hoisted child (a module with a value input) has no body of its own: its frame already holds
-//! the body's own nodes and carriers, and is used as it is.
+//! An operator (a module with a result) is lowered in the body that places it: its frame already holds
+//! the body's own nodes and carriers, and is used as it is. A child the operator places is a child of the same body, named under
+//! the operator (`x.r1`), and is reached through the operator's frame.
 
 use crate::elaboration::structure::StructureLowering;
 use piperine_ir::{BodyNode, Carrier, CarrierRole, ExpressionId as LoweredExpr, NodeRole, IrOrigin, Reach, ReachedItem, Terminal, ValueType};
@@ -27,39 +28,11 @@ use crate::elaboration::digital::element_commits::PlaceTarget;
 use crate::elaboration::elaborator::ElaboratorScope;
 use super::placement_params::{PlacementParams, PlacementSite};
 use super::demands::ReachedKind;
-use piperine_ir::TypeConstant;
-use crate::elaboration::structure::generation::Iteration;
 use super::analog_reads::AnalogLetSite;
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, PomResolution};
 use crate::types::CheckedType;
 
 impl StructureLowering<'_, '_, '_> {
-    /// The index each placement that is not hoisted takes in the body's children (`Child` order,
-    /// the order `lower_children` follows), and a clean table of reach frames, for the body of
-    /// `module` about to be lowered.
-    pub(in crate::elaboration) fn index_children(&mut self, module: DeclarationId) {
-        self.state.structure.child_indices.clear();
-        self.state.structure.reach_frames.clear();
-        let DeclarationKind::Module(data) = &self.state.design.declaration_data(module).kind else { return };
-        let mut next = 0;
-        for call in data.instances.clone() {
-            if self.placed_module(call, &self.state.structure.body_keys).is_some() && self.hoisted_callee(call).is_none() {
-                self.state.structure.child_indices.insert(call, next);
-                // a placement in generation is one child per iteration
-                let iterations = self.state.structure.generated.of(self.state.design.expression_node(call).owner).cloned().unwrap_or_else(|| vec![Iteration::default()]);
-                for iteration in iterations {
-                    let mut bindings = self.state.structure.body_keys.clone();
-                    for (variable, value) in &iteration.values {
-                        bindings.bind(*variable, TypeConstant::Integer(*value));
-                    }
-                    if !self.is_pruned(module, call, &bindings) {
-                        next += 1;
-                    }
-                }
-            }
-        }
-    }
-
     /// The node a field read `c.mid` names, as a terminal of the body.
     pub(in crate::elaboration) fn reached_terminal(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<Terminal> {
         let (frame, item) = self.reached_item(scope, expr)?;
@@ -252,23 +225,17 @@ impl StructureLowering<'_, '_, '_> {
     /// frame `scope` reads.
     fn make_placement_frame(&mut self, scope: &ElaboratorScope, binding: DeclarationId, key: PlacementKey, span: crate::msl::Span) -> Option<usize> {
         let call = key.call;
-        // a frame below a reach frame reads the params the placement bound to it; a hoisted frame has no body of its own to reach into.
-        // A hoisted module that holds a placement was refused when it was hoisted (`hoist.rs`), so a read through it adds no second
-        // diagnostic for the same cause
-        let (keys, child) = if scope.values.frame == 0 {
-            (scope.values.keys.clone(), self.child_index(&key))
-        } else if self.state.structure.frames[scope.values.frame].is_reached() {
-            (self.frame_bindings(scope.values.frame), None)
-        } else {
-            self.refuse_unless_refused(scope.values.frame, scope.values.file, span, ValueForm::FieldOfChildOfChild);
-            return None;
-        };
+        // a frame other than the body's own reads the params its placement bound to it. The body's own module and an operator in it
+        // place children of the body; what a child places is a child of a child
+        let reached = self.state.structure.frames[scope.values.frame].is_reached();
+        let keys = if scope.values.frame == 0 { scope.values.keys.clone() } else { self.frame_bindings(scope.values.frame) };
+        let child = if reached { None } else { self.state.structure.child_indices.get(&(scope.values.frame, key.clone())).copied() };
         let Some(module) = self.placed_module(call, &keys) else {
             self.refuse_unless_refused(scope.values.frame, scope.values.file, span, ValueForm::FieldOfChildOfChild);
             return None;
         };
-        if scope.values.frame == 0 && child.is_none() {
-            // a placement of the body with no child of its own is a hoisted one: refused when it was hoisted, if it holds a placement
+        if !reached && child.is_none() {
+            // a placement of the body that made no child failed, and said why
             if !self.state.structure.refused_modules.contains(&module) {
                 self.refuse_unless_refused(scope.values.frame, scope.values.file, span, ValueForm::FieldOfChildOfChild);
             }
@@ -315,17 +282,6 @@ impl StructureLowering<'_, '_, '_> {
             if let Some(value) = values.get(*key).filter(|_| !from_host.contains(key)) {
                 frame.params.insert(*key, value);
             }
-        }
-    }
-
-    /// The index among the body's children of the child the placement `key` makes: the first of its iterations, in generation.
-    fn child_index(&self, key: &PlacementKey) -> Option<u32> {
-        let first = self.state.structure.child_indices.get(&key.call).copied()?;
-        // a placement in generation is one child per iteration, in iteration order (`lower_children`)
-        let owner = self.state.design.expression_node(key.call).owner;
-        match self.state.structure.generated.of(owner) {
-            Some(_) => Some(first + self.iteration_position(owner, &key.iteration)? as u32),
-            None => Some(first),
         }
     }
 
@@ -485,7 +441,7 @@ impl StructureLowering<'_, '_, '_> {
             at = self.peel_parentheses(expr);
         }
         indexes.reverse();
-        let Some((binding, call)) = self.placement_bound_to(at) else {
+        let Some((binding, call)) = self.placement_bound_to(scope.values.frame, at) else {
             self.refuse(scope.values.file, span, ValueForm::FieldOfSomethingThatIsNotName);
             return None;
         };
@@ -520,13 +476,13 @@ impl StructureLowering<'_, '_, '_> {
         Some((binding, key))
     }
 
-    /// The `let` binding `receiver` names and the placement call that is its whole value.
-    fn placement_bound_to(&self, receiver: BodyExpressionId) -> Option<(DeclarationId, BodyExpressionId)> {
+    /// The `let` binding `receiver`, written in the frame `frame`, names and the placement call that is its whole value.
+    fn placement_bound_to(&self, frame: usize, receiver: BodyExpressionId) -> Option<(DeclarationId, BodyExpressionId)> {
         let BodyExpressionKind::Path(path) = &self.state.design.expression_node(self.peel_parentheses(receiver)).kind else { return None };
         let Some(PomResolution::Declaration(binding)) = self.state.design.path_node(*path).segments.last().map(|s| s.resolution) else { return None };
         let value = self.body_let_value(binding)?;
         let call = self.peel_parentheses(value);
-        self.placed_module(call, &self.state.structure.body_keys).map(|_| (binding, call))
+        self.placed_module(call, &self.frame_bindings(frame)).map(|_| (binding, call))
     }
 
     /// The terminal of the body that the node `decl` of the frame `frame` is: the frame's own, or,

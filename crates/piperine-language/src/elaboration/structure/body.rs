@@ -3,10 +3,11 @@
 //! potential). A body is a function of its module alone: one variant per module in M1.
 
 use super::StructureLowering;
-use piperine_ir::{BodyId, BodyNode, BodySpec, Carrier, Child, TypeConstant, NatureId, NodeRole, IrOrigin, Merge, BodyParam, IrReal, Terminal, ValueType};
+use piperine_ir::{BodyId, BodyNode, BodySpec, Carrier, TypeConstant, NatureId, NodeRole, IrOrigin, Merge, BodyParam, IrReal, Terminal, ValueType};
 
 use crate::elaboration::digital::carriers::{CarrierFrame, Structure};
 use super::children::ChildPlan;
+use crate::elaboration::analog::observables::BodyLets;
 use crate::elaboration::constants::{Bindings, ConstFault};
 use crate::elaboration::functions::instances::FunctionInstance;
 use super::structural::BodyKey;
@@ -251,7 +252,7 @@ impl StructureLowering<'_, '_, '_> {
         self.join_deferred_conditions(&mut scope, &mut param_specs);
         self.analog().decide_branch_kinds(&mut scope);
         self.analog().check_selector_rule(&scope);
-        let (children, child_plans): (Vec<Child>, Vec<ChildPlan>) = self.lower_children(&mut scope, module).into_iter().unzip();
+        self.lower_children(&scope, module);
         self.digital().lower_digital(&mut scope, module);
         self.digital().judge_element_coverage(module, &name);
         self.digital().judge_drive_overlaps(&name);
@@ -259,18 +260,20 @@ impl StructureLowering<'_, '_, '_> {
         let carriers = self.state.digital.structure.carriers.clone();
         let port_carriers = self.state.digital.structure.port_carriers;
         let resolved = self.resolved_plans();
+        let (children, child_plans) = self.take_children();
         let reaches = self.state.digital.structure.reaches.clone();
         let merged = scope.analog.merged.clone();
         let (node_specs, node_plans): (Vec<BodyNode>, Vec<NodePlan>) = std::mem::take(&mut self.state.digital.structure.nodes).into_iter().unzip();
-        let (mut observables, unlisted) = self.analog().body_observables(&mut scope, module);
+        let BodyLets { listed: mut observables, unlisted } = self.analog().body_observables(&mut scope, module);
         observables.append(&mut scope.analog.observables);
+        self.state.digital.structure.hoisted = self.operator_records(&scope.analog.branches);
         self.values().type_let_slots(&mut scope);
         let body = self.elaboration.state.builder.body(BodySpec {
             name,
             origin: self.state.locator.declaration(module),
             params: param_specs,
             nodes: node_specs,
-            branches: scope.analog.branches,
+            branches: scope.analog.branches.into_branches(),
             limits: scope.analog.limits,
             stimuli: scope.analog.stimuli,
             locals: scope.values.locals,
@@ -386,13 +389,16 @@ impl StructureLowering<'_, '_, '_> {
         let substitution = self.elaboration.state.constants.set_substitution(self.state.structure.frames[frame].substitution.clone());
         let outer = std::mem::replace(&mut scope.values.frame, frame);
         self.switch_generation(outer, frame);
-        FrameEntry { outer, params: self.state.constants.set_frame_params(params), substitution }
+        // the loops around the code left are not loops of the frame entered
+        let loop_ordinals = std::mem::take(&mut scope.values.loop_ordinals);
+        FrameEntry { outer, params: self.state.constants.set_frame_params(params), substitution, loop_ordinals }
     }
 
     /// Back to the frame `entry` left.
     pub(in crate::elaboration) fn leave_frame(&mut self, scope: &mut ElaboratorScope, entry: FrameEntry) {
         self.switch_generation(scope.values.frame, entry.outer);
         scope.values.frame = entry.outer;
+        scope.values.loop_ordinals = entry.loop_ordinals;
         self.state.constants.set_frame_params(entry.params);
         self.state.constants.set_substitution(entry.substitution);
     }
@@ -491,4 +497,6 @@ pub(in crate::elaboration) struct FrameEntry {
     params: Bindings,
     /// The substitution the types read before.
     substitution: crate::types::Substitution,
+    /// The iterations of the unrolled loops `scope` sat in before.
+    loop_ordinals: Vec<u64>,
 }

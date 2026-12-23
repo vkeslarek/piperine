@@ -292,14 +292,9 @@ impl StructureLowering<'_, '_, '_> {
         for (index, value, expr) in &child.given {
             let value = match value {
                 Some(value) => *value,
-                // a value written in generation reads the iteration's loop variables beside the parent's params
-                None => match self.fold_param_value(*expr, &parent.bindings.overlaid(&child.unrolled)) {
-                    Ok(value) => value,
-                    Err(fault) => {
-                        self.const_fault(&fault, "a param value");
-                        return None;
-                    }
-                },
+                // a value written in generation reads the iteration's loop variables beside the parent's params, one written in an
+                // operator the params of that operator (`frame_params.rs`)
+                None => self.value_in_frames(*expr, parent.bindings, &child.frames, &child.unrolled)?,
             };
             given.push((*index, value, *expr));
         }
@@ -321,7 +316,7 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// The name `decl` is declared with; empty for a declaration without one.
-    fn written_name(&self, decl: DeclarationId) -> String {
+    pub(super) fn written_name(&self, decl: DeclarationId) -> String {
         self.state.design.declaration_data(decl).name.as_ref().map_or_else(String::new, |n| n.text.clone())
     }
 
@@ -329,19 +324,19 @@ impl StructureLowering<'_, '_, '_> {
     /// chain (when the placement is written through one) that wrote the value given, the placement's block, else the default. A value the host bound before
     /// the run is the host's, which the host records; here it is the placement's or the default.
     fn param_origins(&self, placing: &Placing, count: usize) -> Vec<ParamOrigin> {
-        let chain = placing.alias.map(|alias| self.state.design.alias_chain(alias)).unwrap_or_default();
-        (0..count)
-            .map(|index| match placing.given.iter().find(|(i, _, _)| *i as usize == index) {
-                None => ParamOrigin::Default,
-                Some((_, _, expr)) => {
-                    let owner = self.state.design.expression_node(*expr).owner;
-                    match chain.contains(&owner) {
-                        true => ParamOrigin::Alias(crate::pom::Reflect::qualified_name(crate::pom::Declaration::new(self.state.design, owner))),
-                        false => ParamOrigin::Placement,
-                    }
-                }
-            })
-            .collect()
+        (0..count).map(|index| self.value_origin(placing.alias, placing.given.iter().find(|(i, _, _)| *i as usize == index).map(|(_, _, expr)| *expr))).collect()
+    }
+
+    /// Where the value `given` of a param came from, for a placement written through `alias` when it is through one: the block of the
+    /// alias of its chain that wrote it, the placement's block, or the default when none is given.
+    pub(super) fn value_origin(&self, alias: Option<DeclarationId>, given: Option<BodyExpressionId>) -> ParamOrigin {
+        let Some(given) = given else { return ParamOrigin::Default };
+        let owner = self.state.design.expression_node(given).owner;
+        let chain = alias.map(|alias| self.state.design.alias_chain(alias)).unwrap_or_default();
+        if chain.contains(&owner) {
+            return ParamOrigin::Alias(crate::pom::Reflect::qualified_name(crate::pom::Declaration::new(self.state.design, owner)));
+        }
+        ParamOrigin::Placement
     }
 
     /// The value of each param of the instance, the one the host bound before the run to a key param, else the one given, else

@@ -844,6 +844,35 @@ impl StructureLowering<'_, '_, '_> {
     /// The params of `module` read by a value `module` gives to a key param of a module it
     /// places, as (the placed module, the param of `module`).
     fn params_that_feed_key_params(&self, module: DeclarationId) -> Vec<(DeclarationId, DeclarationId)> {
+        self.params_that_feed_keys_within(module, &mut Vec::new())
+    }
+
+    /// The params of the operator `module` that decide the body of an instance it places (§8.3: a child of an operator is a child of
+    /// the body that holds it, which is lowered once for each value of them): those a value it gives a key param reads, and those the
+    /// default of one of them reads. `visited` are the operators being asked, so a placement cycle ends.
+    fn operator_keys(&self, module: DeclarationId, visited: &mut Vec<DeclarationId>) -> Vec<DeclarationId> {
+        if visited.contains(&module) {
+            return Vec::new();
+        }
+        visited.push(module);
+        let mut keys: Vec<DeclarationId> = self.params_that_feed_keys_within(module, visited).into_iter().map(|(_, param)| param).collect();
+        visited.pop();
+        let mut next = 0;
+        while let Some(key) = keys.get(next).copied() {
+            next += 1;
+            let DeclarationKind::Param(declared) = &self.state.design.declaration_data(key).kind else { continue };
+            let Some(default) = declared.default else { continue };
+            for read in StructuralParamReads::new(self.state.design, self.state.types).of(default).into_iter().flatten() {
+                if !keys.contains(&read) {
+                    keys.push(read);
+                }
+            }
+        }
+        keys
+    }
+
+    /// [`StructureLowering::params_that_feed_key_params`], `visited` the operators the question came through.
+    fn params_that_feed_keys_within(&self, module: DeclarationId, visited: &mut Vec<DeclarationId>) -> Vec<(DeclarationId, DeclarationId)> {
         let DeclarationKind::Module(data) = &self.state.design.declaration_data(module).kind else { return Vec::new() };
         let mut out = Vec::new();
         for call in &data.instances {
@@ -858,13 +887,11 @@ impl StructureLowering<'_, '_, '_> {
                     }
                 }
             }
-            // the params a hoisted frame's placement binds are constants of that frame, never keys of its placer
-            if self.hoisted_callee(*call).is_some() {
-                continue;
-            }
+            // an operator has no body of its own: what decides the bodies of its children is decided by the params it is given
+            let operator = self.hoisted_callee(*call).map(|_| self.operator_keys(child, visited));
             for field in self.placement_fields(*call, child) {
                 let PomResolution::Declaration(given) = field.resolution else { continue };
-                if !self.state.structure.keys.is_key(child, given) {
+                if !operator.as_ref().map_or_else(|| self.state.structure.keys.is_key(child, given), |keys| keys.contains(&given)) {
                     continue;
                 }
                 // a template value (`cell: A { r: l }`, `cell: sized(l)`, `cell: if sel { A {} } else { K }`) is a const expression over
@@ -1151,6 +1178,8 @@ impl StructureLowering<'_, '_, '_> {
 pub struct StructuralOverrides {
     /// The bindings, in the order given.
     entries: Vec<(String, StructuralGiven)>,
+    /// The paths of the variables the host reads after the run, in full or relative to the top (`with_observed`).
+    observed: Vec<String>,
 }
 
 /// A value a host binds to a key param before the run: a number, or a text the elaborator reads by the param's type.
@@ -1171,7 +1200,7 @@ impl StructuralOverrides {
     /// The bindings `entries` (`<instance>.<param>`, value), in the order given; a later entry for
     /// the same param wins, as it does when the host writes them in order.
     pub fn new(entries: &[(String, f64)]) -> StructuralOverrides {
-        StructuralOverrides { entries: entries.iter().map(|(entry, value)| (entry.clone(), StructuralGiven::Number(*value))).collect() }
+        StructuralOverrides { entries: entries.iter().map(|(entry, value)| (entry.clone(), StructuralGiven::Number(*value))).collect(), observed: Vec::new() }
     }
 
     /// These bindings and the texts `texts` (`<instance>.<param>`, text) after them: each read by the type of its param, so a
@@ -1179,6 +1208,25 @@ impl StructuralOverrides {
     pub fn with_texts(mut self, texts: &[(String, String)]) -> StructuralOverrides {
         self.entries.extend(texts.iter().map(|(entry, text)| (entry.clone(), StructuralGiven::Text(text.clone()))));
         self
+    }
+
+    /// These bindings of a host that reads the variables `paths` after the run: the elaborator lists, beside the variables every design
+    /// has, a `let` whose value places an instance or a primitive, and the params and `let`s of an operator, when one of `paths` may name
+    /// it (§21 rule 5). A path that names nothing changes nothing.
+    pub fn with_observed(mut self, paths: &[String]) -> StructuralOverrides {
+        self.observed = paths.to_vec();
+        self
+    }
+
+    /// Whether the host may have asked for the variable `name` of a body, `name` its path below an instance: some instance of the body
+    /// may be the one the path starts with.
+    pub(in crate::elaboration) fn observes(&self, name: &str) -> bool {
+        self.observed.iter().any(|path| path.strip_suffix(name).is_some_and(|above| above.is_empty() || above.ends_with('.')))
+    }
+
+    /// Whether the host may have asked for a variable of the operator whose path below an instance is `prefix`, its last dot included.
+    pub(in crate::elaboration) fn observes_under(&self, prefix: &str) -> bool {
+        self.observed.iter().any(|path| path.match_indices(prefix).any(|(at, _)| at == 0 || path[..at].ends_with('.')))
     }
 
     /// The value bound to `param` of the instance at `instance`, written in full or relative to

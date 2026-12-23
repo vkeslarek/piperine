@@ -56,7 +56,7 @@ use crate::param_text::{ParamText, ParamTextScalar as ParamScalar};
 use crate::pins::{PinPins, Unbound};
 use crate::params::{Changed, Derive, Params, Underived};
 use crate::plot::Plot;
-use crate::probe::Probe;
+use crate::probe::{NamedFlow, Probe};
 use crate::record::{Record, RecordDelivery, RecordSink, Streams};
 use crate::record_file::RecordFile;
 use crate::table::Table;
@@ -157,11 +157,26 @@ impl ParamPath {
     pub fn resolve(ir: &Ir, top: &str, entry: &str) -> Result<ParamPath, Failure> {
         let nothing = |why: &str| Failure::Host { code: "E0801", message: format!("`{entry}` names no param of the design: {why}") };
         let (path, param) = entry.rsplit_once('.').ok_or_else(|| nothing("a param path is <instance>.<param>"))?;
-        let instance = [path.to_string(), format!("{top}.{path}")].into_iter().find_map(|p| ir.instance_at(&p)).ok_or_else(|| nothing("no instance of that path"))?;
+        let paths = [path.to_string(), format!("{top}.{path}")];
+        let Some(instance) = paths.iter().find_map(|p| ir.instance_at(p)) else {
+            let operator = paths.iter().find_map(|p| ir.operator_at(p)).ok_or_else(|| nothing("no instance of that path"))?;
+            return Err(ParamPath::refuse_operator(&operator, param));
+        };
         if !instance.body().params().iter().any(|p| p.name == param) {
             return Err(nothing(&format!("the instance `{}` has no param `{param}`", instance.path())));
         }
         Ok(ParamPath { instance: instance.path().to_string(), param: param.to_string() })
+    }
+
+    /// The refusal of a write of `param` of `operator`: its value is fixed when the design is elaborated, in the code of the body that
+    /// holds it (`E0803`); `E0801` when the operator has no such param.
+    fn refuse_operator(operator: &piperine_ir::OperatorHandle<'_>, param: &str) -> Failure {
+        let (path, placer) = (operator.path(), operator.placer());
+        if !operator.params().iter().any(|declared| declared.name == param) {
+            return Failure::Host { code: "E0801", message: format!("`{path}.{param}` names no param of the design: the instance `{path}` has no param `{param}`") };
+        }
+        let message = format!("`{path}.{param}` is a param of an instance of a module with a result: its value is fixed at elaboration, so a host cannot set it; give the placement a param of `{}` and set that", placer.path());
+        Failure::Host { code: "E0803", message }
     }
 
     /// The full path, `<instance>.<param>`.
@@ -630,11 +645,10 @@ impl Session {
                     let message = format!("`{entry}` is named by `print`, but a `{}` run reports its transfer and its poles and zeros, not probes: an entry of `print` is refused rather than dropped", spec.analysis.name());
                     return Err(Failure::Host { code: "P0010", message });
                 }
-                let instance = full(input).into_iter().find_map(|path| ir.instance_at(&path));
-                let instance = instance.ok_or_else(|| Failure::Host { code: "E0801", message: format!("`input` names no instance of the design: `{input}`") })?;
-                // the branch `i(<input>)` reads (`Probe::source_flow`): a private flow unknown is a voltage source's, a plain flow
+                let named = NamedFlow::of(ir, top, input, input).ok_or_else(|| Failure::Host { code: "E0801", message: format!("`input` names no instance of the design: `{input}`") })?;
+                // the branch `i(<input>)` reads (`NamedFlow`): a private flow unknown is a voltage source's, a plain flow
                 // contribution a current source, excited at its two nodes
-                let source = Probe::source_flow(input, instance.path(), instance.body().branches())?;
+                let NamedFlow { holder: instance, source, .. } = named?;
                 let transfer_input = if source.private {
                     TransferInput::Voltage(BranchIdentifier::new(instance.path().to_string(), format!("b{}.flow", source.branch)))
                 } else {
@@ -646,7 +660,7 @@ impl Session {
                 Ok((Some(Transfer { input: transfer_input, output: NodeIdentifier::Anonymous(node.id().index()) }), Vec::new()))
             }
             RequestAnalysis::Sensitivity { with_respect_to: wrt } => {
-                if let Some(path) = probes.iter().find_map(|probe| match probe { Probe::Net { path, .. } | Probe::Shaped { path, .. } | Probe::Param { path, .. } | Probe::Empty { path } | Probe::Constant { path, .. } => Some(path.clone()), Probe::Term { instance, .. } => Some(format!("i({instance})")), Probe::Variable { path, .. } => Some(path.clone()), _ => None }) {
+                if let Some(path) = probes.iter().find_map(|probe| match probe { Probe::Net { path, .. } | Probe::Shaped { path, .. } | Probe::Param { path, .. } | Probe::Empty { path } | Probe::Constant { path, .. } => Some(path.clone()), Probe::Term { path, .. } => Some(format!("i({path})")), Probe::Variable { path, .. } => Some(path.clone()), _ => None }) {
                     let message = format!("`{path}` is a discrete net, a param, a flow term or an operating-point variable: a `sens` run differentiates nodes and flows, not a discrete value");
                     return Err(Failure::Host { code: "P0010", message });
                 }
@@ -762,7 +776,7 @@ impl Session {
     /// A checked design elaborated at `top`. The before-run bindings of key params are elaboration inputs: the
     /// elaborator lowers the variant of their values; every other binding is written after.
     fn elaborated(design: Design, top: String, spec: &RunSpec) -> Result<(Arc<Ir>, String, Vec<DeclaredAlias>), Failure> {
-        let bound = piperine_language::elaboration::StructuralOverrides::new(&spec.params).with_texts(&spec.param_texts);
+        let bound = piperine_language::elaboration::StructuralOverrides::new(&spec.params).with_texts(&spec.param_texts).with_observed(&spec.print);
         match Elaborator::new(&design).run_with(&top, &bound) {
             Ok(ir) => Ok((Arc::new(ir), top, DeclaredAlias::of_design(&design))),
             Err(found) => Err(Session::diagnosed("elaborate", design, found)),
@@ -988,7 +1002,7 @@ impl Session {
             Probe::Node { id, .. } => AnalogVariable::Node(id.clone()),
             Probe::Flow { branch, .. } => AnalogVariable::Branch(branch.clone()),
             Probe::Net { path, .. } | Probe::Shaped { path, .. } | Probe::Param { path, .. } | Probe::Empty { path } | Probe::Constant { path, .. } => return Err(Failure::Backend(format!("`{path}` is a discrete net or a param: it has no solved analog net"))),
-            Probe::Term { instance, .. } => return Err(Failure::Backend(format!("`i({instance})` is a flow term: it has no solved analog net"))),
+            Probe::Term { path, .. } => return Err(Failure::Backend(format!("`i({path})` is a flow term: it has no solved analog net"))),
             Probe::Variable { path, .. } => return Err(Failure::Backend(format!("`{path}` is an operating-point variable: it has no solved analog net"))),
         };
         let found = nets.iter().find(|net| net.analog_variable().is_some_and(|v| **v == variable));

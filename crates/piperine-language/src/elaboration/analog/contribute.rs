@@ -1,5 +1,5 @@
-//! A contribution `lhs +> rhs` lowered to `Contribute`: its branch (one per unordered terminal
-//! pair, oriented by its first contribution) and the right side split into addends (ABI §6.1).
+//! A contribution `lhs +> rhs` lowered to `Contribute`: its branch (one per instance and
+//! unordered terminal pair, oriented by its first contribution, `branches.rs`) and the right side split into addends (ABI §6.1).
 //!
 //! The split flattens the top-level chain of `+`, `-` and unary `-` of a contribution into
 //! signed leaves, parentheses transparent. Only a chain that holds a `ddt` leaf is flattened: a
@@ -47,19 +47,16 @@ impl AnalogLowering<'_, '_, '_> {
             QuantityRole::Flow => BranchKind::Flow,
             QuantityRole::Potential => BranchKind::Potential,
         };
-        let existing = scope.analog.branches.iter().position(|b| (b.plus, b.minus) == (plus, minus) || (b.plus, b.minus) == (minus, plus));
-        let (branch, reversed) = match existing {
-            Some(index) => (index as u32, scope.analog.branches[index].plus != plus),
-            None => {
-                scope.analog.branches.push(Branch { plus, minus, kind });
-                (scope.analog.branches.len() as u32 - 1, false)
-            }
+        let frame = scope.values.frame;
+        let (branch, reversed) = match scope.analog.branches.between(frame, plus, minus) {
+            Some(found) => (found.index, found.reversed),
+            None => (scope.analog.branches.add(frame, Branch { plus, minus, kind }), false),
         };
         scope.analog.contributions.push(ContributionRecord { branch, quantity: role, conditions: scope.analog.conditions.clone(), file: scope.values.file, span });
         // A potential contribution is split like a flow one: its `ddt` leaves are `Ddt` addends
         // (amendment A5; ABI §6.1 hoists them onto the branch's equation row).
         let mut leaves = Vec::new();
-        let summed = role == QuantityRole::Flow && self.sums_flow(scope, (plus, minus));
+        let summed = role == QuantityRole::Flow && self.sums_flow(scope, frame, (plus, minus));
         let rules = LeafRules { whole_addends: scope.analog.conditions.is_empty() && !summed, lets: &scope.analog.addend_lets.clone() };
         self.flatten(&rules, rhs, false, &mut leaves);
         let Some(addends) = self.addends(scope, &leaves, reversed) else { return false };

@@ -206,7 +206,7 @@ impl Table {
                     Probe::Net { path, value_type: ty } => net(path).map(|bytes| TableCell::decode(ty, &bytes)).transpose()?,
                     Probe::Param { path, value_type: ty } => net(path).map(|bytes| TableCell::decode_param(ty, &bytes)).transpose()?,
                     Probe::Shaped { path, shape, leaf, .. } => net(path).map(|bytes| Probe::shown(shape, leaf.as_deref(), &bytes)).transpose()?,
-                    Probe::Term { instance, term: name } => term(instance, name).map(TableCell::Real),
+                    Probe::Term { instance, term: name, .. } => term(instance, name).map(TableCell::Real),
                     Probe::Empty { .. } => Some(Probe::empty_array()),
                     Probe::Constant { cell, .. } => Some(cell.clone()),
                     Probe::Variable { path, instance, name, value_type, shape } => variable(instance, name).map(|bytes| ObservablePath::cell(path, value_type, shape.as_ref(), &bytes)).transpose()?,
@@ -294,8 +294,8 @@ impl Table {
                 let message = format!("`{path}` is a discrete net or a param: an `ac` run prints nodes and flows, which have a phasor");
                 return Err(Failure::Host { code: "E0801", message });
             }
-            if let Probe::Term { instance, .. } = probe {
-                let message = format!("`i({instance})` is a flow term: an `ac` run prints the flow of a potential branch");
+            if let Probe::Term { path, .. } = probe {
+                let message = format!("`i({path})` is a flow term: an `ac` run prints the flow of a potential branch");
                 return Err(Failure::Host { code: "E0801", message });
             }
             columns.push(format!("mag({})", probe.label()));
@@ -402,7 +402,7 @@ impl Table {
                             Some(bytes) => Some(TableCell::decode_param(ty, bytes)?),
                             None => held.iter().find(|h| h.path == *path).map(|h| h.cell_at(step.time())),
                         },
-                        Probe::Term { instance, .. } => return Err(Failure::Host { code: "E0801", message: format!("`i({instance})` is a flow term: a transient prints the flow of a potential branch") }),
+                        Probe::Term { path, .. } => return Err(Failure::Host { code: "E0801", message: format!("`i({path})` is a flow term: a transient prints the flow of a potential branch") }),
                         Probe::Empty { .. } => Some(Probe::empty_array()),
                         Probe::Constant { cell, .. } => Some(cell.clone()),
                         Probe::Variable { path, instance, name, value_type, shape } => {
