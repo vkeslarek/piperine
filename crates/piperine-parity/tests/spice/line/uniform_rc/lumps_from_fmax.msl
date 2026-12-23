@@ -7,6 +7,6 @@ module LumpsFromFmax() {
     signal r#in: Electrical;
     signal r#out: Electrical;
     let v1 = VoltageSource(r#in, gnd) { dc: Some(0.0), acmag: Some(1.0) };
-    let u1 = UniformRcLine(r#in, r#out, gnd) { l: 1m, rperl: 1e5, cperl: 1e-8, fmax: 1e8 };
+    let u1 = UniformRcLine(r#in, r#out, gnd) { l: 1m, rperl: 1e5, cperl: 1e-8, fmax: 1e11 };
     let rload = Resistor(r#out, gnd) { r: 1k };
 }
