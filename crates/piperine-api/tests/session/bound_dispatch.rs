@@ -1376,3 +1376,12 @@ fn a_panic_in_an_analog_body_with_no_contribution_fails_the_run() {
                   module Top() {\n    signal b: Electrical;\n    let b1 = Body(b, gnd);\n    let r = Body2(b, gnd);\n}\nmodule Body2(p: Electrical, n: Electrical) {}\nanalog for Body2 { v(p, n) +> 1.0; }\n";
     BoundDispatchDesign::assert_run_fails_naming(design, "op", "nothing contributed");
 }
+
+#[test]
+fn an_analog_body_faults_by_the_voltage_its_pins_hold() {
+    // the contribution is linear in v(a), 1 V at the answer: the guard is judged there, not at 0 V
+    let design = "module Guarded(p: Electrical) {}\nanalog for Guarded { if v(p, gnd) > 0.5 { panic(\"above the limit\"); } i(p, gnd) +> v(p, gnd) / 1k; }\n\
+                  pub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\n\
+                  module Top() {\n    signal a: Electrical;\n    let v1 = Vsource(a, gnd);\n    let g = Guarded(a);\n}\n";
+    BoundDispatchDesign::assert_run_fails_naming(design, "op", "above the limit");
+}

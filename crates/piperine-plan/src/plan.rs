@@ -801,7 +801,11 @@ impl BodyPlan {
             all.union(set);
         }
         // and the statements that can fault, which run whatever reads them
-        all.union(&ReadSet::target(body, Query::Fault));
+        let faults = ReadSet::target(body, Query::Fault);
+        all.union(&faults);
+        // a term affine in the pins is computed with every pin read as 0, where a statement that faults by what a pin holds would
+        // answer for a point the circuit is not at: such a body is evaluated at the iterate alone
+        let faults_by_pins = faults.0.iter().any(|source| source.is_pin());
         let mut writes: Vec<(PlanTarget, Option<&ReadSet>)> = terms.iter().zip(&sets).map(|(t, set)| (PlanTarget::Term(*t), Some(set))).collect();
         writes.extend((0..times.len() as u32).map(|k| (PlanTarget::DelayTime(k), None)));
         writes.extend((0..traced.len() as u32).map(|k| (PlanTarget::Trace(k), None)));
@@ -809,6 +813,7 @@ impl BodyPlan {
         plan.affine = terms
             .iter()
             .map(|t| match t {
+                _ if faults_by_pins => false,
                 PlanTerm::Flow(b) => body.is_affine(*b),
                 // which kind a switch branch's equation takes is decided per solve (§11 rule 2)
                 PlanTerm::Eq(b) => body.branches()[*b as usize].kind != BranchKind::Switch && body.is_affine(*b),

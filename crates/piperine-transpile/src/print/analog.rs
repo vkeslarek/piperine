@@ -885,7 +885,7 @@ impl<'a> AnalogPrinter<'a> {
         let reads = terms.reads;
         let pin = |slot: usize| f.reads.get(slot).is_some_and(|r| r.is_pin());
         let affine = |w: usize| f.affine.get(w).copied().unwrap_or(false);
-        let at_iterate = (0..f.writes.len()).any(|w| !affine(w)) || f.partials.iter().any(|(w, slot)| affine(*w) && !pin(*slot));
+        let at_iterate = f.writes.is_empty() || (0..f.writes.len()).any(|w| !affine(w)) || f.partials.iter().any(|(w, slot)| affine(*w) && !pin(*slot));
         let at_zero = f.affine.iter().any(|a| *a);
         let names: Vec<String> = f.reads.iter().map(|s| self.read_name(*s)).collect();
         let writes: Vec<String> = f.writes.iter().map(|w| self.write_name(*w)).collect();
@@ -955,7 +955,9 @@ impl<'a> AnalogPrinter<'a> {
             }
             if at_iterate {
                 t.line("// the evaluation at the iterate");
-                t.line(&format!("let at_iterate_ = {};", call(false)));
+                // a function that writes nothing is called for the fault its block can raise (ABI §7.2)
+                let kept = if f.writes.is_empty() { "" } else { "let at_iterate_ = " };
+                t.line(&format!("{kept}{};", call(false)));
             }
             if at_zero {
                 t.line("// the evaluation with every continuous pin read as 0 (the affine rule)");
