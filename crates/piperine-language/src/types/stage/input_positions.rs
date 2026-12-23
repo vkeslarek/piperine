@@ -9,7 +9,7 @@
 //! The callee may be typed after its caller, and an argument that is itself a value input of the caller leads on to the
 //! caller's callers, so the positions are matched once every declaration is typed, until no argument takes a new one.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyWalk, DeclarationId, Design, PomResolution};
 
@@ -25,12 +25,12 @@ pub(super) struct InputPositions<'s> {
     /// The type the check gave each expression.
     types: &'s [Option<crate::types::CheckedType>],
     /// What each call resolved to.
-    calls: super::ResolvedCalls<'s>,
+    calls: &'s BTreeMap<BodyExpressionId, crate::types::Callee>,
 }
 
 impl<'s> InputPositions<'s> {
     /// The reads over `design`, a `let` read through by `bindings`.
-    pub(super) fn new(design: &'s Design, bindings: &'s BindingValues, types: &'s [Option<crate::types::CheckedType>], calls: super::ResolvedCalls<'s>) -> Self {
+    pub(super) fn new(design: &'s Design, bindings: &'s BindingValues, types: &'s [Option<crate::types::CheckedType>], calls: &'s BTreeMap<BodyExpressionId, crate::types::Callee>) -> Self {
         InputPositions { design, bindings, types, calls }
     }
 

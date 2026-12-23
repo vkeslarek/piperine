@@ -37,7 +37,6 @@ impl<'r, 'ir> RealLift<'r, 'ir> {
                 if parts.len() == 1 { format!("({},)", parts[0]) } else { format!("({})", parts.join(", ")) }
             }
             ValueType::Array(element, length) => format!("[{}; {length}]", self.concrete_type(element)),
-            ValueType::Option(inner) => format!("Option<{}>", self.concrete_type(inner)),
             ValueType::Struct(id) | ValueType::Enum(id) => {
                 let generic = if self.items.holds_real(ty) { "<f64>" } else { "" };
                 format!("{}{generic}", self.items.name(*id))
@@ -58,7 +57,7 @@ impl<'r, 'ir> RealLift<'r, 'ir> {
                 let tail = if items.len() == 1 { format!("({},)", items[0]) } else { format!("({})", items.join(", ")) };
                 format!("{{ let tuple{depth}_ = {source}; {tail} }}")
             }
-            ValueType::Array(element, _) | ValueType::Option(element) => {
+            ValueType::Array(element, _) => {
                 let inner = self.expression(element, &format!("element{depth}_"), real, depth + 1);
                 format!("({source}).map(|element{depth}_| {inner})")
             }

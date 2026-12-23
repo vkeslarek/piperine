@@ -225,9 +225,11 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// The diagnostics a read of the lowered `held` is refused by where no local may be bound, when it reads the value a `let`
-    /// holds that holds the replay of a loop (`ValueScope::replay_held`); `None` when it reads none.
+    /// holds that holds the replay of a loop (`ValueScope::replay_held`), or the value of a `loop` (`ValueScope::loop_values`);
+    /// `None` when it reads none.
     fn replays_read(&self, scope: &ElaboratorScope, held: LoweredExpr) -> Option<Vec<DesignDiagnostic>> {
-        let replays: std::collections::BTreeMap<LoweredExpr, DeclarationId> = scope.values.replay_held.keys().filter_map(|binding| scope.values.assigned_values.get(binding).map(|value| (*value, *binding))).collect();
+        let mut replays: std::collections::BTreeMap<LoweredExpr, &Vec<DesignDiagnostic>> = scope.values.replay_held.iter().filter_map(|(binding, refusals)| scope.values.assigned_values.get(binding).map(|value| (*value, refusals))).collect();
+        replays.extend(scope.values.loop_values.values().map(|held| (held.value, &held.refusals)));
         if replays.is_empty() {
             return None;
         }
@@ -236,9 +238,9 @@ impl ValueLowering<'_, '_, '_> {
             if !seen.insert(at) {
                 continue;
             }
-            if let Some(binding) = replays.get(&at) {
+            if let Some(found) = replays.get(&at) {
                 read = true;
-                refusals.extend(scope.values.replay_held.get(binding).cloned().unwrap_or_default());
+                refusals.extend(found.iter().cloned());
                 continue;
             }
             if let Some(kind) = self.state.builder.expression_kind(at) {
@@ -273,7 +275,7 @@ impl ValueLowering<'_, '_, '_> {
     /// itself for an assignment under no arm.
     fn under_arms(&mut self, scope: &ElaboratorScope, standalone: &mut ElaboratorScope, binding: DeclarationId, target: BodyExpressionId, assigned: LoweredExpr) -> Option<LoweredExpr> {
         let span = self.state.design.expression_node(target).span;
-        let Some(condition) = self.analog().standalone_guard(scope, span, "an assignment")? else { return Some(assigned) };
+        let Some(condition) = self.analog().assignment_guard(scope, span)? else { return Some(assigned) };
         let before = self.value_before(standalone, binding)?;
         let value_type = self.type_of(assigned);
         let origin = self.expression_origin(target);

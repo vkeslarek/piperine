@@ -1,22 +1,21 @@
 //! Structs and tuples as IR values (§1.2.4, §1.3.1 to §1.3.4, §1.3.11, §1.6.5): a struct expression, a tuple-struct call, a unit struct, a
 //! tuple expression, a field or tuple-index read, an assignment through field projections, and the
 //! tests of tuple, tuple-struct and struct patterns. An enum variant with fields is built and
-//! matched the same way (`VariantOf`, `IsVariant`, `VariantField`), and an `Option` held as
-//! one value (a field) is the pair of value code packed (`OptionPack`) and unpacked (`OptionPart`).
+//! matched the same way (`VariantOf`, `IsVariant`, `VariantField`), `Option` among them.
 //! A struct or tuple is one IR value (`StructOf`, `Tuple`) whose fields are the parts in declaration
 //! order, so assigning, passing or returning it copies it (§1.4.6). The fields of a struct
 //! expression are evaluated in the order they are written (§1.3.11): when that is not declaration
 //! order and a field is more than a read, each field is bound to a local first, in written order.
 
 use super::ValueLowering;
-use piperine_ir::{Expression, ExpressionId as LoweredExpr, LevelPart, Local, IrOrigin, Place, Projection, Statement, IrTypeId, ValueType};
+use piperine_ir::{Expression, ExpressionId as LoweredExpr, Local, IrOrigin, Place, Projection, Statement, IrTypeId, ValueType};
 
 use super::compound::EnumLayout;
 use crate::elaboration::digital::elements::ElementLookup;
 use crate::elaboration::elaborator::ElaboratorScope;
 use super::patterns::{PatternTest, PatternSubject};
 use crate::refusal::forms::ValueForm;
-use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyStatementKind, BodyFieldInitializer, FieldPatternNode, PatternId, BodyPatternKind, PomResolution};
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, FieldPatternNode, PatternId, BodyPatternKind, PomResolution};
 use crate::types::{Nominal, CheckedType};
 
 /// What a struct expression or a call builds: a struct of the arena, or one variant of an enum.
@@ -125,7 +124,7 @@ impl ValueLowering<'_, '_, '_> {
         let mut parts: Vec<Option<LoweredExpr>> = vec![None; count];
         let mut ok = true;
         for (index, value) in written {
-            match self.lower_part(scope, *value, wanted.get(*index)) {
+            match self.lower_expression(scope, *value) {
                 Some(lowered) => parts[*index] = Some(lowered),
                 None => ok = false,
             }
@@ -154,57 +153,12 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// The type of each part of the struct or tuple type `ty`, in order.
-    fn part_types(&self, ty: &ValueType) -> Vec<ValueType> {
+    pub(super) fn part_types(&self, ty: &ValueType) -> Vec<ValueType> {
         match ty {
             ValueType::Tuple(parts) => parts.clone(),
             ValueType::Struct(id) => self.state.values.type_arena.field_types(*id).to_vec(),
             _ => Vec::new(),
         }
-    }
-
-    /// `value` lowered as a value of the type `wanted` held as one value (a carrier, a param, a
-    /// record field): an `Option` is the pair of value code packed (D8), anything else is the
-    /// expression itself.
-    pub(in crate::elaboration) fn lower_stored(&mut self, scope: &mut ElaboratorScope, value: BodyExpressionId, wanted: &ValueType) -> Option<LoweredExpr> {
-        if let ValueType::Option(_) = wanted {
-            // a block of statements: they run, then its tail is packed
-            if let Some(packed) = self.lower_stored_block(scope, value, wanted) {
-                return packed;
-            }
-            let pair = self.lower_option(scope, value)?;
-            let origin = self.expression_origin(value);
-            return Some(self.emit(Expression::OptionPack { is: pair.is, value: pair.value }, wanted.clone(), origin));
-        }
-        self.lower_expression(scope, value)
-    }
-
-    /// `value`, a block of statements before its tail, lowered as the `Option` `wanted` packed: the statements, then the tail packed.
-    /// `None` for any other expression; `Some(None)` after a diagnostic.
-    fn lower_stored_block(&mut self, scope: &mut ElaboratorScope, value: BodyExpressionId, wanted: &ValueType) -> Option<Option<LoweredExpr>> {
-        let BodyExpressionKind::Block(block) = &self.state.design.expression_node(value).kind else { return None };
-        let (last, statements) = block.statements.split_last()?;
-        let BodyStatementKind::Expression { expression: tail, semi: false } = self.state.design.statement_node(*last).kind else { return None };
-        if statements.is_empty() {
-            return None;
-        }
-        let origin = self.expression_origin(value);
-        let Some((mut lowered, after)) = self.lower_statements(scope, statements) else { return Some(None) };
-        if let Some(after) = after {
-            lowered.push(self.statement(Statement::Expression(after)));
-        }
-        let Some(packed) = self.lower_stored(scope, tail, wanted) else { return Some(None) };
-        let block = self.emit(Expression::Block { statements: lowered.clone(), value: Some(packed) }, wanted.clone(), origin);
-        self.note_block(block, &lowered, Some(packed));
-        Some(Some(block))
-    }
-
-    /// One part lowered.
-    fn lower_part(&mut self, scope: &mut ElaboratorScope, value: BodyExpressionId, wanted: Option<&ValueType>) -> Option<LoweredExpr> {
-        // An `Option` held as one value is the pair of value code packed (D8).
-        if let Some(option @ ValueType::Option(_)) = wanted {
-            return self.lower_stored(scope, value, option);
-        }
-        self.lower_expression(scope, value)
     }
 
     /// `recv.name`, the field of a struct or the component of a tuple, as a value of type `ty`.
@@ -279,7 +233,7 @@ impl ValueLowering<'_, '_, '_> {
     pub(super) fn lower_array(&mut self, scope: &mut ElaboratorScope, items: &[BodyExpressionId], ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let mut parts = Vec::with_capacity(items.len());
         for item in items {
-            parts.push(self.lower_element(scope, *item, &ty)?);
+            parts.push(self.lower_expression(scope, *item)?);
         }
         let element = match parts.first() {
             Some(first) => self.type_of(*first),
@@ -292,19 +246,11 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// `[x; N]`: `N` copies of `x`, which is evaluated once; `N` is a constant.
-    pub(super) fn lower_array_repeat(&mut self, scope: &mut ElaboratorScope, (element, length): (BodyExpressionId, BodyExpressionId), ty: &ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+    pub(super) fn lower_array_repeat(&mut self, scope: &mut ElaboratorScope, (element, length): (BodyExpressionId, BodyExpressionId), origin: IrOrigin) -> Option<LoweredExpr> {
         let count = self.const_count(scope, length)?;
-        let value = self.lower_element(scope, element, ty)?;
+        let value = self.lower_expression(scope, element)?;
         let element_type = self.type_of(value);
         Some(self.emit(Expression::ArrayRepeat { element: value, count }, ValueType::Array(Box::new(element_type), count), origin))
-    }
-
-    /// The element `item` of an array of type `array`: held as one value, so an `Option` element is packed (`lower_stored`).
-    fn lower_element(&mut self, scope: &mut ElaboratorScope, item: BodyExpressionId, array: &ValueType) -> Option<LoweredExpr> {
-        match array {
-            ValueType::Array(element, _) => self.lower_stored(scope, item, element),
-            _ => self.lower_expression(scope, item),
-        }
     }
 
     /// The value of the constant `expr` as a count. `None` after a diagnostic.
@@ -387,7 +333,7 @@ impl ValueLowering<'_, '_, '_> {
                 bindings.push((binding, field));
             }
             if let Some(inner) = inner {
-                let field_subject = self.field_subject(field, &part_ty, &origin);
+                let field_subject = PatternSubject::Value(field);
                 let found = self.test_pattern(scope, &field_subject, inner)?;
                 bindings.extend(found.bindings);
                 if let Some(inner_test) = found.test {
@@ -399,15 +345,6 @@ impl ValueLowering<'_, '_, '_> {
             }
         }
         Some(PatternTest { test, bindings })
-    }
-
-    /// The subject of a pattern over the field `field` of type `ty` of an aggregate: an `Option` field (held packed) is the pair of
-    /// its flag and its payload, any other field the value itself.
-    fn field_subject(&mut self, field: LoweredExpr, ty: &ValueType, origin: &IrOrigin) -> PatternSubject {
-        let ValueType::Option(payload) = ty else { return PatternSubject::Value(field) };
-        let is = self.emit(Expression::OptionPart { option: field, part: LevelPart::Is }, ValueType::Bool, origin.clone());
-        let val = self.emit(Expression::OptionPart { option: field, part: LevelPart::Value }, (**payload).clone(), origin.clone());
-        PatternSubject::Shared { is, value: val }
     }
 
     /// `Variant(p, ..)` and `Variant { f: p, .. }` over an enum value: the value is that variant and each
@@ -511,7 +448,7 @@ impl ValueLowering<'_, '_, '_> {
     /// `let pat = init;` of a tuple, tuple-struct or struct pattern: the value is bound once, each
     /// name takes its field (§1.7). `false` after a diagnostic.
     pub(super) fn lower_destructuring_let(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<piperine_ir::StatementId>, pat: PatternId, init: BodyExpressionId) -> bool {
-        let Some((subject, prelude)) = self.subject_of(scope, init, false) else { return false };
+        let Some((subject, prelude)) = self.subject_of(scope, init) else { return false };
         let Some(matched) = self.test_pattern(scope, &subject, pat) else { return false };
         let Some(names) = self.bind_names(scope, &matched.bindings) else { return false };
         out.extend(prelude);

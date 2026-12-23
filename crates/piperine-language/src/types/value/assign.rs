@@ -82,6 +82,16 @@ impl ExpressionTyping<'_, '_> {
     pub(super) fn assignment(&mut self, expr: BodyExpressionId, op: Option<BinaryOperator>, lhs: BodyExpressionId, rhs: BodyExpressionId) -> Option<CheckedType> {
         let file = self.file_of_expression(expr);
         let target = self.assignable(file, lhs);
+        // a reference stands for the carrier it was bound to: it is committed through, never assigned (§3.1.5)
+        if let Some(root) = &target
+            && self.modules().is_binding(root.local)
+            && self.state.result.handles.contains(&root.local)
+        {
+            let span = self.state.design.expression_node(lhs).span;
+            self.coded(file, "E0133", span, "a bound reference is not assigned: a commit writes the carrier it stands for".to_string(), "an assignment to a reference");
+            self.infer(rhs);
+            return Some(CheckedType::Unit);
+        }
         let pending = target.as_ref().is_some_and(|root| !root.projected && self.state.values.deferred.contains(&root.local) && !self.state.result.locals.contains_key(&root.local));
         let place = match (op, pending) {
             (None, true) => None,

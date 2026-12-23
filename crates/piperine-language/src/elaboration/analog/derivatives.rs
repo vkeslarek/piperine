@@ -111,7 +111,7 @@ impl AnalogLowering<'_, '_, '_> {
         standalone.analog.value_input = true;
         let state = self.values().lower_expression(&mut standalone, *state)?;
         let abstol = match rest {
-            [tolerance] => Some(self.values().lower_expression(&mut standalone, *tolerance)?),
+            [tolerance] => Some(self.values().lower_payload(&mut standalone, *tolerance)?),
             _ => None,
         };
         scope.adopt_standalone(&mut standalone);
@@ -141,15 +141,16 @@ impl AnalogLowering<'_, '_, '_> {
         standalone.values.let_environment = scope.values.let_environment.clone();
         standalone.values.unreadable = scope.values.unreadable.clone();
         standalone.values.replay_held = scope.values.replay_held.clone();
+        standalone.values.loop_values = scope.values.loop_values.clone();
         standalone.values.pattern_values = scope.values.pattern_values.clone();
         // the names of a `fn` being expanded are read in a value nested in it
         standalone.analog.values = scope.analog.values.clone();
         standalone.analog.limit_results = scope.analog.limit_results.clone();
         standalone.analog.limit_calls = scope.analog.limit_calls.clone();
         standalone.analog.read_limit_sites = scope.analog.read_limit_sites;
-        standalone.analog.option_values = scope.analog.option_values.clone();
         standalone.digital.texts = scope.digital.texts.clone();
         standalone.digital.handles = scope.digital.handles.clone();
+        standalone.digital.references = scope.digital.references.clone();
         standalone.values.unrolled = scope.values.unrolled.clone();
         // the stimulus sites and the branches of the enclosing scope stay numbered as they are: one the code adds is the next
         standalone.analog.stimuli = scope.analog.stimuli.clone();

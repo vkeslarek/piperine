@@ -11,7 +11,6 @@ use std::collections::BTreeMap;
 use piperine_ir::{BodyId, BodySpec, Carrier, CarrierRole, Drive, Expression, FunctionId, Holder, InstanceId, InstanceSpec, IrNetId, BuildNetSpec, IrOrigin, IrResolution, ValueType};
 
 use crate::elaboration::functions::instances::ConcreteValue;
-use crate::elaboration::functions::variants::Half;
 use crate::msl::Diagnostic;
 use crate::pom::DeclarationId;
 use crate::types::ResolveImpl;
@@ -122,7 +121,7 @@ impl DigitalLowering<'_, '_, '_> {
             return;
         }
         let Some(implementation) = self.net_implementation(&holders, sample) else { return };
-        let Some(driven) = self.values().stored_type(&implementation.driven) else { return };
+        let Some(driven) = self.values().value_type(&implementation.driven) else { return };
         let value = sample.value.clone();
         let mut drive_nets = Vec::new();
         let mut owners: Vec<Option<Holder>> = Vec::new();
@@ -197,7 +196,7 @@ impl DigitalLowering<'_, '_, '_> {
         let function = self.state.design.declaration_data(implementation.implementation).children.iter().copied().find(|child| self.state.design.declaration_data(*child).name.as_ref().is_some_and(|n| self.state.design.is_library_name(&n.text, crate::pom::LanguageItem::ResolveFunction)))?;
         let mut by_count: Vec<FunctionId> = Vec::new();
         for drives in 0..=count {
-            by_count.push(self.functions().request_instance(function, vec![ConcreteValue::Const(drives as i128)], Half::Whole)?.0);
+            by_count.push(self.functions().request_instance(function, vec![ConcreteValue::Const(drives as i128)])?.0);
         }
         let origin = declared.origin.clone();
         let spec = BodySpec { name: format!("{}$resolve~{count}{}", self.resolver_name(implementation), Self::reader_suffix(readers)), origin: origin.clone(), params: vec![], nodes: vec![], branches: vec![], limits: vec![], stimuli: vec![], locals: vec![], analog: None, children: vec![] };

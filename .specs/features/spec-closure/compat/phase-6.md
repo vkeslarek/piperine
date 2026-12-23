@@ -27,6 +27,7 @@ integration that is under its merge verification, and each task of phase 6 runs 
 | `piperine-api/tests/host/host_actions.rs:216` (`a_timed_set_of_a_structural_param_is_e0803`), `host/carrier_arrays.rs:109` (`Wide.n`), `session/session.rs:506` (the structural switch) | behaves-otherwise: a param read only by a condition or index that chooses which node a probe reads | T247 to T252 | These tests mark a param structural by the elaborator's own rule (a length, a generation bound, a module `where`); none writes a param read only by a chooser of a probe's node, so none moves. The ledger row stays unpinned until 6b writes the test of probe `q3` |
 | `elab_values/values.rs:245` and `:488`, `elab_structure/templates.rs:559`, `session/bound_dispatch.rs:139 to 145` (`E0104` for a panic at elaboration) | legal-after: a literal index past the end of a commit target (`E0104` today, probe `c3`) | T247 to T252 | The panics named here are a run-time division or a constant `rem_euclid` by zero; they stay `E0104`. Only `xs[7] <- 7;` over a shorter target becomes legal; no test of the head writes one |
 | `elab_structure/handles.rs:90 to 104` (`E0133` at an `if` over handles) | legal-after: a reference to a discrete carrier bound, passed or returned where the type is written | T279 to T289 | The `E0133` of an `if` that chooses between two handles stays (the `if` itself, not the type written); no test passes `Bit<u8>` as a function parameter or bound `let c: Bit<u8> = a;` |
+| `types_carriers/handles.rs` (`a_handle_returned_stored_or_written_is_e0133`, `a_probe_of_a_handle_in_a_function_is_not_e0450`) | legal-after: a reference returned where the result type names it, or bound by a `let` | T282 | The `E0133` rows for `fn pick(a: Electrical) -> Electrical { a }` and the `let` rows (`let b = a`, `let c = { a }`, an `if`, a `match`) are accepted after; the tuple, array, struct, capture, write and non-reference `return` rows stay. The other test stores the handle in a tuple, where it stored it in a `let` |
 | `types_analog/events.rs:225 to 234` and `:353`, `types_modules/results.rs:228 to 235` (`cross` and `at` outside an event position, `E0443`) | legal-after: a `cross` or an `at` placed in an `analog` block | T279 to T289 | `E0443` is raised today for the placement in `analog` (`results.rs:235`: `["E0443"]`); after, the placement is a placement like any other (Appendix B.2.2 item 3) and the case is accepted or refused by the code of its position. The cases already moved to `E0350` by phase 5 stay. `results.rs:235` is re-pinned in 6f |
 | `types_carriers/handles.rs` (a closure over carriers, a model's own `impl Potential<Q>`) | legal-after: a closure that takes carriers and probes them, a param of closure type called in `analog`, a model's own impl (`4c;6f;7a`) | T279 to T289 | The cases that stand as refusals today (`E0133`, `E0131`) are re-pinned when 6f admits them; phase 4 re-pinned the `impl` ones already |
 
@@ -49,6 +50,27 @@ A program refused today that becomes legal is not one COMPAT-01 AC 3 stops the p
 `analog` (`fn f() -> u8 { 7 % 0 }`, `if run_time { 1u8 / 0u8 } else { 2u8 }`; `E0104` today) is a panic in the run, `E0105`, only
 if reached (EVAL-03 AC 4). The row is the user's to add; its test is
 `evaluation::eval03_ac4_expression_no_required_position_lower_written_not` (`lang-elab-values`).
+
+## The evaluator lane of 6c (T260 to T264, T505, T578, T584, T595, T597)
+
+| Test (or fixture) | What changes | Task |
+| --- | --- | --- |
+| `elab_values`, `session/bound_dispatch.rs` (a negative shift) | the panic names the shift as the run's does (`a shift by a negative amount: `<<` by Int<8> -1`); the code stays `E0104` / `E0105` | T260 |
+| `elab_values/constants.rs` (`an_f64_constant_uses_the_runtime_rounding`) and the runtime `f64::clamp` | `clamp` keeps a NaN value as NaN and a `-0.0` inside its bounds, at elaboration and in the run (H.1 rule 3, H.2 rule 4); the run gave `lo` for a NaN value before | T262 |
+| the `Constant` rows of the refusal table | legal-after or behaves-otherwise: each form evaluates, or is `E0180` (a type error), `E0104` (a panic), `E0106` (past a bound), and `P0004` for a form the evaluator has no row for, in the place of `P0001` | T264 |
+| `session/bound_dispatch.rs`, `parity/source_values/fixes.rs`, `elab_values/constants.rs` | legal-after: a cast of a value to its own type in a `const`, a const generic impl in a param value inside a generic `fn`, a closure with a unit result in a param value, a sequence row over any function value, a call of a `const` of a function type (`P0001` today) | T505, T578, T584, T595, T597 |
+
+## Recount after T620, T607 and T716 (lane `sc-6c-rest`)
+
+| Test (or fixture) | What changes | Row |
+| --- | --- | --- |
+| `types_values/values.rs::name09_ac3_parse_table_parse_hex_table_model_logic` | The text of `parse_table`, `parse_hex`, `logic`, `matches_bits` and `table_model` is held to stage `const` by the `#[stage(const)]` of its parameter in `std` (row 1 of T1, `E0188`), no longer by a check keyed by the function that refused every call. A call of a function that reads no later value (`fn later(x: f64) -> str { "10" }`) is a const expression: it checks clean, and its text is `P0001` at elaboration (`TextThatIsNoIncludeStrOr`, the evaluator holds no `str` value). The test's `later` now reads `now()` and stays `E0188`; its message names row 1 and the chain | none: a program refused today stays refused (the code moves from the check to elaboration for a const call) |
+| `std_declarations.rs::include_str_is_a_std_function` | `include_str`'s parameter is written `#[stage(const)]`, as §20 declares it; the outcomes it pins do not move | not a change |
+| `elab_values/values.rs::eval01_ac3_a_wide_index_at_run_time_is_read_saturated_by_the_transpiler` | An index of an integer wider than 64 bits at run time is printed through `runtime::IndexPosition` (T716); it was `Unsupported` by name | none: a program refused today becomes legal |
+| `types_analog/events.rs::emit_is_typed_in_a_reaction`, `types_values/values.rs::include_str_outside_a_const_is_e0610` | A module-body `let` that binds a `str` (`let s = "a";`, `let a = include_str("data.txt");`) checks clean and binds the text, its reads standing for it; it was the `P0001` "a string literal bound by a `let`" (`StringLiteralBoundByLet`, whose row T607 empties and deletes) | none: a program refused today becomes legal |
+| `session/bound_dispatch.rs` (`a_const_path_is_read_by_include_str`, `a_literal_include_str_reads_the_file_anywhere`) | `include_str` with a `const` path, and with a literal path outside a `const` (a param default, a module-body `let`, an analog body, a reaction), reads the file; both were `P0001` at elaboration | none: a program refused today becomes legal |
+| `session/bound_dispatch.rs` (`a_str_returned_by_a_function_is_read`) | A `str` a function returns, an `if` chooses or a `const` holds is read by `parse_hex`, `==` and `include_str` (T750); it was `P0001` | none: a program refused today becomes legal |
+| `session/bound_dispatch.rs` (`a_parsed_array_is_read_wherever_its_call_stands`), `refusals.rs` | `parse_table` and `parse_hex` in an `analog` or a `digital` body give their arrays (T751, §22.6.4 rule 1); the call was refused and its row is deleted | none: a program refused today becomes legal |
 
 ## Tests whose outcome changes with no row (COMPAT-01 AC 3: the phase stops, the user rules)
 
@@ -130,3 +152,34 @@ the `td` where an instance holds `None`, never `P0004`.
 **T288 (2026-12-22).** A closure that captures where a written function pointer is wanted is `E0180`, where it was `P0001`
 (L85 closed). Re-pinned with no other assertion changed: `types_patterns/control.rs` (the capture cases),
 `source_behavior/derivative.rs` (`CapturingFunctionFieldsBench`, four codes).
+
+**T287 (2026-12-22).** A param of type `str` is accepted where it was `P0001` (L93 closed): it is fixed at elaboration, the
+metadata lists it `structural`, and a host `set` of it is `E0803`. The `P0001` pins that used a `str` param now use a param of a
+function pointer type: `tests/book/welcome.rs`, `tests/book/compiler.rs`, `elab_values/entry_points.rs`, the Book's status
+sentence and its inventory row.
+
+**T599 (2026-12-22).** A generic function named as a value was `P0001`; it is instantiated at the function type expected of it
+or at the arguments of the first call of the `let` that holds it, and a `let` of one never called is `E0181`.
+
+## Lane sc-6-structure (T266, T506, T507, T267, T276, T277, T294, T659)
+
+- T266: the five named `E0416` reasons are one, "a loop whose body adds structure"; `elab_values/control.rs` is re-pinned to the
+  new text. The checker marks a param in a trip count whose loop has a core site structural, as elaboration did.
+- T506: `derivative::a_ddx_of_the_break_value_of_a_loop_is_refused_by_name` is replaced by
+  `a_ddx_of_the_break_value_of_a_loop_reads_the_replay` (PARA REVISAO: spec.md moves the row from "refused after" to "behaves
+  otherwise"). GAPS L109 is closed.
+- T267: an arm a `const` condition does not take places no instance and hoists no module; hoisted names keep the number of the
+  place the call is written at.
+- T276: a param that only chooses the node a probe reads is not structural. It dispatches only where the condition is made of
+  literals, params and constants and each arm holds its node alone; any other choice folds as before.
+- T277: a stream name stays `E0602`, the code of T1 row 5, where ELAB-03 AC 1 lists it under `E0133` (PARA REVISAO).
+- T507: an assignment or a contribution under a `match` arm with a guard runs (it was `P0001`); an arm after a guarded one
+  is selected by that guard too.
+- ELAB-03 AC 1: an `on` head whose carrier the run chooses is `E0133`.
+## Fix round 1 of 6b: the leaves of an `Option` and a tag out of range
+
+Behaves-otherwise: `o.some`, `o.value` of a table are now `o` (`None` or `Some`) and `o.Some.0`; `--param` names are `tag` and
+`Some.0`; JSON Lines writes `Some(None)` as `{"Some":null}`. Refused-after: a write of a tag that names no variant, an enum's or
+an `Option`'s, is `E0802`. Re-pinned: `piperine-cli/tests/commands/run.rs` (`an_option_cell_prints_none_or_the_value`),
+`piperine-api/src/table.rs` (the absent cell), `piperine-python/tests/test_table.py`, `test_csv.py`, `test_dataframes.py`. Both
+rows are in the ledger and in spec.md's tables, marked PARA REVISÃO.

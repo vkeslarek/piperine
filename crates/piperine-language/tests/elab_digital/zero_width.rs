@@ -47,7 +47,10 @@ fn name08_ac3_type_whose_repr_has_width_0_unit() {
     assert_eq!(read.type_of("u"), ValueType::Unit);
     assert_eq!(read.type_of("t"), ValueType::Tuple(vec![ValueType::UnsignedInteger(8), ValueType::Unit]));
     assert_eq!(read.type_of("a"), ValueType::Array(Box::new(ValueType::Unit), 2));
-    assert_eq!(read.type_of("q"), ValueType::Option(Box::new(ValueType::Unit)));
+    // re-pinned by T250 (C148): `Option<()>` is the arena enum `std` declares, whose `Some` holds the `()`
+    let ValueType::Enum(option) = read.type_of("q") else { panic!("`Option<()>` is an enum: {:?}", read.type_of("q")) };
+    let piperine_ir::ModelTypeKind::Enum { variants, .. } = &ir.type_data(option).kind else { panic!("an enum entry") };
+    assert_eq!(variants.iter().map(|variant| variant.fields.iter().map(|(_, ty)| ty.clone()).collect::<Vec<_>>()).collect::<Vec<_>>(), vec![vec![], vec![ValueType::Unit]]);
     assert_eq!(read.type_of("e"), ValueType::Array(Box::new(ValueType::UnsignedInteger(8)), 0));
     for name in ["z", "o", "w", "g"] {
         assert!(matches!(read.type_of(name), ValueType::Struct(_) | ValueType::Enum(_)), "{name}");

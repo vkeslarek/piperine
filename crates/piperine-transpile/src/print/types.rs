@@ -12,16 +12,22 @@ use piperine_ir::{Derives, TypeFieldsForm, FunctionId, Ir, ReprForm, TypeData, I
 use crate::TranspileError;
 use crate::print::{RealLift, Text, ExpressionPrinter};
 
+/// What a walk of a type's parts looks for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SharedPart {
+    /// A function value.
+    Function,
+    /// Any part held by an `Rc`: a function value, or a payload held indirectly (R-4).
+    Any,
+}
+
 /// Prints the type arena of one design.
 #[derive(Debug)]
 pub struct TypeItems<'a> {
     ir: &'a Ir,
     /// The Rust name of each type, by arena index: its source name, made distinct when two share one.
     names: Vec<String>,
-    /// The arena entries a value of `Option<T>` holds, directly or through a field: an unpacked
-    /// `None` reads as the type's default, so each has one.
-    optional: BTreeSet<usize>,
-    /// The arena entries a composite param holds that hold a real: each has a `lift` (`lift.rs`).
+    /// The arena entries a composite param or carrier holds that hold a real: each has a `lift` (`lift.rs`).
     lifted: BTreeSet<usize>,
     /// The arena entries a composite param holds, with or without `Repr`: a param is never carried (§8.1.15) but its pin holds the
     /// value's bytes, so each is printed with `Clone, Copy, PartialEq` and its `Carried` form (a value is copied, §1.4.6).
@@ -36,12 +42,6 @@ impl<'a> TypeItems<'a> {
             let plain = if data.instance.is_some() { Text::instance_type(&data.name) } else { Text::identifier(&data.name) };
             let name = if names.contains(&plain) { Self::distinct(&names, &data.name, index) } else { plain };
             names.push(name);
-        }
-        let mut optional = BTreeSet::new();
-        for ty in ir.expression_types() {
-            if let ValueType::Option(inner) = ty {
-                Self::collect_aggregates(ir, inner, &mut optional);
-            }
         }
         let mut lifted = BTreeSet::new();
         for body in ir.bodies() {
@@ -60,13 +60,19 @@ impl<'a> TypeItems<'a> {
                 Self::collect_aggregates(ir, ir.expression_type(body.observables()[k as usize].expression), &mut pinned);
             }
         }
+        // a carrier read in generic code decodes at `f64` and is lifted to the code's real as well (`analog/carriers.rs`)
+        for body in ir.bodies() {
+            for carrier in body.carriers().iter().filter(|carrier| ir.is_composite_value(&carrier.value_type)) {
+                Self::collect_aggregates(ir, &carrier.value_type, &mut lifted);
+            }
+        }
         // every type a record field holds is written through its `Carried` form, one without `Repr` among them (ABI §1.7)
         for body in ir.bodies() {
             for field in body.streams().iter().flat_map(|stream| &stream.fields) {
                 Self::collect_aggregates(ir, &field.value_type, &mut pinned);
             }
         }
-        let mut items = TypeItems { ir, names, optional, lifted, pinned };
+        let mut items = TypeItems { ir, names, lifted, pinned };
         let held = std::mem::take(&mut items.lifted);
         items.lifted = held.into_iter().filter(|index| items.holds_real(&Self::as_value(ir, IrTypeId(*index as u32)))).collect();
         items
@@ -86,7 +92,7 @@ impl<'a> TypeItems<'a> {
     fn collect_aggregates(ir: &Ir, ty: &ValueType, found: &mut BTreeSet<usize>) {
         match ty {
             ValueType::Tuple(parts) => parts.iter().for_each(|part| Self::collect_aggregates(ir, part, found)),
-            ValueType::Array(element, _) | ValueType::Option(element) => Self::collect_aggregates(ir, element, found),
+            ValueType::Array(element, _) => Self::collect_aggregates(ir, element, found),
             ValueType::Struct(id) | ValueType::Enum(id) => {
                 if found.insert(id.index()) {
                     match &ir.type_data(*id).kind {
@@ -116,7 +122,7 @@ impl<'a> TypeItems<'a> {
         match ty {
             ValueType::F64 => true,
             ValueType::Tuple(parts) => parts.iter().any(|part| self.holds_real_visiting(part, visited)),
-            ValueType::Array(element, _) | ValueType::Option(element) => self.holds_real_visiting(element, visited),
+            ValueType::Array(element, _) => self.holds_real_visiting(element, visited),
             ValueType::Fn(params, ret) => params.iter().chain(std::iter::once(&**ret)).any(|part| self.holds_real_visiting(part, visited)),
             ValueType::Struct(id) | ValueType::Enum(id) => {
                 if !visited.insert(id.index()) {
@@ -196,10 +202,6 @@ impl<'a> TypeItems<'a> {
         if data.derives.repr || !data.repr.is_derived() || self.pinned.contains(&id.index()) {
             text.push('\n');
             text.push_str(&self.carried_impls(id)?);
-        } else if self.optional.contains(&id.index()) && !(data.derives.default && matches!(data.kind, ModelTypeKind::Struct { .. })) {
-            // `None` unpacks to the default of the payload (`Option::unwrap_or_default`)
-            text.push('\n');
-            text.push_str(&self.default_impl(id, &ExpressionPrinter::of_type(self.ir, data, true))?);
         }
         Ok(text)
     }
@@ -213,30 +215,39 @@ impl<'a> TypeItems<'a> {
             derives.copy = true;
             derives.partial_eq = true;
         }
+        let value = Self::as_value(self.ir, id);
         // a Rust type is `Copy` only when every field is: a function value and an indirect payload are each an `Rc`, cloned where read
-        derives.copy &= !Self::holds_shared(self.ir, &Self::as_value(self.ir, id));
+        derives.copy &= !Self::holds_shared(self.ir, &value);
+        // a function value has `Debug` in the language (H.8 rule 7) and none in Rust, where it is an `Rc<dyn Fn>`; a model calls
+        // nothing of `Debug` (H.8 rule 5), so the printed type leaves it out
+        derives.debug &= !Self::holds_function(self.ir, &value);
         derives
     }
 
     /// Whether a value of `ty` holds a shared part, directly or through a part: a function value or a payload held indirectly
     /// (`TypeReach`, R-4), each an `Rc`. Its Rust type is then not `Copy`, and a read of it clones it (`ExpressionPrinter::local_value`).
     pub fn holds_shared(ir: &Ir, ty: &ValueType) -> bool {
-        Self::holds_shared_visiting(ir, ty, &mut BTreeSet::new())
+        Self::holds_visiting(ir, ty, SharedPart::Any, &mut BTreeSet::new())
     }
 
-    /// Whether `ty` holds a shared part; `visited` holds the arena entries being walked.
-    fn holds_shared_visiting(ir: &Ir, ty: &ValueType, visited: &mut BTreeSet<usize>) -> bool {
+    /// Whether a value of `ty` holds a function value, directly or through a part.
+    fn holds_function(ir: &Ir, ty: &ValueType) -> bool {
+        Self::holds_visiting(ir, ty, SharedPart::Function, &mut BTreeSet::new())
+    }
+
+    /// Whether `ty` holds a part `sought`; `visited` holds the arena entries being walked.
+    fn holds_visiting(ir: &Ir, ty: &ValueType, sought: SharedPart, visited: &mut BTreeSet<usize>) -> bool {
         match ty {
             ValueType::Fn(..) => true,
-            ValueType::Tuple(parts) => parts.iter().any(|part| Self::holds_shared_visiting(ir, part, visited)),
-            ValueType::Array(element, _) | ValueType::Option(element) => Self::holds_shared_visiting(ir, element, visited),
+            ValueType::Tuple(parts) => parts.iter().any(|part| Self::holds_visiting(ir, part, sought, visited)),
+            ValueType::Array(element, _) => Self::holds_visiting(ir, element, sought, visited),
             ValueType::Struct(id) | ValueType::Enum(id) => {
                 if !visited.insert(id.index()) {
                     return false;
                 }
                 match &ir.type_data(*id).kind {
-                    ModelTypeKind::Struct { fields, .. } => fields.iter().any(|(_, field)| Self::holds_shared_visiting(ir, field, visited)),
-                    ModelTypeKind::Enum { variants, .. } => variants.iter().any(|v| v.fields.iter().any(|(_, field)| TypeReach::new(ir.types()).is_indirect(*id, field) || Self::holds_shared_visiting(ir, field, visited))),
+                    ModelTypeKind::Struct { fields, .. } => fields.iter().any(|(_, field)| Self::holds_visiting(ir, field, sought, visited)),
+                    ModelTypeKind::Enum { variants, .. } => variants.iter().any(|v| v.fields.iter().any(|(_, field)| (sought == SharedPart::Any && TypeReach::new(ir.types()).is_indirect(*id, field)) || Self::holds_visiting(ir, field, sought, visited))),
                 }
             }
             ValueType::F64 | ValueType::Bool | ValueType::Unit | ValueType::Text | ValueType::UnsignedInteger(_) | ValueType::Integer(_) | ValueType::F32 | ValueType::F16 | ValueType::F128 => false,
@@ -316,7 +327,7 @@ impl TypeItems<'_> {
         let mut written = Ok(());
         t.indented(|t| {
             written = match (&data.repr, &data.kind) {
-                (ReprForm::HandWritten { width, encode, decode }, _) => self.hand_written_carried(t, id, *width, *encode, *decode),
+                (ReprForm::HandWritten { .. }, _) => self.hand_written_carried(t, &printer, id),
                 (ReprForm::Derived, ModelTypeKind::Struct { form, fields }) => self.struct_carried(t, &printer, id, *form, fields),
                 (ReprForm::Derived, ModelTypeKind::Enum { tag_levels, variants }) => self.enum_carried(t, &printer, id, *tag_levels, variants),
             };
@@ -361,12 +372,13 @@ impl TypeItems<'_> {
 
     /// The associated items of the `Carried` of a type whose `Repr` the author wrote (§2):
     /// the value is `width` levels, written by the IR function `encode` (the value to `[bool; width]`)
-    /// and read by `decode` (`[bool; width]` to `Option`). The pin holds the levels as an unsigned
-    /// integer, level `k` being bit `k`. A `None` from `decode` is returned to the caller: it is
-    /// `try_from_levels`'s result, and `decode` and `from_levels`, which cannot fail, give the
+    /// and read by `decode` (`[bool; width]` to the source's `Option`, its variant `present` holding the value). The pin
+    /// holds the levels as an unsigned integer, level `k` being bit `k`. A `decode` result of another variant is `None` to
+    /// the caller: it is `try_from_levels`'s result, and `decode` and `from_levels`, which cannot fail, give the
     /// type's default as an enum does for a tag that names no variant. No flag moves with the levels.
-    fn hand_written_carried(&self, t: &mut Text, id: IrTypeId, width: u32, encode: FunctionId, decode: FunctionId) -> Result<(), TranspileError> {
+    fn hand_written_carried(&self, t: &mut Text, printer: &ExpressionPrinter<'_>, id: IrTypeId) -> Result<(), TranspileError> {
         let data = self.ir.type_data(id);
+        let ReprForm::HandWritten { width, encode, decode, present } = data.repr else { return Ok(()) };
         let unsupported = |form: String| TranspileError::Unsupported { form, path: format!("type {}", data.path), origin: data.origin.clone() };
         if !(1..=64).contains(&width) {
             return Err(unsupported(format!("the type {}, whose hand-written Repr has {width} levels outside 1..=64", data.path)));
@@ -381,7 +393,7 @@ impl TypeItems<'_> {
             let generic = if ExpressionPrinter::is_generic(self.ir, function) { "::<f64>" } else { "" };
             Ok(format!("{}{generic}({argument})", Text::identifier(callee.name())))
         };
-        let (encoded, decoded) = (call(encode, "self")?, call(decode, "levels")?);
+        let (encoded, decoded) = (call(encode, "self")?, self.present_value(printer, decode, &call(decode, "levels")?, present)?);
         t.line(&format!("const WIDTH: usize = {bytes};"));
         t.line(&format!("const LEVELS: u32 = {width};"));
         t.line("fn encode(self, out: &mut [u8]) {");
@@ -420,6 +432,19 @@ impl TypeItems<'_> {
         });
         t.line("}");
         Ok(())
+    }
+
+    /// `decoded`, a call of the function `decode`, as a Rust `Option`: `Some` of the one field of its variant `present`, `None`
+    /// for any other variant.
+    fn present_value(&self, printer: &ExpressionPrinter<'_>, decode: FunctionId, decoded: &str, present: u32) -> Result<String, TranspileError> {
+        let callee = self.ir.function(decode);
+        let unsupported = || TranspileError::Unsupported { form: format!("the decode {}, whose result has no variant {present} of one field", callee.name()), path: format!("fn {}", callee.name()), origin: callee.origin().clone() };
+        let ValueType::Enum(result_id) = callee.return_type().clone() else { return Err(unsupported()) };
+        let data = self.ir.type_data(result_id);
+        let ModelTypeKind::Enum { variants, .. } = &data.kind else { return Err(unsupported()) };
+        let variant = variants.get(present as usize).filter(|variant| variant.fields.len() == 1).ok_or_else(unsupported)?;
+        let shape = self.shape(printer, data, format!("{}::{}", self.name(result_id), Text::identifier(&variant.name)), variant.form, &variant.fields)?;
+        Ok(format!("match {decoded} {{ {} => Some({}), _ => None }}", shape.pattern, Text::generated("field0")))
     }
 
     /// The associated items of a struct's `Carried`: the fields concatenated, the first lowest.

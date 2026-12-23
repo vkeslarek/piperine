@@ -4,7 +4,6 @@
 use piperine_ir::{TypeConstant};
 use piperine_numbers::dynamic::DynamicInteger;
 use super::{CompositeKind, Bindings, ConstEval, ConstFault, FaultExit};
-use crate::refusal::forms::{ConstantForm};
 use crate::pom::{BodyExpressionId, BodyExpressionKind, LanguageItem};
 use crate::types::CalleeMethod;
 
@@ -35,54 +34,22 @@ impl ConstEval<'_, '_> {
         }
     }
 
-    /// A method of `Option` that is not one of the sequence rows: `is_some`, `is_none`, `unwrap`,
-    /// `expect`, `unwrap_or`, `unwrap_or_else`, `map`, `and_then` and `or` over a composite
-    /// `Option`; `None` for any other method.
-    pub(super) fn option_row(&mut self, expr: BodyExpressionId, method: CalleeMethod, recv: BodyExpressionId, args: &[BodyExpressionId], bindings: &Bindings) -> Option<Result<TypeConstant, ConstFault>> {
-        if !matches!(method, CalleeMethod::IsSome | CalleeMethod::IsNone | CalleeMethod::Unwrap | CalleeMethod::Expect | CalleeMethod::UnwrapOr | CalleeMethod::UnwrapOrElse | CalleeMethod::Map | CalleeMethod::AndThen | CalleeMethod::Or) || !self.typed(recv).is_some_and(|ty| ty.is_optional(self.design)) {
+    /// `unwrap` and `expect` of an `Option` (H.4 rule 2), the intrinsic methods of `Option`: the payload of `Some`, a panic on
+    /// `None`; `None` for any other method.
+    pub(super) fn option_row(&mut self, expr: BodyExpressionId, method: CalleeMethod, recv: BodyExpressionId, bindings: &Bindings) -> Option<Result<TypeConstant, ConstFault>> {
+        if !matches!(method, CalleeMethod::Unwrap | CalleeMethod::Expect) {
             return None;
         }
-        Some(self.run_option_row(expr, method, recv, args, bindings))
+        Some(self.run_option_row(expr, recv, bindings))
     }
 
-    /// One row of `Option`.
-    pub(super) fn run_option_row(&mut self, expr: BodyExpressionId, method: CalleeMethod, recv: BodyExpressionId, args: &[BodyExpressionId], bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+    /// `unwrap` or `expect` of the `Option` `recv`.
+    fn run_option_row(&mut self, expr: BodyExpressionId, recv: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         let receiver = self.fold(recv, bindings)?;
         let (_, parts) = self.parts_of(expr, receiver, "an `Option` row over a value")?;
-        let held = parts.first().copied();
-        let known = |value: bool| Ok(TypeConstant::Bool(value));
-        match (method, held) {
-            (CalleeMethod::IsSome, held) => known(held.is_some()),
-            (CalleeMethod::IsNone, held) => known(held.is_none()),
-            (CalleeMethod::Unwrap | CalleeMethod::Expect, Some(value)) => Ok(value),
-            (CalleeMethod::Unwrap | CalleeMethod::Expect, None) => Err(ConstFault::Panic { expression: expr, what: "`unwrap` of a `None` (H.4 rule 2)".to_string() }),
-            (CalleeMethod::UnwrapOr, Some(value)) => {
-                self.fold(args[0], bindings)?;
-                Ok(value)
-            }
-            (CalleeMethod::UnwrapOr, None) => self.fold(args[0], bindings),
-            (CalleeMethod::UnwrapOrElse, Some(value)) => Ok(value),
-            (CalleeMethod::UnwrapOrElse, None) => {
-                let function = self.closure_argument(expr, args[0])?;
-                self.call_with(expr, &function, Vec::new(), bindings)
-            }
-            (CalleeMethod::Map, Some(value)) => {
-                let function = self.closure_argument(expr, args[0])?;
-                let mapped = self.payload_of(|this| this.call_with(expr, &function, vec![value], bindings))?;
-                Ok(self.make(CompositeKind::Option, vec![mapped]))
-            }
-            (CalleeMethod::AndThen, Some(value)) => {
-                let function = self.closure_argument(expr, args[0])?;
-                self.call_with(expr, &function, vec![value], bindings)
-            }
-            (CalleeMethod::Map | CalleeMethod::AndThen, None) => Ok(self.make(CompositeKind::Option, Vec::new())),
-            (CalleeMethod::Or, Some(_)) => Ok(receiver),
-            // `o.or()` leaves its parameter out: it is `None` (§3.2.2), and `None.or(None)` is `None`
-            (CalleeMethod::Or, None) => match args.first() {
-                Some(other) => self.fold(*other, bindings),
-                None => Ok(self.make(CompositeKind::Option, Vec::new())),
-            },
-            _ => Err(ConstFault::refused(expr, ConstantForm::OptionRowInConstExpression)),
+        match parts.first().copied() {
+            Some(value) => Ok(value),
+            None => Err(ConstFault::Panic { expression: expr, what: "`unwrap` of a `None` (H.4 rule 2)".to_string() }),
         }
     }
 
@@ -100,10 +67,10 @@ impl ConstEval<'_, '_> {
     /// `a`, `None` when the operation overflows it. The operation is exact in a type wide enough for any two operands of
     /// the type (twice its width and two bits, signed), then read back in the type: it overflowed when the reading differs.
     fn checked_integer(&mut self, expr: BodyExpressionId, method: CalleeMethod, recv: BodyExpressionId, args: &[BodyExpressionId], bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
-        let ([other], Some(ty)) = (args, self.typed(recv)) else { return Err(ConstFault::refused(expr, ConstantForm::MethodOfInteger)) };
+        let ([other], Some(ty)) = (args, self.typed(recv)) else { return Err(ConstFault::without_row(expr, "this method of an integer")) };
         let (receiver, other) = (self.fold(recv, bindings)?, self.fold(*other, bindings)?);
         let (Some((width, signed)), Some(x), Some(y)) = (ty.integer_shape(), self.integer_of(&ty, receiver), self.integer_of(&ty, other)) else {
-            return Err(ConstFault::refused(expr, ConstantForm::MethodOfIntegerOverNonInteger));
+            return Err(ConstFault::mistyped(expr, "a method of an integer over a non-integer"));
         };
         let exact_width = 2 * width + 2;
         let (x, y) = (x.convert(exact_width, true), y.convert(exact_width, true));
@@ -123,15 +90,15 @@ impl ConstEval<'_, '_> {
     /// `c.then(f)` and `c.then_some(v)` of a `bool` (H.3): `Some` of what `f` gives, or of `v`, when `c` is true, `None`
     /// otherwise. `f` is called only when `c` is true; `v` is an argument, evaluated either way.
     fn bool_option(&mut self, expr: BodyExpressionId, method: CalleeMethod, recv: BodyExpressionId, args: &[BodyExpressionId], bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
-        let [argument] = args else { return Err(ConstFault::refused(expr, ConstantForm::OptionRowInConstExpression)) };
-        let TypeConstant::Bool(condition) = self.fold(recv, bindings)? else { return Err(ConstFault::refused(recv, ConstantForm::CompositeValueWhereBoolIsRequired)) };
+        let [argument] = args else { return Err(ConstFault::without_row(expr, "this `Option` row in a const expression")) };
+        let TypeConstant::Bool(condition) = self.fold(recv, bindings)? else { return Err(ConstFault::mistyped(recv, "a composite value where a `bool` is required")) };
         let held = match method {
             CalleeMethod::ThenSome => {
                 let value = self.fold(*argument, bindings)?;
                 condition.then_some(value)
             }
             _ if condition => {
-                let function = self.closure_argument(expr, *argument)?;
+                let function = self.closure_argument(expr, *argument, bindings)?;
                 Some(self.call_with(expr, &function, Vec::new(), bindings)?)
             }
             _ => None,

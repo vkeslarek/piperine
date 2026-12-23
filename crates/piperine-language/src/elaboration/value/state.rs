@@ -1,6 +1,8 @@
 //! The state of value lowering (§1.5, §3): [`ExpressionTables`], what a run learns of the IR expressions it adds, and
 //! [`ValueScope`], what the value code being lowered names. Both go to `elab/value/` with the methods that read them.
 
+use crate::elaboration::analog::node_choice::ChosenOperand;
+use crate::elaboration::analog::selectors::ExitStandalone;
 use std::collections::BTreeMap;
 
 use piperine_ir::{ExpressionId as LoweredExpr, Local, IrOrigin, StatementId as LoweredStmt, ValueType};
@@ -48,14 +50,19 @@ pub(in crate::elaboration) struct UnrolledLoop {
     pub(in crate::elaboration) guards: usize,
     /// The `break`s and `continue`s met under a condition that did not fold, in the order they were lowered.
     pub(in crate::elaboration) exits: Vec<RuntimeExit>,
+    /// The `let`s of the flags the exits of the iteration being lowered set, placed before its statements.
+    pub(in crate::elaboration) flags: Vec<piperine_ir::StatementId>,
 }
 
 /// A `break` or a `continue` of an unrolled loop under a condition that is decided in the run: the code after it, in the iteration and
 /// for a `break` in every later one, is lowered in the arm where the exit did not happen.
 #[derive(Clone)]
 pub(in crate::elaboration) struct RuntimeExit {
-    /// The test that the exit is taken: the conditions of the arms it stands in, all holding.
+    /// The test that the exit is taken: the conditions of the arms it stands in, all holding, or, where one of them reads a
+    /// `let` the body assigns, the flag the exit sets where it stands.
     pub(in crate::elaboration) taken: piperine_ir::ExpressionId,
+    /// What code standing alone reads for `taken`.
+    pub(in crate::elaboration) standalone: ExitStandalone,
     /// Which exit it is.
     pub(in crate::elaboration) exit: UnrolledExit,
     /// Where the exit is written.
@@ -105,6 +112,15 @@ impl ValueScope {
     }
 }
 
+/// The value a `loop` gives by `break`, replayed for code that stands alone.
+#[derive(Debug, Clone)]
+pub(in crate::elaboration) struct HeldLoopValue {
+    /// The block that runs the loop over locals of its own and gives its value.
+    pub(in crate::elaboration) value: LoweredExpr,
+    /// The diagnostics a read is refused by where no local may be bound.
+    pub(in crate::elaboration) refusals: Vec<crate::pom::DesignDiagnostic>,
+}
+
 /// What the value code being lowered names and the control flow it sits in: the owner's file, params and locals, the
 /// frame and the constants it reads through, the loops, the `return`s and the temporaries of inlined calls.
 pub(in crate::elaboration) struct ValueScope {
@@ -122,9 +138,6 @@ pub(in crate::elaboration) struct ValueScope {
     pub(in crate::elaboration) locals: Vec<Local>,
     /// The index in `locals` of each binding the code has declared so far.
     pub(in crate::elaboration) local_index: BTreeMap<DeclarationId, u32>,
-    /// The `Option` locals: a `let` binding of type `Option<T>` to its flag local and its
-    /// payload local.
-    pub(in crate::elaboration) options: BTreeMap<DeclarationId, (u32, u32)>,
     /// The frame whose names the code reads (`StructureTables::frames`): 0, the body's own module.
     pub(in crate::elaboration) frame: usize,
     /// The values of the key params of the body being lowered (`structural.rs`): a condition that
@@ -157,6 +170,8 @@ pub(in crate::elaboration) struct ValueScope {
     /// The `let`s whose held value binds locals of its own (the replay of a loop), each with the diagnostics a read of it
     /// is refused by where no local may be bound: code that stands alone in a core module's input holds none.
     pub(in crate::elaboration) replay_held: BTreeMap<DeclarationId, Vec<crate::pom::DesignDiagnostic>>,
+    /// The value each `loop` that assigns gives by `break`, replayed where it ended (`replays.rs`).
+    pub(in crate::elaboration) loop_values: BTreeMap<BodyExpressionId, HeldLoopValue>,
     /// Whether the code being lowered is the replay of a loop: its locals are real, and the `let`s outside the loop are read
     /// as their values.
     pub(in crate::elaboration) in_replay: bool,
@@ -186,17 +201,22 @@ pub(in crate::elaboration) struct ValueScope {
     pub(in crate::elaboration) unrolled_exit: Option<UnrolledExit>,
     /// How many `if` and `match` decisions that did not fold the code being lowered sits under.
     pub(in crate::elaboration) decisions: u32,
-    /// The `let`s of the temporaries an inlined `Option` call reads (`returns.rs`), declared before the
-    /// statement being lowered so every read of the pair sees them bound.
+    /// The `let`s of the temporaries an inlined call that leaves early reads (`returns.rs`), declared
+    /// before the statement being lowered so every read sees them bound.
     pub(in crate::elaboration) pending: Vec<LoweredStmt>,
-    /// The inlined `Option` functions being lowered that leave early, innermost last (`returns.rs`).
+    /// The inlined functions being lowered that leave early, innermost last (`returns.rs`).
     pub(super) inline_exits: Vec<InlineExit>,
+    /// The probe the run-time choice being lowered gives the value of (`node_choice.rs`); `None` elsewhere.
+    pub(in crate::elaboration) chosen_operand: Option<ChosenOperand>,
     /// The body `let`s the function being lowered binds once (`bound_lets.rs`); inactive outside an `analog` block.
     pub(in crate::elaboration) named: NamedValues,
     /// While the operating-point variables of a body are lowered (`observables.rs`), each body `let` already lowered for one
     /// of them, by its value: a later read takes the same expression, so the variables share what they read rather than
     /// each holding its own copy (`None` elsewhere).
     pub(in crate::elaboration) shared_lets: Option<BTreeMap<DeclarationId, LoweredExpr>>,
+    /// The argument being lowered as the payload of the `Option` input of an intrinsic (`optional_inputs.rs`): the value written,
+    /// never the `Some` the checker lifted it into (§3.2.3). `None` elsewhere.
+    pub(in crate::elaboration) payload: Option<BodyExpressionId>,
 }
 
 impl ValueScope {
@@ -210,7 +230,6 @@ impl ValueScope {
             params: BTreeMap::new(),
             locals: Vec::new(),
             local_index: BTreeMap::new(),
-            options: BTreeMap::new(),
             frame: 0,
             keys: Bindings::new(),
             unrolled: Bindings::new(),
@@ -222,6 +241,7 @@ impl ValueScope {
             unreadable: BTreeMap::new(),
             loop_assigned: BTreeMap::new(),
             replay_held: BTreeMap::new(),
+            loop_values: BTreeMap::new(),
             in_replay: false,
             may_bind_locals: false,
             pattern_values: BTreeMap::new(),
@@ -235,8 +255,10 @@ impl ValueScope {
             decisions: 0,
             pending: Vec::new(),
             inline_exits: Vec::new(),
+            chosen_operand: None,
             named: NamedValues::default(),
             shared_lets: None,
+            payload: None,
         }
     }
 }

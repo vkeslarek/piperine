@@ -6,7 +6,6 @@ use piperine_ir::{ExpressionId as LoweredExpr, Expression, IrOrigin};
 
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::functions::instances::ConcreteValue;
-use crate::elaboration::functions::variants::Half;
 use crate::pom::{BodyExpressionId, DeclarationId};
 use crate::refusal::forms::ValueForm;
 use crate::types::{Capture, CheckedType};
@@ -28,7 +27,7 @@ impl ValueLowering<'_, '_, '_> {
         instance.push(ConcreteValue::Type(CheckedType::Fn(Vec::new(), Box::new(result), Capture::nothing())));
         let receiver = self.lower_expression(scope, lhs)?;
         let closure = self.lower_closure(scope, expr, &[], rhs, origin.clone())?;
-        let (id, ret) = self.functions().request_instance(function, instance, Half::Whole)?;
+        let (id, ret) = self.functions().request_instance(function, instance)?;
         Some(self.emit(Expression::Call { function: id, arguments: vec![receiver, closure] }, ret, origin))
     }
 

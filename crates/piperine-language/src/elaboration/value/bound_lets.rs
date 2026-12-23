@@ -208,7 +208,7 @@ impl ValueLowering<'_, '_, '_> {
                 Expression::Probe { .. } | Expression::Environment(_) | Expression::Carrier(_) | Expression::Flow { .. } | Expression::Default(_) => true,
                 Expression::Local(local) => bound.contains(local),
                 Expression::Unary { .. } | Expression::If { .. } | Expression::Math { .. } | Expression::Same { .. } | Expression::Tuple(_) | Expression::Array(_) => true,
-                Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::IsVariant { .. } | Expression::OptionPack { .. } | Expression::OptionPart { .. } | Expression::Length(_) => true,
+                Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::IsVariant { .. } | Expression::Unwrap { .. } | Expression::Length(_) => true,
                 Expression::Block { statements, .. } => statements.is_empty(),
                 Expression::Cast { .. } => self.type_of(expr) == ValueType::F64,
                 Expression::Binary { operator, left, .. } => !matches!(operator, BinaryOp::Div | BinaryOp::Rem | BinaryOp::Shl | BinaryOp::Shr) || self.type_of(*left) == ValueType::F64,

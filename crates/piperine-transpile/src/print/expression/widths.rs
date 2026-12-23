@@ -54,7 +54,7 @@ impl NumberTypes {
             ValueType::F32 | ValueType::F16 | ValueType::F128 => true,
             ValueType::UnsignedInteger(width) | ValueType::Integer(width) => *width > 64,
             ValueType::Tuple(parts) => parts.iter().any(|part| Self::within(ir, part, seen)),
-            ValueType::Array(element, _) | ValueType::Option(element) => Self::within(ir, element, seen),
+            ValueType::Array(element, _) => Self::within(ir, element, seen),
             ValueType::Fn(params, ret) => params.iter().chain(std::iter::once(&**ret)).any(|part| Self::within(ir, part, seen)),
             ValueType::Struct(id) | ValueType::Enum(id) if seen.insert(id.index()) => match &ir.type_data(*id).kind {
                 ModelTypeKind::Struct { fields, .. } => fields.iter().any(|(_, field)| Self::within(ir, field, seen)),

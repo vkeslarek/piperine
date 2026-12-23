@@ -110,12 +110,12 @@ fn a_for_loop_in_a_digital_block_lowers() {
 
 #[test]
 fn a_diagnostic_means_no_ir() {
-    // Two refusals in one design: still `Err`, every diagnostic a `P0001`, never a partial `Ir`.
-    // two generic functions named as values (still refused by name; a bundle runs since resolved-nets-bundles)
+    // Two errors in one design: still `Err`, every diagnostic reported, never a partial `Ir`: two generic functions held by a
+    // `let` and never called (`E0181`, §1.4.4).
     let src = "fn g<T>(x: T) -> T { x }\nfn k<T>(x: T) -> T { x }\nmodule Top() { }\nanalog for Top { let h = g; let j = k; }";
     let err = SourceElaboration::run(src, "Top").expect_err("refused");
     assert!(err.len() >= 2, "{:?}", SourceElaboration::codes(&err));
-    assert!(SourceElaboration::codes(&err).iter().all(|c| c == "P0001"));
+    assert!(SourceElaboration::codes(&err).iter().all(|c| c == "E0181"), "{:?}", SourceElaboration::codes(&err));
 }
 
 #[test]
@@ -180,13 +180,13 @@ fn a_match_arm_guard_lowers() {
 }
 
 #[test]
-fn an_option_arm_with_a_block_body_is_refused_once() {
-    // CV round 2 (a): an arm of a `match` over an `Option` that yields an `Option` and whose body is a block of more
-    // than its value is lowered in two halves, `is` and `val`; the refusal is one finding, reported once.
+fn an_option_arm_with_a_block_body_lowers() {
+    // CV round 2 (a), as T250 (C148) settles it: an arm of a `match` over an `Option` that yields an `Option` and whose body is
+    // a block of more than its value was refused (lowered in two halves, `is` and `val`); `Option` is the arena enum, so the arm
+    // is a block like any other and the design elaborates to a well-formed IR.
     let src = "fn f(o: Option<u8>) -> Option<u8> { match o { Some(v) => { let w = v + 1; Some(w) } None => None } }\nmodule Top() { signal clk: Bit = false; signal y: Bit<u8> = 0; }\ndigital for Top { on clk.rise() { y <- match f(Some(1u8)) { Some(v) => v, None => 0 }; } }";
-    let found = SourceElaboration::run(src, "Top").expect_err("the arm is refused");
-    let refusals: Vec<&str> = found.iter().map(|d| d.diagnostic.message.as_str()).filter(|m| m.contains("this form of an `Option` value")).collect();
-    assert_eq!(refusals.len(), 1, "{:?}", found.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
+    let ir = SourceElaboration::run(src, "Top").unwrap_or_else(|found| panic!("{:?}", found.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>()));
+    assert_eq!(ir.check(), vec![], "{ir}");
 }
 
 #[test]

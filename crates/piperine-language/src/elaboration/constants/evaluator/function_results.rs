@@ -3,7 +3,7 @@
 //! which is then called or bound as any other.
 
 use crate::pom::{BodyArm, BodyExpressionId, BodyExpressionKind, BodyStatementId, BodyStatementKind, DeclarationKind};
-use crate::refusal::forms::{ConstantForm, ValueForm};
+use crate::refusal::forms::{ValueForm};
 use crate::types::CheckedType;
 
 use super::control::{ControlArgument, FnValue};
@@ -69,9 +69,17 @@ impl ConstEval<'_, '_> {
     /// The function value `function`, applied to `arguments`, ends in: a `fn`'s body over its parameters, a closure's over
     /// what it captured and its parameters.
     fn function_of_application(&mut self, expr: BodyExpressionId, function: FnValue, arguments: Vec<ControlArgument>, bindings: &Bindings) -> Result<FnValue, ConstFault> {
+        // a generic function's body runs for the arguments of the name that held it
+        if let FnValue::Instance { function, site } = function {
+            let outer = self.enter_instance(site);
+            let result = self.function_of_application(expr, FnValue::Named(function), arguments, bindings);
+            self.leave_instance(outer);
+            return result;
+        }
         let (frame, body, bindings) = match function {
+            FnValue::Instance { .. } => return Err(ConstFault::internal(expr, "a generic function value is applied under its instance")),
             FnValue::Named(decl) => {
-                let DeclarationKind::Fn(data) = &self.design.declaration_data(decl).kind else { return Err(ConstFault::refused(expr, ConstantForm::CallOfNameThatIsNotFunction)) };
+                let DeclarationKind::Fn(data) = &self.design.declaration_data(decl).kind else { return Err(ConstFault::mistyped(expr, "a call of a name that is not a function")) };
                 let body = data.body.as_ref().map(|body| body.statements.clone()).ok_or(ConstFault::refused(expr, ValueForm::LoweredFunctionWithoutBody))?;
                 (self.function_frame(decl, arguments), AppliedBody::Statements(body), Bindings::new())
             }
@@ -104,7 +112,7 @@ impl ConstEval<'_, '_> {
                 }
                 match else_ {
                     Some(otherwise) => self.function_of_expression(expr, otherwise, bindings),
-                    None => Err(ConstFault::refused(expr, ConstantForm::FunctionBodyWithNoValue)),
+                    None => Err(ConstFault::mistyped(expr, "a function body with no value")),
                 }
             }
             BodyExpressionKind::Match { scrutinee, arms } => {
@@ -112,7 +120,7 @@ impl ConstEval<'_, '_> {
                 self.function_of_expression(expr, arm, bindings)
             }
             BodyExpressionKind::Return(Some(value)) => self.function_of_expression(expr, value, bindings),
-            _ => self.function_value(body, bindings)?.ok_or(ConstFault::refused(expr, ConstantForm::FunctionBodyWithNoValue)),
+            _ => self.function_value(body, bindings)?.ok_or(ConstFault::mistyped(expr, "a function body with no value")),
         }
     }
 
@@ -131,20 +139,20 @@ impl ConstEval<'_, '_> {
             }
             return Ok(arm.body);
         }
-        Err(ConstFault::refused(expr, ConstantForm::MatchNoArmOfWhichMatches))
+        Err(ConstFault::panicked(expr, "a `match` no arm of which matches its value"))
     }
 
     /// The function value `statements` end in: each statement but the last runs, a `return f;` among them ends it with `f`, and the last is
     /// an expression whose value is a function.
     fn function_of_statements(&mut self, expr: BodyExpressionId, statements: &[BodyStatementId], bindings: &Bindings) -> Result<FnValue, ConstFault> {
-        let Some((last, before)) = statements.split_last() else { return Err(ConstFault::refused(expr, ConstantForm::FunctionBodyWithNoValue)) };
+        let Some((last, before)) = statements.split_last() else { return Err(ConstFault::mistyped(expr, "a function body with no value")) };
         if let Some(returned) = self.returned_function(expr, before, bindings)? {
             return Ok(returned);
         }
         match self.design.statement_node(*last).kind {
             BodyStatementKind::Expression { expression, semi: false } => self.function_of_expression(expr, expression, bindings),
             BodyStatementKind::Expression { expression, semi: true } if matches!(self.design.expression_node(self.peel(expression)).kind, BodyExpressionKind::Return(Some(_))) => self.function_of_expression(expr, expression, bindings),
-            _ => Err(ConstFault::refused(expr, ConstantForm::FunctionBodyWithNoValue)),
+            _ => Err(ConstFault::mistyped(expr, "a function body with no value")),
         }
     }
 

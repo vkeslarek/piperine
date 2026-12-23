@@ -1,6 +1,7 @@
 //! A call through a trait bound from source through `Session`, at the operating point and in a transient: the `impl` that
 //! runs is the one whose trait arguments, types and constants, fit those the bound gives the trait (§3.7.6, §3.7.8, §3.8.10),
-//! in a param the elaborator folds and in an analog body the IR calls.
+//! in a param the elaborator folds and in an analog body the IR calls. The same designs read the text of a file through
+//! `include_str` wherever the call stands (§20 rule 1), its path a literal or a `const`.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -33,12 +34,24 @@ impl BoundDispatchDesign {
         )
     }
 
-    /// The table of `analysis` (`op`, or a 1 us transient) of `design`, printing `a` and `b`.
-    fn run(design: &str, analysis: &str) -> Table {
+    /// The file every design has beside it, `data.txt`, and its text: what `include_str("data.txt")` reads (§20).
+    const INCLUDED: (&'static str, &'static str) = ("data.txt", "on");
+
+    /// `design` written as `dispatch.msl` in a new directory, beside [`Self::INCLUDED`], opened as a project: the directory is
+    /// kept while the project is.
+    fn project(design: &str) -> (tempfile::TempDir, ApiProject) {
         let directory = tempfile::tempdir().expect("tmp");
         let file = directory.path().join("dispatch.msl");
         std::fs::write(&file, design).expect("write");
+        let (name, text) = Self::INCLUDED;
+        std::fs::write(directory.path().join(name), text).expect("write");
         let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        (directory, project)
+    }
+
+    /// The table of `analysis` (`op`, or a 1 us transient) of `design`, printing `a` and `b`.
+    fn run(design: &str, analysis: &str) -> Table {
+        let (_directory, project) = Self::project(design);
         let stop = (analysis == "transient").then_some(1e-6);
         let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some(analysis.into()), stop, print: vec!["a".into(), "b".into()], ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
@@ -82,10 +95,7 @@ impl BoundDispatchDesign {
 
     /// The failure of `analysis` (`op`, or a 2 us transient) of `design`: at its elaboration or at its run.
     fn failure(design: &str, analysis: &str) -> Failure {
-        let directory = tempfile::tempdir().expect("tmp");
-        let file = directory.path().join("dispatch.msl");
-        std::fs::write(&file, design).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let (_directory, project) = Self::project(design);
         let stop = (analysis == "transient").then_some(2e-6);
         let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some(analysis.into()), stop, ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
@@ -95,10 +105,7 @@ impl BoundDispatchDesign {
 
     /// The fields of the record `r` a 2 us transient of `design` emits, a design whose `digital for Top` emits it once.
     fn emitted(design: &str) -> Vec<(String, f64)> {
-        let directory = tempfile::tempdir().expect("tmp");
-        let file = directory.path().join("dispatch.msl");
-        std::fs::write(&file, design).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let (_directory, project) = Self::project(design);
         let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("transient".into()), stop: Some(2e-6), ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
@@ -1103,7 +1110,102 @@ fn a_field_bounded_by_fn_is_called() {
     BoundDispatchDesign::assert_in_every_position(items, "ap(W { g: |a: f64| a * 3.0 }, 2.0)", 6.0);
 }
 
-/// C107 (ELAB-01 AC 4): a chain of 2 000 environments passes the call depth of Appendix C.2: `E0104` in a param value and
+/// A negative shift amount panics in every position (§1.5.20): `E0104` in a param value, `E0105` in an analog body
+/// and in a digital body, in both orders of the items, each message naming the shift as the run's does.
+#[test]
+fn a_negative_shift_panics_in_every_position() {
+    let items = "fn ng(x: i8) -> i8 { -x }";
+    BoundDispatchDesign::assert_panics_in_every_position(items, "(1u8 << ng(1)) as f64", "a shift by a negative amount: `<<` by Int<8> -1");
+}
+
+/// A row of H.5 to H.7 that takes a function takes any value of a function type (§22.10): a local that holds one, a field read,
+/// an `if` that chooses one, a tuple part. Each gives what the closure written in place gives: `map` over `[1, 2]` with `h2`
+/// (`a * 2`) is `[2, 4]`, with `s.f` (`a + 10`) `[11, 12]`, with `h1` (`a + 1`) chosen by the `if` `[2, 3]`, and the `fold` with
+/// `t.0` (`acc + a * a`) is 5: `6 + 23 * 10 + 5 * 100 + 5 * 1000` is 5736, in a param value, an analog body and a reaction, both
+/// orders of the items.
+#[test]
+fn a_sequence_row_takes_any_function_value() {
+    let items = "fn h1(a: f64) -> f64 { a + 1.0 }\nfn h2(a: f64) -> f64 { a * 2.0 }\nstruct S { f: fn(f64) -> f64 }\n\
+                 fn rows(c: bool) -> f64 {\n    let q = h2;\n    let s = S { f: |a: f64| a + 10.0 };\n    let t = (|acc: f64, a: f64| acc + a * a, 1.0);\n    let xs = [1.0, 2.0];\n\
+                 \x20   xs.iter().map(q).sum() + xs.iter().map(s.f).sum() * 10.0 + xs.iter().map(if c { h1 } else { h2 }).sum() * 100.0 + xs.iter().fold(0.0, (t.0)) * 1000.0\n}";
+    BoundDispatchDesign::assert_in_every_position(items, "rows(true)", 5736.0);
+}
+
+/// A `const` that holds a function value is called as the function it holds (§3.9, §1.2.10): `G(3.0) + K(2.0) * 10.0` with
+/// `const G: fn(f64) -> f64 = h2` (`a * 2`) and `const K: fn(f64) -> f64 = |a: f64| a * 5.0` is 106, in a param value, an analog
+/// body and a reaction, both orders of the items.
+#[test]
+fn a_constant_of_a_function_type_is_called() {
+    let items = "fn h2(a: f64) -> f64 { a * 2.0 }\nconst G: fn(f64) -> f64 = h2;\nconst K: fn(f64) -> f64 = |a: f64| a * 5.0;";
+    BoundDispatchDesign::assert_in_every_position(items, "G(3.0) + K(2.0) * 10.0", 106.0);
+}
+
+/// `include_str(PATH)` with `const PATH: str = "data.txt"` reads the file beside the source (§20 rule 1): its path is any
+/// expression of stage `const` the evaluator reads as a text, here a `const`, and a `const` whose `include_str` path is a `const`
+/// reads it too. The file holds `on`, so a comparison with `"on"` gives 3 and one with `"of"` gives 1, in a param value, an analog
+/// body and a digital body, in both orders of the items.
+#[test]
+fn a_const_path_is_read_by_include_str() {
+    let path = "const PATH: str = \"data.txt\";";
+    BoundDispatchDesign::assert_in_every_position(path, "if include_str(PATH) == \"on\" { 3.0 } else { 1.0 }", 3.0);
+    BoundDispatchDesign::assert_in_every_position(path, "if include_str(PATH) == \"of\" { 3.0 } else { 1.0 }", 1.0);
+    BoundDispatchDesign::assert_in_every_position(&format!("{path}\nconst TEXT: str = include_str(PATH);"), "if TEXT == \"on\" { 3.0 } else { 1.0 }", 3.0);
+}
+
+/// `include_str("data.txt")` outside a `const` reads the file beside the source wherever the call stands (§20 rule 1): in a
+/// param default, through a module-body `let`, in an analog body and in a digital body. The file holds `on`, so a comparison
+/// with `"on"` gives 3 and one with `"of"` gives 1.
+#[test]
+fn a_literal_include_str_reads_the_file_anywhere() {
+    let reading = |text: &str| format!("if include_str(\"data.txt\") == \"{text}\" {{ 3.0 }} else {{ 1.0 }}");
+    BoundDispatchDesign::assert_in_the_bodies("", &reading("on"), 3.0);
+    BoundDispatchDesign::assert_in_the_bodies("", &reading("of"), 1.0);
+    let defaults = format!(
+        "pub module Matched(p: Electrical, n: Electrical) {{ dc: f64 = {}; }}\nanalog for Matched {{ v(p, n) +> dc; }}\n\
+         pub module Unmatched(p: Electrical, n: Electrical) {{ dc: f64 = {}; }}\nanalog for Unmatched {{ v(p, n) +> dc; }}\n\
+         module Top() {{\n    signal a: Electrical;\n    signal b: Electrical;\n    let v1 = Matched(a, gnd);\n    let v2 = Unmatched(b, gnd);\n}}\n",
+        reading("on"),
+        reading("of")
+    );
+    BoundDispatchDesign::assert_values(&defaults, 3.0, 1.0);
+    let body_let = "pub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\n\
+         module Top() {\n    signal a: Electrical;\n    signal b: Electrical;\n    let t = include_str(\"data.txt\");\n\
+         let v1 = Vsource(a, gnd) { dc: if t == \"on\" { 3.0 } else { 1.0 } };\n    let v2 = Vsource(b, gnd) { dc: if t == \"of\" { 3.0 } else { 1.0 } };\n}\n";
+    BoundDispatchDesign::assert_values(body_let, 3.0, 1.0);
+}
+
+/// A `str` is evaluated as any value is (§1.2.9): the result of a call of a function that returns one, an `if` that chooses one, a
+/// `const` initialized by such a call and an `include_str` path a call returns are read as texts. `parse_hex` of `"0a"` is 10 and
+/// of `"01"` is 1, and the file holds `on`, in a param value, an analog body and a digital body, in both orders of the items.
+#[test]
+fn a_str_returned_by_a_function_is_read() {
+    let items = "fn later(x: f64) -> str { if x > 0.0 { \"0a\" } else { \"01\" } }\nfn word() -> str { later(1.0) }\n\
+                 fn path() -> str { \"data.txt\" }\nconst WORD: str = word();\n\
+                 fn hex(s: str) -> f64 { let a: [u8; 1] = parse_hex(s); a[0] as f64 }";
+    for (expression, wanted) in [
+        ("hex(later(1.0))", 10.0),
+        ("hex(later(-1.0))", 1.0),
+        ("{ let a: [u8; 1] = parse_hex(later(1.0)); a[0] as f64 }", 10.0),
+        ("{ let a: [u8; 1] = parse_hex(WORD); a[0] as f64 }", 10.0),
+        ("{ let w = word(); let a: [u8; 1] = parse_hex(w); a[0] as f64 }", 10.0),
+        ("if word() == \"0a\" { 3.0 } else { 1.0 }", 3.0),
+        ("if WORD == \"01\" { 3.0 } else { 1.0 }", 1.0),
+        ("if include_str(path()) == \"on\" { 3.0 } else { 1.0 }", 3.0),
+    ] {
+        BoundDispatchDesign::assert_in_every_position(items, expression, wanted);
+    }
+}
+
+/// `parse_table` and `parse_hex` take a text of stage `const`, so a call stands wherever an expression does and is the array it
+/// reads (§22.6.4 rule 1): the row `1 2` gives 1 + 10 * 2 = 21 and the words `0a 0b` give 10 + 100 * 11 = 1110, in a param value,
+/// an analog body and a digital body, in both orders of the items.
+#[test]
+fn a_parsed_array_is_read_wherever_its_call_stands() {
+    BoundDispatchDesign::assert_in_every_position("", "{ let t: [(f64, f64); 1] = parse_table(\"1 2\\n\"); t[0].0 + 10.0 * t[0].1 }", 21.0);
+    BoundDispatchDesign::assert_in_every_position("", "{ let h: [u8; 2] = parse_hex(\"0a 0b\"); h[0] as f64 + 100.0 * h[1] as f64 }", 1110.0);
+}
+
+/// C107: a chain of 2 000 environments passes the call depth of Appendix C.2: `E0104` in a param value and
 /// `E0105` in an analog body and in a digital body, the message naming the depth.
 #[test]
 fn a_call_chain_through_environments_past_the_call_depth_panics() {
@@ -1122,4 +1224,58 @@ fn a_function_value_held_by_a_variant_in_a_module_body_let_elaborates() {
         let called = { let o = Some(early); if let Some(g) = o { g() } else { 0.0 } };\n\
         let v1 = Vsource(a, gnd) { dc: held };\n    let v2 = Vsource(b, gnd) { dc: called };\n}\n";
     BoundDispatchDesign::assert_values(design, 1.0, 7.0);
+}
+
+/// The designs of a recursion through two functions that emits: `a` and `b` call each other, `note` writes the stream `note`, and an
+/// `analog` body calls `b(2.0)`.
+struct EmittingRecursion;
+
+impl EmittingRecursion {
+    /// The source of `functions` (`a` and `b`), written before the modules or after them, with `call` contributed to `o`.
+    fn design(functions: &str, call: &str, functions_first: bool) -> String {
+        let items = format!("fn note(x: f64) -> f64 {{ emit(\"note\", x: x); x }}\n{functions}\n");
+        let modules = format!("pub module Body(o: Electrical) {{}}\nanalog for Body {{ v(o) +> {call}; }}\nmodule Top() {{\n    signal o: Electrical;\n    let body = Body(o);\n}}\n");
+        if functions_first { format!("{items}{modules}") } else { format!("{modules}{items}") }
+    }
+
+    /// The `x` of each record of the stream `note` an operating point of `source` delivers, which names that stream.
+    fn traced(source: &str) -> Vec<f64> {
+        let directory = tempfile::tempdir().expect("tmp");
+        let file = directory.path().join("recursion.msl");
+        std::fs::write(&file, source).expect("write");
+        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), streams: vec!["note".into()], ..RequestOverrides::default() };
+        let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
+        let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
+        let kept = Rc::new(RefCell::new(Kept::default()));
+        session.run(kept.clone()).unwrap_or_else(|f| panic!("{f}"));
+        let records = kept.borrow().0.clone();
+        records
+            .iter()
+            .map(|record| match record.fields.as_slice() {
+                [(name, ApiRecordField::Real(x))] if name == "x" => *x,
+                other => panic!("a record of `note` with the real field `x`, found {other:?}"),
+            })
+            .collect()
+    }
+}
+
+#[test]
+fn a_recursion_that_emits_in_analog_is_unrolled_or_e0126() {
+    // §3 rule 12 (T659): a recursion whose depth constants decide is unrolled where it is called, emitting or not. `emit` in
+    // `analog` runs at every evaluation (§19 rule 3, §11 rule 20), so the unrolled site records exactly as often as the same
+    // `note(1.0)` written directly, each record 1; one with no base case is `E0126` at the call, never an abort of the process
+    let ended = "fn a(n: f64) -> f64 { if n == 0.0 { note(1.0) } else { b(n - 1.0) } }\nfn b(n: f64) -> f64 { a(n) }";
+    let endless = "fn a(n: f64) -> f64 { note(b(n - 1.0)) }\nfn b(n: f64) -> f64 { a(n) }";
+    for functions_first in [true, false] {
+        let unrolled = EmittingRecursion::traced(&EmittingRecursion::design(ended, "b(2.0)", functions_first));
+        let direct = EmittingRecursion::traced(&EmittingRecursion::design(ended, "note(1.0)", functions_first));
+        assert!(!direct.is_empty() && direct.iter().all(|x| *x == 1.0), "{direct:?}");
+        assert_eq!(unrolled, direct);
+
+        let failure = BoundDispatchDesign::failure(&EmittingRecursion::design(endless, "b(2.0)", functions_first), "op");
+        let Failure::Diagnostics { found, .. } = &failure else { panic!("an endless recursion failed as {failure}") };
+        let codes: Vec<&str> = found.iter().map(|d| d.diagnostic.code.as_ref()).collect();
+        assert_eq!(codes, ["E0126"], "{found:?}");
+    }
 }

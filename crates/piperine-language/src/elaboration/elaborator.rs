@@ -194,6 +194,8 @@ impl<'d, 't> Elaboration<'d, 't> {
         match top_instance {
             Some(instance) if self.state.diagnostics.is_empty() => {
                 self.sync_wides();
+                // a derive of a generic struct or enum holds at an instance where its parts have the trait (H.8 rule 6)
+                self.state.builder.settle_instance_derives();
                 let ir = std::mem::replace(&mut self.state.builder, IrBuilder::new()).finish(instance);
                 self.state.diagnostics.extend(Self::signal_flow_diagnostics(self.state.design, top, &ir));
                 self.state.diagnostics.extend(Self::loop_diagnostics(self.state.design, top, &ir));

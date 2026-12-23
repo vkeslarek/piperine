@@ -27,6 +27,8 @@ use crate::elaboration::digital::element_commits::PlaceTarget;
 use crate::elaboration::elaborator::ElaboratorScope;
 use super::placement_params::{PlacementParams, PlacementSite};
 use super::demands::ReachedKind;
+use piperine_ir::TypeConstant;
+use crate::elaboration::structure::generation::Iteration;
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, PomResolution};
 use crate::types::CheckedType;
 
@@ -43,7 +45,16 @@ impl StructureLowering<'_, '_, '_> {
             if self.placed_module(call, &self.state.structure.body_keys).is_some() && self.hoisted_callee(call).is_none() {
                 self.state.structure.child_indices.insert(call, next);
                 // a placement in generation is one child per iteration
-                next += self.state.structure.generated.of(self.state.design.expression_node(call).owner).map_or(1, |iterations| iterations.len() as u32);
+                let iterations = self.state.structure.generated.of(self.state.design.expression_node(call).owner).cloned().unwrap_or_else(|| vec![Iteration::default()]);
+                for iteration in iterations {
+                    let mut bindings = self.state.structure.body_keys.clone();
+                    for (variable, value) in &iteration.values {
+                        bindings.bind(*variable, TypeConstant::Integer(*value));
+                    }
+                    if !self.is_pruned(module, call, &bindings) {
+                        next += 1;
+                    }
+                }
             }
         }
     }
@@ -571,7 +582,7 @@ impl StructureLowering<'_, '_, '_> {
             self.internal_error("a drive of a reached resolved carrier picked no `impl Resolve`");
             return None;
         };
-        let Some(driven) = self.values().stored_type(&chosen.driven) else {
+        let Some(driven) = self.values().value_type(&chosen.driven) else {
             self.refuse(data.file, data.span, ValueForm::ResolvedCarrierWhoseDriveTypeHasNo);
             return None;
         };
@@ -590,8 +601,8 @@ impl StructureLowering<'_, '_, '_> {
         }
         let target = self.reached_item(scope, self.peel_parentheses(place)).and_then(|(frame, item)| {
             let carrier = self.drivable_reached_carrier(frame, item)?;
-            let CarrierRole::Resolved { driven: Some(driven), .. } = self.state.digital.structure.carriers[carrier as usize].role.clone() else { return None };
-            Some(PlaceTarget { carrier, element: None, constant: None, path: Vec::new(), value_type: driven })
+            let CarrierRole::Resolved { driven: Some(_), .. } = self.state.digital.structure.carriers[carrier as usize].role.clone() else { return None };
+            Some(PlaceTarget { carrier, element: None, constant: None, path: Vec::new() })
         });
         Some(target)
     }

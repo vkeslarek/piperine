@@ -29,8 +29,6 @@ pub enum ValueType {
     Struct(IrTypeId),
     /// A source enum, named by its entry of the type arena.
     Enum(IrTypeId),
-    /// An `Option<T>` held as one value: a field, an element, an item, a carrier.
-    Option(Box<ValueType>),
     /// `f32` (`Float<32>`): IEEE 754 binary32, computed as Rust's `f32`.
     F32,
     /// `f16` (`Float<16>`): IEEE 754 binary16, correctly rounded.
@@ -107,7 +105,8 @@ pub enum ReprForm {
     #[default]
     Derived,
     /// `impl Repr for T`: `width` levels, written to levels by the function `encode` (the type to
-    /// `[bool; width]`) and read back by `decode` (`[bool; width]` to `Option` of the type).
+    /// `[bool; width]`) and read back by `decode` (`[bool; width]` to an enum whose variant `present` holds the type as its
+    /// one field, and whose other variants say the levels name no value: the source's `Option` of the type).
     HandWritten {
         /// The number of Boolean levels in the representation.
         width: u32,
@@ -115,6 +114,8 @@ pub enum ReprForm {
         encode: FunctionId,
         /// The function decoding levels into an optional value of the type.
         decode: FunctionId,
+        /// The variant of `decode`'s result that holds the value.
+        present: u32,
     },
 }
 
@@ -170,7 +171,7 @@ impl<'a> TypeNames<'a> {
     }
 
     /// `value_type` as the source writes it: `f64`, `u8`, `Gains` for a struct (its bare name), `[f64; 3]`,
-    /// `(u8, bool)`, `Option<u8>`. A type the source cannot write is spelt as `Display` spells it.
+    /// `(u8, bool)`. A type the source cannot write is spelt as `Display` spells it.
     pub(crate) fn written(&self, value_type: &ValueType) -> String {
         match value_type {
             ValueType::Tuple(parts) => {
@@ -178,7 +179,6 @@ impl<'a> TypeNames<'a> {
                 if parts.len() == 1 { format!("({},)", parts[0]) } else { format!("({})", parts.join(", ")) }
             }
             ValueType::Array(element, length) => format!("[{}; {length}]", self.written(element)),
-            ValueType::Option(inner) => format!("Option<{}>", self.written(inner)),
             ValueType::Struct(id) | ValueType::Enum(id) => self.types[id.index()].name.clone(),
             other => other.to_string(),
         }
@@ -186,11 +186,11 @@ impl<'a> TypeNames<'a> {
 }
 
 impl ValueType {
-    /// Whether this is a tuple, an array, a struct or an `Option`: a value of parts, which a
+    /// Whether this is a tuple, an array or a struct: a value of parts, which a
     /// param or a pin holds as bytes rather than as one scalar. An enum is not counted (its
     /// params belong to `params-and-io`).
     pub fn is_composite(&self) -> bool {
-        matches!(self, ValueType::Tuple(_) | ValueType::Array(..) | ValueType::Struct(_) | ValueType::Option(_))
+        matches!(self, ValueType::Tuple(_) | ValueType::Array(..) | ValueType::Struct(_))
     }
 
     /// Whether this is `UnsignedInteger<N>` or `Integer<N>`.
@@ -244,7 +244,7 @@ pub enum TypeConstant {
     /// An integer; its width and sign are the type of the param or carrier it initializes. For a type with a
     /// hand-written `Repr` it is the levels word: level `k` is bit `k`.
     Integer(i128),
-    /// A composite value (a tuple, an array, a struct, an enum variant, an `Option`): an entry of
+    /// A composite value (a tuple, an array, a struct, an enum variant): an entry of
     /// the arena of composite constants. The handle keeps `TypeConstant` `Copy`.
     Aggregate(AggregateId),
     /// A float of a width other than `f64` (`f32`, `f16`, `f128`): its IEEE 754 bit pattern, read by the type
@@ -267,12 +267,11 @@ pub struct WideData {
 /// itself a `TypeConstant`, so aggregates nest through `TypeConstant::Aggregate`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AggregateData {
-    /// The type of the value: a tuple, an array, a struct, an enum or an `Option`.
+    /// The type of the value: a tuple, an array, a struct or an enum.
     pub value_type: ValueType,
     /// The variant of an enum value; `None` for every other type.
     pub variant: Option<u32>,
-    /// The fields, the elements, or the fields of the variant. An `Option` has none (`None`) or
-    /// one (`Some`).
+    /// The fields, the elements, or the fields of the variant.
     pub parts: Vec<TypeConstant>,
 }
 
@@ -296,7 +295,7 @@ impl<'t> TypeReach<'t> {
         matches!(self.types.get(owner.index()).map(|data| &data.kind), Some(ModelTypeKind::Enum { .. })) && self.reaches(field, owner)
     }
 
-    /// Whether a value of `ty` holds a value of `target`: itself, or through the parts of tuples, arrays and options and the
+    /// Whether a value of `ty` holds a value of `target`: itself, or through the parts of tuples and arrays and the
     /// fields of structs and of the variants of enums.
     pub fn reaches(&self, ty: &ValueType, target: IrTypeId) -> bool {
         let mut visited = std::collections::BTreeSet::new();
@@ -310,7 +309,7 @@ impl<'t> TypeReach<'t> {
                     }
                 }
                 ValueType::Tuple(parts) => stack.extend(parts),
-                ValueType::Array(element, _) | ValueType::Option(element) => stack.push(*element),
+                ValueType::Array(element, _) => stack.push(*element),
                 _ => {}
             }
         }

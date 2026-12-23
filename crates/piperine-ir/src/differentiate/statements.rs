@@ -17,7 +17,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::build::IrBuilder;
 use crate::ids::{ExpressionId, StatementId};
-use crate::model::{BinaryOp, EmitField, Expression, IrOrigin, Local, Place, Projection, Statement, ValueType};
+use crate::model::{BinaryOp, DispatchArm, EmitField, Expression, IrOrigin, Local, Place, Projection, Statement, ValueType};
 
 use super::dispatch::Dispatch;
 use super::point::HeldAtPoint;
@@ -368,6 +368,22 @@ impl Differentiation<'_> {
                 let chosen = self.add_expression(Expression::If { condition, then, otherwise }, chosen_type, &origin);
                 self.bind_result(chosen, &value_type, &origin)
             }
+            // a choice over leaves is written out as an `if` is: each arm in a statement list of its own
+            Expression::Dispatch { value, arms } => {
+                let value = self.flatten(value)?;
+                let carries = self.carries(&value_type);
+                // the tangent of what the value holds, which each arm reads its captures' tangents from
+                let held = if carries { self.tangent(value)? } else { Tangent::Zero };
+                let mut inlined = Vec::with_capacity(arms.len());
+                for (variant, arm) in arms.into_iter().enumerate() {
+                    let lets = self.capture_tangents(held, variant as u32, &arm.environment, &origin)?;
+                    let body = self.inline_arm(arm.body, carries)?;
+                    inlined.push(DispatchArm { environment: arm.environment, body: self.under(lets, body, &origin) });
+                }
+                let chosen_type = self.yield_type(&value_type);
+                let chosen = self.add_expression(Expression::Dispatch { value, arms: inlined }, chosen_type, &origin);
+                self.bind_result(chosen, &value_type, &origin)
+            }
             Expression::Binary { operator: operator @ (BinaryOp::And | BinaryOp::Or), left, right } => {
                 let left = self.flatten(left)?;
                 let right = self.inline(right)?;
@@ -612,13 +628,14 @@ impl Differentiation<'_> {
         self.add_expression(Expression::Unit, ValueType::Unit, origin)
     }
 
-    /// The pure `expression` bound to a new local, with its tangent bound beside it; a read of that local.
+    /// The pure `expression` bound to a new local, with its tangent bound beside it; a read of that local. The locals a
+    /// pass makes are temporaries, named with a `$` no written identifier holds: a derivative may leave one unread.
     fn bind(&mut self, expression: ExpressionId, origin: &IrOrigin) -> Result<ExpressionId, NotDifferentiable> {
         let value_type = self.type_of(expression);
-        let local = self.fresh_local("value".into(), value_type.clone(), false, origin)?;
+        let local = self.fresh_local("value$".into(), value_type.clone(), false, origin)?;
         self.write(Statement::Let { local, initial_value: expression }, origin)?;
         if let Tangent::Of(tangent) = self.tangent(expression)? {
-            let slot = self.fresh_local("dvalue".into(), value_type.clone(), false, origin)?;
+            let slot = self.fresh_local("dvalue$".into(), value_type.clone(), false, origin)?;
             self.write(Statement::Let { local: slot, initial_value: tangent }, origin)?;
             self.frame_mut(origin)?.tangent_of.insert(local, slot);
         }
@@ -633,14 +650,14 @@ impl Differentiation<'_> {
             return Ok(self.unit(origin));
         }
         if !self.carries(value_type) {
-            let local = self.fresh_local("value".into(), value_type.clone(), false, origin)?;
+            let local = self.fresh_local("value$".into(), value_type.clone(), false, origin)?;
             self.write(Statement::Let { local, initial_value: yielded }, origin)?;
             return Ok(self.add_expression(Expression::Local(local), value_type.clone(), origin));
         }
         let pair_type = self.yield_type(value_type);
-        let pair = self.fresh_local("pair".into(), pair_type.clone(), false, origin)?;
+        let pair = self.fresh_local("pair$".into(), pair_type.clone(), false, origin)?;
         self.write(Statement::Let { local: pair, initial_value: yielded }, origin)?;
-        let (value, slot) = (self.fresh_local("value".into(), value_type.clone(), false, origin)?, self.fresh_local("dvalue".into(), value_type.clone(), false, origin)?);
+        let (value, slot) = (self.fresh_local("value$".into(), value_type.clone(), false, origin)?, self.fresh_local("dvalue$".into(), value_type.clone(), false, origin)?);
         for (local, index) in [(value, 0), (slot, 1)] {
             let read = self.add_expression(Expression::Local(pair), pair_type.clone(), origin);
             let part = self.part_of(read, Part::Field(index), value_type, origin);

@@ -79,8 +79,11 @@ param by path. A **host drive** writes one of the drives the host holds (rule 1)
 6. A `set` is checked against the param's `where` (§8.1.1). A `set` that fails is
    refused (`E0802`) and changes nothing.
 7. A `set` of a structural param during a run is refused (`E0803`); the host re-elaborates
-   (§8.1.2). A `set` that would change the structure of an extern module (§8.5.10) is
-   refused the same way, with `E0803`; in a `Dc` sweep that point re-elaborates the instance.
+   (§8.1.2). So is a `set` of a param of an elaboration-value type (§8.1.19), at any time: such
+   a param is fixed at elaboration, the metadata lists it as not settable, and the host that
+   wants another value elaborates again. A `set` that would change the structure of an extern
+   module (§8.5.10) is refused the same way, with `E0803`; in a `Dc` sweep that point
+   re-elaborates the instance.
 8. A `set` of a non-structural param during a run follows §9 rule 4.
 9. A top-level `in` port starts as §3.3.4 says: its `= value`, else the value the host gave it
    before the analysis, else `Default::default()` of its type. When none of the three exists
@@ -127,7 +130,12 @@ param by path. A **host drive** writes one of the drives the host holds (rule 1)
 > variant `{"Variant": {..}}`), and one column per dotted leaf in CSV and a plot (`st.n`,
 > `bits[3]`, `t.0`; an enum a variant column and its payload leaves `st.Data.n`). An enum with no
 > payload reads as the name of its variant, not its tag; the names live in the module's metadata,
-> and the bytes of a net do not change. A printed path that names a leaf (`Top.st.n`,
+> and the bytes of a net do not change. *(PARA REVISÃO, pending user review)* An `Option` is an enum here
+> as everywhere: its column holds `None` or `Some` and its payload is the leaf `Some.0`; in JSON Lines `None` is `null` and
+> `Some(x)` is `x`, save where `x` is an `Option` itself, written `{"Some": x}` (`Some(None)` is `{"Some":null}`). A host
+> writes the variant of an enum or an `Option` by the leaf `tag` under its path, its discriminant (`0` for `None`, `1` for
+> `Some`), and a printed `<path>.tag` reads the variant column; a tag that names no variant is refused with `E0802`.
+> A printed path that names a leaf (`Top.st.n`,
 > `Top.v[2]`) prints that leaf alone. A composite param is set by the path of one leaf
 > (`Top.f.num[2]`, `Top.p.x`, `Top.t.0`), before the run; a scheduled
 > write of a leaf is refused with `E0806`; the `where` of the param is checked on the whole value
@@ -171,7 +179,7 @@ Nodesets and Monte Carlo distributions are given by path in the same way:
 | --- | --- | --- |
 | `E0801` | A host operation names a path that is not in the metadata (§21). | host |
 | `E0802` | A `set` gives a value of the wrong type, or one that fails the param's `where`. Refused. | host |
-| `E0803` | A `set` of a structural param during a run, or one that would change the structure of an extern module. Refused. | host |
+| `E0803` | A `set` of a structural param during a run, of a param of an elaboration-value type at any time (rule 7), or one that would change the structure of an extern module. Refused. | host |
 | `E0804` | A host drive of a carrier of which the host holds no drive (rule 1). | host |
 | `E0805` | A subscription to a stream after the run has started (§21). | host |
 | `E0806` | A host action scheduled for a time already past or later than the end of the analysis, or a scheduled write of a leaf of a composite param. | host |

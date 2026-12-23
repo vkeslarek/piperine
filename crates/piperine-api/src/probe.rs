@@ -58,6 +58,13 @@ pub enum Probe {
         /// Type used to decode the parameter.
         value_type: ValueType,
     },
+    /// A value of the design that no run changes: a `str` param, fixed at elaboration. Every row shows `cell`.
+    Constant {
+        /// Full parameter path.
+        path: String,
+        /// The value.
+        cell: TableCell,
+    },
     /// The one flow contribution `term` of the instance `instance`, which has no potential
     /// branch: its value at each solution.
     Term {
@@ -139,6 +146,11 @@ pub enum Column {
     },
     /// The array of no element: the same empty array at every step.
     Empty,
+    /// A value no run changes: the same cell at every step.
+    Constant {
+        /// The value.
+        cell: TableCell,
+    },
     /// An operating-point variable, read from the analog side at each accepted step.
     Variable {
         /// Full path of the instance.
@@ -213,7 +225,11 @@ impl Probe {
             for path in full(instance) {
                 let Some(found) = ir.instance_at(&path) else { continue };
                 if let Some(declared) = found.body().params().iter().find(|p| p.name == param) {
-                    return Ok(Probe::Param { path: format!("{}.{param}", found.path()), value_type: declared.value_type.clone() });
+                    let path = format!("{}.{param}", found.path());
+                    if declared.value_type == ValueType::Text {
+                        return Probe::text_param(ir, &found, param, path);
+                    }
+                    return Ok(Probe::Param { path, value_type: declared.value_type.clone() });
                 }
             }
         }
@@ -347,10 +363,21 @@ impl Probe {
         declared.into_iter().filter_map(|(_, name)| Probe::resolve(ir, top, name).ok()).collect()
     }
 
+    /// The probe of the `str` param `param` of `instance` at `path`: the text it was bound to.
+    fn text_param(ir: &Ir, instance: &piperine_ir::InstanceHandle<'_>, param: &str, path: String) -> Result<Probe, Failure> {
+        let bound = instance.body().params().iter().position(|p| p.name == param).and_then(|i| instance.param(i));
+        let text = match bound {
+            Some(piperine_ir::TypeConstant::Integer(index)) => usize::try_from(*index).ok().and_then(|index| ir.texts().get(index)),
+            _ => None,
+        };
+        let Some(text) = text else { return Err(Failure::Backend(format!("the `str` param `{path}` holds no text of the design"))) };
+        Ok(Probe::Constant { path, cell: TableCell::Text(text.clone()) })
+    }
+
     /// The column's name: the full path, `i(<full instance path>)` for a flow.
     pub fn label(&self) -> String {
         match self {
-            Probe::Node { path, .. } | Probe::Net { path, .. } | Probe::Param { path, .. } | Probe::Empty { path } | Probe::Variable { path, .. } => path.clone(),
+            Probe::Node { path, .. } | Probe::Net { path, .. } | Probe::Param { path, .. } | Probe::Empty { path } | Probe::Constant { path, .. } | Probe::Variable { path, .. } => path.clone(),
             Probe::Shaped { written: Some(written), .. } => written.clone(),
             Probe::Shaped { path, leaf: None, .. } => path.clone(),
             Probe::Shaped { path, leaf: Some(leaf), .. } => if leaf.starts_with('[') { format!("{path}{leaf}") } else { format!("{path}.{leaf}") },
@@ -372,6 +399,7 @@ impl Probe {
                 message: format!("`i({instance})` is a flow term: only an `op` or a `dc` run prints it, at each solution; a step of a transient does not carry it"),
             }),
             Probe::Empty { .. } => Ok(Column::Empty),
+            Probe::Constant { cell, .. } => Ok(Column::Constant { cell: cell.clone() }),
             Probe::Variable { instance, name, value_type, shape, .. } => Ok(Column::Variable { instance: instance.clone(), name: name.clone(), value_type: value_type.clone(), shape: shape.clone() }),
             Probe::Shaped { path, shape, leaf, .. } => {
                 let bound = circuit.bound();

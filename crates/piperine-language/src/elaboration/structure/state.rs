@@ -50,6 +50,8 @@ pub(in crate::elaboration) struct StructureTables {
     /// The modules refused for a cause of their own that a read through them meets: one that declares a node in generation
     /// (`reach/fields.rs`), a hoisted one that holds a placement (`hoist.rs`). A read through one of them adds no second diagnostic.
     pub(in crate::elaboration) refused_modules: BTreeSet<DeclarationId>,
+    /// The `if`s and `match`es of each module whose arms make structure, found once (`conditional_arms.rs`).
+    pub(super) structural_choices: BTreeMap<DeclarationId, Vec<BodyExpressionId>>,
     /// How many placements of a module an unrolled loop has hoisted so far, by the frame that
     /// places them (`unroll.rs`).
     pub(super) unrolled_names: BTreeMap<(usize, DeclarationId), u32>,
@@ -77,6 +79,7 @@ impl StructureTables {
             reach_frames: BTreeMap::new(),
             nested_demands: NestedDemands::known(demands),
             refused_modules: BTreeSet::new(),
+            structural_choices: BTreeMap::new(),
             unrolled_names: BTreeMap::new(),
             deferred_conditions: Vec::new(),
         }

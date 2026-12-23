@@ -134,7 +134,7 @@ fn a_convolve_in_a_loop_whose_count_does_not_fold_is_e0416() {
     let src = ConvolveDesign::design(&format!("let s = 0.0; for k in 0..(v(a, gnd) as u8) {{ s += convolve(v(a, gnd), {KERNEL}, 1.0, {RESPONSE}); }} v(o, gnd) +> s;"));
     let (codes, messages) = ConvolveDesign::refused(&src);
     assert_eq!(codes, ["E0416"], "{messages:?}");
-    assert!(messages[0].contains("a `convolve`"), "{}", messages[0]);
+    assert!(messages[0].contains("a loop whose body adds structure must have a constant trip count"), "{}", messages[0]);
 }
 
 #[test]

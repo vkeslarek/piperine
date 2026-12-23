@@ -125,7 +125,7 @@ impl TypeCheck<'_> {
     }
 
     /// Whether a pin can hold a value of `value_type`: a scalar, or a tuple, an array, a struct, an enum's
-    /// payload or an `Option` whose parts a pin can hold (§2: every part has a `Repr`).
+    /// payload whose parts a pin can hold (§2: every part has a `Repr`).
     fn pin_can_hold(&self, value_type: &ValueType) -> bool {
         !self.reader.ir.holds_text(value_type) && self.record_can_hold(value_type)
     }
@@ -139,7 +139,6 @@ impl TypeCheck<'_> {
             match t {
                 ValueType::Tuple(items) => stack.extend(items),
                 ValueType::Array(element, _) => stack.push(element),
-                ValueType::Option(inner) => stack.push(inner),
                 ValueType::Struct(id) | ValueType::Enum(id) => {
                     let Some(data) = self.reader.ir.types.get(id.index()) else { return false };
                     if !seen.insert(id.index()) {
@@ -171,7 +170,7 @@ impl TypeCheck<'_> {
     /// A hand-written `Repr`: `encode` takes the type and returns `[bool; width]`, `decode`
     /// takes `[bool; width]` and returns `Option` of the type, and `width` is at least one level.
     fn hand_written_repr(&mut self, index: usize, data: &TypeData) {
-        let ReprForm::HandWritten { width, encode, decode } = data.repr else { return };
+        let ReprForm::HandWritten { width, encode, decode, present } = data.repr else { return };
         let item = format!("type {}", data.name);
         let own = match data.kind {
             ModelTypeKind::Struct { .. } => ValueType::Struct(IrTypeId(index as u32)),
@@ -189,8 +188,17 @@ impl TypeCheck<'_> {
         if !takes(encode, &own) || encode.return_type != levels {
             self.findings.report(item.clone(), data.origin.clone(), format!("the encode of a hand-written Repr takes {own} and returns {levels}, `{}` does not", encode.name));
         }
-        if !takes(decode, &levels) || decode.return_type != ValueType::Option(Box::new(own.clone())) {
-            self.findings.report(item, data.origin.clone(), format!("the decode of a hand-written Repr takes {levels} and returns Option<{own}>, `{}` does not", decode.name));
+        if !takes(decode, &levels) || !self.holds_in_variant(&decode.return_type, present, &own) {
+            self.findings.report(item, data.origin.clone(), format!("the decode of a hand-written Repr takes {levels} and returns an enum whose variant {present} holds {own}, `{}` does not", decode.name));
+        }
+    }
+
+    /// Whether `value_type` is an enum whose variant `variant` holds exactly one field, of type `held`.
+    fn holds_in_variant(&self, value_type: &ValueType, variant: u32, held: &ValueType) -> bool {
+        let ValueType::Enum(id) = value_type else { return false };
+        match self.reader.ir.types.get(id.index()).map(|data| &data.kind) {
+            Some(ModelTypeKind::Enum { variants, .. }) => variants.get(variant as usize).is_some_and(|variant| matches!(variant.fields.as_slice(), [(_, field)] if field == held)),
+            _ => false,
         }
     }
 
@@ -217,7 +225,7 @@ impl TypeCheck<'_> {
                     return Some(format!("type {t} names a struct as an enum"));
                 }
                 ValueType::Tuple(parts) => stack.extend(parts),
-                ValueType::Array(element, _) | ValueType::Option(element) => stack.push(element),
+                ValueType::Array(element, _) => stack.push(element),
                 _ => {}
             }
         }

@@ -97,8 +97,9 @@ fn a_node_chosen_at_run_time_is_e0133_not_an_elaboration_refusal() {
 
 #[test]
 fn a_node_chosen_at_a_probe_or_a_target_is_e0133_alone() {
-    // §1.4.7: `v(if ..)` read, `v(if ..) +> ..` and `i(if ..) +> ..` are refused with `E0133` at the `if`, and no `P0001` follows
-    for statement in ["i(p, gnd) +> v(if v(p) > 0.0 { x } else { p });", "v(if v(p) > 0.0 { x } else { p }) +> 1.0;", "i(if v(p) > 0.0 { x } else { p }) +> 1.0;"] {
+    // §1.4.7: `v(if ..) +> ..` and `i(if ..) +> ..` make structure from two leaves and are refused with `E0133` at the `if`,
+    // and no `P0001` follows
+    for statement in ["v(if v(p) > 0.0 { x } else { p }) +> 1.0;", "i(if v(p) > 0.0 { x } else { p }) +> 1.0;"] {
         let src = format!("module Top() {{ signal x: Electrical; signal p: Electrical; }}\nanalog for Top {{ {statement} }}");
         let diagnostics = SourceElaboration::run(&src, "Top").expect_err("a node chosen at run time");
         assert_eq!(SourceElaboration::codes(&diagnostics), ["E0133"], "{statement}: {:?}", diagnostics.iter().map(|d| d.diagnostic.message.clone()).collect::<Vec<_>>());
@@ -136,11 +137,18 @@ fn a_node_chosen_at_elaboration_connects_through_a_template() {
 }
 
 #[test]
-fn a_node_chosen_through_a_function_that_reads_the_run_is_e0133() {
-    // §1.4.7: `if late() { x } else { p }` with `late()` reading `now()` does not fold at elaboration: the elaborator refuses it
-    // with `E0133` at the `if`, the code the checker gives a choice that reads the run where it is written
-    let src = "fn late() -> bool { now() > 1.0 }\nmodule Top() { signal x: Electrical; signal p: Electrical; }\nanalog for Top { i(p, gnd) +> v(if late() { x } else { p }); }";
-    let diagnostics = SourceElaboration::run(src, "Top").expect_err("the choice is the run's");
+fn a_node_chosen_through_a_function_that_reads_the_run_is_probed_by_arm() {
+    // §1.4.7: `if late() { x } else { p }` and `match late() { .. }`, with `late()` reading `now()`, do not fold at elaboration;
+    // at a probe each lowers to the choice over the probes of its arms. As a contribution target the choice makes structure:
+    // `E0133` at the `if`
+    let items = "fn late() -> bool { now() > 1.0 }\nmodule Top() { signal x: Electrical; signal p: Electrical; signal o: Electrical; }\n";
+    for choice in ["if late() { x } else { p }", "match late() { true => x, false => p }"] {
+        let src = format!("{items}analog for Top {{ i(x, gnd) +> v(x); i(p, gnd) +> v(p); i(o, gnd) +> v({choice}); }}");
+        let text = SourceElaboration::ir(&src, "Top").print_structural();
+        assert!(text.contains("probe(x, gnd)") && text.contains("probe(p, gnd)") && text.contains("b2.flow +>"), "{choice}: {text}");
+    }
+    let src = format!("{items}analog for Top {{ v(if late() {{ x }} else {{ p }}) +> 1.0; }}");
+    let diagnostics = SourceElaboration::run(&src, "Top").expect_err("the choice is the run's");
     assert_eq!(SourceElaboration::codes(&diagnostics), ["E0133"], "{:?}", diagnostics.iter().map(|d| d.diagnostic.message.clone()).collect::<Vec<_>>());
     assert_eq!(&src[diagnostics[0].diagnostic.span().range()], "if late() { x } else { p }");
 }
@@ -322,4 +330,26 @@ fn a_body_written_in_reverse_order_elaborates_as_written_forward() {
         };
         assert_eq!(describe(&reverse), describe(&forward), "{path}");
     }
+}
+
+#[test]
+fn elab02_ac1_a_node_chosen_at_run_time_is_probed_and_differentiated_by_arm() {
+    // ELAB-02 AC 1, §1.4.7: a probe makes no structure, so of a node chosen at run time it is the choice of the probes of the
+    // arms, and `ddx` against it the choice of the derivatives against them: `ddx(2 v(a), ..)` is 2 where `a` is taken and 0
+    // where `b` is
+    let src = "module Top() { signal a: Electrical; signal b: Electrical; signal o: Electrical; }\n\
+               analog for Top { i(a, gnd) +> v(a); i(b, gnd) +> v(b); i(o, gnd) +> v(if v(o) > 0.5 { a } else { b }) + ddx(2.0 * v(a), v(if v(o) > 0.5 { a } else { b })); }";
+    let text = SourceElaboration::ir(src, "Top").print_structural();
+    let chosen = &text[text.find("b2.flow +>").unwrap_or_else(|| panic!("the contribution to `o`:\n{text}"))..];
+    assert!(chosen.contains("probe(a, gnd)") && chosen.contains("probe(b, gnd)"), "{text}");
+    assert_eq!(chosen.matches("if ").count(), 2, "one choice for the probe and one for the derivative:\n{text}");
+}
+
+#[test]
+fn a_param_read_through_a_body_let_by_a_probed_choice_stays_settable() {
+    // ELAB-02 AC 6: the param still only chooses which node the probe reads when a `let` of the module body holds the condition
+    let src = "module Top() { signal x: Electrical; signal p: Electrical; q: f64 = 1.0; let high = q > 0.0; }\nanalog for Top { i(p, gnd) +> v(if high { x } else { p }); }";
+    let ir = SourceElaboration::ir(src, "Top");
+    let top = ir.bodies().find(|body| body.name() == "Top").expect("the body Top");
+    assert!(top.params().iter().any(|param| param.name == "q" && !param.structural), "{}", ir.print_structural());
 }

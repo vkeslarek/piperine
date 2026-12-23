@@ -819,3 +819,32 @@ fn name07_ac4_applied_two_floats_one_width_f16_f32() {
         assert_eq!(widths::WidthBench::first_commits(file, &["rem", "k_rem"]), vec![wanted.clone(), wanted], "{file}: 2.5 % 0.1");
     }
 }
+
+/// The bytes a carrier of `width` bytes holds for the small non-negative integer `value`.
+struct SmallInteger;
+
+impl SmallInteger {
+    /// `value` little-endian in `width` bytes.
+    fn bytes(value: u8, width: usize) -> Vec<u8> {
+        ValueBytes::of_pattern(u128::from(value), width)
+    }
+}
+
+#[test]
+fn edge1_0_0_uint_1_1_9999_uint() {
+    // Edge case 1 (§1.4.5, G4): `0.0 as UInt<1>` is 0 and `1.9999 as UInt<1>` is 1, truncated toward zero, folded at elaboration
+    // (`k_*`) and computed in the run (`c_*`) alike
+    let committed = widths::WidthBench::first_commits("cast_edges.msl", &["k_zero", "c_zero", "k_almost_two", "c_almost_two"]);
+    for (name, got, wanted) in [("k_zero", &committed[0], 0), ("c_zero", &committed[1], 0), ("k_almost_two", &committed[2], 1), ("c_almost_two", &committed[3], 1)] {
+        assert_eq!(*got, SmallInteger::bytes(wanted, got.len()), "{name}");
+    }
+}
+
+#[test]
+fn edge2_0_0_i8_computed_give_0() {
+    // Edge case 2 (§1.4.5, G4): `-0.0 as i8` is 0, written (`-0.0`) and computed (`0.0 * -1.0`), at elaboration and in the run
+    let names = ["k_negative_zero", "c_negative_zero", "k_computed_negative_zero", "c_computed_negative_zero"];
+    for (name, got) in names.iter().zip(widths::WidthBench::first_commits("cast_edges.msl", &names)) {
+        assert_eq!(got, vec![0], "{name}");
+    }
+}

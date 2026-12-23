@@ -7,7 +7,7 @@ use std::sync::OnceLock;
 use serde::{Deserialize, Serialize};
 
 use super::Design;
-use super::body::{BodyArgument, BodyExpressionKind, ExpressionNode, Literal, LiteralKind, PatternNode, PathNode, PathSegment, StatementNode, TypeNode};
+use super::body::{BodyArgument, BodyExpressionKind, ExpressionNode, PatternNode, PathNode, PathSegment, StatementNode, TypeNode};
 use super::declaration::{DeclarationData, DeclarationKind, FnParamData, NamespaceData, NamespaceOrigin};
 use super::crates::{CrateData, CrateGraph, DependencyData};
 use super::ids::{CrateId, DeclarationId, BodyExpressionId, FileId, PatternId, PathId, BodyStatementId, BodyTypeId};
@@ -87,7 +87,7 @@ pub struct DesignDiagnostic {
     pub diagnostic: Diagnostic,
 }
 
-/// The sorted by-name tables behind `Design::module` and `Module::signal`:
+/// The sorted by-name tables behind `Design::module` and of the signals of a module:
 /// built from the finished arenas on first use, so a design read from JSON
 /// has them too, and never part of the serialized form or of equality.
 #[derive(Default)]
@@ -161,8 +161,9 @@ impl PartialEq for NameTables {
 }
 
 impl Design {
-    /// The path literal of `expr` when it is a call of `std`'s `include_str` (§20): `include_str("path")`.
-    pub fn included_path(&self, expr: BodyExpressionId) -> Option<&Literal> {
+    /// The path argument of `expr` when it is a call of `std`'s `include_str` (§20): `include_str(path)`, the path any
+    /// expression of stage `const` (a literal, a `const`, ..), which the elaborator reads as a text.
+    pub fn include_str_argument(&self, expr: BodyExpressionId) -> Option<BodyExpressionId> {
         let BodyExpressionKind::Call { callee, arguments: args, .. } = &self.expression_node(expr).kind else { return None };
         let BodyExpressionKind::Path(path) = &self.expression_node(*callee).kind else { return None };
         let Some(PomResolution::Declaration(function)) = self.path_node(*path).segments.last().map(|segment| segment.resolution) else { return None };
@@ -170,10 +171,7 @@ impl Design {
             return None;
         }
         match args.as_slice() {
-            [BodyArgument { name: None, forward: false, value, .. }] => match &self.expression_node(*value).kind {
-                BodyExpressionKind::Literal(literal) if matches!(literal.kind, LiteralKind::Str { .. }) => Some(literal),
-                _ => None,
-            },
+            [BodyArgument { name: None, forward: false, value, .. }] => Some(*value),
             _ => None,
         }
     }

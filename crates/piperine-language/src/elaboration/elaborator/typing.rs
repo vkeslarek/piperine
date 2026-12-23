@@ -27,7 +27,7 @@ impl<'d, 't> Elaboration<'d, 't> {
 
     /// The IR type of a type of the subset; `None` when no value has it in the IR.
     pub(in crate::elaboration) fn value_type(&self, ty: &CheckedType) -> Option<ValueType> {
-        ValueTypes { arena: &self.state.values.type_arena, design: self.state.design }.of(ty)
+        ValueTypes { arena: &self.state.values.type_arena }.of(ty)
     }
 
     /// The IR type of what value code computes, binds or returns of type `ty`: [`Self::value_type`], and for a `str` the
@@ -35,13 +35,6 @@ impl<'d, 't> Elaboration<'d, 't> {
     /// where the function is inlined.
     pub(in crate::elaboration) fn computed_value_type(&self, ty: &CheckedType) -> Option<ValueType> {
         if matches!(ty, CheckedType::Str) { Some(ValueType::Text) } else { self.value_type(ty) }
-    }
-
-    /// The IR type of a value of `ty` held as one value: [`Self::value_type`], and for an `Option` the packed pair
-    /// (`ValueType::Option`), as a carrier, a param or an observable holds it.
-    pub(in crate::elaboration) fn stored_value_type(&self, ty: &CheckedType) -> Option<ValueType> {
-        let types = ValueTypes { arena: &self.state.values.type_arena, design: self.state.design };
-        types.of(ty).or_else(|| types.packed_option(ty))
     }
 
     /// `ty` with each `[_; T::WIDTH]` that is still generic (the consts evaluator folds the built-in layouts) folded
@@ -132,13 +125,6 @@ impl<'d, 't> Elaboration<'d, 't> {
             }
             _ => None,
         }
-    }
-
-    /// Whether `function` runs for recorded arguments: it has generic parameters of its own, or it is a method of a generic `impl`.
-    pub(in crate::elaboration) fn runs_for_arguments(&self, function: DeclarationId) -> bool {
-        let design = self.state.design;
-        let in_generic_impl = design.declaration_data(function).parent.is_some_and(|owner| matches!(design.declaration_data(owner).kind, DeclarationKind::Impl(_)) && design.declaration_data(owner).generics_span.is_some());
-        design.declaration_data(function).generics_span.is_some() || in_generic_impl
     }
 
     /// What the generic parameters of `function` are replaced by in the body of the instance with `arguments`: a

@@ -1,5 +1,6 @@
 //! `unwrap` of an `Option` from source through `Session`, in a design with no digital form: a `Some`
-//! gives its payload, a `None` fails the run `E0105` naming the instance and the time, for a param and for a local.
+//! gives its payload, a `None` fails the run `E0105` naming the instance and the time, for a param and for a local; and an
+//! `Option<Option<f64>>` param, the arena enum `Option` is (C148), set at run time.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -25,6 +26,12 @@ impl UnwrapDesign {
 
     /// The operating point of `design`, printing `a`.
     fn run(design: &str) -> Result<Table, Failure> {
+        Self::run_with(design, &[])
+    }
+
+    /// The operating point of `design`, printing `a`, with each `(param, text)` of `texts` set on the session first, as
+    /// `--param` sets it.
+    fn run_with(design: &str, texts: &[(&str, &str)]) -> Result<Table, Failure> {
         let directory = tempfile::tempdir().expect("tmp");
         let file = directory.path().join("unwrap.msl");
         std::fs::write(&file, design).expect("write");
@@ -32,6 +39,9 @@ impl UnwrapDesign {
         let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), print: vec!["a".into()], ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings())?;
+        for (param, text) in texts {
+            session.set_text(param, text)?;
+        }
         session.run(Rc::new(RefCell::new(Ignore)))
     }
 
@@ -92,5 +102,22 @@ impl UnwrapDesign {
             TableCell::Real(value) => *value,
             other => panic!("a real, found {other:?}"),
         }
+    }
+}
+
+/// End to end: an `Option<Option<f64>>` param, read by a `match` over both levels, runs, with its
+/// default and with each value the session sets at run time as `--param` does: `Some(Some(x))` gives `x`, `Some(None)` 3 and
+/// `None` 4, and a bare `5.0` is `Some(Some(5.0))` (§3.2.3). The conductance is the arm's value `g`, so `a` is `1 / (1/1k + g)`.
+#[test]
+fn eval01_ac6_an_option_of_an_option_param_runs_with_the_values_set_at_run_time() {
+    let design = UnwrapDesign::with(
+        "pub module Broken(p: Electrical, n: Electrical) { g: Option<Option<f64>> = Some(Some(2.0)); }\n\
+         analog for Broken { let conductance = match g { Some(Some(x)) => x, Some(None) => 3.0, None => 4.0 }; i(p, n) +> v(p, n) * conductance; }",
+    );
+    let point = Point::new("nested", "v(a)", Coordinate::OperatingPoint);
+    ToleranceContract::DC_VOLTAGE.assert(&point, 1.0 / 2.001, UnwrapDesign::value(&UnwrapDesign::run(&design).expect("run")));
+    for (text, conductance) in [("Some(None)", 3.0), ("None", 4.0), ("Some(Some(6.0))", 6.0), ("5.0", 5.0)] {
+        let table = UnwrapDesign::run_with(&design, &[("Top.x1.g", text)]).unwrap_or_else(|f| panic!("{text}: {f}"));
+        ToleranceContract::DC_VOLTAGE.assert(&point, 1.0 / (0.001 + conductance), UnwrapDesign::value(&table));
     }
 }

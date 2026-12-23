@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use piperine_abi::raw::RawDeviceType;
-use piperine_ir::{BodyId, CarrierRole, InstanceHandle, InstanceId, TypeConstant, Holder, Ir, NodeRef};
+use piperine_ir::{BodyId, CarrierRole, InstanceHandle, InstanceId, TypeConstant, Holder, Ir, NodeRef, ValueType};
 use piperine_solver::device_authoring::{AnalogError, FusedMemberPlace, SolverDomain};
 use piperine_solver::prelude::{AnalogReference, CircuitBuilder, CircuitInstance, ParamValue, BindPort, Result, TimePointRule};
 
@@ -268,6 +268,10 @@ impl<'a> PlanNetlist<'a> {
         let mut values: Vec<(&'a str, ParamValue)> = Vec::new();
         for (param, given) in body.params().iter().zip(instance.params()).filter(|(param, given)| param.default.as_ref() != Some(*given)) {
             let value = match given {
+                // a `str` param's `TEXT` leaf is no integer leaf: its index is written as the pin's own bytes
+                TypeConstant::Integer(_) if param.value_type == ValueType::Text => ParamValue::Bytes(PinLayout::bytes_in(self.ir, &param.value_type, *given).ok_or_else(|| {
+                    AnalogError::simple(SolverDomain::Device, format!("instance `{}`: param `{}` holds a constant that is no index of a text", instance.path(), param.name))
+                })?),
                 TypeConstant::Real(r) => ParamValue::Real(r.get()),
                 TypeConstant::Bool(b) => ParamValue::Bool(*b),
                 // The solver's integer leaf; an `N`-bit value fits its 64 bits.

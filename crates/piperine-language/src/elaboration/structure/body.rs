@@ -128,7 +128,7 @@ impl StructureLowering<'_, '_, '_> {
         let DeclarationKind::Port(port) = &data.kind else { return None };
         let written = self.typed_written(port.value_type)?;
         let default = if written.is_optional(self.state.design) {
-            let stored = self.values().stored_type(&written)?;
+            let stored = self.values().value_type(&written)?;
             self.digital().default_constant(&written, &stored)
         } else {
             None
@@ -177,7 +177,7 @@ impl StructureLowering<'_, '_, '_> {
         if crate::types::ParamRequirement::new(declared, self.is_omittable(&written)).is_required() {
             return None;
         }
-        let stored = self.values().stored_type(&written)?;
+        let stored = self.values().value_type(&written)?;
         self.digital().default_constant(&written, &stored)
     }
 
@@ -261,7 +261,7 @@ impl StructureLowering<'_, '_, '_> {
         let reaches = self.state.digital.structure.reaches.clone();
         let merged = scope.analog.merged.clone();
         let (node_specs, node_plans): (Vec<BodyNode>, Vec<NodePlan>) = std::mem::take(&mut self.state.digital.structure.nodes).into_iter().unzip();
-        let (mut observables, unlisted) = self.analog().body_observables(&scope, module);
+        let (mut observables, unlisted) = self.analog().body_observables(&mut scope, module);
         observables.append(&mut scope.analog.observables);
         let body = self.elaboration.state.builder.body(BodySpec {
             name,
@@ -327,7 +327,8 @@ impl StructureLowering<'_, '_, '_> {
             Some(cond) => Some(self.values().lower_expression(scope, cond)?),
             None => None,
         };
-        let structural = self.state.structure.keys.is_key(module, param);
+        // a `str` param is fixed at elaboration (§8.1.19), so no host writes it, a key of its body or not
+        let structural = ty == ValueType::Text || self.state.structure.keys.is_key(module, param);
         // a default that reads earlier params reads key params only, which the body fixes (§8.1.16)
         let default = match self.default_at(&plan, &self.state.structure.body_keys.clone()) {
             Ok(default) => default,
@@ -355,10 +356,10 @@ impl StructureLowering<'_, '_, '_> {
         Some(BodyParam { name: plan.name, value_type, default: plan.default, check: None, check_label: None, structural, origin: self.state.locator.declaration(input) })
     }
 
-    /// The type a param of the declared type `ty` holds: one value, an `Option` kept whole as `ValueType::Option`
-    /// (its pin is `{ some, v }`, explicit-unknowns P5), unpacked into its halves where a read needs them.
+    /// The type a param of the declared type `ty` holds: one value, an `Option` being the arena enum like any other.
     fn lower_param_type(&mut self, file: crate::pom::FileId, ty: crate::pom::BodyTypeId) -> Option<ValueType> {
-        let stored = self.typed_written(ty).and_then(|t| self.values().stored_type(&t));
+        // a `str` param holds the index of its text in the design's table (`ValueType::Text`)
+        let stored = self.typed_written(ty).and_then(|t| if matches!(t, CheckedType::Str) { Some(ValueType::Text) } else { self.values().value_type(&t) });
         if stored.is_none() {
             let span = self.state.design.type_node(ty).span;
             self.refuse(file, span, StructureForm::ParamOfTypeThatHasNoValue);

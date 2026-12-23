@@ -4,7 +4,7 @@
 //! of the guard or of the module result the call is written in, and a call inside that body nests the inlining.
 //!
 //! The parameters bind as `expansion.rs` binds them (the checker's slot per parameter; a handle to the caller's carrier,
-//! a `str` to its text, an `Option` to its flag and payload, any other parameter to the argument lowered where the call
+//! a `str` to its text, any other parameter to the argument lowered where the call
 //! stands) and are put back when the body is done, so two calls of one function never see each other's arguments. The
 //! body is run as the body of a `fn` called inside a `ddx` is (`symbolic.rs`): a `let` and an assignment set a name,
 //! a `for` over constant bounds unrolls, and an `if` or a `match` whose choice folds takes its branch. One that is
@@ -15,6 +15,7 @@
 use super::FunctionLowering;
 use crate::elaboration::digital::events::Disjunct;
 use crate::elaboration::analog::expansion::Environment;
+use crate::elaboration::analog::selectors::ArmSelector;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::value::patterns::PatternSubject;
 use crate::elaboration::analog::symbolic::{ExpandedBody, SymbolicFlow, SymbolicStep};
@@ -109,7 +110,7 @@ impl FunctionLowering<'_, '_, '_> {
 
     /// The disjuncts of the event `function`'s body for the call `call` with the argument `slots`, its parameters bound
     /// for the length of the walk the way an ordinary call binds them (the checker's slot per parameter: a named
-    /// argument in its place, a left-out optional one `None`, an `Option` as its flag and payload). A recursion unrolls
+    /// argument in its place, a left-out optional one `None`). A recursion unrolls
     /// while its decisions fold and is `E0126` naming the function when it does not (§3 rule 12).
     fn event_function_body(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, function: DeclarationId, mut slots: Vec<Option<BodyExpressionId>>) -> Option<Vec<Disjunct>> {
         let span = self.state.design.expression_node(call).span;
@@ -284,7 +285,7 @@ impl FunctionLowering<'_, '_, '_> {
             steps.push(SymbolicStep::Expression { expression: arms[selected].body, value: true });
             return Some(SymbolicFlow::Next);
         }
-        let subject = if self.typed(scrutinee).is_some_and(|ty| ty.is_optional(self.state.design)) { PatternSubject::RereadPair(scrutinee) } else { PatternSubject::Reread(scrutinee) };
+        let subject = PatternSubject::Reread(scrutinee);
         for arm in arms {
             let span = self.state.design.expression_node(arm.body).span;
             if arm.guard.is_some() {
@@ -311,9 +312,9 @@ impl FunctionLowering<'_, '_, '_> {
             let found = self.run_event_steps(scope, body, at);
             before.clone().restore(scope);
             let last = position + 1 == arms.len();
-            let earlier: Vec<_> = arms[..position].iter().map(|earlier| earlier.pattern).collect();
+            let earlier: Vec<_> = arms[..position].iter().map(ArmSelector::of).collect();
             for mut disjunct in found? {
-                let tests = self.values().standalone_arm_tests(scope, scrutinee, &earlier, (!last).then_some(arm.pattern))?;
+                let tests = self.values().standalone_arm_tests(scope, scrutinee, &earlier, (!last).then(|| ArmSelector::of(arm)))?;
                 let span = self.state.design.expression_node(arm.body).span;
                 for test in tests {
                     self.digital().add_conjunct(scope, test, scope.values.locals.len(), span, &mut disjunct)?;

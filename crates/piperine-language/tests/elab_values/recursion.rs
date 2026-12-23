@@ -1,4 +1,4 @@
-//! Scope: recursion that makes no structure (Part I §3 rule 12; EVAL-03, EVAL-07): it lowers as a residual recursive function,
+//! Scope: recursion that makes no structure (Part I §3 rule 12): it lowers as a residual recursive function,
 //! in `analog` included, a closure passed down or wrapped at each level too.
 
 use piperine_ir::Ir;
@@ -24,7 +24,7 @@ impl RecursiveFunctions {
     }
 }
 
-/// C157 (EVAL-03 AC 6): a recursion that passes one closure down and one that wraps it at each level elaborate to one
+/// C157: a recursion that passes one closure down and one that wraps it at each level elaborate to one
 /// recursive function each and run: `apply` of `x * 2` three times over 1 is 8, `grow` of `x` wrapped three times at 0 is 3.
 #[test]
 fn eval03_ac6_recursion_passes_one_closure_down_apply_f() {
@@ -38,7 +38,7 @@ fn eval03_ac6_recursion_passes_one_closure_down_apply_f() {
     assert_eq!(values, vec!["8".to_string(), "3".to_string()]);
 }
 
-/// C173 (EVAL-07 AC 3): a recursion that makes no structure is a residual recursive function in `analog` too, directly and
+/// C173: a recursion that makes no structure is a residual recursive function in `analog` too, directly and
 /// through two functions that call each other.
 #[test]
 fn eval07_ac3_recursion_makes_no_structure_analog_included_lower() {

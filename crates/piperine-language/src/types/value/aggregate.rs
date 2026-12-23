@@ -102,7 +102,7 @@ impl ExpressionTyping<'_, '_> {
         let data = self.state.design.declaration_data(decl).clone();
         let name = data.name.as_ref().map_or("", |n| n.text.as_str());
         if matches!(&data.kind, DeclarationKind::Struct(s) if s.bundle == Some(true)) || self.holds_carriers(decl) {
-            // the type of a handle: a bundle is named, never held (`bundle_handles.rs`)
+            // the type of a handle: a bundle is named, never held (`references.rs`)
             if self.state.modules.naming_bundle() {
                 return true;
             }

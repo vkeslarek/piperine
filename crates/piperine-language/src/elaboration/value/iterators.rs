@@ -14,7 +14,6 @@
 use super::ValueLowering;
 use piperine_ir::{BinaryOp, Expression, ExpressionId as LoweredExpr, Local, IrOrigin, Place, Statement, StatementId as LoweredStmt, UnaryOp, ValueType};
 
-use super::compound::Pair;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::refusal::forms::ValueForm;
 use crate::msl::Span;
@@ -410,7 +409,7 @@ impl ValueLowering<'_, '_, '_> {
     fn bind_pattern(&mut self, scope: &mut ElaboratorScope, pat: PatternId, value: LoweredExpr, stmts: &mut Vec<LoweredStmt>) -> Option<()> {
         let node = self.state.design.pattern_node(pat).clone();
         match node.kind {
-            // a name over an `Option` is its flag and payload (`bind_names`)
+            // a name is a local of the value's type (`bind_names`)
             BodyPatternKind::Identifier { binding, sub: None, .. } => {
                 let names = self.bind_names(scope, &[(binding, value)])?;
                 let lets = self.binding_lets(scope, &names, node.span);
@@ -669,52 +668,30 @@ impl ValueLowering<'_, '_, '_> {
         }
     }
 
-    /// `a.first()`, `a.last()`, `a.get(i)` of an array as the pair of an `Option` (H.5 rules 4 and 5):
-    /// `None` when the array has no such element, the payload then the zero. `None` after a
-    /// diagnostic.
-    pub(super) fn lower_array_option(&mut self, scope: &mut ElaboratorScope, method: CalleeMethod, recv: BodyExpressionId, args: &[BodyExpressionId], payload: ValueType, origin: IrOrigin) -> Option<Pair> {
+    /// `a.first()`, `a.last()`, `a.get(i)` of an array as the `T?` `ty` (H.5 rules 4 and 5): `None` when the array has no such
+    /// element. `None` after a diagnostic.
+    pub(super) fn lower_array_option(&mut self, scope: &mut ElaboratorScope, method: CalleeMethod, recv: BodyExpressionId, args: &[BodyExpressionId], ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let usize_ty = ValueType::UnsignedInteger(64);
         let array = self.lower_expression(scope, recv)?;
-        let ValueType::Array(_, count) = self.type_of(array) else {
+        let ValueType::Array(element, count) = self.type_of(array) else {
             self.elaboration.refuse(scope.values.file, self.state.design.expression_node(recv).span, ValueForm::ValueThatIsNotArray);
             return None;
         };
-        let literal = |this: &mut Self, value: bool| this.emit(Expression::Bool(value), ValueType::Bool, origin.clone());
-        let mut at = |this: &mut Self, index: u64| {
-            let array = this.lower_expression(scope, recv)?;
-            let index = this.emit(Expression::Integer(i128::from(index)), usize_ty.clone(), origin.clone());
-            Some(this.emit(Expression::Index { expression: array, index }, payload.clone(), origin.clone()))
+        let at = match (method, count, args) {
+            (CalleeMethod::ArrayFirst | CalleeMethod::ArrayLast, 0, _) => return self.option_value(&ty, None, origin),
+            (CalleeMethod::ArrayFirst, _, _) => self.emit(Expression::Integer(0), usize_ty.clone(), origin.clone()),
+            (CalleeMethod::ArrayLast, _, _) => self.emit(Expression::Integer(i128::from(count - 1)), usize_ty.clone(), origin.clone()),
+            (CalleeMethod::ArrayGet, _, [index]) => {
+                let wanted = self.lower_expression(scope, *index)?;
+                let limit = self.emit(Expression::Integer(i128::from(count)), usize_ty.clone(), origin.clone());
+                let inside = self.emit(Expression::Binary { operator: BinaryOp::LessThan, left: wanted, right: limit }, ValueType::Bool, origin.clone());
+                let index = self.lower_expression(scope, *index)?;
+                let read = self.emit(Expression::Index { expression: array, index }, *element, origin.clone());
+                return self.option_when(&ty, inside, read, origin);
+            }
+            _ => return None,
         };
-        match (method, count) {
-            (CalleeMethod::ArrayFirst | CalleeMethod::ArrayLast, 0) => {
-                let is = literal(self, false);
-                let val = self.zero(&payload, origin)?;
-                Some(Pair { is, value: val, literal: Some(false) })
-            }
-            (CalleeMethod::ArrayFirst, _) => {
-                let (is, val) = (literal(self, true), at(self, 0)?);
-                Some(Pair { is, value: val, literal: Some(true) })
-            }
-            (CalleeMethod::ArrayLast, _) => {
-                let (is, val) = (literal(self, true), at(self, count - 1)?);
-                Some(Pair { is, value: val, literal: Some(true) })
-            }
-            (CalleeMethod::ArrayGet, _) => {
-                let [index] = args else { return None };
-                let mut bound = |this: &mut Self| {
-                    let wanted = this.lower_expression(scope, *index)?;
-                    let limit = this.emit(Expression::Integer(i128::from(count)), usize_ty.clone(), origin.clone());
-                    Some((wanted, this.emit(Expression::Binary { operator: BinaryOp::LessThan, left: wanted, right: limit }, ValueType::Bool, origin.clone())))
-                };
-                let (_, is) = bound(self)?;
-                let (index_read, inside) = bound(self)?;
-                let array = self.lower_expression(scope, recv)?;
-                let element = self.emit(Expression::Index { expression: array, index: index_read }, payload.clone(), origin.clone());
-                let zero = self.zero(&payload, origin.clone())?;
-                let val = self.emit(Expression::If { condition: inside, then: element, otherwise: zero }, payload, origin);
-                Some(Pair { is, value: val, literal: None })
-            }
-            _ => None,
-        }
+        let read = self.emit(Expression::Index { expression: array, index: at }, *element, origin.clone());
+        self.option_value(&ty, Some(read), origin)
     }
 }

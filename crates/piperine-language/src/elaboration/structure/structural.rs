@@ -22,6 +22,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use piperine_ir::{BodyId, TypeConstant};
 
 use crate::elaboration::constants::Bindings;
+use crate::elaboration::ProbeChoices;
 use crate::elaboration::functions::instances::FunctionInstance;
 use super::body::ModulePlan;
 use crate::elaboration::elaborator::Elaboration;
@@ -161,6 +162,10 @@ impl<'a, 'd> StructuralParamReads<'a, 'd> {
             // a `match` over params and constants: the scrutinee, each guard and each arm read params only (SM-09)
             BodyExpressionKind::Match { scrutinee, arms } => self.collect(*scrutinee, depth, params) && arms.iter().all(|arm| arm.guard.is_none_or(|guard| self.collect(guard, depth, params)) && self.collect(arm.body, depth, params)),
             BodyExpressionKind::MethodCall { receiver: recv, arguments: args, .. } if self.types.method(expr).is_some() => self.collect(*recv, depth, params) && args.iter().all(|a| self.collect(a.value, depth, params)),
+            // a call of a function whose body reads nothing but its arguments is a value of what they read (§11 rule 3):
+            // `rsw.is_some()` runs `std`'s `Option::is_some`, a function like any other (C148)
+            BodyExpressionKind::MethodCall { receiver: recv, arguments: args, .. } if self.calls_a_pure_function(expr) => self.collect(*recv, depth, params) && args.iter().all(|a| self.collect(a.value, depth, params)),
+            BodyExpressionKind::Call { arguments: args, .. } if self.calls_a_pure_function(expr) => args.iter().all(|a| self.collect(a.value, depth, params)),
             BodyExpressionKind::Path(path) => match self.design.path_node(*path).segments.last().map(|s| s.resolution) {
                 Some(PomResolution::Declaration(decl)) => match &self.design.declaration_data(decl).kind {
                     // a param of a placed callee is a constant of its frame, not a read of the body
@@ -180,6 +185,67 @@ impl<'a, 'd> StructuralParamReads<'a, 'd> {
             },
             _ => false,
         }
+    }
+
+    /// Whether the call `call` names a function (or a method) whose body reads nothing but its arguments.
+    fn calls_a_pure_function(&self, call: BodyExpressionId) -> bool {
+        match self.types.callee(call) {
+            Some(crate::types::Callee::Function(function) | crate::types::Callee::Method(function)) => self.pure_function(function, &mut Vec::new()),
+            _ => false,
+        }
+    }
+
+    /// Whether the body of the function `function` reads nothing but its arguments: it calls no core function (a probe, the
+    /// environment, `now()`), no module and no function value, and every function it calls is pure as well, the one an
+    /// operator of a written `impl` runs included. A function with no body (`extern`, `intrinsic`) is not; one being walked (`visiting`, a recursion) counts as pure, so the walk ends.
+    fn pure_function(&self, function: DeclarationId, visiting: &mut Vec<DeclarationId>) -> bool {
+        if visiting.contains(&function) {
+            return true;
+        }
+        let DeclarationKind::Fn(data) = &self.design.declaration_data(function).kind else { return false };
+        let Some(body) = &data.body else { return false };
+        let walk = crate::pom::BodyWalk::new(self.design);
+        let mut expressions = Vec::new();
+        for expression in walk.block_expressions(body) {
+            walk.descendants_depth_first(expression, &mut expressions);
+        }
+        visiting.push(function);
+        let pure = expressions.into_iter().all(|expression| self.pure_expression(expression, visiting));
+        visiting.pop();
+        pure
+    }
+
+    /// Whether the expression `expression` of a function body reads nothing but the function's arguments: a call in it is
+    /// a catalogue method or a call of a pure function, and an operator a `impl` gives is the call of its function.
+    fn pure_expression(&self, expression: BodyExpressionId, visiting: &mut Vec<DeclarationId>) -> bool {
+        match &self.design.expression_node(expression).kind {
+            BodyExpressionKind::Call { .. } | BodyExpressionKind::MethodCall { .. } if self.types.method(expression).is_some() => true,
+            BodyExpressionKind::Call { .. } | BodyExpressionKind::MethodCall { .. } => match self.types.callee(expression) {
+                Some(crate::types::Callee::Function(function) | crate::types::Callee::Method(function)) => self.pure_function(function, visiting),
+                _ => false,
+            },
+            // every other expression with a callee is an operator that runs a function (§3.7.8)
+            _ => match self.types.callee(expression) {
+                Some(crate::types::Callee::Function(function) | crate::types::Callee::Method(function) | crate::types::Callee::Bound { item: function }) => self.pure_operator(function, visiting),
+                Some(crate::types::Callee::Core(_) | crate::types::Callee::Module(_)) => false,
+                None => true,
+            },
+        }
+    }
+
+    /// Whether the operator that runs `function` reads nothing but its operands: an `impl`'s function with a body is judged
+    /// by it, an `extern "intrinsic"` one is the engine's operator, and a trait's own declaration (a derive, or a call
+    /// through a bound) is pure when every written `impl` of it is.
+    fn pure_operator(&self, function: DeclarationId, visiting: &mut Vec<DeclarationId>) -> bool {
+        let DeclarationKind::Fn(data) = &self.design.declaration_data(function).kind else { return false };
+        if data.is_intrinsic() {
+            return true;
+        }
+        if data.body.is_some() {
+            return self.pure_function(function, visiting);
+        }
+        let written = self.types.implementations_of(function);
+        written.into_iter().filter(|own| *own != function).all(|own| self.pure_operator(own, visiting))
     }
 
     /// Adds the params the caller's argument for the value input `input` reads; `false` when
@@ -242,7 +308,13 @@ impl ContributionWalk<'_, '_, '_> {
                 self.statements(&behavior.body);
             }
         }
+        // beneath a placement the walk holds no params of the frame: only a condition over constants is reduced there
+        let bindings = if self.placements.is_empty() { self.keys.clone() } else { Bindings::new() };
+        let pruned = self.elaboration.structure().pruned_placements(module, &bindings);
         for call in calls {
+            if pruned.contains(&call) {
+                continue;
+            }
             let Some(callee) = self.elaboration.structure().hoisted_callee(call) else { continue };
             // a module that places itself is reported when it is hoisted (`E0341`), not walked forever
             if self.placements.iter().any(|p| self.elaboration.structure().hoisted_callee(*p) == Some(callee)) {
@@ -252,6 +324,12 @@ impl ContributionWalk<'_, '_, '_> {
             self.module(callee);
             self.placements.pop();
         }
+    }
+
+    /// The arm a condition that chooses structure takes where the walk stands (`conditional_arms.rs`).
+    fn reduced_arm(&mut self, choice: BodyExpressionId) -> Option<usize> {
+        let bindings = if self.placements.is_empty() { self.keys.clone() } else { Bindings::new() };
+        self.elaboration.structure().reduced_arm(&bindings, choice)
     }
 
     /// The contributions among `stmts` and what they hold, in source order.
@@ -272,7 +350,7 @@ impl ContributionWalk<'_, '_, '_> {
             BodyExpressionKind::Parenthesized(inner) => self.expression(inner),
             BodyExpressionKind::Block(block) => self.statements(&block.statements),
             // A condition over the key params folds: only the arm it selects is written (`lower.rs`).
-            BodyExpressionKind::If { condition: cond, then, else_ } => match self.elaboration.structure().folded_condition(&self.keys, &self.placements, cond) {
+            BodyExpressionKind::If { condition: cond, then, else_ } => match self.elaboration.structure().folded_condition(&self.keys, &self.placements, cond).or_else(|| self.reduced_arm(expr).map(|taken| taken == 0)) {
                 Some(true) => self.statements(&then.statements),
                 Some(false) => {
                     if let Some(otherwise) = else_ {
@@ -290,7 +368,7 @@ impl ContributionWalk<'_, '_, '_> {
             },
             // A scrutinee over the key params folds like an `if` condition (§11 rule 3): only the
             // arm it selects is written.
-            BodyExpressionKind::Match { scrutinee, arms } => match self.elaboration.structure().folded_arm(&self.keys, &self.placements, scrutinee, &arms) {
+            BodyExpressionKind::Match { scrutinee, arms } => match self.elaboration.structure().folded_arm(&self.keys, &self.placements, scrutinee, &arms).or_else(|| self.reduced_arm(expr)) {
                 Some(selected) => self.expression(arms[selected].body),
                 None => {
                     self.conditions.push(scrutinee);
@@ -376,13 +454,14 @@ impl StructureLowering<'_, '_, '_> {
         found.into_iter().filter(|c| potential.contains(&c.ends)).collect()
     }
 
-    /// A param of module type is structural (§8.4.6): its template selects what is placed. Every reached module has such keys, a
+    /// A param of an elaboration-value type is structural: a param of module type (§8.4.6: its template selects what is
+    /// placed) and a `str` param (§8.1.19: its text is fixed at elaboration). Every reached module has such keys, a
     /// generic module's too: each instance of it is one body per template (`modules` holds the generic ones).
     pub(in crate::elaboration) fn classify_module_param_keys(&mut self, modules: &[DeclarationId]) {
         for module in modules {
             let order = self.params_of(*module);
             for param in order.clone() {
-                if self.is_template_param(param) {
+                if self.is_template_param(param) || self.is_text_param(param) {
                     self.state.structure.keys.add(*module, param, &order);
                 }
             }
@@ -552,9 +631,12 @@ impl StructureLowering<'_, '_, '_> {
             }
         }
         let mut found = Vec::new();
+        // a choice a probe reads is a dispatch on its selector: its params stay settable (`probe_choices.rs`)
+        let types = self.state.types;
+        let probed = ProbeChoices::of(self.state.design, |call| types.core_item(call) == Some(crate::pom::LanguageItem::Ddx));
         for index in 0..self.state.design.expression_count() {
             let expr = BodyExpressionId(index as u32);
-            if !owners.contains(&self.state.design.expression_node(expr).owner) || !matches!(self.typed(expr), Some(crate::types::CheckedType::Node(_) | crate::types::CheckedType::AnyNode)) {
+            if probed.contains(&expr) || !owners.contains(&self.state.design.expression_node(expr).owner) || !matches!(self.typed(expr), Some(crate::types::CheckedType::Node(_) | crate::types::CheckedType::AnyNode)) {
                 continue;
             }
             match &self.state.design.expression_node(expr).kind {
@@ -1101,10 +1183,16 @@ impl StructureLowering<'_, '_, '_> {
         }
         let top = path.split('.').next().unwrap_or(path);
         let given = self.state.overrides.value(top, path, &plans[index].name).cloned()?;
-        // D13: the host has no text for a template; the param is bound in the source.
+        // a `str` param is fixed at elaboration: the host gives it no value (§23.1 rule 7, D-15)
+        if self.is_text_param(key) {
+            let message = format!("`{path}.{}` is a `str` param: a param of an elaboration-value type is fixed at elaboration, so a host cannot set it", plans[index].name);
+            self.report(at.0, crate::msl::Diagnostic::new("E0803", message, at.1, "a `str` param is bound in the source"));
+            return None;
+        }
+        // D13: the host has no text for a template; the param is bound in the source (§8.1.19, §23.1 rule 7).
         if self.is_template_param(key) {
             let message = format!("`{path}.{}` is a module-typed param: it is bound in the source, a host cannot give it the value {given:?}", plans[index].name);
-            self.report(at.0, crate::msl::Diagnostic::new("E0802", message, at.1, "a module-typed param is bound in the source"));
+            self.report(at.0, crate::msl::Diagnostic::new("E0803", message, at.1, "a module-typed param is bound in the source"));
             return None;
         }
         match (&given, plans[index].default) {

@@ -520,9 +520,16 @@ pub fn same<T: Repr>(a: T, b: T) -> bool {
     a.encode() == b.encode()
 }
 
-pub extern "intrinsic" fn matches_bits<const N: usize>(s: Logic<N>, pattern: str) -> bool;
+pub extern "intrinsic" fn matches_bits<const N: usize>(
+    s: Logic<N>,
+    #[stage(const)]
+    pattern: str,
+) -> bool;
 
-pub extern "intrinsic" fn logic<const N: usize>(pattern: str) -> Logic<N>;
+pub extern "intrinsic" fn logic<const N: usize>(
+    #[stage(const)]
+    pattern: str,
+) -> Logic<N>;
 ```
 
 | Function | Result |
@@ -1496,7 +1503,12 @@ pub module laplace_np<const N: usize, const D: usize>(x: f64) -> f64 where N <= 
 Interpolates a table of samples.
 
 ```rust
-pub extern "intrinsic" fn table_model<const N: usize>(x: f64, table: [(f64, f64); N], control: str) -> f64;
+pub extern "intrinsic" fn table_model<const N: usize>(
+    x: f64,
+    table: [(f64, f64); N],
+    #[stage(const)]
+    control: str,
+) -> f64;
 ```
 
 1. `table` holds `(abscissa, value)` pairs with strictly increasing abscissae. Otherwise `E0704`.
@@ -2212,7 +2224,10 @@ pub fn target(name: str, margin: f64) {
 
 ```rust
 /// The text of the file at `path`, read at elaboration (§20).
-pub extern "intrinsic" fn include_str(path: str) -> str;
+pub extern "intrinsic" fn include_str(
+    #[stage(const)]
+    path: str,
+) -> str;
 
 /// The rows `parse_table` reads: the number types, `bool` and `Option<T>` by the impls below, and structurally (P1.12) a
 /// tuple, an array and a struct whose every part has it.
@@ -2242,21 +2257,27 @@ impl<const N: usize> Integer for UInt<N> {}
 /// A signed integer is an element of `parse_hex`.
 impl<const N: usize> Integer for Int<N> {}
 
-pub extern "intrinsic" fn parse_table<Row: TableRow, const N: usize>(text: str) -> [Row; N];
+pub extern "intrinsic" fn parse_table<Row: TableRow, const N: usize>(
+    #[stage(const)]
+    text: str,
+) -> [Row; N];
 
-pub extern "intrinsic" fn parse_hex<T: Integer, const N: usize>(text: str) -> [T; N];
+pub extern "intrinsic" fn parse_hex<T: Integer, const N: usize>(
+    #[stage(const)]
+    text: str,
+) -> [T; N];
 ```
 
 
-1. `include_str` is the `fn` from a path to the text of the file (§20). `parse_table` and `parse_hex` are `fn`s from text to an array. They run at elaboration; a run never reads a file (§20).
-2. The array's element type and length are those of the `const` being initialized.
+1. `include_str` is the `fn` from a path to the text of the file (§20). `parse_table` and `parse_hex` are `fn`s from text to an array. They run at elaboration; a run never reads a file (§20). Their text is of stage `const` (Appendix B.2.1, row 1), so a call stands wherever an expression does, in an `analog` or a `digital` body as in a `const`, and is the array it reads.
+2. The array's element type and length are those of the type the call is read at: the `const` being initialized, a `let`'s annotation, a parameter (§1.4.4).
 3. `parse_table` reads one row per line, columns separated by whitespace. Each row has one number per component of `Row`.
 4. `parse_hex` reads the `$readmemh` format: hexadecimal words separated by whitespace.
-5. Text that does not fit the `const`'s type, in its rows or in their number, is the elaboration error of §20.
+5. Text that does not fit that type, in its rows or in their number, is the elaboration error of §20.
 6. Text that is not in the format at all is `E0706`.
 7. `TableRow` and `Integer` are the bounds of the two functions. They are intrinsic traits (P1.4), declared here and implemented in `std` text: `Integer` for `UInt<N>` and `Int<N>`; `TableRow` for the number types, `bool` and `Option<T>`, and structurally (P1.12) for a tuple, an array and a struct whose every part has it. `()` has no leaf and does not implement it. An `Option<T>` whose `T` has no leaf (`Option<[f64; 0]>`, `Option` of a struct with no field) does not implement it: its `None`, `none` in each of no column, could never be written. A `const` whose element type does not implement the bound is `E0180`.
 
-> **Resolution.** The signatures are schematic: the design gives only "from text to an array whose length is the `const`'s type". The element type is taken from the `const` as well.
+> **Resolution.** The signatures are schematic: the design gives only "from text to an array whose length is the `const`'s type". The element type is taken from the type the call is read at as well.
 
 > **Resolution.** In `parse_table`, blank lines are skipped and `#` starts a comment that runs to the end of the line. A number is an optional sign followed by a decimal integer, or by a real literal with no type suffix, with an SI suffix when it has one; `.5` and `1.` are accepted. So `1`, `-1`, `+1.0`, `.5` and `1.` are numbers, as a table exported from a spreadsheet or from ngspice writes them.
 

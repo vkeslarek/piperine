@@ -219,3 +219,36 @@ fn only_the_librarys_logic_prints_as_a_pattern() {
     let cell = Declared::shape_of_inductance(own).decode(&[15, 10]).expect("decodes");
     assert!(matches!(cell, TableCell::Composite(_)), "a project's own Logic is a struct: {cell:?}");
 }
+
+/// A user enum and an `Option`, each a param set by its leaves.
+const TAGGED: &str = "#[derive(Repr, PartialEq)]\nenum Mode { Idle, Run(u8) }\n\
+module Top(in clk: Bit) {\n    m: Mode = Mode::Idle;\n    o: Option<u8> = None;\n}\n\
+digital for Top {\n    on clk.rise() { emit(\"seen\", n: match m { Mode::Run(n) => n, Mode::Idle => 0 }, x: match o { Some(x) => x, None => 0 }); }\n}\n";
+
+#[test]
+fn a_tag_that_names_no_variant_is_refused_for_an_option_and_for_an_enum() {
+    // Part VIII: the leaves of an `Option` are named as every enum's (`tag`, `Some.0`), and a tag holds the discriminant of a
+    // variant, never another number (`E0802`)
+    let dir = tempfile::tempdir().expect("tmp");
+    let file = dir.path().join("bench.msl");
+    std::fs::write(&file, TAGGED).expect("write");
+    let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("transient".into()), stop: Some(2e-7), max_step: Some(1e-8), ..RequestOverrides::default() };
+    let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
+    let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
+    session.drive("clk", ParamValue::Bool(false), 0.0).expect("drive clk low");
+    session.drive("clk", ParamValue::Bool(true), 1e-7).expect("drive clk high");
+    let mut host = Host { session };
+    for path in ["Top.m.tag", "Top.o.tag"] {
+        let (code, message) = host.refused(path, 2.0);
+        assert!(code == "E0802" && message.contains(path) && message.contains("names no variant"), "{code} {message}");
+    }
+    for old in ["Top.o.some", "Top.o.value"] {
+        assert_eq!(host.refused(old, 1.0).0, "E0801", "{old} names no leaf");
+    }
+    for (path, value) in [("Top.m.tag", 1.0), ("Top.m.Run.0", 5.0), ("Top.o.tag", 1.0), ("Top.o.Some.0", 9.0)] {
+        host.session.set_at(path, value, 0.0).unwrap_or_else(|f| panic!("{path}: {f}"));
+    }
+    let seen = host.seen();
+    assert_eq!((Seen::of(&seen, "n"), Seen::of(&seen, "x")), (&ApiRecordField::Integer(5), &ApiRecordField::Integer(9)));
+}

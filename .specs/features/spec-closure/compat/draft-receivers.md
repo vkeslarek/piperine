@@ -147,7 +147,7 @@ Counts (a4-devices-and-instances.md 42, in its own table at the end): part_i_val
 | §8.1.7 | T331 (the section); T204 (its stage words) |
 | §8.1.17 | T331 |
 | §8.1.18 | T121 |
-| §8.1.19 | T63 (the core sentences); T204 (the stage words); T287 (the elaboration-value and D-15 sentences) |
+| §8.1.19 | T63 (the core sentences); T204 (the stage words); landed (T287: the elaboration-value and D-15 sentences) |
 | §8.1.21 | T204 |
 | §8.1 Errors (E0304, E0311, E0318, E0321/E0323, W0301, E0802) | T204 (`E0304`, `E0318`); T331 (`E0311`); T363 (`W0301` and the §23.1 rule 6 citation) |
 | §8.2 The discrete and the continuous expression | T204 |
@@ -415,10 +415,10 @@ Counts (a4-devices-and-instances.md 42, in its own table at the end): part_i_val
 | Entry 2: §23 intro: the session options | T396 |
 | Entry 3: §23.1 rule 9: the order of a top's in port | T340 |
 | Entry 4: §23.1 rule 6: a set re-checks every where it reaches | T396 |
-| Entry 5: §23.1 rule 7 and a new rule: a param of an elaboration-value type | T287 |
+| Entry 5: §23.1 rule 7 and a new rule: a param of an elaboration-value type | landed (T287) |
 | Entry 6: The Resolution of a composite param | landed (T31: `E0806`); T348 (the `E0802` clause) |
 | Entry 7: Errors table row E0802 | T348 |
-| Entry 7: Errors table row E0803 | T287 |
+| Entry 7: Errors table row E0803 | landed (T287) |
 | Entry 7: Errors table row E0806 | landed (T31) |
 | Entry 8: §23's option table: the default temperature | landed (T31) |
 

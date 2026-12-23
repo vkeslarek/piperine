@@ -5,6 +5,8 @@
 //! - `matches_bits(s, p)` compares the planes of `s` against the masks of the pattern; `x` constrains no level.
 
 use super::ValueLowering;
+use super::residual_lowering::ResidualValueLowering;
+use crate::evaluation::{Evaluator, ResidualLowering};
 use piperine_ir::{Expression, ExpressionId as LoweredExpr, IrOrigin, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
@@ -22,12 +24,26 @@ impl ValueLowering<'_, '_, '_> {
             (LanguageItem::LogicFunction, [pattern]) => self.lower_logic_pattern(scope, expr, *pattern, origin),
             (LanguageItem::MatchesBits, [subject, pattern]) => self.lower_matches_bits(scope, expr, *subject, *pattern, origin),
             (LanguageItem::TableModel, _) => self.lower_table_model(scope, expr, args, origin),
-            (LanguageItem::ParseTable | LanguageItem::ParseHex, _) => {
-                self.elaboration.refuse(scope.values.file, self.state.design.expression_node(expr).span, AnalogForm::ParseTableOrParseHexOutsideConst);
-                None
-            }
+            (LanguageItem::ParseTable | LanguageItem::ParseHex, _) => self.lower_parsed_array(scope, expr),
             _ => {
                 self.elaboration.refuse(scope.values.file, self.state.design.expression_node(expr).span, AnalogForm::FunctionOfCalledWithWrongNumberOf);
+                None
+            }
+        }
+    }
+
+    /// `parse_table(text)` or `parse_hex(text)` at `expr` wherever it stands: its text is of stage `const` (row 1 of T1, the
+    /// `#[stage(const)]` of the parameter), so the call is read at elaboration (§22.6.4 rule 1) and lowers to the array it
+    /// reads, as the same call in a `const` does. A text that does not fit or is not in the format is reported as there
+    /// (`E0614`, `E0706`).
+    fn lower_parsed_array(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId) -> Option<LoweredExpr> {
+        let position = scope.values.position;
+        let mut lowering = ResidualValueLowering::new(self, scope);
+        let environment = lowering.environment();
+        match Evaluator::over(lowering.engine()).known(expr, &environment) {
+            Ok(known) => lowering.known(expr, &known),
+            Err(fault) => {
+                lowering.fault(&fault, position);
                 None
             }
         }

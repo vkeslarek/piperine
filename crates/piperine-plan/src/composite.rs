@@ -7,8 +7,7 @@
 //! An array has one field per element (`num[2]`). A struct, tuple or array of nothing has no
 //! field and a size of 0. An enum lays its tag first (`tag`, none for a one-variant enum:
 //! §2 rule 5), then the widest payload, each variant's fields overlapping at the payload's start
-//! as `Variant.field`; an `Option<T>` is laid out by that same rule (`tagged`): a `BOOL` tag the host reads as `some`, then
-//! `T`'s leaves as `value`. The layout is a function of the IR type alone, so two pins of one net get equal
+//! as `Variant.field`; the source's `Option<T>` is such an enum. The layout is a function of the IR type alone, so two pins of one net get equal
 //! layouts (ABI §10). A type whose `Repr` the author wrote (`ReprForm::HandWritten`, §2: the
 //! encoding is the type's) is one leaf of its `width` levels, the narrowest unsigned integer that
 //! holds them, whatever its fields are.
@@ -79,9 +78,6 @@ impl CompositeLayout {
         Some(bytes)
     }
 }
-
-/// The tag levels of `Option<T>` as the derived-enum rule counts them: `None` and `Some`.
-const OPTION_TAG_LEVELS: u32 = 2;
 
 /// The byte widths of tags and integers: 0, 1, 2, 4 or 8 (the runtime's `Tag` and `Word`).
 struct TagWidth;
@@ -194,7 +190,6 @@ impl LeafWalk<'_> {
                 }
             }
             ValueType::Enum(id) => self.enumeration(*id, name)?,
-            ValueType::Option(inner) => self.optional(inner, name)?,
             ValueType::Text => self.scalar(leaf::TEXT, 4, name),
             ValueType::Unit => {}
             ValueType::F32 | ValueType::F16 | ValueType::F128 | ValueType::Fn(..) => return None,
@@ -259,15 +254,7 @@ impl LeafWalk<'_> {
         self.tagged(tag, &payloads)
     }
 
-    /// An `Option<T>`, the enum `std` declares for it laid out by the derived-enum rule of §2: the tag (a `BOOL`, true for `Some`),
-    /// then the payload of `Some`, `T`'s leaves as `value`. The host reads the tag as `some`.
-    fn optional(&mut self, inner: &ValueType, name: &str) -> Option<()> {
-        let tag = Some((leaf::BOOL, TagWidth::of(OPTION_TAG_LEVELS), LeafName::join(name, "some")));
-        let payloads = [Vec::new(), vec![(LeafName::join(name, "value"), inner)]];
-        self.tagged(tag, &payloads)
-    }
-
-    /// The derived-enum rule of §2 (one rule for every enum, `Option` included): the `tag` leaf, none for a one-variant enum,
+    /// The derived-enum rule of §2 (one rule for every enum): the `tag` leaf, none for a one-variant enum,
     /// then the widest payload, each variant's fields starting at the payload's first byte.
     fn tagged(&mut self, tag: Option<(u32, u32, String)>, payloads: &[Vec<(String, &ValueType)>]) -> Option<()> {
         let start = self.at;
@@ -329,18 +316,6 @@ impl ConstantBytes<'_> {
             }
             (ValueType::Enum(type_id), TypeConstant::Integer(tag)) => self.tag(*type_id, tag, at),
             (ValueType::Enum(type_id), TypeConstant::Aggregate(id)) => self.variant(*type_id, id, at),
-            (ValueType::Option(inner), TypeConstant::Aggregate(id)) => {
-                let parts = &self.ir.aggregate(id).parts;
-                let start = *at;
-                *at += TagWidth::of(OPTION_TAG_LEVELS) as usize + CompositeLayout::of(self.ir, inner)?.width() as usize;
-                let payload = parts.first().copied();
-                if let Some(part) = payload {
-                    self.out[start] = 1;
-                    let mut inner_at = start + TagWidth::of(OPTION_TAG_LEVELS) as usize;
-                    self.write(inner, part, &mut inner_at)?;
-                }
-                Some(())
-            }
             _ => None,
         }
     }

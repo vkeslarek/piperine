@@ -3,7 +3,7 @@
 use crate::elaboration::constants::{Bindings};
 use crate::pom::{self, BlockNode, CallClass, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, GenerationData, BodyPatternKind, PomResolution, BodyStatementKind};
 use crate::types::{Callee};
-use super::Elaboration;
+use super::{Elaboration, ElaboratorScope};
 
 impl<'d, 't> Elaboration<'d, 't> {
     /// `expr` without the parentheses around it.
@@ -165,6 +165,16 @@ impl<'d, 't> Elaboration<'d, 't> {
         let mut bindings = Bindings::new();
         for (param, value) in &self.state.structure.frames[frame].params {
             self.bind_param(&mut bindings, *param, *value);
+        }
+        bindings
+    }
+
+    /// The bindings the evaluator reads a value of the code being lowered in `scope` over: the params of the scope's frame,
+    /// the unrolled loop variables and, as `str` values (§1.2.9), the names a `str` param or `let` of the scope stands for.
+    pub(in crate::elaboration) fn scope_bindings(&mut self, scope: &ElaboratorScope) -> Bindings {
+        let mut bindings = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
+        for (name, text) in &scope.digital.texts {
+            self.state.constants.bind_text(&mut bindings, *name, std::sync::Arc::from(text.as_str()));
         }
         bindings
     }

@@ -566,7 +566,7 @@ fn an_array_of_nodes_written_in_place_fills_an_array_port() {
     assert_eq!(StructureReading::child_slots(&ground, "Top", "p")[1], piperine_ir::Terminal::Ground, "`gnd` is an element");
 }
 
-/// C174 (EVAL-07 AC 4): a recursion whose body makes structure (it is inlined where it stands, taking a handle) and whose
+/// C174: a recursion whose body makes structure (it is inlined where it stands, taking a handle) and whose
 /// depth is read from a probe is `E0126` naming the function.
 #[test]
 fn eval07_ac4_recursion_s_body_makes_structure_depth_not() {
@@ -574,4 +574,92 @@ fn eval07_ac4_recursion_s_body_makes_structure_depth_not() {
     let src = format!("{items}\nmodule Top() {{ signal o: Electrical; signal a: Electrical; }}\nanalog for Top {{ v(o) +> again(a, v(a) as u8); }}\n");
     let found = SourceElaboration::run(&src, "Top").expect_err("a recursion that makes structure to an unknown depth");
     assert!(found.iter().any(|d| d.diagnostic.code == "E0126" && d.diagnostic.message.contains("`again`")), "{:?}", found.iter().map(|d| (d.diagnostic.code.to_string(), d.diagnostic.message.clone())).collect::<Vec<_>>());
+}
+
+/// The sources of the unrolling rule.
+struct LoopSource;
+
+impl LoopSource {
+    /// `Top` with an output node `o`, the discrete carrier `n` and `analog` as its `analog` block, a module `Gain` with a result
+    /// declared before it.
+    fn analog(analog: &str) -> String {
+        format!("module Gain(x: f64) -> f64 {{ x * 2.0 }}\nmodule Top() {{ signal o: Electrical; signal n: Bit<u8> = 2; }}\nanalog for Top {{ {analog} }}")
+    }
+
+    /// The diagnostic codes of `src`, which `Top` must refuse.
+    fn codes(src: &str) -> Vec<String> {
+        SourceElaboration::codes(&SourceElaboration::run(src, "Top").expect_err("a loop that adds structure with no `const` trip count"))
+    }
+}
+
+#[test]
+fn elab04_ac1_trip_count_loop_whose_body_places_contributes() {
+    // ELAB-04 AC 1: a trip count later than `const` is `E0416` where the body contributes or places, `E0340` in generation
+    let contributes = LoopSource::analog("for k in 0..(v(o) as u8) { i(o) +> 1.0; }");
+    assert_eq!(LoopSource::codes(&contributes), ["E0416"]);
+    let places = LoopSource::analog("let s = 0.0; for k in 0..n { s = s + Gain(v(o)); } i(o) +> s;");
+    assert_eq!(LoopSource::codes(&places), ["E0416"]);
+    let site = LoopSource::analog("let s = 0.0; for k in 0..n { s = s + ddt(v(o)); } i(o) +> s;");
+    assert_eq!(LoopSource::codes(&site), ["E0416"]);
+    let generation = "module Top() { signal n: Bit<u8> = 2; for k in 0..n { signal each: Electrical; } }";
+    assert_eq!(LoopSource::codes(generation), ["E0340"]);
+}
+
+#[test]
+fn elab04_ac2_trip_count_such_loop_reads_param_elaborate() {
+    // ELAB-04 AC 2: a trip count that reads a param elaborates, one copy per iteration, and the param is structural
+    let top = "module Top() { signal s: Electrical; let m = M { trips: 3 }(s); }";
+    for analog in ["for k in 0..trips { i(o) +> 1.0; }", "let s = 0.0; for k in 0..trips { s = s + ddt(v(o)); } i(o) +> s;"] {
+        let src = format!("module M(o: Electrical) {{ trips: u8 = 2; }}\nanalog for M {{ {analog} }}\n{top}");
+        let ir = SourceElaboration::ir(&src, "Top");
+        let body = ir.bodies().find(|body| body.name().starts_with("M")).expect("a body of M");
+        assert!(body.params()[0].structural, "{analog}: `trips` is structural");
+        assert!(!ir.print_structural().contains("for k in"), "{analog}: the loop is unrolled\n{}", ir.print_structural());
+    }
+    // one contribution per iteration, and one site per iteration
+    let src = format!("module M(o: Electrical) {{ trips: u8 = 2; }}\nanalog for M {{ for k in 0..trips {{ i(o) +> 1.0; }} }}\n{top}");
+    assert_eq!(SourceElaboration::ir(&src, "Top").print_structural().matches(" +> ").count(), 3);
+}
+
+#[test]
+fn elab04_ac3_loop_s_body_places_nothing_contributes_nothing() {
+    // ELAB-04 AC 3: a loop whose body places nothing, contributes nothing and declares no item is a run-time loop, whatever
+    // its bounds: a param bound stays settable, and a bound a carrier or a probe gives is accepted
+    for bound in ["trips", "n", "(v(o) as u8)"] {
+        let src = format!("module M(o: Electrical) {{ trips: u8 = 2; signal n: Bit<u8> = 2; }}\nanalog for M {{ let s = 0.0; for k in 0..{bound} {{ s = s + v(o); }} i(o) +> s; }}\nmodule Top() {{ signal s: Electrical; let m = M {{ }}(s); }}");
+        let ir = SourceElaboration::ir(&src, "Top");
+        let body = ir.bodies().find(|body| body.name().starts_with("M")).expect("a body of M");
+        assert!(!body.params()[0].structural, "{bound}: `trips` stays settable");
+        assert!(ir.print_structural().contains("for k in"), "{bound}: the loop stays\n{}", ir.print_structural());
+    }
+}
+
+/// Sources whose `analog` block or body chooses, by a condition, what is placed.
+struct ChosenPlacement;
+
+impl ChosenPlacement {
+    /// The names of the placements hoisted into `Top`, whose `analog` block is `analog`.
+    fn hoisted(analog: &str) -> Vec<String> {
+        let src = format!(
+            "const WIDE: bool = true;\nconst NARROW: bool = false;\nconst MODE: u8 = 1;\nmodule Gain(x: f64) -> f64 {{ signal y: State; potential(y) }}\nanalog for Gain {{ flow(y) +> potential(y) - x * 2.0; }}\nmodule Top() {{ signal o: Electrical; signal a: Electrical; }}\nanalog for Top {{ {analog} }}"
+        );
+        let ir = SourceElaboration::ir(&src, "Top");
+        let top = ir.bodies().find(|body| body.name() == "Top").expect("the body Top");
+        top.hoisted().iter().map(|hoisted| hoisted.name.clone()).collect()
+    }
+}
+
+#[test]
+fn eval03_ac2_condition_match_whose_arm_makes_structure_has() {
+    // EVAL-03 AC 2, §8.3.14: a `const` condition of an `if` or a `match` whose arm makes structure is reduced, and the arm it
+    // does not take places nothing; a later condition reduces nothing and every arm exists
+    assert_eq!(ChosenPlacement::hoisted("let y = if WIDE { Gain(v(a)) } else { Gain(v(o)) }; v(o) +> y;"), ["Gain$0"]);
+    assert_eq!(ChosenPlacement::hoisted("let y = if NARROW { Gain(v(a)) } else { Gain(v(o)) }; v(o) +> y;"), ["Gain$1"]);
+    assert_eq!(ChosenPlacement::hoisted("let y = match MODE { 0 => Gain(v(a)), _ => Gain(v(o)) }; v(o) +> y;"), ["Gain$1"]);
+    assert_eq!(ChosenPlacement::hoisted("let y = if v(a) > 0.0 { Gain(v(a)) } else { Gain(v(o)) }; v(o) +> y;"), ["Gain$0", "Gain$1"]);
+    // a module placed in the body of `Top`: one child, of the arm the constant takes
+    let src = "const WIDE: bool = true;\nmodule Leaf(p: Electrical) {}\nmodule Top() { signal a: Electrical; signal b: Electrical; let m = if WIDE { Leaf(a) } else { Leaf(b) }; }";
+    let ir = SourceElaboration::ir(src, "Top");
+    let top = ir.bodies().find(|body| body.name() == "Top").expect("the body Top");
+    assert_eq!(top.children().len(), 1, "{}", ir.print_structural());
 }

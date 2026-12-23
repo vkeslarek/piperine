@@ -874,6 +874,7 @@ disjunction
 disjuncts
 disk
 dispatch
+dispatched
 dispatches
 display
 displays
@@ -917,6 +918,7 @@ download
 downloaded
 drain
 drained
+drawn
 draws
 drift
 drivable
@@ -1084,6 +1086,7 @@ exports
 expose
 exposed
 exposes
+exposures
 expression
 expressions
 extend
@@ -1201,6 +1204,7 @@ floor
 floored
 flop
 flow
+flowed
 flows
 flush
 flushed
@@ -1319,6 +1323,7 @@ gridded
 gridless
 ground
 group
+grouped
 grouping
 groups
 grow
@@ -2152,6 +2157,7 @@ payloads
 peak
 peek
 peel
+peeled
 pending
 per
 percent
@@ -2306,6 +2312,7 @@ provided
 provider
 provision
 provisioned
+pruned
 pseudo
 public
 published
@@ -2394,6 +2401,7 @@ rearming
 rearms
 reason
 reasons
+reassigned
 rebase
 rebases
 rebind
@@ -2403,6 +2411,7 @@ rebuilds
 rebuilt
 received
 receiver
+receivers
 receives
 recently
 recipe
@@ -2420,6 +2429,7 @@ recover
 recovers
 recovery
 rectangle
+recurs
 recurse
 recursing
 recursion
@@ -2439,6 +2449,7 @@ reexport
 reexports
 refer
 reference
+referenced
 references
 referential
 referred
@@ -2478,8 +2489,11 @@ release
 released
 releases
 reloaded
+remain
 remainder
 remains
+remember
+remembered
 remote
 removal
 remove
@@ -2514,6 +2528,7 @@ reporting
 reports
 repositories
 repository
+represent
 representable
 representative
 reproduces
@@ -2575,6 +2590,7 @@ retried
 retries
 retry
 return
+returnable
 returned
 returning
 returns
@@ -2848,6 +2864,8 @@ spared
 sparse
 spawns
 special
+specialisation
+specialise
 specialize
 specials
 specification
@@ -2963,7 +2981,9 @@ succeeds
 success
 successor
 successors
+such
 suffix
+suffixed
 suffixes
 sugar
 suite
@@ -3062,6 +3082,7 @@ that
 the
 their
 them
+themselves
 then
 there
 thermal
@@ -3201,6 +3222,7 @@ unaffected
 unambiguous
 unannounced
 unary
+unassigned
 unbind
 unbound
 uncalled
@@ -3283,6 +3305,7 @@ unresolvable
 unresolved
 unroll
 unrolled
+unrolling
 unrolls
 unsafe
 unsatisfied

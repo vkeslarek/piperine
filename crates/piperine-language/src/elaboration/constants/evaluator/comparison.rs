@@ -6,7 +6,6 @@ use piperine_numbers::half::Float16;
 use piperine_numbers::quad::Float128;
 use super::floats::Ieee754;
 use super::{CompositeKind, ConstEval, ConstFault};
-use crate::refusal::forms::{ConstantForm};
 use crate::pom::{BinaryOperator, BodyExpressionId};
 use crate::types::CheckedType;
 use crate::elaboration::value::compound::EnumLayout;
@@ -78,7 +77,7 @@ impl ConstEval<'_, '_> {
                     _ => order.is_ge(),
                 }),
             },
-            _ => Err(ConstFault::refused(expr, ConstantForm::OperatorOtherThanComparisonOnCompositeValue)),
+            _ => Err(ConstFault::mistyped(expr, "an operator other than a comparison on a composite value")),
         }
     }
 

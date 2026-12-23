@@ -35,7 +35,8 @@ impl EmbeddedPaths {
 fn every_design_gets_the_whole_runtime() {
     // the round 4 ruling (R4-2): one rule, the whole runtime for every design, so no printed form names a part the design was not
     // given; the root first, then the files of `runtime`, `runtime/numbers.rs`, every library file, `runtime/widths.rs` and
-    // `runtime/fused.rs`, and a root that re-exports the types the printer spells
+    // `runtime/fused.rs`, and a root that re-exports the types the printer spells (`IndexPosition`, the saturated read of a wide
+    // index, since T716)
     let files = Runtime::files();
     let paths = EmbeddedPaths::paths(files.clone());
     assert_eq!(
@@ -49,7 +50,7 @@ fn every_design_gets_the_whole_runtime() {
         assert!(files.iter().any(|(file, body)| *file == path && *body == text), "{path} is embedded verbatim");
     }
     let root = files[0].1;
-    for spelled in ["pub use control::{ControlDepth, ControlIndex, Panic, Trips};", "pub use integer::{Integer, UnsignedInteger, Unwrap};", "pub use numbers::half::Float16;", "pub use numbers::quad::Float128;", "pub use numbers::wide::{WideInteger, WideUnsignedInteger};", "pub use widths::{Convert, FloatRepr, IntegerRepr};", "pub mod fused;"] {
+    for spelled in ["pub use control::{ControlDepth, ControlIndex, Panic, Trips};", "pub use integer::{Integer, UnsignedInteger};", "pub use numbers::half::Float16;", "pub use numbers::quad::Float128;", "pub use numbers::wide::{WideInteger, WideUnsignedInteger};", "pub use widths::{Convert, FloatRepr, IndexPosition, IntegerRepr};", "pub mod fused;"] {
         assert!(root.contains(spelled), "the root re-exports `{spelled}`:\n{root}");
     }
     // the library's own files are what the leaf crate holds on disk: verbatim, not a copy that can drift
@@ -76,7 +77,7 @@ pub use control::{ControlDepth, ControlIndex, Panic, Trips};
 #[allow(unused_imports)]
 pub use pin::{Carried, LevelWords};
 #[allow(unused_imports)]
-pub use integer::{Integer, UnsignedInteger, Unwrap};
+pub use integer::{Integer, UnsignedInteger};
 #[allow(unused_imports)]
 pub use real::{RealDual, RuntimeReal};
 #[allow(unused_imports)]

@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 use super::TypeCheck;
 use super::walk::{CodeWalk, ExpressionVisit, WalkPosition, WalkStep};
 use crate::ids::{ExpressionId, FunctionId};
-use crate::model::{BinaryOp, DispatchArm, ValueEnvironment, Expression, IrOrigin, ModelTypeKind, Terminal, TypeVariantData, UnaryOp, ValueType};
+use crate::model::{BinaryOp, DispatchArm, ValueEnvironment, Expression, IrOrigin, ModelTypeKind, PresencePart, Terminal, TypeVariantData, UnaryOp, ValueType};
 use crate::real::IrReal;
 use crate::typing::Typing;
 
@@ -62,16 +62,15 @@ impl<'a> TypeCheck<'a> {
             Expression::Cast { expression, to } => self.cast(walk, visit, *expression, to),
             Expression::Method { method, receiver, arguments: args } => self.method_call(walk, visit, *method, *receiver, args),
             Expression::Same { first: a, second: b } => self.same(walk, visit, *a, *b),
-            Expression::LevelCast { expression, to, .. } => self.level_cast(walk, visit, *expression, to),
+            Expression::LevelCast { expression, to, part, .. } => self.level_cast(walk, visit, *expression, to, *part),
             Expression::ParamPrevious(p) => self.param_previous(walk, visit, *p),
             Expression::Derivative(k) => self.derivative_read(walk, visit, *k),
             Expression::Delay(k) => self.delay_read(walk, visit, *k),
             Expression::Convolution(k) => self.convolution_read(walk, visit, *k),
             Expression::LastAccepted(k) => self.last_accepted_read(walk, visit, *k),
             Expression::Noise(k) => self.noise_read(walk, visit, *k),
-            Expression::SessionParameter { parameter } => self.session_parameter_read(walk, visit, *parameter),
+            Expression::SessionParameter { parameter, part } => self.session_parameter_read(walk, visit, *parameter, *part),
             Expression::Fired(e) => self.fired(walk, visit, *e),
-            Expression::Unwrap { is, value, .. } => self.unwrap_form(walk, visit, *is, *value),
             Expression::Carrier(i) => self.carrier_read(walk, visit, *i),
             Expression::Others(i) => self.others_read(walk, visit, *i),
             Expression::Resolve { by_count, drives, except } => self.resolve(walk, visit, by_count, drives, *except),
@@ -84,7 +83,7 @@ impl<'a> TypeCheck<'a> {
             Expression::FunctionRef(function) => self.function_reference(walk, visit, *function),
             Expression::CallValue { callee, arguments: args } => self.call_value(walk, visit, *callee, args),
             Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } => self.aggregate_form(walk, visit),
-            Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::OptionPack { .. } | Expression::OptionPart { .. } | Expression::Default(_) => self.aggregate_form(walk, visit),
+            Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::Unwrap { .. } | Expression::Default(_) => self.aggregate_form(walk, visit),
         }
     }
 
@@ -496,9 +495,9 @@ impl<'a> TypeCheck<'a> {
     }
 
     /// A level `cast`: the type `Typing` gives it over the type arena.
-    fn level_cast(&mut self, walk: &mut CodeWalk, visit: &ExpressionVisit, expression: ExpressionId, to: &ValueType) {
+    fn level_cast(&mut self, walk: &mut CodeWalk, visit: &ExpressionVisit, expression: ExpressionId, to: &ValueType, part: PresencePart) {
         if visit.first {
-            let want = self.reader.type_of(expression).and_then(|t| Typing::level_cast(t, to, &self.reader.ir.types));
+            let want = self.reader.type_of(expression).and_then(|t| Typing::level_cast(t, to, part, &self.reader.ir.types));
             self.typed(walk, &visit.origin, visit.recorded_type, want, "`cast`");
         }
         walk.pending.push(WalkStep::Expression(expression, visit.position));
@@ -587,11 +586,15 @@ impl<'a> TypeCheck<'a> {
     }
 
     /// A read of session parameter `parameter`: an `Option<f64>` of a parameter of the body.
-    fn session_parameter_read(&mut self, walk: &CodeWalk, visit: &ExpressionVisit, parameter: u32) {
+    fn session_parameter_read(&mut self, walk: &CodeWalk, visit: &ExpressionVisit, parameter: u32, part: PresencePart) {
         if !visit.first {
             return;
         }
-        self.own(walk, &visit.origin, visit.recorded_type, &ValueType::Option(Box::new(ValueType::F64)));
+        let read = match part {
+            PresencePart::Present => ValueType::Bool,
+            PresencePart::Value => ValueType::F64,
+        };
+        self.own(walk, &visit.origin, visit.recorded_type, &read);
         if !walk.owner.in_body {
             self.wrong(walk, visit.origin.clone(), "a session parameter read outside a body".to_string());
         } else if parameter as usize >= walk.owner.session_parameters {
@@ -615,17 +618,6 @@ impl<'a> TypeCheck<'a> {
         }
     }
 
-    /// An `unwrap`: a `bool` presence flag, and the type of its value.
-    fn unwrap_form(&mut self, walk: &mut CodeWalk, visit: &ExpressionVisit, is: ExpressionId, value: ExpressionId) {
-        if visit.first {
-            self.want(walk, is, &ValueType::Bool, "the presence flag of an `unwrap`");
-            if let Some(value_ty) = self.reader.type_of(value).cloned() {
-                self.own(walk, &visit.origin, visit.recorded_type, &value_ty);
-            }
-        }
-        walk.pending.push(WalkStep::Expression(is, visit.position));
-        walk.pending.push(WalkStep::Expression(value, visit.position));
-    }
 
     /// A read of carrier `i`: in a body, the value it carries; an array of carriers read whole is the
     /// array of its elements' values.

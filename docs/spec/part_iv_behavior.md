@@ -122,6 +122,10 @@ conjunction of the conditions of the `if` and `match` arms that enclose it.
   value inputs are substituted (§8.3.9).
   - When the selectors of a branch depend on params only, its kind is fixed at elaboration, and
     those params are structural (§8.1.2).
+  - A call of a function whose body reads nothing but its arguments (no probe, no environment
+    read, no module and no function value, and only functions of which the same holds) depends
+    on what its arguments depend on: `r.is_some()` depends on `r` only. *(PARA REVISÃO,
+    pending user review)*
   - A fixed potential branch whose contributions are all the constant zero merges its two nodes.
     It keeps a flow unknown only if the module probes that flow, directly or through `inflow()`.
   - Every other potential-capable branch keeps its flow unknown.
@@ -702,7 +706,6 @@ Any of them is restricted to an analysis with a guard: `init() && analysis(Analy
 | `E0440` | retired (amendment A1): `!` on an `Event` and `bool && Event` outside a guard and a reaction body are `E0180`, naming the missing impl (`Not for Event`, `LogicalAnd<Event> for bool`) (§13 rule 1); the check stays until it is removed (phase 4g) | elaboration |
 | `E0441` | an `Event` read as a `bool` outside a guard or a reaction body; an `Event` committed where the type is not `bool`, or carried (§13 rule 8) | elaboration |
 | `E0442` | the argument of `at` is later than `discrete`, written there or reached through a function, a `let` or a value input (§13 rule 11) | elaboration |
-| `E0443` | *retired*: a `cross` or an `at` is legal in `analog` (§13 rule 10); in a reaction body or a `fn` it is `E0350` (Appendix B.2.1, rows 22 and 24) | n/a |
 | `E0444` | the `ttol` or `etol` of `cross` reads a value later than `param`: a carrier, a probe or an `analysis`-stage read (§13 rule 21) | elaboration |
 | §12.1 | a `bool` as the head of `on` (`E0430`) | elaboration |
 | §5.3 | `changed()` or `prev()` on a node (`E0230`) | elaboration |

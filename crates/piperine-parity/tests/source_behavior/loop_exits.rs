@@ -69,6 +69,34 @@ fn the_ddx_and_the_sens_of_a_value_after_a_conditional_exit_are_the_slope_of_the
 }
 
 #[test]
+fn a_break_and_a_continue_under_a_guarded_arm_give_the_slope_of_the_iterations_that_ran() {
+    // the exits of `Slopes` written as guards of `match` arms: 4 at 0.7 V (two doublings), 16 at 0.3 V (four)
+    for (top, slope) in [("GuardedExitsHigh", 4.0), ("GuardedExitsLow", 16.0)] {
+        let ddx = RUN.operating_point("loop_exits.msl", top, &["s1", "s2"]);
+        for (name, actual) in ["ddx after a guarded break", "ddx after a guarded continue"].into_iter().zip(ddx) {
+            ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, name, Coordinate::OperatingPoint), slope, actual);
+        }
+    }
+}
+
+#[test]
+fn an_exit_under_a_condition_that_reads_what_its_arm_assigns_is_taken_where_it_stands() {
+    // the arm assigns the `let` its own condition reads before it leaves: 2 after the `break`, 202 after the `continue` (two
+    // later iterations add 100), 12 with no exit, 2 after the `break` of a guarded arm, in a compiled and in an unrolled loop
+    for top in ["AssignedExitsRun", "AssignedExitsUnrolledRun"] {
+        let seen = RUN.operating_point("loop_exits.msl", top, &["o1", "o2", "o3", "o4"]);
+        for ((name, wanted), actual) in ["break", "continue", "no exit", "guarded break"].into_iter().zip([2.0, 202.0, 12.0, 2.0]).zip(seen) {
+            ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, name, Coordinate::OperatingPoint), wanted, actual);
+        }
+    }
+    // the `ddx` in the body unrolls the loop, and no iteration reaches it: the `break` leaves in the first one
+    let seen = RUN.operating_point("loop_exits.msl", "AssignedExitsUnrolledRun", &["o5", "s5"]);
+    for ((name, wanted), actual) in ["break before a ddx", "the sum of no ddx"].into_iter().zip([2.0, 0.0]).zip(seen) {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("AssignedExitsUnrolledRun", name, Coordinate::OperatingPoint), wanted, actual);
+    }
+}
+
+#[test]
 fn the_ddx_through_a_fn_that_ends_in_a_loop_left_by_a_return_compiles_and_is_its_slope() {
     // SM-05 AC 1 (spice-models SC5, the surface-potential solves of HiSIM): `newton_root` ends in a `loop` left only by a
     // `return`; its tangent function compiles (`rustc` refused the `let` of its pair, typed as never returning) and gives the

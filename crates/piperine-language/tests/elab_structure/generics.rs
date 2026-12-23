@@ -303,7 +303,7 @@ fn each_instance_of_a_generic_hand_written_repr_has_its_own_codec() {
     let ir = SourceElaboration::ir(HandWrittenPair::SOURCE, "Top");
     let mut found: Vec<(String, u32)> = Vec::new();
     for ty in ir.types() {
-        if let piperine_ir::ReprForm::HandWritten { width, encode, decode } = &ty.repr {
+        if let piperine_ir::ReprForm::HandWritten { width, encode, decode, .. } = &ty.repr {
             let instance = ty.instance.as_ref().expect("a hand-written instance is an instance").arguments.join(", ");
             assert!(ir.function(*encode).name().contains("encode") && ir.function(*encode).name().contains(&instance), "{}", ir.function(*encode).name());
             assert!(ir.function(*decode).name().contains("decode") && ir.function(*decode).name().contains(&instance), "{}", ir.function(*decode).name());

@@ -3,6 +3,8 @@
 
 fn power(x: f64, n: u8) -> f64 { if n == 0 { 1.0 } else { x * power(x, n - 1) } }
 
+module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
 module AcLevel(p: Electrical) { volts: f64 = 0.0; }
 analog for AcLevel { v(p, gnd) +> volts + ac_stim(1.0); }
 

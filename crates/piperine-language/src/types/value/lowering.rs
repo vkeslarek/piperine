@@ -63,6 +63,9 @@ impl ExpressionTyping<'_, '_> {
     /// The type of `T?` written over the type node `inner`: the enum `std` declares for it, applied to the type of `inner`.
     fn optional_type(&mut self, inner: BodyTypeId) -> Option<CheckedType> {
         let held = self.lower_type(inner)?;
+        // `T?` names the enum as the path `Option<T>` does: the enum is declared and its tag settled, whatever else reads it
+        let declaration = self.state.design.language_items().optional_type_declaration()?;
+        self.settled_tag_levels(declaration);
         CheckedType::optional(self.state.design, held)
     }
 

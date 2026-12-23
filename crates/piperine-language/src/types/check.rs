@@ -129,10 +129,10 @@ impl<'d> CheckState<'d> {
             carriers: CarrierTables::default(),
             generics: GenericsTables::default(),
             traits: std::rc::Rc::clone(&traits),
-            lookup: std::rc::Rc::new(super::MethodLookup::new(design, traits)),
+            lookup: std::rc::Rc::new(super::MethodLookup::new(design, std::rc::Rc::clone(&traits))),
             literals: Default::default(),
             positions: PositionSites::default(),
-            result: Types::empty(design),
+            result: Types::empty(design, std::rc::Rc::clone(&traits)),
         }
     }
 }

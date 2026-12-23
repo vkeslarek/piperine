@@ -118,11 +118,13 @@ impl AnalogLowering<'_, '_, '_> {
             let BodyExpressionKind::Call { arguments, .. } = self.state.design.expression_node(expression).kind.clone() else { continue };
             let Some(probe) = arguments.get(1) else { continue };
             let reported = self.state.diagnostics.len();
-            let named = self.ddx_variable(scope, probe.value);
-            self.state.diagnostics.truncate(reported);
-            if let Some((variable, _)) = named && !variables.contains(&variable) {
-                variables.push(variable);
+            // a probe of a node chosen at run time names the variable of each arm
+            for terminals in self.probe_terminals(scope, probe.value) {
+                if let Some((variable, _)) = self.ddx_variable_of(scope, probe.value, &terminals) && !variables.contains(&variable) {
+                    variables.push(variable);
+                }
             }
+            self.state.diagnostics.truncate(reported);
         }
         variables
     }
@@ -142,7 +144,6 @@ impl AnalogLowering<'_, '_, '_> {
             let Some(started) = self.tangent_before_loop(scope, binding, variable) else { continue };
             opened.push(self.start_twin(scope, local, started, &mut twins));
         }
-        opened.extend(self.open_option_twins(scope, variable, &mut twins));
         opened.extend(self.open_bound_twins(scope, variable, span, &mut twins));
         let outer_lets = scope.values.let_sources.keys().copied().collect();
         scope.values.loop_tangents.push(LoopTangents { variable, twins, outer_lets, depth });
@@ -154,7 +155,6 @@ impl AnalogLowering<'_, '_, '_> {
     fn open_bound_twins(&mut self, scope: &mut ElaboratorScope, variable: Variable, span: Span, twins: &mut BTreeMap<u32, u32>) -> Vec<(u32, LoweredExpr)> {
         let mut opened = Vec::new();
         let mut bound: Vec<u32> = scope.values.local_index.values().copied().collect();
-        bound.extend(scope.values.options.values().map(|(_, payload)| *payload));
         bound.sort_unstable();
         bound.dedup();
         for local in bound {
@@ -257,45 +257,6 @@ impl AnalogLowering<'_, '_, '_> {
             }
         }
         read.difference(&bound).copied().collect()
-    }
-
-    /// The twins of the payload locals of the `Option` lets in reach: the payload is a local of its own, the tangent of the
-    /// payload of the value the `let` was bound to.
-    fn open_option_twins(&mut self, scope: &mut ElaboratorScope, variable: Variable, twins: &mut BTreeMap<u32, u32>) -> Vec<(u32, LoweredExpr)> {
-        let mut opened = Vec::new();
-        let options: Vec<(DeclarationId, u32)> = scope.values.options.iter().map(|(binding, (_, payload))| (*binding, *payload)).collect();
-        for (binding, payload) in options {
-            let carried = Differentiation::has_tangent(&self.state.builder, &scope.values.locals[payload as usize].value_type);
-            if !carried || !scope.values.let_sources.contains_key(&binding) {
-                continue;
-            }
-            let reported = self.state.diagnostics.len();
-            let started = self.option_payload_tangent(scope, binding, variable);
-            let Some(started) = started else {
-                self.state.diagnostics.truncate(reported);
-                continue;
-            };
-            opened.push(self.start_twin(scope, payload, started, twins));
-        }
-        opened
-    }
-
-    /// The tangent against `variable` of the payload of the `Option` the `let` `binding` was bound to, read where no local is
-    /// readable; `None` after a diagnostic.
-    fn option_payload_tangent(&mut self, scope: &mut ElaboratorScope, binding: DeclarationId, variable: Variable) -> Option<LoweredExpr> {
-        let source = scope.values.let_sources.get(&binding).copied()?;
-        let mut standalone = Self::standalone_scope(scope);
-        standalone.analog.differentiated = true;
-        standalone.analog.value_input = true;
-        standalone.analog.read_limit_sites = true;
-        let pair = self.values().lower_option(&mut standalone, source)?;
-        if !standalone.values.locals.is_empty() {
-            return None;
-        }
-        scope.adopt_standalone(&mut standalone);
-        let span = self.state.design.declaration_data(binding).span;
-        let origin = self.state.locator.origin(scope.values.file, span);
-        self.differentiated(scope, pair.value, variable, None, span, &origin)
     }
 
     /// The tangent against `variable` of the value the `let` `binding` holds before the loop, read where no local is

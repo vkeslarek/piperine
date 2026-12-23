@@ -89,7 +89,6 @@ impl Display for ValueType {
             }
             ValueType::Array(element, length) => write!(f, "[{element}; {length}]"),
             ValueType::Struct(id) | ValueType::Enum(id) => write!(f, "t{}", id.0),
-            ValueType::Option(inner) => write!(f, "Option<{inner}>"),
         }
     }
 }
@@ -301,16 +300,16 @@ impl<'a> IrPrinter<'a> {
         let instance = data.instance.as_ref().map(|instance| format!("  instance of {}", instance.item)).unwrap_or_default();
         let repr = match data.repr {
             ReprForm::Derived => String::new(),
-            ReprForm::HandWritten { width, encode, decode } => {
+            ReprForm::HandWritten { width, encode, decode, present } => {
                 let name = |id: FunctionId| self.ir.functions.get(id.index()).map_or_else(|| format!("<bad function {}>", id.0), |f| IrPrinter::name(&f.name));
-                format!("  repr hand-written {width} levels, encode {}, decode {}", name(encode), name(decode))
+                format!("  repr hand-written {width} levels, encode {}, decode {} present v{present}", name(encode), name(decode))
             }
         };
         self.line(0, &format!("type t{index} = {shape}  path {}{derive}{instance}{repr}{at}", IrPrinter::name(&data.path)));
     }
 
     /// A constant as source: a scalar as `Display` writes it, a composite value spelled out through
-    /// its type (`Pair(1.0, true)`, `Tx::Data(3)`, `[1, 2]`, `Some(1.0)`); `depth` ends a cycle.
+    /// its type (`Pair(1.0, true)`, `Tx::Data(3)`, `[1, 2]`); `depth` ends a cycle.
     fn constant(&self, value: &TypeConstant, depth: usize) -> String {
         if let TypeConstant::Wide(id) = value {
             return self.wide_text(*id);
@@ -328,8 +327,7 @@ impl<'a> IrPrinter<'a> {
             ValueType::Array(..) => format!("[{list}]"),
             ValueType::Struct(value_type) => format!("{}({list})", self.type_name(*value_type)),
             ValueType::Enum(value_type) => format!("{}({list})", self.variant_name(*value_type, data.variant.unwrap_or(u32::MAX))),
-            ValueType::Option(_) if parts.is_empty() => "None".to_string(),
-            _ => format!("Some({list})"),
+            _ => format!("<bad aggregate type {}>", data.value_type),
         }
     }
 

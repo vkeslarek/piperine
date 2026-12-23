@@ -17,7 +17,7 @@ use piperine_ir::{AggregateId, TypeConstant};
 
 use super::kept_region::KeptRegion;
 use super::{Bindings, CompositeKind, ConstEval, ConstFault};
-use crate::refusal::forms::ConstantForm;
+use crate::refusal::forms::ValueForm;
 use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyPatternKind, BodyStatementId, BodyStatementKind, DeclarationId, PatternId, PomResolution};
 
 /// The state of one probe: the unknown values made and the params read as values on some path.
@@ -109,7 +109,7 @@ impl ConstEval<'_, '_> {
 
     /// The refusal of a form the probe does not follow yet, `what` naming it (GAPS L111).
     pub(super) fn not_followed(expr: BodyExpressionId, what: &str) -> ConstFault {
-        ConstFault::refused_with(expr, ConstantForm::PresenceReadThroughFormProbeDoesNotFollow, [what.to_string()])
+        ConstFault::refused_with(expr, ValueForm::PresenceReadThroughFormProbeDoesNotFollow, [what.to_string()])
     }
 
     /// The fault `value` stands for when it is an unknown of the probe running.
@@ -194,7 +194,7 @@ impl ConstEval<'_, '_> {
         let folded = self.carried(value, bindings)?;
         let Some(pattern) = pattern else { return Ok(folded) };
         if !self.matches(pattern, folded, value, bindings)? {
-            return Err(ConstFault::refused(value, ConstantForm::RefutablePatternInLetWithoutElse));
+            return Err(ConstFault::panicked(value, "a `let` whose pattern does not match its value"));
         }
         self.locals.get(&decl).copied().ok_or_else(|| ConstFault::internal(value, "a `let` pattern that does not bind the local it names"))
     }

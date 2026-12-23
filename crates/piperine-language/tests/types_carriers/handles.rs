@@ -35,10 +35,10 @@ fn a_probe_of_a_handle_in_a_function_is_not_e0450() {
     // `E0450` for any operand (row 24 of T1)
     let handle = "fn level(a: Electrical) -> f64 { v(a) }\nmodule Top() { signal o: Electrical; }\nanalog for Top { v(o) +> level(o); }\n";
     assert!(CheckedSource::standard_findings(handle).iter().all(|(code, _)| code != "E0450"));
-    let other = "fn level(a: Electrical) -> f64 { let b = a; potential(gnd) }\nmodule Top() { signal o: Electrical; }\nanalog for Top { v(o) +> level(o); }\n";
+    let other = "fn level(a: Electrical) -> f64 { let h = (a, 1.0); potential(gnd) }\nmodule Top() { signal o: Electrical; }\nanalog for Top { v(o) +> level(o); }\n";
     let found = CheckedSource::standard_findings(other);
     // re-pinned by T223 (row 24 of T1): a probe in a function is no `E0450`, whatever its operands, since a body admits what its
-    // call site admits and `analog` admits a probe; what remains is the handle stored in the `let`, `E0133`
+    // call site admits and `analog` admits a probe; what remains is the handle stored in a tuple, `E0133`
     assert!(found.iter().all(|(code, _)| code != "E0450") && found.iter().any(|(code, _)| code == "E0133"), "{found:?}");
     let number = "fn level(x: f64) -> f64 { potential(x) }\nmodule Top() { signal o: Electrical; }\nanalog for Top { v(o) +> level(1.0); }\n";
     let found = CheckedSource::standard_findings(number);
@@ -47,22 +47,16 @@ fn a_probe_of_a_handle_in_a_function_is_not_e0450() {
 
 #[test]
 fn a_handle_returned_stored_or_written_is_e0133() {
-    // GN-11 AC 2, D12: a handle is returned (a nature-typed result, `return a`), stored in a `let`, a struct field, a
-    // tuple or array element or a closure capture, or written through, and each is `E0133` naming the handle; passing it
-    // on is the use it is for
+    // GN-11 AC 2, D12, re-pinned by T282 (§3.1.5, §3.1.6): a handle returned where the result is no reference, stored in a
+    // struct field, a tuple or array element or a closure capture, or written through is `E0133` naming the handle; passing
+    // it on, returning it as a reference and binding it to a `let` keep it a reference
     let tail = "module Top() { signal o: Electrical; }\nanalog for Top { v(o) +> call(o); }\n";
     for (function, how) in [
-        ("fn pick(a: Electrical) -> Electrical { a }", "returned"),
         ("fn pick(a: Electrical) -> f64 { return a; }", "returned"),
-        ("fn pick(a: Electrical) -> f64 { let b = a; v(b) }", "stored in a `let`"),
         ("struct Hold { n: f64 }\nfn pick(a: Electrical) -> f64 { let h = (a, 1.0); 1.0 }", "stored in a tuple element"),
         ("fn pick(a: Electrical) -> f64 { let h = [a, a]; 1.0 }", "stored in an array element"),
         ("fn pick(a: Electrical) -> f64 { let f = |x: f64| x + v(a); f(1.0) }", "captured by a closure"),
         ("fn pick(a: Bit) -> bool { a = true; true }", "written through"),
-        ("fn pick(a: Electrical) -> f64 { let c = { a }; 1.0 }", "stored in a `let`"),
-        ("fn pick(a: Electrical) -> f64 { let c = if true { a } else { a }; 1.0 }", "stored in a `let`"),
-        ("fn pick(a: Electrical) -> f64 { let c = match 1 { _ => a }; 1.0 }", "stored in a `let`"),
-        ("fn pick(a: Electrical) -> f64 { let c = if false { 1.0 } else { let d = 2.0; { a } }; 1.0 }", "stored in a `let`"),
         ("fn pick(a: Electrical) -> f64 { let h = ({ a }, 1.0); 1.0 }", "stored in a tuple element"),
         ("fn pick(a: Electrical) -> f64 { return { a }; }", "returned"),
     ] {
@@ -86,6 +80,14 @@ fn a_handle_returned_stored_or_written_is_e0133() {
     }
     let passed = "fn level(a: Electrical) -> f64 { v(a) }\nfn call(a: Electrical) -> f64 { level(a) + level(a) }\n";
     assert_eq!(CheckedSource::standard_findings(&format!("{passed}{tail}")), []);
+    // a node bound to a `let` or returned as a reference is kept a reference, in any value position that yields it
+    for function in [
+        "fn pick(a: Electrical) -> f64 { let b = a; v(b) }",
+        "fn pick(a: Electrical) -> f64 { let c = { a }; v(c) }",
+        "fn same(a: Electrical) -> Electrical { a }\nfn pick(a: Electrical) -> f64 { v(same(a)) }",
+    ] {
+        assert_eq!(CheckedSource::standard_findings(&format!("{function}\nfn call(x: Electrical) -> f64 {{ pick(x) }}\n{tail}")), [], "{function}");
+    }
 }
 
 #[test]
@@ -344,24 +346,25 @@ fn a_node_chosen_at_elaboration_is_typed_as_the_node() {
 
 #[test]
 fn a_node_chosen_at_a_node_argument_is_e0133_alone() {
-    // §1.4.7: an `if` written straight at a node argument (a probe read, a contribution target of either access, inside
-    // parentheses, as the second node, a placement's or an `Fn` bound's connection) is `E0133` and nothing else
+    // §1.4.7: an `if` written straight where it makes structure (a contribution target of either access, a placement's or an
+    // `Fn` bound's connection) is `E0133` and nothing else; a probe read makes none, inside parentheses, as the second node
+    // and through `potential` too, and is the probe of either arm
     let modules = "module R(a: Electrical, b: Electrical) { }\nanalog for R { i(a, b) +> v(a, b); }\n\
                    module H<C: Fn(Electrical, Electrical)>(a: Electrical) { cell: C; signal b: Electrical; let c = cell(a, if v(a) > 0.0 { a } else { b }); }\n";
     let choose = "if v(p) > 0.0 { x } else { p }";
     for (body, analog) in [
-        ("", format!("i(p, gnd) +> v({choose});")),
         ("", format!("v({choose}) +> 1.0;")),
         ("", format!("i({choose}) +> 1.0;")),
-        ("", format!("i(p, gnd) +> v(({choose}));")),
-        ("", format!("i(p, gnd) +> v(x, {choose});")),
-        ("", format!("i(p, gnd) +> potential({choose});")),
         ("let r = R(x, if v(x) > 0.0 { x } else { p });", String::new()),
         ("let h = H::<_>(x) { cell: R { } };", String::new()),
     ] {
         let src = format!("{modules}module Top() {{ signal x: Electrical; signal p: Electrical; k: f64 = 1.0; {body} }}\nanalog for Top {{ {analog} }}");
         let found = CheckedSource::standard_findings(&src);
         assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0133"], "{body}{analog}: {found:?}");
+    }
+    for read in [format!("v({choose})"), format!("v(({choose}))"), format!("v(x, {choose})"), format!("potential({choose})")] {
+        let src = format!("module Top() {{ signal x: Electrical; signal p: Electrical; }}\nanalog for Top {{ i(p, gnd) +> {read}; }}");
+        assert_eq!(CheckedSource::standard_findings(&src), Vec::<(String, String)>::new(), "{read}");
     }
 }
 
@@ -447,5 +450,80 @@ fn a_cycle_of_node_connections_is_hardware() {
         "module Bank(a: Electrical) { pub let c0 = D2(a); }\nmodule Top() { let b = Bank(b.c0.sn); }",
     ] {
         assert_eq!(CheckedSource::standard_findings(&format!("{modules}{top}")), Vec::<(String, String)>::new(), "{top}");
+    }
+}
+
+#[test]
+fn elab07_ac1_reference_discrete_carrier_param_stands_where_expected() {
+    // ELAB-07 AC 1 (§3.1.6): a reference to a discrete carrier reads its value where no reference type is named: a `let` with
+    // no written type is a `u8`, `id(a)` infers `T = u8`, operands and aggregates read
+    let items = "fn id<T>(x: T) -> T { x }\n";
+    for reaction in [
+        "let c = a; let n: u8 = c; d <- n;",
+        "let n: u8 = id(a); d <- n;",
+        "d <- a + a;",
+        "let pair = (a, a); let n: u8 = pair.0; d <- n;",
+        "let list = [a, a]; let n: u8 = list[1]; d <- n;",
+        "let held = Some(a); d <- held.unwrap_or(0);",
+    ] {
+        let src = format!("{items}module Top(in clk: Bit, in a: Bit<u8>, out d: Bit<u8> = 0) {{ }}\ndigital for Top {{ on clk.rise() {{ {reaction} }} }}\n");
+        assert_eq!(CheckedSource::standard_findings(&src), [], "{reaction}");
+    }
+}
+
+#[test]
+fn elab07_ac2_position_names_reference_type_let_parameter_result() {
+    // ELAB-07 AC 2 (§3.1.6): a `let`, a parameter and a result written with the reference type keep the reference, which is
+    // then read, passed on, has carrier methods and is the target of a commit; a choice of references is one too
+    let items = "fn same(c: Bit<u8>) -> Bit<u8> { c }\nfn pick(s: bool, c: Bit<u8>, e: Bit<u8>) -> Bit<u8> { if s { c } else { e } }\nfn seen(c: Bit<u8>) -> u8 { c.prev() }\n";
+    for reaction in [
+        "let c: Bit<u8> = a; d <- c;",
+        "let c: Bit<u8> = a; d <- c.prev();",
+        "let c: Bit<u8> = same(a); d <- seen(c);",
+        "let c: Bit<u8> = d; c <- a;",
+        "let c: Bit<u8> = if s { d } else { e }; c <- a;",
+        "let c: Bit<u8> = pick(s, d, e); c <- a;",
+    ] {
+        let src = format!("{items}module Top(in clk: Bit, in s: Bit, in a: Bit<u8>, out d: Bit<u8> = 0, out e: Bit<u8> = 0) {{ }}\ndigital for Top {{ on clk.rise() {{ {reaction} }} }}\n");
+        assert_eq!(CheckedSource::standard_findings(&src), [], "{reaction}");
+    }
+    // a reference is bound where it is declared, is never assigned, and a write through it keeps the rules of the carrier
+    for (reaction, code) in [
+        ("let c: Bit<u8> = a; c <- 1;", "E0222"),
+        ("let c: Bit<u8>; d <- 1;", "E0133"),
+        ("let c: Bit<u8> = d; c = 1;", "E0133"),
+    ] {
+        let src = format!("module Top(in clk: Bit, in a: Bit<u8>, out d: Bit<u8> = 0) {{ }}\ndigital for Top {{ on clk.rise() {{ {reaction} }} }}\n");
+        let found = CheckedSource::standard_findings(&src);
+        assert_eq!(found.iter().map(|(found, _)| found.as_str()).collect::<Vec<_>>(), [code], "{reaction}: {found:?}");
+    }
+}
+
+#[test]
+fn elab07_ac3_event_read_bool_outside_guard_reaction_body() {
+    // ELAB-07 AC 3 (§3.1.6, §13 rule 2): an `Event` is a `bool` in a guard and a reaction body, and `E0441` elsewhere
+    let accepted = "module Top(in clk: Bit, in a: Bit, out d: Bit = false) { }\ndigital for Top { on clk.rise() { d <- a.rise(); } }\n";
+    assert_eq!(CheckedSource::standard_findings(accepted), []);
+    let outside = "fn fired(c: Bit) -> bool { c.rise() }\nmodule Top(in clk: Bit, out d: Bit = false) { }\ndigital for Top { on clk.rise() { d <- fired(clk); } }\n";
+    let found = CheckedSource::standard_findings(outside);
+    assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0441"], "{found:?}");
+}
+
+#[test]
+fn elab11_ac1_none_some_n_written_parameter_type_option() {
+    // ELAB-11 AC 1 (§3.2.8, exception 1): `None` and `Some(n)` written for an optional reference parameter are `E0180`
+    for argument in ["None", "Some(a)", "Some(1)", "(None)"] {
+        let src = format!("fn held(c: Bit<u8>?) -> u8 {{ 0 }}\nmodule Top(in clk: Bit, in a: Bit<u8>, out d: Bit<u8> = 0) {{ }}\ndigital for Top {{ on clk.rise() {{ d <- held({argument}); }} }}\n");
+        let found = CheckedSource::standard_findings(&src);
+        assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0180"], "{argument}: {found:?}");
+    }
+}
+
+#[test]
+fn elab11_ac2_such_parameter_bound_reference_lifted_lift_call() {
+    // ELAB-11 AC 2: the parameter takes a reference, lifted, or is left out
+    for call in ["held(a)", "held()"] {
+        let src = format!("fn held(c: Bit<u8>?) -> u8 {{ 0 }}\nmodule Top(in clk: Bit, in a: Bit<u8>, out d: Bit<u8> = 0) {{ }}\ndigital for Top {{ on clk.rise() {{ d <- {call}; }} }}\n");
+        assert_eq!(CheckedSource::standard_findings(&src), [], "{call}");
     }
 }

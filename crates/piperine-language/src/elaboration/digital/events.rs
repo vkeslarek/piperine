@@ -192,17 +192,7 @@ impl DigitalLowering<'_, '_, '_> {
             }
             BodyExpressionKind::MethodCall { receiver: recv, .. } => self.method_event_disjuncts(scope, expr, *recv, origin, node.span),
             BodyExpressionKind::Call { arguments: args, .. } => self.call_event_disjuncts(scope, expr, args, origin, node.span),
-            // A module-body `let` of an event (`let tick = at(..); tick`): its value, in place.
-            BodyExpressionKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
-                Some(PomResolution::Declaration(decl)) if self.body_let_value(decl).is_some() => {
-                    let value = self.body_let_value(decl)?;
-                    self.disjuncts(scope, value)
-                }
-                _ => {
-                    self.refuse(scope.values.file, node.span, AnalogForm::NameAsEvent);
-                    None
-                }
-            },
+            BodyExpressionKind::Path(path) => self.named_event_disjuncts(scope, *path, node.span),
             _ => {
                 self.refuse(scope.values.file, node.span, AnalogForm::FormOfEvent);
                 None

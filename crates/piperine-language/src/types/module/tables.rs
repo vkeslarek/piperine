@@ -34,7 +34,7 @@ pub(in crate::types) struct ModuleTables {
     pub(super) chosen_nodes: BTreeSet<BodyExpressionId>,
     /// The `if`s and `match`es whose result is a node, judged once the whole design is typed (`judge_node_choices`).
     pub(super) node_choices: Vec<BodyExpressionId>,
-    /// Whether a bundle `struct` is being named as the type of a handle (`bundle_handles.rs`), where it is no refusal.
+    /// Whether a bundle `struct` is being named as the type of a handle (`references.rs`), where it is no refusal.
     pub(super) naming_bundle: bool,
     /// The `emit` sites seen so far.
     pub(in crate::types) records: Records,

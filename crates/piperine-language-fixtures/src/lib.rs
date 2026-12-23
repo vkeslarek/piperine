@@ -9,7 +9,8 @@
 //! - `fragments`: `FragmentSource`, a fragment of MSL wrapped into the smallest context that parses it; `prelude_design`:
 //!   `PreludeDesign`, a design over the embedded standard library and the reads of its diagnostics; `refusals`:
 //!   `ElaborationRefusals`, the codes and messages a source's elaboration refuses with.
-//! - `observable_lines`: `ObservableLines`, the `observable` lines of a structural print set apart.
+//! - `observable_lines`: `ObservableLines`, the `observable` lines of a structural print set apart; `arena_paths`:
+//!   `ArenaPaths`, a structural print with its references to the type arena named by their paths.
 //! - `implementations`: `ImplementationScan`, the scan of every declaration the impl index of a design replaces.
 //! - `std_crate`: `StdCrate`, a standard library written in a test and a root crate over it.
 //! - `twin`: `TwinSource`, a twin of `tests/e2e/twins/` loaded from disk.
@@ -19,6 +20,7 @@
 
 #![deny(missing_docs)]
 
+pub mod arena_paths;
 pub mod buck;
 pub mod checked;
 pub mod elaboration;

@@ -44,6 +44,8 @@ pub enum RecordArgument {
 #[derive(Debug, Clone)]
 pub struct Types<'d> {
     pub(super) design: &'d Design,
+    /// The traits and `impl`s of the design (§3.7), the check's own table.
+    pub(super) traits: std::rc::Rc<super::ImplTable<'d>>,
     pub(super) expressions: Vec<Option<CheckedType>>,
     pub(super) locals: BTreeMap<DeclarationId, CheckedType>,
     pub(super) methods: BTreeMap<BodyExpressionId, CalleeMethod>,
@@ -60,6 +62,8 @@ pub struct Types<'d> {
     pub(super) deferred_coverage: super::carrier::coverage::DeferredCoverage,
     pub(super) builtins: BTreeMap<BodyExpressionId, Builtin>,
     pub(super) event_reads: BTreeSet<BodyExpressionId>,
+    /// The `if`s that choose, by what the run computes, the node a probe reads: each probe of one is the probe of either arm.
+    pub(super) probe_choices: BTreeSet<BodyExpressionId>,
     pub(super) widths: BTreeMap<BodyExpressionId, u32>,
     /// The integer literals whose type has a width of the enclosing generic item (`Int<N>`), by file and span, each with
     /// whether it is the operand of a unary `-`: the check cannot judge their range, each instance does (§1.4.9, `E0909`).
@@ -70,7 +74,7 @@ pub struct Types<'d> {
     pub(super) enum_tags: BTreeMap<DeclarationId, super::EnumTag>,
     pub(super) written: BTreeMap<BodyTypeId, CheckedType>,
     pub(super) obligations: BTreeMap<DeclarationId, Vec<super::Obligation>>,
-    /// The parameters of the functions of the check that are handles (`handles.rs`).
+    /// The parameters of the functions of the check that are handles, and the `let`s that are bound references (`references.rs`).
     pub(super) handles: std::collections::BTreeSet<DeclarationId>,
     /// The `impl Resolve` each value written to a resolved carrier picked: by the value expression (`nature.rs`).
     pub(super) drive_impls: BTreeMap<BodyExpressionId, DeclarationId>,
@@ -211,7 +215,7 @@ pub struct ImplHeader {
 
 impl PartialEq for Types<'_> {
     fn eq(&self, other: &Self) -> bool {
-        self.expressions == other.expressions && self.locals == other.locals && self.methods == other.methods && self.callees == other.callees && self.bindings == other.bindings && self.reached == other.reached && self.somes == other.somes && self.omissions == other.omissions && self.lifts == other.lifts && self.carriers == other.carriers && self.builtins == other.builtins && self.event_reads == other.event_reads && self.widths == other.widths && self.layouts == other.layouts && self.enum_tags == other.enum_tags && self.written == other.written && self.emits == other.emits && self.assigned == other.assigned
+        self.expressions == other.expressions && self.locals == other.locals && self.methods == other.methods && self.callees == other.callees && self.bindings == other.bindings && self.reached == other.reached && self.somes == other.somes && self.omissions == other.omissions && self.lifts == other.lifts && self.carriers == other.carriers && self.builtins == other.builtins && self.event_reads == other.event_reads && self.probe_choices == other.probe_choices && self.widths == other.widths && self.layouts == other.layouts && self.enum_tags == other.enum_tags && self.written == other.written && self.emits == other.emits && self.assigned == other.assigned
     }
 }
 
@@ -251,9 +255,10 @@ impl Types<'_> {
 
 impl<'d> Types<'d> {
     /// The empty table of a check of `design`, which the check fills as it goes.
-    pub(super) fn empty(design: &'d Design) -> Self {
+    pub(super) fn empty(design: &'d Design, traits: std::rc::Rc<super::ImplTable<'d>>) -> Self {
         Types {
             design,
+            traits,
             expressions: vec![None; design.expression_count()],
             locals: BTreeMap::new(),
             methods: BTreeMap::new(),
@@ -267,6 +272,7 @@ impl<'d> Types<'d> {
             deferred_coverage: super::carrier::coverage::DeferredCoverage::default(),
             builtins: BTreeMap::new(),
             event_reads: BTreeSet::new(),
+            probe_choices: BTreeSet::new(),
             widths: BTreeMap::new(),
             generic_width_literals: std::collections::HashMap::new(),
             layouts: BTreeMap::new(),
@@ -392,6 +398,11 @@ impl<'d> Types<'d> {
     /// whether it fired in the microstep (§13 rules 2 and 9). Its type is `bool`.
     pub fn event_read(&self, expr: BodyExpressionId) -> bool {
         self.event_reads.contains(&expr)
+    }
+
+    /// Whether `expr` is an `if` that chooses at run time the node a probe reads (§1.4.7): the probe dispatches on it.
+    pub fn is_probe_choice(&self, expr: BodyExpressionId) -> bool {
+        self.probe_choices.contains(&expr)
     }
 
     /// The value of the const expression `expr` of a generic item for an instantiation: `values` gives each
@@ -560,6 +571,12 @@ impl<'d> Types<'d> {
     /// `Some` with whether it is the operand of a unary `-`, `None` for a literal the check judged (§1.4.9).
     pub fn generic_width_literal(&self, file: FileId, span: Span) -> Option<bool> {
         self.generic_width_literals.get(&(file, span)).copied()
+    }
+
+    /// What every written `impl` of the trait of the function `item` gives for it: what a call through a bound, or a derived
+    /// operator over a type's parts, may run.
+    pub fn implementations_of(&self, item: DeclarationId) -> Vec<DeclarationId> {
+        self.traits.implementations_of(item)
     }
 
     /// What a call or a placement refers to.

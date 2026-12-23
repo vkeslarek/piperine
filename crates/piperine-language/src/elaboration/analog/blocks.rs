@@ -2,6 +2,7 @@
 //! reads and sites are lowered here; the contribution to a branch is `contribute.rs`.
 
 use super::AnalogLowering;
+use super::node_choice::{NodeOperand, NodeProbe, ProbePurpose};
 use piperine_ir::{ValueAnalysisKind, Branch, BranchKind, ValueEnvironment, Expression, ExpressionId as LoweredExpr, IrOrigin, AnalogSite, StatementId as LoweredStmt, Terminal, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
@@ -66,8 +67,8 @@ impl AnalogLowering<'_, '_, '_> {
         stmts
     }
 
-    /// A potential probe `v(a)` or `v(a, b)`: a `Probe` over the terminals of its nodes (one
-    /// node is a probe against ground).
+    /// A probe: a potential one is a `Probe` over the terminals of its nodes (one node is a probe against ground), dispatched
+    /// where a node is chosen in the run (`node_choice.rs`).
     pub(in crate::elaboration) fn lower_probe(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let node = self.state.design.expression_node(expr).clone();
         let BodyExpressionKind::Call { callee, arguments: args, .. } = &node.kind else { return None };
@@ -81,15 +82,18 @@ impl AnalogLowering<'_, '_, '_> {
             Some(slots) => slots.iter().flatten().copied().collect(),
             None => args.iter().map(|arg| arg.value).collect(),
         };
-        let mut terminals = Vec::new();
-        for operand in operands {
-            terminals.push(self.lower_terminal(scope, operand)?);
-        }
-        let (plus, minus) = match terminals[..] {
+        let operands = operands.into_iter().map(NodeOperand::Written).collect();
+        self.lower_node_probe(scope, NodeProbe { probe: expr, operands, purpose: ProbePurpose::Read { flow }, value_type: ty, origin })
+    }
+
+    /// The probe of the branch `terminals` name, its value: a potential, or with `flow` the flow.
+    pub(super) fn probe_read(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, terminals: &[Terminal], flow: bool, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+        let (plus, minus) = match *terminals {
             [plus] => (plus, Terminal::Ground),
             [plus, minus] => (plus, minus),
             _ => {
-                self.refuse(scope.values.file, node.span, AnalogForm::ProbeOfMoreThanTwoNodes);
+                let span = self.state.design.expression_node(expr).span;
+                self.refuse(scope.values.file, span, AnalogForm::ProbeOfMoreThanTwoNodes);
                 return None;
             }
         };
@@ -229,7 +233,7 @@ impl AnalogLowering<'_, '_, '_> {
     pub(in crate::elaboration) fn lower_core_function(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, item: LanguageItem, args: &[BodyExpressionId], ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expression_node(expr).span;
         match item {
-            LanguageItem::Temperature => Some(self.lower_temperature(origin)),
+            LanguageItem::Temperature => self.lower_temperature(ty, origin),
             LanguageItem::Gmin => Some(self.emit(Expression::Environment(ValueEnvironment::Gmin), ty, origin)),
             LanguageItem::SourceScale => Some(self.emit(Expression::Environment(ValueEnvironment::SourceScale), ty, origin)),
             LanguageItem::Now => Some(self.emit(Expression::Environment(ValueEnvironment::Time), ty, origin)),
@@ -248,7 +252,7 @@ impl AnalogLowering<'_, '_, '_> {
             }
             LanguageItem::AcStim => self.lower_stimulus(scope, expr, args, ty, origin),
             LanguageItem::Ddx => self.lower_ddx(scope, expr, args, origin),
-            LanguageItem::Simparam => self.lower_simparam(scope, args, origin),
+            LanguageItem::Simparam => self.lower_simparam(scope, args, ty, origin),
             _ => {
                 let name = self.state.design.language_items().declaration(item).and_then(|declaration| self.state.design.declaration_data(declaration).name.clone()).map_or_else(String::new, |name| name.text);
                 self.refuse_with(scope.values.file, span, AnalogForm::CorePrimitive, [name]);
@@ -318,8 +322,11 @@ impl AnalogLowering<'_, '_, '_> {
         let (x, f, seed) = match enabled {
             None => {
                 let mut lowered = Vec::new();
-                for arg in args {
+                for arg in args.iter().take(2) {
                     lowered.push(self.values().lower_expression(scope, *arg));
+                }
+                if let Some(seed) = args.get(2) {
+                    lowered.push(self.values().lower_payload(scope, *seed));
                 }
                 let mut lowered = lowered.into_iter();
                 (lowered.next()??, lowered.next()??, lowered.next().flatten())
@@ -330,7 +337,7 @@ impl AnalogLowering<'_, '_, '_> {
                 let x = self.values().lower_expression(&mut standalone, *args.first()?);
                 let f = self.values().lower_expression(scope, *args.get(1)?);
                 let seed = match args.get(2) {
-                    Some(seed) => Some(self.values().lower_expression(&mut standalone, *seed)),
+                    Some(seed) => Some(self.values().lower_payload(&mut standalone, *seed)),
                     None => None,
                 };
                 if !standalone.values.locals.is_empty() {
@@ -363,8 +370,10 @@ impl AnalogLowering<'_, '_, '_> {
         let guarded = !scope.analog.guards.is_empty();
         let mut standalone = Self::standalone_scope(scope);
         let mut lowered = Vec::new();
-        for arg in args {
-            let value = if guarded { self.values().lower_expression(&mut standalone, *arg) } else { self.values().lower_expression(scope, *arg) };
+        // the phase is the payload of the `Option` input it was given as
+        for (index, arg) in args.iter().enumerate() {
+            let at = if guarded { &mut standalone } else { &mut *scope };
+            let value = if index == 0 { self.values().lower_expression(at, *arg) } else { self.values().lower_payload(at, *arg) };
             lowered.push(value);
         }
         if guarded {
@@ -475,7 +484,7 @@ impl AnalogLowering<'_, '_, '_> {
         let node = self.state.design.expression_node(arg).clone();
         let file = self.state.design.declaration_data(node.owner).file;
         match self.state.design.path_node(path).segments.last().map_or(PomResolution::Unresolved, |s| s.resolution) {
-            // a handle is the node the caller passed (`handles.rs`)
+            // a handle is the node the caller passed (`references.rs`)
             PomResolution::Declaration(decl) if let Some(bound) = scope.digital.handles.get(&decl).copied() => self.lower_terminal(scope, bound),
             // a node declared in generation: the iteration's element, or the arm was not elaborated (`generation.rs`)
             PomResolution::Declaration(decl) if self.state.structure.generated.of(decl).is_some_and(|iterations| iterations.is_empty() || self.state.types.node_array(decl).is_some()) && matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Signal(_)) => {

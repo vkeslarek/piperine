@@ -7,8 +7,7 @@
 //! `variants.rs`) and no block with locals: its body is *run*, symbolically (`symbolic.rs`), over an environment that
 //! maps each parameter and each `let` of the body to the lowered expression it holds, and what the run returns is
 //! the one expression the call stands for. The call binds its parameters first: a value to its lowered argument (and
-//! to the constant it folds to, so the decisions of a recursion fold), an `Option` to the pair of its flag and its
-//! payload, a `str` to its text, a handle to the caller's node. The methods of a type, a method through a bound and
+//! to the constant it folds to, so the decisions of a recursion fold), a `str` to its text, a handle to the caller's node. The methods of a type, a method through a bound and
 //! a generic `fn` expand the same way, for the arguments their instance takes.
 
 use super::AnalogLowering;
@@ -30,8 +29,6 @@ use crate::types::{Callee, Substitution, CheckedType};
 pub(in crate::elaboration) struct Environment {
     /// A parameter or a `let`: the expression it holds.
     values: BTreeMap<DeclarationId, LoweredExpr>,
-    /// An `Option` parameter: its flag and its payload.
-    options: BTreeMap<DeclarationId, (LoweredExpr, LoweredExpr)>,
     /// A `str` parameter: its text.
     texts: BTreeMap<DeclarationId, String>,
     /// A handle parameter: the caller's node.
@@ -43,13 +40,12 @@ pub(in crate::elaboration) struct Environment {
 impl Environment {
     /// The environment `scope` has now.
     pub(in crate::elaboration) fn of(scope: &ElaboratorScope) -> Environment {
-        Environment { values: scope.analog.values.clone(), options: scope.analog.option_values.clone(), texts: scope.digital.texts.clone(), handles: scope.digital.handles.clone(), unrolled: scope.values.unrolled.clone() }
+        Environment { values: scope.analog.values.clone(), texts: scope.digital.texts.clone(), handles: scope.digital.handles.clone(), unrolled: scope.values.unrolled.clone() }
     }
 
     /// Puts this environment back in `scope`.
     pub(in crate::elaboration) fn restore(self, scope: &mut ElaboratorScope) {
         scope.analog.values = self.values;
-        scope.analog.option_values = self.options;
         scope.digital.texts = self.texts;
         scope.digital.handles = self.handles;
         scope.values.unrolled = self.unrolled;
@@ -60,8 +56,6 @@ impl Environment {
 pub(in crate::elaboration) enum ExpansionArgument {
     /// A value, and the constant it folds to when it does.
     Value { param: DeclarationId, value: LoweredExpr, folded: Option<TypeConstant> },
-    /// An `Option`: its flag and its payload.
-    Option { param: DeclarationId, flag: LoweredExpr, payload: LoweredExpr },
     /// A `str`: its text.
     Text { param: DeclarationId, text: String },
     /// A handle: the caller's node.
@@ -80,9 +74,6 @@ impl ExpansionArgument {
                         scope.values.unrolled.unbind(param);
                     }
                 }
-            }
-            ExpansionArgument::Option { param, flag, payload } => {
-                scope.analog.option_values.insert(param, (flag, payload));
             }
             ExpansionArgument::Text { param, text } => {
                 scope.digital.texts.insert(param, text);
@@ -231,11 +222,6 @@ impl AnalogLowering<'_, '_, '_> {
         for (index, (param, slot)) in params.iter().zip(slots).enumerate() {
             let local = self.typed_local(*param);
             let argument = match (local.as_ref(), *slot) {
-                (Some(local), slot) if local.is_optional(self.state.design) => {
-                    let payload = local.optional_payload(self.state.design)?;
-                    let [flag, payload] = self.values().lower_option_slot(scope, slot, payload, call)?;
-                    ExpansionArgument::Option { param: *param, flag, payload }
-                }
                 // a parameter left out is `Omittable::omitted()` of its type (§3.2.2)
                 (_, None) => ExpansionArgument::Value { param: *param, value: self.values().lower_omitted(scope, call, index)?, folded: None },
                 (_, Some(arg)) if self.state.types.handle(*param) => ExpansionArgument::Handle { param: *param, target: self.functions().handle_argument_target(scope, arg) },

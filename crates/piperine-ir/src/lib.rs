@@ -35,7 +35,7 @@ pub use reading::{Body, FunctionHandle, InstanceHandle, NatureHandle, NetHandle,
 pub use ids::{BodyId, ExpressionId, FunctionId, InstanceId, NatureId, IrNetId, NodeId, StatementId, IrTypeId, AggregateId, WideId};
 pub use model::{
     Addend, AggregateData, WideData, ValueAnalysisKind, Derives, TypeFieldsForm, ReprForm, TypeData, ModelTypeKind, TypeReach, TypeVariantData, BinaryOp, BodyData, BodyNode, Branch, BranchKind, Carrier, CarrierRole, Child, ChildValue, ConvolutionSite, TypeConstant, DelaySite, LastAcceptedSite, Derivative, Drive, NoiseSource, Observable, ObservableScope, UnlistedObservable, UnlistedPlacement, SessionParameter, TraceSite, PartialDerivative, WholeDerivative, EmitField, ValueEnvironment, Event, EventSource, Expression,
-    DispatchArm, ExpressionData, FunctionData, FunctionName, GenericInstance, Hoisted, InstanceData, Inflow, Merge, Reach, ReachedItem, Ir, LeafEnum, LevelPart, Local, MathFn, ValueMethod, IrNatureData, NetData, Holder, IrResolution, NodeAlias, NodeData, NodeRef,
+    DispatchArm, ExpressionData, FunctionData, FunctionName, GenericInstance, Hoisted, InstanceData, Inflow, Merge, Reach, ReachedItem, Ir, LeafEnum, PresencePart, Local, MathFn, ValueMethod, IrNatureData, NetData, Holder, IrResolution, NodeAlias, NodeData, NodeRef,
     NodeRole, Operator, IrOrigin, ParamOrigin, BodyParam, Place, Projection, IrQuantity, QuantityRole, DigitalReaction, AnalogSite, Statement, Stream, StreamField, StreamTable, Terminal, UnaryOp,
     ValueType, ValueExtrapolation, TableControl, TableDegree, CarrierWindow, CommitTarget, EmptyArray, NodeArray,
 };

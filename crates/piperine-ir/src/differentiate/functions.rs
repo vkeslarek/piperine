@@ -15,7 +15,7 @@
 
 use crate::build::BuildFunctionSpec;
 use crate::ids::{ExpressionId, FunctionId, StatementId};
-use crate::model::{EmitField, Expression, IrOrigin, Local, Place, Projection, Statement, ValueType};
+use crate::model::{DispatchArm, EmitField, Expression, IrOrigin, Local, Place, Projection, Statement, ValueType};
 
 use super::shape::{Part, Tangent};
 use super::statements::TangentFrame;
@@ -145,9 +145,10 @@ impl Differentiation<'_> {
         let body = self.moved(original_body, parts.layout)?;
         let mut frame = TangentFrame::of_function(self.builder, parts.locals, body);
         frame.tangent_of.extend(parts.tangent_params.iter().copied());
-        let mut inner = Differentiation { builder: &mut *self.builder, variable: self.variable, frame: Some(frame), block_locals: Vec::new(), body_locals: 0, limit_arguments: Default::default() };
+        let mut inner = Differentiation { builder: &mut *self.builder, variable: self.variable, frame: Some(frame), block_locals: Vec::new(), body_locals: 0, limit_arguments: Default::default(), unwritable: None };
         let tuple_type = pair_type.clone();
-        let body = inner.function_body(body, Vec::new(), pair_type, &mut |this, value, tangent, origin| this.add_expression(Expression::Tuple(vec![value, tangent]), tuple_type.clone(), origin))?;
+        let body = inner.function_body(body, Vec::new(), pair_type, &mut |this, value, tangent, origin| this.add_expression(Expression::Tuple(vec![value, tangent]), tuple_type.clone(), origin));
+        let body = inner.written(body)?;
         let locals = inner.frame.take().map(|frame| frame.locals).unwrap_or_default();
         Ok((locals, body))
     }
@@ -174,6 +175,11 @@ impl Differentiation<'_> {
         match kind {
             Expression::Local(local) => Expression::Local(layout.slot(local)),
             Expression::Closure { params, body } => Expression::Closure { params: params.into_iter().map(|param| layout.slot(param)).collect(), body },
+            // an arm binds what its leaf captured to locals of the function
+            Expression::Dispatch { value, arms } => Expression::Dispatch {
+                value,
+                arms: arms.into_iter().map(|arm| DispatchArm { environment: arm.environment.into_iter().map(|local| layout.slot(local)).collect(), body: arm.body }).collect(),
+            },
             Expression::ForRange { local, low, high, inclusive, reverse, .. } => Expression::ForRange { local: layout.slot(local), low, high, inclusive, reverse, body: statements },
             Expression::Block { value, .. } => Expression::Block { statements, value },
             Expression::Loop { .. } => Expression::Loop { body: statements },

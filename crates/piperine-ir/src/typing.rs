@@ -7,7 +7,7 @@
 //! or `bool`: these rules apply once an operand is an integer, or for the operators M1 does not
 //! have.
 
-use crate::model::{BinaryOp, Carrier, ValueMethod, TypeData, ModelTypeKind, UnaryOp, ValueType};
+use crate::model::{BinaryOp, Carrier, ValueMethod, TypeData, ModelTypeKind, PresencePart, UnaryOp, ValueType};
 
 /// Checks value-form operand types and derives their result types.
 pub(crate) struct Typing;
@@ -29,9 +29,9 @@ impl Typing {
         matches!(t, ValueType::Bool | ValueType::Enum(_)) || t.is_float() || t.is_integer()
     }
 
-    /// A scalar, tuple, array, struct or `Option` accepted as a laid-out value (§2).
+    /// A scalar, tuple, array or struct accepted as a laid-out value (§2).
     pub(crate) fn laid_out(t: &ValueType) -> bool {
-        Typing::scalar(t) || matches!(t, ValueType::Text | ValueType::Unit | ValueType::Tuple(_) | ValueType::Array(..) | ValueType::Struct(_) | ValueType::Option(_))
+        Typing::scalar(t) || matches!(t, ValueType::Text | ValueType::Unit | ValueType::Tuple(_) | ValueType::Array(..) | ValueType::Struct(_))
     }
 
     /// The type of a read of a carrier holding `held`: the value (a carrier always holds one, §3.3.4).
@@ -116,7 +116,7 @@ impl Typing {
     }
 
     /// How many levels a value of this type has in the type arena `types` (§2 table): the scalars as
-    /// `levels`, a tuple, an array, an `Option` and a struct from their parts, an enum its tag then
+    /// `levels`, a tuple, an array and a struct from their parts, an enum its tag then
     /// its widest payload. `None` for an unsupported layout, invalid type reference or overflow.
     pub(crate) fn levels_in(t: &ValueType, types: &[TypeData]) -> Option<u32> {
         let sum = |parts: &[ValueType]| parts.iter().try_fold(0u32, |total, part| total.checked_add(Typing::levels_in(part, types)?));
@@ -125,7 +125,6 @@ impl Typing {
             ValueType::Unit => Some(0),
             ValueType::Tuple(parts) => sum(parts),
             ValueType::Array(element, length) => u32::try_from(*length).ok()?.checked_mul(Typing::levels_in(element, types)?),
-            ValueType::Option(inner) => Typing::levels_in(inner, types)?.checked_add(1),
             ValueType::Struct(id) => match &types.get(id.index())?.kind {
                 ModelTypeKind::Struct { fields, .. } => sum(&fields.iter().map(|(_, value_type)| value_type.clone()).collect::<Vec<_>>()),
                 ModelTypeKind::Enum { .. } => None,
@@ -148,11 +147,14 @@ impl Typing {
         fits.then_some(ValueType::Bool)
     }
 
-    /// `cast::<A, B>(value)`: `Option<to>`, when `to` has the level count of the value's type (§22.1.3
-    /// rule 3).
-    pub(crate) fn level_cast(value: &ValueType, to: &ValueType, types: &[TypeData]) -> Option<ValueType> {
+    /// One read of `cast::<A, B>(value)` (§22.1.3 rule 3), when `to` has the level count of the value's type: whether the
+    /// levels name a value (`bool`), or that value (`to`).
+    pub(crate) fn level_cast(value: &ValueType, to: &ValueType, part: PresencePart, types: &[TypeData]) -> Option<ValueType> {
         let fits = Typing::laid_out(to) && Typing::levels_in(value, types).is_some() && Typing::levels_in(value, types) == Typing::levels_in(to, types);
-        fits.then(|| ValueType::Option(Box::new(to.clone())))
+        fits.then(|| match part {
+            PresencePart::Present => ValueType::Bool,
+            PresencePart::Value => to.clone(),
+        })
     }
 
     /// The value method's result type, or `None` if the receiver or argument types do not fit.

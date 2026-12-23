@@ -32,6 +32,9 @@ pub(in crate::types) struct ValueTables {
     /// Bindings whose value could not be typed: a read of one is silent, so one mistake is
     /// one diagnostic.
     pub(super) poisoned: BTreeSet<DeclarationId>,
+    /// The reference type each call of a function that returns a reference has, the call itself reading its value
+    /// (`references.rs`).
+    pub(in crate::types) reference_calls: BTreeMap<BodyExpressionId, CheckedType>,
     /// The initializer of each `let` with a name, which says whether the name's value depends on the run.
     pub(super) let_values: BTreeMap<DeclarationId, BodyExpressionId>,
     /// Which names are places and which locals the body assigns (§1.5.12).
@@ -48,6 +51,8 @@ pub(in crate::types) struct ValueTables {
     pub(super) closure_locals: BTreeMap<DeclarationId, BodyExpressionId>,
     /// The locals bound to a closure whose parameters wait for the first call to be typed.
     pub(super) pending_closures: BTreeMap<DeclarationId, BodyExpressionId>,
+    /// The `let`s holding a generic function that no call has instantiated yet, each with the name that was written.
+    pub(super) pending_functions: BTreeMap<DeclarationId, BodyExpressionId>,
     /// The type the context expects of each call, handed down by `check_as` just before the call
     /// is typed: the result type of a call that is generic over its result (`logic`, `cast`).
     pub(super) call_expected: BTreeMap<BodyExpressionId, CheckedType>,
@@ -173,6 +178,7 @@ impl Default for ValueTables {
             event_slot: None,
             in_guard: false,
             poisoned: BTreeSet::new(),
+            reference_calls: BTreeMap::new(),
             let_values: BTreeMap::new(),
             places: Places::default(),
             lift_parts: BTreeMap::new(),
@@ -186,6 +192,7 @@ impl Default for ValueTables {
             closures: BTreeMap::new(),
             closure_locals: BTreeMap::new(),
             pending_closures: BTreeMap::new(),
+            pending_functions: BTreeMap::new(),
             call_expected: BTreeMap::new(),
             binding_results: BTreeSet::new(),
             refused_positions: BTreeSet::new(),
@@ -259,10 +266,10 @@ impl ValueTables {
         self.flow.enter_body(ExitFrame::new(result, inferred))
     }
 
-    /// The right operand of `||` or `&&` is checked: the enclosing flow back, and the type of the first `return` its closure met
-    /// while its result was found from the operand.
-    pub(in crate::types) fn leave_operand_closure(&mut self, outer: ValueFlow) -> Option<CheckedType> {
-        self.flow.leave_body(outer).and_then(|frame| frame.returned)
+    /// The right operand of `||` or `&&` is checked: the enclosing flow back, and the exit frame of its closure, with the first
+    /// `return` and the `?`s it met while its result was found from the operand.
+    pub(in crate::types) fn leave_operand_closure(&mut self, outer: ValueFlow) -> Option<ExitFrame> {
+        self.flow.leave_body(outer)
     }
 
     /// Set whether the guard of an event is being typed, and give what it was.

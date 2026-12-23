@@ -61,7 +61,7 @@ impl Ir {
             match at {
                 ValueType::Text => return true,
                 ValueType::Tuple(parts) => pending.extend(parts),
-                ValueType::Array(element, _) | ValueType::Option(element) => pending.push(element),
+                ValueType::Array(element, _) => pending.push(element),
                 ValueType::Struct(id) | ValueType::Enum(id) if seen.insert(id.index()) => match self.types.get(id.index()).map(|data| &data.kind) {
                     Some(ModelTypeKind::Struct { fields, .. }) => pending.extend(fields.iter().map(|(_, field)| field)),
                     Some(ModelTypeKind::Enum { variants, .. }) => pending.extend(variants.iter().flat_map(|variant| variant.fields.iter().map(|(_, field)| field))),

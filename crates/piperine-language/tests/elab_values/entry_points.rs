@@ -11,6 +11,7 @@ use std::path::PathBuf;
 use piperine_language::elaboration::Elaborator;
 use piperine_language::pom::Design;
 use piperine_language_fixtures::elaboration::SourceElaboration;
+use piperine_language_fixtures::arena_paths::ArenaPaths;
 use piperine_language_fixtures::observable_lines::ObservableLines;
 
 /// The six twins of `tests/e2e/twins/` and the module each places.
@@ -122,6 +123,9 @@ fn device_bodies_match_the_ir_goldens() {
     assert!(ir.check().is_empty(), "{:?}", ir.check());
     let (text, observables) = ObservableLines::split(&ir.print_structural());
     assert_eq!(observables, ObservableLines::diode(), "the named `let`s of the diode");
+    // a reference to the type arena is compared by the path of its type: the design holds the types of `std` its nets read
+    // before the `Option<f64>` of the diode, the hand-built golden only that one (T250, C148)
+    let text = ArenaPaths::named(&text);
     let blocks = |text: &str| -> std::collections::BTreeMap<String, String> {
         let mut out = std::collections::BTreeMap::new();
         let mut head = String::new();
@@ -141,7 +145,7 @@ fn device_bodies_match_the_ir_goldens() {
     };
     let ours = blocks(&text);
     for file in ["resistor", "capacitor", "vsource", "isource", "diode"] {
-        let golden = Disk::read(&["..", "piperine-ir", "tests", "golden", &format!("{file}.txt")]);
+        let golden = ArenaPaths::named(&Disk::read(&["..", "piperine-ir", "tests", "golden", &format!("{file}.txt")]));
         let theirs = blocks(&golden);
         assert!(!theirs.is_empty(), "{file}");
         for (head, block) in &theirs {
@@ -159,8 +163,8 @@ fn every_diagnostic_has_code_span_and_path() {
         ("E0317", format!("{leaf}module Top() {{ let r1 = Leaf {{ r: -1.0 }}(); }}"), Some("Top.r1.r")),
         ("E0319", "module Leaf() { r: f64; }\nmodule Top() { let l = Leaf { }(); }".to_string(), Some("Top.l")),
         ("E0341", "module Loop() { let again = Loop { }(); }\nmodule Top() { let l = Loop { }(); }".to_string(), Some("Top.l.again")),
-        // a template outside a placement is a value now (GN-21), so the unsupported pin is another form: a param of type `str`
-        ("P0001", "module Top() { a: str; }".to_string(), None),
+        // a template outside a placement is a value now (GN-21), so the unsupported pin is another form: a param of a function pointer type
+        ("P0001", "module Top() { a: fn(f64) -> f64; }".to_string(), None),
         ("E0241", "module M(p: Electrical) { }\nanalog for M { i(p, p) +> 1.0; }\nmodule Top() { signal s: Electrical; let m = M { }(s); }".to_string(), None),
         ("E0415", "module M(p: Electrical, n: Electrical) { }\nanalog for M { i(p, n) +> 1.0; v(p, n) +> 1.0; }\nmodule Top() { signal s: Electrical; let m = M { }(s, gnd); }".to_string(), None),
     ];

@@ -208,6 +208,7 @@ impl Table {
                     Probe::Shaped { path, shape, leaf, .. } => net(path).map(|bytes| Probe::shown(shape, leaf.as_deref(), &bytes)).transpose()?,
                     Probe::Term { instance, term: name } => term(instance, name).map(TableCell::Real),
                     Probe::Empty { .. } => Some(Probe::empty_array()),
+                    Probe::Constant { cell, .. } => Some(cell.clone()),
                     Probe::Variable { path, instance, name, value_type, shape } => variable(instance, name).map(|bytes| ObservablePath::cell(path, value_type, shape.as_ref(), &bytes)).transpose()?,
                 };
                 value.ok_or_else(|| Failure::Backend(format!("the operating point holds no value for `{}`", probe.label())))
@@ -289,7 +290,7 @@ impl Table {
                 held.push(Table::operating_point_cell(probe, variable)?);
                 continue;
             }
-            if let Probe::Net { path, .. } | Probe::Param { path, .. } | Probe::Shaped { path, .. } | Probe::Empty { path } = probe {
+            if let Probe::Net { path, .. } | Probe::Param { path, .. } | Probe::Shaped { path, .. } | Probe::Empty { path } | Probe::Constant { path, .. } = probe {
                 let message = format!("`{path}` is a discrete net or a param: an `ac` run prints nodes and flows, which have a phasor");
                 return Err(Failure::Host { code: "E0801", message });
             }
@@ -313,7 +314,7 @@ impl Table {
                     let phasor = match probe {
                         Probe::Node { id, .. } => step.get_node(id),
                         Probe::Flow { branch, .. } => step.get_branch(branch.clone()),
-                        Probe::Net { .. } | Probe::Param { .. } | Probe::Shaped { .. } | Probe::Term { .. } | Probe::Empty { .. } | Probe::Variable { .. } => None,
+                        Probe::Net { .. } | Probe::Param { .. } | Probe::Shaped { .. } | Probe::Term { .. } | Probe::Empty { .. } | Probe::Constant { .. } | Probe::Variable { .. } => None,
                     };
                     let phasor = phasor.ok_or_else(|| Failure::Backend(format!("the step at {} Hz holds no value for `{}`", step.frequency, probe.label())))?;
                     row.push(TableCell::Real(phasor.norm()));
@@ -403,6 +404,7 @@ impl Table {
                         },
                         Probe::Term { instance, .. } => return Err(Failure::Host { code: "E0801", message: format!("`i({instance})` is a flow term: a transient prints the flow of a potential branch") }),
                         Probe::Empty { .. } => Some(Probe::empty_array()),
+                        Probe::Constant { cell, .. } => Some(cell.clone()),
                         Probe::Variable { path, instance, name, value_type, shape } => {
                             step.operating_point_variable(instance, name).map(|bytes| ObservablePath::cell(path, value_type, shape.as_ref(), bytes)).transpose()?
                         }
@@ -556,14 +558,14 @@ mod tests {
 
     #[test]
     fn a_leaf_a_row_does_not_hold_is_the_absent_cell_and_a_missing_cell_is_a_failure() {
-        // part VIII, the absent cell: the `value` leaf of a `None` is `TableCell::Absent`, never an empty text, and the
+        // part VIII, the absent cell: the `Some.0` leaf of a `None` is `TableCell::Absent`, never an empty text, and the
         // leaves are those of every row; a row with no cell for a column, or a plain cell in a composite column, is
         // a `Failure` the host does not fill in
         let table = Table { columns: vec!["time".into(), "o".into()], rows: vec![vec![TableCell::Real(0.0), SampleTable::option(None)], vec![TableCell::Real(1.0), SampleTable::option(Some(7))]] };
         let expanded = table.expanded(true).expect("every row is readable");
-        assert_eq!(expanded.columns, ["time", "o.some", "o.value"]);
-        assert_eq!(expanded.rows[0], [TableCell::Real(0.0), TableCell::Bool(false), TableCell::Absent], "no payload in a `None`");
-        assert_eq!(expanded.rows[1], [TableCell::Real(1.0), TableCell::Bool(true), TableCell::Integer(7)]);
+        assert_eq!(expanded.columns, ["time", "o", "o.Some.0"]);
+        assert_eq!(expanded.rows[0], [TableCell::Real(0.0), TableCell::Text("None".into()), TableCell::Absent], "no payload in a `None`");
+        assert_eq!(expanded.rows[1], [TableCell::Real(1.0), TableCell::Text("Some".into()), TableCell::Integer(7)]);
 
         let short = Table { columns: table.columns.clone(), rows: vec![vec![TableCell::Real(0.0), SampleTable::option(None)], vec![TableCell::Real(1.0)]] };
         let refused = short.expanded(true).expect_err("a row with no cell for a column");

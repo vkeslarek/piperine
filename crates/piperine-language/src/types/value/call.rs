@@ -12,7 +12,7 @@ use crate::pom::{BodyArgument, BodyTypeKind, CallClass, DeclarationId, Declarati
 use crate::types::generics::GenericsSolver;
 
 use crate::types::check::TypeCheckContext;
-use crate::types::stage::FunctionBodyPositions;
+use crate::types::stage::{ConstArguments, FunctionBodyPositions};
 use super::ExpressionTyping;
 use super::flow::ExitFrame;
 use crate::types::{Builtin, Callee, Capture, IntrinsicBinding, CheckedType, Instantiation, MethodCandidates};
@@ -41,8 +41,15 @@ impl ExpressionTyping<'_, '_> {
         self.state.design.call_is_probe(expr).then(|| self.analog().probe(expr, false))
     }
 
-    /// The call `expr`: a call of a function, or of a name whose type is a function type.
+    /// The call `expr`: a call of a function, or of a name whose type is a function type. A call that returns a reference has
+    /// the type a read of it gives (`references.rs`).
     pub(super) fn call(&mut self, expr: BodyExpressionId) -> Option<CheckedType> {
+        let found = self.call_of(expr)?;
+        Some(self.read_of_returned_reference(expr, found))
+    }
+
+    /// [`ExpressionTyping::call`], before a returned reference is read.
+    fn call_of(&mut self, expr: BodyExpressionId) -> Option<CheckedType> {
         let node = self.state.design.expression_node(expr).clone();
         let file = self.file_of_expression(expr);
         let BodyExpressionKind::Call { callee, arguments: args, params, class } = &node.kind else { return None };
@@ -82,11 +89,12 @@ impl ExpressionTyping<'_, '_> {
                 DeclarationKind::Fn(_) => self.function_call(expr, *callee, decl, args),
                 // A local that is no function and hides the function of its name is `E0180` (§3.5.4); a closure still waiting
                 // for its first call is a function, and this call types it.
-                DeclarationKind::FnParam(_) | DeclarationKind::Binding(_) if self.hidden_function(decl).is_some() && !self.state.values.pending_closures.contains_key(&decl) && matches!(self.infer(*callee), Some(ty) if !matches!(ty, CheckedType::Fn(..))) => self.hidden_function_call(expr, *callee, decl, args),
+                DeclarationKind::FnParam(_) | DeclarationKind::Binding(_) if self.hidden_function(decl).is_some() && !self.state.values.pending_closures.contains_key(&decl) && !self.state.values.pending_functions.contains_key(&decl) && matches!(self.infer(*callee), Some(ty) if !matches!(ty, CheckedType::Fn(..))) => self.hidden_function_call(expr, *callee, decl, args),
                 DeclarationKind::FnParam(_) | DeclarationKind::Binding(_) => self.local_call(expr, decl, args),
                 DeclarationKind::Struct(_) | DeclarationKind::Variant(_) => self.constructor_call(expr, decl, args),
                 DeclarationKind::Param(_) | DeclarationKind::Const(_) | DeclarationKind::Let(_) if self.hidden_function(decl).is_some() => self.hidden_function_call(expr, *callee, decl, args),
-                // a `const`, a `let` item or a param that holds a function value is called as any value is, by its type
+                // a `const`, a `let` item or a param that holds a function value is called as any value is, by its type: calling it
+                // calls the function it holds (§1.2.10, §3.9); a value of another type is `E0180` (§1.5)
                 DeclarationKind::Param(_) | DeclarationKind::Const(_) | DeclarationKind::Let(_) => self.value_call(expr, *callee, args),
                 other => {
                     let what = RefusedForm::declaration_name(other);
@@ -275,7 +283,10 @@ impl ExpressionTyping<'_, '_> {
         self.state.result.callees.insert(expr, Callee::Function(function));
         self.state.result.expressions[callee.index()] = Some(CheckedType::Fn(params.clone(), Box::new(ret.clone()), Capture::nothing()));
         let parameters = CallParameters::declared(self, function, 0, &params);
-        self.bind_and_check(expr, &parameters, &params, args, None)?;
+        let bound = self.bind_and_check(expr, &parameters, &params, args, None)?;
+        // an argument at a parameter `std` declares `#[stage(const)]` (the text `parse_table` reads, ..) is a position of row 1
+        let design = self.state.design;
+        ConstArguments::note(&mut self.state.positions, design, function, &bound);
         Some(ret)
     }
 
@@ -483,12 +494,36 @@ impl ExpressionTyping<'_, '_> {
             return self.bundle_method_call(expr, &node, bundle, file);
         }
         // §3.1.7: a method of a carrier is looked up as the carrier, then as the value it reads (§3.7.8)
-        let recv_ty = self.method_receiver(*recv)?;
+        let recv_ty = match self.full_range_receiver(&node) {
+            Some(found) => found?,
+            None => self.method_receiver(*recv)?,
+        };
         let declared = self.modules().carrier_named(*recv).unwrap_or_else(|| recv_ty.clone());
         self.method_on_value(expr, &node, declared, recv_ty, file)
     }
 
-    /// §7 rule 13: a function of a bundle, called on a bundle carrier or on a bundle handle (`bundle_handles.rs`): the bundle's
+    /// The type of the receiver of `(..).contains(x)`, the range with neither bound: it holds every value of the type of the
+    /// value sought, which is its element type (§1.5.11). `None` for any other call; `Some(None)` after a diagnostic.
+    fn full_range_receiver(&mut self, node: &ExpressionNode) -> Option<Option<CheckedType>> {
+        let BodyExpressionKind::MethodCall { receiver, method, arguments, .. } = &node.kind else { return None };
+        let [sought] = arguments.as_slice() else { return None };
+        let mut range = *receiver;
+        while let BodyExpressionKind::Parenthesized(inner) = self.state.design.expression_node(range).kind {
+            range = inner;
+        }
+        let contains = self.state.design.language_items().declaration(LanguageItem::RangeContains).and_then(|declaration| self.state.design.declaration_data(declaration).name.as_ref());
+        if contains.is_none_or(|contains| contains.text != method.text) || !matches!(self.state.design.expression_node(range).kind, BodyExpressionKind::Range { low: None, high: None, .. }) {
+            return None;
+        }
+        Some(self.infer(sought.value).map(|element| {
+            let found = CheckedType::Range { element: Box::new(element), iterable: false };
+            self.state.result.expressions[range.index()] = Some(found.clone());
+            self.state.result.expressions[receiver.index()] = Some(found.clone());
+            found
+        }))
+    }
+
+    /// §7 rule 13: a function of a bundle, called on a bundle carrier or on a bundle handle (`references.rs`): the bundle's
     /// own `impl` functions and no others (`E0161`).
     fn bundle_method_call(&mut self, expr: BodyExpressionId, node: &ExpressionNode, bundle: CheckedType, file: FileId) -> Option<CheckedType> {
         let BodyExpressionKind::MethodCall { receiver: recv, method, arguments: args, .. } = &node.kind else { return None };
@@ -787,15 +822,26 @@ impl ExpressionTyping<'_, '_> {
             }
             None => self.infer(*body),
         };
-        let returned = self.state.values.flow.leave_body(enclosing).and_then(|frame| frame.returned);
+        let frame = self.state.values.flow.leave_body(enclosing);
         self.state.values.context = outer;
         self.state.values.places.leave_closure();
-        let found = self.settle_result(file, node.span, found?, returned);
+        let found = self.settle_frame(file, node.span, found?, frame);
         self.settle_open_annotation(file, *ret, result, &found);
         self.record_closure(expr);
         let captures = self.state.values.closures.get(&expr).is_some_and(|info| !info.captures.is_empty());
         self.state.result.expressions[expr.index()] = Some(CheckedType::Fn(declared.to_vec(), Box::new(found.clone()), Capture::of_closure(captures)));
         Some(found)
+    }
+
+    /// The result type of a closure whose body gave `body`, settled from its exit `frame` (`settle_result`), with each `?` the
+    /// body met while the result was inferred given the `impl` it calls for that result.
+    pub(in crate::types) fn settle_frame(&mut self, file: crate::pom::FileId, span: crate::msl::Span, body: CheckedType, frame: Option<super::flow::ExitFrame>) -> CheckedType {
+        let (returned, deferred) = frame.map_or((None, Vec::new()), |frame| (frame.returned, frame.deferred));
+        let found = self.settle_result(file, span, body, returned);
+        for pending in deferred {
+            self.record_try(&pending, Some(&found));
+        }
+        found
     }
 
     /// The result type of a closure whose result was inferred: its body's, or, when the body

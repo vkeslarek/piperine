@@ -13,7 +13,6 @@ use super::ValueLowering;
 use piperine_ir::{BuildFunctionSpec, DispatchArm, Expression, ExpressionId as LoweredExpr, FunctionId, IrOrigin, IrTypeId, LeafEnum, Local, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::elaboration::functions::variants::Half;
 use crate::evaluation::{LeafArguments, LeafGroups};
 use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyPatternKind, DeclarationId, DeclarationKind, Design, PomResolution};
 use crate::types::{CheckedType, Types};
@@ -109,14 +108,60 @@ impl ValueLowering<'_, '_, '_> {
         self.state.values.leaf_values.groups(self.state.design, self.state.types)
     }
 
-    /// The enum type of the expression `expr` when it holds a value of a group lowered as one.
-    pub(super) fn leaf_type_of_expression(&mut self, expr: BodyExpressionId) -> Option<ValueType> {
-        let group = self.leaf_group_of_expression(expr)?;
+    /// The enum type of the expression `expr` when it holds a value of a group lowered as one, in `scope`.
+    pub(super) fn leaf_type_of_expression(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<ValueType> {
+        let group = self.leaf_group_of_expression(expr).filter(|_| Self::holds_leaf_enums(scope))?;
         self.leaf_enum(group).map(ValueType::Enum)
     }
 
-    /// The enum type of the local `binding` when it holds a value of a group lowered as one.
-    pub(super) fn leaf_type_of_binding(&mut self, binding: DeclarationId) -> Option<ValueType> {
+    /// The type `expr` has when it holds a value of a group lowered as an enum: that enum, or, for a tuple, the tuple of the
+    /// types of its parts. `None` where the checker's type stands.
+    pub(super) fn grouped_type(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<ValueType> {
+        if let Some(leaves) = self.leaf_type_of_expression(scope, expr) {
+            return Some(leaves);
+        }
+        let checked = self.typed(expr).filter(|ty| matches!(ty, CheckedType::Tuple(_)) && Self::holds_leaf_enums(scope))?;
+        match self.state.design.expression_node(expr).kind.clone() {
+            BodyExpressionKind::Parenthesized(inner) => self.grouped_type(scope, inner),
+            BodyExpressionKind::Tuple(items) => {
+                let declared = self.value_type(&checked)?;
+                let mut parts = self.part_types(&declared);
+                let mut grouped = false;
+                for (part, item) in parts.iter_mut().zip(items) {
+                    if let Some(held) = self.grouped_type(scope, item) {
+                        *part = held;
+                        grouped = true;
+                    }
+                }
+                grouped.then_some(ValueType::Tuple(parts))
+            }
+            BodyExpressionKind::Path(path) => {
+                let PomResolution::Declaration(declaration) = self.state.design.path_node(path).segments.last()?.resolution else { return None };
+                let index = *scope.values.local_index.get(&declaration)?;
+                let held = scope.values.locals[index as usize].value_type.clone();
+                let declared = self.value_type(&checked)?;
+                (held != declared).then_some(held)
+            }
+            BodyExpressionKind::Field { expression: whole, name, .. } => {
+                let ValueType::Tuple(parts) = self.grouped_type(scope, whole)? else { return None };
+                parts.get(name.text.parse::<usize>().ok()?).cloned()
+            }
+            _ => None,
+        }
+    }
+
+    /// The enum type of the local `binding` when it holds a value of a group lowered as one, in `scope`.
+    pub(super) fn leaf_type_of_binding(&mut self, scope: &ElaboratorScope, binding: DeclarationId) -> Option<ValueType> {
+        if !Self::holds_leaf_enums(scope) {
+            return None;
+        }
+        if let Some((part, group)) = self.leaf_groups().of_tuple_binding(binding) {
+            let checked = self.typed_local(binding)?;
+            let declared = self.value_type(&checked)?;
+            let mut parts = self.part_types(&declared);
+            *parts.get_mut(part)? = ValueType::Enum(self.leaf_enum(group)?);
+            return Some(ValueType::Tuple(parts));
+        }
         let group = match self.state.values.leaf_values.substitution.get(&binding) {
             Some(group) => *group,
             None => self.leaf_groups().of_binding(binding)?,
@@ -140,11 +185,23 @@ impl ValueLowering<'_, '_, '_> {
 
     /// The leaf sets the call `call` of `function` gives its parameters: for each argument that holds a value of a group, the
     /// parameter and the group. A group is formed only where every call takes it to a carried parameter.
-    pub(super) fn leaf_arguments(&mut self, call: BodyExpressionId, function: DeclarationId) -> LeafArguments {
+    pub(super) fn leaf_arguments(&mut self, scope: &ElaboratorScope, call: BodyExpressionId, function: DeclarationId) -> LeafArguments {
+        if !Self::holds_leaf_enums(scope) {
+            return LeafArguments::default();
+        }
         let parameters: Vec<DeclarationId> = self.state.design.declaration_data(function).children.iter().copied().filter(|child| matches!(self.state.design.declaration_data(*child).kind, DeclarationKind::FnParam(_))).collect();
         let slots = self.call_slots(call);
         let groups = parameters.into_iter().zip(slots).filter_map(|(parameter, slot)| slot.and_then(|argument| self.leaf_group_of_expression(argument)).map(|group| (parameter, group))).collect();
         LeafArguments::new(groups)
+    }
+
+    /// Whether code lowered in `scope` holds the enum of a group. An arm of its dispatch binds the environment of its leaf to
+    /// locals, so code that holds no local (a value lowered standalone, where a `ddx` runs the functions it calls
+    /// symbolically, `analog/expansion.rs`) keeps each closure a function value, whose tangent the differentiator carries; so
+    /// does the body of a `fn` expanded inside a differentiated value, where a closure chosen at run time is the value its
+    /// expansion differentiates (§14.2.3).
+    fn holds_leaf_enums(scope: &ElaboratorScope) -> bool {
+        !scope.digital.no_locals && (!scope.analog.differentiated || scope.analog.expanding.is_empty())
     }
 
     /// The arena entry of the enum of `group` under the substitution being lowered, added on its first use.
@@ -198,9 +255,19 @@ impl ValueLowering<'_, '_, '_> {
         let id = self.leaf_enum(group)?;
         let mut fields = Vec::new();
         for captured in self.leaf_captures(closure) {
+            // the parameter of an expanded `fn` stands for its argument, as a read of its name does (`expressions.rs`)
+            if let Some(value) = scope.analog.values.get(&captured).copied() {
+                fields.push(value);
+                continue;
+            }
             let Some(local) = scope.values.local_index.get(&captured).copied() else {
-                self.internal_error("a name a leaf captures holds no local where the leaf is written");
-                return None;
+                // code standing alone (a replay, §11 rule 12) holds a `let` it does not assign as the value it was bound to
+                let Some(value) = self.value_before(scope, captured) else {
+                    self.internal_error("a name a leaf captures holds no local where the leaf is written");
+                    return None;
+                };
+                fields.push(value);
+                continue;
             };
             let ty = scope.values.locals[local as usize].value_type.clone();
             fields.push(self.emit(Expression::Local(local), ty, origin.clone()));
@@ -209,8 +276,8 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// Whether the expression `expr` is itself a leaf of the group it holds: a function item named where its group stands.
-    pub(super) fn is_leaf_site(&self, expr: BodyExpressionId) -> bool {
-        self.leaf_group_of_expression(expr).is_some_and(|group| self.leaf_groups().leaves(group).position(expr).is_some())
+    pub(super) fn is_leaf_site(&self, scope: &ElaboratorScope, expr: BodyExpressionId) -> bool {
+        Self::holds_leaf_enums(scope) && self.leaf_group_of_expression(expr).is_some_and(|group| self.leaf_groups().leaves(group).position(expr).is_some())
     }
 
     /// The group whose enum the local `decl` holds, when it holds one.
@@ -287,7 +354,7 @@ impl ValueLowering<'_, '_, '_> {
     fn function_arm(&mut self, scope: &ElaboratorScope, site: BodyExpressionId, arguments: &[u32]) -> Option<DispatchArm> {
         let BodyExpressionKind::Path(path) = &self.state.design.expression_node(site).kind else { return None };
         let PomResolution::Declaration(function) = self.state.design.path_node(*path).segments.last()?.resolution else { return None };
-        let (function, result) = self.functions().request(function, Half::Whole)?;
+        let (function, result) = self.functions().request(function)?;
         let origin = self.expression_origin(site);
         let mut read = Vec::with_capacity(arguments.len());
         for argument in arguments {

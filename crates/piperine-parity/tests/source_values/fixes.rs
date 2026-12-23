@@ -17,6 +17,11 @@ use piperine_parity::mixed_design;
 use mixed_design::Seen;
 use piperine_parity::buck_fixture::{NetChanges, HIGH, LOW};
 use piperine_parity::mixed_design::BuiltDesign;
+use piperine_parity::host::HostRun;
+use piperine_api::{ApiProject, Failure, RequestOverrides, Session};
+use piperine_parity::sinks::Ignore;
+use std::cell::RefCell;
+use std::rc::Rc;
 
 /// One nanosecond in ticks.
 const NS: i64 = 1_000_000;
@@ -88,6 +93,17 @@ impl FixesReadings {
     /// The instants of every record the run observed.
     fn all_record_instants(seen: &Seen) -> Vec<f64> {
         seen.all().iter().filter(|o| matches!(o.kind, ObservationKind::Record { .. })).map(|o| o.time).collect()
+    }
+
+    /// The failure the host library gives for the operating point of `top` of `file`, opened as a project as `piperine run`
+    /// does: a run that must fail.
+    fn op_failure(file: &str, top: &str) -> Failure {
+        let path: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixes").join(file);
+        let project = ApiProject::file(&path).unwrap_or_else(|f| panic!("{file}: project: {f}"));
+        let overrides = RequestOverrides { top: Some(top.to_string()), analysis: Some("op".to_string()), ..RequestOverrides::default() };
+        let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{file}: request: {f}"));
+        let mut session = Session::open(&project, &spec, &HostRun::settings()).unwrap_or_else(|f| panic!("{file}: open: {f}"));
+        session.run(Rc::new(RefCell::new(Ignore))).expect_err("the run of this design must fail")
     }
 }
 
@@ -990,11 +1006,33 @@ fn a_const_width_ties_the_width_of_its_literals_not_the_sign() {
 fn an_integer_of_a_generic_function_lifts_through_a_const_width_impl() {
     // §1.4.9, §3.2.3 (v4h-checker3 Q2): in `fn w<const N: usize>(x: Int<N>) -> f64 { lf(x) }` the lift weighs `Int<N>` against
     // `Lift<Int<M>>` with `M` a fresh variable, which takes `N`, and `u8` is no `Int<N>`: the one impl left gives `100 * M + x`,
-    // so `w(7i8) + w(7) * 1000` is 807 + 3 207 000 (it was `E0180` "expected `L`, found `Int<N>`"). In an analog body and a
-    // reaction, the items before and after the modules; in a param value the instance of the lift for `M = N` is `P0001` in
-    // today's evaluator, the defect of T584, whose test holds that position
+    // so `w(7i8) + w(7) * 1000` is 807 + 3 207 000 (it was `E0180` "expected `L`, found `Int<N>`"). In a param value (the
+    // instance of the lift for `M = N`, `P0001` before T584), an analog body and a reaction, the items before and after the modules
     let values = [3_207_807.0];
-    FixesReadings::assert_rows_in(&["generic_int_lift.msl", "generic_int_lift_after.msl"], &values, &[]);
+    FixesReadings::assert_rows_in(&["generic_int_lift.msl", "generic_int_lift_after.msl"], &values, &[1]);
+}
+
+#[test]
+fn a_const_generic_impl_runs_in_a_param_value_inside_a_generic_function() {
+    // §3.8.5, §3.7.8 (T584, v4h-checker3 Q3): in `fn w<const N: usize>(x: Int<N>)` the instance of `impl<const M: usize> Tk<Int<M>>`
+    // for `M = N` runs, through a bound and by the dot beside `Tk<u8>` (352 778 877), and so does the operator row of
+    // `impl<const M: usize> Add<Int<M>, f64>` beside `Add<u8, f64>` (32 070 807). In a param value, where the evaluator read `M` as a
+    // param with no value (`P0001` "a param value that reads a param"), as in an analog body and a reaction, the items before and
+    // after the modules
+    let values = [352_778_877.0, 32_070_807.0];
+    FixesReadings::assert_rows(&["const_generic_impl_in_fn.msl", "const_generic_impl_in_fn_after.msl"], &values);
+}
+
+#[test]
+fn a_closure_with_a_unit_result_is_called_in_a_param_value() {
+    // §1.5.14, §3.2.16 (T578, v4h-elab PRE-4): a closure whose result is `()` is called for its effects and gives `()`, its `return;`
+    // leaving it early: `f(1.0) + f(-1.0) - 5.0` is 5 in a param value (it was `P0001` "a function body with no value in a param
+    // value"), an analog body and a reaction. A panic in its body is a panic of the call: `E0104` in the param value
+    FixesReadings::assert_rows(&["unit_closure.msl"], &[5.0]);
+    let refused = FixesModels::project("unit_closure_panic.msl").elaborate("BenchP").err().expect("the closure's body panics");
+    let codes: Vec<&str> = refused.diagnostics.iter().map(|found| found.diagnostic.code.as_ref()).collect();
+    assert_eq!(codes, ["E0104"], "{:?}", refused.diagnostics);
+    assert!(refused.diagnostics[0].diagnostic.message.contains("division by zero"), "{:?}", refused.diagnostics);
 }
 
 #[test]
@@ -1118,6 +1156,18 @@ fn a_compound_assignment_over_a_struct_runs_in_a_param_value() {
 }
 
 #[test]
+fn a_wide_index_saturates_at_run_time() {
+    // EVAL-01 AC 3, §1.5.25 (T716): `a[i]` with `i: UInt<100>` computed in the run indexes as a narrow index does: `i = 1` is the
+    // element 20, and `i = 2^90`, past the length of 3, is the run's `E0105` panic naming that index (it was a transpiler
+    // `Unsupported`, and before that a `rustc` error)
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("InRangeBench", "v(a)", Coordinate::OperatingPoint), 20.0, FixesReadings::source_op("wide_index.msl", "InRangeBench"));
+    let failure = FixesReadings::op_failure("wide_index.msl", "PastBench");
+    let text = failure.to_string();
+    assert!(matches!(failure, Failure::Host { code: "E0105", .. }), "{text}");
+    assert!(text.contains("the index 1237940039285380274899124224 is out of range for a length of 3"), "the index 2^90 and the length: {text}");
+}
+
+#[test]
 fn a_project_function_named_like_a_library_function_runs_its_own() {
     // NAME-07: the project's `vt()` (3) and `std::analog::vt(300.0)` (k 300 / q) are two functions, in a param value, an analog
     // body and a reaction
@@ -1129,4 +1179,15 @@ fn a_project_function_named_like_a_library_function_runs_its_own() {
     assert_eq!(committed.len(), 1, "one commit: {committed:?}");
     let value = f64::from_le_bytes(committed[0].1.clone().try_into().expect("eight bytes of an `f64`"));
     ToleranceContract::DC_VOLTAGE.assert(&Point::new("BenchD", "lv", Coordinate::OperatingPoint), expected, value);
+}
+
+#[test]
+fn a_generic_function_is_held_as_a_function_value() {
+    // T599: `idf` at the type the annotation or the first call gives, in a param value, an analog body and a reaction:
+    // `g(2.0) * 10 + h(2.0) + h(3.0)` is 25
+    for top in ["ParamBench", "BodyBench"] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), 25.0, FixesReadings::source_op("generic_function_value.msl", top));
+    }
+    let committed = FixesReadings::first_commit("generic_function_value.msl", "DigitalBench", "DigitalBench.lv");
+    assert_eq!(committed, vec![(NS, CarrierBytes::real(25.0))], "the reaction commits the same value at the first rising edge");
 }

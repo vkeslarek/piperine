@@ -182,10 +182,10 @@ fn sm03_ac1_a_let_of_every_type_with_repr_is_read_by_path() {
     // an `Option` is its payload when it is `Some` and none when `None`, an analog `let` and a body `let` alike
     let options: Vec<String> = ["x.h.opt", "x.h.given", "x.h.absent", "x.h.held"].iter().map(|entry| entry.to_string()).collect();
     let table = TypedLets::table(RequestOverrides { analysis: Some("op".into()), print: options, ..RequestOverrides::default() });
-    assert_eq!(TypedLets::leaves(&table.rows[0][1]), [("some".to_string(), TableCell::Bool(true)), ("value".to_string(), TableCell::Real(1.5))], "`opt`: Some(1.5): {:?}", table.rows[0]);
-    assert_eq!(TypedLets::leaves(&table.rows[1][1]), [("some".to_string(), TableCell::Bool(true)), ("value".to_string(), TableCell::Real(4.0))], "`given` copies the param: {:?}", table.rows[1]);
-    assert_eq!(TypedLets::leaves(&table.rows[2][1])[0], ("some".to_string(), TableCell::Bool(false)), "`absent`: None: {:?}", table.rows[2]);
-    assert_eq!(TypedLets::leaves(&table.rows[3][1]), [("some".to_string(), TableCell::Bool(true)), ("value".to_string(), TableCell::Real(2.0))], "`held` (a body let): {:?}", table.rows[3]);
+    assert_eq!(TypedLets::leaves(&table.rows[0][1]), [(String::new(), TableCell::Text("Some".into())), ("Some.0".to_string(), TableCell::Real(1.5))], "`opt`: Some(1.5): {:?}", table.rows[0]);
+    assert_eq!(TypedLets::leaves(&table.rows[1][1]), [(String::new(), TableCell::Text("Some".into())), ("Some.0".to_string(), TableCell::Real(4.0))], "`given` copies the param: {:?}", table.rows[1]);
+    assert_eq!(TypedLets::leaves(&table.rows[2][1])[0], (String::new(), TableCell::Text("None".into())), "`absent`: None: {:?}", table.rows[2]);
+    assert_eq!(TypedLets::leaves(&table.rows[3][1]), [(String::new(), TableCell::Text("Some".into())), ("Some.0".to_string(), TableCell::Real(2.0))], "`held` (a body let): {:?}", table.rows[3]);
     // `w` is a body `let` of `Wrap`, which has no `analog` block: its own `operating_point` writes it
     assert_eq!(value(6), &TableCell::Real(2.0), "`w` = r / 2");
 

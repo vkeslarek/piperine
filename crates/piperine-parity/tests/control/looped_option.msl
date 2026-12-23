@@ -1,0 +1,19 @@
+//! An `Option` assigned in a run-time loop and read by a `ddx`, in a function and in an `analog` block (§14.2.3). The expected
+//! values are computed by Rust in `control.rs`.
+
+fn acc(x: f64, n: u8) -> f64 {
+  let o: f64? = None; let i = 0u8;
+  while i < n { o = match o { None => Some(x), Some(p) => Some(p * x) }; i += 1; }
+  o.unwrap_or(0.5)
+}
+module Src(p: Electrical, n: Electrical) { e: f64 = 1.0; } analog for Src { v(p, n) +> e; }
+module D(o: Electrical, x: Electrical) { k: u8 = 0; n: u8 = 3; } 
+analog for D {
+  let y = v(x);
+  let o1: f64? = None; let i = 0u8;
+  while i < n { o1 = match o1 { None => Some(y), Some(p) => Some(p * y) }; i += 1; }
+  let r = o1.unwrap_or(0.5);
+  v(o) +> match k { 0 => acc(y, n), 1 => ddx(acc(y, n), v(x)), 2 => r, _ => ddx(r, v(x)) };
+}
+module Bench() { n: u8 = 3; signal x: Electrical; let s = Src { e: 2.0 }(x, gnd);
+ signal a: Electrical; let da = D { k: 0, n: n }(a, x); signal b: Electrical; let db = D { k: 1, n: n }(b, x); signal c: Electrical; let dc = D { k: 2, n: n }(c, x); signal d: Electrical; let dd = D { k: 3, n: n }(d, x); }

@@ -5,6 +5,7 @@
 
 
 use piperine_ir::{TypeConstant, Ir, IrReal};
+use piperine_language_fixtures::arena_paths::ArenaPaths;
 use piperine_language_fixtures::elaboration::SourceElaboration;
 
 /// One module with a single param `cs`, its behavior reading it.
@@ -668,7 +669,9 @@ fn a_template_carrying_composite_params_places_with_and_without_a_result() {
     let ir = SourceElaboration::ir(&by_let, "Top");
     assert!(matches!(ir.instance_at("Top.c").and_then(|i| i.param(0).copied()), Some(TypeConstant::Aggregate(_))), "the instance holds the array");
     let option = "module Inner(x: f64) -> f64 { c: Option<f64> = Some(2.0); x * c.unwrap_or(5.0) }\nmodule Top() { signal y: Bit<f64>; let t = Inner { c: Some(4.0) }; let b = t(1.0); y = b; }";
-    assert!(SourceElaboration::ir(option, "Top").print_structural().contains("option(true, 4.0)"), "a template gives the param its own `Option`");
+    // re-pinned by T250 (C148): the param's constant is the variant `Some(4.0)` of the `Option<f64>` enum
+    let printed = ArenaPaths::named(&SourceElaboration::ir(option, "Top").print_structural());
+    assert!(printed.contains("(\"Option<f64>\"::Some(4.0) : type \"std::option::Option<f64>\")"), "a template gives the param its own `Option`:\n{printed}");
     let tuple = "module Cell(a: Electrical) { p: (f64, f64) = (1.0, 2.0); }\nanalog for Cell { i(a, gnd) +> v(a, gnd) * p.1; }\nmodule Top() { signal x: Electrical; let t = Cell { p: (5.0, 6.0) }; let c = t(x); }";
     SourceElaboration::ir(tuple, "Top");
     let record = "struct P { a: f64, b: f64 }\nmodule Cell(a: Electrical) { p: P = P { a: 1.0, b: 2.0 }; }\nanalog for Cell { i(a, gnd) +> v(a, gnd) * p.b; }\nmodule Top() { signal x: Electrical; let t = Cell { p: P { a: 5.0, b: 6.0 } }; let c = t(x); }";

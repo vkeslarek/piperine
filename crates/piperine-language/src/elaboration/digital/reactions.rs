@@ -13,15 +13,17 @@ impl DigitalLowering<'_, '_, '_> {
     /// `place <- value [after delay];`, appended to `out`; `false` after a diagnostic. The
     /// checker allows a commit in a reaction body only.
     pub(in crate::elaboration) fn lower_commit(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, place: BodyExpressionId, value: BodyExpressionId, after: Option<BodyExpressionId>) -> bool {
+        // a commit through a `let` of a reference type writes what it stands for (`references.rs`)
+        match self.committed_reference(scope, place) {
+            Some((Some(bound), _)) => return self.lower_commit(scope, out, bound, value, after),
+            Some((None, Some(reference))) => return self.lower_commit_through(scope, out, &reference, place, value, after),
+            _ => {}
+        }
         let target = self.place_target(scope, place);
         if let Some(target) = &target {
             self.record_drive_site(target, super::drive_overlaps::DriveWay::Commit, scope.values.file, self.state.design.expression_node(place).span);
         }
-        let wanted = target.as_ref().map(|t| t.value_type.clone());
-        let value = match &wanted {
-            Some(ty) => self.values().lower_stored(scope, value, ty),
-            None => self.values().lower_expression(scope, value),
-        };
+        let value = self.values().lower_expression(scope, value);
         let after = match after {
             Some(after) => self.values().lower_expression(scope, after).map(Some),
             None => Some(None),

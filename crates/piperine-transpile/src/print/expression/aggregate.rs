@@ -5,7 +5,7 @@
 //! items of `print/types.rs`. An index outside its length is a panic naming the index and where it
 //! was written (`runtime::ControlIndex`, §1.5.25).
 
-use piperine_ir::{BinaryOp, Expression, ExpressionId, LevelPart, IrTypeId, ModelTypeKind, ValueType};
+use piperine_ir::{BinaryOp, Expression, ExpressionId, IrTypeId, ModelTypeKind, ValueType};
 
 use crate::TranspileError;
 use crate::print::expression::{ExpressionPiece, Precedence};
@@ -51,26 +51,29 @@ impl ExpressionPrinter<'_> {
                 atom(format!("matches!({}, {name} {{ .. }})", self.piece(*expr)?.text))
             }
             Expression::VariantField { expression: expr, variant, field } => {
-                let (name, fields) = self.variant_label(self.ir.expression_type(*expr), *variant).ok_or_else(|| self.unsupported(e, "a variant field of a value that is not an enum"))?;
-                let (label, held) = fields.get(*field as usize).cloned().ok_or_else(|| self.unsupported(e, "a variant field out of range"))?;
-                // a payload held behind an `Rc` (R-4) is read as the value it holds
-                let ValueType::Enum(owner) = self.ir.expression_type(*expr).clone() else { return Err(self.unsupported(e, "a variant field of a value that is not an enum")) };
-                let read = if piperine_ir::TypeReach::new(self.ir.types()).is_indirect(owner, &held) { "(*field_).clone()" } else { "field_" };
-                atom(format!("match {} {{ {name} {{ {label}: field_, .. }} => {read}, _ => runtime::Panic::raise({:?}.to_string()) }}", self.piece(*expr)?.at(Precedence::Atom), format!("{}: the value is not the variant {name}", self.site(e))))
+                let fault = format!("{}: the value is not the variant {}", self.site(e), self.variant_label(self.ir.expression_type(*expr), *variant).map(|(name, _)| name).unwrap_or_default());
+                self.variant_read(e, *expr, *variant, *field, &fault)
             }
-            Expression::OptionPack { is, value } => {
-                if !matches!(self.ir.expression_type(e), ValueType::Option(_)) {
-                    return Err(self.unsupported(e, "an option that is not typed as an Option"));
-                }
-                Ok(ExpressionPiece::new(format!("if {} {{ Some({}) }} else {{ None }}", self.if_condition(*is)?, self.expression(*value)?), Precedence::Low))
-            }
-            Expression::OptionPart { option, part: LevelPart::Is } => atom(format!("{}.is_some()", self.operand(*option)?)),
-            // `None` unpacks to the zero of the payload; an array has no `Default` past 32 elements (T54)
-            Expression::OptionPart { option, part: LevelPart::Value } if matches!(self.ir.expression_type(e), ValueType::Array(..)) => atom(format!("{}.unwrap_or_else(runtime::Carried::zeroed)", self.operand(*option)?)),
-            Expression::OptionPart { option, part: LevelPart::Value } => atom(format!("{}.unwrap_or_default()", self.operand(*option)?)),
+            // `unwrap` and `expect`: the field, or a fault of the run that names the message
+            Expression::Unwrap { expression: expr, variant, field, message } => self.variant_read(e, *expr, *variant, *field, message),
             Expression::Default(ty) => atom(format!("<{}>::default()", self.rust_type(ty, &format!("{} e{}", self.path, e.index()))?)),
             _ => Err(self.unsupported(e, "a form that is not an aggregate")),
         }
+    }
+
+    /// Field `field` of variant `variant` of the enum value `expr`, or a fault of the run naming `fault` when the value is
+    /// another variant.
+    fn variant_read(&self, e: ExpressionId, expr: ExpressionId, variant: u32, field: u32, fault: &str) -> Result<ExpressionPiece, TranspileError> {
+        let (name, fields) = self.variant_label(self.ir.expression_type(expr), variant).ok_or_else(|| self.unsupported(e, "a variant field of a value that is not an enum"))?;
+        let (label, held) = fields.get(field as usize).cloned().ok_or_else(|| self.unsupported(e, "a variant field out of range"))?;
+        // a payload held behind an `Rc` (R-4) is read as the value it holds
+        let ValueType::Enum(owner) = self.ir.expression_type(expr).clone() else { return Err(self.unsupported(e, "a variant field of a value that is not an enum")) };
+        let read = if piperine_ir::TypeReach::new(self.ir.types()).is_indirect(owner, &held) { "(*field_).clone()" } else { "field_" };
+        // a scrutinee that is itself a `match` or an `if` needs no parentheses (rustc warns of them): the field of a variant of
+        // a variant reads `match match ..`
+        let scrutinee = self.piece(expr)?;
+        let scrutinee = if ["match ", "if "].iter().any(|head| scrutinee.text.starts_with(head)) { scrutinee.text } else { scrutinee.at(Precedence::Atom) };
+        Ok(ExpressionPiece::new(format!("match {scrutinee} {{ {name} {{ {label}: field_, .. }} => {read}, _ => runtime::Panic::raise({fault:?}.to_string()) }}"), Precedence::Atom))
     }
 
     /// `parts` each as a Rust expression.
@@ -152,11 +155,12 @@ impl ExpressionPrinter<'_> {
         }
     }
 
-    /// An index as a Rust `i128`: the integer's value, whatever its sign; an integer wider than 64 bits has no `get` and is
-    /// refused by name until the run-time wide index is supported.
+    /// An index as a Rust `i128`: the integer's value, whatever its sign; an integer wider than 64 bits is read saturated
+    /// (`runtime::IndexPosition`), so a value past the `i128` range is still past every length and panics as a narrow one does
+    /// (§1.5.25).
     pub(crate) fn index_value(&self, index: ExpressionId) -> Result<String, TranspileError> {
-        if matches!(self.ir.expression_type(index), ValueType::UnsignedInteger(width) | ValueType::Integer(width) if *width > 64) {
-            return Err(self.unsupported(index, "an index of an integer wider than 64 bits at run time"));
+        if self.ir.expression_type(index).is_wide_integer() {
+            return Ok(format!("runtime::IndexPosition::position({})", self.operand(index)?));
         }
         Ok(format!("{}.get() as i128", self.operand(index)?))
     }
@@ -169,7 +173,7 @@ impl ExpressionPrinter<'_> {
 
     /// Whether `e` has an aggregate type.
     pub(super) fn is_aggregate_operand(&self, e: ExpressionId) -> bool {
-        matches!(self.ir.expression_type(e), ValueType::Tuple(_) | ValueType::Array(..) | ValueType::Struct(_) | ValueType::Enum(_) | ValueType::Option(_))
+        matches!(self.ir.expression_type(e), ValueType::Tuple(_) | ValueType::Array(..) | ValueType::Struct(_) | ValueType::Enum(_))
     }
 
     /// `a == b`, `a < b` over two aggregates: Rust's derived operators. The code's real `R` compares

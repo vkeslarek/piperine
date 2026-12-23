@@ -7,7 +7,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyStatementKind, BodyWalk, DeclarationId, Design};
+use crate::elaboration::{CoreSite, ProbeChoices};
+use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyStatementKind, BodyWalk, DeclarationId, Design, LanguageItem};
 use crate::types::{Callee, CheckedType};
 
 use super::judge::GivenInput;
@@ -41,9 +42,11 @@ impl<'a, 'd> StructuralSites<'a, 'd> {
     /// Every expression that stands at row 4 or row 18 by its form.
     pub(in crate::types) fn roots(&self) -> Vec<BodyExpressionId> {
         let mut roots = Vec::new();
+        // a choice a probe reads is a dispatch on its selector and makes no structure (`probe_choices.rs`)
+        let probed = ProbeChoices::of(self.design, |call| matches!(self.callees.get(&call), Some(Callee::Core(LanguageItem::Ddx))));
         for index in 0..self.design.expression_count() {
             let expression = BodyExpressionId(index as u32);
-            if self.types[expression.index()].is_none() {
+            if self.types[expression.index()].is_none() || probed.contains(&expression) {
                 continue;
             }
             match &self.design.expression_node(expression).kind {
@@ -67,10 +70,22 @@ impl<'a, 'd> StructuralSites<'a, 'd> {
         yields_node || blocks.iter().any(|statements| self.places(statements, std::iter::empty())) || branches.into_iter().any(|branch| self.places(&[], std::iter::once(branch)))
     }
 
-    /// Whether a loop body, the statements `statements`, places an instance or contributes (row 18).
+    /// Whether a loop body, the statements `statements`, places an instance or a core site, or contributes (row 18).
     fn builds_structure(&self, statements: &[crate::pom::BodyStatementId], roots: impl Iterator<Item = BodyExpressionId>) -> bool {
         let contributes = BodyWalk::new(self.design).nested_statements(statements).iter().any(|statement| matches!(self.design.statement_node(*statement).kind, BodyStatementKind::Contribution { .. }));
-        contributes || self.places(statements, roots)
+        contributes || self.places(statements, roots) || self.places_core_sites(statements)
+    }
+
+    /// Whether `statements` place a core site (§8.3.6): each is a placement, one copy per iteration of the loop around it.
+    fn places_core_sites(&self, statements: &[crate::pom::BodyStatementId]) -> bool {
+        let walk = BodyWalk::new(self.design);
+        let mut below = Vec::new();
+        for statement in walk.nested_statements(statements) {
+            for expression in walk.statement_own_expressions(statement) {
+                walk.descendants_depth_first(expression, &mut below);
+            }
+        }
+        below.into_iter().any(|expression| matches!(self.callees.get(&expression), Some(Callee::Core(item)) if CoreSite::of(Some(*item)).is_some()))
     }
 
     /// Whether `statements` and `roots` place an instance: a call whose callee the check recorded as a module.

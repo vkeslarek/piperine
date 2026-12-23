@@ -191,7 +191,7 @@ Fields are typed and formatting them is the host's business. There is no format-
 
 ## 20. Input data
 
-Files are read at elaboration into `const`s; a run never reads a file.
+Files are read at elaboration; a run never reads a file.
 
 `include_str(path)` is the text of a file, of type `str`. The stdlib parsers are functions over that text (§22.6): `const fn`
 leaves the language (P3.5).
@@ -212,7 +212,8 @@ expression of stage `const` (Appendix B.2.1, row 6, `#[stage(const)]`). There is
 3. The file is read once, at elaboration. Its content is part of the elaborated design. A
    later change to the file has no effect until the host re-elaborates.
 4. The file **MUST** be valid UTF-8.
-5. The length of a parsed array is the `const`'s type. A file that does not fit that type, in
+5. The type of a parsed array is the type the call is read at: the `const`'s, or the one any other position gives it (§1.4.4).
+   A file that does not fit that type, in
    its rows or in their number, is an elaboration error.
 6. A value read this way is a constant (§3.3.1), not a param, with
    no gradient (§21).
@@ -229,7 +230,7 @@ during a run. Data that changes between runs is a param, set by the host (§23).
 | `E0611` | The argument of `include_str` is not a `str` known at elaboration (Appendix B.2.1, row 6). | elaboration |
 | `E0612` | The file cannot be read. The report names the resolved path. | elaboration |
 | `E0613` | The file is not valid UTF-8. | elaboration |
-| `E0614` | A parsed array does not fit the `const`'s type (rule 5). The report names the file and the row. | elaboration |
+| `E0614` | A parsed array does not fit the type it is read at (rule 5). The report names the file and the row. | elaboration |
 | §22.6.4 | A stdlib parser rejects the text (`E0706`). | elaboration |
 
 **Example**

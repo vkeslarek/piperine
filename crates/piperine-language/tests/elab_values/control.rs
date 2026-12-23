@@ -58,14 +58,15 @@ fn loops_lower_to_the_loops_of_the_ir() {
 }
 
 #[test]
-fn a_function_returning_an_option_is_two_ir_functions() {
-    // MD-67 item 2 (CV-03): an `Option` is the pair `(is, val)`; a function that returns one is
-    // the IR function of each half, and a call reads both.
+fn a_function_returning_an_option_is_one_ir_function() {
+    // MD-67 item 2 (CV-03) as C148 amends it (T250, renamed from `..._is_two_ir_functions`): an `Option` is the arena enum,
+    // so a function that returns one is one IR function, as any function is; its `?` is the call of `Try::branch` and its
+    // `unwrap_or` the call of the `std` method, each an instance of its own.
     let items = "fn halved(x: Option<u8>) -> Option<u8> { let v = x?; Some(v / 2) }";
     let src = ElaborationForms::reacting(items, "q <- halved(Some(8)).unwrap_or(99);");
     let ir = SourceElaboration::ir(&src, "Top");
     let names: Vec<String> = ir.functions().map(|f| f.name().to_string()).collect();
-    assert_eq!(names, vec!["halved.is".to_string(), "halved.val".to_string()]);
+    assert_eq!(names, ["halved", "std::option::Option<T>.std::traits::Try.branch::<T, std::option::Option<U>>::<u8, u8>", "std::option::Option<T>.unwrap_or::<u8>"]);
 }
 
 /// The `Lag` case: a result that reads its own node, hoisted into each body that places it.
@@ -124,7 +125,7 @@ fn a_contributing_analog_loop_without_a_constant_trip_count_is_e0416() {
     let src = format!("{LAG}module Top() {{ signal a: Electrical; signal o: Electrical; }}\nanalog for Top {{ for k in 0..(v(a) as u8) {{ let y = Lag(v(a)); }} }}");
     let refused = SourceElaboration::run(&src, "Top").expect_err("a placement in a loop over a probe");
     assert_eq!(SourceElaboration::codes(&refused), ["E0416"]);
-    assert_eq!(refused[0].diagnostic.message, "a loop that holds a placement must have a constant trip count: a bound reads something that is not known at elaboration (a probe, a carrier or a local); a bound may read only params, constants and the loop variables of the loops around it (§11 rule 12, §8.3.4)");
+    assert_eq!(refused[0].diagnostic.message, "a loop whose body adds structure must have a constant trip count: a bound reads something that is not known at elaboration (a probe, a carrier or a local); a bound may read only params, constants and the loop variables of the loops around it (§11 rule 12, §8.3.4)");
 }
 
 #[test]
@@ -288,48 +289,48 @@ fn a_ddx_that_reads_its_own_result_through_a_runtime_loop_is_refused_by_name() {
 fn a_ddt_or_a_noise_in_a_loop_with_no_trip_count_is_e0416_naming_the_site() {
     // §11 rule 12: a `ddt` and a `noise` are sites, so a `while` that holds one has no trip count to unroll by
     // and so has a `loop`, even one that a `break` leaves after its first pass
-    for (call, noun) in [("ddt(v(a) * 1m)", "a `ddt`"), ("noise(1e-16, None)", "a `noise`")] {
+    for call in ["ddt(v(a) * 1m)", "noise(1e-16, None)"] {
         for looped in [format!("let n = 0; while n < 2 {{ s = s + {call}; n += 1; }}"), format!("loop {{ s = s + {call}; break; }}")] {
             let src = format!("module Top() {{ signal a: Electrical; signal o: Electrical; }}\nanalog for Top {{ let s = 0.0; {looped} v(o) +> s; }}");
             let refused = SourceElaboration::run(&src, "Top").expect_err("a site in a loop with no trip count");
             assert_eq!(SourceElaboration::codes(&refused), ["E0416"], "{looped}");
-            assert_eq!(refused[0].diagnostic.message, format!("a loop that holds {noun} must have a constant trip count: a `while` or a `loop` has no trip count (§11 rule 12, §8.3.4)"));
+            assert_eq!(refused[0].diagnostic.message, "a loop whose body adds structure must have a constant trip count: a `while` or a `loop` has no trip count (§11 rule 12, §8.3.4)");
         }
         // and so has a `for` whose range reads a probe or a local, whose trip count does not fold, and a `for` over an array
         for (looped, reason) in [("let n = 0; for k in 0..((v(a) * 3.0) as i64)", FOR_OVER_A_PROBE_REASON), ("let n = 2; for k in 0..n", FOR_OVER_A_PROBE_REASON), ("let n = 0; for k in [1.0, 2.0]", FOR_NOT_OVER_A_RANGE_REASON)] {
             let src = format!("module Top() {{ signal a: Electrical; signal o: Electrical; }}\nanalog for Top {{ let s = 0.0; {looped} {{ s = s + {call}; }} v(o) +> s; }}");
             let refused = SourceElaboration::run(&src, "Top").expect_err("a site in a for with no constant trip count");
             assert_eq!(SourceElaboration::codes(&refused), ["E0416"], "{call} in {looped}");
-            assert_eq!(refused[0].diagnostic.message, format!("{FOR_OVER_A_PROBE_HOLDS}{noun}{reason}"));
+            assert_eq!(refused[0].diagnostic.message, format!("{ADDS_STRUCTURE}{reason}"));
         }
     }
 }
 
-/// The start of the `E0416` message for a `for` with no constant trip count, before the noun of what the loop holds.
-const FOR_OVER_A_PROBE_HOLDS: &str = "a loop that holds ";
+/// The start of the `E0416` message for a loop with no constant trip count, before the reason it has none.
+const ADDS_STRUCTURE: &str = "a loop whose body adds structure";
 
-/// The rest of the `E0416` message for a `for` whose range reads a probe, after the noun of what the loop holds.
+/// The rest of the `E0416` message for a `for` whose range reads a probe, after the start of the message.
 const FOR_OVER_A_PROBE_REASON: &str = " must have a constant trip count: a bound reads something that is not known at elaboration (a probe, a carrier or a local); a bound may read only params, constants and the loop variables of the loops around it (§11 rule 12, §8.3.4)";
 
-/// The rest of the `E0416` message for a `for` over something other than a range, after the noun of what the loop holds.
+/// The rest of the `E0416` message for a `for` over something other than a range, after the start of the message.
 const FOR_NOT_OVER_A_RANGE_REASON: &str = " must have a constant trip count: a `for` that is not over a range with both bounds has no constant trip count (§11 rule 12, §8.3.4)";
 
 #[test]
 fn a_placement_a_site_and_a_contribution_in_a_loop_with_no_trip_count_are_one_code() {
     // §11 rule 12 is one rule, so its one code: a `while` or a `loop` that holds a placement of a module, a core site (a
-    // placement too, §8.3.6) or a contribution is `E0416`, each naming what the loop holds (`E0351` is retired)
-    for (statement, noun) in [("let y = Lag(v(a)); s = s + y;", "a placement"), ("s = s + ddt(v(a) * 1m);", "a `ddt`"), ("i(a) +> 1.0;", "a contribution")] {
+    // placement too, §8.3.6) or a contribution is `E0416` with the one message of the rule (`E0351` is retired)
+    for statement in ["let y = Lag(v(a)); s = s + y;", "s = s + ddt(v(a) * 1m);", "i(a) +> 1.0;"] {
         for looped in [format!("let n = 0; while n < 2 {{ {statement} n += 1; }}"), format!("loop {{ {statement} break; }}")] {
             let src = format!("{LAG}module Top() {{ signal a: Electrical; signal o: Electrical; }}\nanalog for Top {{ let s = 0.0; {looped} v(o) +> s; }}");
             let refused = SourceElaboration::run(&src, "Top").expect_err("a loop with no trip count that makes structure");
             assert_eq!(SourceElaboration::codes(&refused), ["E0416"], "{looped}");
-            assert_eq!(refused[0].diagnostic.message, format!("a loop that holds {noun} must have a constant trip count: a `while` or a `loop` has no trip count (§11 rule 12, §8.3.4)"));
+            assert_eq!(refused[0].diagnostic.message, "a loop whose body adds structure must have a constant trip count: a `while` or a `loop` has no trip count (§11 rule 12, §8.3.4)");
         }
         // a `for` whose range reads a probe has no constant trip count either (`for k in 0..(v(a) as u8)`)
         let src = format!("{LAG}module Top() {{ signal a: Electrical; signal o: Electrical; }}\nanalog for Top {{ let s = 0.0; for k in 0..(v(a) as u8) {{ {statement} }} v(o) +> s; }}");
         let refused = SourceElaboration::run(&src, "Top").expect_err("a for over a probe that makes structure");
         assert_eq!(SourceElaboration::codes(&refused), ["E0416"], "{statement} in a for over a probe");
-        assert_eq!(refused[0].diagnostic.message, format!("{FOR_OVER_A_PROBE_HOLDS}{noun}{FOR_OVER_A_PROBE_REASON}"));
+        assert_eq!(refused[0].diagnostic.message, format!("{ADDS_STRUCTURE}{FOR_OVER_A_PROBE_REASON}"));
     }
 }
 
@@ -454,9 +455,13 @@ fn a_try_in_the_right_operand_of_a_logical_operator_leaves_its_closure() {
             assert_eq!(values, ["12099106.0"], "{position}");
             continue;
         }
-        // the `?` returns the closure's packed `None`, so `pick` is always `Some`; the `return` of `b` is the closure's `false`
-        let pick = IrReading::function_text(&ir, "pick.is");
-        assert!(pick.contains("|| (option(true, (if x.is { x.val } else { (return (option(false, 0.0) : Option<f64>) : f64) } * 2.0)) : Option<f64>))") && pick.trim_end().ends_with("\n  true"), "{position}: {pick}");
+        // the `?` returns the closure's `None`, so `pick` is always `Some`; the `return` of `b` is the closure's `false`. Re-pinned by
+        // T250 (C148): the `?` is the call of `Option`'s `Try::branch`, its `Break` the closure's `return`, and `pick` one function
+        let option = format!("t{}", ir.types().iter().position(|ty| ty.path == "std::option::Option<f64>").expect("`Option<f64>` is in the arena"));
+        let pick = IrReading::function_text(&ir, "pick");
+        let branch = "let branch = \"std::option::Option<T>.std::traits::Try.branch::<T, std::option::Option<U>>::<f64, f64>\"(x); if matches!(branch, \"ControlFlow<f64, std::option::Option<f64>>\"::Continue)";
+        let closure = format!("|| (\"Option<f64>\"::Some(({{ {branch} {{ (^12 as variant 0 .0 : f64) }} else {{ (return (^12 as variant 1 .0 : {option}) : f64) }} }} * 2.0)) : {option}))");
+        assert!(pick.contains(&closure) && pick.trim_end().ends_with(&format!("\n  (\"Option<f64>\"::Some((w + 100.0)) : {option})")), "{position}: {pick}");
         assert!(IrReading::function_text(&ir, "b").contains("let r = (c || || { (return false : bool) }())"), "{position}: {}", ir.print_structural());
     }
     // the closure of a `bool` operator returns a `bool`, so a `?` of an `Option` in it is the `E0180` of a result `Try` does not give
@@ -493,4 +498,23 @@ fn q1c_gives_31_for_g_of_10_at_n_7() {
     let reach = piperine_ir::TypeReach::new(ir.types());
     let indirect: Vec<Vec<bool>> = variants.iter().map(|variant| variant.fields.iter().map(|(_, held)| reach.is_indirect(leaves, held)).collect()).collect();
     assert_eq!(indirect, vec![vec![], vec![true, false]]);
+}
+
+#[test]
+fn eval05_ac3_iterates_array_range_iterator_irrefutable_pattern_accept() {
+    // EVAL-05 AC 3: a `for` over an array of tuples, over a range and an inclusive range, and over iterators (`enumerate`, `zip`),
+    // each with an irrefutable pattern, is accepted and lowered
+    let source = "fn walk(x: f64) -> f64 {\n\
+                  let pairs = [(x, 2.0), (3.0, 4.0)]; let row = [1.0, 2.0]; let s = 0.0;\n\
+                  for (a, b) in pairs { s += a * b; }\n\
+                  for i in 0..3 { s += i as f64; }\n\
+                  for _ in 0..=1 { s += 100.0; }\n\
+                  for (k, v) in row.iter().enumerate() { s += (k as f64) * v; }\n\
+                  for (a, b) in row.iter().zip([10.0, 20.0].iter()) { s += a * b; }\n\
+                  s\n\
+                  }\n\
+                  module Top() { signal o: Electrical; }\n\
+                  analog for Top { v(o, gnd) +> walk(v(o, gnd)); }";
+    let ir = SourceElaboration::ir(source, "Top");
+    assert!(ir.functions().any(|function| function.name() == "walk"), "{}", ir.print_structural());
 }

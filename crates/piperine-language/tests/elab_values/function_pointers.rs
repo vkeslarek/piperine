@@ -6,7 +6,8 @@ use piperine_language_fixtures::elaboration::SourceElaboration;
 
 /// The items of these tests: a function to point at and a function that takes a pointer.
 const ITEMS: &str = "fn sq(y: f64) -> f64 { y * y }\nfn apply(f: fn(f64) -> f64, x: f64) -> f64 { f(x) }\n\
-    fn chosen(k: f64) -> f64 { let g: fn(f64) -> f64; if k > 1.0 { g = sq; } else { g = |x: f64| x; } g(2.0) }";
+    fn chosen(k: f64) -> f64 { let g: fn(f64) -> f64; if k > 1.0 { g = sq; } else { g = |x: f64| x; } g(2.0) }\n\
+    fn typed() -> f64 { let g: fn(f64) -> f64 = sq; g(2.0) }";
 
 /// A module of the items above with `body`.
 struct Module;
@@ -14,7 +15,7 @@ struct Module;
 impl Module {
     /// The source of `Top` holding `body`.
     fn of(body: &str) -> String {
-        format!("{ITEMS}\nmodule Top() {{ param k: f64 = 2.0; {body} }}")
+        format!("{ITEMS}\nmodule Top() {{ k: f64 = 2.0; {body} }}")
     }
 }
 
@@ -25,12 +26,14 @@ fn elab10_ac1_function_item_closure_captures_nothing_stands_where() {
     for body in [
         "let a = apply(sq, 2.0);",
         "let a = apply(|x: f64| x + 1.0, 2.0);",
-        "let g: fn(f64) -> f64 = sq; let a = g(2.0);",
+        // the `let` of a module body takes no type (Appendix B, `module_item`): a typed one is written in a `fn`
+        "let a = typed();",
         "let a = chosen(k);",
     ] {
         let source = Module::of(body);
         CheckedSource::assert_clean(&source);
-        SourceElaboration::ir(&source, "Top").check().unwrap_or_else(|errors| panic!("{body}: {errors:?}"));
+        let broken = SourceElaboration::ir(&source, "Top").check();
+        assert!(broken.is_empty(), "{body}: {broken:?}");
     }
 }
 
@@ -40,13 +43,14 @@ fn elab10_ac2_closure_captures_stands_where_fn_r_expected() {
     // `E0180`
     CheckedSource::assert_refused(&Module::of("let a = apply(|x: f64| x * k, 2.0);"), "E0180", "captures");
     CheckedSource::assert_refused(&Module::of("let a = apply(if k > 1.0 { sq } else { |x: f64| x * k }, 2.0);"), "E0180", "captures");
-    CheckedSource::assert_refused(&Module::of("let g: fn(f64) -> f64 = sq; let same = g == g;"), "E0180", "PartialEq");
+    CheckedSource::assert_refused(&format!("{ITEMS}\nfn same() -> bool {{ let g: fn(f64) -> f64 = sq; g == g }}\nmodule Top() {{ let a = same(); }}"), "E0180", "PartialEq");
 }
 
 #[test]
 fn elab10_ac3_fn_pointer_called_before_assigned_report_e0183() {
     // ELAB-10 AC 3 (§1.7.5): a call of a function pointer no path assigned is `E0183`
-    CheckedSource::assert_refused(&Module::of("let g: fn(f64) -> f64; let a = g(2.0);"), "E0183", "`g` is read before it is assigned");
+    let source = format!("{ITEMS}\nfn never() -> f64 {{ let g: fn(f64) -> f64; g(2.0) }}\nmodule Top() {{ let a = never(); }}");
+    CheckedSource::assert_refused(&source, "E0183", "`g` is read before it is assigned");
 }
 
 #[test]
@@ -63,7 +67,7 @@ fn a_call_on_a_path_that_skips_the_assignment_is_e0183() {
         "let g: fn(f64) -> f64; let c = |x: f64| g(x); g = sq; c(2.0)",
         "let g; g(2.0)",
     ] {
-        let source = format!("{ITEMS}\nfn case(k: f64) -> f64 {{ {body} }}\nmodule Top() {{ param k: f64 = 2.0; let a = case(k); }}");
+        let source = format!("{ITEMS}\nfn case(k: f64) -> f64 {{ {body} }}\nmodule Top() {{ k: f64 = 2.0; let a = case(k); }}");
         CheckedSource::assert_refused(&source, "E0183", "`g` is read before it is assigned");
     }
 }
@@ -75,7 +79,7 @@ fn a_pointer_assigned_on_every_path_is_called() {
         "let g: fn(f64) -> f64; match k > 1.0 { true => { g = sq; }, false => { g = sq; } } g(2.0)",
         "let g; g = sq; g(2.0)",
     ] {
-        let source = format!("{ITEMS}\nfn case(k: f64) -> f64 {{ {body} }}\nmodule Top() {{ param k: f64 = 2.0; let a = case(k); }}");
+        let source = format!("{ITEMS}\nfn case(k: f64) -> f64 {{ {body} }}\nmodule Top() {{ k: f64 = 2.0; let a = case(k); }}");
         SourceElaboration::ir(&source, "Top");
     }
 }

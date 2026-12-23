@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use piperine_language::msl::Span;
-use piperine_language::refusal::forms::{AnalogForm, ConstantForm, DigitalForm, EventFunctionForm, ItemForm, PatternForm, StructureForm, ValueForm};
+use piperine_language::refusal::forms::{AnalogForm, DigitalForm, EventFunctionForm, ItemForm, PatternForm, StructureForm, ValueForm};
 use piperine_language::refusal::{Refusal, RefusalOwner, RefusalRow, RefusedForm};
 
 /// The sources of this crate, read as text.
@@ -69,7 +69,6 @@ impl RefusalTable {
         entries.extend(AnalogForm::ALL.iter().map(|form| (RefusedForm::Analog(*form), form.row())));
         entries.extend(DigitalForm::ALL.iter().map(|form| (RefusedForm::Digital(*form), form.row())));
         entries.extend(StructureForm::ALL.iter().map(|form| (RefusedForm::Structure(*form), form.row())));
-        entries.extend(ConstantForm::ALL.iter().map(|form| (RefusedForm::Constant(*form), form.row())));
         entries.extend(ItemForm::ALL.iter().map(|form| (RefusedForm::Item(*form), form.row())));
         entries.extend(EventFunctionForm::ALL.iter().map(|form| (RefusedForm::EventFunction(*form), form.row())));
         entries
@@ -296,10 +295,16 @@ impl RefusalLedger {
     /// arguments (a function bound by a pattern that is no name, an argument with neither a value nor a function) and the two
     /// `Option` forms of the values. Less the tolerance that is not a constant or a param, which lane 5e emptied when the
     /// checker came to judge every tolerance and `max` by its stage, through a value input at the caller's argument (rows 15,
-    /// 17 and 19). Plus the one the v6a-check round 6 added (whether an `Option` is given, read through a form the presence probe
-    /// does not follow yet, GAPS L111), which the probe following the flow of a local empties.
-    fn family_sums() -> [(&'static str, usize); 8] {
-        [("Value", 197), ("Constant", 97), ("Analog", 53), ("Structure", 41), ("Digital", 28), ("Pattern", 24), ("Item", 23), ("EventFunction", 11)]
+    /// 17 and 19). Less the whole `Constant` family, which the evaluator emptied: each form is evaluated, or is the `E0180`, `E0104` or
+    /// `E0106` of §1.5. Plus the one the v6a-check round 6 added (whether an `Option` is given, read through a form the
+    /// presence probe does not follow yet, GAPS L111), a value form, which the probe following the flow of a local empties.
+    /// Less the `str` bound by a module-body `let` and `parse_table` or `parse_hex` outside a `const`, which
+    /// are legal. Plus the `str` value asked as an IR constant (§1.2.9), a value form since the `Constant` family went. Less the
+    /// rows the phase 6 lanes emptied (`Option` as an enum, function values, params of elaboration-value types, references,
+    /// structure chosen by a value, guarded arms), counted on the joined tree.
+    /// Plus the one the join added for a device site after an exit whose condition reads an assigned `let`.
+    fn family_sums() -> [(&'static str, usize); 7] {
+        [("Value", 192), ("Analog", 52), ("Structure", 39), ("Digital", 28), ("Pattern", 18), ("Item", 23), ("EventFunction", 11)]
     }
 }
 
@@ -316,7 +321,7 @@ fn the_ledger_names_every_row_of_the_table_once() {
     assert!(missing.is_empty(), "the table has rows the ledger does not name: {missing:?}");
     let unknown: Vec<&String> = ledgered.iter().filter(|key| table.binary_search(key).is_err()).collect();
     assert!(unknown.is_empty(), "the ledger names rows the table has not: {unknown:?}");
-    assert_eq!(ledger.rows.len(), 474, "the table of spec-closure has 510 rows, less the two T474 deleted with the nature body, the one 3b deleted, the one T152 emptied, the three T161 emptied, the two T170 emptied (a value input and a `ddx` argument left out), the one T172 emptied (a named argument of a constructor) and the one T173 emptied (a trait function with no `self`), and the one the 4f merge emptied (the default of a type the evaluator could not build), plus the one the 4e merge gave T279 (an `Event` passed as `self`), less the one T192 deleted (a call of a primitive's name, which is `E0180` as the call of any value that is no function) and the two T192 emptied (`logic` of a pattern that is no literal where no `Logic<N>` is expected and a parser whose array type is not written, both the `E0181` of any generic call whose parameter nothing gives), less the one T195 deleted (a carrier of a one-variant enum, which is a carrier like any other), plus the one round 2 of 4g added (`?` of a model's own `Try` inside a closure), less that one, which T540 deleted (a closure has its own exit), less the nine of the `Generics` family T200 emptied, less the four outside it nothing raised, which round 5 of the elaboration lane of 4h deleted, less the one lane 5e emptied (a tolerance that is not a constant or a param, judged by its stage), plus the one the v6a-check round 6 added (a presence read through a form the probe does not follow, GAPS L111, owner T660), plus the one T257 added (an enum whose tag has more than 64 levels, L110), less the one T374 emptied (a call of a declaration that is no function, the code of its rule, L83), less the seven T376 deleted (a check with no answer is `P0004`, elaboration not running after a failed check), less one T600 deleted (a capturing closure as a function pointer is `E0180`)");
+    assert_eq!(ledger.rows.len(), 363, "the table of spec-closure has 510 rows, less the two T474 deleted with the nature body, the one 3b deleted, the one T152 emptied, the three T161 emptied, the two T170 emptied (a value input and a `ddx` argument left out), the one T172 emptied (a named argument of a constructor) and the one T173 emptied (a trait function with no `self`), and the one the 4f merge emptied (the default of a type the evaluator could not build), plus the one the 4e merge gave T279 (an `Event` passed as `self`), less the one T192 deleted (a call of a primitive's name, which is `E0180` as the call of any value that is no function) and the two T192 emptied (`logic` of a pattern that is no literal where no `Logic<N>` is expected and a parser whose array type is not written, both the `E0181` of any generic call whose parameter nothing gives), less the one T195 deleted (a carrier of a one-variant enum, which is a carrier like any other), plus the one round 2 of 4g added (`?` of a model's own `Try` inside a closure), less that one, which T540 deleted (a closure has its own exit), less the nine of the `Generics` family T200 emptied, less the four outside it nothing raised, which round 5 of the elaboration lane of 4h deleted, less the one lane 5e emptied (a tolerance that is not a constant or a param, judged by its stage), plus the one T257 added (an enum whose tag has more than 64 levels, L110), plus the one the v6a-check round 6 added (a presence read through a form the probe does not follow, GAPS L111, owner T660), less the 96 of the `Constant` family T264 deleted, less the one T607 emptied (a `str` bound by a module-body `let`) and the one T751 emptied (`parse_table` or `parse_hex` outside a `const`), plus the `str` value asked as an IR constant, moved from the `Constant` family");
 }
 
 #[test]
@@ -328,7 +333,7 @@ fn the_ledger_sums_match_the_families() {
         assert_eq!(counted, expected, "the family {family} has {counted} ledger rows, the design's sum is {expected}");
         total += counted;
     }
-    assert_eq!(total, 474, "the eight sums add up to 474 = 197 + 97 + 53 + 41 + 28 + 24 + 23 + 11 (510 less the three rows of T192, the two rows of T474, the one of 3b, the one of T152, the three of T161, the two of T170, the one of T172, the one of T173, the one of T195 and the one of the 4f merge, plus the one of T279 the 4e merge added and the one of round 2 of 4g, less the one of T540, less the nine of the `Generics` family T200 emptied, less the four outside it round 5 of the elaboration lane of 4h deleted, less the one lane 5e emptied, plus the one of the v6a-check round 6, plus the one T257 added)");
+    assert_eq!(total, 363, "the seven sums add up to 363 = 192 + 52 + 39 + 28 + 18 + 23 + 11 (less the 24 the phase 6 lanes emptied and the join of the stack recounted; before them 510 less the three rows of T192, the two rows of T474, the one of 3b, the one of T152, the three of T161, the two of T170, the one of T172, the one of T173, the one of T195 and the one of the 4f merge, plus the one of T279 the 4e merge added and the one of round 2 of 4g, less the one of T540, less the nine of the `Generics` family T200 emptied, less the four outside it round 5 of the elaboration lane of 4h deleted, less the one lane 5e emptied, plus the one of the v6a-check round 6, plus the one T257 added, less the 96 of the `Constant` family T264 deleted, less the one T607 emptied and the one T751 emptied, plus the `str` value asked as an IR constant)");
 }
 
 /// The eighteen rows (twenty-one before `MethodOnThisReceiver`, `PrimitiveWithNoSignatureRow` and `ThatIsNotConstantOrParam` were emptied) no sub-family of the design's refusal map names (design item D-1), each with the outcome and the task that

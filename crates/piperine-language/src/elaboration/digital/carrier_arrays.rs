@@ -155,7 +155,7 @@ impl DigitalLowering<'_, '_, '_> {
         let Some(array) = self.state.constants.typed_carrier_array(decl) else { return None };
         let shape = self.declared_shape(&array, frame, decl, "carriers")?;
         let CheckedType::Carrier { value, .. } = array.innermost() else { return None };
-        match self.values().stored_type(value) {
+        match self.values().value_type(value) {
             Some(element) => Some((shape, element)),
             None => {
                 self.refuse(file, span, DigitalForm::CarrierWhoseValueTypeHasNoValue);

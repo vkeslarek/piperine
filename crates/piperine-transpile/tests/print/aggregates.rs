@@ -10,7 +10,7 @@ use crate::probe;
 
 use single_body::Alone;
 use digital::{DigitalExpressionBuilder, ValueAliases};
-use piperine_ir::{BinaryOp, Derives, Expression, ExpressionId, TypeFieldsForm, BuildFunctionSpec, Ir, IrBuilder, LevelPart, Local, IrOrigin, Place, Projection, Statement, StatementId, TypeData, IrTypeId, ModelTypeKind, ValueType, TypeVariantData};
+use piperine_ir::{BinaryOp, Derives, Expression, ExpressionId, TypeFieldsForm, BuildFunctionSpec, Ir, IrBuilder, Local, IrOrigin, Place, Projection, Statement, StatementId, TypeData, IrTypeId, ModelTypeKind, ValueType, TypeVariantData};
 use piperine_transpile::print::{TypeItems, ExpressionPrinter};
 use probe::Probe;
 
@@ -163,7 +163,10 @@ impl Library {
         let array3 = ValueType::Array(Box::new(u8t.clone()), 3);
         let array4 = ValueType::Array(Box::new(u8t.clone()), 4);
         let tuple = ValueType::Tuple(vec![u8t.clone(), boolean.clone()]);
-        let option_real = ValueType::Option(Box::new(ValueType::F64));
+        // `Option<f64>` is the enum `std` declares, `enum Option<T> { None, Some(T) }`, as the arena holds it (H.4, C148)
+        let option = vec![AggregateTypes::variant("None", 0, TypeFieldsForm::Unit, &[]), AggregateTypes::variant("Some", 1, TypeFieldsForm::Tuple, &[("0", ValueType::F64)])];
+        let option = AggregateTypes::entry(&mut b, "OptionReal", 6, ModelTypeKind::Enum { tag_levels: 1, variants: option }, Derives { clone: true, copy: true, ..Derives::default() });
+        let option_real = ValueType::Enum(option);
 
         // aggregates.msl:10  fn pick(a: [u8; 3], i: u8) -> u8 { a[i] }
         let (a, i) = (Library::expression(&mut b, Expression::Local(0), array3.clone(), 10), Library::expression(&mut b, Expression::Local(1), u8t.clone(), 10));
@@ -211,16 +214,21 @@ impl Library {
         let body = DigitalExpressionBuilder::new(&mut b, FILE, 32, 5).if_(test, widened, none, u8t.clone());
         Library::define(&mut b, "payload", 32, vec![Library::local("t", tx_t.clone(), false)], 1, u8t.clone(), body);
 
-        // aggregates.msl:40  fn maybe(x: f64, ok: bool) -> Option<f64> { option(ok, x) }
+        // aggregates.msl:40  fn maybe(x: f64, ok: bool) -> Option<f64> { if ok { Some(x) } else { None } }
         let (x, ok) = (DigitalExpressionBuilder::new(&mut b, FILE, 40, 5).local(0, ValueType::F64), DigitalExpressionBuilder::new(&mut b, FILE, 40, 5).local(1, boolean.clone()));
-        let body = Library::expression(&mut b, Expression::OptionPack { is: ok, value: x }, option_real.clone(), 40);
+        let some = Library::expression(&mut b, Expression::VariantOf { value_type: option, variant: 1, fields: vec![x] }, option_real.clone(), 40);
+        let none = Library::expression(&mut b, Expression::VariantOf { value_type: option, variant: 0, fields: vec![] }, option_real.clone(), 40);
+        let body = DigitalExpressionBuilder::new(&mut b, FILE, 40, 5).if_(ok, some, none, option_real.clone());
         Library::define(&mut b, "maybe", 40, vec![Library::local("x", ValueType::F64, false), Library::local("ok", boolean.clone(), false)], 2, option_real.clone(), body);
-        // aggregates.msl:41  fn has(o: Option<f64>) -> bool { o.is } and fn got(o: Option<f64>) -> f64 { o.value }
+        // aggregates.msl:41  fn has(o: Option<f64>) -> bool { o.is_some() } and fn got(o: Option<f64>) -> f64 { o.unwrap_or(0.0) }
         let o = Library::expression(&mut b, Expression::Local(0), option_real.clone(), 41);
-        let body = Library::expression(&mut b, Expression::OptionPart { option: o, part: LevelPart::Is }, boolean.clone(), 41);
+        let body = Library::expression(&mut b, Expression::IsVariant { expression: o, variant: 1 }, boolean.clone(), 41);
         Library::define(&mut b, "has", 41, vec![Library::local("o", option_real.clone(), false)], 1, boolean.clone(), body);
         let o = Library::expression(&mut b, Expression::Local(0), option_real.clone(), 42);
-        let body = Library::expression(&mut b, Expression::OptionPart { option: o, part: LevelPart::Value }, ValueType::F64, 42);
+        let test = Library::expression(&mut b, Expression::IsVariant { expression: o, variant: 1 }, boolean.clone(), 42);
+        let held = Library::expression(&mut b, Expression::VariantField { expression: o, variant: 1, field: 0 }, ValueType::F64, 42);
+        let zero = DigitalExpressionBuilder::new(&mut b, FILE, 42, 5).real(0.0);
+        let body = DigitalExpressionBuilder::new(&mut b, FILE, 42, 5).if_(test, held, zero, ValueType::F64);
         Library::define(&mut b, "got", 42, vec![Library::local("o", option_real.clone(), false)], 1, ValueType::F64, body);
 
         // aggregates.msl:50  fn below(a: Level, b: Level) -> bool { a < b } and fn same(a: (u8, bool), b: (u8, bool)) -> bool { a == b }
@@ -263,7 +271,7 @@ impl RustReference {
 #[test]
 fn aggregate_expressions_compile_and_run() {
     // CV-13, CV-20: construction, field and element reads and writes, an array's length, a variant
-    // test and field, an option from its pair and back, `default`, comparison of aggregates the
+    // test and field, an option built and read as the enum it is, `default`, comparison of aggregates the
     // derives allow; each is compared with the same Rust.
     let ir = Library::ir();
     let mut texts = TypeItems::new(&ir).items().unwrap_or_else(|e| panic!("{e}"));

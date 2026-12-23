@@ -222,11 +222,14 @@ fn a_composite_const_read_in_value_code_is_written_out() {
 #[test]
 fn a_function_over_an_array_of_options_reads_each_element_as_a_pair() {
     // resolved-nets T28 (Appendix F.4.4: a `resolve` over `[Option<u8>; N]`): an array whose elements are `Option`s is an IR
-    // array of packed options, and `d[k]` is the pair of its two halves, each unpacked from the element read
+    // array of the `Option<u8>` enum, and `d[k]` is one element, its variant tested by the `match` (re-pinned by T250, C148:
+    // the element was the pair of two halves; the name is the one the proofs of resolved-nets cite)
     let items = "fn first_or(d: [Option<u8>; 3], k: usize) -> u8 { match d[k] { Some(b) => b, None => 0 } }";
     let ir = SourceElaboration::ir(&ElaborationForms::reaching(items, &["{ let f = first_or; 0.0 }"]), "Top");
-    assert!(ir.expressions().any(|e| matches!(e, Expression::OptionPart { .. })), "the element is unpacked into its halves");
-    assert!(ir.expressions().any(|e| matches!(e, Expression::Index { .. })), "the element is read from the array");
+    assert_eq!(ir.check(), vec![], "{ir}");
+    let is_option = |ty: &ValueType| matches!(ty, ValueType::Enum(id) if ir.type_data(*id).path == "std::option::Option<u8>");
+    assert!(ir.expressions().zip(ir.expression_types()).any(|(e, ty)| matches!(e, Expression::Index { .. }) && is_option(ty)), "the element read from the array is the `Option<u8>` enum");
+    assert!(ir.expressions().any(|e| matches!(e, Expression::IsVariant { .. })), "the `match` tests the element's variant");
 }
 
 #[test]

@@ -8,6 +8,7 @@ use super::StructureLowering;
 use piperine_ir::{AggregateData, TypeConstant, ValueType};
 
 use crate::elaboration::constants::{Bindings, ConstFault, ConstTree};
+use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::functions::instances::ConcreteValue;
 use crate::refusal::forms::StructureForm;
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, PomResolution, BodyStatementKind, StructClass};
@@ -82,11 +83,11 @@ impl StructureLowering<'_, '_, '_> {
         {
             return self.import_template_numbers(expr, tree);
         }
-        let held = self.typed(expr).and_then(|ty| self.values().stored_type(&ty));
-        let ty = match held {
-            Some(held) if self.state.types.implicit_some(expr) => Some(ValueType::Option(Box::new(held))),
+        let checked = match self.typed(expr) {
+            Some(held) if self.state.types.implicit_some(expr) => crate::types::CheckedType::optional(self.state.design, held),
             other => other,
         };
+        let ty = checked.and_then(|ty| self.values().value_type(&ty));
         match (ty, tree) {
             (Some(ty), _) => self.values().import_tree(expr, tree, &ty),
             (None, ConstTree::Scalar(value)) => Ok(*value),
@@ -197,6 +198,11 @@ impl StructureLowering<'_, '_, '_> {
             {
                 return self.fold_template_array(expr, bindings);
             }
+            // a `str` is the index of its text in the design's table
+            if matches!(self.typed(expr), Some(crate::types::CheckedType::Str)) {
+                let (_, text) = self.state.constants.text_of_expression(expr, bindings)?;
+                return Ok(self.intern_text(&text));
+            }
             // a value of `T` bound to a param of `Option<T>` is `Some` of it (§3.2.3)
             if self.state.types.implicit_some(expr) {
                 return self.values().implicit_some_constant(expr, bindings);
@@ -220,6 +226,29 @@ impl StructureLowering<'_, '_, '_> {
         let folded = self.fold_template_fields(&fields, bindings);
         self.elaboration.state.constants.set_substitution(outer);
         Ok(self.state.constants.intern_template(TemplateValue { module, arguments, fields: folded? }))
+    }
+
+    /// The constant a param holds for `text`: its index in the design's table, which the constant evaluator remembers so a
+    /// read of the param is the text again.
+    fn intern_text(&mut self, text: &str) -> TypeConstant {
+        let index = i128::from(self.state.builder.text(text));
+        self.state.constants.remember_text(index, text);
+        TypeConstant::Integer(index)
+    }
+
+    /// Whether `param` is a param of type `str`.
+    pub(super) fn is_text_param(&mut self, param: DeclarationId) -> bool {
+        let DeclarationKind::Param(declared) = &self.state.design.declaration_data(param).kind else { return false };
+        let declared = declared.value_type;
+        matches!(self.typed_written(declared), Some(crate::types::CheckedType::Str))
+    }
+
+    /// The text the `str` param `param` is bound to where `scope` reads it: the value of the key param in the body's own
+    /// frame, the constant its placement bound in a hoisted module's. `None` for a param no text is fixed for here.
+    pub(in crate::elaboration) fn bound_param_text(&self, scope: &ElaboratorScope, param: DeclarationId) -> Option<String> {
+        let value = if scope.values.frame == 0 { scope.values.keys.get(param) } else { self.state.structure.frames.get(scope.values.frame).and_then(|frame| frame.params.get(&param).copied()) };
+        let TypeConstant::Integer(index) = value? else { return None };
+        self.state.constants.remembered_text(index).map(|text| text.to_string())
     }
 
     /// The value each of `fields`, a template's block, binds its param to, folded over `bindings`.

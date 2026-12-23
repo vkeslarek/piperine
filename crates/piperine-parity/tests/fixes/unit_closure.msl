@@ -1,0 +1,21 @@
+module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+// A closure whose result is `()` is called for its effects and gives `()` (§1.5.14, §3.2.16): `return;` leaves it early, and
+// the call stands as a statement. `f(1.0)` leaves at the `return`, `f(-1.0)` runs to the end; both give `t + 5`.
+// Each row is a node `a<k>` of BenchP and BenchB and a net `lv<k>` of BenchD.
+fn f(x: f64) -> f64 { let t = 0.0; let c = |a: f64| { if a > 0.0 { return; } }; c(x); t + 5.0 }
+// `f(1.0) + f(-1.0) - 5.0`: 5
+fn row1() -> f64 { f(1.0) + f(-1.0) - 5.0 }
+module P(p: Electrical) { level: f64 = 0.0; }
+analog for P { v(p, gnd) +> level; }
+module B1(p: Electrical) {}
+analog for B1 { v(p, gnd) +> row1(); }
+module BenchP() { signal a1: Electrical; let load1 = Resistor { r: 1k }(a1, gnd); let s1 = P { level: row1() }(a1); }
+module BenchB() { signal a1: Electrical; let load1 = Resistor { r: 1k }(a1, gnd); let s1 = B1(a1); }
+module Osc(out clk: Bit = false) {
+    f: f64 = 500M where f > 0.0;
+}
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+module Drive1(in clk: Bit, out lv: Bit<f64> = 0.0) {}
+digital for Drive1 { on clk.rise() { lv <- row1(); } }
+module BenchD() { signal clk: Bit; let o = Osc(clk); signal lv1: Bit<f64>; let d1 = Drive1(clk, lv1); }

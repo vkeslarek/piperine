@@ -35,8 +35,11 @@ fn params_are_f64_or_bool() {
     assert_eq!(types.value_type(CheckedSource::expression_of(&design, &src, "true")), Some(&CheckedType::Bool));
 
     // An integer, enum or `Option` param is accepted since params-and-io T30
-    // (`integer_enum_and_option_params_type_check`); a function or `str` param is outside the subset.
-    for ty in ["str", "Event"] {
+    // (`integer_enum_and_option_params_type_check`); a `str` param is an elaboration value and checks (§8.1.19); an `Event`
+    // param is outside the subset.
+    let design = CheckedSource::design_of(&format!("{NATURES}module Top() {{ a: str; }}"));
+    Types::check(&design, "Top").expect("a `str` param is an elaboration value");
+    for ty in ["Event"] {
         let (src, d) = NatureSource::diagnostics(&format!("module Top() {{ a: {ty}; }}"));
         assert_eq!(CheckedSource::codes(&d), ["P0001"], "{ty}");
         assert!(CheckedSource::snippet(&src, &d[0]).starts_with(ty.split('<').next().unwrap_or(ty)), "{ty}: {}", CheckedSource::snippet(&src, &d[0]));

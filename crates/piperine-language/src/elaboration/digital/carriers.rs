@@ -256,10 +256,10 @@ impl DigitalLowering<'_, '_, '_> {
         let data = self.state.design.declaration_data(decl);
         let (file, span) = (data.file, data.span);
         let carried = match self.state.constants.typed_carrier(decl).as_ref() {
-            Some(CheckedType::Carrier { value, .. }) => self.values().stored_type(value),
+            Some(CheckedType::Carrier { value, .. }) => self.values().value_type(value),
             // an array of carriers holds its elements' value type (`carrier_arrays.rs`)
             Some(array @ CheckedType::Array(..)) => match array.innermost() {
-                CheckedType::Carrier { value, .. } => self.values().stored_type(value),
+                CheckedType::Carrier { value, .. } => self.values().value_type(value),
                 _ => None,
             },
             _ => None,
@@ -344,7 +344,7 @@ impl DigitalLowering<'_, '_, '_> {
         let data = self.state.design.declaration_data(decl).clone();
         let chosen = self.chosen_resolve_implementation(decl, nature);
         let driven = match &chosen {
-            Some(chosen) => match self.values().stored_type(&chosen.driven) {
+            Some(chosen) => match self.values().value_type(&chosen.driven) {
                 Some(driven) => Some(driven),
                 None => {
                     self.refuse(data.file, data.span, ValueForm::ResolvedCarrierWhoseDriveTypeHasNo);
@@ -410,12 +410,10 @@ impl DigitalLowering<'_, '_, '_> {
         self.default_constant(&value, stored)
     }
 
-    /// The constant `Default::default()` of the type `ty`, held as `stored`: `None` (the zero bytes)
-    /// for an `Option`, the defaults of the parts of a tuple, an array or a struct that derives
+    /// The constant `Default::default()` of the type `ty`, held as `stored`: the defaults of the parts of a tuple, an array or a struct that derives
     /// `Default` (H.8 rule 4). `None` for a type that has no default.
     pub(in crate::elaboration) fn default_constant(&mut self, ty: &CheckedType, stored: &ValueType) -> Option<TypeConstant> {
         let (variant, parts) = match (ty, stored) {
-            (CheckedType::Enum(_), ValueType::Option(_)) if ty.is_optional(self.state.design) => (None, Vec::new()),
             (CheckedType::Unit, ValueType::Unit) => (None, Vec::new()),
             (CheckedType::Tuple(items), ValueType::Tuple(held)) => (None, items.iter().zip(held).map(|(item, held)| self.default_constant(item, held)).collect::<Option<Vec<_>>>()?),
             (CheckedType::Array(element, Length::Fixed(length)), ValueType::Array(held, _)) => {
@@ -452,8 +450,9 @@ impl DigitalLowering<'_, '_, '_> {
             })
             .collect::<Option<_>>()?;
         let outer = self.elaboration.state.constants.set_substitution(self.instance_substitution(function, &arguments));
-        // a unit variant of an enum with no field is its tag, no composite
-        let folded = if self.typed(expr).is_some_and(|ty| ty.is_composite()) { self.values().composite_constant(expr, &Bindings::new()) } else { self.state.constants.value(expr, &Bindings::new()) };
+        // the tail is read at the type it is held as: the body of a generic `impl` (`Option<T>`'s `None`) has no type of
+        // its own, and an enum is a composite whatever its variant holds
+        let folded = if stored.is_composite() || matches!(stored, ValueType::Enum(_)) { self.values().composite_constant_as(expr, &Bindings::new(), stored) } else { self.state.constants.value(expr, &Bindings::new()) };
         self.state.constants.set_substitution(outer);
         let value = folded.ok()?;
         Some(self.values().ir_constant(value, stored))

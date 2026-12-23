@@ -27,7 +27,7 @@ impl ModuleTyping<'_, '_> {
             self.element_indexes(&place);
             return self.item_type(place.declaration, file, node.span).and_then(|read| read.element_at(place.elements.len()));
         }
-        // a field of a bundle handle (`self.p`): read through the handle (`bundle_handles.rs`)
+        // a field of a bundle handle (`self.p`): read through the handle (`references.rs`)
         if let Some((_, ty)) = self.bundle_handle_field(expr) {
             return if self.is_bundle_type(&ty) && !self.state.design.is_method_receiver(expr) && !self.state.design.is_field_base(expr) { self.bundle_as_value(expr) } else { Some(Self::handle_read_type(&ty)) };
         }
