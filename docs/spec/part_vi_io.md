@@ -219,13 +219,25 @@ A **path** is the hierarchical name of an item of the elaborated design:
 **Static semantics.**
 
 1. A path is the names of the enclosing instances from the top module down, joined by `.`,
-   then the item's name. An instance takes the name of the `let` that places it.
+   then the item's name. An instance takes the name of the `let` that places it; a placement
+   with no `let` is anonymous (rule 3).
 2. An item made by a generation `for` is indexed: `cells[3][5]`, one index per enclosing
-   loop, outermost first (Appendix F.3).
-3. An instance with no `let` of its own is named `<module>#<k>`: the module's name, and `k`
-   the 0-based ordinal of the placement among the placements of that module name in the
-   enclosing module. Placements are counted in source order of their callee, body and
-   blocks alike, then in unrolling order.
+   loop, outermost first (Appendix F.3). Generated items of one name form an array (§8.2.7), and
+   a gap left by a pruned arm is read as `E0342`.
+3. An instance with no `let` of its own is **anonymous**. It has a path component
+   `<module>#[<k>]`, which the host reads and no source can write (`#` cannot occur in an
+   identifier).
+   - `<module>` is the name at the head of the placement: a module, an alias or a name that holds
+     a template. When the head is no path (`mk()(x)`, `(if K { a } else { b })(x)`) it is the name
+     of the module the one leaf resolves to: for these heads alone the path is not a function of
+     the source text.
+   - `k` is the 0-based position of the placement **as written** among the anonymous placements of
+     that name in the enclosing module: the module body first, then the behavior blocks in file
+     order.
+   - An enclosing loop that is unrolled appends its index, outermost first: `idt#[0][1]`.
+   - A placement pruned by a `const` choice (§8.3.14) leaves its `k` as a gap; a host that names
+     the pruned instance gets `E0801`.
+   - The default table of `run` hides the items of anonymous instances.
 4. Metadata does not change during a run. A `set` of a structural param makes the host
    re-elaborate (§8.1.2), which produces new metadata.
 5. `pub` decides what other models may use (§8.2). The host can observe everything: every
@@ -284,10 +296,11 @@ A **path** is the hierarchical name of an item of the elaborated design:
 
 > **Resolution.** Rule 3 fixes the spelling, because the order of drives (§4 rule 2) and of
 > records (§19 rule 8) is the order of instance paths. `#` cannot occur in an identifier, so
-> the name never collides with a `let`. Rule 6's "last accepted solution" and rule 8 are
+> the name never collides with a `let`. The position stands in brackets, as a generated item is
+> indexed, so a loop's index follows it. Rule 6's "last accepted solution" and rule 8 are
 > stated here.
 
 **Dynamic semantics.** None. Reading metadata runs no model code.
 
-**Errors.** Metadata raises no error of its own. A host read that names a `let` rule 5
-excludes is `E0801` (§23). Errors of the host operations in the table are `E08xx` (§23).
+**Errors.** Metadata raises no error of its own. A host read that names an anonymous or a pruned
+instance that does not exist, or a `let` rule 5 excludes, is `E0801` (§23). Errors of the host operations in the table are `E08xx` (§23).
