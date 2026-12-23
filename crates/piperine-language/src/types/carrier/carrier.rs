@@ -236,7 +236,8 @@ impl CarrierTyping<'_, '_> {
                     DeclarationKind::FnParam(_) | DeclarationKind::Binding(_) => return self.modules().handle_type(decl).filter(|t| !self.modules().is_bundle_type(t)).map(|t| (decl, t)),
                     _ => return None,
                 };
-                self.port_type(ty).map(|t| (decl, t))
+                let declared = self.port_type(ty)?;
+                Some((decl, self.modules().generated_read(expr, decl, declared)))
             }
             // a field of a bundle handle: the carrier or node the `struct` field declares (`references.rs`)
             BodyExpressionKind::Field { .. } if self.modules().bundle_handle_root(expr).is_some() => self.modules().bundle_handle_field(expr).filter(|(_, ty)| !self.modules().is_bundle_type(ty)),

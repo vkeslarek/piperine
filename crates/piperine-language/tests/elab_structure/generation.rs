@@ -285,12 +285,12 @@ fn gen01_ac1_item_declared_under_generation_declare_array_keyed() {
     assert_eq!(TopBody::element_names(&GenerationSources::ir(nested), "g"), Some((vec![2, 3], None)));
     // a parent reaches the element, by an index known at elaboration or computed by the run, and one element of a generated `let`
     let made = "module Made() { for k in 0..3 { pub signal q: Bit<u8> = (k as u8) + 5; pub let c = (k as f64) + 1.0; } }\n";
-    let read = format!("{made}module Top(in at: Bit<u8>) {{ let m = Made(); signal y: Bit<u8>; signal z: Bit<u8>; y = m.q[1]; z = m.q[at as usize]; let r = Resistor(gnd, gnd) {{ r: m.c[1] }}; }}\n");
+    let read = format!("{made}module Top(in at: Bit<u8>) {{ let m = Made(); signal y: Bit<u8>; signal z: Bit<u8>; y = m.q[1]; z = m.q[at as usize]; signal w: Bit<f64>; w = m.c[1]; }}\n");
     let ir = GenerationSources::ir(&read);
     assert_eq!(ir.check(), vec![], "{ir}");
     let reached = TopBody::carrier(&ir, "m.q");
     assert_eq!((reached.count, &reached.role), (Some(3), &piperine_ir::CarrierRole::Reached));
-    assert_eq!(ir.instance_at("Top.r").expect("the resistor").params().first().map(|p| p.to_string().parse::<f64>().ok()), Some(Some(2.0)), "c[1] = 1 + 1");
+    assert!(ir.to_string().contains("drive w = ((1i32 as f64) + 1.0)"), "c[1] = 1 + 1: {ir}");
 }
 
 #[test]
