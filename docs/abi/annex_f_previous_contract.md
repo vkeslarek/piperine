@@ -43,7 +43,7 @@ This annex is informative and is kept until the first release. It maps the contr
 | `React { size, input, host, host_data, note }` | `ReactionFrame { size, reads, commit_queue, commit_queue_context, message }` |
 | `Host { size, commit, commit_element }` | `CommitQueue { size, commit }` |
 | `ArrayView { context, count, size, read }` | `ArrayView { context, element_count, element_size, read }` |
-| `Pod`, `pod_ref`, `pod_mut`, `pod_bytes` | `PlainData`, `plain_data_reference`, `plain_data_mutable`, `plain_data_bytes` |
+| `Pod`, `pod_ref`, `pod_mut`, `pod_bytes` | `PlainOldData`, with `from_bytes`, `from_bytes_mut` and `as_bytes` |
 
 ## F.2 Constants
 

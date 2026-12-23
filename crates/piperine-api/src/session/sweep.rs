@@ -1,5 +1,7 @@
 //! The DC sweep: one operating point per value of a param.
 
+use piperine_solver::prelude::Solver;
+
 use super::Session;
 use super::run::AnalysisRun;
 use crate::failure::Failure;
@@ -17,24 +19,28 @@ impl<'s> DcSweepRunner<'s> {
     }
 
     /// Sets the swept param to `from + k*step` (`Some` of it for an `Option` param) for every k while the point is not past
-    /// `to`, and solves the operating point at each.
+    /// `to`, and solves the operating point at each. The records of a point are delivered before the next point is
+    /// solved, stamped with the time of an operating point, 0.
     pub(super) fn solve(self, from: f64, to: f64, step: f64) -> Result<Table, Failure> {
-        let AnalysisRun { session, mut circuit, design, .. } = self.run;
+        let AnalysisRun { session, circuit, delivery, design, .. } = self.run;
         let swept = session.swept.as_ref().ok_or_else(|| Failure::Backend("a dc run resolved no param to sweep".into()))?;
         // the tolerance on k absorbs the rounding of `(to - from) / step` (a whole number of steps
         // that lands a hair under)
         let count = ((to - from) / step + 1e-9).floor() as usize + 1;
         let mut points = Vec::with_capacity(count);
+        // one solver for the sweep, so that every point's records go to the run's one sink
+        let mut solver = Solver::new(circuit).with_context(session.context.clone()).with_sink(delivery).build();
         for k in 0..count {
             let value = from + k as f64 * step;
-            Session::set_swept(&mut session.params, &session.compiled, &mut circuit, &design, swept, value)?;
-            let result = circuit
-                .dc(session.context.clone())
+            Session::set_swept(&mut session.params, &session.compiled, solver.circuit_mut(), &design, swept, value)?;
+            let result = solver
+                .dc()
                 // the settle commits of a point land at the next one (§15 S6)
-                .and_then(|dc| dc.as_a_sweep_point().followed_by_another_point(k + 1 < count).solve())
+                .and_then(|dc| dc.as_a_sweep_point().followed_by_another_point(k + 1 < count).after_another_point(k > 0).solve())
                 .map_err(|error| Failure::from_fault("dc", error, None, &design))?;
-            let held = session.held_params(&circuit, &[]);
-            let net = |path: &str| Session::discrete(&circuit, path).or_else(|| Session::held_bytes(&held, path));
+            let circuit = solver.circuit();
+            let held = session.held_params(circuit, &[])?;
+            let net = |path: &str| Session::discrete(circuit, path).or_else(|| Session::held_bytes(&held, path));
             let term = |instance: &str, name: &str| circuit.bound().analog.term_value(instance, name);
             let variable = |instance: &str, name: &str| circuit.bound().analog.var(instance, name).map(<[u8]>::to_vec);
             points.push((value, Table::point(&session.probes, &result, &net, &term, &variable)?));

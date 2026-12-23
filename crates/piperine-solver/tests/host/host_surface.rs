@@ -6,6 +6,7 @@
 use piperine_device_fixtures::circuit;
 use piperine_device_fixtures::circuits::CircuitBuilding;
 use piperine_device_fixtures::mixed_design;
+use piperine_device_fixtures::solver_devices::parity_baseline::ThresholdComparator;
 use piperine_device_fixtures::digital;
 use std::cell::{Cell as StdCell, RefCell};
 use std::rc::Rc;
@@ -35,7 +36,7 @@ fn the_sink_receives_everything_in_instant_order() {
     let r = b.node("r");
     CircuitBuilding::add_voltage_source(&mut b, "vr", 0.5, &r, &gnd);
     b.device(mixed_design::BitDigitalToAnalog::module(), "dac", &[("vref", ParamValue::Real(1.0))], &[SurfaceCircuit::net("code"), BindPort::Node(a.clone())]);
-    b.device(mixed_design::Comparator::module(), "cmp", &[], &[BindPort::Node(a.clone()), BindPort::Node(r.clone()), SurfaceCircuit::net("cmp")]);
+    b.device(ThresholdComparator::module(), "cmp", &[("threshold", ParamValue::Real(0.5))], &[BindPort::Node(a.clone()), SurfaceCircuit::net("cmp")]);
     b.device(digital::DataFlipFlop::module(), "ff", &[], &[SurfaceCircuit::net("cmp"), SurfaceCircuit::net("code"), SurfaceCircuit::net("q")]);
     b.device(digital::Inverter::module(), "inv", &[], &[SurfaceCircuit::net("q"), SurfaceCircuit::net("code")]);
     b.device(mixed_design::ConductanceTracer::module(), "tr", &[], &[BindPort::Node(r)]);

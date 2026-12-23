@@ -12,6 +12,7 @@ abscissae
 absent
 absolute
 absorb
+absorbs
 abstract
 accept
 acceptance
@@ -626,6 +627,7 @@ contextual
 continuation
 continue
 continues
+continuing
 continuity
 continuous
 contract
@@ -803,6 +805,7 @@ described
 describes
 describing
 description
+descriptor
 deserialize
 design
 designs
@@ -1107,6 +1110,7 @@ extrapolation
 extreme
 extremes
 facade
+facet
 fact
 factor
 factorization
@@ -1703,6 +1707,7 @@ lexical
 libraries
 library
 librarys
+lies
 life
 lifecycle
 lifetime

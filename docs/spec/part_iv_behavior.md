@@ -642,11 +642,13 @@ A **guard** is the right operand of `&&` whose left operand is an `Event`.
   meaning there (§13 rule 9). The read takes the second rank of the method lookup of §3.7.8 (the candidates of `Event` first, then those of `bool`). Where an `Event` is read as a `bool` outside a guard and a reaction body the code is `E0441`.
 - **§13 rule 4** **`at` fires once for each value of its argument.**
   1. It is armed at `(0, 0)`, after the initial values settle, with its argument's value, rounded
-     to the tick (§15).
+     to the tick by rule T2 of §15. A value outside the tick range is `E0502`, which names the
+     instance, the `at` and the instant (§15 Errors).
   2. It is re-armed when the carriers and params in the argument change its value.
   3. A time already past does not fire. A time equal to the
      current one fires at the next microstep. A later time is a scheduled time (§17.2).
-  4. `at` never fires in an analysis without time (§16.1.3).
+  4. `at` never fires, and is never armed, in an analysis without time (§16.1.3): `op`, `dc` and
+     the operating point of `ac`. In the operating point of a transient it is armed as step 1 says.
 
   The argument is any `f64` expression of stage at most `discrete` (rule 11); a `let`, an `if` and a `match`, one that binds the payload of an `Option` included
   (`at(match d { Some(t) => t + 1n, None => 1n })`), are expressions like any, and `at` is

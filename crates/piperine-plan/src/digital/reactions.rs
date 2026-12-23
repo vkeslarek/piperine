@@ -3,7 +3,7 @@
 use piperine_abi::raw::{GROUND, aspect};
 use piperine_abi::shape::index::{DiscretePinIndex, EventPinIndex};
 use piperine_abi::shape::specification::{CommitSiteSpecification, ReactionSpecification};
-use piperine_ir::{Body, EventSource, Expression, ExpressionId, Ir, IrOrigin, Projection, Statement, DependencyTarget as Query, ValueType};
+use piperine_ir::{Body, EventSource, Expression, ExpressionId, Ir, IrOrigin, Projection, Statement, DependencyTarget as Query, ValueAnalysisKind, ValueType};
 
 use crate::array::ArrayPin;
 use crate::pin::PinLayout;
@@ -284,6 +284,8 @@ impl PlanDigital {
             let event = k as u32;
             let mut set = ReadSet::target(body, Query::At(event));
             set.0.insert(PlanSource::Time);
+            // `at` is armed in a transient alone (§16.1 rule 3)
+            set.0.insert(PlanSource::Analysis(ValueAnalysisKind::Transient));
             let mut on: Vec<u32> = pins.start.into_iter().collect();
             on.extend(pins.rearms.get(k).map_or(&[][..], Vec::as_slice).iter().map(|(_, pin)| *pin));
             let plan = ReactionPlan {

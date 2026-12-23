@@ -17,10 +17,12 @@ mod attempt;
 mod options;
 mod scheduled_sets;
 mod step_control;
+mod stop;
 mod system;
 
 pub(crate) use attempt::{DeviceMark, DeviceRun};
-pub use options::{Keep, Reentry, TransientAnalysisOptions};
+pub use options::{ExactStop, Keep, Reentry, TransientAnalysisOptions};
+pub use stop::StopTick;
 pub use scheduled_sets::ScheduledSet;
 pub use system::{TransientSystem, UicClamp};
 
@@ -477,12 +479,76 @@ impl TransientSolver<'_> {
     /// back after it, whatever the outcome.
     pub fn solve(&mut self) -> Result<TransientAnalysisResult> {
         self.refuse_chain()?;
+        // the steps first: the default largest step is known by the stop as given
+        self.round_steps()?;
+        self.round_stop_time()?;
         let resume = self.reentry_point()?;
         let commits = self.scheduled_commits()?;
         self.check_reentry_binding(&resume)?;
         let (side, run, settled, start) = self.sides(resume)?;
         let end = self.run_protocol(side, TransientRun { run, settled }, &start, &commits);
         self.finish_solve(end)
+    }
+
+    /// The stop of the run on its tick grid: after [`TransientSolver::solve`], the stop the run ended at.
+    pub fn stop(&self) -> StopTick {
+        StopTick::new(self.options.stop_time, self.system.circuit.abi.digital.plan().resolution)
+    }
+
+    /// Rounds the stop time to the tick grid by rule T2 of §15, before the run starts, so that the last step ends on
+    /// the instant of the stop tick; `E0502` when it is not a representable count of ticks. A stop of zero ticks after
+    /// the start is refused. An exact stop ([`TransientAnalysisOptions::exact_stop`]) is left as given.
+    fn round_stop_time(&mut self) -> Result<()> {
+        let resolution = self.system.circuit.abi.digital.plan().resolution;
+        let (start, stop) = (self.options.start_time, self.options.stop_time);
+        let Ok(tick) = resolution.tick_of(stop) else {
+            return Err(AnalogError::run(
+                piperine_analog_solver::error::RunCode::E0502,
+                SolverDomain::Transient,
+                format!("the stop time {stop:e} s is outside the range of the tick count"),
+            ));
+        };
+        if self.options.exact_stop.is_some() {
+            return Ok(());
+        }
+        if self.reentry_state.is_none() && stop > start && resolution.tick_of(start).is_ok_and(|start| tick <= start) {
+            let spt = resolution.seconds_per_tick;
+            return Err(AnalogError::simple(
+                SolverDomain::Transient,
+                format!("the stop {stop:e} s is zero ticks of {spt:e} s after t = {start:e} s: no step reaches it"),
+            ));
+        }
+        let rounded = TransientAnalysisOptions::grid_time(stop, resolution.seconds_per_tick);
+        if rounded != stop && rounded > start {
+            self.options.stop_time = rounded;
+            self.system.tfinal = rounded;
+        }
+        Ok(())
+    }
+
+    /// Rounds the largest step to the nearest tick, and a first step that is the largest with it (§15 T2). A written
+    /// largest step of zero ticks is refused; the default, the stop over 100, is never under one tick. The default
+    /// smallest step follows a largest step under it (a resolution finer than 1 fs).
+    fn round_steps(&mut self) -> Result<()> {
+        let resolution = self.system.circuit.abi.digital.plan().resolution;
+        let spt = resolution.seconds_per_tick;
+        let given = self.options.max_time_step;
+        let written = given.to_bits() != (self.options.stop_time / 100.0).to_bits();
+        if written && (given.is_nan() || resolution.tick_of(given).is_ok_and(|ticks| ticks.0 < 1)) {
+            return Err(AnalogError::simple(
+                SolverDomain::Transient,
+                format!("the largest step, {given:e} s, is zero ticks of {spt:e} s"),
+            ));
+        }
+        let largest = TransientAnalysisOptions::grid_time(given, spt).max(spt);
+        if self.options.time_step.to_bits() == given.to_bits() {
+            self.options.time_step = largest;
+        }
+        self.options.max_time_step = largest;
+        if self.options.min_time_step == TransientAnalysisOptions::SMALLEST_STEP {
+            self.options.min_time_step = largest.min(TransientAnalysisOptions::SMALLEST_STEP);
+        }
+        Ok(())
     }
 
     /// Refuses, before the operating point, a circuit in which a differentiating `ddt` reads the derivative of
@@ -569,13 +635,17 @@ impl TransientSolver<'_> {
         let locates = bound.analog.has_crossings();
         let mut run = DeviceRun::new(&self.options, spt, net_names, locates);
         run.net_records = net_records;
+        if let Some((_, state)) = &resume {
+            run.time_loop.stop_instant = self.stop().instant_time(state.digital.now(), self.options.exact_stop);
+        }
         Ok((side, run, settled, RunStart { resume, rewrites }))
     }
 
     /// Runs the protocol from `start` to the stop time, the scheduled `commits` committed after the
     /// start; the digital engine comes back to the circuit whatever the outcome.
     fn run_protocol(&mut self, side: DigitalSolverAdapter, analog: TransientRun, start: &RunStart, commits: &HostCommits) -> RunEnd {
-        let (begin, stop) = (self.options.start_time, self.options.stop_time);
+        // the protocol runs to the stop's tick; the analog side ends the step to it at the stop itself (§15)
+        let (begin, stop) = (self.options.start_time, analog.run.time_loop.stop_instant);
         let hooks = self.host.clone();
         let nets = hooks.nets(&self.system.circuit.abi);
         let TransientRun { run, settled } = analog;

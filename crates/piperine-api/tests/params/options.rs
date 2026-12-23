@@ -198,7 +198,9 @@ fn resolution_rounds_an_at_to_its_tick() {
     let m = "module M() {}\ndigital for M { on at(1.4u) { emit(\"s\", k: 1); } }\n";
     let design = OptionsSource::mixed(m, "    let m = M();\n");
     let time_of = |overrides: RequestOverrides| {
-        let (_, records) = OptionsSession::run(&design, RequestOverrides { top: Some("Top".into()), max_step: Some(1e-7), ..overrides }).unwrap_or_else(|f| panic!("{f}"));
+        // a `max_step` of zero ticks is refused, so the coarse run takes one tick
+        let max_step = overrides.resolution.unwrap_or(1e-7);
+        let (_, records) = OptionsSession::run(&design, RequestOverrides { top: Some("Top".into()), max_step: Some(max_step), ..overrides }).unwrap_or_else(|f| panic!("{f}"));
         assert_eq!(records.len(), 1, "{records:?}");
         records[0].time
     };
@@ -209,9 +211,9 @@ fn resolution_rounds_an_at_to_its_tick() {
     assert!((exact - 1.4e-6).abs() < 1e-12, "{exact}");
 }
 
-/// `Top`: a driver raises `d` at time 0 and a converter turns it into a voltage the operating
+/// `Top`: a driver raises `d` when the analysis starts and a converter turns it into a voltage the operating
 /// point reads, so the point needs a second round after the first instant.
-const TWO_ROUNDS: &str = "module Drv(out d: Bit = false) {}\ndigital for Drv { on at(0.0) { d <- true; } }\nmodule Top() {\n    signal d: Bit;\n    signal a: Electrical;\n    signal vdd: Electrical;\n    let v = Vsource(vdd, gnd) { dc: 1.0 };\n    let drv = Drv(d);\n    let conv = D2A(d, a, vdd);\n}\n";
+const TWO_ROUNDS: &str = "module Drv(out d: Bit = false) {}\ndigital for Drv { on init() { d <- true; } }\nmodule Top() {\n    signal d: Bit;\n    signal a: Electrical;\n    signal vdd: Electrical;\n    let v = Vsource(vdd, gnd) { dc: 1.0 };\n    let drv = Drv(d);\n    let conv = D2A(d, a, vdd);\n}\n";
 
 #[test]
 fn maxrounds_bounds_the_operating_point() {
@@ -228,7 +230,7 @@ fn maxrounds_bounds_the_operating_point() {
 }
 
 /// `Top`: a net that toggles itself with no delay once armed, so an instant never goes quiet.
-const TOGGLER: &str = "module Flip(out q: Bit = false) {}\ndigital for Flip {\n    on at(0.0) || q.changed() { q <- !q; }\n}\n";
+const TOGGLER: &str = "module Flip(out q: Bit = false) {}\ndigital for Flip {\n    on init() || q.changed() { q <- !q; }\n}\n";
 
 #[test]
 fn maxmicro_bounds_an_instant() {

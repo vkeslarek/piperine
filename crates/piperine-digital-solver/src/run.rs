@@ -1152,7 +1152,7 @@ impl CommitCheck<'_> {
     /// `commit` checked and planned: its due instant, its net and element, its record stream, whether it settles.
     fn plan_commit(&mut self, c: &RequestedCommit<'_>) -> Result<Planned, DigitalError> {
         let s = self.statement(c)?;
-        let due = self.due(c)?;
+        let due = self.due(c, s)?;
         let (net, element) = self.target(c, s)?;
         let record = net.filter(|n| self.nets[n.0 as usize].record).map(|_| s.pin);
         let made = self.made_at(c.commit_site)?;
@@ -1222,11 +1222,20 @@ impl CommitCheck<'_> {
         Ok(s)
     }
 
-    /// When `c` is due, a NaN delay naming the instance and statement.
-    fn due(&self, c: &RequestedCommit<'_>) -> Result<Due, DigitalError> {
+    /// When `c` is due, a NaN delay or one outside the tick range naming the instance and statement.
+    fn due(&self, c: &RequestedCommit<'_>, statement: &StatementReading) -> Result<Due, DigitalError> {
         match self.resolution.due(self.at.0, c.after) {
             Ok(d) => Ok(d),
             Err(DigitalError::NanDelay { code, .. }) => Err(DigitalError::NanDelay { code, instance: self.path.to_string(), statement: c.commit_site }),
+            Err(DigitalError::TickRange { code, seconds, .. }) => Err(DigitalError::TickRange {
+                code,
+                seconds,
+                instance: self.path.to_string(),
+                statement: c.commit_site,
+                tick: self.at.0.0,
+                // an `at` arms its pin with a commit that carries no bytes and replaces the one before it
+                arms: statement.replaces_pending && statement.length == 0,
+            }),
             Err(e) => Err(e),
         }
     }

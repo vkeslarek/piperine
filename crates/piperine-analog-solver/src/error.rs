@@ -70,6 +70,8 @@ impl std::fmt::Display for SolverDomain {
 /// The run-failure codes of Part V (§17.1): each names one way a run fails loud.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RunCode {
+    /// The stop time of a transient is not a representable count of ticks (§15, tick Resolution).
+    E0502,
     /// The Jacobian is singular, or the linear solve returned a non-finite value.
     E0503,
     /// A transient step fails at the smallest step where it reads a jump.
@@ -89,6 +91,7 @@ impl RunCode {
     /// Returns the specification code used in diagnostics.
     pub const fn as_str(self) -> &'static str {
         match self {
+            RunCode::E0502 => "E0502",
             RunCode::E0503 => "E0503",
             RunCode::E0504 => "E0504",
             RunCode::E0505 => "E0505",

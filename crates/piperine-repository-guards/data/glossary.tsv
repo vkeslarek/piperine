@@ -45,6 +45,7 @@ reltol	relative tolerance
 vntol	voltage tolerance
 trtol	truncation tolerance
 ttol	time tolerance
+dt	time step, as in the run key `dt_min`
 etol	energy tolerance
 uic	use initial conditions
 psd	power spectral density

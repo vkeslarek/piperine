@@ -28,14 +28,24 @@ language: no model construct refers to it.
 
 Session options this specification refers to:
 
-| Option | Read by | Default |
+| Option (run key) | Read by | Default |
 | --- | --- | --- |
 | time resolution | §15 T1 | 1 fs |
-| `reltol`, `trtol`, the default `ttol` | §17.1, §17.2, §17.3 | Appendix C.2 |
+| `reltol`, `trtol` | §17.1, §17.2 | Appendix C.2 |
+| crossing time tolerance (`ttol`): the `ttol` of a `cross` that gives none | §17.3 rule 2 | 1 ps, Appendix C.2 |
+| minimum transient step (`dt_min`) | §17.2 | Appendix C.2.1 |
 | bounds on microsteps per time and rounds per operating point | §15 I7, §16 step 4 | Appendix C.2 |
 | nodesets, by path | §16 step 3, §18 | none |
 | analysis temperature | `temperature()` (§14) | none: the model reads `None` and chooses; the recommended fallback is `AMBIENT_TEMPERATURE` (300.15 K, 27 degrees C), `temperature().unwrap_or(AMBIENT_TEMPERATURE)` |
 | which params are varied, their distributions, which are excluded from gradients | §23.1.5, §23.2 | none |
+
+An option has a **run key**, the name it has in the `[run]` table of the manifest (Part I,
+§3.6), on the command line and in the host library's request: `reltol`, `abstol`, `vntol`,
+`trtol`, `temp`, `resolution`, `maxrounds`, `maxmicro`, `nodeset`, `max_steps`, `ttol` and
+`dt_min`. `ttol` gives the session's crossing time tolerance, the one a `cross` that writes no
+`ttol` has (§14.9; the `ttol` a `cross` writes is a `param` value and wins), and `dt_min` gives
+the smallest step the transient takes (§17.2, the step floor of Appendix C.2.1). A value that
+is not finite and positive is refused by the host before the run, naming the key.
 
 These are not model text (§8.1.3).
 

@@ -394,9 +394,9 @@ impl Session {
     /// Writes the exact `bytes` of a param of a number width to its pin and into the table (`text` is what the host gave).
     fn write_exact(table: &mut Params, derive: &dyn Derive, circuit: &mut dyn PinPins, path: &ParamPath, bytes: Vec<u8>, text: &str) -> Result<(), Failure> {
         let changes = table.changes_exact(&path.instance, &path.param, bytes, text, derive)?;
-        let forwarded = !table.plan().readers(&path.instance, &path.param).is_empty();
+        let absorbed = table.absorbs(&path.instance, &path.param);
         let mut write = |change: &Changed| {
-            if Session::unwritten(circuit, change, forwarded) {
+            if Session::unwritten(circuit, change, absorbed) {
                 return Ok(());
             }
             circuit.write(&change.instance, &change.param, change.param_value())
@@ -409,9 +409,9 @@ impl Session {
     fn set_exact_integer(table: &mut Params, derive: &dyn Derive, circuit: &mut dyn PinPins, path: &ParamPath, scalar: ParamScalar) -> Result<(), Failure> {
         let ParamScalar::Integer(value) = scalar else { return Ok(()) };
         let changes = table.changes_integer(&path.instance, &path.param, value, derive)?;
-        let forwarded = !table.plan().readers(&path.instance, &path.param).is_empty();
+        let absorbed = table.absorbs(&path.instance, &path.param);
         let mut write = |change: &Changed| {
-            if Session::unwritten(circuit, change, forwarded) {
+            if Session::unwritten(circuit, change, absorbed) {
                 return Ok(());
             }
             circuit.write(&change.instance, &change.param, change.param_value())
@@ -437,8 +437,8 @@ impl Session {
     fn write_composite(table: &mut Params, derive: &dyn Derive, circuit: &mut dyn PinPins, path: &ParamPath, label: &str, bytes: Vec<u8>, shown: &str) -> Result<(), Failure> {
         let value = ParamValue::Bytes(bytes.clone());
         let changes = table.changes_composite(&path.instance, &path.param, bytes, shown, derive)?;
-        let forwarded = !table.plan().readers(&path.instance, &path.param).is_empty();
-        // the `where` of the param is checked where a device pin holds it; a param no pin holds is not written when others derive from it
+        let absorbed = table.absorbs(&path.instance, &path.param);
+        // the `where` of the param is checked where a device pin holds it; a param no pin holds is not written
         if circuit.holds(&path.instance, &path.param) {
             circuit.check(&path.instance, &path.param, &value).map_err(|text| {
                 if text.contains("is refused, where condition") {
@@ -449,7 +449,7 @@ impl Session {
             })?;
         }
         let mut write = |changed: &Changed| {
-            if Session::unwritten(circuit, changed, forwarded) {
+            if Session::unwritten(circuit, changed, absorbed) {
                 return Ok(());
             }
             circuit.write(&changed.instance, &changed.param, changed.param_value())
@@ -473,7 +473,6 @@ impl Session {
         let probes = Session::probes_of(&ir, spec)?;
         let ir = Session::with_observed(ir, &probes);
         let mut streams = Streams::of(ir.clone());
-        Session::refuse_swept_records(spec, &streams)?;
         streams.keep(&spec.streams)?;
         let swept = Session::swept_of(&ir, spec)?;
         // every param path resolves before anything compiles: a typo costs no `rustc`
@@ -500,19 +499,6 @@ impl Session {
         let table = Session::initial_params(&ir, &params, &texts, &compiled, &mut circuit)?;
         let compile_timing = CompileTiming::of(&front, compiled.report(), opening.elapsed());
         Ok(Session { circuit: Some(circuit), ir, compiled, top, spec: spec.clone(), probes, swept, streams, plotted: None, context, transfer, noise, noise_report: None, with_respect_to: wrt, actions: Vec::new(), timed_sets: Vec::new(), sources: NodeSources::default(), params: table, statistics: None, step_stamps: None, run_timing: None, compile_timing, table_rows: None, fusion, declared })
-    }
-
-    /// A point of a sweep has no time and a record line is stamped `@<time>`, so the
-    /// records of a `dc` run would be lost; refused before any compile.
-    fn refuse_swept_records(spec: &RunSpec, streams: &Streams) -> Result<(), Failure> {
-        if matches!(spec.analysis, RequestAnalysis::Dc { .. }) && !streams.paths().is_empty() {
-            let message = format!(
-                "a `dc` run of a design with record streams is refused: a point of a DC sweep has no time to stamp its records with, so they would be lost (the streams are {}); run `op` at each value, or a `transient`",
-                streams.paths().join(", ")
-            );
-            return Err(Failure::Host { code: "P0010", message });
-        }
-        Ok(())
     }
 
     /// The param a `dc` run sweeps, resolved against the design; none for any other analysis.
@@ -574,13 +560,13 @@ impl Session {
     }
 
     /// Sets `path` to `value` on `circuit` and, through `table`, every param derived from it, in
-    /// instance order (X9). A param no device pin holds is not written when others derive from
-    /// it, or when it is itself derived: nothing reads it on a device, and what derives from it
-    /// is written. A refusal changes nothing (`E0802`).
+    /// instance order (X9). A param no device pin holds is not written on a device, whether it is derived,
+    /// others derive from it, or nothing reads it and it has no `where`; what derives from it is written. A refusal
+    /// changes nothing (`E0802`).
     pub(crate) fn set_param(table: &mut Params, derive: &dyn Derive, circuit: &mut dyn PinPins, path: &ParamPath, value: f64) -> Result<(), Failure> {
-        let forwarded = !table.plan().readers(&path.instance, &path.param).is_empty();
+        let absorbed = table.absorbs(&path.instance, &path.param);
         let mut write = |change: &Changed| {
-            if Session::unwritten(circuit, change, forwarded) {
+            if Session::unwritten(circuit, change, absorbed) {
                 return Ok(());
             }
             circuit.write(&change.instance, &change.param, change.param_value())
@@ -589,10 +575,10 @@ impl Session {
     }
 
     /// Whether `change` is left unwritten: no device pin holds the param, and it is itself
-    /// derived or others derive from it (`forwarded`). A pinless param nothing derives from is
-    /// still written, so the circuit's refusal names it.
-    pub(crate) fn unwritten(circuit: &dyn PinPins, change: &Changed, forwarded: bool) -> bool {
-        !circuit.holds(&change.instance, &change.param) && (change.derived || forwarded)
+    /// derived or the table takes it alone (`absorbed`, [`Params::absorbs`]). A pinless param
+    /// with a `where` no pin can check is still written, so the circuit's refusal names it.
+    pub(crate) fn unwritten(circuit: &dyn PinPins, change: &Changed, absorbed: bool) -> bool {
+        !circuit.holds(&change.instance, &change.param) && (change.derived || absorbed)
     }
 
     /// The context a run's options give: the solver's own default with each given option in its
@@ -957,7 +943,7 @@ impl Session {
         let design = self.ir.clone();
         let derive = &self.compiled;
         let changes = Session::timed_changes(&self.params, derive, &circuit, &self.timed_sets)?;
-        let held = self.held_params(&circuit, &changes);
+        let held = self.held_params(&circuit, &changes)?;
         let mut timed = std::mem::take(&mut self.actions);
         timed.extend(changes.iter().filter(|c| c.written).map(TimedChange::action));
         let analysis = self.spec.analysis.clone();
@@ -975,9 +961,9 @@ impl Session {
         }
     }
 
-    /// The params `print` names that no net of the circuit holds, each with the value the table
-    /// gives it and the changes of `timed`: a row reads them from here.
-    fn held_params(&self, circuit: &CircuitInstance, timed: &[TimedChange]) -> Vec<ApiHeld> {
+    /// The params `print` names that no net of the circuit holds, and every composite param it names, each with the
+    /// value the table gives it and the changes of `timed`: a row reads them from here.
+    fn held_params(&self, circuit: &CircuitInstance, timed: &[TimedChange]) -> Result<Vec<ApiHeld>, Failure> {
         let nets = circuit.bound().digital.plan().nets.iter().map(|n| n.name.as_str()).collect::<Vec<_>>();
         self.probes
             .iter()
@@ -985,7 +971,14 @@ impl Session {
                 Probe::Param { path, value_type: ty } if !nets.contains(&path.as_str()) => {
                     let (instance, param) = path.rsplit_once('.')?;
                     let changes = timed.iter().filter(|t| t.change.instance == instance && t.change.param == param).map(|t| (t.at, t.change.value)).collect();
-                    Some(ApiHeld::new(path.clone(), ty.clone(), self.params.get(instance, param)?, changes))
+                    Some(Ok(ApiHeld::new(path.clone(), ty.clone(), self.params.get(instance, param)?, changes)))
+                }
+                Probe::Shaped { path, shape, leaf, .. } => {
+                    let (instance, param) = path.rsplit_once('.')?;
+                    let initial = self.params.composite_bytes(instance, param)?.to_vec();
+                    let ty = self.ir.instance_at(instance)?.body().params().iter().find(|p| p.name == param)?.value_type.clone();
+                    let changes = timed.iter().filter(|t| t.change.instance == instance && t.change.param == param).filter_map(|t| Some((t.at, t.change.bytes.clone()?))).collect();
+                    Some(ApiHeld::composite(path.clone(), ty, shape, leaf.as_deref(), initial, changes))
                 }
                 _ => None,
             })
@@ -1024,6 +1017,20 @@ impl Session {
             None => TransientAnalysisOptions::new(stop, stop / 1000.0),
         };
         options.with_keep(Keep::Last)
+    }
+
+    /// `options` with the run's step budget, crossing time tolerance and smallest step in their place.
+    fn bounded(mut options: TransientAnalysisOptions, run: &RequestOptions) -> TransientAnalysisOptions {
+        if let Some(budget) = run.max_steps {
+            options = options.with_max_steps(budget as usize);
+        }
+        if let Some(ttol) = run.ttol {
+            options.ttol = ttol;
+        }
+        if let Some(floor) = run.dt_min {
+            options.min_time_step = floor;
+        }
+        options
     }
 
     /// The bytes of the discrete net at `path` in the bound design: its index in the digital

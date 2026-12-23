@@ -1,4 +1,4 @@
-//! The named `u32` constants of the specification (ABI §8.2) and the groups of them (`status`, `leaf`, `aspect`, the
+//! The named `u32` constants of the specification (ABI §1.2) and the groups of them (`status`, `leaf`, `aspect`, the
 //! linkage, the tables and the flags), with the named values that stand where an index or an element is expected.
 
 // ─── Constants ──────────────────────────────────────────────────────────────

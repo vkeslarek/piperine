@@ -200,8 +200,8 @@ fn the_buck_starts_from_the_operating_point_with_the_first_tick_applied() {
     let chapter = Chapter::read();
     let model = chapter.marked("buck.msl", "mixed#12");
     let records = Buck::loop_records(&model);
-    Printed::holds("3.299960e0", records[0].2, "the first error, the Book's 3.300");
-    Printed::holds("3.299960e-3", records[0].3, "the first duty, the Book's 0.0033");
+    Printed::holds("3.299999e0", records[0].2, "the first error, the Book's 3.300");
+    Printed::holds("3.299999e-3", records[0].3, "the first duty, the Book's 0.0033");
     assert!((records[1].1 - 11.56).abs() < 0.05 && (records[1].2 + 8.26).abs() < 0.05, "10 us: vout and err: {:?}", records[1]);
     assert!((records[2].1 - 10.79).abs() < 0.05 && (records[2].2 + 7.49).abs() < 0.05, "20 us: vout and err: {:?}", records[2]);
     assert!(records[1].3 == 0.0 && records[2].3 == 0.0, "the clamp holds the duty at 0: {:?} {:?}", records[1], records[2]);

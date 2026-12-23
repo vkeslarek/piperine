@@ -354,8 +354,9 @@ fn e0503_a_node_only_capacitors_touch_is_singular_at_dc() {
 
 #[test]
 fn e0507_a_non_finite_contribution_is_a_run_error_naming_it() {
-    // analog~5c44ee1d: "E0507 a run error naming a contribution": a division by a voltage that is zero
-    let source = "module Top() { signal a: Electrical; signal b: Electrical; }\nanalog for Top { v(a) +> 1.0; i(b, gnd) +> 1.0 / (v(a) - 1.0); }\n";
+    // analog~5c44ee1d: "E0507 a run error naming a contribution": a division by a voltage that is zero. `b` has a
+    // DC path of its own, so the circuit is not singular (§15.2) and the division is its only fault
+    let source = "module Top() { signal a: Electrical; signal b: Electrical; }\nanalog for Top { v(a) +> 1.0; i(b, gnd) +> v(b) + 1.0 / (v(a) - 1.0); }\n";
     let given = Refusal::of(Model::written("nan.msl", source).run(Commands::operating_point()), "analog~5c44ee1d");
     assert_eq!(given.len(), 1, "{given:?}");
     assert_eq!(given[0].0, "E0507");

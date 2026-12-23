@@ -174,9 +174,9 @@ impl Session {
         let mut scheduled = Vec::new();
         for set in ordered {
             let changes = working.changes(&set.path.instance, &set.path.param, set.value, derive)?;
-            let forwarded = !working.plan().readers(&set.path.instance, &set.path.param).is_empty();
+            let absorbed = working.absorbs(&set.path.instance, &set.path.param);
             for change in &changes {
-                let written = !Session::unwritten(circuit, change, forwarded);
+                let written = !Session::unwritten(circuit, change, absorbed);
                 if written {
                     let refused = |error| Failure::Host { code: "E0802", message: format!("`{}` refuses the value {}: {error}", change.label(), change.value) };
                     circuit.check_set(&change.instance, &change.param, &change.param_value()).map_err(refused)?;

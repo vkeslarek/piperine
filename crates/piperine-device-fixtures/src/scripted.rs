@@ -20,6 +20,10 @@ use piperine_solver::protocol::{
 pub enum Call {
     /// The discrete side started.
     Start,
+    /// The discrete side went on to the next point of a sweep, at a tick.
+    ContinuePoint(Tick),
+    /// The discrete side settled its definitions before a first solve, at a tick.
+    SettleDefinitions(Tick),
     /// The discrete side advanced to a tick.
     Advance(Tick),
     /// An instant of a look-ahead finished at a tick and was handed to the delivery.
@@ -122,6 +126,8 @@ pub struct ScriptedDiscrete {
     pub advances: VecDeque<AdvanceOutcome>,
     /// The outcomes of `run_instant`, in order.
     pub instants: VecDeque<InstantOutcome>,
+    /// The values each `settle_definitions` changed, in order.
+    pub definitions: VecDeque<Vec<DeliveredChange>>,
     /// The shadows the side hands out.
     pub shadows: RefCell<VecDeque<ShadowOutcome>>,
     /// Observations made by each `advance`, in order.
@@ -146,6 +152,7 @@ impl ScriptedDiscrete {
             log: Rc::clone(log),
             advances: VecDeque::new(),
             instants: VecDeque::new(),
+            definitions: VecDeque::new(),
             shadows: RefCell::new(VecDeque::new()),
             advance_observations: VecDeque::new(),
             advance_instants: VecDeque::new(),
@@ -186,6 +193,14 @@ impl DigitalSide for ScriptedDiscrete {
     fn start(&mut self, _at: Tick) -> Result<()> {
         self.record(Call::Start);
         Ok(())
+    }
+    fn continue_point(&mut self, at: Tick) -> Result<()> {
+        self.record(Call::ContinuePoint(at));
+        Ok(())
+    }
+    fn settle_definitions(&mut self, at: Tick, _limit: SideHorizon) -> Result<Vec<DeliveredChange>> {
+        self.record(Call::SettleDefinitions(at));
+        Ok(self.definitions.pop_front().unwrap_or_default())
     }
     fn next_due(&self) -> Option<Tick> {
         self.next

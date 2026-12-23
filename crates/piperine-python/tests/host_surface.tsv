@@ -32,11 +32,13 @@ ApiProject::runs	Project.runs	bound	a property listing the run names
 ApiRecordField	-	exception	record fields arrive as typed Python values, not mirror classes
 ApiVerdict	Verdict	bound	the judged verdict
 ApiVerdict	Verdict.checks	bound	a field of the judged verdict
+ApiVerdict	Verdict.covers	bound	a field of the judged verdict
 ApiVerdict	Verdict.failed	bound	a field of the judged verdict
 ApiVerdict	Verdict.fatal	bound	a field of the judged verdict
 ApiVerdict	Verdict.passed	bound	a field of the judged verdict
 ApiVerdict	Verdict.targets	bound	a field of the judged verdict
 ApiVerdict::checks	Verdict.checks	bound	the method's value is the field on the judged verdict
+ApiVerdict::covers	Verdict.covers	bound	the method's value is the field on the judged verdict
 ApiVerdict::failed	Verdict.failed	bound	the method's value is the field on the judged verdict
 ApiVerdict::fatal	Verdict.fatal	bound	the method's value is the field on the judged verdict
 ApiVerdict::is_fatal	-	exception	the fatal record is read through Verdict.fatal
@@ -151,6 +153,7 @@ ParamText::leaves	-	exception	param text is read by the request and set_text
 ParamText::read	-	exception	param text is read by the request and set_text
 ParamValue	-	exception	drive accepts a Python bool, integer or real
 Params	-	exception	the param table is owned by the Rust session; Python reads metadata and writes through actions
+Params::absorbs	-	exception	the param table is owned by the Rust session; Python reads metadata and writes through actions
 Params::apply	-	exception	the param table is owned by the Rust session; Python reads metadata and writes through actions
 Params::apply_leaf	-	exception	the param table is owned by the Rust session; Python reads metadata and writes through actions
 Params::changes	-	exception	the param table is owned by the Rust session; Python reads metadata and writes through actions
@@ -287,6 +290,7 @@ Table::sweep	-	exception	the Rust analysis constructs the table; Python receives
 Table::transfer	-	exception	the Rust analysis constructs the table; Python receives the finished table
 Table::transient	-	exception	the Rust analysis constructs the table; Python receives the finished table
 Table::transient_with	-	exception	the Rust analysis constructs the table; Python receives the finished table
+Table::with_operating_point_variables	-	exception	the Rust analysis adds the operating-point columns while it builds the table; Python receives the finished table
 TableCell	-	exception	table cells are converted to typed Python values
 TableCell::decode	-	exception	table cells are converted to typed Python values
 TableCell::decode_param	-	exception	table cells are converted to typed Python values

@@ -14297,7 +14297,7 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 **Done when**:
 
-- [ ] compat/phase-10.md lists each changing test with its row, and `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
+- [x] compat/phase-10.md lists each changing test with its row, and `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
 
 **Tests**: the compatibility ledger's guard: `crates/piperine-language/tests/spec_structure/compatibility.rs`
 **Gate**: Build; Run lang-spec
@@ -14316,9 +14316,9 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 **Done when**:
 
-- [ ] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
-- [ ] `structure::every_error_code_is_defined_exactly_once` passes (`lang-spec`)
-- [ ] `complete_examples::every_marked_example_checks` passes (`lang-spec`)
+- [x] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
+- [x] `structure::every_error_code_is_defined_exactly_once` passes (`lang-spec`)
+- [x] `complete_examples::every_marked_example_checks` passes (`lang-spec`)
 
 **Tests**: the specification's guards
 **Gate**: Build; Run lang-spec
@@ -14337,9 +14337,9 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 **Done when**:
 
-- [ ] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
-- [ ] `structure::every_error_code_is_defined_exactly_once` passes (`lang-spec`)
-- [ ] `complete_examples::every_marked_example_checks` passes (`lang-spec`)
+- [x] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
+- [x] `structure::every_error_code_is_defined_exactly_once` passes (`lang-spec`)
+- [x] `complete_examples::every_marked_example_checks` passes (`lang-spec`)
 
 **Tests**: the specification's guards
 **Gate**: Build; Run lang-spec
@@ -14358,8 +14358,8 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 **Done when**:
 
-- [ ] `every_cited_abi_section_exists` passes (`guards-documentation`)
-- [ ] `is_static::the_abi_reads_is_static` passes (`guards-documentation`)
+- [x] `every_cited_abi_section_exists` passes (`guards-documentation`)
+- [x] `is_static::the_abi_reads_is_static` passes (`guards-documentation`)
 
 **Tests**: the ABI document's guards
 **Gate**: Build; Run guards-documentation
@@ -14378,7 +14378,7 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 **Done when**:
 
-- [ ] C328 (CORE-01 AC 1): `reaction::core01_ac1_two_reactions_commit_one_signal_one_instant` passes (`transpile-digital`)
+- [x] C328 (CORE-01 AC 1): `reaction::core01_ac1_two_reactions_commit_one_signal_one_instant` passes (`transpile-digital`)
 
 **Tests**: integration: `crates/piperine-transpile/tests/digital/reaction.rs`
 **Gate**: Build; Run transpile-digital
@@ -14397,7 +14397,7 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 **Done when**:
 
-- [ ] C329 (CORE-01 AC 2): `protocol_operating_point::core01_ac2_operating_point_computed_definitions_settle_before_first` passes (`solver-protocol`)
+- [x] C329 (CORE-01 AC 2): `protocol_operating_point::core01_ac2_operating_point_computed_definitions_settle_before_first` passes (`solver-protocol`)
 
 **Tests**: integration: `crates/piperine-solver/tests/protocol/protocol_operating_point.rs`
 **Gate**: Build; Run solver-protocol
@@ -14416,7 +14416,7 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 **Done when**:
 
-- [ ] C330 (CORE-01 AC 3): `protocol_operating_point::core01_ac3_dc_sweep_runs_discrete_side_start_once` passes (`solver-protocol`)
+- [x] C330 (CORE-01 AC 3): `protocol_operating_point::core01_ac3_dc_sweep_runs_discrete_side_start_once` passes (`solver-protocol`)
 
 **Tests**: integration: `crates/piperine-solver/tests/protocol/protocol_operating_point.rs`
 **Gate**: Build; Run solver-protocol
@@ -14435,7 +14435,7 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 **Done when**:
 
-- [ ] C331 (CORE-01 AC 4): `landing_rule::core01_ac4_step_clamp_acts_scheduled_reaction_solver_land` passes (`solver-transient`)
+- [x] C331 (CORE-01 AC 4): `landing_rule::core01_ac4_step_clamp_acts_scheduled_reaction_solver_land` passes (`solver-transient`)
 
 **Tests**: integration: `crates/piperine-solver/tests/transient/landing_rule.rs`
 **Gate**: Build; Run solver-transient
@@ -14454,10 +14454,10 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 **Done when**:
 
-- [ ] C332 (CORE-01 AC 5): `protocol_operating_point::core01_ac5_analysis_has_no_time_op_dc_operating` passes (`solver-protocol`)
+- [x] C332 (CORE-01 AC 5): `amended::core01_ac5_analysis_has_no_time_op_dc_operating` passes (`transpile-digital`)
 
-**Tests**: integration: `crates/piperine-solver/tests/protocol/protocol_operating_point.rs`
-**Gate**: Build; Run solver-protocol
+**Tests**: integration: `crates/piperine-transpile/tests/digital/amended.rs`
+**Gate**: Build; Run transpile-digital
 **Commit**: `fix(solver): no at in a timeless analysis`
 
 ---
@@ -14473,8 +14473,8 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 **Done when**:
 
-- [ ] C333 (CORE-01 AC 6): `landing_rule::core01_ac6_stop_time_lies_between_two_ticks_round` passes (`solver-transient`)
-- [ ] C334 (CORE-01 AC 7): `landing_rule::core01_ac7_e0502_reported_name_instance_statement_commit_instant` passes (`solver-transient`)
+- [x] C333 (CORE-01 AC 6): `landing_rule::core01_ac6_stop_time_lies_between_two_ticks_round` passes (`solver-transient`)
+- [x] C334 (CORE-01 AC 7): `landing_rule::core01_ac7_e0502_reported_name_instance_statement_commit_instant` passes (`solver-transient`)
 
 **Tests**: integration: `crates/piperine-solver/tests/transient/landing_rule.rs`
 **Gate**: Build; Run solver-transient
@@ -14495,7 +14495,7 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 **Done when**:
 
-- [ ] C335 (CORE-02 AC 1): `records::core02_ac1_cover_never_hit_test_not_fail_verdict` passes (`api-records`)
+- [x] C335 (CORE-02 AC 1): `records::core02_ac1_cover_never_hit_test_not_fail_verdict` passes (`api-records`)
 
 **Tests**: integration: `crates/piperine-api/tests/records/records.rs`
 **Gate**: Build; Run api-records
@@ -14514,8 +14514,8 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 **Done when**:
 
-- [ ] C336 (CORE-02 AC 2): `environment::core02_ac2_clamp_applied_nan_result_nan` passes (`transpile-digital`)
-- [ ] C337 (CORE-02 AC 3): `environment::core02_ac3_clamp_called_reaction_crossed_bounds_run_fail` passes (`transpile-digital`)
+- [x] C336 (CORE-02 AC 2): `environment::core02_ac2_clamp_applied_nan_result_nan` passes (`transpile-digital`)
+- [x] C337 (CORE-02 AC 3): `environment::core02_ac3_clamp_called_reaction_crossed_bounds_run_fail` passes (`transpile-digital`)
 
 **Tests**: integration: `crates/piperine-transpile/tests/digital/environment.rs`
 **Gate**: Build; Run transpile-digital
@@ -14534,8 +14534,8 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 **Done when**:
 
-- [ ] C338 (CORE-03 AC 1): `composites::core03_ac1_host_prints_param_not_scalar_print_leaf` passes (`api-host`)
-- [ ] C339 (CORE-03 AC 2): `composites::core03_ac2_host_sets_param_no_device_pin_nothing` passes (`api-host`)
+- [x] C338 (CORE-03 AC 1): `composites::core03_ac1_host_prints_param_not_scalar_print_leaf` passes (`api-host`)
+- [x] C339 (CORE-03 AC 2): `composites::core03_ac2_host_sets_param_no_device_pin_nothing` passes (`api-host`)
 
 **Tests**: integration: `crates/piperine-api/tests/host/composites.rs`
 **Gate**: Build; Run api-host
@@ -14554,7 +14554,7 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 **Done when**:
 
-- [ ] C340 (CORE-03 AC 3): `session::core03_ac3_where_run_key_ttol_dt_min_given` passes (`api-session`)
+- [x] C340 (CORE-03 AC 3): `session::core03_ac3_where_run_key_ttol_dt_min_given` passes (`api-session`)
 
 **Tests**: integration: `crates/piperine-api/tests/session/session.rs`
 **Gate**: Build; Run api-session
@@ -14573,7 +14573,7 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 **Done when**:
 
-- [ ] C341 (CORE-03 AC 4): `project::core03_ac4_single_root_file_has_stem_keyword_std` passes (`project`)
+- [x] C341 (CORE-03 AC 4): `project::core03_ac4_single_root_file_has_stem_keyword_std` passes (`project`)
 
 **Tests**: integration: `crates/piperine-project/tests/project/project.rs`
 **Gate**: Build; Run project
@@ -14592,7 +14592,7 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 **Done when**:
 
-- [ ] C342 (CORE-04 AC 1): `validate::core04_ac1_device_declares_whole_array_discrete_pin_changed` passes (`abi-contract`)
+- [x] C342 (CORE-04 AC 1): `validate::core04_ac1_device_declares_whole_array_discrete_pin_changed` passes (`abi-contract`)
 
 **Tests**: unit: `crates/piperine-abi/tests/contract/validate.rs` (one device of `piperine-device-fixtures` per rule)
 **Gate**: Build; Run abi-contract
@@ -14611,7 +14611,7 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 **Done when**:
 
-- [ ] C343 (CORE-04 AC 2): `thunks::core04_ac2_device_gives_array_parameter_one_value_per` passes (`abi-thunks`)
+- [x] C343 (CORE-04 AC 2): `thunks::core04_ac2_device_gives_array_parameter_one_value_per` passes (`abi-thunks`)
 
 **Tests**: unit: `crates/piperine-abi/tests/thunks/thunks.rs`
 **Gate**: Build; Run abi-thunks
@@ -14630,7 +14630,7 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 **Done when**:
 
-- [ ] C344 (CORE-04 AC 3): `authored::core04_ac3_device_has_no_reactions_default_react_trait` passes (`abi-thunks`)
+- [x] C344 (CORE-04 AC 3): `authored::core04_ac3_device_has_no_reactions_default_react_trait` passes (`abi-thunks`)
 
 **Tests**: unit: `crates/piperine-abi/tests/thunks/authored.rs`
 **Gate**: Build; Run abi-thunks
@@ -14649,7 +14649,7 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 **Done when**:
 
-- [ ] C345 (CORE-04 AC 4): `protocol_host::core04_ac4_solver_recognise_known_flag_layout_field_what` passes (`solver-protocol`)
+- [x] C345 (CORE-04 AC 4): `protocol_host::core04_ac4_solver_recognise_known_flag_layout_field_what` passes (`solver-protocol`)
 
 **Tests**: integration: `crates/piperine-solver/tests/protocol/protocol_host.rs`
 **Gate**: Build; Run solver-protocol
@@ -14687,7 +14687,7 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 **Done when**:
 
-- [ ] C347 (CORE-05 AC 2): `boundary::core05_ac2_switch_branch_joins_two_floating_nodes_undriven` passes (`analog-boundary`)
+- [x] C347 (CORE-05 AC 2): `boundary::core05_ac2_switch_branch_joins_two_floating_nodes_undriven` passes (`analog-boundary`)
 
 **Tests**: integration: `crates/piperine-analog-solver/tests/boundary/boundary.rs`
 **Gate**: Build; Run analog-boundary
@@ -14706,7 +14706,7 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 **Done when**:
 
-- [ ] C348 (CORE-05 AC 3): `grid::core05_ac3_dc_sweep_runs_design_record_stream_deliver` passes (`api-records`)
+- [x] C348 (CORE-05 AC 3): `grid::core05_ac3_dc_sweep_runs_design_record_stream_deliver` passes (`api-records`)
 
 **Tests**: integration: `crates/piperine-api/tests/records/grid.rs`
 **Gate**: Build; Run api-records
@@ -16717,7 +16717,7 @@ Proof: run solver-protocol | test protocol_operating_point::core01_ac3_dc_sweep_
 Proof: run solver-transient | test landing_rule::core01_ac4_step_clamp_acts_scheduled_reaction_solver_land ... ok
 
 **C332** - WHEN an analysis has no time (`op`, `dc`, the operating point of `ac`) THEN no `at` SHALL be armed. (CORE-01, AC 5)
-Proof: run solver-protocol | test protocol_operating_point::core01_ac5_analysis_has_no_time_op_dc_operating ... ok
+Proof: run transpile-digital | test amended::core01_ac5_analysis_has_no_time_op_dc_operating ... ok
 
 **C333** - WHEN a stop time lies between two ticks THEN the system SHALL round it by rule T2 of Part V, and IF it is out of range THEN the system SHALL report `E0502`. (CORE-01, AC 6)
 Proof: run solver-transient | test landing_rule::core01_ac6_stop_time_lies_between_two_ticks_round ... ok

@@ -59,10 +59,12 @@ fn a_stop_off_the_tick_grid_is_reached_once_by_an_integrating_step() {
     let (_, steps) = ChargedCircuit::rc_to(tau);
     StepChecks::assert_strictly_increasing(&steps);
     let (t, v) = *steps.last().expect("steps");
-    assert!((t - tau).abs() < 1.0e-12 * tau, "stopped at t = {t:e}");
+    // the stop is rounded to the tick before the run (§15 T2)
+    let rounded = (tau / TICK).round() * TICK;
+    assert!((t - rounded).abs() < 1.0e-12 * tau, "stopped at t = {t:e}");
     let analytic = 1.0 - (-1.0_f64).exp();
     assert!((v - analytic).abs() < 1.0e-3, "v(out) at the stop = {v} vs 1 - 1/e = {analytic}");
-    let at_stop = steps.iter().filter(|(s, _)| (s - tau).abs() < 1.0e-12 * tau).count();
+    let at_stop = steps.iter().filter(|(s, _)| (s - rounded).abs() < 1.0e-12 * tau).count();
     assert_eq!(at_stop, 1, "one record at the stop: {:?}", &steps[steps.len().saturating_sub(3)..]);
 }
 
@@ -94,9 +96,11 @@ fn the_cap_still_bounds_a_step_the_stop_snap_would_stretch() {
     // The snap moves an end to the stop; it must not stretch the step past the `CAP` of the last
     // accepted solution. The cap is 100 ns and the stop lies 1.5 ticks past the 1 us the capped
     // grid reaches: no step is wider than the cap, and the run still ends at the stop.
-    let stop = 1.0e-6 + 1.5 * TICK;
+    // a tick and a half past 1 us, rounded to the tick before the run (§15 T2)
+    let given = 1.0e-6 + 1.5 * TICK;
+    let stop = (given / TICK).round() * TICK;
     let cap = 1.0e-7;
-    let times = ChargedCircuit::capped_rc_times(stop, Some(cap));
+    let times = ChargedCircuit::capped_rc_times(given, Some(cap));
     assert_eq!(*times.last().expect("steps"), stop, "the run ends at the stop");
     for pair in times.windows(2) {
         let width = pair[1] - pair[0];
@@ -121,7 +125,11 @@ fn the_stop_is_reached_bit_exactly_and_recorded_once() {
         off_grid_capped,
     ];
     for options in runs {
-        let stop = options.stop_time;
+        // the run ends at the stop rounded to the tick (§15 T2); one on the grid keeps its bits
+        let given = options.stop_time;
+        let ticks = given / TICK;
+        let on_grid = (ticks - ticks.round()).abs() <= (1e-9 + ticks * 1e-13).min(0.5);
+        let stop = if on_grid { given } else { ticks.round() * TICK };
         let (_, steps) = ChargedCircuit::rc_with(options);
         StepChecks::assert_strictly_increasing(&steps);
         let (t, _) = *steps.last().expect("steps");

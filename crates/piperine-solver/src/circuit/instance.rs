@@ -245,6 +245,10 @@ impl CircuitInstance {
                 if let Some(slot) = bound.names.slots.get(&net) {
                     bound.analog.set_discrete(*slot, &bytes);
                 }
+                if !bound.host_changes.iter().any(|(n, _)| *n == net) {
+                    let before = bound.digital.read(net).to_vec();
+                    bound.host_changes.push((net, before));
+                }
                 // The idle engine holds the value too, so the next write's `where` reads it.
                 if bound.digital.plan().nets[net.0 as usize].param {
                     bound.digital.seed_param(net, &bytes);
@@ -317,6 +321,10 @@ impl CircuitInstance {
             .map_err(|e| AnalogError::simple(SolverDomain::Digital, e.to_string()))?;
         match shadow {
             EngineShadow::Accept => {
+                if !bound.host_changes.iter().any(|(n, _)| *n == id) {
+                    let before = bound.digital.read(id).to_vec();
+                    bound.host_changes.push((id, before));
+                }
                 bound.host_writes.retain(|(n, _)| *n != id);
                 if let Some(slot) = bound.names.slots.get(&id) {
                     bound.analog.set_discrete(*slot, &bytes);

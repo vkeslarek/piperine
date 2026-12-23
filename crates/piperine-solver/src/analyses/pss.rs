@@ -13,7 +13,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use crate::analyses::transient::{TransientAnalysisOptions, TransientSolver};
+use crate::analyses::transient::{ExactStop, TransientAnalysisOptions, TransientSolver};
 use crate::circuit::instance::CircuitInstance;
 use piperine_analog_solver::error::{AnalogError, SolverDomain};
 use crate::circuit::result::TransientAnalysisResult;
@@ -47,6 +47,10 @@ pub struct PssAnalysisOptions {
     /// The step budget of every transient of the run (pre-roll and shots); `None` leaves the
     /// transient's own default.
     pub max_steps: Option<usize>,
+    /// The default `ttol` of a crossing in every transient of the run; `None` leaves the transient's own default.
+    pub ttol: Option<f64>,
+    /// The smallest step of every transient of the run; `None` leaves the transient's own default.
+    pub min_time_step: Option<f64>,
     /// Whether each kept step of the orbit carries the bytes of every operating-point variable
     /// (`TransientAnalysisOptions::record_operating_point_variables`); off by default.
     pub record_operating_point_variables: bool,
@@ -55,7 +59,7 @@ pub struct PssAnalysisOptions {
 impl PssAnalysisOptions {
     /// Configures a drive period with default shooting and transient limits.
     pub fn new(period: f64) -> Self {
-        Self { period, tstab: 0.0, max_shoot_iter: 40, shoot_tolerance: 1.0e-6, time_step: None, max_time_step: None, max_steps: None, record_operating_point_variables: false }
+        Self { period, tstab: 0.0, max_shoot_iter: 40, shoot_tolerance: 1.0e-6, time_step: None, max_time_step: None, max_steps: None, ttol: None, min_time_step: None, record_operating_point_variables: false }
     }
 
     /// Sets the pre-roll duration before shooting begins.
@@ -73,7 +77,15 @@ impl PssAnalysisOptions {
         if let Some(budget) = self.max_steps {
             options = options.with_max_steps(budget);
         }
+        if let Some(ttol) = self.ttol {
+            options.ttol = ttol;
+        }
+        if let Some(floor) = self.min_time_step {
+            options.min_time_step = floor;
+        }
         options.record_operating_point_variables = self.record_operating_point_variables;
+        // the period is exact (§16.3): a shot ends at `T` and `2T` themselves
+        options.exact_stop = Some(ExactStop::Nearest);
         options
     }
 }
@@ -250,6 +262,21 @@ impl<'a> PssSolver<'a> {
         step
     }
 
+    /// Which tick the end of a period runs (§16.3): at least as many ticks after its start as the period has, rounded.
+    /// The start can lie before its tick and the end past its own, and an edge a rounded period apart would then run at
+    /// the one and not at the other.
+    fn period_ticks(&self) -> crate::circuit::result::Result<ExactStop> {
+        let resolution = self.circuit.abi.digital.plan().resolution;
+        let ticks = resolution.tick_of(self.options.period).map_err(|_| {
+            AnalogError::run(
+                piperine_analog_solver::error::RunCode::E0502,
+                SolverDomain::Pss,
+                format!("the period {:e} s is outside the range of the tick count", self.options.period),
+            )
+        })?;
+        Ok(ExactStop::AtLeast(ticks.0))
+    }
+
     /// One shot: integrate `[t0, t0+span]` from `state`, returning the full
     /// recorded trace (last step = the arrival state).
     fn shoot(
@@ -258,8 +285,21 @@ impl<'a> PssSolver<'a> {
         t0: f64,
         span: f64,
     ) -> crate::circuit::result::Result<crate::circuit::result::TransientAnalysisResult> {
+        let ticks = self.period_ticks()?;
+        self.shoot_to(state, t0, span, ticks)
+    }
+
+    /// `shoot`, with `exact_stop` the tick whose instant runs at its end.
+    fn shoot_to(
+        &mut self,
+        state: &TransientStep,
+        t0: f64,
+        span: f64,
+        exact_stop: ExactStop,
+    ) -> crate::circuit::result::Result<crate::circuit::result::TransientAnalysisResult> {
         let dt = self.options.time_step.unwrap_or(self.options.period / 100.0);
-        let opts = self.options.transient(t0, t0 + span, dt);
+        let mut opts = self.options.transient(t0, t0 + span, dt);
+        opts.exact_stop = Some(exact_stop);
         let mut solver = TransientSolver::new(self.circuit, opts, self.context.clone())?;
         solver.policy = self.policy.clone();
         solver.with_initial_state(state);
@@ -334,7 +374,7 @@ impl<'a> PssSolver<'a> {
         jacobian: Option<&Vec<Vec<f64>>>,
     ) -> crate::circuit::result::Result<(crate::circuit::result::TransientAnalysisResult, Option<f64>)> {
         let (period, t0) = (self.options.period, self.options.tstab);
-        self.check_orbit_repeats(arrival_step, x_t, vars)?;
+        self.check_orbit_repeats(x0_step, arrival_step, x_t, vars)?;
         self.verify_digital_periodicity(x0_step, arrival_step, t0, period)?;
         let trace = self.shoot(x0_step, t0, period)?;
         let estimated_settle_time = jacobian
@@ -399,14 +439,21 @@ impl<'a> PssSolver<'a> {
     /// under a non-periodic drive still has an (affine) fixed point. Verifies the orbit *repeats*: one extra shot over
     /// the second period from `arrival_step` must land where the first did (`x_t`), within the integration-tolerance
     /// class (not shoot_tol — per-period LTE drift is larger than the Newton residual).
+    ///
+    /// The second period takes no more ticks than the first, which starts at `x0_step`: `2T` can round to one tick more
+    /// than twice the ticks of `T`, and an edge the first period ends on would then fall one tick before the end of the
+    /// second, so that `x(T)` were the value before the edge and `x(2T)` the value after it (§16.3).
     fn check_orbit_repeats(
         &mut self,
+        x0_step: &TransientStep,
         arrival_step: &TransientStep,
         x_t: &[f64],
         vars: &[(usize, Arc<AnalogVariable>)],
     ) -> crate::circuit::result::Result<()> {
         let (period, t0) = (self.options.period, self.options.tstab);
-        let second = self.shoot(arrival_step, t0 + period, period)?;
+        let first = x0_step.reentry().zip(arrival_step.reentry()).map(|(start, end)| end.digital.now().0 - start.digital.now().0);
+        let ticks = first.map_or(ExactStop::Nearest, ExactStop::AtMost);
+        let second = self.shoot_to(arrival_step, t0 + period, period, ticks)?;
         let x_2t = Self::step_to_vector(second.final_step()?, vars);
         for (i, (a, b)) in x_t.iter().zip(&x_2t).enumerate() {
             let tol = 1.0e-9 + 1.0e-3 * a.abs().max(b.abs());

@@ -193,6 +193,9 @@ pub struct EngineDigital {
     pub(crate) dirty: DirtyOrder,
     /// The tick of the last instant entered.
     pub(crate) now: DigitalTick,
+    /// The tick whose microstep 0 `settle_definitions` already opened, and whether a host write to a param applied
+    /// there: `run_instant` at that tick goes on with that microstep.
+    pub(crate) opened_by_settle: Option<(DigitalTick, bool)>,
     /// The commits of the settle phase held for the next time point (§15 S1).
     pub(crate) settle_commits: SettleCommits,
     /// Numbers the commits of a microstep (ABI §9.2).
@@ -245,6 +248,7 @@ impl EngineDigital {
             observation: ObservationBuffer::new(),
             dirty,
             now: DigitalTick(0),
+            opened_by_settle: None,
             settle_commits: SettleCommits::default(),
             call: 0,
             running: false,
@@ -299,6 +303,7 @@ impl EngineDigital {
         self.call = 0;
         self.running = true;
         self.suspended = None;
+        self.opened_by_settle = None;
         for (i, net) in self.plan.nets.iter().enumerate() {
             // An array net's initial commit changes every element in its microstep without writing one (part IV
             // §13 rule 6, §5.1.8): the store stamps it, and no element is materialized.
@@ -370,6 +375,11 @@ impl EngineDigital {
     /// commit or a shadow made next reads as `now`. For a tick [`is_idle_at`](Self::is_idle_at) holds.
     pub fn pass_instant(&mut self, at: DigitalTick) {
         self.now = at;
+    }
+
+    /// Whether an analysis has started this engine: its store holds the state its instants left.
+    pub fn is_running(&self) -> bool {
+        self.running
     }
 
     /// Gives the param pin `net` the value `bytes` as the value it holds from the start of the run,

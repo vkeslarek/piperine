@@ -498,3 +498,15 @@ fn an_anonymous_instance_records_under_its_own_path() {
     let one = RecordRun::kept_records(&design, &["Top.mon.bound.trip"]).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(one.iter().map(|record| record.instance.as_str()).collect::<Vec<_>>(), ["Top.mon.bound"]);
 }
+
+#[test]
+fn core02_ac1_cover_never_hit_test_not_fail_verdict() {
+    // CORE-02 AC 1 (§22.6.3): a `cover` is a hit count. `rare` is never hit, `seen` is hit once of two
+    // records: neither fails the run, the three records count as checks and the hits are kept by name
+    let m = "module M() {}\ndigital for M { on at(1u) { cover(\"rare\", false); cover(\"seen\", true); } on at(2u) { cover(\"seen\", false); } }\n";
+    let all = RecordRun::records(&RecordSource::design(m, "    let m = M();\n"));
+    let verdict = ApiVerdict::judge(&all);
+    assert!(verdict.passed(), "{all:?}");
+    assert_eq!((verdict.checks(), verdict.failed().len()), (3, 0), "{all:?}");
+    assert_eq!(verdict.covers(), [("rare".to_string(), 0), ("seen".to_string(), 1)]);
+}

@@ -384,6 +384,13 @@ pub trait DigitalSide {
     /// From initial values at tick `at` (0, or a later start time): zero, commit every `init` and
     /// the host's initial writes, fire `START`, run the discrete functions (ABI Annex D).
     fn start(&mut self, at: Tick) -> Result<()>;
+    /// The next point of a sweep, on the state the point before left: no `init` and no `START`, only what the host
+    /// changed for this point is committed at microstep 0 of `at` (§16.1 rules 1 and 2).
+    fn continue_point(&mut self, at: Tick) -> Result<()>;
+    /// Applies the commits due at microstep 0 of `at` and settles the definitions, with no reaction run, before the
+    /// first equilibrium solve of an operating point (§16 step 2). Returns the analog-read values it changed; the
+    /// `run_instant(at, ..)` that follows goes on with that microstep.
+    fn settle_definitions(&mut self, at: Tick, limit: SideHorizon) -> Result<Vec<DeliveredChange>>;
     /// The tick of the next queued commit, if any.
     fn next_due(&self) -> Option<Tick>;
     /// Runs the due instants strictly before `to`, stopping before a landing (ABI §8.5, Annex D). After each instant that

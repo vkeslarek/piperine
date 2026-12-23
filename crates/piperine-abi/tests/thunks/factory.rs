@@ -149,8 +149,15 @@ fn create_goes_through_the_factory_and_validates() {
     assert_eq!(err.status, status::FAULT);
     assert!(err.message.contains("has 4 bytes, its layout 8"), "{}", err.message);
 
-    // The created shape is validated.
-    let broken: &'static BrokenGain = Box::leak(Box::new(BrokenGain { prototype: GainFactory::broken_shape() }));
+    // The default shape is validated at load (ABI §10), before any instance.
+    let invalid: &'static BrokenGain = Box::leak(Box::new(BrokenGain { prototype: GainFactory::broken_shape() }));
+    let m = Box::leak(Box::new(RawDeviceType::made_by("invalid", invalid)));
+    let err = DeviceHandle::create(m, &[]).expect_err("an invalid default shape");
+    assert_eq!(err.status, status::FAULT);
+    assert!(err.message.starts_with("device type `invalid`: the default shape is refused"), "{}", err.message);
+
+    // The created shape is validated, against a valid default shape.
+    let broken: &'static BrokenGain = Box::leak(Box::new(BrokenGain { prototype: GainFactory::gain_shape() }));
     let m = Box::leak(Box::new(RawDeviceType::made_by("broken", broken)));
     let err = DeviceHandle::create(m, &[]).expect_err("an invalid created shape");
     assert_eq!(err.status, status::FAULT);

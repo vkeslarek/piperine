@@ -773,7 +773,7 @@ pub struct ReactionCounts;
 
 impl ReactionCounts {
     /// Counts one reaction of the device called `device`.
-    fn bump(device: &'static str) {
+    pub(crate) fn bump(device: &'static str) {
         CallCounts::bump(device, true);
     }
 

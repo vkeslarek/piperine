@@ -1,5 +1,5 @@
 //! The operating point of ABI Annex D over the two sides: start the discrete
-//! side, solve the equilibrium, run the instant; while the instant changed a
+//! side, settle its definitions, solve the equilibrium, run the instant; while the instant changed a
 //! value the analog side reads, deliver it and solve again (a round, bounded:
 //! `E0506` names the nets still changing); then fire `SETTLE` once.
 
@@ -26,7 +26,7 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<D, A> {
         let at = self.now_tick;
         let analysis = SideAnalysisKind::OperatingPoint;
         let unknowns = self.analog.has_unknowns();
-        self.discrete.start(at)?;
+        self.start_discrete(at)?;
         self.land_previous_point_settle_commits(at);
         self.started = true;
         self.collect(analysis);
@@ -36,6 +36,9 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<D, A> {
         let quiet = InstantMode { is_static: true, settle: false };
         // Time does not advance in an operating point.
         let bound = SideHorizon { stop: at, crossing: at };
+        if unknowns {
+            self.settle_before_first_solve(at, bound)?;
+        }
         loop {
             if unknowns {
                 rounds += 1;
@@ -75,6 +78,26 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<D, A> {
             return Ok(Ended::Finish(self.now));
         }
         Ok(Ended::StopTime)
+    }
+
+    /// The discrete side starts once per sweep (§16.1 rule 2): a later point goes on from the state the last left.
+    fn start_discrete(&mut self, at: Tick) -> Result<()> {
+        if self.started { self.discrete.continue_point(at) } else { self.discrete.start(at) }
+    }
+
+    /// §16 step 2: the definitions settle before the first solve, so it reads the settled state.
+    fn settle_before_first_solve(&mut self, at: Tick, bound: SideHorizon) -> Result<()> {
+        let settled = self.discrete.settle_definitions(at, bound)?;
+        if !settled.is_empty() {
+            self.analog.deliver(&settled, Restart::None);
+        }
+        Ok(())
+    }
+
+    /// This protocol's operating point is the next point of a sweep whose discrete side already started.
+    pub fn continue_sweep(mut self) -> Self {
+        self.started = true;
+        self
     }
 
     /// §15 S6: where time does not advance the next time point is the next sweep point, so the

@@ -32,10 +32,10 @@ struct KeywordState {
 }
 
 /// The keys a Python request may give, in the order the Rust host lists them.
-const KEYS: [&str; 35] = [
+const KEYS: [&str; 37] = [
     "bench", "top", "analysis", "stop", "max_step", "print_step", "sweep", "from", "to", "step", "per_decade", "points", "print", "streams",
     "params", "param_texts", "reltol", "abstol", "vntol", "trtol", "temp", "resolution",
-    "time_resolution", "maxrounds", "maxmicro", "max_steps", "input", "output", "wrt", "period", "tstab", "nodeset", "simparam",
+    "time_resolution", "maxrounds", "maxmicro", "max_steps", "ttol", "dt_min", "input", "output", "wrt", "period", "tstab", "nodeset", "simparam",
     "table_file", "record_file",
 ];
 
@@ -107,6 +107,8 @@ impl KeywordOverrides {
             "vntol" => request.vntol = Some(KeywordOverrides::number(py, key, value)?),
             "trtol" => request.trtol = Some(KeywordOverrides::number(py, key, value)?),
             "temp" => request.temp = Some(KeywordOverrides::number(py, key, value)?),
+            "ttol" => request.ttol = Some(KeywordOverrides::number(py, key, value)?),
+            "dt_min" => request.dt_min = Some(KeywordOverrides::number(py, key, value)?),
             "maxrounds" => request.maxrounds = Some(KeywordOverrides::integer(py, key, value)?),
             "maxmicro" => request.maxmicro = Some(KeywordOverrides::integer(py, key, value)?),
             "max_steps" => request.max_steps = Some(KeywordOverrides::integer(py, key, value)?),

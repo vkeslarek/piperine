@@ -67,7 +67,7 @@ impl RawDeviceType {
     /// # Safety
     ///
     /// `default_shape` points to a valid shape and the four entries keep the contracts of ABI §8 for as long as the
-    /// device type is used (ABI §9.1: the library, its device types and their default shapes live until the process
+    /// device type is used (ABI §2.1: the library, its device types and their default shapes live until the process
     /// ends).
     pub const unsafe fn from_raw_parts(
         name: Str<'static>,
@@ -100,7 +100,7 @@ impl RawDeviceType {
 
     /// The default shape.
     pub fn default_shape(&self) -> &RawShape<'static> {
-        // SAFETY: ABI §9.1 "The library, its device types and their default shapes MUST stay valid and unwritten
+        // SAFETY: ABI §2.1 "The library, its device types and their default shapes MUST stay valid and unwritten
         // until the process ends"; a device type is built only by the authoring surface, which holds a frozen
         // `'static` shape, or by the `unsafe` `from_raw_parts`, whose caller keeps `default_shape` valid.
         unsafe { &*self.default_shape }
@@ -137,7 +137,7 @@ impl RawDeviceType {
     }
 }
 
-// SAFETY: ABI §9.1 and §19: a device type is immutable data and entries callable from any thread on distinct
+// SAFETY: ABI §2.1 and §12.4: a device type is immutable data and entries callable from any thread on distinct
 // instances; its default shape lives, unwritten, until the process ends.
 unsafe impl Send for RawDeviceType {}
 // SAFETY: as for `Send` above.

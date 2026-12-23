@@ -1040,10 +1040,25 @@ impl<'a> ExpressionPrinter<'a> {
         }
     }
 
+    /// Whether `receiver` is a plain Rust float (`f32`, or `f64` outside analog code).
+    fn is_native_float(&self, receiver: ExpressionId) -> bool {
+        match self.ir.expression_type(receiver) {
+            ValueType::F32 => true,
+            ValueType::F64 => self.plain,
+            _ => false,
+        }
+    }
+
     /// `receiver.method(args)`, each row by its MSL name (`Method::name`).
     fn method(&self, method: ValueMethod, receiver: ExpressionId, args: &[ExpressionId]) -> Result<ExpressionPiece, TranspileError> {
         if let (Some(function), [other]) = (self.native_float_function(method, receiver), args) {
             let call = format!("runtime::numbers::arithmetic::NativeFloats::{function}({}, {})", self.expression(receiver)?, self.expression(*other)?);
+            return Ok(ExpressionPiece::new(call, Precedence::Atom));
+        }
+        if let (ValueMethod::Clamp, [lo, hi]) = (method, args)
+            && self.is_native_float(receiver)
+        {
+            let call = format!("runtime::real::PlainClamp::clamped({}, {}, {})", self.first_argument_text(receiver)?, self.expression(*lo)?, self.expression(*hi)?);
             return Ok(ExpressionPiece::new(call, Precedence::Atom));
         }
         let name = method.name();
@@ -1077,6 +1092,16 @@ impl<'a> ExpressionPrinter<'a> {
             return Ok(ExpressionPiece::new(text, precedence).at(Precedence::Atom));
         }
         Ok(piece.at(Precedence::Atom))
+    }
+
+    /// The receiver of a method printed as the first argument of a call by path: bare, a finite real literal in
+    /// plain code still with its width.
+    fn first_argument_text(&self, receiver: ExpressionId) -> Result<String, TranspileError> {
+        let text = self.expression(receiver)?;
+        if self.plain && matches!(self.ir.expression(receiver), Expression::Real(r) if r.get().is_finite()) {
+            return Ok(format!("{text}f64"));
+        }
+        Ok(text)
     }
 
     /// The Rust operator `op` prints as and how strongly it binds; `real` is a real in an `R`

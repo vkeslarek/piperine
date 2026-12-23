@@ -68,9 +68,10 @@ pub trait DeviceImplementation: Sized + Send + 'static {
     fn create(values: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault>;
     /// Runs function `function`.
     fn evaluate(&self, function: FunctionIndex, frame: &mut FunctionFrameLens<'_>) -> Result<(), Fault>;
-    /// Runs reaction `reaction`. A device with no reaction needs not write this: the default continues.
-    fn react(&self, _reaction: ReactionIndex, _frame: &mut ReactionFrameLens<'_>) -> Result<ReactionOutcome, Fault> {
-        Ok(ReactionOutcome::Continue)
+    /// Runs reaction `reaction`. A device with no reaction needs not write this: the default answers `FAULT`,
+    /// naming the position, since it is only reached for a reaction the device declares and does not run.
+    fn react(&self, reaction: ReactionIndex, _frame: &mut ReactionFrameLens<'_>) -> Result<ReactionOutcome, Fault> {
+        Err(Fault::unknown_reaction(reaction))
     }
 }
 

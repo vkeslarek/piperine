@@ -268,8 +268,10 @@ fn an_at_event_is_a_pin_an_arming_reaction_and_a_replace_statement() {
     let time = AmendedShapeProbe::ambient(aspect::TIME);
     let rearm = |pin: u32| (AmendedShapeProbe::fire(pin), 0, 0, commit_site_flag::REPLACES_PENDING, 0.0);
     let value = |pin: u32| AmendedShapeProbe::discrete(pin, aspect::DISCRETE_PIN_VALUE);
-    assert_eq!(ShapeEntry::reaction(shape, "at:0"), (vec![start, rearm_t0, rearm_dt], vec![value(t0), value(dt), time], vec![rearm(event0)]));
-    assert_eq!(ShapeEntry::reaction(shape, "at:1"), (vec![start, rearm1_dt], vec![value(dt), time], vec![rearm(timer1)]));
+    // and whether a transient is running: an `at` is armed in one alone (§16.1 rule 3)
+    let timed = value(ShapeEntry::discrete_pin(shape, "analysis:tran"));
+    assert_eq!(ShapeEntry::reaction(shape, "at:0"), (vec![start, rearm_t0, rearm_dt], vec![value(t0), value(dt), time, timed], vec![rearm(event0)]));
+    assert_eq!(ShapeEntry::reaction(shape, "at:1"), (vec![start, rearm1_dt], vec![value(dt), time, timed], vec![rearm(timer1)]));
     // the body's own reactions listen to the event pins and commit `fired`
     assert_eq!(ShapeEntry::reaction(shape, "reaction:0"), (vec![event0], vec![], vec![AmendedShapeProbe::commit(fired, 1)]));
     assert_eq!(ShapeEntry::reaction(shape, "reaction:1"), (vec![event1], vec![], vec![AmendedShapeProbe::commit(fired, 1)]));
