@@ -1,0 +1,10 @@
+# Formato proposto. Os números abaixo são marcadores, não medidas: os fatores ainda não existem.
+Limites do chip ESP32-WROOM-32E (estimativa, não medida no alvo)
+
+  recurso   estimativa        limite     folga    como foi estimado
+  flash     <a medir>         4,0 MiB    <...>    código + constantes do firmware no host × fator xtensa (±<...>)
+  RAM       <a medir>         <ficha>    <...>    estático + pico de heap + marca da pilha × fator (±<...>)
+  timers    1 de 6            6          ok       exato: descrição do chip
+  ADC       1 canal, 200 kS/s <ficha>    ok       exato: descrição do chip
+
+  aviso: nenhum. (Com `limits: enforce` no projeto, passar de um limite falha a execução.)

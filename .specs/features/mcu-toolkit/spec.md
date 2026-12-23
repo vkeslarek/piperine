@@ -1,12 +1,18 @@
 # MCU toolkit (`mcu-toolkit`) Specification
 
-**Approved**: not yet. The user reads the artifact first (`artifact/`, published as "Piperine MCU Toolkit:
-embedded-hal de ponta a ponta") and rules on D1 to D8 below.
+**Approved**: not yet. The user read the first artifact and refined the idea on 2026-12-23 (the crate
+`embedded-piperine`, the double target, a pinout of any shape, limits as an estimate); this text carries that
+refinement. The user reads the updated artifact (`artifact/`, "Piperine MCU Toolkit: embedded-hal de ponta a
+ponta") and rules on the open decisions below.
 
 The design is `design.md` beside this file. The feature is ROADMAP item 17: it grows `piperine-mcu` and `std::mcu`
 out of the `mcu-cosim` proof of concept. The user's request (2026-12-23): "Cara amei o negocio do embedded-hal! Tu
 consegue lançar um Fable para refinar o mcu toolkit com 100% de integração do embedded hal? Eu quero um artefato
-mostrando o que tem, como fazer, como vai ficar ok?", and, on the ADC, "Oxe, o hal tem adc".
+mostrando o que tem, como fazer, como vai ficar ok?", and, on the ADC, "Oxe, o hal tem adc". The refinement, the
+same day: "criarmos um crate que é o generic mcu, com pinagem adaptável a qualquer formato, API embedded hal mais
+atual + package adicional estilo STM ou ESP ou outro popular para config de DAC, timers, captura, watchdog […]
+Seria o embedded-piperine […] sem mudar nenhum código do generic, eu consigo só implementar o suporte ao ESP32 e
+testar", and on limits "algo simplificado e estimado... só para ter uma ideia antes do teste" (`design.md` §0).
 
 It assumes `spec-closure` and `spice-models` are on `main` (so GAPS L110, an array of resolved carriers, runs), and
 that a host drives a run as the approved Host API rules (`run_until`, `Wait`, `read`, `drive`; pull controls, push
@@ -30,11 +36,18 @@ on the real chip, with every pin a real net of the circuit.
       holds the list against the crates' versions.
 - [ ] At least five unmodified driver crates from crates.io, of different kinds (`design.md` §2.6), run in a test of
       the repository against a bus target placed in the circuit, with the bytes they read coming from that target.
-- [ ] One firmware crate (`#![no_std]`, generic over the traits) is built without a changed line into a simulator
-      library and for a bare-metal target, and the repository's tests hold both builds.
+- [ ] A firmware depends on one `no_std` crate, `embedded-piperine`: the current `embedded-hal` family re-exported,
+      and its own traits and configuration types for what that family leaves out (ADC forms, DAC, timers, capture,
+      encoder, watchdog, calendar, random, interrupts, and a power PWM with dead time, aligned update, break input
+      and ADC trigger).
+- [ ] One firmware crate, unchanged, is built for the simulator and for a real chip; supporting a chip is writing a
+      support crate that implements the traits (`embedded-piperine-esp32` here), proved by one conformance suite
+      that runs on both.
+- [ ] A chip and its package are data: a pinout of any shape, checked at compile time where a constant can, with a
+      generic default and a real ESP32 module.
+- [ ] After a run the host can print an estimate of flash and RAM against the chip's limits, said to be an estimate.
 - [ ] The ADC is a peripheral of the first rank: an acquisition through a sampling capacitor, a reference, a
-      resolution, a conversion time, a trigger from the PWM timer, read through one portable trait and through the
-      `embedded-hal` 0.2 `adc` traits.
+      resolution, a conversion time, a trigger from the PWM timer, read through the traits of `embedded-piperine`.
 - [ ] A pin is a net: push-pull, open drain, pulls, thresholds from the supply, an output resistance and a slew;
       an I2C bus whose pull-up is too large fails in the simulation as it does on a bench, and a contention shows.
 - [ ] A bus that is idle costs no simulation step: no peripheral polls.
@@ -45,6 +58,10 @@ on the real chip, with every pin a real net of the circuit.
 
 | Feature | Reason |
 | ------- | ------ |
+| The `embedded-hal` 0.2 traits | D1, settled: `embedded-piperine`'s own traits cover what 1.0 dropped; 0.2-only drivers run through `embedded-hal-compat` (LEG-01) |
+| An Arduino/Wiring layer; support crates for STM32 and RP2040 | Designed for (`design.md` §0.8): they enter over `embedded-piperine` with no change here; not built in this feature |
+| Exact flash, RAM, stack or cycle accounting | The user, 2026-12-23: the limits are an estimate; the exact path is reading the real build's ELF, optional |
+| Low-power modes | A sleeping firmware is already a blocked wait; the supply current per mode waits for a design that needs it |
 | ISA emulators (simavr, QEMU, Renode as `cosim` devices running the real binary), cycle or instruction timing | Layer 3 of the roadmap row; proposed to stay with `arduino-simulator` and `esp32-simulator`, which build on this kit (D7). Until the user rules on D7 it is out. |
 | A catalogue of sensor models | The kit ships the protocol targets and the few chips its own tests need (D6); a model of a given part is a design's own module. |
 | A twin of a vendor HAL's API (`esp-hal`, `embassy-stm32` names and types in the simulator) | The portable layer is the traits. A firmware's bring-up file names its chip's HAL on the chip and `Mcu` in the simulator; `esp32-simulator` may add a twin later. |
@@ -62,8 +79,8 @@ on the real chip, with every pin a real net of the circuit.
 
 | Assumption / decision | Chosen default | Rationale | Confirmed? |
 | --------------------- | -------------- | --------- | ---------- |
-| What "100 % embedded-hal" lists | the six crates of `design.md` §2 at the versions recorded there, plus `embedded-hal-bus` and `embedded-hal` 0.2 as consumers (their own types run over ours) | read from crates.io and the published crate sources on 2026-12-23, not from memory; a guard test pins the versions | y - read from the sources |
-| Where the ADC is | `embedded-hal` 1.0 has no ADC trait; 0.2 has `adc::{Channel, OneShot}`; every chip HAL has its own type. The kit gives one portable trait and implements the 0.2 traits (D1) | `design.md` §2.5 quotes the sources | n - D1 |
+| What "100 % embedded-hal" lists | the six crates of `design.md` §2 at the versions recorded there, plus `embedded-hal-bus` as a consumer (its types run over ours) | read from crates.io and the published crate sources on 2026-12-23, not from memory; a guard test pins the versions | y - read from the sources |
+| Where the ADC is | `embedded-hal` 1.0 has no ADC trait; 0.2 had `adc::{Channel, OneShot}`; every chip HAL has its own type. `embedded-piperine` gives the portable traits (one-shot, sequence, triggered, stream); the 0.2 traits are not implemented | `design.md` §2.5 quotes the sources; D1 is settled | y - the user's ruling |
 | Two generations of `embedded-io` | the UART handles implement `embedded-io` 0.6 and 0.7 (and the async crate of each) | the two are semver-incompatible and current drivers are split between them (`pmsx003` 1.0.0 on `^0.6.1`, `atat` 0.25.0 on `^0.7.1`) | y - read from crates.io |
 | The critical section | the kit exports the two symbols of `critical-section` 1.x by hand (`_critical_section_1_0_acquire`, `_critical_section_1_0_release`) and calls no `set_impl!` | CLAUDE.md rule 7; an ABI export is the allowed kind of free function (rule 3); the crate's own `std` implementation would not hold interrupt handlers back | y - technical |
 | The PoC's API (`Mcu`, `Firmware`, `GenericMcu`, `McuIo`) | may change without a compatibility layer | the user, 2026-12-21: "o std::mcu vai ser bem alterado até o final"; no user design outside the user's own PoC depends on it | y - the user |
@@ -75,23 +92,35 @@ on the real chip, with every pin a real net of the circuit.
 | Firmware time unit and arithmetic | unchanged: exact integer ticks of the session's resolution (`mcu-cosim` SYNC-16) | already proven | y - technical |
 | Console | `Mcu::console()` keeps today's `Serial`: lines as records, no pins | a debug channel (as RTT or semihosting), beside the real UART on pads | y - technical |
 | Embassy and the macro rule | the repository's own code and fixtures define no macro and call none of Embassy's; the Embassy glue is a crate outside `default-members` | CLAUDE.md rule 7 | n - D5 |
-| D1 to D8 | the recommendation of each, see "Decisions" | the criteria below are written with the recommended options, and each names the decision that would change it | n - wait for the user |
+| The open decisions | the recommendation of each, see "Decisions" | the criteria below are written with the recommended options | n - wait for the user |
+| Limits | an estimate from the host build and the run, a warning by default | the user, 2026-12-23: "algo simplificado e estimado"; the factor per architecture is to be measured, no number is claimed | y - the user |
+| The crate's name | `embedded-piperine`, as the user named it; its availability on crates.io is not checked (D12) | the project's name is not sent to an outside service without the user's word | n - D12 |
+| The ESP32 support crate | built and run on the user's board by the user; the repository's gate holds the description half, the simulator and a type-check against a second chip type, not a cross-build | the gate has no chip toolchain and no board | y - technical |
 
-**Open questions:** none outside the eight decisions D1 to D8 below, which wait for the user; nothing else is left
-unclear.
+**Open questions:** none outside the seven open decisions below (D2, D3, D5, D9 to D12), which wait for the user;
+nothing else is left unclear.
 
 ### Decisions (open, for the user)
 
 | # | Decision | Options | Recommendation |
 | - | -------- | ------- | -------------- |
-| D1 | How a firmware reads the ADC, and what the kit does with `embedded-hal` 0.2 | (a) only the kit's own analog traits; (b) those plus the 0.2 `adc::{Channel, OneShot}`; (c) those plus every 0.2 trait that 1.0 dropped (timers, watchdog, capture, QEI, RNG, serial), each over a real simulated peripheral | (c). The portable line is the kit's trait (`vout.read()`), because no two chip HALs share an ADC API and 1.0 has none; the 0.2 traits are thin skins over the same peripherals, and firmware and drivers still written against 0.2 then run with no adapter. The peripherals behind them (capture, quadrature decoder, watchdog) are worth having in a mixed-signal simulator anyway. |
-| D2 | Pins that are only digital | (a) every pin is an electrical node, always (today); (b) the chip module also comes in a form whose pins are resolved digital nets, and a design places an electrical pad on the pins where it wants volts | (b), with (a) the default spelling (`Mcu` is all electrical; `McuLogic` is the digital form). A fast SPI to a model that is digital anyway then costs digital events only, and the user chooses per pin by what is wired, not by a mode flag. |
-| D3 | Interrupts with native firmware | (a) a handler runs at a HAL call boundary or inside a wait, at the instant of its cause, and while any input interrupt is armed every HAL call is a meeting point (no run-ahead, no rollback); (b) roll back: the firmware out of process, snapshot by `fork`, re-run on an edge; (c) no interrupts, only async | (a). A native Rust thread cannot be rolled back, so the ruling of 2026-12-07 ("rollback só com interrupção armada") becomes "no run-ahead while an interrupt is armed" for native firmware; it is exact and deterministic, and the latency of an interrupt is under one call's cost. (b) stays possible for the emulators. |
-| D4 | What simulated time the firmware's own code costs | (a) one fixed cost per HAL call and per loop pass (today); (b) a cost per kind of call in the chip description, the real duration of every bus and conversion, and `Cost::spend_us(n)` that the author writes around a computation; (c) (b) plus a profile measured on the chip | (b). It keeps "logic, not cycles" (the user, 2026-12-21) and lets a control loop account for its 20 µs of arithmetic; `spend_us` compiles to nothing on the chip. (c) can come with the emulators. |
-| D5 | Async | (a) `Mcu::block_on` and a small executor of the kit (no macro), which run any `embedded-hal-async` driver, plus an optional crate with Embassy's time driver so an Embassy application runs unchanged; (b) only (a) without the Embassy crate; (c) Embassy as the only executor | (a). The kit's executor keeps the repository free of foreign macros and is what the tests use; the Embassy crate is thin and outside `default-members`. |
-| D6 | The other side of the wires | (a) protocol targets in MSL (`std::bus`: I2C, SPI, UART targets and monitors), and a target written in Rust as a firmware on a small `Mcu` using target-mode peripherals; (b) MSL only; (c) Rust only | (a). A register-map sensor is thirty lines of MSL beside the circuit; a complex part (a display, a flash) is easier in Rust, and it needs no new device kind. |
-| D7 | Scope of this feature | (a) layers 1 and 2 (native firmware, chips described in MSL) and the firmware out of process; (b) also layer 3 (ISA emulators); (c) layer 1 only | (a). Layer 3 is `arduino-simulator` and `esp32-simulator`, already on the roadmap on top of this kit; out of process closes `mcu-cosim` A7 (a firmware that spins can be killed). |
-| D8 | The default electrical model of the ADC | (a) ideal (today): an instantaneous read of the pin, no load; (b) a sampling capacitor behind a switch resistance, an acquisition time and a conversion time by default, with noise, offset, gain and INL at zero unless set | (b). The acquisition is what makes a 100 kΩ divider read wrong on a bench; it is the reason to simulate the ADC in a circuit simulator. Noise is off by default so a run stays bit-identical with no seed to explain. |
+| D2 | Pins that are only digital | (a) every pin is an electrical node, always (today); (b) the chip also comes in a form whose pins are resolved digital nets, and a design places an electrical pad on the pins where it wants volts | (b), with (a) the default spelling. A fast SPI to a model that is already digital then costs digital events only |
+| D3 | Interrupts with native firmware | (a) a handler runs at the end of the HAL call in progress or inside the wait the firmware is blocked in, at the instant of its cause; while an input edge is armed the firmware does not run ahead of the circuit (no rollback); (b) rollback: the firmware out of process, a snapshot by `fork`, a re-run when the edge arrives; (c) no interrupts, async only | (a). A native thread cannot be rolled back; (a) is exact and deterministic, and its price is one meeting point per HAL call while an edge is armed |
+| D5 | Async | (a) `Simulated::block_on` with a small executor of the kit (no macro), plus an optional crate with Embassy's time driver; (b) the kit's executor only; (c) Embassy only | (a) |
+| D9 | The style of the configuration API | (a) Embassy's shape (one constructor with instance, pins, one `Config`; real units) with `esp-hal`'s fallible result, instances and pins as data; (b) `esp-hal`'s builder chain as is; (c) one singleton type per peripheral and pin, as the chip HALs do, generated per chip | (a). It is implementable over the four HALs read and needs no macro; (c) gives more compile-time checks at the price of generated code per chip |
+| D10 | Where the support crates live | (a) in this repository, outside `default-members`, their binaries exempt from the macro rule for the chip HAL's entry attribute; (b) a repository of their own; (c) in this repository with no binary (the user's own project holds the entry) | (a). The description, the conformance suite and the support crate change together |
+| D11 | The first real chip and module | (a) the classic ESP32 (module ESP32-WROOM-32E): MCPWM, two DACs, ADC1 on GPIO32 to 39; (b) ESP32-C3: stable RISC-V toolchain, but no DAC and no MCPWM; (c) ESP32-S3: MCPWM, no DAC | the one on the user's bench; (a) if free, since it exercises the power PWM and the DAC |
+| D12 | The name and its publication | (a) keep `embedded-piperine` in the repository (path or git dependency) until the API settles, then publish; (b) publish a first version now to hold the name | (a). The name's availability on crates.io was **not checked** (the project's name is not sent to an outside service without the user's word): `https://crates.io/crates/embedded-piperine` answers it |
+
+### Decisions settled
+
+| # | Decision | Ruling |
+| - | -------- | ------ |
+| D1 | The API for what `embedded-hal` 1.0 leaves out, and `embedded-hal` 0.2 | Settled by the user's `embedded-piperine` ruling (2026-12-23): the crate's own traits and configuration types. The 0.2 traits are not implemented: the 0.2-only drivers need pins, delay, SPI and I2C, which `embedded-hal-compat` bridges (LEG-01) |
+| D4 | What simulated time the firmware's code costs | Settled by the user (2026-12-23, on limits): a coarse cost per kind of call from the chip description, the real duration of bus transactions and conversions, and `Cost::spend_us` where the author wants; nothing finer |
+| D7 | Scope | Confirmed by the user: native firmware and chips described as data now; "no futuro vamos ter wiring e cosim direto da maquina virtual", designed for in `design.md` §0.8 and not built here. The firmware out of process stays (A7) |
+| D6 | The other side of the wires | Assumed as recommended, not ruled: protocol targets and monitors in MSL (`std::bus`), and a target written in Rust as a firmware on a small simulated chip |
+| D8 | The default electrical model of the ADC | Assumed as recommended, not ruled: sampling capacitor, acquisition and conversion time by default; noise, offset, gain and INL zero unless set |
 
 ---
 
@@ -189,7 +218,7 @@ through a trait that also exists on my chip, so that the loop I simulate is the 
 2. The system SHALL compute the code as `round(clamp(v / vref, 0, 1) · (2^bits − 1))` of the held voltage after the configured offset, gain error and INL, over the reference the chip description selects (an internal value, the supply, or a pin).  <!-- ADC-02 -->
 3. WHERE the chip description sets a noise, the system SHALL add to each conversion a draw of the design's seeded random source, the same at every run with the same seed.  <!-- ADC-03 -->
 4. WHEN a conversion is triggered by an event of a PWM timer (period start, centre, or a compare value) THEN the system SHALL start it at the tick of that event, with no firmware call between.  <!-- ADC-04 -->
-5. The system SHALL give the ADC through `piperine_mcu::analog::AnalogInput` (blocking), its `asynch` form, and the `embedded-hal` 0.2 traits `adc::Channel` and `adc::OneShot` (D1), all reading the same conversion.  <!-- ADC-05 -->
+5. The system SHALL give the ADC through `embedded_piperine::adc::OneShot` (blocking and its `asynch` form), `adc::Sequence`, `adc::Triggered` and `adc::Stream`, all over the same converter and its one queue.  <!-- ADC-05 -->
 6. WHEN the firmware sets a sample time on a channel THEN the system SHALL use it as that channel's acquisition time.  <!-- ADC-06 -->
 7. IF a conversion is asked on a channel while one runs on the same converter THEN the system SHALL queue it behind the running one, in the order asked.  <!-- ADC-07 -->
 8. The system SHALL give the DAC through `analog::AnalogOutput`, with its output resistance and settling as today.  <!-- ADC-08 -->
@@ -250,24 +279,134 @@ bytes on TX, each within its own latency bound of the RX stop bit.
 
 ---
 
-### P2: The same firmware on the chip
+### P1: `embedded-piperine`, the crate a firmware depends on ⭐ MVP
 
-**User Story**: As a firmware author, I want the crate I simulate to be the crate I flash, so that the simulation
-tests the code that ships.
+**User Story**: As a firmware author, I want one `no_std` crate that gives me the current `embedded-hal` family and
+a configuration API for what it leaves out, so that my firmware names no simulator and no chip.
 
-**Why P2**: It is the point of the traits; it needs the stories above first.
+**Why P1**: The user's ruling of 2026-12-23; it is the seam every backend implements.
 
 **Acceptance Criteria**:
 
-1. The system SHALL build `piperine-mcu` with `default-features = false` as `#![no_std]`, holding the analog traits and `Cost` alone and no dependency on `piperine-abi`.  <!-- PORT-01 -->
-2. The system SHALL keep an example application crate (`#![no_std]`, generic over the traits, using a driver crate) that is built, without a changed line, into a simulator library by a simulator bring-up crate and for a bare-metal target by a chip bring-up crate, and a test SHALL build both.  <!-- PORT-02 -->
-3. The system SHALL document, in the Book, the adapter of `analog::AnalogInput` over the ADC of three chip HALs (the ones of `design.md` §2.5), each under twenty lines.  <!-- PORT-03 -->
-4. WHEN the application uses `embedded-hal` 0.2 traits (D1) THEN the system SHALL run it over the kit's handles with no adapter.  <!-- LEG-01 -->
-5. The system SHALL implement the 0.2 traits that 1.0 dropped (`timer::{CountDown, Periodic, Cancel}`, `watchdog::{Watchdog, WatchdogEnable, WatchdogDisable}`, `Capture`, `Qei`, `Pwm`, `PwmPin`, `blocking::rng::Read`, `digital::v2::{ToggleableOutputPin, IoPin}`) and the 0.2 forms of the buses, pins, delays and serial lines, each over a peripheral of the kit (D1).  <!-- LEG-02 -->
-6. WHEN the watchdog is enabled and not fed within its period THEN the system SHALL reset the firmware: every pad released, every peripheral stopped, and the firmware started again from its entry, with a record of the reset.  <!-- LEG-03 -->
+1. The system SHALL provide the crate `embedded-piperine`, `#![no_std]`, with no in-tree dependency, that re-exports `embedded-hal` 1.0, `embedded-hal-async`, `embedded-hal-nb`, `embedded-io`, `embedded-io-async` and `embedded-can` as the same items (a type that implements a re-exported trait implements the original).  <!-- EPI-01 -->
+2. The system SHALL define in it the trait `Chip` and one capability trait per peripheral of `design.md` §0.2 (GPIO, I2C, SPI, UART, CAN, PWM, power PWM, break input, ADC one-shot, ADC sequence, triggered ADC, ADC stream, DAC, periodic timer, capture, encoder, watchdog, calendar, random, interrupts), each with an associated driver type bound by the driver trait and one method that takes the instance, the pins and a configuration value and returns `Result<_, ConfigError>`.  <!-- EPI-02 -->
+3. The system SHALL give every configuration type as a plain struct in real units (hertz, nanoseconds, bits), with a default, and SHALL NOT expose a register value in it.  <!-- EPI-03 -->
+4. IF a firmware is built for a chip type that does not implement a capability the firmware's bounds name THEN the build SHALL fail with the compiler's unsatisfied-bound error naming the chip type and the capability.  <!-- EPI-04 -->
+5. The system SHALL give through `Chip::native` the backend's own peripherals that the crate has not taken, and through each driver wrapper its inner value.  <!-- EPI-05 -->
+6. The system SHALL implement `Chip` and every capability of EPI-02 for `piperine_mcu::Simulated` over the peripherals of the kernel, so that the acceptance criteria of the stories above are met through these traits.  <!-- EPI-06 -->
+7. The system SHALL define no macro in `embedded-piperine` and in `piperine-mcu` and call none of another crate's.  <!-- EPI-07 -->
+8. WHEN the watchdog is started and not fed within its timeout THEN the simulator SHALL reset the firmware: every pad released, every peripheral stopped, the firmware started again from its entry, with a record of the reset.  <!-- EPI-08 -->
+9. WHEN a capture channel sees its edge THEN the simulator SHALL latch the timer's count at the tick of the threshold crossing; WHEN an encoder's two inputs change in quadrature THEN it SHALL count up or down by the order of the edges.  <!-- EPI-09 -->
+10. WHEN a 0.2-only driver crate is given the kit's 1.0 pins, delay, SPI and I2C through `embedded-hal-compat` THEN it SHALL run against a target in the circuit (the 0.2 traits themselves are not implemented: D1).  <!-- LEG-01 -->
 
-**Independent Test**: `cargo build` of the example application for `thumbv7em-none-eabihf` and of its simulator
-library, from one source tree; a diff of the application crate between the two builds is empty by construction.
+**Independent Test**: A firmware generic over `C: Chip + ProvidesGpio + ProvidesAdc` builds for `Simulated`; the
+same firmware with `+ ProvidesDac` fails to build for a chip type of the test that has no DAC, and the compiler's
+message is pinned.
+
+---
+
+### P1: The power PWM ⭐ MVP
+
+**User Story**: As a converter designer, I want a PWM made for power stages (complementary pair, dead time, aligned
+update, break input, ADC trigger), so that my digital buck's modulator is the one I will have on the chip.
+
+**Why P1**: The user's first design is a digital buck.
+
+**Acceptance Criteria**:
+
+1. WHEN a power PWM is made with a frequency, an alignment and a dead time THEN the simulator SHALL drive each leg's two pads as a complementary pair in which neither is active during the dead time after the other's falling edge, edge-aligned or centre-aligned as configured.  <!-- PPW-01 -->
+2. The system SHALL report `period_counts` as the timer clock of the chip description divided by the frequency, and SHALL quantise a duty to that count.  <!-- PPW-02 -->
+3. WHEN a duty is written THEN the simulator SHALL apply it at the configured update point (period start, period centre, or at once) and not earlier.  <!-- PPW-03 -->
+4. WHEN the break input's pad crosses its threshold in the configured polarity THEN the simulator SHALL put every leg to its idle levels at that tick, with no firmware call between, and SHALL keep them there until the firmware clears the break.  <!-- PPW-04 -->
+5. WHEN an ADC is triggered by a `TriggerSource` of a power PWM THEN the system SHALL start the conversion at the tick of that event (ADC-04).  <!-- PPW-05 -->
+6. IF the frequency asked gives fewer than two counts, or the dead time exceeds half a period THEN the method SHALL return a `ConfigError` naming the value.  <!-- PPW-06 -->
+
+**Independent Test**: A synchronous buck stage driven by one leg shows no shoot-through current above the stage's
+own switching current with a 50 ns dead time and shows it with the dead time set to zero; a comparator on the
+inductor current wired to the break pad stops both gates within the pad's delay.
+
+---
+
+### P1: The double target ⭐ MVP
+
+**User Story**: As a firmware author, I want my firmware crate to build unchanged for the simulator and for my real
+chip, where supporting the chip is only writing a support crate, so that what I simulate is what I flash.
+
+**Why P1**: The user's ruling: "sem mudar nenhum código do generic, eu consigo só implementar o suporte ao ESP32 e
+testar".
+
+**Acceptance Criteria**:
+
+1. The system SHALL keep an example firmware as one `#![no_std]` library crate, generic over `C: Chip` and the capabilities it uses, and two binary crates of a few lines each: one that exports the simulator library and one for the ESP32 target; the library crate is the same source in both builds.  <!-- DUO-01 -->
+2. The system SHALL provide the support crate `embedded-piperine-esp32` whose chip type implements `Chip` and at least GPIO, I2C, UART, the one-shot ADC and the power PWM over `esp-hal`, using only types of its own for the implementations of foreign traits (the orphan rule), and naming `esp-hal`'s own types where they already implement the trait asked.  <!-- DUO-02 -->
+3. The system SHALL build the description half of a support crate on any host with no chip HAL in the dependency graph, and the simulator SHALL be able to run a firmware with that description.  <!-- DUO-03 -->
+4. The system SHALL document the two command lines (the simulator build and run; the chip build and flash) in the Book, with the versions of the tools they were tried with.  <!-- DUO-04 -->
+5. The system SHALL hold, in the repository's tests, the build of the example firmware library for the simulator and a type-check of the same library against a second chip type that is not `Simulated`.  <!-- DUO-05 -->
+
+**Independent Test**: The example firmware runs in the simulator in `cargo test`; the user builds and flashes the
+ESP32 binary with the documented command line and reads the same telemetry lines (the user's own bench, outside
+the gate).
+
+---
+
+### P2: A pinout of any shape
+
+**User Story**: As a designer, I want the chip and its package described as data (pins, the functions each may
+carry, counts, banks, voltage), so that the generic MCU takes the shape of my real module.
+
+**Why P2**: The user's ruling: "pinagem adaptável a qualquer formato".
+
+**Acceptance Criteria**:
+
+1. The system SHALL describe a chip by a constant `ChipDescription` (`design.md` §0.5): pins with an identifier, a name, a bank and the functions each may carry; peripheral counts; clocks; ADC limits; limits; costs.  <!-- PIN-01 -->
+2. The system SHALL ship a generic description (64 pins, every function on every pin) and one of a real ESP32 module, with the datasheet and its revision named in its documentation.  <!-- PIN-02 -->
+3. WHEN a firmware names a pin for a function through the description's constant accessors and the pin lacks the function THEN the build SHALL fail at that line.  <!-- PIN-03 -->
+4. IF a pin, an instance or a rate given at run time is outside the description THEN the capability method SHALL return a `ConfigError` naming it, in the simulator as on a chip.  <!-- PIN-04 -->
+5. The system SHALL give each package as an MSL module with one named port per pin, in the package's order, over the generic `Mcu`.  <!-- PIN-05 -->
+6. IF the pad count, the channel pads or the ADC bits of the MSL chip differ from the description compiled into the firmware library THEN the run SHALL be refused before the first step, naming the difference.  <!-- PIN-06 -->
+
+**Independent Test**: The example firmware's wiring constants build against the ESP32 description; one constant
+moved to an input-only pin as an output stops the build at that line (a compile-fail test).
+
+---
+
+### P2: Limits as an estimate
+
+**User Story**: As a firmware author, I want a rough idea of whether my firmware fits the chip (flash, RAM) before
+I test on it, so that I notice a firmware that is far too large early.
+
+**Why P2**: The user's ruling: "algo simplificado e estimado... só para ter uma ideia antes do teste. O tamanho do
+binário é um bom indicador junto com uma heuristica".
+
+**Acceptance Criteria**:
+
+1. WHEN a run with a firmware ends THEN the host SHALL be able to print a table of flash and RAM: the estimate, the limit of the chip description, the margin, each estimate marked as an estimate.  <!-- LIM-01 -->
+2. The system SHALL estimate flash from the size of the firmware's own code and constant data in the host library (the firmware crate and its drivers, without `std`, the simulator backend and the ABI) times a factor per architecture, and RAM from the firmware's own static data, the deepest stack mark and the peak heap of the run.  <!-- LIM-02 -->
+3. WHEN an estimate exceeds its limit THEN the system SHALL report a warning; WHERE the design asks for enforcement, it SHALL fail the run instead.  <!-- LIM-03 -->
+4. The system SHALL record each architecture's factor with the firmwares it was fitted on and its observed spread, and SHALL print "not calibrated" with the raw host numbers for an architecture with no recorded factor.  <!-- LIM-04 -->
+5. WHERE the user gives the ELF of the real target's build, the system SHALL compare its section sizes with the same limits (the exact path; optional).  <!-- LIM-05 -->
+6. The system SHALL refuse, by the description, a peripheral instance, a channel, a resolution or a sample rate the chip does not have (PIN-04), which is exact and not an estimate.  <!-- LIM-06 -->
+
+**Independent Test**: A firmware with a 1 MiB constant table reports a flash estimate above a 512 KiB limit as a
+warning, and fails the run when the design enforces limits.
+
+---
+
+### P2: A conformance suite
+
+**User Story**: As the author of a support crate, I want the same behaviour checks to run in the simulator and on
+my board, so that I can prove my support of a chip.
+
+**Why P2**: It is what makes "implement the support and test" a defined act.
+
+**Acceptance Criteria**:
+
+1. The system SHALL provide in `embedded-piperine` a conformance suite generic over the chip type: one check per capability behaviour, reporting a pass or a fail line with a detail on a serial port.  <!-- CNF-01 -->
+2. The system SHALL run the suite on `Simulated` in the repository's tests, over an MSL jig with the suite's jumpers.  <!-- CNF-02 -->
+3. The system SHALL document the jig's jumpers, so that the same suite binary of a support crate runs on a board.  <!-- CNF-03 -->
+
+**Independent Test**: The suite passes on `Simulated`; with one jumper of the jig removed, the check that needs it
+fails and names it.
 
 ---
 
@@ -281,7 +420,7 @@ count, ADC and pad numbers, so that I do not retype a datasheet.
 **Acceptance Criteria**:
 
 1. The system SHALL describe a chip as one MSL module of `std::mcu` over the core: its pad count, the pad of each ADC and DAC channel, the ADC's bits, reference, `csample`, `rsample` and conversion time, each pad's `ron`, `rpull`, thresholds, slew and `imax`, and the cost of each kind of call, with no Rust per chip.  <!-- CHIP-01 -->
-2. The system SHALL ship the generic chip and at least three descriptions with numbers taken from public datasheets, each naming the datasheet and its revision in its doc comment.  <!-- CHIP-02 -->
+2. The system SHALL ship the package module of the generic chip and of the ESP32 module of PIN-02, with numbers taken from the public datasheet, naming the datasheet and its revision in its doc comment.  <!-- CHIP-02 -->
 3. IF a firmware uses more pads or channels than the chip description has THEN the system SHALL fail as KER-08.  <!-- CHIP-03 -->
 4. WHEN the supply of the chip falls under its brown-out level THEN the system SHALL hold the firmware in reset, every pad released, and SHALL start it from its entry when the supply returns above the level plus its hysteresis.  <!-- CHIP-04 -->
 
@@ -427,12 +566,42 @@ one consistent story.
 | ASY-04 | P2: Interrupts, `nb` and async | Design | Pending |
 | ASY-05 | P2: Interrupts, `nb` and async | Design | Pending |
 | NB-01 | P2: Interrupts, `nb` and async | Design | Pending |
-| PORT-01 | P2: The same firmware on the chip | Design | Pending |
-| PORT-02 | P2: The same firmware on the chip | Design | Pending |
-| PORT-03 | P2: The same firmware on the chip | Design | Pending |
-| LEG-01 | P2: The same firmware on the chip | Design | Pending |
-| LEG-02 | P2: The same firmware on the chip | Design | Pending |
-| LEG-03 | P2: The same firmware on the chip | Design | Pending |
+| EPI-01 | P1: `embedded-piperine`, the crate a firmware depends on | Design | Pending |
+| EPI-02 | P1: `embedded-piperine`, the crate a firmware depends on | Design | Pending |
+| EPI-03 | P1: `embedded-piperine`, the crate a firmware depends on | Design | Pending |
+| EPI-04 | P1: `embedded-piperine`, the crate a firmware depends on | Design | Pending |
+| EPI-05 | P1: `embedded-piperine`, the crate a firmware depends on | Design | Pending |
+| EPI-06 | P1: `embedded-piperine`, the crate a firmware depends on | Design | Pending |
+| EPI-07 | P1: `embedded-piperine`, the crate a firmware depends on | Design | Pending |
+| EPI-08 | P1: `embedded-piperine`, the crate a firmware depends on | Design | Pending |
+| EPI-09 | P1: `embedded-piperine`, the crate a firmware depends on | Design | Pending |
+| LEG-01 | P1: `embedded-piperine`, the crate a firmware depends on | Design | Pending |
+| PPW-01 | P1: The power PWM | Design | Pending |
+| PPW-02 | P1: The power PWM | Design | Pending |
+| PPW-03 | P1: The power PWM | Design | Pending |
+| PPW-04 | P1: The power PWM | Design | Pending |
+| PPW-05 | P1: The power PWM | Design | Pending |
+| PPW-06 | P1: The power PWM | Design | Pending |
+| DUO-01 | P1: The double target | Design | Pending |
+| DUO-02 | P1: The double target | Design | Pending |
+| DUO-03 | P1: The double target | Design | Pending |
+| DUO-04 | P1: The double target | Design | Pending |
+| DUO-05 | P1: The double target | Design | Pending |
+| PIN-01 | P2: A pinout of any shape | Design | Pending |
+| PIN-02 | P2: A pinout of any shape | Design | Pending |
+| PIN-03 | P2: A pinout of any shape | Design | Pending |
+| PIN-04 | P2: A pinout of any shape | Design | Pending |
+| PIN-05 | P2: A pinout of any shape | Design | Pending |
+| PIN-06 | P2: A pinout of any shape | Design | Pending |
+| LIM-01 | P2: Limits as an estimate | Design | Pending |
+| LIM-02 | P2: Limits as an estimate | Design | Pending |
+| LIM-03 | P2: Limits as an estimate | Design | Pending |
+| LIM-04 | P2: Limits as an estimate | Design | Pending |
+| LIM-05 | P2: Limits as an estimate | Design | Pending |
+| LIM-06 | P2: Limits as an estimate | Design | Pending |
+| CNF-01 | P2: A conformance suite | Design | Pending |
+| CNF-02 | P2: A conformance suite | Design | Pending |
+| CNF-03 | P2: A conformance suite | Design | Pending |
 | CHIP-01 | P2: Chips described in MSL | Design | Pending |
 | CHIP-02 | P2: Chips described in MSL | Design | Pending |
 | CHIP-03 | P2: Chips described in MSL | Design | Pending |
@@ -467,7 +636,10 @@ one consistent story.
 
 - [ ] The coverage guard lists every trait of the six crates and finds an implementation and a contract test for each.
 - [ ] Five unmodified driver crates run against targets in a circuit, in `cargo test`.
-- [ ] The example application builds for the simulator and for a bare-metal target from one source tree.
+- [ ] The example firmware library builds unchanged for the simulator and against a second chip type, and its ESP32
+      binary builds and runs on the user's board with the documented command line.
+- [ ] The conformance suite passes on the simulated chip in `cargo test`.
+- [ ] The limits table prints after a run, each estimate marked as one.
 - [ ] The I2C pull-up test fails the driver at 100 kΩ and passes at 4.7 kΩ, with the 30 % to 70 % rise time within the
       transient's tolerance of 0.8473·R·C.
 - [ ] A design with an enabled UART, an I2C bus and an SPI bus, all idle for 1 s of simulated time, takes no more

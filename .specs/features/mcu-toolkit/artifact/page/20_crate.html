@@ -1,0 +1,166 @@
+
+<h2 id="crate"><span class="n">3</span>O <code>embedded-piperine</code></h2>
+<p>É o crate do qual o firmware depende, e o único. <code>no_std</code>, sem nenhuma dependência do simulador. Traz três coisas:</p>
+<ul>
+<li><b>A família <code>embedded-hal</code> atual, reexportada</b> (<code>embedded_piperine::hal</code>, <code>::io</code>, <code>::can</code>). São os mesmos itens, não cópias: um driver do crates.io que pede <code>embedded_hal::i2c::I2c</code> aceita o nosso tipo sem adaptador.</li>
+<li><b>Traits e tipos de configuração próprios</b> para o que o <code>embedded-hal</code> não tem: as formas do ADC, DAC, timers, captura, encoder, watchdog, calendário, aleatório, interrupções e o PWM de potência.</li>
+<li><b>O trait <code>Chip</code></b> e um trait de capacidade por periférico. É a costura: o simulador é um tipo que os implementa, o ESP32 é outro.</li>
+</ul>
+
+<figure class="fig" id="fig-crates">
+<svg viewBox="0 0 1000 330" role="img" aria-label="Três tipos de crate: o firmware depende só do embedded-piperine; o backend simulador piperine-mcu e o crate de suporte embedded-piperine-esp32 implementam os traits dele; o simulador liga a ABI do Piperine, o suporte liga o esp-hal; nenhum dos dois conhece o outro.">
+<defs><marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+<g font-family="Source Sans 3, sans-serif" font-size="13" fill="currentColor">
+<g stroke="currentColor" fill="none" stroke-width="1.4">
+<rect x="330" y="14" width="340" height="62"/>
+<rect x="330" y="126" width="340" height="78" stroke-width="3"/>
+<rect x="20" y="126" width="250" height="78"/>
+<rect x="730" y="126" width="250" height="78"/>
+<rect x="20" y="256" width="250" height="56" stroke-dasharray="5 4"/>
+<rect x="730" y="256" width="250" height="56" stroke-dasharray="5 4"/>
+<rect x="330" y="256" width="340" height="56" stroke-dasharray="2 4"/>
+<line x1="500" y1="76" x2="500" y2="124" marker-end="url(#a2)"/>
+<line x1="270" y1="165" x2="328" y2="165" marker-end="url(#a2)"/>
+<line x1="730" y1="165" x2="672" y2="165" marker-end="url(#a2)"/>
+<line x1="145" y1="204" x2="145" y2="254" marker-end="url(#a2)"/>
+<line x1="855" y1="204" x2="855" y2="254" marker-end="url(#a2)"/>
+<line x1="500" y1="256" x2="500" y2="206" marker-end="url(#a2)" stroke-dasharray="2 4"/>
+</g>
+<text x="500" y="40" text-anchor="middle" font-weight="700">O seu firmware (no_std)</text>
+<text x="500" y="60" text-anchor="middle">fn run&lt;C: Chip + ProvidesAdc + …&gt;(chip: C) -&gt; !</text>
+<text x="500" y="152" text-anchor="middle" font-weight="700">embedded-piperine (no_std)</text>
+<text x="500" y="172" text-anchor="middle">embedded-hal reexportado · Chip · capacidades</text>
+<text x="500" y="190" text-anchor="middle">configs · ChipDescription · limites · conformidade</text>
+<text x="145" y="152" text-anchor="middle" font-weight="700">piperine-mcu</text>
+<text x="145" y="172" text-anchor="middle">o backend simulador</text>
+<text x="145" y="190" text-anchor="middle">impl Chip for Simulated</text>
+<text x="855" y="152" text-anchor="middle" font-weight="700">embedded-piperine-esp32</text>
+<text x="855" y="172" text-anchor="middle">descrição (dados) + suporte</text>
+<text x="855" y="190" text-anchor="middle">impl Chip for Esp32</text>
+<text x="145" y="280" text-anchor="middle" font-weight="700">piperine-abi, std::mcu (MSL)</text>
+<text x="145" y="298" text-anchor="middle">o circuito, o solver</text>
+<text x="855" y="280" text-anchor="middle" font-weight="700">esp-hal</text>
+<text x="855" y="298" text-anchor="middle">o silício</text>
+<text x="500" y="280" text-anchor="middle" font-weight="700">depois: -stm32, -rp2040, camada Wiring</text>
+<text x="500" y="298" text-anchor="middle">entram aqui, sem mudar nada acima</text>
+</g>
+</svg>
+<figcaption>As setas são dependências. O firmware não conhece nenhum backend; o simulador nunca liga um HAL de chip; o crate de suporte nunca liga o simulador. O <code>piperine-mcu</code> de hoje continua existindo, só que como backend: a metade <code>no_std</code> dele (os traits analógicos) muda para o <code>embedded-piperine</code>.</figcaption>
+</figure>
+
+<h3>A costura: <code>Chip</code> e uma capacidade por periférico</h3>
+<div class="scroll"><table>
+<thead><tr><th>Capacidade</th><th>O que o tipo devolvido implementa</th><th>Configuração</th></tr></thead>
+<tbody>
+<tr class="group"><td colspan="3">Coberto pelo embedded-hal: o tipo devolvido implementa o trait de lá</td></tr>
+<tr><td><code>ProvidesGpio</code></td><td><code>digital::{InputPin, OutputPin, StatefulOutputPin}</code>; <code>Wait</code> na forma async</td><td>pull, push-pull ou dreno aberto, nível inicial</td></tr>
+<tr><td><code>ProvidesI2c</code>, <code>ProvidesSpi</code></td><td><code>i2c::I2c</code>, <code>spi::SpiBus</code></td><td>frequência; modo e ordem dos bits</td></tr>
+<tr><td><code>ProvidesUart</code></td><td><code>embedded_io::{Read, Write, ReadReady, WriteReady}</code>, <code>nb::serial</code></td><td>baud, bits, paridade, stop</td></tr>
+<tr><td><code>ProvidesCan</code></td><td><code>embedded_can::{nb, blocking}::Can</code></td><td>taxa, ponto de amostragem</td></tr>
+<tr><td><code>ProvidesPwm</code></td><td><code>pwm::SetDutyCycle</code></td><td>frequência</td></tr>
+<tr class="group"><td colspan="3">O que o embedded-hal não tem: traits do embedded-piperine</td></tr>
+<tr><td><code>ProvidesPowerPwm</code></td><td><code>PowerPwm</code>: pernas complementares (cada uma um <code>SetDutyCycle</code>), <code>period_counts</code>, habilitar e desabilitar saídas, fonte de disparo</td><td>frequência, alinhamento, tempo morto, ponto de atualização, níveis de repouso</td></tr>
+<tr><td><code>ProvidesBreakInput</code></td><td><code>BreakInput</code>: o pino que derruba as saídas em hardware</td><td>pino, polaridade, filtro</td></tr>
+<tr><td><code>ProvidesAdc</code></td><td><code>adc::OneShot</code>: uma leitura, bloqueante ou async</td><td>resolução, referência, tempo de amostragem</td></tr>
+<tr><td><code>ProvidesAdcSequence</code></td><td><code>adc::Sequence</code>: uma lista de canais convertida em ordem</td><td>por canal</td></tr>
+<tr><td><code>ProvidesTriggeredAdc</code></td><td><code>adc::Triggered</code>: iniciada por timer, PWM ou pino; <code>latest()</code> e <code>next()</code></td><td>a fonte do disparo</td></tr>
+<tr><td><code>ProvidesAdcStream</code></td><td><code>adc::Stream</code>: conversões contínuas num buffer emprestado (o que o DMA dá no chip)</td><td>taxa, o buffer</td></tr>
+<tr><td><code>ProvidesDac</code></td><td><code>dac::Output</code></td><td>referência</td></tr>
+<tr><td><code>ProvidesTimer</code>, <code>ProvidesCapture</code>, <code>ProvidesEncoder</code></td><td>timer periódico; instante de uma borda, período e duty de uma entrada; contagem em quadratura</td><td>período; borda; filtro</td></tr>
+<tr><td><code>ProvidesWatchdog</code>, <code>ProvidesCalendar</code>, <code>ProvidesRandom</code></td><td><code>start</code> e <code>feed</code> (no simulador, estourar reinicia o firmware); segundos e alarme; bytes aleatórios</td><td>timeout</td></tr>
+<tr><td><code>ProvidesInterrupts</code></td><td>um handler por fonte, habilitar, prioridade</td><td></td></tr>
+</tbody></table></div>
+<p class="note">Baixo consumo (sleep com fonte de wake) fica de fora por enquanto: no simulador um firmware dormindo já é uma espera bloqueada e não custa nada. Entra quando um projeto precisar do perfil de corrente.</p>
+
+<h3>Que estilo de HAL seguir</h3>
+<p>Comparei os quatro pelas fontes publicadas, olhando como cada um cria um periférico.</p>
+<div class="scroll"><table>
+<thead><tr><th>HAL</th><th>Como se cria um periférico</th><th>Configuração</th><th>Observação</th></tr></thead>
+<tbody>
+<tr><td><code>embassy-stm32</code> 0.6.0</td><td><code>ComplementaryPwm::new(tim, ch1, ch1n, …, freq, counting_mode)</code></td><td>argumentos e setters: <code>set_dead_time</code>, <code>set_break_enable</code>, <code>set_duty(channel, duty)</code>, <code>get_max_duty</code></td><td>A superfície mais larga para potência: break, ADC injetado, DMA em anel.</td></tr>
+<tr><td><code>embassy-rp</code> 0.10.0</td><td><code>Pwm::new_output_ab(slice, a, b, config)</code></td><td>struct <code>Config</code> simples, campos públicos</td><td>Bloqueante e async no mesmo driver.</td></tr>
+<tr><td><code>esp-hal</code> 1.3.0</td><td><code>I2c::new(instance, config)?.with_sda(pin).with_scl(pin)</code>; <code>McPwm::new(…)</code> e <code>operator0.with_linked_pins(a, cfg_a, b, cfg_b, DeadTimeCfg)</code></td><td>structs <code>Config</code> com <code>with_…</code>; construtor devolve <code>Result</code></td><td>ADC, DAC e MCPWM atrás da feature <code>unstable</code>. No MCPWM, falha e captura constam como "Not yet implemented".</td></tr>
+<tr><td><code>stm32f4xx-hal</code> 0.23.0</td><td>traits de extensão sobre os tipos do PAC (<code>dp.RCC.constrain()</code>) e um objeto de clocks passado adiante</td><td>estados em tipos genéricos</td><td>Preso aos tipos do PAC.</td></tr>
+</tbody></table></div>
+<div class="box"><p><b>Recomendo a forma do Embassy com a configuração falível do esp-hal</b> (decisão D9): um construtor por periférico que recebe instância, pinos e uma <code>Config</code>; <code>Config</code> é struct simples, com padrão e <code>with_…</code>, em unidades reais (hertz, nanossegundos), nunca valor de registrador; o construtor devolve <code>Result</code>. É o denominador comum dos três HALs em que chip novo chega primeiro, então dá para implementar por cima de qualquer um. O que não copio deles é um tipo por periférico e por pino gerado por macro: aqui instância e pino são dados (<code>TimerId(0)</code>, <code>PinId(34)</code>), conferidos por <code>const fn</code>.</p></div>
+
+<h3>O PWM de potência</h3>
+<p>É o periférico que o seu buck digital precisa e que o <code>SetDutyCycle</code> do <code>embedded-hal</code> não descreve.</p>
+<div class="scroll"><table>
+<thead><tr><th>Recurso</th><th>Na API</th><th>No simulador</th></tr></thead>
+<tbody>
+<tr><td>Par complementar com tempo morto</td><td><code>DeadTime { rising_ns, falling_ns }</code>; cada perna é um <code>SetDutyCycle</code></td><td>Dois pads; nenhum ativo durante o tempo morto. Tempo morto zero mostra a corrente de condução cruzada no estágio.</td></tr>
+<tr><td>Alinhamento</td><td><code>Alignment::{Edge, Centre}</code></td><td>Dente de serra ou triangular, em ticks exatos.</td></tr>
+<tr><td>Atualização síncrona</td><td><code>UpdatePoint::{PeriodStart, PeriodCentre, Immediate}</code></td><td>O duty escrito vale no ponto configurado, não antes. Corrige o defeito de hoje.</td></tr>
+<tr><td>Resolução</td><td><code>period_counts()</code></td><td>Clock do timer (da descrição do chip) dividido pela frequência. 200 kHz num timer de 80 MHz são 400 passos de duty: o ciclo-limite de quantização do buck digital aparece.</td></tr>
+<tr><td>Entrada de break</td><td><code>BreakInput::{tripped, clear}</code></td><td>A borda no pad derruba as pernas naquele tick, sem passar pelo firmware.</td></tr>
+<tr><td>Disparo do ADC</td><td><code>trigger(PwmEvent::PeriodCentre)</code> dá um <code>TriggerSource</code></td><td>A conversão começa no tick do evento.</td></tr>
+</tbody></table></div>
+
+<h2 id="duplo"><span class="n">4</span>Duplo alvo: o mesmo firmware no simulador e no ESP32</h2>
+<p>O firmware é um crate de biblioteca, genérico em <code>C: Chip</code>. Cada alvo é um binário de meia dúzia de linhas que cria o chip e chama a mesma função. Tudo nesta seção é proposta; as chamadas do <code>esp-hal</code> citadas foram conferidas na fonte da versão 1.3.0, mas nada aqui foi compilado.</p>
+<!--listing duo_layout.txt | proposta | O projeto-->
+<p>Alvos em pacotes separados, e não em features do mesmo pacote, porque os dois builds usam toolchains e alvos diferentes, e o Cargo unifica features dentro de um workspace.</p>
+<!--listing duo_cargo.toml | proposta | Os três Cargo.toml (só o que importa)-->
+<h3>O firmware, que não muda</h3>
+<!--listing duo_firmware.rs | proposta | firmware/src/lib.rs (os métodos do sht4x 0.2.0 são os do crate)-->
+<div class="two">
+<!--listing duo_control.rs | proposta | firmware/src/control.rs-->
+<!--listing duo_boards.rs | proposta | firmware/src/boards.rs-->
+</div>
+<h3>Os dois alvos</h3>
+<div class="two">
+<!--listing duo_sim.rs | proposta | sim/src/lib.rs-->
+<!--listing duo_esp32.rs | chip | esp32/src/main.rs-->
+</div>
+<!--listing duo_commands.txt | proposta | As linhas de comando (espflash e o toolchain esp: confira nas versões que você usa)-->
+
+<h3>O crate de suporte: o "impl X for Y" e a regra do órfão</h3>
+<p>"Só implementar o suporte ao ESP32" funciona, com uma ressalva do Rust que vale dizer com todas as letras. Um crate só pode escrever <code>impl Trait for Tipo</code> se for dono do trait ou do tipo. O crate de suporte não é dono dos traits (são do <code>embedded-piperine</code>) nem dos tipos do <code>esp-hal</code>. A saída é a de sempre: <b>tipos locais</b>.</p>
+<ul>
+<li>O chip (<code>Esp32</code>) é um tipo do crate de suporte, então recebe <code>Chip</code> e as capacidades.</li>
+<li>Onde o <code>esp-hal</code> já implementa o trait do <code>embedded-hal</code> (I2C, SPI, UART, pinos, delay), a capacidade só <b>nomeia o tipo do esp-hal</b>. Não há impl a escrever.</li>
+<li>Onde o trait é nosso (ADC, PWM de potência), o crate de suporte tem um struct pequeno que guarda o valor do <code>esp-hal</code> e implementa o trait.</li>
+</ul>
+<!--listing support_orphan.rs | chip | O que o compilador recusa e o que ele aceita-->
+<!--listing support_chip.rs | chip | O crate de suporte (esboço não compilado; nomes do esp-hal conferidos na fonte)-->
+<p>A outra saída legal seria o próprio <code>embedded-piperine</code> implementar os traits para os tipos de cada HAL, atrás de uma feature. Recusei: o crate base passaria a depender de todo HAL.</p>
+
+<h3>Quando o chip não tem o periférico</h3>
+<p>O firmware declara as capacidades que usa. Um chip que não tem uma delas não implementa o trait, e o erro é do compilador, na hora, com o nome do que falta:</p>
+<!--listing support_missing.txt | proposta | A forma do erro (mensagem do rustc para um bound não satisfeito)-->
+<p>Exemplo real desde já: o MCPWM do <code>esp-hal</code> 1.3.0 não tem a entrada de falha, então <code>Esp32</code> não implementa <code>ProvidesBreakInput</code> até o crate de suporte escrever isso sobre os registradores. No simulador a proteção por break funciona; no ESP32 o build avisa que ainda não.</p>
+<!--listing support_hatch.rs | proposta | A saída de emergência para o HAL do chip-->
+
+<h3>Provar o suporte: a suíte de conformidade</h3>
+<p>"Implementar e testar" precisa de um teste definido. A suíte é um firmware genérico com uma checagem por comportamento. Roda no chip simulado dentro do <code>cargo test</code> e, com os mesmos jumpers em fios, na placa.</p>
+<!--listing conformance.rs | proposta | A mesma suíte nos dois alvos, e o que ela imprime (saída ilustrativa)-->
+
+<h2 id="pinagem"><span class="n">5</span>Pinagem de qualquer formato</h2>
+<p>O chip e o encapsulamento são <b>dados</b>: uma constante com os pinos, as funções que cada um pode carregar, as contagens de periféricos, os clocks e os limites. O MCU genérico toma a forma que a descrição der.</p>
+<!--listing description.rs | proposta | A descrição de um módulo real (formato; os números ainda não foram transcritos da folha de dados)-->
+<ul>
+<li><b>Conferência em tempo de compilação</b>: a fiação do firmware é escrita com <code>const fn</code> da descrição (<code>CHIP.adc_pin(34)</code>). Pino sem a função para o build na linha errada (veja <code>boards.rs</code> acima).</li>
+<li><b>Conferência em execução</b>: pino, instância ou taxa fora da descrição devolvem <code>ConfigError</code> com o nome, no simulador e no chip.</li>
+<li><b>O simulador lê a mesma descrição</b>: pedir o timer 7 de um chip com 6 falha no simulador como falharia no silício.</li>
+</ul>
+<p>No MSL, as conexões são posicionais, então os nomes dos pinos moram num <code>bundle</code>. A placa escreve <code>chip.gpio34</code>. Na carga, o core compara o que o MSL declarou (quantos pads, quais são do ADC, quantos bits) com a descrição compilada no firmware e recusa a execução se diferirem.</p>
+<div class="two">
+<!--listing package.msl | proposta | O pacote em MSL-->
+<!--listing board.msl | proposta | A placa da fonte-->
+</div>
+
+<h2 id="limites"><span class="n">6</span>Limites: uma estimativa, dita como estimativa</h2>
+<p>Como você pediu: algo simples, para dar uma ideia antes do teste no chip. Sem toolchain do chip.</p>
+<div class="scroll"><table>
+<thead><tr><th>Limite</th><th>De onde sai a estimativa</th><th>Erro esperado</th></tr></thead>
+<tbody>
+<tr><td>Flash</td><td>Tamanho do código e das constantes <b>do firmware e dos drivers dele</b> na biblioteca do host (pela tabela de símbolos; <code>std</code>, o backend e a ABI ficam de fora), vezes um fator por arquitetura.</td><td>Grande: outro conjunto de instruções, outro resultado do otimizador. <b>O fator e a dispersão ainda serão medidos</b>; não invento número.</td></tr>
+<tr><td>RAM estática</td><td>Tamanho dos dados graváveis do firmware (<code>.data</code>, <code>.bss</code>).</td><td>Pequeno para dados simples; ponteiro tem 8 bytes no host e 4 no chip, então lê para cima.</td></tr>
+<tr><td>Pilha</td><td>A marca mais funda que a thread do firmware atingiu na execução, vezes um fator.</td><td>Grande: quadros maiores no host, e é a marca desta execução, não o pior caso.</td></tr>
+<tr><td>Heap</td><td>O pico das alocações do firmware na execução, contado por um alocador do backend.</td><td>Pequeno para buffers de bytes.</td></tr>
+<tr><td>Tempo de CPU</td><td>Custo grosso por tipo de chamada, da descrição, mais o que você declarar com <code>chip.spend_us(n)</code>. Nada mais fino.</td><td>Não é contagem de ciclos.</td></tr>
+<tr><td>Timers, canais, clocks, taxa e bits do ADC</td><td>A descrição do chip.</td><td>Nenhum: é exato, e recusa na hora.</td></tr>
+</tbody></table></div>
+<!--listing limits_out.txt | proposta | A tabela depois de uma execução (formato; sem números inventados)-->
+<p>Passar do limite é <b>aviso</b> por padrão e erro só se o projeto pedir. Os fatores são calibrados uma vez por arquitetura: um pequeno conjunto de firmwares (os de teste e o exemplo) compilado para os dois alvos, ajuste do tamanho no host contra o tamanho no chip, e o fator fica registrado junto com a dispersão observada, que vira a margem impressa. Enquanto não houver fator, a tabela diz "fator não calibrado" e mostra os números crus do host. O caminho exato é opcional e é uma linha: ler o ELF do build real (<code>piperine mcu size</code>).</p>

@@ -5,5 +5,5 @@ let v = adc.read(&mut channel).await?;                           // embassy-rp 0
 let v: u16 = nb::block!(adc.read(&mut pin)).unwrap();            // rp2040-hal 0.12.0, stm32f4xx-hal 0.23.0: embedded-hal 0.2 OneShot
 let v = adc.read_blocking(&pin);                                 // avr-hal (git)
 
-// A linha do seu firmware, no chip e no simulador:
-let v = vout.read()?;                                            // piperine_mcu::analog::AnalogInput
+// A linha do seu firmware, em qualquer chip com um crate de suporte e no simulador:
+let v = vout.read()?;                                            // embedded_piperine::adc::OneShot

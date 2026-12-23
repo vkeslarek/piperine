@@ -1,13 +1,337 @@
 # MCU toolkit (`mcu-toolkit`) Design
 
 **Spec**: `.specs/features/mcu-toolkit/spec.md`
-**Status**: Draft (waits for the user's rulings D1 to D8; written with the recommended option of each)
+**Status**: Draft, refined on 2026-12-23 by the user's `embedded-piperine` ruling (§0, which rules where a later section differs); waits for the open decisions of the spec
 
 Base: `main` at 187510356. Read for this design: `crates/piperine-mcu` (source and tests), `piperine-mcu-fixtures`,
 `std/mcu.msl`, `std/convert.msl`, `std/nets.msl`, `.specs/features/mcu-cosim/` (spec, design, verification),
 `.specs/features/arduino-simulator/discussion.md` (the 2026-12-07 direction), Part III §8.5.9 to §8.5.12, ABI
 Part III and Annex D, ROADMAP item 17, GAPS L110, the approved Host API artifact. `.specs/STATE.md` holds MD-numbers;
 MD-90 (macros), MD-92 (a design is always compiled) and the dependency arrows of CLAUDE.md bind this design.
+
+---
+
+## 0. Refinement of 2026-12-23: `embedded-piperine` and the double target
+
+The user read the first artifact and ruled (2026-12-23): "criarmos um crate que é o generic mcu, com pinagem
+adaptável a qualquer formato, API embedded hal mais atual + package adicional estilo STM ou ESP ou outro popular
+para config de DAC, timers, captura, watchdog, etc.... Seria o embedded-piperine. […] tendo um MCU generic em Rust,
+com interface hal, conseguimos simplesmente fazer o impl X for Y do MCU real e configurar ele […] sem mudar nenhum
+código do generic, eu consigo só implementar o suporte ao ESP32 e testar. Aí no futuro vamos ter wiring e cosim
+direto da maquina virtual […] E até é interessante ter limites configuráveis como RAM"; and on the limits: "O limite
+do MCU pode ser algo simplificado e estimado... a limitação é só para ter uma ideia antes do teste. O tamanho do
+binário é um bom indicador junto com uma heuristica".
+
+This section is the centre of the feature. **Where it and a later section differ, this section rules**: §2.4 (the
+0.2 surface) is withdrawn, §3.7 (entry points) and the Components list are replaced by §0.2 and §0.9, and the
+phases are the table of §0.10. The kernel (§3), the electrical side (§4), the speed (§6) and the isolated form
+(§7) stand as written: they are what the simulator backend is made of.
+
+### 0.1 The three kinds of crate
+
+```mermaid
+flowchart TD
+    fw["the firmware crate (no_std)<br/>generic over C: Chip + the capabilities it needs"]
+    ep["embedded-piperine (no_std, leaf)<br/>embedded-hal family re-exported;<br/>Chip, capability traits, config types,<br/>ChipDescription, Limits, conformance"]
+    sim["piperine-mcu<br/>the simulator backend: Simulated"]
+    esp["embedded-piperine-esp32<br/>description (data, any host)<br/>Esp32 (only on the chip target)"]
+    later["later: -stm32, -rp2040,<br/>a Wiring layer"]
+    abi["piperine-abi"]
+    hal["esp-hal"]
+    fw --> ep
+    sim --> ep
+    sim --> abi
+    esp --> ep
+    esp -.only on the chip.-> hal
+    later -.-> ep
+```
+
+| Crate | Role | Depends on |
+| --- | --- | --- |
+| `embedded-piperine` (new) | what a firmware depends on. `#![no_std]`, no in-tree dependency, a leaf like `piperine-abi`. Re-exports `embedded-hal` 1.0, `-async`, `-nb`, `embedded-io`, `embedded-io-async`, `embedded-can` under `embedded_piperine::hal` (the same items, not wrappers, so a driver's bound is met by the same type); adds the traits and the configuration types for what they leave out; holds `Chip`, the capability traits, `ChipDescription`, `Limits`, `Cost` and the conformance suite | the six trait crates only |
+| `piperine-mcu` (kept, narrowed) | the **simulator backend**: the type `Simulated` that implements `Chip` and every capability over the kernel of §3, the firmware thread, the device. Its `default-features = false` `no_std` form goes away: `embedded-piperine` is that crate now, and `analog::{AnalogInput, AnalogOutput}` and `Cost` move there | `embedded-piperine`, `piperine-abi` |
+| `embedded-piperine-<chip>` (new, one per family; `-esp32` in this feature) | a **support crate**. Two halves: `description` (constant data, builds on any host, read by the simulator too) and the chip type (`Esp32`), built only for the chip's target, that implements `Chip` and the capabilities over the chip's own HAL | `embedded-piperine`; the chip's HAL only on the chip target |
+| the firmware | one `#![no_std]` library, generic over `C: Chip + …`, and one binary crate per target that is a few lines | `embedded-piperine`, drivers |
+
+Recommended against the alternatives: **renaming** `piperine-mcu` to `embedded-piperine` would make the crate a
+firmware links on the chip depend on the device ABI behind a feature, which is today's arrangement and the reason
+its `no_std` half is so thin; **replacing** it would throw away the kernel that `mcu-cosim` verified. The split
+keeps one purpose per crate and the dependency arrows of CLAUDE.md: no core crate depends on any of the three;
+`embedded-piperine` is a leaf; the simulator never links a chip HAL; a support crate never links the simulator.
+`std::mcu` and `std::bus` (MSL) stay the electrical side and are reached only through `piperine-mcu`'s core device.
+
+### 0.2 The seam: `Chip` and one capability trait per peripheral
+
+```rust
+/// A microcontroller as a firmware sees it. A backend has one type that implements it.
+pub trait Chip: Sized + 'static {
+    /// The chip's own peripherals, for what this crate does not cover (the escape hatch).
+    type Native;
+    /// A delay that is the chip's.
+    type Delay: embedded_hal::delay::DelayNs;
+    /// What the chip is: pins and their functions, peripheral counts, clocks, limits.
+    fn description(&self) -> &'static ChipDescription;
+    /// A delay handle.
+    fn delay(&mut self) -> Self::Delay;
+    /// Microseconds since the firmware started.
+    fn uptime_us(&self) -> u64;
+    /// Declares that the code just run takes this long on the chip. The simulator advances its clock; a chip does nothing.
+    fn spend_us(&mut self, _microseconds: u32) {}
+    /// The chip's own peripherals that this crate has not taken.
+    fn native(&mut self) -> &mut Self::Native;
+}
+
+/// A chip with a power PWM (the same form for every capability: an associated type and one method).
+pub trait ProvidesPowerPwm: Chip {
+    type PowerPwm: PowerPwm;
+    fn power_pwm(&mut self, timer: TimerId, pins: LegPins, config: &PowerPwmConfig)
+        -> Result<Self::PowerPwm, ConfigError>;
+}
+```
+
+The capabilities, each a trait of this form, with its configuration type and its driver trait:
+
+| Capability | Driver trait(s) of the associated type | Configuration |
+| --- | --- | --- |
+| `ProvidesGpio` | `embedded_hal::digital::{InputPin, OutputPin, StatefulOutputPin}`; `embedded_hal_async::digital::Wait` on the input | `Pull`, `DriveMode::{PushPull, OpenDrain}`, initial level |
+| `ProvidesI2c`, `ProvidesSpi` | `embedded_hal::i2c::I2c`, `spi::SpiBus` (and the async crate's, in `asynch`) | `I2cConfig { frequency }`, `SpiConfig { frequency, mode, bit_order }` |
+| `ProvidesUart` | `embedded_io::{Read, Write, ReadReady, WriteReady}`, `embedded_hal_nb::serial` | `UartConfig { baud, data_bits, parity, stop_bits }` |
+| `ProvidesCan` | `embedded_can::{nb, blocking}::Can` | `CanConfig { bit_rate, sample_point }` |
+| `ProvidesPwm` | `embedded_hal::pwm::SetDutyCycle` | `PwmConfig { frequency }` |
+| `ProvidesPowerPwm` | `PowerPwm` (§0.4), whose legs are `SetDutyCycle` | `PowerPwmConfig` |
+| `ProvidesBreakInput` | `BreakInput` on a `PowerPwm` | `BreakConfig { pin, polarity, filter }` |
+| `ProvidesAdc` | `adc::OneShot` (blocking and async) | `AdcConfig { resolution, reference, sample_time }` |
+| `ProvidesAdcSequence` | `adc::Sequence`: a list of channels converted in order into a slice | the same, per channel |
+| `ProvidesTriggeredAdc` | `adc::Triggered`: started by a `TriggerSource` (a PWM event, a timer, a pin); `latest()` and `next()` | `AdcConfig` and the source |
+| `ProvidesAdcStream` | `adc::Stream`: continuous conversions into a buffer the firmware lends, read whole or by halves (what DMA gives on a chip) | sample rate, the buffer |
+| `ProvidesDac` | `dac::Output` (`write(code)`, `max_code()`) | `DacConfig { reference }` |
+| `ProvidesTimer` | `timer::Periodic` (`start(period)`, `wait()`, an interrupt source) | period or frequency |
+| `ProvidesCapture` | `capture::Capture`: the timestamp of an edge, period and duty of an input | edge, prescale |
+| `ProvidesEncoder` | `encoder::Quadrature`: count and direction | filter |
+| `ProvidesWatchdog` | `watchdog::Watchdog` (`start(timeout)`, `feed()`) | timeout |
+| `ProvidesCalendar` | `calendar::Calendar`: seconds since an epoch, an alarm | none |
+| `ProvidesRandom` | `random::Source` (`fill(&mut [u8])`) | none |
+| `ProvidesInterrupts` | `interrupt::Table`: a handler per `InterruptSource`, enable, disable, priority | none |
+
+Low power (sleep with a wake source) is left out of this feature: in the simulator a sleeping firmware is already a
+blocked wait and costs nothing, and the supply current of each mode is a number of the chip description that the
+electrical side can draw later. It earns a capability when a design needs the current profile.
+
+What the form buys:
+
+- **A chip that lacks a peripheral is a compile error by a missing impl.** `Esp32C3` has no DAC, so it does not
+  implement `ProvidesDac`, and `Supply::run::<Esp32C3>` stops at
+  `the trait bound 'Esp32C3: ProvidesDac' is not satisfied`. A firmware asks only for what it uses in its `where`.
+- **Rust's orphan rule is met by local types.** A support crate cannot write
+  `impl embedded_piperine::adc::OneShot for esp_hal::analog::adc::Adc<…>`: neither the trait nor the type is its
+  own (E0117). So the chip type (`Esp32`) and each driver the HAL lacks (`Esp32Adc`, `Esp32PowerPwm`) are **types
+  of the support crate**, small structs that hold the HAL's value; a foreign trait for a local type is allowed.
+  Where the HAL's type already implements the `embedded-hal` trait asked (its I2C, SPI, UART, output pin), the
+  associated type names the HAL's type itself and no impl is written. The other legal place, an impl inside
+  `embedded-piperine` behind a feature per HAL, is refused: the leaf crate would depend on every HAL.
+- **The escape hatch is typed.** `chip.native()` gives the HAL's peripherals that were not taken on the ESP32 and
+  the kernel's `Peripheral` registration of §3.2 in the simulator; each wrapper has `inner_mut()`. Code that uses
+  it is no longer portable, and says so by naming the chip type.
+- **Further backends enter here and nowhere else** (§0.8).
+
+No macro is defined or called by `embedded-piperine` or by `piperine-mcu` (CLAUDE.md rule 7): instances and pins are
+values (`TimerId(0)`, `PinId(34)`), not one singleton type per peripheral generated from chip metadata, which is how
+`embassy-stm32` and `esp-hal` get their compile-time pin checks. The checks this design keeps at compile time are
+those of §0.5, by `const fn`. A consequence the support crate carries: where the HAL wants a typed pin (the
+`esp-hal` ADC implements `AdcChannel` only for each concrete `GPIOn`), the support crate matches the `PinId` to
+the typed pin in one table of its own and holds the result in an enum.
+
+### 0.3 Which HAL style to follow
+
+Read from the published sources (versions of §2.1 and the research of 2026-12-23):
+
+| HAL | How a peripheral is made | Configuration | Notes |
+| --- | --- | --- | --- |
+| `embassy-stm32` 0.6.0 | `ComplementaryPwm::new(tim, ch1, ch1n, …, freq: Hertz, counting_mode)`; `IndependentWatchdog::new(instance, timeout_us)`; singleton `Peri<'d, T>` tokens, pin traits per timer and channel | arguments and setters (`set_dead_time`, `set_break_enable`, `set_duty(channel, duty)`, `get_max_duty`) | the widest power-PWM and ADC surface (injected conversions, ring-buffered DMA, break inputs) |
+| `embassy-rp` 0.10.0 | `Pwm::new_output_ab(slice, a, b, config)`, `Adc::new(…)`, `Watchdog::new(…)` | a plain `Config` struct with public fields (`divider`, `compare_a`, `phase_correct`, …) | blocking and async on one driver (`new_blocking`, `new_async`) |
+| `esp-hal` 1.3.0 | `I2c::new(instance, config)?.with_sda(pin).with_scl(pin)`; `McPwm::new(peripheral, clock_cfg)` then `operator0.with_linked_pins(a, config_a, b, config_b, DeadTimeCfg)` | `Config` structs with builders; fallible constructors (`Result<_, ConfigError>`) | ADC, DAC and MCPWM sit behind the `unstable` feature (a library asks for `requires-unstable`); MCPWM's fault and capture modules are "Not yet implemented" |
+| `stm32f4xx-hal` 0.23.0 | extension traits on the PAC's types (`dp.RCC.constrain()`, …) and an `Rcc` value passed around | type-state generics | tied to the PAC's types; the 0.2 traits are still implemented |
+
+**Recommendation: Embassy's shape with `esp-hal`'s fallible configuration**, adapted to data:
+
+1. one constructor per peripheral, taking the instance, the pins and one `Config` (`chip.power_pwm(timer, pins, &config)`);
+2. `Config` is a plain struct with `Default` and `with_…` methods, `#[non_exhaustive]`, in real units (`Hertz`, nanoseconds), never register values;
+3. the constructor returns `Result<_, ConfigError>`: on a chip a frequency may be out of reach, and in the simulator the description may forbid it;
+4. the blocking and the async form are the same peripheral (`asynch` mirrors the module, as `embedded-hal-async` mirrors `embedded-hal`);
+5. no extension trait on register types and no clock object threaded through every call (the `stm32f4xx-hal` style): the clock tree is the description's.
+
+The reason is the user's goal, "só implementar o suporte ao ESP32": the shape must be implementable over each of
+the four, and it is the common denominator of the two Embassy HALs and `esp-hal`, which are also where new chips
+arrive first. What is not followed is their singleton typing, for the macro rule above.
+
+### 0.4 The power PWM
+
+```rust
+pub struct PowerPwmConfig {
+    pub frequency: Hertz,
+    pub alignment: Alignment,            // Edge (sawtooth) or Centre (triangle)
+    pub dead_time: DeadTime,             // rising and falling, in nanoseconds
+    pub update: UpdatePoint,             // PeriodStart, PeriodCentre, or Immediate
+    pub idle: IdleLevels,                // what each output is when disabled or tripped
+}
+
+pub trait PowerPwm {
+    type Error: core::fmt::Debug;
+    type Leg: embedded_hal::pwm::SetDutyCycle;     // one complementary pair; the duty is the high side's
+    fn leg(&mut self, index: usize) -> &mut Self::Leg;
+    fn period_counts(&self) -> u32;                // the duty resolution: timer clock / frequency
+    fn set_frequency(&mut self, frequency: Hertz) -> Result<(), Self::Error>;
+    fn enable_outputs(&mut self);
+    fn disable_outputs(&mut self);                 // both switches of every leg to `idle`
+    fn trigger(&self, event: PwmEvent) -> TriggerSource;   // PeriodStart, PeriodCentre, Compare(counts)
+}
+
+pub trait BreakInput: PowerPwm {
+    fn tripped(&self) -> bool;                     // the pin forced the outputs to `idle`, in hardware
+    fn clear(&mut self);
+}
+```
+
+In the simulator `PowerPwm` is the `PwmTimer` peripheral of §3 grown by the dead time (already PWM-02), the
+alignment, the update point (PWM-01) and the break: a watched edge on the break pad releases the legs at that tick,
+with no firmware call between, as the hardware does. `period_counts` is `timer_clock / frequency` from the
+description, so a 200 kHz loop on an 80 MHz timer has 400 duty steps in the simulation as on the chip, and the
+quantisation limit cycle of a digital buck is visible. A `TriggerSource` is what `ProvidesTriggeredAdc` takes.
+
+On the ESP32 through `esp-hal` 1.3.0, `Esp32PowerPwm` holds a `McPwm`, one operator's `LinkedPins` (dead time) and
+its timer. `esp-hal`'s MCPWM documents its fault detection as not implemented, so `Esp32` does **not** implement
+`ProvidesBreakInput` until the support crate writes it over the registers; a firmware that asks for it does not
+compile for the ESP32, which is the honest state. Whether the ESP32's ADC can be started by an MCPWM event in
+hardware was not verified; if not, `ProvidesTriggeredAdc` on the ESP32 starts the conversion from the timer's
+interrupt and says so in its documentation (a jitter the simulator's description can carry as a trigger delay).
+
+### 0.5 The chip description and the pinout
+
+```rust
+pub struct ChipDescription {
+    pub name: &'static str,
+    pub package: &'static str,
+    pub architecture: Architecture,             // Xtensa, RiscV32, ThumbV6, ThumbV7, Avr: selects the size factor
+    pub pins: &'static [PinDescription],        // any count, any numbering
+    pub clocks: Clocks,                         // core clock, the clock of each timer and bus
+    pub peripherals: PeripheralCounts,          // timers, PWM legs, I2C, SPI, UART, CAN, ADC converters and channels, DAC channels, stream buffers
+    pub adc: AdcLimits,                         // bits, maximum sample rate, minimum sample time
+    pub limits: Limits,                         // flash, RAM, stack (§0.6)
+    pub costs: CostTable,                       // the coarse time cost of each kind of call (§3.4)
+}
+
+pub struct PinDescription {
+    pub id: PinId,                              // the number the firmware uses
+    pub name: &'static str,                     // "GPIO34", "PA5": the port's name in MSL
+    pub bank: Bank,                             // its supply domain and voltage
+    pub functions: &'static [PinFunction],      // Input, Output, OpenDrain, Adc { converter, channel }, Dac { channel }, and Any(Signal) where a matrix routes freely
+}
+```
+
+- **A description is data**, a `const` in the `description` half of a support crate, with the datasheet and its
+  revision in its doc comment. `embedded-piperine` ships `ChipDescription::GENERIC` (64 pins, every function on every pin,
+  the counts of the core shape) and the support crate of this feature ships one ESP32 module.
+- **Checked at compile time where a `const` can**: a firmware writes its wiring as constants through `const fn`
+  accessors (`ESP32_WROOM_32E.adc_pin(34)`, `.output_pin(25)`), which panic in constant evaluation when the pin
+  lacks the function, so the build stops at the offending line. A pin given at run time is checked by the
+  capability method and refused with `ConfigError::PinCannot { pin, function }`.
+- **The simulator reads the same description.** `Simulated` is built with a description; taking timer 5 of a
+  four-timer chip, a sample rate above `adc.maximum_rate`, or a pin without the function fails there exactly as
+  the constant check does. So the simulated chip is the generic one or the real one's shape, by one line.
+- **How MSL sees it.** The core device keeps one shape (64 pads, 16 ADC, 4 DAC: KER-08); `std::mcu::Mcu` takes an
+  array of pins of the length the design gives. A package is an MSL **bundle whose fields are the pin names** (`Esp32Wroom32EPins { gpio0, …, en }`: connections are
+  positional, Part III §8.3.7, so the names live in the bundle) and a module over it that places `Mcu` and maps
+  names to indices, shipped beside its description (`Esp32Wroom32E(pins, vdd, gnd)`); a board writes `chip.gpio34`. The two are held together at load: the core receives the pad count, the ADC and DAC channel pads
+  and the bits as MSL params, compares them with the description compiled into the firmware library, and refuses
+  the run on a difference by name (fail loud). L110 matters only for the digital form of D2 (resolved carriers in
+  an array); the electrical form needs nothing new. A const-generic footprint length is assumed legal and is one
+  of the probes of the first task.
+
+### 0.6 Limits: a simple estimate, said to be one
+
+The user's ruling: a simplified estimate that gives an idea before the test; the binary's size with a heuristic.
+
+| Limit | How it is estimated, with no chip toolchain | Its error |
+| --- | --- | --- |
+| Flash | the size of the firmware's **own** code and constant data in the host build (the symbols of the firmware crate and of its drivers, read from the library's symbol table; `std`, the simulator backend and `piperine-abi` are left out by crate name) times a factor per `Architecture` | large: another instruction set, another optimiser result, generic code inlined differently. The factor and its spread are **to be measured** (below); no number is claimed here |
+| RAM, static | the size of the firmware's own writable data symbols (`.data`, `.bss`) | small for plain data; pointer-sized fields are 8 bytes on the host and 4 on the chip, so it reads high |
+| RAM, stack | the deepest stack mark the firmware thread reached in the run, read at HAL calls, times a factor of the same kind | large: host frames are wider; it is the mark of this run, not the worst case |
+| RAM, heap | the peak of the firmware's allocations in the run, counted by an allocator the simulator backend gives (allocations made on the firmware thread) | small for byte buffers; pointer-heavy structures read high |
+| CPU time | the coarse cost per kind of call of §3.4 and what the author declares with `Cost::spend_us`; nothing finer | it is not a cycle count |
+| Peripheral counts, clocks, ADC speed and resolution | exact: the description refuses what the chip does not have (§0.5) | none |
+
+After a run the host prints one short table: flash and RAM, the estimate against the limit of the description, the
+margin, and the word "estimativa". Over the limit is a **warning** by default and an error only where the design
+asks (`limits: enforce`). The factors are calibrated once per architecture by building a small set of firmwares
+(the fixtures of this feature and the example application) for both targets and fitting host size to chip size;
+the fitted factor and its observed spread are recorded with the description, and the table prints the spread as its
+margin. Until a factor is measured the table says "fator não calibrado" and prints the raw host numbers.
+
+The exact path is optional and one line: `piperine mcu size <elf> --chip <description>` reads the section sizes of
+the real target's build and compares them with the same limits. Piperine still runs no cross-compiler.
+
+### 0.7 The conformance suite
+
+`embedded_piperine::conformance::Suite<C>` is a firmware: a list of behaviour checks, each a method over the
+capability it tests, that reports `PASS name` or `FAIL name: detail` lines on a UART or the console. It needs a
+jig: a few jumpers named in the suite (an output to an input, the DAC to an ADC channel, a PWM leg to a capture
+pin, UART TX to RX, the break pin to an output). In the simulator the jig is an MSL board with the same jumpers
+and the suite runs in `cargo test`; on a board the user places the jumpers, flashes the suite's binary of the
+support crate, and reads the lines. A support crate is "conforming" for the capabilities whose checks pass, and its
+README carries the table. The checks are of behaviour, with tolerances stated in the check (a PWM frequency within
+the timer's resolution, a DAC-to-ADC code within the two converters' LSBs), never of timing finer than §3.4 claims.
+
+### 0.8 Designed for, not built here
+
+| Later | How it enters | What changes in this feature's crates |
+| --- | --- | --- |
+| An Arduino/Wiring layer (`pinMode`, `digitalWrite`, `analogRead`, `Serial`) | a crate over `embedded-piperine`, generic over `C: Chip + ProvidesGpio + ProvidesAdc + …`; it runs on every backend at once | nothing |
+| Cosim from a virtual machine running the real binary (`arduino-simulator`, `esp32-simulator`) | a further **source of pin activity for the same core device**, not a `Chip`: the firmware is the real binary with the real HAL, so `embedded-piperine` is not involved at run time; an adapter speaks the link of §3.1 (commits with ticks, one wake, a resume with levels) to the emulator's external interface through the isolated form (§7), and the `ChipDescription`, the package module and the `std::mcu` cells are reused | nothing |
+| More chips (`-stm32`, `-rp2040`) | one support crate each, proved by the conformance suite | nothing |
+
+What the emulators' own documentation says (read 2026-12-23), for the later feature to choose from:
+
+| Family | Emulator | Pins and peripherals from outside | Time |
+| --- | --- | --- | --- |
+| STM32 | Renode (22 STM32 platform files) | an external control API (C, over a socket or in process) with GPIO, ADC, the system bus and `renode_run_for` | virtual time granted in quanta; inputs change "at the next synchronization point" |
+| STM32 | upstream QEMU (F100, F205, F405, L475 boards) | QTest (`clock_step`, `set_irq_in`, `irq_intercept_out`); but the STM32 page lists the **GPIO controller, I2C, DAC and watchdogs as missing** | `-icount`; under QTest the client owns the clock |
+| ESP32, S3, C3 | Espressif's QEMU fork | UART over TCP and GDB only; **no GPIO matrix, I2C, SPI**; ADC and MCPWM are not in its table; "At the moment, Espressif does not provide support for QEMU" | `-icount` |
+| ESP32 family, STM32 (three parts), RP2040 | Wokwi | a custom-chips API in WebAssembly (GPIO, analog, time, UART, I2C, SPI) and CLI scenarios; behind a token-authorised server; MCPWM listed as missing | simulation time, no external stepping documented |
+| RP2040 | rp2040js (MIT) | a JavaScript library with ADC, I2C, PIO, PWM, SPI, UART sources; embedding is not documented in its README | not documented |
+
+So the seam fits Renode for an STM32 today; for the ESP32 no documented emulator gives pins and an ADC to an
+outside simulator, and for the RP2040 only rp2040js exists, neither upstream QEMU nor Renode having a machine.
+That is a finding for `esp32-simulator`, and one more reason the native double target is the path now.
+
+### 0.9 What this replaces in the sections below
+
+- **§2.4 is withdrawn.** D1 is settled: the portable API for what `embedded-hal` 1.0 leaves out is
+  `embedded-piperine`'s own traits. The 0.2 traits do not earn a place beside them: the 0.2-only drivers sampled
+  (displays, sensors) use pins, delays, SPI and I2C, which `embedded-hal-compat` 0.13.0 bridges from our 1.0
+  implementations, and the 0.2 traits it does not bridge (ADC, timers, capture, QEI, watchdog) are those the
+  migration guide calls impractical for drivers. One test runs a 0.2-only driver through the compat crate (LEG-01).
+- **§3.7**: a firmware is `fn run<C: Chip + …>(chip: C) -> !`; `Simulated::export::<F>()` builds the library's
+  `piperine_abi_1` export for an `F: SimulatedFirmware` (its description and its `run`). The Arduino-style
+  `setup`/`loop_once` pair of the PoC becomes an adapter in `piperine-mcu` (`Sketch`), unchanged in behaviour.
+- **§3.5 and §3.6** keep their mechanism; their public face is `ProvidesInterrupts` and the `asynch` capability
+  traits; `Simulated::block_on` stays the simulator's executor (D5).
+- **Components**: `embedded-piperine` and `embedded-piperine-esp32` are added as §0.1 says. The chip half of the
+  support crate needs the chip's toolchain and `esp-hal`'s entry attribute in its binaries, so it sits outside
+  `default-members` and outside the macro guard's scope, or in a repository of its own (D10); the description half
+  and `embedded-piperine` build and are tested with the workspace.
+
+### 0.10 Phases (replaces the table at the end)
+
+| Phase | Content | Stories |
+| --- | --- | --- |
+| 0 | the user's review of the **PARA REVISÃO** marks; the probe of the MSL forms; the measurement of a meeting point and an edge | DOC-01 |
+| 1 | `embedded-piperine`: `Chip`, the capability traits, the configuration types, `ChipDescription` with the generic one; the kernel (one link shape, `Peripheral`, the one wait, costs) under `Simulated` | EPI, KER |
+| 2 | `std::mcu` cells; pins, the ADC forms and the power PWM in the simulator; the buck loop with a PWM-triggered sample | PAD, ADC, PWM, PPW |
+| 3 | I2C, SPI, UART; `std::bus` targets and monitors; the five drivers | HAL, I2C, SPI, IO, TGT, DRV |
+| 4 | interrupts, the critical section, `nb`, async, the executor, the Embassy crate | INT, ASY, NB |
+| 5 | the double target: the ESP32 description and package module, `embedded-piperine-esp32`, the example firmware with its two binaries, the conformance suite | DUO, PIN, CNF |
+| 6 | limits and their table; timers, capture, encoder, watchdog, calendar, random; CAN; the isolated form | LIM, EPI, CAN, OOP |
+| 7 | Part VII, the Book chapter, the artifacts | DOC |
 
 ---
 
@@ -114,7 +438,7 @@ Unknown)`, `Overrun`, `Other`; SPI `Overrun`, `ModeFault`, `FrameFormat`, `ChipS
 | `embedded-can` 0.4.1 | `Frame`, `nb::Can`, `blocking::Can`; `ErrorKind { Overrun, Bit, Stuff, Crc, Form, Acknowledge, Other }` | `Can` over `CanController` |
 | `embedded-hal-bus` 0.3.0 | a consumer: `spi::{ExclusiveDevice, RefCellDevice, CriticalSectionDevice, MutexDevice, AtomicDevice, RcDevice}`, the same for `i2c` except `ExclusiveDevice` | run over the kit's bus, pin and delay in the tests (BUS-01) |
 
-### 2.4 `embedded-hal` 0.2.7 (D1)
+### 2.4 `embedded-hal` 0.2.7 (withdrawn by §0.9; kept as the record of what 0.2 had)
 
 The migration guide of the crate: "These traits have been removed in the 1.0.0 release, with no replacement for
 now: `adc::OneShot`, `adc::Channel`, `capture::Capture`, `digital::IoPin`, `pwm::Pwm`, `qei::Qei`, `timer::Cancel`,
@@ -450,7 +774,7 @@ process round trip per meeting point, measured in the same task as section 6.
 
 ---
 
-## Phases (for `tasks.md`, after approval)
+## Phases (superseded by §0.10)
 
 | Phase | Content | Stories |
 | --- | --- | --- |

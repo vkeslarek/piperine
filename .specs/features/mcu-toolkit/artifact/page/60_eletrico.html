@@ -1,6 +1,6 @@
 
-<h2 id="eletrico"><span class="n">6</span>O lado elétrico</h2>
-<h3><span class="n">6.1</span>Um pino é um nó</h3>
+<h2 id="eletrico"><span class="n">10</span>O lado elétrico</h2>
+<h3>Um pino é um nó</h3>
 <div class="scroll"><table>
 <thead><tr><th>Modo do pad</th><th>O que o nó vê</th><th>Parâmetros da descrição do chip</th></tr></thead>
 <tbody>
@@ -13,7 +13,7 @@
 </tbody></table></div>
 <p>Tudo é escrito entre os terminais <code>vdd</code> e <code>vss</code> do chip. Hoje o <code>Bidir</code> usa o terra global, o que dá nível errado se <code>vss</code> não estiver no terra.</p>
 
-<h3><span class="n">6.2</span>I2C com pull-up grande demais falha como na bancada</h3>
+<h3>I2C com pull-up grande demais falha como na bancada</h3>
 <figure class="fig" id="fig-rc">
 <svg viewBox="0 0 720 300" role="img" aria-label="Subida do SDA depois de solto, para três pull-ups com 100 pF: com 2,2 e 4,7 quilo-ohms a linha cruza o limiar de 70 por cento antes do ponto de amostragem; com 100 quilo-ohms não cruza.">
 <g font-family="Source Sans 3, sans-serif" font-size="12.5" fill="currentColor">
@@ -40,11 +40,11 @@
 </figure>
 <p>Contenção: dois pads push-pull em níveis opostos no mesmo nó dão a tensão do divisor dos dois <code>ron</code> (meio trilho) e um record de <code>require</code> para cada pad acima de <code>imax</code>. Na forma só digital do chip (decisão D2), a mesma situação lê X.</p>
 
-<h3><span class="n">6.3</span>O ADC</h3>
+<h3>O ADC</h3>
 <div class="scroll"><table>
 <thead><tr><th>Grandeza</th><th>Modelo</th><th>O que aparece na simulação</th></tr></thead>
 <tbody>
-<tr><td>Aquisição</td><td>A chave <code>rsample</code> liga <code>csample</code> ao nó do pad durante <code>t_acq</code> (o sample time que o firmware escolhe).</td><td>Erro de acomodação <code>e<sup>−t_acq / ((R_fonte + rsample)·csample)</sup></code> e o tranco de carga no pino a cada amostra.</td></tr>
+<tr><td>Aquisição</td><td>A chave <code>rsample</code> liga <code>csample</code> ao nó do pad durante <code>t_acq</code> (o <code>sample_time</code> da <code>AdcConfig</code>).</td><td>Erro de acomodação <code>e<sup>−t_acq / ((R_fonte + rsample)·csample)</sup></code> e o tranco de carga no pino a cada amostra.</td></tr>
 <tr><td>Impedância da fonte</td><td>É o circuito que você desenhou.</td><td>Divisor de 100 kΩ ∥ 100 kΩ (50 kΩ) com 10 pF e 1 µs de aquisição: τ = 0,5 µs, sobra 13,5 % de erro. Para 12 bits são precisos 9 τ = 4,5 µs, ou um capacitor de 100 nF no pino.</td></tr>
 <tr><td>Referência</td><td>Valor interno em volts, a alimentação (ratiométrico) ou um pino.</td><td>Leitura que se mexe ou não com o ripple do 3,3 V.</td></tr>
 <tr><td>Resolução e erros</td><td><code>bits</code>; offset, ganho, INL e ruído com semente, todos zero por padrão.</td><td>O degrau de quantização na malha; com ruído, a mesma sequência a cada execução com a mesma semente.</td></tr>

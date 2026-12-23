@@ -1,0 +1,25 @@
+// std::mcu::esp32 -- o pacote visto pelo MSL: um bundle cujos campos são os nomes dos pinos
+pub bundle Esp32Wroom32EPins {
+    en: Electrical,
+    gpio0: Electrical,  gpio2: Electrical,  gpio4: Electrical,  gpio5: Electrical,
+    gpio16: Electrical, gpio17: Electrical, gpio18: Electrical, gpio19: Electrical,
+    gpio21: Electrical, gpio22: Electrical, gpio23: Electrical, gpio25: Electrical,
+    gpio26: Electrical, gpio27: Electrical, gpio32: Electrical, gpio33: Electrical,
+    gpio34: Electrical, gpio35: Electrical, gpio36: Electrical, gpio39: Electrical,
+    // ... os demais pinos do módulo
+}
+
+/// O módulo: o `Mcu` genérico com os números elétricos do ESP32 e os nomes ligados aos índices.
+pub module Esp32Wroom32E<F: Fn(McuIo)>(pins: Esp32Wroom32EPins, vdd: Electrical, gnd: Electrical) {
+    firmware: F;
+    signal pad: [Electrical; 40];
+    let chip = Mcu(pad, vdd, gnd) {
+        firmware: firmware, pads: 40,
+        adc_bits: 12, adc_pads: [36, 37, 38, 39, 32, 33, 34, 35],      // ADC1, canais 0 a 7
+        dac_pads: [25, 26],
+        ron: 30.0, rpull: 45k, tr: 5n, imax: 20m,                      // formato; valores da folha de dados
+    };
+    let gpio18 = Wire(pins.gpio18, pad[18]);
+    let gpio34 = Wire(pins.gpio34, pad[34]);
+    // ... um por pino
+}

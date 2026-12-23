@@ -1,0 +1,11 @@
+# 1. Simulador: compila a biblioteca do firmware para o host e roda a placa
+$ cargo build -p fonte-sim --release
+$ piperine run board --top Board --analysis transient --stop 50e-3
+
+# 2. Chip: compila o MESMO crate fonte-firmware para o ESP32 e grava
+$ cd esp32
+$ cargo +esp build --release                    # alvo xtensa-esp32-none-elf, definido em esp32/.cargo/config.toml
+$ espflash flash --monitor target/xtensa-esp32-none-elf/release/fonte-esp32
+
+# 3. Opcional: o tamanho exato, lido do ELF do alvo real, contra os limites da descrição
+$ piperine mcu size esp32/target/xtensa-esp32-none-elf/release/fonte-esp32 --chip esp32-wroom-32e

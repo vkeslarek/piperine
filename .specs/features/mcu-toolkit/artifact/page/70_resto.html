@@ -1,12 +1,8 @@
 
-<h2 id="chip"><span class="n">7</span>O mesmo firmware no chip real</h2>
-<p>A promessa honesta é a do próprio <code>embedded-hal</code>: o crate da aplicação e os drivers não mudam uma linha. O que muda é o arquivo de bring-up, que dá nome aos pinos do chip e é pequeno. Um teste do repositório compila o mesmo crate de aplicação para o simulador e para um alvo bare-metal.</p>
-<!--listing esp32.rs | chip | esp32/src/main.rs (esboço; tipos e chamadas do ADC conferidos na fonte do esp-hal 1.3.0, arquivo esp32.rs)-->
+<h2 id="mostra"><span class="n">11</span>O que o simulador mostra que bancada e mock não mostram</h2>
 <div class="box warn">
-<p><b>O que o simulador não garante sobre o chip.</b> O tempo de execução do seu código (só o que você declarar com <code>Cost</code>), a árvore de clock, DMA, e os erros do HAL do chip. O kit testa a lógica, os protocolos e a elétrica dos pinos. Um laço que funciona aqui pode perder prazo no chip se a conta for mais lenta do que o declarado.</p>
+<p><b>O que o simulador não garante sobre o chip.</b> O tempo de execução do seu código (só o que você declarar), a árvore de clock real, e os erros do HAL do chip. O kit testa a lógica, os protocolos e a elétrica dos pinos. Um laço que funciona aqui pode perder prazo no chip se a conta for mais lenta do que o declarado. É para isso que existe a suíte de conformidade na placa.</p>
 </div>
-
-<h2 id="mostra"><span class="n">8</span>O que o simulador mostra que bancada e mock não mostram</h2>
 <div class="scroll"><table>
 <thead><tr><th>Situação</th><th>Mock (<code>embedded-hal-mock</code>)</th><th>Bancada</th><th>Piperine com o kit</th></tr></thead>
 <tbody>
@@ -21,7 +17,7 @@
 </tbody></table></div>
 <p class="note">Sobre outros simuladores de MCU, pelo que as próprias páginas dizem: o Wokwi se descreve como "a digital simulator with basic analog support"; o QEMU avisa que "does not attempt to emulate how long an instruction would take on real hardware" e suas placas STM32 não têm modelo de GPIO; a co-simulação do Renode é no nível de barramento (AXI, APB, Wishbone) e as páginas lidas não descrevem tensão de pino. Eles rodam o binário real, o que este kit não faz.</p>
 
-<h2 id="custo"><span class="n">9</span>Velocidade: o que custa e como um barramento parado custa zero</h2>
+<h2 id="custo"><span class="n">12</span>Velocidade: o que custa e como um barramento parado custa zero</h2>
 <p>Dois custos dominam. Um <b>ponto de encontro</b> (o firmware precisa de um valor do circuito) obriga o solver analógico a pousar naquele instante. Uma <b>borda</b> num nó elétrico é um transitório de <code>tr</code> que o solver resolve em alguns passos. O que não tem entrada não acorda ninguém: saídas conhecidas são agendadas à frente em janelas.</p>
 <div class="scroll"><table>
 <thead><tr><th>Atividade</th><th>Pontos de encontro</th><th>Bordas no circuito</th></tr></thead>
@@ -38,7 +34,7 @@
 <p>Um barramento ocioso é barato porque nenhum periférico faz polling: toda espera é um horário conhecido ou uma borda armada. A UART em repouso espera uma borda do RX; o I2C parado não tem horário nenhum; o pull-up em DC não gera passo. Para um SPI rápido contra um modelo que já é digital, a decisão D2 deixa o pino ser uma rede digital, sem transitório analógico por bit.</p>
 <p class="note">Ainda não há números medidos. A primeira tarefa da feature mede o custo de um ponto de encontro e de uma borda no bench que já existe e registra; o critério de sucesso do barramento ocioso é contagem de passos aceitos, não tempo de relógio.</p>
 
-<h2 id="abi"><span class="n">10</span>O que a linguagem e a ABI precisam ganhar</h2>
+<h2 id="abi"><span class="n">13</span>O que a linguagem e a ABI precisam ganhar</h2>
 <p><b>Nada que bloqueie.</b> O desenho foi feito para caber na ABI como ela é: o core continua sendo uma reação <code>IRREVERSIBLE</code> sobre portas discretas de um driver só, as bordas chegam por uma função digital sobre a porta <code>edge</code> (como o <code>adc_reply_changed</code> de hoje), e ninguém pede rollback.</p>
 <div class="scroll"><table>
 <thead><tr><th>Item</th><th>De quem</th><th>Situação</th></tr></thead>
@@ -50,57 +46,83 @@
 <tr><td>Param de texto, snapshot e restore, <code>HORIZON</code></td><td>ABI</td><td>Não são necessários.</td></tr>
 </tbody></table></div>
 
-<h2 id="fases"><span class="n">11</span>Fases do trabalho</h2>
+<h2 id="depois"><span class="n">14</span>Depois: Wiring e máquina virtual</h2>
+<p>Ficam fora desta feature, como você disse, mas o desenho já os espera. Nada do que está acima muda para eles.</p>
+<div class="scroll"><table>
+<thead><tr><th>Depois</th><th>Por onde entra</th><th>O que muda nos crates desta feature</th></tr></thead>
+<tbody>
+<tr><td>Camada Arduino/Wiring (<code>pinMode</code>, <code>digitalWrite</code>, <code>analogRead</code>, <code>Serial</code>)</td><td>Um crate por cima do <code>embedded-piperine</code>, genérico em <code>C: Chip + ProvidesGpio + ProvidesAdc + …</code>. Roda em todo backend de uma vez.</td><td>Nada.</td></tr>
+<tr><td>Co-simulação com uma máquina virtual que roda o binário real</td><td>O firmware é o binário do chip, com o HAL do chip; o <code>embedded-piperine</code> nem participa. Um adaptador fala o mesmo link do core (commits com hora, um wake, um resume com níveis) com a interface externa do emulador. A descrição do chip, o pacote em MSL e as células de <code>std::mcu</code> são reaproveitados.</td><td>Nada.</td></tr>
+<tr><td>Mais chips (<code>-stm32</code>, <code>-rp2040</code>)</td><td>Um crate de suporte cada, provado pela suíte de conformidade.</td><td>Nada.</td></tr>
+</tbody></table></div>
+<p>O que a documentação de cada emulador diz hoje (lida em 2026-12-23) sobre trocar pinos com um simulador externo:</p>
+<div class="scroll"><table>
+<thead><tr><th>Família</th><th>Emulador</th><th>Pinos e periféricos por fora</th><th>Tempo</th></tr></thead>
+<tbody>
+<tr><td>STM32</td><td>Renode (22 plataformas STM32 no repositório)</td><td>API de controle externo em C, por socket: GPIO, ADC, barramento do sistema, <code>renode_run_for</code>.</td><td>Tempo virtual concedido em quanta; uma entrada muda "at the next synchronization point".</td></tr>
+<tr><td>STM32</td><td>QEMU oficial (placas F100, F205, F405, L475)</td><td>Protocolo QTest (<code>clock_step</code>, <code>set_irq_in</code>). Mas a própria página lista como <b>faltando</b>: controlador de GPIO, I2C, DAC, watchdogs.</td><td><code>-icount</code>; sob QTest o cliente é dono do relógio.</td></tr>
+<tr><td>ESP32, S3, C3</td><td>Fork do QEMU da Espressif</td><td>Só UART por TCP e GDB. <b>Sem matriz de GPIO, sem I2C, sem SPI</b>; ADC e MCPWM nem aparecem na tabela. "At the moment, Espressif does not provide support for QEMU."</td><td><code>-icount</code></td></tr>
+<tr><td>ESP32, três STM32, RP2040</td><td>Wokwi</td><td>API de chips customizados em WebAssembly (GPIO, analógico, tempo, UART, I2C, SPI) e cenários pela CLI; roda atrás de um servidor com token. MCPWM consta como ausente.</td><td>Tempo de simulação; não há passo externo documentado.</td></tr>
+<tr><td>RP2040</td><td>rp2040js (MIT)</td><td>Biblioteca JavaScript com ADC, I2C, PIO, PWM, SPI, UART no código; o README não documenta o uso embutido.</td><td>Não documentado.</td></tr>
+</tbody></table></div>
+<p>Conclusão honesta: hoje a costura serve bem ao Renode com STM32. Para o ESP32 não achei emulador documentado que entregue pinos e ADC a um simulador de fora, e para o RP2040 só existe o rp2040js (nem o QEMU oficial nem o Renode têm a máquina). É um achado para a feature <code>esp32-simulator</code>, e mais um motivo para o duplo alvo nativo ser o caminho agora.</p>
+
+<h2 id="fases"><span class="n">15</span>Fases do trabalho</h2>
 <div class="scroll"><table>
 <thead><tr><th>Fase</th><th>Entrega</th><th>Você já pode</th></tr></thead>
 <tbody>
-<tr><td class="num">0</td><td>Sua revisão das marcas PARA REVISÃO; sonda das formas de MSL; medição de um ponto de encontro e de uma borda.</td><td>Aprovar o texto da spec do <code>extern "cosim"</code>.</td></tr>
-<tr><td class="num">1</td><td>Núcleo: forma única do link, <code>Peripheral</code>, a espera única, custos, shape único do core; PWM corrigido.</td><td>Rodar os firmwares de hoje sobre o núcleo novo.</td></tr>
-<tr><td class="num">2</td><td><code>std::mcu</code>: célula de pad, forma digital, entrada do ADC, supervisor. Pinos e ADC.</td><td>Fechar a malha do buck com ADC disparado pelo PWM.</td></tr>
+<tr><td class="num">0</td><td>Sua revisão das marcas PARA REVISÃO do <code>mcu-cosim</code>; sonda das formas de MSL; medição de um ponto de encontro e de uma borda.</td><td>Aprovar o texto da spec do <code>extern "cosim"</code>.</td></tr>
+<tr><td class="num">1</td><td><code>embedded-piperine</code>: <code>Chip</code>, capacidades, configs, a descrição genérica. O núcleo novo sob <code>Simulated</code>.</td><td>Escrever firmware genérico e rodar no chip simulado.</td></tr>
+<tr><td class="num">2</td><td>Células de <code>std::mcu</code>; pinos, formas do ADC e PWM de potência no simulador.</td><td>Fechar a malha do buck com ADC disparado pelo PWM e tempo morto.</td></tr>
 <tr><td class="num">3</td><td>I2C, SPI, UART; <code>std::bus</code> com alvos e monitores; os cinco drivers.</td><td>Usar drivers do crates.io contra sensores no circuito.</td></tr>
 <tr><td class="num">4</td><td>Interrupções, seção crítica, <code>nb</code>, async, executor, crate do Embassy.</td><td>Rodar firmware nos três estilos.</td></tr>
-<tr><td class="num">5</td><td>Portabilidade: aplicação de exemplo com os dois bring-ups; a superfície 0.2 e seus periféricos.</td><td>Gravar no chip o crate que simulou.</td></tr>
-<tr><td class="num">6</td><td>Descrições de chip em MSL; CAN; firmware fora do processo.</td><td>Colocar "um chip classe ESP32"; matar um firmware travado.</td></tr>
-<tr><td class="num">7</td><td>Parte VII da spec, capítulo do Book, artefatos republicados.</td><td>Revisar tudo num texto só.</td></tr>
+<tr><td class="num">5</td><td>Duplo alvo: descrição e pacote do ESP32, <code>embedded-piperine-esp32</code>, o firmware de exemplo com os dois binários, a suíte de conformidade.</td><td>Gravar no ESP32 o crate que simulou e rodar a suíte na placa.</td></tr>
+<tr><td class="num">6</td><td>Limites e a tabela; timers, captura, encoder, watchdog; CAN; firmware fora do processo.</td><td>Ver a estimativa de flash e RAM; matar um firmware travado.</td></tr>
+<tr><td class="num">7</td><td>Parte VII da spec, capítulo do Book, artefatos atualizados.</td><td>Revisar tudo num texto só.</td></tr>
 </tbody></table></div>
-<p class="note">Sem <code>tasks.md</code> até você aprovar a spec. A feature entra depois de <code>spec-closure</code> e <code>spice-models</code>.</p>
+<p class="note">Sem <code>tasks.md</code> até você aprovar a spec. A feature entra depois de <code>spec-closure</code> e <code>spice-models</code>. A calibração dos fatores de tamanho e a execução na placa dependem do seu toolchain e da sua bancada.</p>
 
-<h2 id="decisoes"><span class="n">12</span>Decisões abertas</h2>
-<p>Oito decisões são suas. A spec está escrita com a opção recomendada de cada uma e diz qual critério muda se você escolher outra.</p>
-
-<div class="dec"><h3>D1 · Como o firmware lê o ADC, e o que fazer com o embedded-hal 0.2</h3>
-<p>(a) Só os traits analógicos do kit. (b) Esses mais o <code>adc::OneShot</code> da 0.2. (c) Esses mais tudo que a 1.0 tirou (timers, watchdog, capture, QEI, RNG), cada um sobre um periférico simulado de verdade.</p>
-<p class="rec"><b>Recomendo (c).</b> A linha portátil é o trait do kit, porque não há dois HALs com a mesma API de ADC e a 1.0 não tem nenhuma. Os traits da 0.2 são cascas finas, e firmware antigo roda sem adaptador. Os periféricos por trás (captura, quadratura, watchdog) valem por si num simulador de sinais mistos.</p></div>
-
-<div class="dec"><h3>D2 · Pinos só digitais</h3>
-<p>(a) Todo pino é sempre um nó elétrico (hoje). (b) O chip também existe numa forma em que os pinos são redes digitais resolvidas por força, e o projeto põe um pad elétrico nos pinos em que quer volts.</p>
-<p class="rec"><b>Recomendo (b)</b>, com (a) como grafia padrão: <code>Mcu</code> é todo elétrico, <code>McuLogic</code> é a forma digital. Um SPI rápido para um modelo que já é digital custa só eventos digitais, e a escolha é feita pelo que se liga no pino, não por uma flag de modo.</p></div>
+<h2 id="decisoes"><span class="n">16</span>Decisões</h2>
+<h3>Já resolvidas pelo que você disse</h3>
+<div class="scroll"><table>
+<thead><tr><th>#</th><th>Decisão</th><th>Como ficou</th></tr></thead>
+<tbody>
+<tr><td>D1</td><td>API do ADC e o embedded-hal 0.2</td><td>Traits e configs próprios no <code>embedded-piperine</code>. A 0.2 não é implementada; drivers antigos passam pelo <code>embedded-hal-compat</code>.</td></tr>
+<tr><td>D4</td><td>Quanto tempo o código custa</td><td>Custo grosso por tipo de chamada, da descrição do chip, mais <code>chip.spend_us</code> opcional. Nada mais fino.</td></tr>
+<tr><td>D7</td><td>Escopo</td><td>Firmware nativo e chips como dados agora; Wiring e máquina virtual depois, já previstos.</td></tr>
+<tr><td>D6, D8</td><td>Alvos do outro lado dos fios; modelo elétrico padrão do ADC</td><td>Você não respondeu; sigo com o que recomendei (alvos em MSL mais alvos em Rust; ADC com capacitor de amostragem e tempos por padrão, ruído desligado). Diga se discordar.</td></tr>
+</tbody></table></div>
+<h3>Abertas: sete</h3>
 
 <div class="dec"><h3>D3 · Interrupções com firmware nativo</h3>
-<p>(a) O handler roda na fronteira de uma chamada da HAL ou dentro de uma espera; com borda de entrada armada, cada chamada é ponto de encontro (sem adiantamento, sem rollback). (b) Rollback: firmware fora do processo, snapshot por <code>fork</code>, reexecução quando a borda chega. (c) Sem interrupções, só async.</p>
-<p class="rec"><b>Recomendo (a).</b> Thread nativa não tem rollback. É exato e determinístico, e a latência fica abaixo do custo de uma chamada. O preço é mais pontos de encontro enquanto houver borda armada. (b) continua possível para os emuladores.</p></div>
+<p>(a) Com borda de pino armada, o firmware não corre na frente do circuito; o handler roda no instante exato, sem rollback. (b) Rollback com o firmware em outro processo. (c) Sem interrupções, só async. O exemplo do comparador de sobrecorrente está na seção 9.</p>
+<p class="rec"><b>Recomendo (a).</b> Exato, determinístico e simples. O preço é velocidade enquanto houver borda armada.</p></div>
 
-<div class="dec"><h3>D4 · Quanto tempo simulado o código do firmware custa</h3>
-<p>(a) Um custo fixo por chamada e por volta do laço (hoje). (b) Custo por tipo de chamada na descrição do chip, duração real de barramentos e conversões, e <code>Cost::spend_us(n)</code> escrito pelo autor em volta de uma conta. (c) O (b) mais um perfil medido no chip.</p>
-<p class="rec"><b>Recomendo (b).</b> Mantém "lógica, não ciclos" e deixa a malha contar os microssegundos da própria aritmética. (c) pode vir com os emuladores.</p></div>
+<div class="dec"><h3>D9 · O estilo da API de configuração</h3>
+<p>(a) A forma do Embassy (um construtor com instância, pinos e uma <code>Config</code> em unidades reais) com o <code>Result</code> do esp-hal; instâncias e pinos como dados. (b) A cadeia de builders do esp-hal como ela é. (c) Um tipo por periférico e por pino, como os HALs de chip, gerado por chip.</p>
+<p class="rec"><b>Recomendo (a).</b> Dá para implementar sobre os quatro HALs que li e não precisa de macro. (c) dá mais checagem em compilação, ao preço de código gerado para cada chip.</p></div>
+
+<div class="dec"><h3>D10 · Onde moram os crates de suporte</h3>
+<p>(a) Neste repositório, fora dos <code>default-members</code>, com os binários deles isentos da regra de macros (o ponto de entrada do esp-hal é um atributo). (b) Num repositório próprio. (c) Aqui, mas sem binário nenhum: o ponto de entrada fica no seu projeto.</p>
+<p class="rec"><b>Recomendo (a).</b> A descrição, a suíte de conformidade e o suporte mudam juntos. Precisa do seu ok para a exceção da regra 7 nesses binários.</p></div>
+
+<div class="dec"><h3>D11 · O primeiro chip real</h3>
+<p>(a) ESP32 clássico, módulo ESP32-WROOM-32E: tem MCPWM, dois DACs, ADC1 nos GPIO32 a 39; toolchain Xtensa. (b) ESP32-C3: toolchain RISC-V estável, mas sem DAC e sem MCPWM. (c) ESP32-S3: tem MCPWM, não tem DAC.</p>
+<p class="rec"><b>O que estiver na sua bancada.</b> Se tanto faz, (a): exercita o PWM de potência e o DAC. Os exemplos desta página usam (a).</p></div>
+
+<div class="dec"><h3>D12 · O nome e a publicação</h3>
+<p>(a) Manter <code>embedded-piperine</code> no repositório (dependência por caminho ou git) até a API assentar, e publicar depois. (b) Publicar já uma primeira versão para segurar o nome.</p>
+<p class="rec"><b>Recomendo (a).</b> Não conferi se o nome está livre no crates.io: seria mandar o nome do projeto a um serviço externo sem você pedir. Abrir <code>crates.io/crates/embedded-piperine</code> responde em dois segundos.</p></div>
+
+<div class="dec"><h3>D2 · Pinos só digitais</h3>
+<p>(a) Todo pino é sempre um nó elétrico (hoje). (b) O chip também existe numa forma em que os pinos são redes digitais, e o projeto põe um pad elétrico só onde quer volts.</p>
+<p class="rec"><b>Recomendo (b)</b>, com (a) como padrão. Um SPI rápido para um modelo que já é digital custa só eventos digitais.</p></div>
 
 <div class="dec"><h3>D5 · Async</h3>
-<p>(a) <code>Mcu::block_on</code> e um executor pequeno do kit, sem macros, mais um crate opcional com o driver de tempo do Embassy. (b) Só o executor do kit. (c) Embassy como único executor.</p>
-<p class="rec"><b>Recomendo (a).</b> O executor do kit mantém o repositório sem macros de terceiros (regra 7) e é o que os testes usam; o crate do Embassy é fino e fica fora dos <code>default-members</code>.</p></div>
+<p>(a) Um executor pequeno do backend, sem macros, mais um crate opcional com o driver de tempo do Embassy. (b) Só o executor do backend. (c) Embassy como único executor.</p>
+<p class="rec"><b>Recomendo (a).</b></p></div>
 
-<div class="dec"><h3>D6 · O outro lado dos fios</h3>
-<p>(a) Alvos de protocolo em MSL (<code>std::bus</code>) e, para peças complexas, um alvo em Rust que é um firmware num <code>Mcu</code> pequeno com periféricos em modo alvo. (b) Só MSL. (c) Só Rust.</p>
-<p class="rec"><b>Recomendo (a).</b> Um sensor de mapa de registradores são trinta linhas de MSL ao lado do circuito; um display ou uma flash sai mais fácil em Rust, sem criar um tipo novo de device. O kit entrega os alvos de protocolo e as poucas peças que os próprios testes usam, não um catálogo.</p></div>
-
-<div class="dec"><h3>D7 · Escopo desta feature</h3>
-<p>(a) Camadas 1 e 2 do roadmap (firmware nativo, chips descritos em MSL) e firmware fora do processo. (b) Também a camada 3 (emuladores de ISA rodando o binário real). (c) Só a camada 1.</p>
-<p class="rec"><b>Recomendo (a).</b> A camada 3 já tem nome no roadmap (<code>arduino-simulator</code>, <code>esp32-simulator</code>) e sobe em cima deste kit. Fora do processo fecha a emenda A7 do <code>mcu-cosim</code>: um firmware que trava pode ser morto.</p></div>
-
-<div class="dec"><h3>D8 · Modelo elétrico padrão do ADC</h3>
-<p>(a) Ideal, como hoje: leitura instantânea do nó, sem carga. (b) Capacitor de amostragem, tempo de aquisição e de conversão por padrão; ruído, offset, ganho e INL em zero até alguém definir.</p>
-<p class="rec"><b>Recomendo (b).</b> A aquisição é o que faz um divisor de 100 kΩ ler errado na bancada, e é o motivo de simular o ADC num simulador de circuitos. Ruído desligado por padrão mantém a execução idêntica bit a bit sem ter de explicar semente.</p></div>
-
-<h2 id="fontes"><span class="n">13</span>Fontes</h2>
+<h2 id="fontes"><span class="n">17</span>Fontes</h2>
 <p>Lidas em 2026-12-23. Versões e datas: API do crates.io. Assinaturas e frases de contrato: o código publicado de cada crate (o mesmo que o docs.rs renderiza).</p>
 <div class="scroll"><table>
 <thead><tr><th>Crate</th><th>Versão</th><th>Data</th><th>Crate</th><th>Versão</th><th>Data</th></tr></thead>
@@ -120,9 +142,10 @@
 <li><a href="https://github.com/rust-embedded/embedded-hal/blob/master/docs/migrating-from-0.2-to-1.0.md">Guia de migração 0.2 → 1.0</a>: os traits removidos e o motivo.</li>
 <li><a href="https://blog.rust-embedded.org/embedded-hal-v1/">Anúncio do embedded-hal 1.0</a> (2024-01-09).</li>
 <li><a href="https://github.com/rust-embedded/embedded-hal/issues/377">Issue #377</a>, "Tracking issue for ADC trait", aberta desde 2022-04-13.</li>
+<li>Emuladores: <a href="https://github.com/espressif/esp-toolchain-docs/blob/main/qemu/README.md">QEMU da Espressif</a>; <a href="https://www.qemu.org/docs/master/system/arm/stm32.html">QEMU, STM32</a>; <a href="https://www.qemu.org/docs/master/devel/testing/qtest.html">QTest</a>; <a href="https://renode.readthedocs.io/en/latest/api-description/external-control.html">Renode, controle externo</a>; <a href="https://docs.wokwi.com/getting-started/supported-hardware">Wokwi, hardware</a>; <a href="https://github.com/wokwi/rp2040js">rp2040js</a>.</li>
 <li><a href="https://docs.wokwi.com/chips-api/analog">Wokwi, Analog API</a>; <a href="https://www.qemu.org/docs/master/devel/tcg-icount.html">QEMU, icount</a>; <a href="https://renode.readthedocs.io/en/latest/advanced/co-simulating-with-an-hdl-simulator.html">Renode, co-simulação</a>.</li>
 </ul>
-<p class="note">Não conferido: variantes RISC-V do ADC do <code>esp-hal</code> (só os arquivos do ESP32, S2 e S3 foram lidos); o nome exato das constantes de <code>SampleTime</code> do <code>embassy-stm32</code>, que muda por família; os limites de tempo de subida do I2C vêm da UM10204 e não foram relidos hoje. O Renode pode ter recursos analógicos que as duas páginas lidas não citam.</p>
+<p class="note"><b>Não conferido.</b> Se o nome <code>embedded-piperine</code> está livre no crates.io. Nada do código proposto foi compilado. Os números do ESP32 na descrição e no pacote MSL (clocks, contagens, RAM, elétrica dos pads) são formato, ainda não transcritos da folha de dados; que o ESP32-C3 não tem DAC nem MCPWM e o S3 não tem DAC vem da minha memória das folhas de dados, não de leitura de hoje. Se o ADC do ESP32 pode ser disparado em hardware por um evento do MCPWM. As linhas de comando do <code>espflash</code> e do toolchain <code>esp</code>, e o que o modelo de projeto do esp-hal exige num binário. As variantes RISC-V do ADC do <code>esp-hal</code>. Os limites de tempo de subida do I2C (UM10204). Renode: o site de placas suportadas estava fora do ar; "sem RP2040 e sem ESP32" vem da árvore dos repositórios públicos. A licença dos simuladores de ESP32 e STM32 do Wokwi.</p>
 
 <footer>
 <p>Spec e design: <code>.specs/features/mcu-toolkit/spec.md</code> e <code>design.md</code>, na branch <code>plan-mcu-toolkit</code>. Fonte desta página: <code>.specs/features/mcu-toolkit/artifact/</code>.</p>

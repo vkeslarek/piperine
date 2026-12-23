@@ -1,6 +1,6 @@
 
-<h2 id="cem"><span class="n">3</span>O que "100 %" significa</h2>
-<p>Seis crates definem a superfície: <code>embedded-hal</code> 1.0.0, <code>embedded-hal-async</code> 1.0.0, <code>embedded-hal-nb</code> 1.0.0, <code>embedded-io</code> (0.6 e 0.7, que são incompatíveis entre si e dividem os drivers atuais), <code>embedded-io-async</code> e <code>embedded-can</code> 0.4.1. Mais dois entram como consumidores: o <code>embedded-hal-bus</code> 0.3.0 tem de rodar sobre os nossos barramentos sem adaptação, e a 0.2.7 entra pela decisão D1. Um teste-guarda segura a tabela contra o <code>Cargo.lock</code>: se uma versão anda ou um trait fica sem implementação e sem teste de contrato, o teste falha.</p>
+<h2 id="cem"><span class="n">7</span>O que "100 %" significa</h2>
+<p>Seis crates definem a superfície: <code>embedded-hal</code> 1.0.0, <code>embedded-hal-async</code> 1.0.0, <code>embedded-hal-nb</code> 1.0.0, <code>embedded-io</code> (0.6 e 0.7, que são incompatíveis entre si e dividem os drivers atuais), <code>embedded-io-async</code> e <code>embedded-can</code> 0.4.1. O <code>embedded-hal-bus</code> 0.3.0 entra como consumidor: tem de rodar sobre os nossos barramentos sem adaptação. A coluna "hoje" é o <code>piperine-mcu</code> da main; o alvo é o chip simulado visto pelos traits do <code>embedded-piperine</code>. Um teste-guarda segura a tabela contra o <code>Cargo.lock</code>: se uma versão anda ou um trait fica sem implementação e sem teste de contrato, o teste falha.</p>
 <div class="scroll"><table>
 <thead><tr><th>Trait</th><th>Hoje</th><th>Alvo</th><th>Como o periférico simulado se comporta</th></tr></thead>
 <tbody>
@@ -25,10 +25,11 @@
 <tr><td><code>Seek</code></td><td><span class="tag no">não</span></td><td><span class="tag no">não se aplica</span></td><td>É de armazenamento com posição; linha serial não tem. É o único trait dos seis crates que fica de fora, e a guarda registra o motivo.</td></tr>
 <tr class="group"><td colspan="4">embedded-can 0.4.1</td></tr>
 <tr><td><code>Frame</code>, <code>nb::Can</code>, <code>blocking::Can</code></td><td><span class="tag no">não</span></td><td><span class="tag prop">fase 6</span></td><td>Controlador nos pads TXD e RXD, transceiver em MSL. Arbitragem bit a bit no barramento, ACK, erros <code>Acknowledge</code>, <code>Bit</code>, <code>Stuff</code>.</td></tr>
-<tr class="group"><td colspan="4">Fora do embedded-hal 1.0, cobertos pelo kit</td></tr>
-<tr><td>ADC: <code>analog::AnalogInput</code>, 0.2 <code>adc::OneShot</code></td><td><span class="tag warn">ideal</span></td><td><span class="tag prop">fase 2</span></td><td>Amostra e retém, referência, resolução, tempo de conversão, disparo pelo timer.</td></tr>
-<tr><td>DAC: <code>analog::AnalogOutput</code></td><td><span class="tag ok">sim</span></td><td><span class="tag prop">fase 2</span></td><td>Como hoje: fonte atrás de <code>rdac</code>.</td></tr>
-<tr><td>0.2: <code>timer::CountDown</code>, <code>watchdog::*</code>, <code>Capture</code>, <code>Qei</code>, <code>Pwm</code>, <code>rng::Read</code></td><td><span class="tag no">não</span></td><td><span class="tag prop">fase 5 (D1)</span></td><td>Timer, watchdog que reinicia o firmware, captura de entrada, decodificador de quadratura.</td></tr>
+<tr class="group"><td colspan="4">Fora do embedded-hal: traits do embedded-piperine</td></tr>
+<tr><td>ADC: <code>adc::{OneShot, Sequence, Triggered, Stream}</code></td><td><span class="tag warn">ideal</span></td><td><span class="tag prop">fase 2</span></td><td>Amostra e retém, referência, resolução, tempo de conversão, fila por conversor, disparo pelo timer.</td></tr>
+<tr><td><code>PowerPwm</code>, <code>BreakInput</code></td><td><span class="tag no">não</span></td><td><span class="tag prop">fase 2</span></td><td>Par complementar com tempo morto, alinhamento, atualização síncrona, break em hardware.</td></tr>
+<tr><td><code>dac::Output</code></td><td><span class="tag ok">sim</span></td><td><span class="tag prop">fase 2</span></td><td>Como hoje: fonte atrás de <code>rdac</code>.</td></tr>
+<tr><td>Timer, captura, encoder, watchdog, calendário, aleatório</td><td><span class="tag no">não</span></td><td><span class="tag prop">fase 6</span></td><td>Timer periódico; instante da borda no cruzamento do limiar; quadratura; watchdog que reinicia o firmware.</td></tr>
 <tr><td>Interrupções, seção crítica</td><td><span class="tag no">não</span></td><td><span class="tag prop">fase 4 (D3)</span></td><td>Handler roda na pilha do firmware, no instante da causa.</td></tr>
 </tbody></table></div>
 
@@ -45,36 +46,25 @@
 </tbody></table></div>
 <p class="note">Depois, com os periféricos prontos: <code>ws2812-spi</code> 0.5.1 (<code>SpiBus</code> só de escrita), <code>ads1x1x</code> 0.3.0 (ADC externo por I2C), <code>mcp2515</code> 0.3.0 (<code>SpiDevice</code> e <code>embedded-can</code>), <code>ssd1306</code> 0.10.0.</p>
 
-<h2 id="como"><span class="n">4</span>Como vai ficar</h2>
-<p>O exemplo é a fonte de bancada: um buck com malha digital, um sensor de temperatura no dissipador por I2C e telemetria pela serial. Tudo nesta seção é proposta.</p>
-<h3><span class="n">4.1</span>O projeto: a lógica num crate, o bring-up em dois</h3>
-<!--listing layout.txt | proposta | A árvore do projeto-->
-<h3><span class="n">4.2</span>A aplicação: a mesma no chip e no simulador</h3>
-<p>Genérica sobre os traits. O driver <code>sht4x</code> vem do crates.io como está. <code>Cost::spend_us</code> conta o tempo de uma conta no relógio simulado e não gera código no chip.</p>
-<!--listing app.rs | proposta | app/src/lib.rs (os métodos do sht4x 0.2.0 são os do crate)-->
-<h3><span class="n">4.3</span>O bring-up no simulador: PWM, ADC disparado pelo timer, I2C, UART</h3>
-<p>O ADC amostra no centro do t_on, por hardware, sem chamada do firmware entre o evento do timer e o início da conversão. <code>control.step()</code> bloqueia até o código chegar, e o duty que ele escreve vale no período seguinte. É a malha clássica de conversor, sem jitter de software.</p>
-<!--listing sim.rs | proposta | sim/src/lib.rs-->
-<h3><span class="n">4.4</span>A placa em MSL</h3>
-<p>Cada pino é um nó. O barramento I2C é o que está escrito: dois resistores, a capacitância da trilha, o sensor. O analisador e o terminal são módulos de <code>std::bus</code> que emitem records.</p>
-<!--listing board.msl | proposta | board/src/board.msl-->
-<h3><span class="n">4.5</span>O sensor do outro lado do fio, em MSL</h3>
-<p><code>I2cTarget</code> cuida do protocolo no fio (start, endereço, ACK puxando o SDA por <code>ron</code>, stretching). O módulo do sensor só escreve o mapa de registradores. Uma peça complexa (display, flash) é mais fácil em Rust: nesse caso ela é um firmware num <code>Mcu</code> pequeno, com periféricos em modo alvo, ligada aos mesmos nós (decisão D6).</p>
+<h2 id="como"><span class="n">8</span>Mais exemplos</h2>
+<p>O firmware da seção 4 lê um sensor por I2C. Aqui estão o sensor do outro lado do fio, a execução pelo host e os outros barramentos. Tudo proposta.</p>
+<h3>O sensor do outro lado do fio, em MSL</h3>
+<p><code>I2cTarget</code> cuida do protocolo no fio (start, endereço, ACK puxando o SDA por <code>ron</code>, stretching). O módulo do sensor só escreve o mapa de registradores. Uma peça complexa (display, flash) é mais fácil em Rust: nesse caso ela é um firmware num chip simulado pequeno, com periféricos em modo alvo, ligada aos mesmos nós.</p>
 <!--listing sensor.msl | proposta | board/src/sensors.msl-->
-<h3><span class="n">4.6</span>A execução pelo host e o resultado</h3>
+<h3>A execução pelo host e o resultado</h3>
 <p>O host segue a forma aprovada em 2026-12-10: <code>run_until</code> avança, e toda mudança acontece com a sessão parada. Aqui ele espera a primeira linha de telemetria, troca o pull-up por um errado e observa o driver falhar.</p>
 <div class="two">
 <!--listing host.py | proposta | Python-->
 <!--listing host_out.txt | proposta | Records e o que o script imprime-->
 </div>
-<h3><span class="n">4.7</span>SPI com driver de prateleira e CS compartilhável</h3>
+<h3>SPI com driver de prateleira e CS compartilhável</h3>
 <p>O HAL entrega só o <code>SpiBus</code>; quem divide o barramento é o <code>embedded-hal-bus</code>, como o próprio <code>embedded-hal</code> determina ("HALs must not add infrastructure for sharing at the SpiBus level").</p>
 <!--listing spi.rs | proposta | Trecho de bring-up-->
-<h3><span class="n">4.8</span>UART: bloqueante, nb e interrupção</h3>
+<h3>UART: bloqueante, nb e interrupção</h3>
 <!--listing uart.rs | proposta | Três formas, um periférico-->
-<h3><span class="n">4.9</span>Async</h3>
-<p>Um executor pequeno do próprio kit roda qualquer driver de <code>embedded-hal-async</code>. Quando todas as tarefas estão pendentes, a thread do firmware entrega o controle ao solver com "me acorde no tick T ou quando o pad P mudar": é o WFI de um chip. Uma aplicação Embassy roda igual por um crate opcional que serve o tempo do Embassy a partir do relógio simulado (decisão D5).</p>
+<h3>Async</h3>
+<p>No simulador, um executor pequeno do backend roda qualquer driver de <code>embedded-hal-async</code>. Quando todas as tarefas estão pendentes, a thread do firmware entrega o controle ao solver com "me acorde no tick T ou quando o pad P mudar": é o WFI de um chip. Uma aplicação Embassy roda igual por um crate opcional que serve o tempo do Embassy a partir do relógio simulado (decisão D5).</p>
 <div class="two">
-<!--listing async.rs | proposta | Executor do kit (API do ina219 0.2.1 conferida na fonte)-->
+<!--listing async.rs | proposta | Tarefas genéricas no chip (API do ina219 0.2.1 conferida na fonte)-->
 <!--listing embassy.rs | proposta | Embassy, pelo crate opcional piperine-mcu-embassy-->
 </div>

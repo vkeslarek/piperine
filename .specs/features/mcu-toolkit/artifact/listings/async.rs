@@ -1,17 +1,22 @@
-// Firmware async com o executor do próprio kit: nenhuma macro, qualquer driver de embedded-hal-async.
+// Firmware async: qualquer driver de embedded-hal-async, o executor é do alvo.
 use embedded_hal_async::delay::DelayNs;
 use embedded_hal_async::digital::Wait;
 use embedded_hal::digital::OutputPin;
 use ina219::AsyncIna219;
 use ina219::address::Address;
 
-impl Firmware for Painel {
-    fn run(mcu: &mut Mcu) -> ! {
-        let mut button = mcu.pad(0).into_pull_up_input();
-        let mut led = mcu.pad(1).into_push_pull_output();
-        let bus = mcu.i2c(0, mcu.pad(21), mcu.pad(22), I2cConfig::frequency_hz(400_000));
-        let mut delay = mcu.delay();
-        let mut console = mcu.console();
+impl Panel {
+    /// As tarefas são genéricas no chip, como o resto do firmware.
+    pub async fn run<C>(mut chip: C, wiring: &Wiring) -> !
+    where
+        C: Chip + asynch::ProvidesGpio + asynch::ProvidesI2c + ProvidesUart,
+    {
+        let mut button = chip.input(wiring.button, Pull::Up).expect("botão");
+        let mut led = chip.output(wiring.led, Level::Low).expect("led");
+        let bus = chip.i2c(wiring.i2c, &I2cConfig::default().with_frequency(Hertz::kilo(400))).expect("I2C");
+        let mut delay = chip.delay();
+        let mut pause = chip.delay();
+        let mut console = chip.uart(wiring.uart, &UartConfig::default()).expect("UART");
 
         let blink = async {
             loop {
@@ -26,9 +31,12 @@ impl Firmware for Painel {
             loop {
                 let bus_voltage = ina.bus_voltage().await.expect("uma leitura");
                 let _ = writeln!(console, "vbus={} mV", bus_voltage.voltage_mv());
-                mcu.delay().delay_ms(100).await;
+                pause.delay_ms(100).await;
             }
         };
-        mcu.block_on(TaskSet::of((blink, monitor)))       // sem tarefa pronta, a thread espera o solver
+        TaskSet::of((blink, monitor)).await
     }
 }
+
+// No simulador: `Simulated::block_on(Panel::run(chip, &wiring))`. Sem tarefa pronta, a thread do firmware
+// espera o solver (é o WFI do chip). No ESP32: o executor que o seu projeto já usa.

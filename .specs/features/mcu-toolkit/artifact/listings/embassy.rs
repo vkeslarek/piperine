@@ -1,10 +1,11 @@
 // A mesma aplicação Embassy do chip. Só o `main` muda: no chip é #[embassy_executor::main].
 use piperine_mcu_embassy::Executor;
 
-impl Firmware for App {
-    fn run(mcu: &mut Mcu) -> ! {
-        let board = Board::take(mcu);                       // os mesmos campos que o bring-up do chip preenche
-        Executor::run(mcu, |spawner| {
+impl SimulatedFirmware for App {
+    const DESCRIPTION: &'static ChipDescription = &ESP32_WROOM_32E;
+    fn run(chip: Simulated) -> ! {
+        let board = app::Board::take(chip, &Wiring::BENCH_SUPPLY);   // genérico em C: Chip, como no chip
+        Executor::run(|spawner| {
             spawner.spawn(app::control_task(board.pwm, board.sense)).expect("uma tarefa");
             spawner.spawn(app::telemetry_task(board.i2c, board.uart)).expect("uma tarefa");
         })

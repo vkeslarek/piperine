@@ -1,0 +1,14 @@
+fonte/                      o projeto da fonte de bancada (um workspace Cargo)
+├── Cargo.toml              [workspace] members = ["firmware", "sim"]   exclude = ["esp32"]
+├── firmware/               LIB  #![no_std]   TODO o firmware. Genérico em C: Chip. Não muda entre alvos.
+│   ├── Cargo.toml
+│   └── src/{lib.rs, control.rs, boards.rs}
+├── sim/                    CDYLIB            6 linhas úteis: exporta o firmware sobre o chip simulado
+│   ├── Cargo.toml
+│   └── src/lib.rs
+├── esp32/                  BIN  no_std       6 linhas úteis: entrega o firmware ao ESP32
+│   ├── Cargo.toml          (fora do workspace: outro toolchain, outro alvo)
+│   └── src/main.rs
+└── board/                  MSL               a placa: chip, barramento, sensor, estágio de potência
+    ├── Piperine.toml
+    └── src/board.msl
