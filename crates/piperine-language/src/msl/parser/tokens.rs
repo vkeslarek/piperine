@@ -3,7 +3,7 @@
 use chumsky::extra;
 use chumsky::input::ValueInput;
 use chumsky::prelude::*;
-use chumsky::recursive::{Indirect, Recursive};
+use chumsky::recursive::{Direct, Recursive};
 
 use crate::msl::ast::*;
 use crate::msl::diagnostic::Diagnostic;
@@ -96,7 +96,7 @@ pub(crate) type Parsed<O> = (Option<O>, Vec<Diagnostic>);
 pub(crate) type Err<'a> = Rich<'a, Token, Span, Custom>;
 pub(crate) type Extra<'a> = extra::Err<Err<'a>>;
 pub(crate) type P<'a, I, O> = Boxed<'a, 'a, I, O, Extra<'a>>;
-pub(crate) type Rec<'a, I, O> = Recursive<Indirect<'a, 'a, I, O, Extra<'a>>>;
+pub(crate) type Rec<'a, I, O> = Recursive<Direct<'a, 'a, I, O, Extra<'a>>>;
 
 /// An input of spanned MSL tokens.
 ///
@@ -125,33 +125,86 @@ pub(crate) struct Handles<'a, I: In<'a>> {
 }
 
 impl<'a, I: In<'a>> Handles<'a, I> {
-    /// The mutually recursive parsers, declared and then defined once each.
+    /// The mutually recursive parsers, each defined once, and none of them owning another.
+    ///
+    /// A definition holds other parsers of the set. It gets them as the weak clone that `recursive` hands to its
+    /// closure, and the handles returned here are the only strong ones: dropping them frees the grammar.
+    /// `Recursive::declare` clones are strong, so its definitions would form a reference cycle that no drop frees.
+    /// The closures nest because a weak clone exists only inside its `recursive` call: every definition is built in
+    /// the innermost one, where all eight exist, and each level takes its own on the way out.
     pub(crate) fn declare() -> Handles<'a, I> {
-        let mut h = Handles {
-            value_type: Recursive::declare(),
-            base_type: Recursive::declare(),
-            pattern: Recursive::declare(),
-            pattern1: Recursive::declare(),
-            expression: Recursive::declare(),
-            expression_namespace: Recursive::declare(),
-            block: Recursive::declare(),
-            item: Recursive::declare(),
-        };
-        let p = TypeGrammar::base(&h);
-        h.base_type.define(p);
-        let p = TypeGrammar::definition(&h);
-        h.value_type.define(p);
-        let (pat, pat1) = PatternGrammar::definition(&h);
-        h.pattern.define(pat);
-        h.pattern1.define(pat1);
-        let p = ExpressionGrammar::expression(&h, true, h.expression.clone());
-        h.expression.define(p);
-        let p = ExpressionGrammar::expression(&h, false, h.expression_namespace.clone());
-        h.expression_namespace.define(p);
-        let p = ExpressionGrammar::block(&h);
-        h.block.define(p);
-        let p = ItemGrammar::definition(&h);
-        h.item.define(p);
-        h
+        let ((value_type, (base_type, (pattern, (pattern1, (expression, (expression_namespace, (block, (item, ())))))))), _) =
+            Self::declare_handle(|all| all.value_type.clone(), |value_type| {
+                Self::declare_handle(|all| all.base_type.clone(), |base_type| {
+                    Self::declare_handle(|all| all.pattern.clone(), |pattern| {
+                        Self::declare_handle(|all| all.pattern1.clone(), |pattern1| {
+                            Self::declare_handle(|all| all.expression.clone(), |expression| {
+                                Self::declare_handle(|all| all.expression_namespace.clone(), |expression_namespace| {
+                                    Self::declare_handle(|all| all.block.clone(), |block| {
+                                        Self::declare_handle(|all| all.item.clone(), |item| {
+                                            let weak = Handles {
+                                                value_type,
+                                                base_type,
+                                                pattern,
+                                                pattern1,
+                                                expression,
+                                                expression_namespace,
+                                                block,
+                                                item,
+                                            };
+                                            ((), weak.definitions())
+                                        })
+                                    })
+                                })
+                            })
+                        })
+                    })
+                })
+            });
+        Handles { value_type, base_type, pattern, pattern1, expression, expression_namespace, block, item }
     }
+
+    /// One handle of the knot. `build` takes the weak clone and returns what it declared inside (`R`) with every
+    /// definition; `pick` takes this handle's definition out of them.
+    fn declare_handle<O: 'a, R>(
+        pick: impl FnOnce(&Definitions<'a, I>) -> P<'a, I, O>,
+        build: impl FnOnce(Rec<'a, I, O>) -> (R, Definitions<'a, I>),
+    ) -> ((Rec<'a, I, O>, R), Definitions<'a, I>) {
+        let mut built = None;
+        let owned = recursive(|weak| {
+            let (inner, definitions) = build(weak);
+            let definition = pick(&definitions);
+            built = Some((inner, definitions));
+            definition
+        });
+        let (inner, definitions) = built.expect("`recursive` runs its closure once, before it returns");
+        ((owned, inner), definitions)
+    }
+
+    /// Every definition of the set, built over these weak handles.
+    fn definitions(&self) -> Definitions<'a, I> {
+        let (pattern, pattern1) = PatternGrammar::definition(self);
+        Definitions {
+            value_type: TypeGrammar::definition(self),
+            base_type: TypeGrammar::base(self),
+            pattern: pattern,
+            pattern1: pattern1,
+            expression: ExpressionGrammar::expression(self, true, self.expression.clone()),
+            expression_namespace: ExpressionGrammar::expression(self, false, self.expression_namespace.clone()),
+            block: ExpressionGrammar::block(self),
+            item: ItemGrammar::definition(self),
+        }
+    }
+}
+
+/// The definition of each parser of [`Handles`], on its way from the knot's innermost closure to its own handle.
+struct Definitions<'a, I: In<'a>> {
+    value_type: P<'a, I, SyntaxType>,
+    base_type: P<'a, I, SyntaxType>,
+    pattern: P<'a, I, SyntaxPattern>,
+    pattern1: P<'a, I, SyntaxPattern>,
+    expression: P<'a, I, SyntaxExpression>,
+    expression_namespace: P<'a, I, SyntaxExpression>,
+    block: P<'a, I, SyntaxBlock>,
+    item: P<'a, I, Item>,
 }
