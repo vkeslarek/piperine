@@ -1,0 +1,19 @@
+// The flip-flop of `u8`, reset to 9, with a clock, an asynchronous reset and a data input driven at known times.
+module Stimulus(out clk: Bit = false, out rst_n: Bit = true, out d: Bit<u8> = 5) {}
+digital for Stimulus {
+    on at(10n) { clk <- true; }
+    on at(12n) { clk <- false; }
+    on at(15n) { rst_n <- false; }
+    on at(30n) { clk <- true; }
+    on at(32n) { clk <- false; }
+    on at(35n) { rst_n <- true; d <- 7; }
+    on at(50n) { clk <- true; }
+}
+module Gallery() {
+    signal clk: Bit;
+    signal rst_n: Bit;
+    signal d: Bit<u8>;
+    signal q: Bit<u8>;
+    let stimulus = Stimulus(clk, rst_n, d);
+    let flop = Dff::<u8>(clk, rst_n, d, q) { reset: 9 };
+}

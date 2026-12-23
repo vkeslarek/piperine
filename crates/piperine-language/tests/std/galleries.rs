@@ -596,3 +596,52 @@ fn every_fence_of_d_runs() {
     let integrator = GalleryRun::transient(&GalleryText::program("D.6", 0, "d6"), 70e-9, 2e-9, &["vout"]);
     integrator.assert_reals("vout", &[(8e-9, 0.05), (18e-9, 0.05), (28e-9, 0.15), (48e-9, 0.25), (68e-9, 0.35)], 1e-3);
 }
+
+/// Every fence of Appendix E runs (U4). Each value is derived from the models' reactions, never read off a run; each
+/// sample lies between two edges.
+#[test]
+fn every_fence_of_e_runs() {
+    // E.1: `q` starts at `reset` (9). Edge at 10 ns takes d = 5; `rst_n` falls at 15 ns: 9; the edge at 30 ns under reset
+    // keeps 9; releasing at 35 ns changes nothing; the edge at 50 ns takes d = 7
+    let flop = GalleryRun::transient(&GalleryText::program("E.1", 0, "e1"), 55e-9, 1e-9, &["q"]);
+    flop.assert_integers("q", &[(5e-9, 9), (12e-9, 5), (17e-9, 9), (32e-9, 9), (37e-9, 9), (52e-9, 7)]);
+
+    // E.2, the latch: `held` is None (shown 255) until `en` rises at 2 ns (d = 1), follows d to 2 at 3 ns and keeps it
+    // once `en` falls at 4 ns. The set-reset latch: s at 1 ns gives qn = 0 at 1.01 ns and q = 1 at 1.02 ns; r at 3 ns
+    // gives q = 0 at 3.01 ns and qn = 1 at 3.02 ns
+    let latches = GalleryRun::transient(&GalleryText::program("E.2", 0, "e2"), 6e-9, 5e-12, &["shown", "q", "qn"]);
+    latches.assert_integers("shown", &[(0.5e-9, 255), (1.5e-9, 255), (2.5e-9, 1), (3.5e-9, 2), (4.5e-9, 2), (5.5e-9, 2)]);
+    latches.assert_levels("q", &[(0.5e-9, false), (1.005e-9, false), (1.015e-9, false), (1.025e-9, true), (2.5e-9, true), (3.015e-9, false), (3.025e-9, false), (5.5e-9, false)]);
+    latches.assert_levels("qn", &[(0.5e-9, true), (1.005e-9, true), (1.015e-9, false), (1.025e-9, false), (2.5e-9, false), (3.015e-9, false), (3.025e-9, true), (5.5e-9, true)]);
+
+    // E.3: edges at 5, 15, 25, 35 and 45 ns. Operands (3, 4) then (-2, 5) are valid: the third edge accumulates 12, the
+    // fourth 12 - 10 = 2, the fifth nothing. The delay line of three holds the d of edge k at edge k + 2
+    let pipeline = GalleryRun::transient(&GalleryText::program("E.3", 0, "e3"), 50e-9, 10e-9, &["acc", "valid_out", "shown"]);
+    pipeline.assert_integers("acc", &[(20e-9, 0), (30e-9, 12), (40e-9, 2), (50e-9, 2)]);
+    pipeline.assert_levels("valid_out", &[(20e-9, false), (30e-9, true), (40e-9, true), (50e-9, false)]);
+    pipeline.assert_integers("shown", &[(20e-9, 255), (30e-9, 1), (40e-9, 2), (50e-9, 3)]);
+
+    // E.4: the edge at 5 ns takes the byte, 15 ns drives the start bit, 25 to 95 ns the bits of 0x53 least significant
+    // first (1 1 0 0 1 0 1 0), 105 ns the stop bit, where `busy` falls
+    let transmitter = GalleryRun::transient(&GalleryText::program("E.4", 0, "e4"), 120e-9, 10e-9, &["txd", "busy"]);
+    let line = [true, false, true, true, false, false, true, false, true, false, true];
+    let sent: Vec<(f64, bool)> = line.iter().enumerate().map(|(k, level)| (10e-9 * (k as f64 + 1.0), *level)).collect();
+    transmitter.assert_levels("txd", &sent);
+    transmitter.assert_levels("busy", &[(10e-9, true), (60e-9, true), (100e-9, true), (110e-9, false)]);
+
+    // E.5: read before write. Edge 5 ns writes and reads the empty word, 15 ns reads the first value, 25 ns writes 7
+    // and still reads the old value, 35 ns reads 7
+    let memory = GalleryRun::transient(&GalleryText::program("E.5", 0, "e5"), 40e-9, 10e-9, &["rdata"]);
+    memory.assert_integers("rdata", &[(10e-9, 0), (20e-9, 0xDEAD_BEEF), (30e-9, 0xDEAD_BEEF), (40e-9, 7)]);
+
+    // E.6: the beat at 5 ns loads 1, the one at 15 ns replaces it with 2 while the output beats; the consumer stalls
+    // from 17 ns to 37 ns; `valid` of the producer falls at 42 ns, so the edge at 45 ns only empties the slice
+    let slice = GalleryRun::transient(&GalleryText::program("E.6", 0, "e6"), 50e-9, 10e-9, &["valid", "shown", "ready"]);
+    slice.assert_levels("valid", &[(10e-9, true), (20e-9, true), (30e-9, true), (40e-9, true), (50e-9, false)]);
+    slice.assert_integers("shown", &[(10e-9, 1), (20e-9, 2), (30e-9, 2), (40e-9, 2), (50e-9, 2)]);
+    slice.assert_levels("ready", &[(10e-9, true), (20e-9, false), (30e-9, false), (40e-9, true), (50e-9, true)]);
+
+    // E.7: edges at 10, 30, 50 and 70 ns sample the line: idle, request 0 (15 ns to 35 ns), idle, request 1 (55 ns)
+    let interrupts = GalleryRun::transient(&GalleryText::program("E.7", 0, "e7"), 80e-9, 20e-9, &["pending"]);
+    interrupts.assert_levels("pending", &[(20e-9, false), (40e-9, true), (60e-9, false), (80e-9, true)]);
+}

@@ -487,12 +487,13 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// The params of every reached module, a generic one's too, that elaboration folds wherever they are read: those the condition
-    /// of a node chosen at elaboration reads (the body names one node, §1.4.7) and those the default of a later param reads (the
-    /// default is folded, §8.1.16). Both are structural (§8.1.2).
+    /// of a node chosen at elaboration reads (the body names one node, §1.4.7), those the default of a later param reads (the
+    /// default is folded, §8.1.16) and those the initial value of a node or a carrier reads (the body folds it, §5.1.5). All are
+    /// structural (§8.1.2).
     pub(in crate::elaboration) fn classify_folded_param_keys(&mut self, modules: &[DeclarationId]) {
         for module in modules {
             let order = self.params_of(*module);
-            let read: Vec<DeclarationId> = self.params_read_by_node_choices(*module).into_iter().chain(self.params_read_by_defaults(*module)).chain(self.value_inputs_read_by_optional_inputs(*module)).collect();
+            let read: Vec<DeclarationId> = self.params_read_by_node_choices(*module).into_iter().chain(self.params_read_by_defaults(*module)).chain(self.value_inputs_read_by_optional_inputs(*module)).chain(self.params_read_by_initial_values(*module)).collect();
             for param in read {
                 self.state.structure.keys.add(*module, param, &order);
             }
@@ -518,13 +519,6 @@ impl StructureLowering<'_, '_, '_> {
             let order = self.params_of(*module);
             let marked: Vec<DeclarationId> = order.iter().copied().filter(|param| self.state.types.is_structural_param(*param)).collect();
             for param in marked {
-                self.state.structure.keys.add(*module, param, &order);
-            }
-        }
-        // A param read by the initial value of a node or a carrier is structural too: the body folds it.
-        for module in modules {
-            let order = self.params_of(*module);
-            for param in self.params_read_by_initial_values(*module) {
                 self.state.structure.keys.add(*module, param, &order);
             }
         }
