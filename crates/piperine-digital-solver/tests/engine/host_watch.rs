@@ -201,6 +201,23 @@ fn a_stop_tick_suspends_after_microstep_0_once() {
     assert_eq!(e.instant(31), []);
 }
 
+#[test]
+fn what_the_host_does_after_an_idle_instant_is_at_microstep_1() {
+    // the instant ran nothing, and its microstep 0 counts as run: the host acts at (t, n + 1) as after any instant
+    let mut e = WatchedEngine::started(EngineBinding::engine(vec![("inv", Inverter::handle(), vec![("a", "a"), ("y", "y")])]));
+    e.0.drain_observations();
+    assert!(e.0.is_idle_at(DigitalTick(20)));
+    e.0.pass_instant(DigitalTick(20));
+    assert_eq!(e.0.last_microstep(), 0);
+    e.0.reopen(DigitalTick(20), true);
+    e.commit("a", &HIGH, 20);
+    assert_eq!(e.instant(20), []);
+    let change = |net: &str, bytes: &[u8]| ObserveObservation::Change { net: net.into(), at: (DigitalTick(20), 1), bytes: bytes.to_vec() };
+    let changes: Vec<ObserveObservation> = e.0.drain_observations().into_iter().filter(|o| matches!(o, ObserveObservation::Change { .. })).collect();
+    assert_eq!(changes, [change("a", &HIGH), change("y", &LOW)]);
+    assert_eq!(e.0.last_microstep(), 1);
+}
+
 /// The look-aheads of a watched engine.
 struct WatchedAdvance;
 
