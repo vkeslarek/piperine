@@ -488,13 +488,14 @@ impl TransientSolver<'_> {
         Ok(())
     }
 
-    /// The time of the step toward `to`: `to` itself on a landing; the stop when `to` is within a tick of it; else the
+    /// The time of the step toward `to`: `to` itself on a landing; the stop when `to` is the stop's own tick (within half
+    /// a tick of it: the tick before it, which floating point may put just under a tick away, is not the stop); else the
     /// controller's own proposal when it lies within a tick of `to`.
     fn target_time(run: &DeviceRun, to: f64, landing: bool) -> f64 {
         let stop = run.time_loop.stop;
         if landing {
             to
-        } else if (stop - to).abs() < run.sample_point {
+        } else if (stop - to).abs() < 0.5 * run.sample_point {
             stop
         } else if run.locates {
             // A design with a `CROSS` watch steps on the tick grid: a located crossing lands
