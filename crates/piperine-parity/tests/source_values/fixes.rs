@@ -1274,3 +1274,12 @@ fn a_parser_through_a_generic_fn_runs_in_a_body() {
     // analog body and a reaction, as in a param value: 0xff, and 1.5 + 4.5 * 10
     FixesReadings::assert_rows(&["generic_parsers.msl"], &[255.0, 46.5]);
 }
+
+#[test]
+fn a_break_after_a_continue_of_the_run_leaves_the_runs_that_reach_it() {
+    // §1.8.10: the first pass `v(x)` does not skip gives 1 + k through 1 ohm and ends the loop: k = 0 at 0, k = 1 at 0.5, k = 2 at
+    // 1.5; at 5 every pass is skipped
+    for (node, value) in [("a1", 1.0), ("a2", 2.0), ("a3", 3.0), ("a4", 0.0)] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("Bench", &format!("v({node})"), Coordinate::OperatingPoint), value, FixesReadings::node_op("unrolled_break_after_continue.msl", "Bench", node));
+    }
+}

@@ -274,11 +274,13 @@ impl ValueLowering<'_, '_, '_> {
 
     /// An exit of an unrolled loop (`unroll.rs`). Under conditions that folded, the iteration ends here and a `break` ends the
     /// unrolling. Under one decided in the run it sets a flag, and the code after it is lowered in the arm where the flag is unset
-    /// (`enter_after_exits`), for a `break` in every later iteration too.
+    /// (`enter_after_exits`), for a `break` in every later iteration too. A `break` after a `continue` decided in the run is reached
+    /// by the runs that did not continue alone, so it is one decided in the run too.
     fn lower_unrolled_exit(&mut self, scope: &mut ElaboratorScope, exit: UnrolledExit, origin: IrOrigin) -> Option<LoweredExpr> {
         let unrolled = scope.values.unrolled_loops.last()?;
-        let (decisions, conditions) = (unrolled.decisions, unrolled.conditions);
-        if scope.values.decisions == decisions {
+        let conditions = unrolled.conditions;
+        let left_by_some_runs = exit == UnrolledExit::Break && unrolled.skipped.is_some();
+        if scope.values.decisions == unrolled.decisions && !left_by_some_runs {
             scope.values.unrolled_exit = Some(exit);
             return Some(self.emit_unrolled_exit(Vec::new(), origin));
         }
