@@ -44,7 +44,6 @@ spec-closure	C144	run lang-elab-values names no test values::eval01_ac2_i_x_eval
 spec-closure	C145	run lang-elab-values names no test number_widths::eval01_ac3_integer_wider_than_64_bits_array_index
 spec-closure	C146	run lang-elab-values names no test number_widths::eval01_ac4_match_over_integer_any_width_covers_value
 spec-closure	C147	run lang-elab-values names no test number_widths::eval01_ac5_parse_hex_fills_array_integers_wider_than
-spec-closure	C148	run lang-elab-values names no test options::eval01_ac6_represent_option_ir_ordinary_enum_tag_payload
 spec-closure	C153	run lang-elab-structure names no test structure::eval03_ac2_condition_match_whose_arm_makes_structure_has
 spec-closure	C154	run lang-elab-values names no test elaboration_values::eval03_ac3_function_has_elaboration_value_type_signature_specialise
 spec-closure	C156	run lang-elab-values names no test evaluation::eval03_ac5_f64_d_1_declared_under_d_0
@@ -271,5 +270,7 @@ test-suite-speed	C8	run harness names no test harness::an_entry_of_the_base_that
 test-suite-speed	C9	run harness names no test harness::a_generation_a_process_holds_stays_when_another_opens_a_new_one
 # spec-closure T215 (POS-01 AC 4): `E0610` is retired (`include_str` stands wherever an expression is), so params-and-io C110 ("`include_str!` in a module raises `E0610`") has no test to name; the Book test is renamed to what it proves now, e0611_is_raised_for_an_include_str_path_that_reads_the_solve.
 params-and-io	C110	run bookpackages names no test e0610_is_raised_for_include_str_in_a_module
+# spec-closure T655: a continuous result read in a param default is the one E0321 of row 7, so the test of the frozen params-and-io proof C69 is renamed for what it pins (a_continuous_result_read_in_a_param_default_is_the_one_e0321); the Event E0354 stays in its own test.
+params-and-io	C69	run typesresults names no test a_continuous_result_read_where_probes_are_not_allowed_is_e0354
 # spec-closure T245 (EVAL-07): a chain of instantiations of one function that never ends is the specialisation limit of Appendix C.2, `E0106`, no longer `E0341`; the test is renamed to what it proves now, an_endless_instantiation_chain_is_e0106.
 generics	C46	run elabgen names no test an_endless_instantiation_chain_is_e0341

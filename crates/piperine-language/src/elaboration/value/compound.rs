@@ -23,8 +23,9 @@ use super::patterns::PatternSubject;
 use crate::elaboration::analog::selectors::ArmCondition;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::refusal::forms::ValueForm;
-use crate::pom::{BodyArm, DeclarationId, DeclarationKind, Design, BodyExpressionId, BodyExpressionKind, FileId, LanguageItem, LiteralKind, PatternId, BodyPatternKind, PomResolution};
+use crate::pom::{BodyArm, DeclarationId, DeclarationKind, Design, BodyExpressionId, BodyExpressionKind, FileId, LanguageItem, LiteralKind, PatternId, BodyPatternKind, BodyWalk, PomResolution};
 use crate::types::CalleeMethod;
+use std::collections::BTreeSet;
 
 /// What one `match` arm asks: its test, guard included, and the names it binds.
 struct ArmTest {
@@ -116,7 +117,8 @@ impl ValueLowering<'_, '_, '_> {
             None => matched.test,
             Some(guard) => {
                 let origin = self.expression_origin(guard);
-                let lets = self.binding_lets(scope, &names, self.state.design.pattern_node(arm.pattern).span);
+                let read = self.names_read_in(&matched.bindings, &names, guard);
+                let lets = self.binding_lets(scope, &read, self.state.design.pattern_node(arm.pattern).span);
                 let held = self.lower_expression(scope, guard)?;
                 let held = if lets.is_empty() {
                     held
@@ -131,10 +133,32 @@ impl ValueLowering<'_, '_, '_> {
                 })
             }
         };
+        let names = self.names_read_in(&matched.bindings, &names, arm.body);
         Some(ArmTest { test, names })
     }
 
-    /// The body of an arm under the `let`s of the names its pattern binds.
+    /// Of `names`, the locals `bind_names` made for `bindings` in their order, those `expression` reads: a guard and an
+    /// arm's body each bind what they read, so neither holds a `let` of a name it ignores.
+    fn names_read_in(&self, bindings: &[(DeclarationId, LoweredExpr)], names: &[(u32, LoweredExpr)], expression: BodyExpressionId) -> Vec<(u32, LoweredExpr)> {
+        let mut below = Vec::new();
+        BodyWalk::new(self.state.design).descendants_depth_first(expression, &mut below);
+        let design = self.state.design;
+        let read: BTreeSet<DeclarationId> = below
+            .into_iter()
+            .filter_map(|at| match &design.expression_node(at).kind {
+                BodyExpressionKind::Path(path) => Some(&design.path_node(*path).segments),
+                _ => None,
+            })
+            .flatten()
+            .filter_map(|segment| match segment.resolution {
+                PomResolution::Declaration(declaration) => Some(declaration),
+                _ => None,
+            })
+            .collect();
+        bindings.iter().zip(names).filter(|((declaration, _), _)| read.contains(declaration)).map(|(_, name)| *name).collect()
+    }
+
+    /// The body of an arm under the `let`s of the names its pattern binds that it reads.
     fn arm_body(&mut self, scope: &mut ElaboratorScope, names: &[(u32, LoweredExpr)], body: BodyExpressionId) -> Option<LoweredExpr> {
         let span = self.state.design.expression_node(body).span;
         let lets = self.binding_lets(scope, names, span);

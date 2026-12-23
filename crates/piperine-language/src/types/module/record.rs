@@ -176,7 +176,7 @@ impl ModuleTyping<'_, '_> {
         let modules: Vec<DeclarationId> = self.state.result.reached.iter().copied().filter(|d| matches!(self.state.design.declaration_data(*d).kind, DeclarationKind::Module(_))).collect();
         for module in modules {
             let mut owners = Vec::new();
-            self.called_from(module, &mut owners);
+            self.called_from(module, &mut owners, &mut vec![module]);
             owners.push(module);
             let mut types: BTreeMap<(String, String), CheckedType> = BTreeMap::new();
             for owner in owners {
@@ -201,11 +201,13 @@ impl ModuleTyping<'_, '_> {
         }
     }
 
-    /// The functions `owner` calls that reach `emit`, transitively, the deepest first.
-    fn called_from(&self, owner: DeclarationId, out: &mut Vec<DeclarationId>) {
+    /// The functions `owner` calls that reach `emit`, transitively, the deepest first. `entered` are the functions the walk has
+    /// started on, so a call cycle (a function that calls itself, or two that call each other) is walked once.
+    fn called_from(&self, owner: DeclarationId, out: &mut Vec<DeclarationId>, entered: &mut Vec<DeclarationId>) {
         for callee in self.state.modules.records.calls.get(&owner).into_iter().flatten() {
-            if !out.contains(callee) {
-                self.called_from(*callee, out);
+            if !out.contains(callee) && !entered.contains(callee) {
+                entered.push(*callee);
+                self.called_from(*callee, out, entered);
                 if !out.contains(callee) {
                     out.push(*callee);
                 }

@@ -187,7 +187,14 @@ argument, a generation range or condition, an array length, a param default and 
   (Appendix B.2.1, the rows marked with a dagger): generation (§8.2.7), a const generic
   argument, an array length, an integer or float width, a discriminant, the default of a later param
   (§8.1.16), the template at the head of a placement and every condition, index and call that
-  chooses structure, the trip count of a loop whose body places or contributes (§8.3.4). Nothing
+  chooses structure, the trip count of a loop whose body places or contributes (§8.3.4). Whether the
+  `max` of a `delay` is given (`Some` or `None`) is a choice of structure decided at elaboration, so a param
+  read to decide it is structural, the value of a given `max` stays at row 15 (`analysis`, §14.6.2), and a
+  `max` whose presence is not settled before the run is `E0452` at the `td`. A param read to decide it is
+  one that a branch toward the `max` reads (a condition, a scrutinee, a pattern test or a guard of an arm,
+  an operand of `&&` or `||`) on some path, whatever the other params hold, and it is structural even
+  when every arm gives the same presence: `if k { Some(w) } else { Some(w * 2.0) }` makes `k` structural
+  and not `w`. Nothing
   else makes one structural: the class of the conditional `if` reads this classification and does
   not feed it. One reader is not of this kind and is kept as it is: a param that alone selects the
   kind of a branch is structural (§11 rule 3). A structural param is fixed at elaboration; a host
@@ -602,7 +609,10 @@ inlined (one with a result, `module Placer(p: Electrical) -> f64`), such a place
   written there: an argument of a stage later than `discrete` read by a definition of the callee is
   `E0336` at the call (§8.2.5).
 - **§8.3.10** A result is read where its expression could be written: a continuous result where
-  probes are allowed (§3), an `Event` result in event positions (§13).
+  probes are allowed (§3), an `Event` result in event positions (§13). A continuous result read where a row of Appendix B.2.1
+  refuses a probe (a const initializer, a param default, a `where`) is that row's one fault, said at
+  the position by its code (`E0188`, `E0321`, `E0318`, `E0304`), not `E0354` again; `E0354` is the `Event` result outside an
+  event position.
 - **§8.3.11** A `{` after the head of `on`, `if`, `match`, `while` or `for` opens the
   block. A placement with a param block is parenthesized there.
 
@@ -652,7 +662,7 @@ inlined (one with a result, `module Placer(p: Electrical) -> f64`), such a place
 | `E0352` | a placement in a const context or a bound param value (§8.3.4) | elaboration |
 | §1.4.7 | a condition that selects which template is placed, or which node a placement connects, chosen by a value later than `const` (`E0133`, §8.3.4, P2.4) | elaboration |
 | `E0353` | a feedback cycle with no unknown in it (§8.3.5), or a contribution that depends on the flow of its own branch when the branch has no potential contribution (§11 rule 1) | elaboration |
-| `E0354` | a result read where its expression could not be written (§8.3.10) | elaboration |
+| `E0354` | an `Event` result read outside an event position (§8.3.10); a continuous result read where probes are refused is the code of that position's row | elaboration |
 | §3.2 | a missing non-optional argument (`E0141`); a named argument that is not a trailing `Option` (`E0140`) | elaboration |
 | §15.2 | an equilibrium solve that leaves an `idt` without `ic` undetermined (`E0503`) | run |
 | §11 | a placement in a loop whose trip count is not a constant (§8.3.4, §11 rule 12: `E0416`) | elaboration |

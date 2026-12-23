@@ -69,3 +69,56 @@ None found.
   `crates/piperine-parity/tests` finds none).
 - The `E0104` panics of a `const`, a param default, a `where` and generation stay `E0104`; a panic in a function body, a
   reaction or `analog` is the run's (`E0105`) since T242 (the recount above).
+
+## Phase 6 compatibility rulings
+
+## T655: rows win over §8.3.10 (2026-12-22, the v6a-check verification)
+
+One fault is said once, by its position. A continuous result read where a row of Appendix B.2.1 refuses a probe (row 1 const
+initializer, row 7 param default, row 9 `where`) is that row's fault (`E0188`, `E0321`, the stage chain naming the result), never
+`E0354` besides. Measured: with the const-read path of `judge_const_reads` made to panic, no test of the 50 targets of
+`piperine-language` reached it, so the path was removed. `E0354` stays for the `Event` result outside an event position only.
+`docs/spec/part_iii_structure.md` §8.3.10 and the `E0354` row say so.
+
+## R2-3, R3-2: whether a `max` is given is a choice of structure (2026-12-22, PARA REVISAO for the user)
+
+Ruling of the orchestrator, taken while the user was away and marked for the user's review; it replaces the round 2 ruling, which
+placed the `max` of a `delay` at row 4 and so contradicted row 15 and §14.6.2 (a `max` of `temperature()` is legal). One rule:
+whether the `max` of a `delay` is given (`Some` or `None`) is a choice of structure and MUST be decidable at elaboration, so a
+param read to decide it is structural; the value of a given `max` stays at row 15 (`analysis`). The row 4 entries of Appendix
+B.2.1 and `POSITIONS` are reverted; §8.1.2 says the rule in one sentence and row 15 carries a † note on its `max` that points to
+it. Round 4 (R4-2, R4-1): one evaluator path for the checker and elaboration. The tag of the `max` (`Some` or `None`) is evaluated
+with the params it does not know as unknowns (`evaluation/presence.rs` over the engine's probe,
+`elaboration/constants/evaluator/presence.rs`): an unbound param read is an unknown that no condition, operator or pattern reads
+as a value; the payload of `Some`, the function `map` applies and an argument of a call are not needed for the tag; a `let` of an
+`analog` block is read through its value and its assignments. The checker binds a param the probe needed to its default until
+the tag is known, then keeps only the params the tag still needs: these are structural, so `Some(k * 1n)`, `mk(k, w)` and
+`pm.map(|x| x * w)` leave `w` non-structural. Elaboration settles the tag with the instance's keys bound. A value input is
+followed to each caller's argument (the argument map). Where no binding settles the tag (it reads the run, a value input below
+the top of the `max`, or a form the engine does not apply) the checker marks every param the `max` reads. A `max` whose presence no fold settles before the run (`if temperature().is_some()
+{ .. } else { None }`) is `E0452` at the `td`, its message saying that whether the `max` is given is not settled before the run;
+no new code. The `E0452` row of Part IV names it. Round 5 (R5-1, R5-2): one rule reads an unknown, at the point a value is read
+(`ConstEval::fold`, the comparison of parts, a pattern that tests): it is only carried (a payload, an argument, a `let`, a
+binder) and any read of it faults naming its param, so `pm == None`, `pm != None` and `pm > None` need `pm`, which is then
+structural. A value input read below the top of the `max` (`m.or(None)`, `if m.is_some() { m } else { None }`) stands for its
+caller's argument: elaboration settles that argument's tag in the caller's frame and the probe reads the input as an `Option` of
+that tag, and the checker reads every caller's argument the same way and marks the caller's params that decide it. Round 6
+(R6-1, R6-2): no default is bound. A param is structural when the tag reads it as a value on some path: a condition, a scrutinee,
+an arm's test or the left operand of `&&` and `||` that reads an unknown records the param and runs every arm it may take
+(`evaluator/open_branches.rs`), the values and locals of the arms joined; a payload records nothing. So `if k { .. } else if j { .. }`,
+`k || j` and `b || w > 0.0` mark `j` and `w` (the round 4 note that `w` there is not structural is withdrawn). Elaboration settles
+the tag with the instance's params; `E0452` is said only of a tag that reads the run, and a form the probe does not follow (a
+local whose values differ by the flow, one changed by a compound assignment) is the `P0001` of GAPS L111, owner T660; a `let`
+destructured by a pattern is read through the part it binds. Round 7 (R7-1, and the ruling of 2026-12-22): in a `match` the
+probe cannot settle, each arm's pattern test and guard are reads that decide (a later arm's `(_, true)` over `j`, the guard
+`x > w`, `2 if j`), and an operand beside one the probe does not know is read as well; the parts of a tuple, an array or a
+struct are carried, not read, until a pattern or a comparison reads them. A given `max` whose payload the probe knows over
+the instance's params is lowered as that constant. A param read by a branch toward the `max` is structural even when every arm
+gives the same presence (`if k { Some(w) } else { Some(w * 2.0) }` marks `k`): one rule, with no comparison of tags across
+arms; §8.1.2 says so in one sentence.
+
+## R2-1, R2-2: a `max` the check cannot settle is decided per instance
+
+The check refuses a `td` later than `analysis` only where the `max` is `None` in every reading (§14.6.2: with a `max`, `td` MAY be
+any expression of stage at most `continuous`). A `max` it cannot settle is folded per instance by elaboration, which says `E0452` at
+the `td` where an instance holds `None`, never `P0004`.

@@ -539,10 +539,10 @@ impl IrBuilder {
     /// instance of `#[derive(Eq, ..)] enum Option<T>`, has no `Eq`; and `Option<P>` has no `Repr` when `P` has none. Called
     /// once every arena entry exists.
     pub fn settle_instance_derives(&mut self) {
-        while let Some((index, which)) = crate::model::check::traits::TraitReach::new(&self.types).unheld_instance_derive() {
+        while let Some((index, which)) = crate::model::check::traits::TraitReach::new(&self.types).failing_instance_derive() {
             which.clear(&mut self.types[index].derives);
         }
-        while let Some(index) = crate::model::check::traits::TraitReach::new(&self.types).unheld_instance_repr() {
+        while let Some(index) = crate::model::check::traits::TraitReach::new(&self.types).failing_instance_repr() {
             self.types[index].derives.repr = false;
         }
     }

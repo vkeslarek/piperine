@@ -4,9 +4,13 @@
 //! judge; any expression constant during the analysis stands there, a function's result and `temperature()` included. With
 //! a `max`, `td` is any expression of stage at most `continuous` and is no position of this row.
 
+use std::collections::BTreeMap;
+
+use crate::types::{Callee, CheckedType};
 use crate::pom::{BodyExpressionId, Design};
 
 use super::super::judge::PositionSites;
+use super::super::{BindingValues, OptionalValue, OptionalValues};
 use super::RowRule;
 
 /// The rule of the row that admits `analysis` for the `td` of a `delay`.
@@ -28,19 +32,21 @@ impl RowRule for DelayRow {
 pub(in crate::types) struct DelayArguments;
 
 impl DelayArguments {
-    /// Record, from `slots` (`x`, `td`, `max`), `td` as a position of row 15 when `max` is left out or is `None`, and `max` when it
-    /// is given: the delay line is sized once by whichever bounds it (§14.6.2). A `max` that is a value input of the enclosing
-    /// module leaves `td` a position only where the caller gives that input `None`, so `td` is recorded as conditional on it.
-    pub(in crate::types) fn note(positions: &mut PositionSites, design: &Design, slots: &[Option<BodyExpressionId>]) {
+    /// Record, from `slots` (`x`, `td`, `max`), `td` as a position of row 15 when `max` is `None` in every reading (left out, or `None` by its
+    /// value however it is passed on; one the check cannot settle is judged per instance by elaboration), and `max` when it may be given: the delay line is sized once by whichever bounds it
+    /// (§14.6.2). A `max` that is a value input of the enclosing module leaves `td` a position only where the caller gives that
+    /// input `None`, so `td` is recorded as conditional on it.
+    pub(in crate::types) fn note(positions: &mut PositionSites, design: &Design, bindings: &BindingValues, (types, calls): (&[Option<CheckedType>], &BTreeMap<BodyExpressionId, Callee>), slots: &[Option<BodyExpressionId>]) {
         let time = slots.get(1).copied().flatten();
         let maximum = slots.get(2).copied().flatten();
-        if let Some(maximum) = maximum.filter(|maximum| !design.names_none(*maximum)) {
+        let value = maximum.map_or(OptionalValue::Absent, |maximum| OptionalValues::new(design, bindings, types, calls).of(maximum));
+        if let Some(maximum) = maximum.filter(|_| value != OptionalValue::Absent) {
             positions.note(maximum, 15, "the `max` of a `delay`");
-            if let (Some(time), Some(input)) = (time, design.input_it_forwards(maximum)) {
-                positions.note_conditional(time, 15, "the `td` of a `delay` with no `max`", input);
-            }
-        } else if let Some(time) = time {
-            positions.note(time, 15, "the `td` of a `delay` with no `max`");
+        }
+        match (time, value) {
+            (Some(time), OptionalValue::Input(input)) => positions.note_conditional(time, 15, "the `td` of a `delay` with no `max`", input),
+            (Some(time), value) if value.is_absent() => positions.note(time, 15, "the `td` of a `delay` with no `max`"),
+            _ => {}
         }
     }
 }

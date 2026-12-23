@@ -20,7 +20,7 @@ use crate::types::Callee;
 use super::effect::EmissionJudge;
 use super::content::ContentStage;
 use super::inference::{StageCause, StageInference, StageTable};
-use super::purity::{ConstRead, PureFunction};
+use super::purity::PureFunction;
 use super::input_positions::InputPositions;
 use super::rows::RowRules;
 use super::{Admits, Emits, InstancePlacement, PositionRow, Stage, StageLink, POSITIONS};
@@ -65,8 +65,12 @@ pub(in crate::types) struct PositionSites {
     conditional_sites: Vec<PositionSite>,
     /// The `resolve` functions that MUST be pure (§4 rule 8), judged once every declaration is typed (`purity.rs`).
     pure_functions: Vec<PureFunction>,
-    /// The reads of a `let` in a const context (§8.3.10), judged once every declaration is typed (`purity.rs`).
-    const_reads: Vec<ConstRead>,
+    /// The param whose default each row 7 expression is: a param read there is structural only when it is declared before that
+    /// param (§8.1.2, "the default of a later param"), so the default of a param does not make the param itself structural.
+    default_owners: BTreeMap<BodyExpressionId, DeclarationId>,
+    /// The value inputs whose written default was refused (`E0311`): what a position of the callee reads through them is
+    /// derived from that fault and not said again at a caller's argument.
+    refused_inputs: BTreeSet<DeclarationId>,
 }
 
 /// What a placement gave one value input of its module: an argument, or nothing when it was left out.
@@ -108,12 +112,24 @@ impl PositionSites {
         self.pure_functions.push(PureFunction { function, head: head.to_string() });
     }
 
-    /// Record that the read of a `let` of the value `read.value` is written in a const context (§8.3.10): the judge reports `E0354`
-    /// when that value reads the solve. A read typed twice is recorded once.
-    pub(in crate::types) fn note_const_read(&mut self, read: ConstRead) {
-        if !self.const_reads.contains(&read) {
-            self.const_reads.push(read);
-        }
+    /// Record that `default` is the default of the param `owner`.
+    pub(in crate::types) fn note_default_owner(&mut self, default: BodyExpressionId, owner: DeclarationId) {
+        self.default_owners.insert(default, owner);
+    }
+
+    /// The param whose default `expression` is, if it is one.
+    pub(in crate::types) fn default_owner(&self, expression: BodyExpressionId) -> Option<DeclarationId> {
+        self.default_owners.get(&expression).copied()
+    }
+
+    /// Record that the value input `input` was refused a default.
+    pub(in crate::types) fn note_refused_input(&mut self, input: DeclarationId) {
+        self.refused_inputs.insert(input);
+    }
+
+    /// Whether the value input `input` was refused a default.
+    pub(super) fn is_refused_input(&self, input: DeclarationId) -> bool {
+        self.refused_inputs.contains(&input)
     }
 
     /// Record that `argument` was given to the value input `input`.
@@ -157,6 +173,11 @@ impl PositionSites {
         let placed = existing.is_some_and(|site| site.placed);
         self.sites.insert(argument, PositionSite { expression: argument, row: read.row, code: read.code, words: read.words, placed, input: Some(input), when_none: None });
         true
+    }
+
+    /// What each placement or call gave each value input of its module, kept once the judge has matched the positions.
+    pub(in crate::types) fn given_inputs(&self) -> &[GivenInput] {
+        &self.given_inputs
     }
 
     /// The expressions whose params are structural, in order of recording; the sites the judge took included.
@@ -220,39 +241,66 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
     pub(in crate::types) fn judge(&mut self) {
         let given = std::mem::take(&mut self.checker.state.positions.given_inputs);
         let state = &mut self.checker.state;
-        InputPositions::new(state.design, state.analog.bindings()).note_arguments(&mut state.positions, &given);
+        InputPositions::new(state.design, state.analog.bindings(), &state.result.expressions, &state.result.callees).note_arguments(&mut state.positions, &given);
         let mut taken = std::mem::take(&mut self.checker.state.positions);
-        let (pure_functions, const_reads) = (std::mem::take(&mut taken.pure_functions), std::mem::take(&mut taken.const_reads));
+        let pure_functions = std::mem::take(&mut taken.pure_functions);
         let mut roots = std::mem::take(&mut taken.structural_roots);
         roots.extend(taken.sites.values().filter(|site| site.row.structural).map(|site| site.expression));
         self.checker.state.positions.structural_roots = roots;
+        self.checker.state.positions.default_owners = std::mem::take(&mut taken.default_owners);
+        // kept for the reads of whether a `max` is given, which follow a value input to the arguments (`structural_sites.rs`)
+        self.checker.state.positions.given_inputs = given;
         let mut sites: Vec<PositionSite> = taken.sites.into_values().collect();
         sites.sort_by_key(|site| {
             let span = self.checker.state.design.expression_node(site.expression).span;
             (span.start, std::cmp::Reverse(span.end))
         });
-        if sites.is_empty() && pure_functions.is_empty() && const_reads.is_empty() {
+        if sites.is_empty() && pure_functions.is_empty() {
             return;
         }
         let state = &self.checker.state;
-        let judged: Vec<BodyExpressionId> = sites.iter().map(|site| site.expression).chain(pure_functions.iter().flat_map(|pure| pure.roots(state.design))).chain(const_reads.iter().map(|read| read.value)).collect();
+        let judged: Vec<BodyExpressionId> = sites.iter().map(|site| site.expression).chain(pure_functions.iter().flat_map(|pure| pure.roots(state.design))).collect();
         let table = StageInference::new(state.design, &state.result, state.analog.bindings()).of_every(judged);
         self.judge_purity(&table, &pure_functions);
-        self.judge_const_reads(&table, &const_reads);
         // the outer position first: an excess inside a position of the same row that already reported it is the same fault, said once
-        let mut reported: Vec<(FileId, u8, Span)> = Vec::new();
+        // (a closure literal is a position of its own, row 24: what it holds is never covered by the statement around it)
+        let mut reported: Vec<(FileId, u8, Span, BodyExpressionId)> = Vec::new();
         for site in &sites {
             let span = self.checker.state.design.expression_node(site.expression).span;
             let file = self.checker.file_of_expression(site.expression);
-            let covered = reported.iter().any(|(reported_file, row, outer)| *reported_file == file && *row == site.row.number && outer.start <= span.start && span.end <= outer.end);
+            let covered = reported.iter().any(|(reported_file, row, outer, root)| {
+                *reported_file == file && *row == site.row.number && outer.start <= span.start && span.end <= outer.end && self.reaches_outside_closures(*root, site.expression)
+            });
             if !self.judge_placements(site) && !covered && self.judge_stage(&table, site, &sites) {
-                reported.push((file, site.row.number, span));
+                reported.push((file, site.row.number, span, site.expression));
                 self.reported_values.insert(site.expression);
             }
             if site.row.emits == Emits::No {
                 EmissionJudge::new(self.checker, &table).judge_site(site.expression);
             }
         }
+    }
+
+    /// Whether `inner` is written in `outer` without a closure literal between them: a closure's body is a position of its own
+    /// (row 24), so a fault there is not the fault `outer` said.
+    fn reaches_outside_closures(&self, outer: BodyExpressionId, inner: BodyExpressionId) -> bool {
+        let design = self.checker.state.design;
+        let walk = BodyWalk::new(design);
+        let mut pending = vec![outer];
+        let mut visited = BTreeSet::new();
+        while let Some(at) = pending.pop() {
+            if at == inner {
+                return true;
+            }
+            if !visited.insert(at) {
+                continue;
+            }
+            let kind = &design.expression_node(at).kind;
+            if at == outer || !matches!(kind, BodyExpressionKind::Closure { .. }) {
+                pending.extend(walk.expression_children(kind));
+            }
+        }
+        false
     }
 
     /// `E0203` for each `resolve` of `pure_functions` that reads the solve or emits (§4 rule 8): it runs wherever drives combine.
@@ -263,15 +311,6 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
             let data = design.declaration_data(pure.function);
             let message = format!("{}: `resolve` {reason}, and it MUST be pure (§4 rule 8)", pure.head);
             self.checker.coded(data.file, "E0203", data.span, message, "not an `impl Resolve<X, V>`");
-        }
-    }
-
-    /// `E0354` for each read in a const context of a `let` whose value reads the solve (§8.3.10): no probe may be written there.
-    fn judge_const_reads(&mut self, table: &StageTable, reads: &[ConstRead]) {
-        for read in reads.iter().filter(|read| table.stage(read.value).is_some_and(Stage::reads_the_solve)) {
-            let name = self.checker.state.design.declaration_data(read.binding).name.as_ref().map_or("", |name| name.text.as_str()).to_string();
-            let message = format!("the continuous result `{name}` is read in a const context, where no probe may be written (§8.3.10)");
-            self.checker.coded(read.file, "E0354", read.span, message, "a continuous result where probes are not allowed");
         }
     }
 
@@ -363,7 +402,7 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
             if reach.call.is_none() && !(reach.written && judges_written) {
                 return false;
             }
-            table.chain(reach.call.unwrap_or(site.expression))
+            table.chain(site.expression)
         };
         if self.already_said(site) {
             return false;
@@ -469,6 +508,9 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
                 continue;
             }
             match table.cause(at) {
+                // a function value a `const` holds, called or given to a call: the `const` is judged where it is written (row 1), so
+                // the call that reads it is the same fault, said there
+                Some(StageCause::Calls(..)) if self.through_const(&table.chain(at)) => {}
                 Some(StageCause::Calls(..)) => return StageReach { call: Some(at), ..reach },
                 Some(StageCause::Through(declaration)) if matches!(design.declaration_data(declaration).kind, DeclarationKind::Fn(_) | DeclarationKind::Module(_)) => return StageReach { call: Some(at), ..reach },
                 Some(StageCause::Through(declaration)) if matches!(design.declaration_data(declaration).kind, DeclarationKind::Const(_)) => {}
@@ -483,6 +525,12 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
             pending.extend(BodyWalk::new(design).expression_children(&design.expression_node(at).kind));
         }
         reach
+    }
+
+    /// Whether `chain` is read through a `const`.
+    fn through_const(&self, chain: &[StageLink]) -> bool {
+        let design = self.checker.state.design;
+        chain.iter().any(|link| matches!(link, StageLink::Through(declaration) if matches!(design.declaration_data(*declaration).kind, DeclarationKind::Const(_))))
     }
 
     /// The chain in words: what sets the stage and what it is read through, as `` it reads `now` through `later` then `clock` ``.

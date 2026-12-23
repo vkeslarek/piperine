@@ -105,7 +105,7 @@ impl UnwrapDesign {
     }
 }
 
-/// EVAL-01 AC 6 (C148), end to end: an `Option<Option<f64>>` param, read by a `match` over both levels, runs, with its
+/// End to end: an `Option<Option<f64>>` param, read by a `match` over both levels, runs, with its
 /// default and with each value the session sets at run time as `--param` does: `Some(Some(x))` gives `x`, `Some(None)` 3 and
 /// `None` 4, and a bare `5.0` is `Some(Some(5.0))` (§3.2.3). The conductance is the arm's value `g`, so `a` is `1 / (1/1k + g)`.
 #[test]

@@ -86,6 +86,8 @@ impl ExpressionTyping<'_, '_> {
                 DeclarationKind::FnParam(_) | DeclarationKind::Binding(_) => self.local_call(expr, decl, args),
                 DeclarationKind::Struct(_) | DeclarationKind::Variant(_) => self.constructor_call(expr, decl, args),
                 DeclarationKind::Param(_) | DeclarationKind::Const(_) | DeclarationKind::Let(_) if self.hidden_function(decl).is_some() => self.hidden_function_call(expr, *callee, decl, args),
+                // a `const`, a `let` item or a param that holds a function value is called as any value is, by its type
+                DeclarationKind::Param(_) | DeclarationKind::Const(_) | DeclarationKind::Let(_) => self.value_call(expr, *callee, args),
                 _ => {
                     self.refuse(file, node.span, ValueForm::CallOfThisDeclaration);
                     None
@@ -767,9 +769,9 @@ impl ExpressionTyping<'_, '_> {
     /// The result type of a closure whose body gave `body`, settled from its exit `frame` (`settle_result`), with each `?` the
     /// body met while the result was inferred given the `impl` it calls for that result.
     pub(in crate::types) fn settle_frame(&mut self, file: crate::pom::FileId, span: crate::msl::Span, body: CheckedType, frame: Option<super::flow::ExitFrame>) -> CheckedType {
-        let (returned, tries) = frame.map_or((None, Vec::new()), |frame| (frame.returned, frame.tries));
+        let (returned, deferred) = frame.map_or((None, Vec::new()), |frame| (frame.returned, frame.deferred));
         let found = self.settle_result(file, span, body, returned);
-        for pending in tries {
+        for pending in deferred {
             self.record_try(&pending, Some(&found));
         }
         found

@@ -80,7 +80,7 @@ struct DeclarationTree;
 impl DeclarationTree {
     /// A declaration and everything under it, with the behavior blocks bound to a module. The functions of an `impl` are not
     /// under it: one is reached on its own, and the `impl` comes along with it (`Checker::reach`), so the `impl` of `Option`'s
-    /// methods that a twin's `unwrap_or` reaches holds the bodies of the methods it does not call (T250, C148).
+    /// methods that a twin's `unwrap_or` reaches holds the bodies of the methods it does not call.
     fn with_descendants(design: &Design, decl: DeclarationId, out: &mut BTreeSet<DeclarationId>) {
         if !out.insert(decl) {
             return;

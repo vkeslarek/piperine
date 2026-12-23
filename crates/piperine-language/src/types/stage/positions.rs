@@ -244,7 +244,7 @@ pub const POSITIONS: [PositionRow; 24] = [
     },
     PositionRow {
         number: 15,
-        position: "`td` of `delay` when `max` is left out; `max` of `delay`",
+        position: "`td` of `delay` when `max` is left out; `max` of `delay` (whether it is given: †, §8.1.2)",
         structural: false,
         admits: Admits::Stage(Stage::Analysis),
         emits: Emits::No,

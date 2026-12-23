@@ -873,8 +873,6 @@ impl ExpressionTyping<'_, '_> {
         if local.is_none() && self.state.modules.is_open_let(decl) {
             return self.modules().self_read(file, span, decl);
         }
-        // a continuous `let` read where no probe may be written is judged once every declaration is typed (§8.3.10)
-        self.modules().note_const_read(file, span, decl);
         // a `let` of a placement names an instance (§8.2.14); one of a template holds a value of the module's
         // type, read and placed as a `const` or a param template is (§8.4.1, §8.4.4)
         if let Some(CheckedType::Module(module)) = &local

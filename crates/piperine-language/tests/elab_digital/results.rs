@@ -384,7 +384,7 @@ fn a_composite_param_of_a_hoisted_placement_is_bound_to_its_constant() {
 }
 
 #[test]
-fn an_option_result_of_a_hoisted_module_is_read_as_its_enum() {
+fn an_option_result_of_a_hoisted_module_is_read_as_the_pair_of_its_halves() {
     // §3.2.10 with §8.3.12 (GAPS L89), re-pinned by T250 (C148, renamed from `..._read_as_the_pair_of_its_halves`): a module whose
     // result is an `Option<u8>` read in a reaction (`.is_some()`, `.unwrap_or`) reads its result expression, the carrier of the
     // callee's frame, as the one enum value the `std` methods take

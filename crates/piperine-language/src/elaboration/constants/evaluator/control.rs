@@ -21,6 +21,7 @@ use piperine_ir::TypeConstant;
 
 use super::{Bindings, CompositeKind, ConstEval, ConstFault, FaultExit};
 use super::arena_marks::ArenaMark;
+use super::open_branches::OpenArm;
 use super::kept_region::KeptRegion;
 use crate::refusal::forms::{ConstantForm, ValueForm};
 use crate::pom::{BodyArm, BlockNode, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, PatternId, BodyPatternKind, PomResolution, BodyStatementId, BodyStatementKind};
@@ -51,7 +52,17 @@ enum IterationOutcome {
     Done(Option<TypeConstant>),
 }
 
-impl ConstEval<'_, '_> {
+/// What the test of one arm of a `match` says of the subject.
+enum ArmPresence {
+    /// The arm is not taken.
+    Fails,
+    /// The arm is taken.
+    Holds,
+    /// The arm may be taken: its test or its guard read what the probe does not know (the fault that read it).
+    Unknown(ConstFault),
+}
+
+impl<'d, 't> ConstEval<'d, 't> {
     /// `expr` evaluated as a statement or a value: `Some` value, or `None` for `()`.
     pub(super) fn exec(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<Option<TypeConstant>, ConstFault> {
         let kind = self.design.expression_node(expr).kind.clone();
@@ -193,7 +204,7 @@ impl ConstEval<'_, '_> {
 
     /// `let pat = init;`, with `else { .. }` when the pattern may not match (§1.7.5, `let .. else`).
     fn exec_let(&mut self, expr: BodyExpressionId, pat: PatternId, init: BodyExpressionId, otherwise: Option<&BlockNode>, bindings: &Bindings) -> Result<(), ConstFault> {
-        let value = self.fold(init, bindings)?;
+        let value = self.carried(init, bindings)?;
         if self.matches(pat, value, init, bindings)? {
             return Ok(());
         }
@@ -220,10 +231,36 @@ impl ConstEval<'_, '_> {
     }
 
     /// `if cond { then } else { else_ }`: the arm the condition takes.
+    /// A condition the probe does not know explores both arms (`open_branches.rs`), the names an `if let` binds unknown.
     fn exec_if(&mut self, expr: BodyExpressionId, cond: BodyExpressionId, then: &BlockNode, else_: Option<BodyExpressionId>, bindings: &Bindings) -> Result<Option<TypeConstant>, ConstFault> {
-        if self.condition(cond, bindings)? {
+        let holds = match self.condition(cond, bindings) {
+            Ok(holds) => holds,
+            Err(fault) if self.opens_branch(&fault) => {
+                self.decided_by(&fault);
+                let bound = match &self.design.expression_node(cond).kind {
+                    BodyExpressionKind::Let { pattern, .. } => Some(*pattern),
+                    _ => None,
+                };
+                let cause = fault.clone();
+                let taken: OpenArm<'_, 'd, 't> = Box::new(move |this| {
+                    if let Some(pattern) = bound {
+                        this.bind_unknowns(pattern, &cause);
+                    }
+                    this.exec_block(expr, &then.statements, bindings)
+                });
+                let otherwise: OpenArm<'_, 'd, 't> = Box::new(move |this| this.else_arm(else_, bindings));
+                return self.run_every_arm(fault, vec![taken, otherwise]);
+            }
+            Err(fault) => return Err(fault),
+        };
+        if holds {
             return self.exec_block(expr, &then.statements, bindings);
         }
+        self.else_arm(else_, bindings)
+    }
+
+    /// The `else` of an `if` whose condition does not hold: its value, none when it has no `else`.
+    fn else_arm(&mut self, else_: Option<BodyExpressionId>, bindings: &Bindings) -> Result<Option<TypeConstant>, ConstFault> {
         match else_ {
             Some(otherwise) => self.exec(otherwise, bindings),
             None => Ok(None),
@@ -231,21 +268,71 @@ impl ConstEval<'_, '_> {
     }
 
     /// `match scrutinee { arms }`: the first arm whose pattern matches and whose guard holds.
+    /// An arm whose test reads what the probe does not know may be taken: every such arm, up to the first that surely is, is
+    /// explored (`open_branches.rs`), its names unknown.
     fn exec_match(&mut self, expr: BodyExpressionId, scrutinee: BodyExpressionId, arms: &[BodyArm], bindings: &Bindings) -> Result<Option<TypeConstant>, ConstFault> {
-        let subject = self.fold(scrutinee, bindings)?;
-        for arm in arms {
-            if !self.matches(arm.pattern, subject, scrutinee, bindings)? {
-                continue;
+        let subject = match self.fold(scrutinee, bindings) {
+            Ok(subject) => subject,
+            Err(fault) if self.opens_branch(&fault) => {
+                self.decided_by(&fault);
+                self.unknown_from(fault)
             }
-            if let Some(guard) = arm.guard {
-                let held = self.fold(guard, bindings)?;
-                if !Self::boolean(guard, held)? {
-                    continue;
+            Err(fault) => return Err(fault),
+        };
+        let (mut possible, mut cause) = (Vec::new(), None);
+        for arm in arms {
+            match self.arm_may_hold(arm, subject, scrutinee, bindings)? {
+                ArmPresence::Fails => continue,
+                ArmPresence::Holds => {
+                    possible.push(arm.body);
+                    break;
+                }
+                ArmPresence::Unknown(fault) => {
+                    cause.get_or_insert(fault);
+                    possible.push(arm.body);
                 }
             }
-            return self.exec(arm.body, bindings);
         }
-        Err(ConstFault::refused(expr, ConstantForm::MatchNoArmOfWhichMatches))
+        match (cause, possible.as_slice()) {
+            (_, []) => Err(ConstFault::refused(expr, ConstantForm::MatchNoArmOfWhichMatches)),
+            (None, [body, ..]) => self.exec(*body, bindings),
+            (Some(cause), _) => {
+                let arms_open: Vec<OpenArm<'_, 'd, 't>> = possible.into_iter().map(|body| -> OpenArm<'_, 'd, 't> { Box::new(move |this| this.exec(body, bindings)) }).collect();
+                self.run_every_arm(cause, arms_open)
+            }
+        }
+    }
+
+    /// Whether `arm` is taken for `subject`: its pattern matches (binding its names) and its guard holds. A test or a guard
+    /// that reads what the probe does not know is a read that decides: the param it names is recorded and the arm may be
+    /// taken; a pattern that cannot be tested binds its names unknown and its guard is still read, so a param only the guard
+    /// reads is recorded too, and a guard that surely fails leaves the arm out.
+    fn arm_may_hold(&mut self, arm: &BodyArm, subject: TypeConstant, scrutinee: BodyExpressionId, bindings: &Bindings) -> Result<ArmPresence, ConstFault> {
+        let mut open = None;
+        match self.matches(arm.pattern, subject, scrutinee, bindings) {
+            Ok(false) => return Ok(ArmPresence::Fails),
+            Ok(true) => {}
+            Err(fault) if self.opens_branch(&fault) => {
+                self.decided_by(&fault);
+                self.bind_unknowns(arm.pattern, &fault);
+                open = Some(fault);
+            }
+            Err(fault) => return Err(fault),
+        }
+        let held = match arm.guard {
+            Some(guard) => self.fold(guard, bindings).and_then(|held| Self::boolean(guard, held)),
+            None => Ok(true),
+        };
+        match (held, open) {
+            (Ok(false), _) => Ok(ArmPresence::Fails),
+            (Ok(true), None) => Ok(ArmPresence::Holds),
+            (Ok(true), Some(fault)) => Ok(ArmPresence::Unknown(fault)),
+            (Err(fault), open) if self.opens_branch(&fault) => {
+                self.decided_by(&fault);
+                Ok(ArmPresence::Unknown(open.unwrap_or(fault)))
+            }
+            (Err(fault), _) => Err(fault),
+        }
     }
 
     // ---- loops -------------------------------------------------------------------------------
@@ -350,9 +437,22 @@ impl ConstEval<'_, '_> {
 
     // ---- patterns ----------------------------------------------------------------------------
 
+    /// Whether `pat` takes any value without testing it: `_`, or a name that binds it whole.
+    fn only_binds(&mut self, pat: PatternId) -> bool {
+        match &self.design.pattern_node(pat).kind {
+            BodyPatternKind::Wild => true,
+            BodyPatternKind::Identifier { resolution, sub: None, .. } => self.named_constant(*resolution).is_none(),
+            _ => false,
+        }
+    }
+
     /// Whether `value`, the value of `at`, matches `pat`; a match binds the names of the pattern
     /// into the locals.
     pub(super) fn matches(&mut self, pat: PatternId, value: TypeConstant, at: BodyExpressionId, bindings: &Bindings) -> Result<bool, ConstFault> {
+        // a pattern that tests the value reads it; a binder and `_` carry it (`presence.rs`)
+        if !self.only_binds(pat) {
+            self.read_known(at, value)?;
+        }
         if let Some(result) = self.matches_composite(pat, value, at, bindings) {
             return result;
         }
@@ -607,7 +707,8 @@ impl ConstEval<'_, '_> {
                 },
                 // a function value is a value: an argument that holds one (`Y { g: |a| a * 2.0 }`) runs once, as any other
                 Some(arg) => {
-                    let value = self.fold(arg, bindings)?;
+                    // an argument the body may not read: a probe does not need it until it is read (`presence.rs`)
+                    let value = self.payload_of(|this| this.carried(arg, bindings))?;
                     let value = if self.types.implicit_some(arg) { self.make(CompositeKind::Option, vec![value]) } else { value };
                     ControlArgument { value }
                 }

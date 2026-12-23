@@ -5,9 +5,9 @@
 //! nature are the types `Q` of its impls of `Potential<Q>` and `Flow<Q>`.
 
 use super::Design;
-use super::body::{BodyExpressionKind, BodyStatementKind, BodyTypeKind, ProbeRole};
+use super::body::{BodyExpressionKind, BodyPatternKind, BodyStatementKind, BodyTypeKind, ProbeRole};
 use super::declaration::{DeclarationKind, FnParamData, GenericParamData};
-use super::ids::{BodyExpressionId, BodyTypeId, DeclarationId, PathId};
+use super::ids::{BodyExpressionId, BodyTypeId, DeclarationId, PathId, PatternId};
 use super::language_items::LanguageItem;
 use super::resolution::PomResolution;
 use super::{GenericArgumentNode, GenericArgumentsNode};
@@ -146,6 +146,34 @@ impl Design {
         matches!(&self.expression_node(value).kind, BodyExpressionKind::Path(path) if self.language_items().names(self.last_resolution(*path), LanguageItem::OptionNone))
     }
 
+    /// Whether `resolution` names the constructor of the present value of the optional enum (`Some`).
+    pub fn names_some_constructor(&self, resolution: PomResolution) -> bool {
+        self.language_items().names(resolution, LanguageItem::OptionSome)
+    }
+
+    /// Whether the pattern `pattern` matches a value that is given (`present`) or left out, of the optional enum: `Some(..)` the
+    /// first only, `None` the second only, `_` and a binder both. `None` for a pattern this does not read the value of.
+    pub fn pattern_admits(&self, pattern: PatternId, present: bool) -> Option<bool> {
+        match &self.pattern_node(pattern).kind {
+            BodyPatternKind::Wild => Some(true),
+            BodyPatternKind::Identifier { sub: None, resolution: PomResolution::Unresolved, .. } => Some(true),
+            BodyPatternKind::Identifier { sub: None, resolution, .. } => self.language_items().names(*resolution, LanguageItem::OptionNone).then_some(!present),
+            BodyPatternKind::Path(path) => self.language_items().names(self.last_resolution(*path), LanguageItem::OptionNone).then_some(!present),
+            BodyPatternKind::TupleStruct { path, .. } => self.names_some_constructor(self.last_resolution(*path)).then_some(present),
+            _ => None,
+        }
+    }
+
+    /// Whether `earlier` is declared before `later` among the children of the same parent.
+    pub fn declared_before(&self, earlier: DeclarationId, later: DeclarationId) -> bool {
+        let Some(parent) = self.declaration_data(later).parent else { return false };
+        let children = &self.declaration_data(parent).children;
+        match (children.iter().position(|child| *child == earlier), children.iter().position(|child| *child == later)) {
+            (Some(first), Some(second)) => first < second,
+            _ => false,
+        }
+    }
+
     /// The value input of the enclosing module that `expr` forwards: a port of a value type that `expr` is, once what only
     /// passes a value on is looked through. A param, a `let` or a `const` is no value input.
     pub fn input_it_forwards(&self, expr: BodyExpressionId) -> Option<DeclarationId> {
@@ -154,6 +182,35 @@ impl Design {
         let PomResolution::Declaration(declaration) = self.last_resolution(*path) else { return None };
         let DeclarationKind::Port(port) = &self.declaration_data(declaration).kind else { return None };
         (self.nature_of(port.value_type).is_none() && !self.is_bundle_owner(declaration)).then_some(declaration)
+    }
+
+    /// The value inputs of the enclosing module read anywhere in `expr` (itself included), each once: what a caller's
+    /// argument stands for there (the argument map of the placements).
+    pub fn inputs_read_in(&self, expr: BodyExpressionId) -> std::collections::BTreeSet<DeclarationId> {
+        let mut below = Vec::new();
+        crate::pom::BodyWalk::new(self).descendants_depth_first(expr, &mut below);
+        below.into_iter().filter_map(|at| self.input_it_forwards(at)).collect()
+    }
+
+    /// The names the pattern `pattern` binds.
+    pub fn pattern_bindings(&self, pattern: PatternId) -> Vec<DeclarationId> {
+        let mut bound = Vec::new();
+        let mut open = vec![pattern];
+        while let Some(at) = open.pop() {
+            match &self.pattern_node(at).kind {
+                BodyPatternKind::Identifier { sub, binding, .. } => {
+                    bound.push(*binding);
+                    open.extend(sub);
+                }
+                BodyPatternKind::Tuple(items) | BodyPatternKind::Or(items) | BodyPatternKind::Array(items) | BodyPatternKind::TupleStruct { patterns: items, .. } => open.extend(items),
+                BodyPatternKind::Struct { fields, .. } => {
+                    bound.extend(fields.iter().filter_map(|field| field.binding));
+                    open.extend(fields.iter().filter_map(|field| field.pattern));
+                }
+                BodyPatternKind::Wild | BodyPatternKind::Rest | BodyPatternKind::Literal(_) | BodyPatternKind::Path(_) | BodyPatternKind::Range { .. } => {}
+            }
+        }
+        bound
     }
 
     /// What the last segment of `path` resolved to.

@@ -8,6 +8,8 @@
 //!   only where its position asks one (P3.3).
 //! * `classes.rs`: [`PositionClass`], how a position is treated (required, conditional, specialised, residual), from its row and stage (P3.3).
 //! * `limits.rs`: [`EvaluationLimits`], the three bounds of Appendix C.2 (`E0106`, `E0341`), and the [`StepCounter`] of one evaluation.
+//! * `presence.rs`: [`Presence`], the variant tag of an `Option` evaluated with the params it does not know as unknowns, and
+//!   the params that tag depends on (§8.1.2: whether the `max` of a `delay` is given).
 //! * `demand.rs`: the order of evaluations, each demanded when reached, and the [`DemandChain`] of one that reaches itself.
 //! * `leaves.rs`: elaboration values (P2.1, P2.2): the [`LeafSet`] of every expression of a type with no `Repr` that is no `fn`
 //!   pointer, its [`Selector`] and the environment of each leaf ([`ElaborationValue`]).
@@ -23,6 +25,7 @@ mod known;
 mod leaf_groups;
 mod leaves;
 mod limits;
+mod presence;
 mod residual;
 
 pub use classes::{PositionClass, PositionContent};
@@ -31,4 +34,5 @@ pub use limits::{EvaluationLimits, StepCounter};
 pub use known::{EvaluationEnvironment, Evaluator, KnownValue};
 pub use leaf_groups::LeafGroups;
 pub use leaves::{ElaborationTypes, ElaborationValue, Leaf, LeafEnvironment, LeafKind, LeafSet, LeafSets, Selector};
+pub use presence::{Deciding, InputTags, Presence};
 pub use residual::{Evaluated, ResidualLowering};

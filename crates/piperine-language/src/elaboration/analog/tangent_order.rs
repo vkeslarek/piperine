@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::pom::{BlockNode, BodyExpressionId, BodyExpressionKind, BodyPatternKind, BodyStatementKind, BodyWalk, DeclarationId, Design, LanguageItem, PatternId, PomResolution};
+use crate::pom::{BlockNode, BodyExpressionId, BodyExpressionKind, BodyStatementKind, BodyWalk, DeclarationId, Design, LanguageItem, PomResolution};
 use crate::types::Types;
 
 /// What the `ddx` calls of one loop body read: the highest order of tangent one of them reads.
@@ -43,7 +43,7 @@ impl<'d, 't> TangentOrder<'d, 't> {
         let mut writes = Vec::new();
         for statement in walk.nested_statements(&body.statements) {
             if let BodyStatementKind::Let { pattern, initial_value: Some(value), .. } = &self.design.statement_node(statement).kind {
-                writes.push((self.pattern_bindings(*pattern), *value));
+                writes.push((self.design.pattern_bindings(*pattern), *value));
             }
             for own in walk.statement_own_expressions(statement) {
                 walk.descendants_depth_first(own, &mut expressions);
@@ -84,8 +84,8 @@ impl<'d, 't> TangentOrder<'d, 't> {
     fn writes_of(&self, expression: BodyExpressionId) -> Vec<(Vec<DeclarationId>, BodyExpressionId)> {
         match &self.design.expression_node(expression).kind {
             BodyExpressionKind::Assign { left, right, .. } => self.assigned_binding(*left).map(|binding| (vec![binding], *right)).into_iter().collect(),
-            BodyExpressionKind::Let { pattern, expression: value } | BodyExpressionKind::For { pattern, iter: value, .. } => vec![(self.pattern_bindings(*pattern), *value)],
-            BodyExpressionKind::Match { scrutinee, arms } => arms.iter().map(|arm| (self.pattern_bindings(arm.pattern), *scrutinee)).collect(),
+            BodyExpressionKind::Let { pattern, expression: value } | BodyExpressionKind::For { pattern, iter: value, .. } => vec![(self.design.pattern_bindings(*pattern), *value)],
+            BodyExpressionKind::Match { scrutinee, arms } => arms.iter().map(|arm| (self.design.pattern_bindings(arm.pattern), *scrutinee)).collect(),
             _ => Vec::new(),
         }
     }
@@ -106,27 +106,6 @@ impl<'d, 't> TangentOrder<'d, 't> {
             Some(PomResolution::Declaration(binding)) => Some(binding),
             _ => None,
         }
-    }
-
-    /// The names the pattern `pattern` binds.
-    fn pattern_bindings(&self, pattern: PatternId) -> Vec<DeclarationId> {
-        let mut bound = Vec::new();
-        let mut open = vec![pattern];
-        while let Some(at) = open.pop() {
-            match &self.design.pattern_node(at).kind {
-                BodyPatternKind::Identifier { sub, binding, .. } => {
-                    bound.push(*binding);
-                    open.extend(sub);
-                }
-                BodyPatternKind::Tuple(items) | BodyPatternKind::Or(items) | BodyPatternKind::Array(items) | BodyPatternKind::TupleStruct { patterns: items, .. } => open.extend(items),
-                BodyPatternKind::Struct { fields, .. } => {
-                    bound.extend(fields.iter().filter_map(|field| field.binding));
-                    open.extend(fields.iter().filter_map(|field| field.pattern));
-                }
-                BodyPatternKind::Wild | BodyPatternKind::Rest | BodyPatternKind::Literal(_) | BodyPatternKind::Path(_) | BodyPatternKind::Range { .. } => {}
-            }
-        }
-        bound
     }
 
     /// Whether `expression` is a call of `ddx`.

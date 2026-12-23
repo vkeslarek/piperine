@@ -1,4 +1,4 @@
-//! Scope: `Option` in the IR (EVAL-01 AC 6, C148, H.4): the standard library's `enum Option<T> { None, Some(T) }` is an
+//! Scope: `Option` in the IR (H.4): the standard library's `enum Option<T> { None, Some(T) }` is an
 //! ordinary arena enum, a tag and the payload of `Some`, so `Option<Option<T>>`, a field `Bit<Option<T>>` read as a value and
 //! a function with an `Option` parameter used as a value elaborate to well-formed IR with no form of their own.
 

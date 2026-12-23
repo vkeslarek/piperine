@@ -355,8 +355,7 @@ impl StructureLowering<'_, '_, '_> {
         Some(BodyParam { name: plan.name, value_type, default: plan.default, check: None, check_label: None, structural, origin: self.state.locator.declaration(input) })
     }
 
-    /// The type a param of the declared type `ty` holds: one value, an `Option` kept whole as `ValueType::Option`
-    /// (its pin is `{ some, v }`, explicit-unknowns P5), unpacked into its halves where a read needs them.
+    /// The type a param of the declared type `ty` holds: one value, an `Option` being the arena enum like any other.
     fn lower_param_type(&mut self, file: crate::pom::FileId, ty: crate::pom::BodyTypeId) -> Option<ValueType> {
         let stored = self.typed_written(ty).and_then(|t| self.values().value_type(&t));
         if stored.is_none() {

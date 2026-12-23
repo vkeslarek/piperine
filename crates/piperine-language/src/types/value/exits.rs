@@ -90,7 +90,7 @@ impl ExpressionTyping<'_, '_> {
             if !self.record_try(&pending, returned)
                 && let Some(frame) = self.state.values.flow.exit.as_mut().filter(|frame| frame.inferred)
             {
-                frame.tries.push(pending);
+                frame.deferred.push(pending);
             }
         }
         let (payload, result) = (inference.found().apply(payload), inference.found().apply(result));

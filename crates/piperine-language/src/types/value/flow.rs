@@ -83,7 +83,7 @@ pub(in crate::types) struct ExitFrame {
     /// The type of the first `return value` met while the result is inferred.
     pub(super) returned: Option<CheckedType>,
     /// The `?`s met while the result is inferred: which `impl` of `Try` each calls is known only once the result is.
-    pub(super) tries: Vec<PendingTry>,
+    pub(super) deferred: Vec<PendingTry>,
 }
 
 /// A `?` whose `impl` of `Try` reads the result of a closure still being inferred (H.10): the arguments of the `impl` are
@@ -106,7 +106,7 @@ impl ExitFrame {
     /// A function or closure with the declared `result`; with none, `inferred` says whether the
     /// body is to give it.
     pub(in crate::types) fn new(result: Option<CheckedType>, inferred: bool) -> Self {
-        ExitFrame { result, inferred, returned: None, tries: Vec::new() }
+        ExitFrame { result, inferred, returned: None, deferred: Vec::new() }
     }
 }
 

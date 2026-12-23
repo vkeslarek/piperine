@@ -126,7 +126,7 @@ impl<'t> TraitReach<'t> {
     /// trait)`: a field lacks the trait, or the derive lacks one the trait requires (H.8). A derive of a generic item states
     /// the trait where its parts have it (H.8 rule 6), so the instance `Option<f64>` of `#[derive(Eq)] enum Option<T>` has no
     /// `Eq`.
-    pub(crate) fn unheld_instance_derive(&self) -> Option<(usize, CheckTrait)> {
+    pub(crate) fn failing_instance_derive(&self) -> Option<(usize, CheckTrait)> {
         self.types.iter().enumerate().filter(|(_, data)| data.instance.is_some()).find_map(|(index, data)| {
             CheckTrait::ALL.into_iter().find(|which| which.derived(&data.derives) && (!self.fields_implement(data, *which) || which.requires().iter().any(|required| !required.derived(&data.derives)))).map(|which| (index, which))
         })
@@ -135,7 +135,7 @@ impl<'t> TraitReach<'t> {
     /// The arena index of the first instance of a generic struct or enum that derives `Repr` (§2) where a field does not
     /// implement it: H.8 rule 6 holds for `Repr` as for the traits of [`CheckTrait`], so the instance `Option<P>` of
     /// `#[derive(Repr)] enum Option<T>` has no `Repr` when `P` has none.
-    pub(crate) fn unheld_instance_repr(&self) -> Option<usize> {
+    pub(crate) fn failing_instance_repr(&self) -> Option<usize> {
         self.types.iter().position(|data| data.instance.is_some() && data.derives.repr && !matches!(data.repr, ReprForm::HandWritten { .. }) && !data.kind.field_types().iter().all(|field| self.implements_repr(field, &mut Vec::new())))
     }
 

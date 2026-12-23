@@ -1613,6 +1613,8 @@ pub enum ConstantForm {
     PowByNonConstantExponent,
     /// `powi` by a non-constant exponent
     PowiByNonConstantExponent,
+    /// whether an `Option` is given, read through {}
+    PresenceReadThroughFormProbeDoesNotFollow,
     /// a range index bound that is not a non-negative integer
     RangeIndexBoundThatIsNotNon,
     /// a range pattern over values that are not both integers or both floats
@@ -1728,6 +1730,7 @@ impl ConstantForm {
         ConstantForm::PatternThatNamesNoStructOrVariant,
         ConstantForm::PowByNonConstantExponent,
         ConstantForm::PowiByNonConstantExponent,
+        ConstantForm::PresenceReadThroughFormProbeDoesNotFollow,
         ConstantForm::RangeIndexBoundThatIsNotNon,
         ConstantForm::RangePatternOverValuesThatAreNot,
         ConstantForm::RangeWhoseBoundsAreNotIntegers,
@@ -1827,6 +1830,7 @@ impl ConstantForm {
         RefusalRow { form: RefusedForm::Constant(ConstantForm::PatternThatNamesNoStructOrVariant), text: "a pattern that names no struct or variant", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Constant(ConstantForm::PowByNonConstantExponent), text: "`pow` by a non-constant exponent", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Constant(ConstantForm::PowiByNonConstantExponent), text: "`powi` by a non-constant exponent", owner: RefusalOwner::Unswept },
+        RefusalRow { form: RefusedForm::Constant(ConstantForm::PresenceReadThroughFormProbeDoesNotFollow), text: "whether an `Option` is given, read through {}", owner: RefusalOwner::Gap("L111") },
         RefusalRow { form: RefusedForm::Constant(ConstantForm::RangeIndexBoundThatIsNotNon), text: "a range index bound that is not a non-negative integer", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Constant(ConstantForm::RangePatternOverValuesThatAreNot), text: "a range pattern over values that are not both integers or both floats", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Constant(ConstantForm::RangeWhoseBoundsAreNotIntegers), text: "a range whose bounds are not integers", owner: RefusalOwner::Unswept },

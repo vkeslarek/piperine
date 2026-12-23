@@ -1,0 +1,125 @@
+//! A branch of the presence probe past an unknown (Part III §8.1.2, `presence.rs`): where the condition of an `if`, the
+//! scrutinee or an arm's test of a `match`, or the left operand of `&&` or `||` reads what the probe does not know, the probe
+//! does not pick an arm by a guess. It records the param that read names, as one that decides which way the evaluation goes,
+//! and runs every arm the branch may take, each from the same locals; their values and their locals are joined: one value
+//! where every arm gives it, an `Option` of the tag where every arm gives that tag, else an unknown standing for the read that
+//! left the branch open. A param is so recorded when it is read as a value on some path, never only on the path a default
+//! picks.
+
+use std::collections::BTreeMap;
+
+use piperine_ir::TypeConstant;
+
+use super::{Bindings, CompositeKind, ConstEval, ConstFault};
+use crate::pom::{BodyExpressionId, DeclarationId, PatternId};
+
+/// One arm of a branch the probe explores: what it runs, from the locals the branch opened with.
+pub(super) type OpenArm<'a, 'd, 't> = Box<dyn FnOnce(&mut ConstEval<'d, 't>) -> Result<Option<TypeConstant>, ConstFault> + 'a>;
+
+/// What one arm of an explored branch ended with: its result and the locals it left.
+type ArmOutcome = (Result<Option<TypeConstant>, ConstFault>, BTreeMap<DeclarationId, TypeConstant>);
+
+impl<'d, 't> ConstEval<'d, 't> {
+    /// How many branches one probe explores past an unknown before a fault at a branch ends it as any fault does.
+    const MOST_BRANCHES_OPENED: u32 = 1 << 12;
+
+    /// Whether `fault`, met at a branch, is a read the probe explores past: of an unbound param, of the run, or of a form the
+    /// probe does not follow, while the probe has branches left to explore.
+    pub(super) fn opens_branch(&self, fault: &ConstFault) -> bool {
+        let reads_unknown = matches!(fault, ConstFault::UnboundParam { .. } | ConstFault::Dynamic { .. } | ConstFault::Refused { .. });
+        reads_unknown && self.probe.as_ref().is_some_and(|probe| probe.branches_opened < Self::MOST_BRANCHES_OPENED)
+    }
+
+    /// Records the param `fault` reads, when it is a read of one: it decides which way the evaluation goes.
+    pub(super) fn decided_by(&mut self, fault: &ConstFault) {
+        if let (ConstFault::UnboundParam { param, .. }, Some(probe)) = (fault, self.probe.as_mut()) {
+            probe.deciding.push(*param);
+        }
+    }
+
+    /// Reads `expr` as a value beside an operand the probe does not know, only to record the param a read of it names.
+    pub(super) fn read_as_well(&mut self, expr: BodyExpressionId, bindings: &Bindings) {
+        if let Err(fault) = self.fold(expr, bindings)
+            && self.opens_branch(&fault)
+        {
+            self.decided_by(&fault);
+        }
+    }
+
+    /// Binds every name `pattern` binds to an unknown standing for `cause`: the arm it opens is run without knowing the value.
+    pub(super) fn bind_unknowns(&mut self, pattern: PatternId, cause: &ConstFault) {
+        for binding in self.design.pattern_bindings(pattern) {
+            let unknown = self.unknown_from(cause.clone());
+            self.locals.insert(binding, unknown);
+        }
+    }
+
+    /// Every arm of `arms`, the branch `cause` left open, run from the same locals, and their values and locals joined. A leave
+    /// (`return`, `break`, `?`) in an arm goes on as the first one met; a fault the probe does not explore past ends the branch.
+    pub(super) fn run_every_arm(&mut self, cause: ConstFault, arms: Vec<OpenArm<'_, 'd, 't>>) -> Result<Option<TypeConstant>, ConstFault> {
+        if let Some(probe) = self.probe.as_mut() {
+            probe.branches_opened += 1;
+        }
+        let before = self.locals.clone();
+        let mut outcomes: Vec<ArmOutcome> = Vec::new();
+        for arm in arms {
+            self.locals = before.clone();
+            let result = arm(self);
+            outcomes.push((result, std::mem::take(&mut self.locals)));
+        }
+        if let Some(at) = outcomes.iter().position(|(result, _)| matches!(result, Err(ConstFault::Leaves { .. }))) {
+            let (result, locals) = outcomes.swap_remove(at);
+            self.locals = locals;
+            return result;
+        }
+        let (arms_run, mut values) = (outcomes.len(), Vec::new());
+        for (result, _) in &outcomes {
+            match result {
+                Ok(value) => values.push(*value),
+                Err(fault) if self.opens_branch(fault) => self.decided_by(fault),
+                Err(fault) => return Err(fault.clone()),
+            }
+        }
+        self.locals = self.joined_locals(&cause, outcomes.into_iter().map(|(_, locals)| locals).collect());
+        // an arm that read what the probe does not know has no value: the branch's value is unknown
+        if values.len() < arms_run || values.is_empty() {
+            return Ok(Some(self.unknown_from(cause)));
+        }
+        Ok(self.joined_value(&cause, &values))
+    }
+
+    /// The locals after a branch: each local that every arm left with one value keeps it, any other stands for `cause`.
+    fn joined_locals(&mut self, cause: &ConstFault, arms: Vec<BTreeMap<DeclarationId, TypeConstant>>) -> BTreeMap<DeclarationId, TypeConstant> {
+        let mut joined = BTreeMap::new();
+        let names: Vec<DeclarationId> = arms.iter().flat_map(|locals| locals.keys().copied()).collect();
+        for name in names {
+            if joined.contains_key(&name) {
+                continue;
+            }
+            let held: Vec<Option<TypeConstant>> = arms.iter().map(|locals| locals.get(&name).copied()).collect();
+            let value = match held.first().copied().flatten() {
+                Some(first) if held.iter().all(|value| *value == Some(first)) => first,
+                _ => self.unknown_from(cause.clone()),
+            };
+            joined.insert(name, value);
+        }
+        joined
+    }
+
+    /// The value of a branch whose arms gave `values`: the one value they all give, an `Option` of the tag they all give with
+    /// its payload standing for `cause`, else an unknown standing for `cause`.
+    fn joined_value(&mut self, cause: &ConstFault, values: &[Option<TypeConstant>]) -> Option<TypeConstant> {
+        let first = values[0];
+        if values.iter().all(|value| *value == first) {
+            return first;
+        }
+        let tags: Vec<Option<bool>> = values.iter().map(|value| value.and_then(|value| self.composite_of(value)).filter(|composite| composite.kind == CompositeKind::Option).map(|composite| !composite.parts.is_empty())).collect();
+        Some(match tags[0] {
+            Some(tag) if tags.iter().all(|other| *other == Some(tag)) => {
+                let parts = if tag { vec![self.unknown_from(cause.clone())] } else { Vec::new() };
+                self.make(CompositeKind::Option, parts)
+            }
+            _ => self.unknown_from(cause.clone()),
+        })
+    }
+}

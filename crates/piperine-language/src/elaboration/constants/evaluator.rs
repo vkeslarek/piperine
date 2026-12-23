@@ -18,6 +18,8 @@ mod options;
 mod parsed;
 mod patterns;
 mod places;
+mod open_branches;
+mod presence;
 mod arena_marks;
 mod kept_region;
 mod sequences;
@@ -27,6 +29,7 @@ mod tables;
 mod templates;
 
 pub use composite::{CompositeKind, ConstTree};
+pub use presence::ProbedTag;
 
 use std::collections::BTreeMap;
 use piperine_ir::TypeConstant;
@@ -82,6 +85,8 @@ pub struct ConstEval<'d, 't> {
     limits: crate::evaluation::EvaluationLimits,
     /// The steps of the required evaluation in progress.
     steps: crate::evaluation::StepCounter,
+    /// The presence probe in progress, `None` outside one (`presence.rs`).
+    probe: Option<presence::PresenceProbe>,
 }
 
 use std::sync::Arc;
@@ -246,7 +251,7 @@ impl<'d, 't> ConstEval<'d, 't> {
 
     /// An evaluator for the checked design, with no cached constants or active bindings.
     pub fn new(design: &'d Design, types: &'t Types<'d>) -> Self {
-        ConstEval { design, types, constants: BTreeMap::new(), evaluations: 0, locals: BTreeMap::new(), depth: 0, open_lets: Vec::new(), functions: Vec::new(), named_functions: BTreeMap::new(), kept: kept_region::KeptRegion::default(), leaving: None, open_demands: Vec::new(), files: IncludedFiles::new(), composites: Vec::new(), wides: Vec::new(), wides_taken: 0, substitution: crate::types::Substitution::new(), frame_params: Bindings::new(), templates: crate::elaboration::structure::templates::Templates::default(), impls: crate::types::ImplTable::new(design), limits: crate::evaluation::EvaluationLimits::default(), steps: crate::evaluation::StepCounter::default() }
+        ConstEval { design, types, constants: BTreeMap::new(), evaluations: 0, locals: BTreeMap::new(), depth: 0, open_lets: Vec::new(), functions: Vec::new(), named_functions: BTreeMap::new(), kept: kept_region::KeptRegion::default(), leaving: None, open_demands: Vec::new(), files: IncludedFiles::new(), composites: Vec::new(), wides: Vec::new(), wides_taken: 0, substitution: crate::types::Substitution::new(), frame_params: Bindings::new(), templates: crate::elaboration::structure::templates::Templates::default(), impls: crate::types::ImplTable::new(design), limits: crate::evaluation::EvaluationLimits::default(), steps: crate::evaluation::StepCounter::default(), probe: None }
     }
 
     /// How many `const` items this evaluator has folded, each counted once however many times
@@ -358,7 +363,13 @@ impl<'d, 't> ConstEval<'d, 't> {
     /// What `expr` folds to, a composite included: the evaluator's own recursion. An argument the checker lifted by a model's
     /// own `Lift` impl is that impl's `lift` of its value (§3.2.3); the `Some` of an `Option` is read where the argument is.
     pub(super) fn fold(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
-        self.required(|this| this.fold_lifted(expr, bindings))
+        let carried = self.take_carry();
+        let value = self.required(|this| this.fold_lifted(expr, bindings))?;
+        // the one rule of a presence probe: an unknown leaves a fold only into a form that carries it (`presence.rs`)
+        if !carried {
+            self.read_known(expr, value)?;
+        }
+        Ok(value)
     }
 
     /// [`ConstEval::fold`] without the opening of an evaluation: the function values, the lifts and the expression as written.
