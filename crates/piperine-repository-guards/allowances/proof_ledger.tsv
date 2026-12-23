@@ -12,10 +12,6 @@ spec-closure	C319	run lang-elab-analog names no test analog_forms::ref05_ac1_row
 spec-closure	C324	run lang-refusals names no test ref10_ac1_hold_refusal_forms_rs_no_row_refusalowner
 spec-closure	C325	run lang-refusals names no test ref10_ac2_pin_guard_count_owner_rows_stay_four
 spec-closure	C326	run lang-refusals names no test ref10_ac3_phase_empties_row_table_same_commits_delete
-spec-closure	C358	run book names no test inventory_guard::text03_ac1_feature_merges_book_state_cd_121_cd
-spec-closure	C368	run lang-spec names no test text_decisions::proof03_ac4_feature_merges_appendix_c_2_3_g
-spec-closure	C369	run guards-suite names no test repository_records::proof04_ac1_feature_merges_gaps_md_list_no_row
-spec-closure	C370	run guards-suite names no test repository_records::proof04_ac2_feature_merges_appendix_g_record_g1_g2
 spec-closure	C372	run lang-spec names no test compatibility::compat01_ac1_hold_row_four_tables_below_test_source
 spec-closure	C375	run lang-spec names no test compatibility::compat02_ac1_keep_outcome_program_not_change_list_below
 spec-closure	C401	run parity-twins names no test spice::sm22_ac1_adopting_device_run_m_3_matches_ngspice

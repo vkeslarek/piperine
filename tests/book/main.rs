@@ -10,6 +10,7 @@
 mod support {
     pub mod book;
     pub mod chapter;
+    pub mod decisions;
     pub mod faulty;
     pub mod followed;
     pub mod gaps;

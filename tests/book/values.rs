@@ -228,7 +228,7 @@ fn the_monitor_file_runs_its_window_monitor_its_adder_and_its_logic_peek() {
     // "This file watches a node and reports, on every clock edge, whether its voltage is under, inside or
     // over a window"; values~8ad56d03 "The source is a ramp of 1 V/µs, so the node walks through all three
     // zones"; values~6ecca079 "The clock rises at 0.5, 1.5 and 2.5 µs, where the ramp is near 0.5, 1.5 and
-    // 2.5 V"; values~40164879 "if z != zone { emit(…) } prints only when the zone changes. zone on the
+    // 2.5 V"; values~a546713b "if z != zone { emit(…) } prints only when the zone changes. zone on the
     // right still reads the old value"; values~4f830aa0 "The command prints an enum field as the name of
     // its variant, so from=Ok to=Under is a move from Ok to Under" (the command's line is held with the
     // listing). The adder (values#18) runs and the peek that followed it (values#22) is refused, below.
