@@ -12,12 +12,13 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use piperine_abi::raw::leaf;
 use piperine_digital_solver::net::DigitalNetId;
 use piperine_ir::{BodyId, CarrierRole, ChildValue, Ir};
 use piperine_language::elaboration::Elaborator;
 use piperine_language::pom::{Design, DesignDiagnostic, Reflect};
 use piperine_language::types::Types;
-use piperine_plan::{FusionChoice, PlanNetlist, DeriveParamReads};
+use piperine_plan::{CompositeLayout, FusionChoice, PlanNetlist, DeriveParamReads};
 use piperine_solver::device_authoring::InitialValue;
 use piperine_solver::prelude::{
     AnalogVariable, BranchIdentifier, CircuitInstance, AnalysisContext, Keep, CircuitNet, NodeIdentifier, ParamValue,
@@ -55,6 +56,7 @@ use crate::failure::Failure;
 use crate::fusion::{FusionDecision, FusionRunReport};
 use crate::noise::NoiseProbe;
 use crate::held::Held;
+use crate::host_value::HostValue;
 use crate::host::{HostAction, TimedChange, TimedSet};
 use crate::metadata::{DeclaredAlias, Metadata};
 use crate::leaf_input::LeafInput;
@@ -261,6 +263,27 @@ impl ParamTarget {
             return Some(ParamTarget { param: ParamPath { instance: instance.path().to_string(), param: name.to_string() }, leaf: Some(leaf.to_string()) });
         }
         None
+    }
+
+    /// Whether a value of this target replaces the whole of what `other` holds: the same param, and this is all of it or the
+    /// same leaf.
+    pub(crate) fn covers(&self, other: &ParamTarget) -> bool {
+        self.param == other.param && (self.leaf.is_none() || self.leaf == other.leaf)
+    }
+
+    /// `value` as a text this leaf reads: the name of a flag, every digit of a whole number, else the shortest decimal.
+    pub(crate) fn leaf_text(&self, ir: &Ir, value: f64) -> String {
+        let layout = ir.instance_at(&self.param.instance).and_then(|instance| {
+            let param = instance.body().params().iter().find(|param| param.name == self.param.param)?;
+            CompositeLayout::of(ir, &param.value_type)
+        });
+        let is_flag = layout.is_some_and(|layout| layout.leaves().iter().any(|held| Some(&held.name) == self.leaf.as_ref() && held.leaf == leaf::BOOL));
+        match value {
+            _ if is_flag && value == 0.0 => "false".to_string(),
+            _ if is_flag && value == 1.0 => "true".to_string(),
+            _ if value.is_finite() && value.fract() == 0.0 => format!("{value:.0}"),
+            _ => HostValue::Real(value).shown(),
+        }
     }
 
     /// The full path, `<instance>.<param>` and the leaf.

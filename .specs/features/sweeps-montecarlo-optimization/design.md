@@ -270,8 +270,8 @@ impl Batch {
 
 pub struct RunSpec { /* ... */ pub sweep: Option<Sweep>, pub monte_carlo: Option<MonteCarlo>, pub optimize: Option<Optimize>, pub jobs: Option<usize> }
 impl RunSpec {
-    /// This request with `values` added to its params (a real as a number, any other as its text), validated again.
-    pub fn with_values(&self, values: &[(String, HostValue)]) -> Result<RunSpec, Failure>;
+    /// This request with `values` added to its params (a real as a number, any other as its text), validated again. `design` says which param each path names: a value takes the place of all the request gave the same param, however it wrote the path; a leaf of a composite param is written after its whole.
+    pub fn with_values(&self, design: &CompiledDesign, values: &[(String, HostValue)]) -> Result<RunSpec, Failure>;
     /// This request without its batch keys: what one point runs.
     pub fn point(&self) -> RunSpec;
 }
