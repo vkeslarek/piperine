@@ -13,9 +13,8 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::{self, JoinHandle};
 
-use piperine_api::noise::NoiseReport;
 use piperine_api::{
-    CompiledDesign, Project, Verdict, Failure, Metadata, NodeSource, ParamValue, Record, RunSpec, Session,
+    CompiledDesign, Project, Verdict, Failure, Metadata, NodeSource, ParamValue, Record, RunOutcome, RunSpec, Session,
     Settings, Table, TransientStatistics,
 };
 use pyo3::exceptions::PyTypeError;
@@ -54,10 +53,8 @@ enum Command {
     Run,
     /// Read the design's metadata.
     Metadata,
-    /// Read the step counts of a completed transient.
-    Statistics,
-    /// Read the report of a completed noise run.
-    NoiseReport,
+    /// Reads what the run gave beside its table.
+    Outcome,
     /// Give a top node port a source.
     Source {
         /// The node port.
@@ -140,23 +137,27 @@ enum Answer {
     },
     /// The design's metadata.
     Metadata(Result<Metadata, MappedFailure>),
-    /// The step counts of a completed transient, when the run was one.
-    Statistics(Result<Option<StatisticsSnapshot>, MappedFailure>),
-    /// The noise report, when the run took one.
-    NoiseReport(Result<Option<NoiseReport>, MappedFailure>),
+    /// What the run gave beside its table.
+    Outcome(Result<RunOutcome, MappedFailure>),
     /// An action's result.
     Action(Result<(), MappedFailure>),
     /// The worker released the session.
     Closed,
 }
 
+/// Counts by name.
+type NamedCounts = HashMap<&'static str, u64>;
+
+/// The sections of an outcome as the facade reads them: the noise report, and the protocol's and the analog side's counts.
+type OutcomeSections = (Option<NativeNoiseReport>, Option<(NamedCounts, NamedCounts)>);
+
 /// The counts of one transient as owned numbers, by name: the protocol's count of its steps and the
 /// analog side's count of its attempts.
 struct StatisticsSnapshot {
     /// The protocol's counts: accepted steps, instants run, steps retaken, zero-width solves.
-    steps: HashMap<&'static str, u64>,
+    steps: NamedCounts,
     /// The analog side's counts: iterations, accepted and rejected attempts and their causes, jump steps.
-    analog: HashMap<&'static str, u64>,
+    analog: NamedCounts,
 }
 
 impl StatisticsSnapshot {
@@ -224,10 +225,7 @@ impl SessionThread {
             Command::OpenDesign { design, spec } => Answer::Opened(self.keep(design.session(&spec))),
             Command::Run => self.run(),
             Command::Metadata => Answer::Metadata(self.session.as_ref().map_or_else(|| Err(SessionThread::closed()), |session| Ok(session.metadata()))),
-            Command::Statistics => Answer::Statistics(self.session.as_ref().map_or_else(|| Err(SessionThread::closed()), |session| Ok(session.statistics().map(StatisticsSnapshot::of)))),
-            Command::NoiseReport => Answer::NoiseReport(
-                self.session.as_ref().map_or_else(|| Err(SessionThread::closed()), |session| Ok(session.noise_report().cloned())),
-            ),
+            Command::Outcome => Answer::Outcome(self.session.as_ref().map_or_else(|| Err(SessionThread::closed()), |session| Ok(session.outcome().clone()))),
             Command::Source { port, source } => Answer::Action(self.session.as_mut().map_or_else(|| Err(SessionThread::closed()), |session| session.source(&port, source).map_err(|failure| MappedFailure::of(&failure)))),
             Command::SourceAt { port, value, at } => Answer::Action(self.session.as_mut().map_or_else(|| Err(SessionThread::closed()), |session| session.source_at(&port, value, at).map_err(|failure| MappedFailure::of(&failure)))),
             Command::Drive { port, value, at } => Answer::Action(self.session.as_mut().map_or_else(|| Err(SessionThread::closed()), |session| session.drive(&port, value, at).map_err(|failure| MappedFailure::of(&failure)))),
@@ -485,29 +483,19 @@ impl NativeSession {
         }
     }
 
-    /// How the steps of this session's transient were spent, as `(protocol counts, analog counts)`
-    /// by name; `None` before the run and for any other analysis.
+    /// What the run gives beside its table: the report of a noise run, and how the steps of a transient were spent as
+    /// `(protocol counts, analog counts)` by name. Each is `None` before the run and for any other analysis.
     #[getter]
-    fn statistics(&self, py: Python<'_>) -> PyResult<Option<(HashMap<&'static str, u64>, HashMap<&'static str, u64>)>> {
+    fn outcome(&self, py: Python<'_>) -> PyResult<OutcomeSections> {
         let state = self.locked(py)?;
         let commands = NativeSession::commands(&state, py)?;
-        match NativeSession::wait(py, commands, Command::Statistics)? {
-            Answer::Statistics(Ok(snapshot)) => Ok(snapshot.map(|snapshot| (snapshot.steps, snapshot.analog))),
-            Answer::Statistics(Err(mapped)) => Err(NativeSession::mapped(py, mapped)),
-            _ => Err(FailureMap::state(py, "the session worker gave no statistics reply")),
-        }
-    }
-
-    /// The report of the noise run this session took: its rows, totals and groups; `None` before
-    /// the run and for any other analysis.
-    #[getter]
-    fn noise_report(&self, py: Python<'_>) -> PyResult<Option<NativeNoiseReport>> {
-        let state = self.locked(py)?;
-        let commands = NativeSession::commands(&state, py)?;
-        match NativeSession::wait(py, commands, Command::NoiseReport)? {
-            Answer::NoiseReport(Ok(report)) => Ok(report.map(|report| NativeNoiseReport { report })),
-            Answer::NoiseReport(Err(mapped)) => Err(NativeSession::mapped(py, mapped)),
-            _ => Err(FailureMap::state(py, "the session worker gave no noise report reply")),
+        match NativeSession::wait(py, commands, Command::Outcome)? {
+            Answer::Outcome(Ok(outcome)) => {
+                let counts = outcome.statistics.as_ref().map(StatisticsSnapshot::of).map(|snapshot| (snapshot.steps, snapshot.analog));
+                Ok((outcome.noise.map(|report| NativeNoiseReport { report }), counts))
+            }
+            Answer::Outcome(Err(mapped)) => Err(NativeSession::mapped(py, mapped)),
+            _ => Err(FailureMap::state(py, "the session worker gave no outcome reply")),
         }
     }
 

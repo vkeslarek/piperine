@@ -589,9 +589,9 @@ to a model an analysis kind outside the table's last column.
 
 | Host analysis | Built from | The model sees |
 | --- | --- | --- |
-| transfer function, poles and zeros, S-parameters, AC sensitivity | an operating point and the sweep's linearization, with the host's own stimulus, ports or eigenproblem in place of `ac_stim` | `Ac` |
+| transfer function, poles and zeros, S-parameters (the analysis `sp`, with the run keys `ports` and `z0`), AC sensitivity | an operating point and the sweep's linearization, with the host's own stimulus, ports or eigenproblem in place of `ac_stim` | `Ac` |
 | DC sensitivity | `Dc` and the gradients of §21 | `Dc` |
-| distortion, harmonic measures | a transient, and the host's Fourier analysis of its records | `Transient` |
+| distortion, harmonic measures (the run keys `fourier` and `harmonics` of a `transient` or a `pss` run) | a transient, and the host's Fourier analysis of its records | `Transient` |
 | periodic steady state | transients, each continued from the last (§16.4), until the state at the end of a period equals the state at its start | `Transient` |
 | periodic small-signal and periodic noise | a periodic steady state, then the small-signal rule (§11.1) at each point of it | `Transient` for the trajectory, `Ac` or `Noise` for the linearization |
 

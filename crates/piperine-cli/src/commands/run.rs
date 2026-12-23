@@ -213,7 +213,7 @@ impl RunCommand {
             }
             (None, _) => {
                 TextTable::write(table, &mut *out)?;
-                if let Some(report) = session.noise_report() {
+                if let Some(report) = session.outcome().noise.as_ref() {
                     TextTable::write_summary(&Table::summary(report), &mut *out)?;
                 }
             }

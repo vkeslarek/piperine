@@ -23,7 +23,7 @@ pub struct BenchSession {
 impl BenchSession {
     /// What the session says of its fusion: the decision, and the plan's domains and left-out instances.
     pub fn fusion_report(&self) -> &piperine_api::fusion::FusionRunReport {
-        self.session.fusion_report()
+        &self.session.outcome().fusion
     }
 
     /// Compiles a case for `cycles` clock cycles as compiled Rust, a digital-only transient that prints its probe once, at the end.
@@ -120,7 +120,7 @@ impl BenchSession {
         let started = Instant::now();
         let table = self.session.run(&mut sink).unwrap_or_else(|failure| panic!("{}: {failure}", self.case_name));
         let whole = started.elapsed().as_secs_f64();
-        let timing = self.session.run_timing().unwrap_or_else(|| panic!("{}: a transient run observes its steps", self.case_name));
+        let timing = self.session.outcome().timing.unwrap_or_else(|| panic!("{}: a transient run observes its steps", self.case_name));
         let time = BenchRunTime { whole, setup: timing.setup().as_secs_f64(), steps: timing.steps().as_secs_f64(), teardown: timing.teardown().as_secs_f64() };
         (table, time)
     }

@@ -510,7 +510,7 @@ fn noise_table_gives_the_interpolated_psd() {
     let settings = CompileCache::shared().settings();
     let mut session = Session::open(&project, &spec, &settings).unwrap_or_else(|f| panic!("{f}"));
     session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
-    let output = session.noise_report().expect("a report").output.clone();
+    let output = session.outcome().noise.as_ref().expect("a report").output.clone();
     let frequencies = [1e3, 1e4, 1e5, 1e6];
     assert_eq!(output.len(), frequencies.len());
     for (seen, f) in output.iter().zip(frequencies) {
