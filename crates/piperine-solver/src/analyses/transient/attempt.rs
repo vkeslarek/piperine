@@ -10,7 +10,8 @@ use crate::protocol::ProposalBound;
 use crate::prelude::TransientStep;
 use std::collections::HashMap;
 
-use super::{Keep, TransientAnalysisOptions, TransientSolver, UicClamp};
+use super::{Keep, StopTick, TransientAnalysisOptions, TransientSolver, UicClamp};
+use piperine_digital_solver::tick::TickResolution;
 use super::step_control::{StepControlRejection, StepKind, StepPrediction, TimeLoop};
 
 /// What the protocol's analog side of a circuit of devices carries between
@@ -488,14 +489,14 @@ impl TransientSolver<'_> {
         Ok(())
     }
 
-    /// The time of the step toward `to`: `to` itself on a landing; the stop when `to` is the stop's own tick (within half
-    /// a tick of it: the tick before it, which floating point may put just under a tick away, is not the stop); else the
+    /// The time of the step toward `to`: `to` itself on a landing; the stop when `to` is on the stop's own tick (the tick
+    /// before it, which floating point may put just under a tick away, is not the stop); else the
     /// controller's own proposal when it lies within a tick of `to`.
     fn target_time(run: &DeviceRun, to: f64, landing: bool) -> f64 {
         let stop = run.time_loop.stop;
         if landing {
             to
-        } else if (stop - to).abs() < 0.5 * run.sample_point {
+        } else if StopTick::new(stop, TickResolution { seconds_per_tick: run.sample_point }).reaches(to, stop) {
             stop
         } else if run.locates {
             // A design with a `CROSS` watch steps on the tick grid: a located crossing lands
