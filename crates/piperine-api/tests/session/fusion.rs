@@ -96,12 +96,13 @@ fn each_reason_a_run_is_not_fused_is_named() {
         spec.options.time_point_rule = Some(TimePointRule::Declared);
     });
     assert_eq!(both.outcome().fusion.decision.reasons(), &[FusionOff::Asked, FusionOff::DeclaredTimePoints]);
-    // and there are three reasons, no fourth: the match is exhaustive, so a new one fails to compile here until it is named
-    for reason in [FusionOff::Asked, FusionOff::DeclaredTimePoints, FusionOff::SettleEvent] {
+    // and there are four reasons, no fifth: the match is exhaustive, so a new one fails to compile here until it is named
+    for reason in [FusionOff::Asked, FusionOff::DeclaredTimePoints, FusionOff::SettleEvent, FusionOff::Interactive] {
         let text = match reason {
             FusionOff::Asked => "the host asked for no fusion",
             FusionOff::DeclaredTimePoints => "the host asked for the `Declared` time-point rule",
             FusionOff::SettleEvent => "a `settle` event keeps the `Declared` time-point rule in force",
+            FusionOff::Interactive => "the host stops the run at an instant or forces a carrier",
         };
         assert_eq!(reason.text(), text, "{reason:?}");
     }

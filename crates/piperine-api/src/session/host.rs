@@ -16,6 +16,8 @@ use crate::leaf_input::LeafInput;
 use crate::params::{Changed, Derive, Params};
 
 use crate::failure::Failure;
+use crate::host_value::HostValue;
+use crate::run_control::{At, SessionCall};
 use piperine_language::types::LogicPattern;
 use crate::request::RequestAnalysis;
 use crate::session::{ParamPath, ParamTarget, Session};
@@ -54,6 +56,13 @@ pub(crate) enum HostAction {
 }
 
 impl Session {
+    /// Sets the param, or the leaf of a composite param, `path` to `value` at `at`.
+    pub fn set(&mut self, path: &str, value: HostValue, at: At) -> Result<(), Failure> {
+        let _ = (path, value, at);
+        self.admit(SessionCall::Set)?;
+        Err(SessionCall::Set.not_written("T18"))
+    }
+
     /// Drives the discrete `in` port `port` of the top (as written or relative to the top) with
     /// `value` at time `at`: before the run (`at = 0`) the port's initial value, later a commit
     /// at microstep 0 of `at`, so a reaction on its change fires then. A port never driven stays
@@ -192,9 +201,10 @@ impl Session {
     /// stream's full path), before the run: only their records reach the sink. `E0801` for a
     /// name that matches no stream, `E0805` once the session has run.
     pub fn subscribe(&mut self, streams: &[&str]) -> Result<(), Failure> {
-        if self.circuit.is_none() {
-            return Err(Failure::Host { code: "E0805", message: format!("the session has run: it cannot subscribe to {} now", streams.join(", ")) });
-        }
+        self.admit(SessionCall::Subscribe).map_err(|refused| match refused {
+            Failure::Host { code: "E0805", .. } => Failure::Host { code: "E0805", message: format!("the session has run: it cannot subscribe to {} now", streams.join(", ")) },
+            other => other,
+        })?;
         let entries: Vec<String> = streams.iter().map(|s| s.to_string()).collect();
         self.streams.keep(&entries)
     }

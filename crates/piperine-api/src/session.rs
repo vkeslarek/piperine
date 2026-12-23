@@ -26,12 +26,16 @@ use piperine_solver::prelude::{
 };
 use piperine_transpile::{Compiled, ExternalStructure, Settings, Transpiler};
 
+mod force;
 mod fourier_window;
 mod frequency;
+mod last_instant;
 mod link_failure;
+pub(crate) mod live;
 pub(crate) mod observables;
 mod operating_point;
 mod periodic;
+mod read;
 mod resolved_request;
 mod run;
 mod scattering;
@@ -39,9 +43,11 @@ mod sensitivity;
 mod small_signal;
 mod sweep;
 mod transient;
+mod waits;
 
 use frequency::FrequencyRunner;
 pub(crate) use link_failure::LinkFailure;
+use live::RunStage;
 use operating_point::OperatingPointRunner;
 use periodic::PeriodicRunner;
 pub(crate) use resolved_request::ResolvedRequest;
@@ -74,6 +80,7 @@ use crate::run_sink::RunSink;
 use crate::table::Table;
 use crate::table_file::TableFile;
 use crate::project::Project;
+use crate::run_control::SessionCall;
 use crate::request::{RequestAnalysis, RequestOptions, RunSpec};
 use crate::source::NodeSources;
 use crate::compile_timing::{CompileStage, CompileTiming, FrontEndTiming, StageClock};
@@ -99,6 +106,8 @@ pub enum SessionBuilt {
 /// circuit, which holds the loaded library's modules, before the library.
 pub struct Session {
     pub(crate) circuit: Option<CircuitInstance>,
+    /// What the session holds of its run.
+    pub(crate) stage: RunStage,
     /// The design, which other sessions may share.
     pub(crate) design: CompiledDesign,
     spec: RunSpec,
@@ -490,7 +499,7 @@ impl Session {
         context.nodeset = Session::seeds(&circuit, &nodeset)?;
         let table = Session::initial_params(ir, &params, &texts, compiled, &mut circuit)?;
         let compile_timing = design.compile_timing().with_bind(binding.elapsed());
-        Ok(Session { circuit: Some(circuit), design: design.clone(), spec: spec.clone(), probes, swept, streams, plotted: None, context, transfer, noise, with_respect_to, actions: Vec::new(), timed_sets: Vec::new(), sources: NodeSources::default(), params: table, outcome: RunOutcome::opened(fusion), step_stamps: None, compile_timing, table_rows: None })
+        Ok(Session { circuit: Some(circuit), stage: RunStage::Ready, design: design.clone(), spec: spec.clone(), probes, swept, streams, plotted: None, context, transfer, noise, with_respect_to, actions: Vec::new(), timed_sets: Vec::new(), sources: NodeSources::default(), params: table, outcome: RunOutcome::opened(fusion), step_stamps: None, compile_timing, table_rows: None })
     }
 
     /// The param a `dc` run sweeps, resolved against the design; none for any other analysis.
@@ -838,9 +847,17 @@ impl Session {
     /// circuit. A request with a batch key is refused (`P0010`): `Batch::run` runs it.
     pub fn run(&mut self, sink: &mut dyn RunSink) -> Result<Table, Failure> {
         self.refuse_batch()?;
+        self.admit(SessionCall::Run)?;
         let entered = std::time::Instant::now();
         let table = self.run_to_table(sink);
         self.outcome.timing = self.step_stamps.take().and_then(|stamps| stamps.borrow().timing(entered, std::time::Instant::now()));
+        // a refusal before the analysis leaves the circuit, and the session, as they were
+        if self.circuit.is_none() {
+            self.stage = match &table {
+                Ok(_) => RunStage::Over,
+                Err(failure) => RunStage::Failed(failure.duplicate()),
+            };
+        }
         table
     }
 

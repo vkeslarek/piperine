@@ -2,12 +2,25 @@
 //! that observes nothing.
 
 use crate::record::Record;
+use crate::run_control::Progress;
+use crate::table::TableCell;
 
 /// What a host lends a run to observe it: read only, and it never holds the session.
 pub trait RunSink {
     /// One decoded record, as the solver delivers it. A sink that does not say what it does with a record drops it.
     fn record(&mut self, record: &Record) {
         let _ = record;
+    }
+
+    /// One row of a transient's table, its time first, once no later change can reach it: the rows a sink gets are those of
+    /// the table, in order.
+    fn row(&mut self, row: &[TableCell]) {
+        let _ = row;
+    }
+
+    /// One accepted step of a transient: where it is, its stop and how many steps it took.
+    fn progress(&mut self, progress: &Progress) {
+        let _ = progress;
     }
 }
 

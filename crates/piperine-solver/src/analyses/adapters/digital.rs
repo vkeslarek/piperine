@@ -187,6 +187,11 @@ impl DigitalSolverAdapter {
         }
     }
 
+    /// The engine, for a host that reads its plan or checks a write against it while the run is paused.
+    pub(crate) fn engine(&self) -> &EngineDigital {
+        &self.digital
+    }
+
     /// The engine's checkpoint and every net's bytes in it.
     pub(crate) fn state(&self) -> (EngineCheckpoint, Vec<Vec<u8>>) {
         let nets = (0..self.digital.plan().nets.len()).map(|i| self.digital.read_analog(DigitalNetId(i as u32))).collect();

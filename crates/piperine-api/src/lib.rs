@@ -19,6 +19,8 @@
 //! - [`record`]: an `emit` record and its decoding.
 //! - `external_records`: the records of an extern device, read by its descriptor and stamped where their commits come due.
 //! - [`run_sink`]: what a host lends a run to observe it.
+//! - [`run_control`]: what a host says and hears when it runs a transient in pieces: states, waits, stops, instants.
+//! - [`advanced`]: the bound circuit and the elaborated design, for a host that runs an analysis of its own.
 //! - [`batch`]: sweeps, Monte Carlo runs and optimizations over one compiled design.
 //! - [`compiled_design`]: a design built once that opens many sessions.
 //! - [`cancel`]: how another thread asks a run or a batch to stop.
@@ -40,6 +42,7 @@
 
 #![deny(missing_docs)]
 
+pub mod advanced;
 pub mod batch;
 pub mod cancel;
 pub mod compiled_design;
@@ -71,6 +74,7 @@ mod record_file;
 mod render_number;
 pub mod request;
 pub mod compile_timing;
+pub mod run_control;
 pub mod run_sink;
 pub mod run_timing;
 pub mod session;
@@ -81,6 +85,7 @@ pub mod table;
 mod table_file;
 pub mod verdict;
 
+pub use advanced::Advanced;
 pub use batch::{
     Batch, BatchOptions, BatchReport, BatchSink, CheckVerdict, Combine, Distribution, DrawOutcome, DrawResult, DrawScope, Method, MonteCarlo, MonteCarloReport, Objective,
     Optimize, OptimizeReport, OptimizeStop, PointResult, Spread, Sweep, SweepAxis, SweptReport, Unwatched, Vary,
@@ -91,7 +96,7 @@ pub use composite::{CellShape, CompositeCell, VariantShape};
 pub use csv_table::CsvTable;
 pub use json_record::JsonRecord;
 pub use render_number::RenderNumber;
-pub use failure::Failure;
+pub use failure::{Code, Failure};
 pub use fourier::{Fourier, FourierTable, Harmonic};
 pub use held::Held;
 pub use host_value::HostValue;
@@ -102,6 +107,7 @@ pub use plot::Plot;
 pub use probe::{Column, Probe};
 pub use project::{Checked, Project};
 pub use record::{RecordField, Record, Streams};
+pub use run_control::{At, Instant, Progress, SessionState, Stop, StopReason, Wait};
 pub use run_sink::{RunSink, Unobserved};
 pub use request::{FourierRequest, RequestAnalysis, RequestGrid, RequestOverrides, RunSpec};
 pub use compile_timing::{CompileStage, CompileTiming};
@@ -113,7 +119,7 @@ pub use statistics::TransientStatistics;
 pub use leaf_input::LeafInput;
 pub use param_text::ParamText;
 pub use params::{Changed, Derive, Params};
-pub use piperine_solver::prelude::ParamValue;
+pub use piperine_solver::prelude::{CrossDirection, ParamValue};
 pub use piperine_solver::protocol::SideAnalysisKind;
 pub use piperine_ir::TypeFieldsForm;
 pub use number_cell::{FloatCell, FloatFormat, NumberCell, WideCell};

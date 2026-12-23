@@ -17,6 +17,7 @@ use piperine_solver::prelude::{NetId, StepObserver, StepView, StopTick};
 
 use crate::failure::Failure;
 use crate::probe::{Column, Probe};
+use crate::run_sink::RunSink;
 use crate::session::observables::ObservablePath;
 use crate::table::{TableCell, Table};
 use crate::table_file::TableFile;
@@ -229,6 +230,27 @@ impl Recorder {
             let last = if stop.reaches(end, after as f64 * grid.step) { after } else { after - 1 };
             grid.step_limit = grid.step_limit.min(last);
         }
+    }
+
+    /// The rows so far.
+    pub(crate) fn table(&self) -> &Table {
+        unimplemented!("the recorder does not hold its rows as a table yet: host-iii T22 writes it")
+    }
+
+    /// Moves the stop of the grid to the later time `stop`: the multiples after the last row made are still to come.
+    pub(crate) fn extend_stop(&mut self, _stop: f64) {
+        unimplemented!("the recorder's stop does not move yet: host-iii T22 writes it")
+    }
+
+    /// The checks of the end, each time a run reaches its stop: the grid's last rows are made, a file is written out and
+    /// its number of rows given. The recorder stays open (`extend_stop`).
+    pub(crate) fn close(&mut self) -> Result<Option<u64>, Failure> {
+        Err(Failure::Host { code: "P0001", message: "the recorder does not close and stay open yet: host-iii T22 writes it".to_string() })
+    }
+
+    /// Hands `sink` the rows settled since the last call, those no late change can reach any more, in order.
+    pub(crate) fn hand_settled(&mut self, _sink: &mut dyn RunSink) {
+        unimplemented!("the recorder hands no row to a sink yet: host-iii T22 writes it")
     }
 
     /// The time of the last step the observer saw; `None` before the first.

@@ -15,6 +15,17 @@ use crate::host_value::HostValue;
 
 mod report;
 
+/// A diagnostic code (`E0801`, `P0010`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Code(&'static str);
+
+impl Code {
+    /// The code as text.
+    pub fn as_str(self) -> &'static str {
+        self.0
+    }
+}
+
 /// Why a request failed.
 #[derive(Debug)]
 pub enum Failure {
@@ -101,6 +112,14 @@ impl Failure {
             PatternFault::Length(length) => format!("`{text}` for {what} has {length} levels, and the value has {width} (§22.1.4)"),
         };
         Failure::Host { code: "E0702", message }
+    }
+
+    /// The code of this failure; `None` for one that has none.
+    pub fn code(&self) -> Option<Code> {
+        match self {
+            Failure::Host { code, .. } => Some(Code(code)),
+            _ => unimplemented!("the code of a failure of the stage `{}` is not read yet: host-iii T23 writes it", self.stage()),
+        }
     }
 
     /// The stage that failed, as a user reads it.

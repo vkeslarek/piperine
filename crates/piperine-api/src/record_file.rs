@@ -8,7 +8,9 @@ use std::path::{Path, PathBuf};
 use crate::failure::Failure;
 use crate::json_record::JsonRecord;
 use crate::record::Record;
+use crate::run_control::Progress;
 use crate::run_sink::RunSink;
+use crate::table::TableCell;
 
 /// A sink that appends each record to a file, then hands it to the sink of the host.
 pub(crate) struct RecordFile<'s> {
@@ -48,5 +50,15 @@ impl RunSink for RecordFile<'_> {
             }
         }
         self.host.record(record);
+    }
+
+    /// Hands the row to the host: the file holds records alone.
+    fn row(&mut self, row: &[TableCell]) {
+        self.host.row(row);
+    }
+
+    /// Hands the progress to the host.
+    fn progress(&mut self, progress: &Progress) {
+        self.host.progress(progress);
     }
 }

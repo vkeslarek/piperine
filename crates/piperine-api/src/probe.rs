@@ -3,6 +3,7 @@
 //! is written in full or relative to the top; one that names nothing is `E0801`, before any
 //! analysis runs.
 
+use piperine_digital_solver::plan::DigitalPlan;
 use piperine_ir::{BranchKind, Ir, ValueType};
 use piperine_solver::prelude::{AnalogVariable, BranchIdentifier, CircuitInstance, FlowTerm, NodeIdentifier};
 
@@ -411,6 +412,12 @@ impl Probe {
     /// solution, a discrete net to its id in the digital plan. A probe with neither is a
     /// `Failure::Backend` naming its label, before any step.
     pub fn column(&self, circuit: &CircuitInstance) -> Result<Column, Failure> {
+        self.column_in(circuit, circuit.bound().digital.plan())
+    }
+
+    /// [`Probe::column`] with the digital plan given: a live transient holds the engine, and its plan, outside the circuit
+    /// (`Session::digital_plan`).
+    pub(crate) fn column_in(&self, circuit: &CircuitInstance, plan: &DigitalPlan) -> Result<Column, Failure> {
         let none = |why: &str| Failure::Backend(format!("`{}` has no value in the circuit: {why}", self.label()));
         match self {
             Probe::Node { id, .. } => Probe::unknown(circuit, AnalogVariable::Node(id.clone())).ok_or_else(|| none("no unknown of the solution is that node")),
@@ -419,16 +426,14 @@ impl Probe {
             Probe::Empty { .. } => Ok(Column::Empty),
             Probe::OperatingPointVariable { instance, name, value_type, shape, .. } => Ok(Column::Variable { instance: instance.clone(), name: name.clone(), value_type: value_type.clone(), shape: shape.clone() }),
             Probe::Shaped { path, shape, leaf, .. } => {
-                let bound = circuit.bound();
-                let at = bound.digital.plan().net_by_name(path).ok_or_else(|| none("no net of the digital plan has that path"))?.0;
-                if bound.digital.plan().nets[at as usize].count > 0 {
+                let at = plan.net_by_name(path).ok_or_else(|| none("no net of the digital plan has that path"))?.0;
+                if plan.nets[at as usize].count > 0 {
                     return Ok(Column::Array { id: at, shape: shape.clone(), leaf: leaf.clone() });
                 }
                 Ok(Column::Shaped { id: at, path: path.clone(), shape: shape.clone(), leaf: leaf.clone() })
             }
             Probe::Net { path, value_type: ty } | Probe::Param { path, value_type: ty } => {
-                let bound = circuit.bound();
-                let at = bound.digital.plan().net_by_name(path).ok_or_else(|| none("no net of the digital plan has that path"))?.0;
+                let at = plan.net_by_name(path).ok_or_else(|| none("no net of the digital plan has that path"))?.0;
                 Ok(if matches!(self, Probe::Param { .. }) { Column::Param { id: at, value_type: ty.clone() } } else { Column::Net { id: at, value_type: ty.clone() } })
             }
         }

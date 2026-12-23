@@ -11,6 +11,7 @@
 mod clock;
 mod half_bridge;
 mod mcu_cosim;
+mod mode_sequence;
 mod package;
 mod pi_loop;
 mod pwm_filter;

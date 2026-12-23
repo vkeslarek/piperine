@@ -58,6 +58,7 @@ admittance
 admitted
 adopt
 advance
+advanced
 advances
 advancing
 affine
@@ -2317,6 +2318,7 @@ production
 productions
 products
 program
+progress
 project
 projected
 projection
@@ -2750,6 +2752,7 @@ sentences
 sequence
 sequencer
 sequences
+sequencing
 serial
 serialization
 serialize

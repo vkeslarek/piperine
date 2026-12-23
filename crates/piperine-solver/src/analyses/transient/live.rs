@@ -1,6 +1,8 @@
 //! A transient that lives between two calls of its host: it runs until something the host waits for happens, pauses
 //! there, and goes on. Between two calls it is its own parts, held by value beside the circuit it owns; nothing runs and
-//! nothing is borrowed.
+//! nothing is borrowed. `engine_reads` holds what a host reads of its digital engine.
+
+mod engine_reads;
 
 use piperine_analog_solver::crossing::CrossDirection;
 use piperine_analog_solver::error::{AnalogError, SolverDomain};

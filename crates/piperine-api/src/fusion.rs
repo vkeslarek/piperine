@@ -18,6 +18,9 @@ pub enum FusionOff {
     DeclaredTimePoints,
     /// A `settle` event of the design keeps the `Declared` time-point rule in force.
     SettleEvent,
+    /// The host runs the transient in pieces, or forces a carrier: a unit runs several microsteps in one call, and a host
+    /// stops between two.
+    Interactive,
 }
 
 impl FusionOff {
@@ -27,6 +30,7 @@ impl FusionOff {
             FusionOff::Asked => "the host asked for no fusion",
             FusionOff::DeclaredTimePoints => "the host asked for the `Declared` time-point rule",
             FusionOff::SettleEvent => "a `settle` event keeps the `Declared` time-point rule in force",
+            FusionOff::Interactive => "the host stops the run at an instant or forces a carrier",
         }
     }
 }

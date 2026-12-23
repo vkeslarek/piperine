@@ -5,4 +5,5 @@ mod extern_records;
 mod files;
 mod grid;
 mod records;
+mod streams;
 mod traces;
