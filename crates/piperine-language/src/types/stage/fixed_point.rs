@@ -34,7 +34,7 @@ pub(super) struct Propagation {
     /// The decisions that read each decision.
     readers: BTreeMap<StageNode, BTreeSet<StageNode>>,
     /// The decisions that read each value while it was being decided, as `const`.
-    cuts: BTreeMap<(EnvironmentId, DeclarationId), BTreeSet<StageNode>>,
+    cycle_breaks: BTreeMap<(EnvironmentId, DeclarationId), BTreeSet<StageNode>>,
     /// The values decided whose component is still open, in the order they were decided.
     unsettled: Vec<(EnvironmentId, DeclarationId)>,
     /// The decisions to take again, first in first out.
@@ -55,7 +55,7 @@ impl Propagation {
     pub(super) fn cut(&mut self, key: (EnvironmentId, DeclarationId), reader: Option<StageNode>) {
         self.read(StageNode::Value(key.0, key.1), reader);
         if let Some(reader) = reader {
-            self.cuts.entry(key).or_default().insert(reader);
+            self.cycle_breaks.entry(key).or_default().insert(reader);
         }
     }
 
@@ -72,7 +72,7 @@ impl Propagation {
     /// Closes the component whose values start at `mark`: what read one of them as `const` is to be decided again.
     pub(super) fn close(&mut self, mark: usize) {
         for key in self.unsettled.split_off(mark) {
-            for reader in self.cuts.remove(&key).unwrap_or_default() {
+            for reader in self.cycle_breaks.remove(&key).unwrap_or_default() {
                 self.schedule(reader);
             }
         }

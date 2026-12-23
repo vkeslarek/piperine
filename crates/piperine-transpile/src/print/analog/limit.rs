@@ -78,9 +78,9 @@ impl<'a> AnalogPrinter<'a> {
         let Some(site) = self.limit_site(site_index) else {
             return Err(self.unsupported(&format!("limit site {site_index}, found in no statement")));
         };
-        if !matches!(self.ir.expression(site.function), Expression::Closure { .. }) {
+        if !matches!(self.ir.expression(site.function), Expression::Closure { .. } | Expression::FunctionRef(_)) {
             return Err(TranspileError::Unsupported {
-                form: "a `limit` function that is not a closure".into(),
+                form: "a `limit` function that is neither a closure nor a named function".into(),
                 path: format!("body {} e{}", self.body.name(), site.function.index()),
                 origin: self.ir.expression_origin(site.function).clone(),
             });
@@ -108,7 +108,7 @@ impl<'a> AnalogPrinter<'a> {
         t.comment(&format!("{}.analog, `limit` site `{name}`: its input, its function and its seed", self.body.name()), site_origin);
         t.line(&format!("fn {name}_limit_block<R: RuntimeReal>({}) -> {returns} {{", params));
         let mut lines = self.slice_lines(mode, &slice)?;
-        let mut tuple = vec![self.values.expression(site.input)?, self.values.closure(site.function)?];
+        let mut tuple = vec![self.values.expression(site.input)?, self.values.limiter(site.function)?];
         if let Some(seed) = site.seed {
             tuple.push(self.values.expression(seed)?);
         }

@@ -166,7 +166,7 @@ impl BoundDispatchDesign {
     }
 
     /// The design whose `Body` runs `statement` in its `analog` block before it drives 1 V.
-    fn stating(items: &str, statement: &str) -> String {
+    fn with_statement(items: &str, statement: &str) -> String {
         format!(
             "{items}\npub module Body(p: Electrical, n: Electrical) {{}}\nanalog for Body {{ {statement} v(p, n) +> 1.0; }}\n\
              module Top() {{\n    signal b: Electrical;\n    let b1 = Body(b, gnd);\n}}\n"
@@ -1300,7 +1300,7 @@ fn a_recursion_that_emits_in_analog_is_unrolled_or_e0126() {
     }
 }
 
-/// T754, §1 rule 11: `panic` fails the path that runs with its text, `E0104` in a param value and `E0105` in an analog body
+/// §1 rule 11: `panic` fails the path that runs with its text, `E0104` in a param value and `E0105` in an analog body
 /// and in a digital body from a called function, in a statement of an `analog` block that nothing else reads (the condition
 /// probes the node, so the run evaluates it) and in a reaction; a path the condition does not select runs on.
 #[test]
@@ -1308,14 +1308,14 @@ fn a_panic_fails_the_run_from_every_body() {
     let items = "fn boom(x: f64) -> f64 { if x > 0.0 { panic(\"boom\") } else { x } }";
     BoundDispatchDesign::assert_panics_in_every_position(items, "boom(1.0)", "boom");
     BoundDispatchDesign::assert_in_every_position(items, "boom(-1.0)", -1.0);
-    BoundDispatchDesign::assert_run_fails_naming(&BoundDispatchDesign::stating("", "if v(p, n) > -1.0 { panic(\"unread statement\"); }"), "op", "unread statement");
+    BoundDispatchDesign::assert_run_fails_naming(&BoundDispatchDesign::with_statement("", "if v(p, n) > -1.0 { panic(\"unread statement\"); }"), "op", "unread statement");
     let called = "fn check(x: f64) { if x > -1.0 { panic(\"checked\"); } }";
-    BoundDispatchDesign::assert_run_fails_naming(&BoundDispatchDesign::stating(called, "check(v(p, n));"), "op", "checked");
+    BoundDispatchDesign::assert_run_fails_naming(&BoundDispatchDesign::with_statement(called, "check(v(p, n));"), "op", "checked");
     let reaction = "module Top() {}\ndigital for Top { on at(1u) { panic(\"in a reaction\"); } }\n";
     BoundDispatchDesign::assert_run_fails_naming(reaction, "transient", "in a reaction");
 }
 
-/// T756, §1 rule 11: a statement of an `analog` block that can fault runs whether or not a contribution reads it: an
+/// §1 rule 11: a statement of an `analog` block that can fault runs whether or not a contribution reads it: an
 /// `unwrap` of `None`, an index out of range, an integer division by zero, a shift by a negative amount and a call of a
 /// function that divides. `v(p, n) * 0.0` keeps every operand a value of the run that is 0.
 #[test]
@@ -1329,11 +1329,11 @@ fn a_fault_no_contribution_reads_fails_the_run() {
         ("1u8 << (v(p, n) * 0.0 - 1.0) as i8;", "a shift by a negative amount"),
         ("quotient((v(p, n) * 0.0) as i32);", "integer division by zero"),
     ] {
-        BoundDispatchDesign::assert_run_fails_naming(&BoundDispatchDesign::stating(items, statement), "op", text);
+        BoundDispatchDesign::assert_run_fails_naming(&BoundDispatchDesign::with_statement(items, statement), "op", text);
     }
 }
 
-/// T755, §1.2.9: a `str` a method chooses by a `match` over a value of the run is the text of a `panic`, of an `expect`, of
+/// §1.2.9: a `str` a method chooses by a `match` over a value of the run is the text of a `panic`, of an `expect`, of
 /// a comparison and of an order, in an analog body, a called function and a reaction, never refused. `which(x)` is `Low`
 /// for `x < 0` and `High` otherwise, so `v(p, n)` (0 V at the first iterate, then 1 V) picks the arm in the run.
 #[test]
@@ -1350,10 +1350,10 @@ fn a_str_a_method_returns_is_the_text_of_the_fault_and_of_the_record() {
     }
     BoundDispatchDesign::assert_in_every_position(items, "read(1.0)", 11.0);
     BoundDispatchDesign::assert_in_every_position(items, "read(-1.0)", 22.0);
-    BoundDispatchDesign::assert_run_fails_naming(&BoundDispatchDesign::stating(items, "panic(which(v(p, n)).name());"), "op", "above");
+    BoundDispatchDesign::assert_run_fails_naming(&BoundDispatchDesign::with_statement(items, "panic(which(v(p, n)).name());"), "op", "above");
 }
 
-/// T754, §1 rule 11: `panic` in every position a value stands in, as any generic function: with its turbofish, as an
+/// §1 rule 11: `panic` in every position a value stands in, as any generic function: with its turbofish, as an
 /// operand on either side, the value of a typed `let`, an argument and a `match` whose arms all panic.
 #[test]
 fn a_panic_in_a_value_position_takes_its_type_and_fails_the_run() {
@@ -1369,7 +1369,7 @@ fn a_panic_in_a_value_position_takes_its_type_and_fails_the_run() {
     }
 }
 
-/// T754: an `analog` body whose one statement panics, with no contribution, still runs it.
+/// An `analog` body whose one statement panics, with no contribution, still runs it.
 #[test]
 fn a_panic_in_an_analog_body_with_no_contribution_fails_the_run() {
     let design = "module Body(p: Electrical, n: Electrical) {}\nanalog for Body { if v(p, n) > -1.0 { panic(\"nothing contributed\"); } }\n\
