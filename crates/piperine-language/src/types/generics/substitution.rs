@@ -12,8 +12,8 @@ use super::GenericsSolver;
 use super::bounds::BoundCheck;
 use super::given_expression::GivenExpression;
 use super::generics::{GenericBound, GenericParameter, GenericSignature, ParameterDefault, ParameterKind};
-use crate::types::{ConstTerm, GenericValue, Length, Nominal, RecordField, RecordType, CheckedType};
-use crate::types::value::lengths::{EvaluatedInteger, IntegerFolder};
+use crate::types::{ConstTerm, GenericValue, Length, Nominal, RecordField, RecordType, CheckedType, Types};
+use crate::types::value::lengths::{EvaluatedInteger, WrittenNumber};
 use crate::types::value::literal_variables::{LiteralVariables, WidthChoice};
 use crate::pom::Design;
 use crate::evaluation::ConstPosition;
@@ -180,9 +180,9 @@ impl Substitution {
     /// The const argument `term` with a const parameter replaced by the const it is given, and an expression over const
     /// parameters folded to its value once every parameter it reads is given a value (`{ M + 1 }` with `M = 2` is `3`, §3.8.5,
     /// §3.8.9); an expression that reads a parameter given no value stays symbolic.
-    pub fn folded_term(&self, design: &Design, term: &ConstTerm) -> ConstTerm {
+    pub fn folded_term(&self, types: &Types<'_>, term: &ConstTerm) -> ConstTerm {
         match self.apply_term(term) {
-            written @ (ConstTerm::Expression(_) | ConstTerm::Given(_)) => self.number_of(design, &written).map_or(written, ConstTerm::Value),
+            written @ (ConstTerm::Expression(_) | ConstTerm::Given(_)) => self.number_of(types, &written).map_or(written, ConstTerm::Value),
             replaced => replaced,
         }
     }
@@ -190,13 +190,13 @@ impl Substitution {
     /// The integer `term` is once the const parameters it reads have the numbers this gives them, `None` while one has none or
     /// when the term does not fold. An expression given its arguments is folded over what they are, not over what this gives
     /// the parameters of its item.
-    fn number_of(&self, design: &Design, term: &ConstTerm) -> Option<i128> {
-        let fold = |expression, values| IntegerFolder::with_values(design, values).fold(expression, 16).and_then(|value| i128::try_from(value).ok());
+    fn number_of(&self, types: &Types<'_>, term: &ConstTerm) -> Option<i128> {
+        let fold = |expression, values| types.fold_with(expression, values).and_then(|value| i128::try_from(value).ok());
         match term {
             ConstTerm::Value(number) => Some(*number),
             ConstTerm::Param(parameter) => self.const_values().get(parameter).and_then(|number| i128::try_from(*number).ok()),
             ConstTerm::Expression(expression) => fold(*expression, self.const_values()),
-            ConstTerm::Given(given) => fold(given.expression(), given.values(&|argument| self.number_of(design, argument), &|_| None)),
+            ConstTerm::Given(given) => fold(given.expression(), given.values(&|argument| self.number_of(types, argument), &|_| None)),
             // the body that places the module knows it
             ConstTerm::Placed(_) | ConstTerm::Bool(_) | ConstTerm::Width(_) | ConstTerm::Inferred(_) => None,
         }
@@ -217,20 +217,20 @@ impl Substitution {
     /// `ty` with every bound parameter replaced, and each const term it holds that is an expression over const parameters (the
     /// length of `[f64; N + 1]`, the argument of `Inner<{ N + 1 }>`) folded once every parameter it reads is given a value; one
     /// given a parameter of another item keeps the expression with what it is given ([`GivenExpression`]).
-    pub fn instantiate(&self, design: &Design, ty: &CheckedType) -> CheckedType {
-        let replaced = self.apply(&ty.replacing_terms(&|term| self.opened_term(design, term)));
+    pub fn instantiate(&self, types: &Types<'_>, ty: &CheckedType) -> CheckedType {
+        let replaced = self.apply(&ty.replacing_terms(&|term| self.opened_term(types.design, term)));
         // what is left to fold is written with its arguments: nothing this replaces is read a second time
         let settled = Substitution::new();
         replaced.reading_terms(&|term| match term {
-            ConstTerm::Given(_) => settled.number_of(design, term),
+            ConstTerm::Given(_) => settled.number_of(types, term),
             _ => None,
         })
     }
 
     /// `value` with every bound parameter replaced, a constant folded as [`Substitution::folded_term`] folds it.
-    pub fn folded_value(&self, design: &Design, value: &GenericValue) -> GenericValue {
+    pub fn folded_value(&self, types: &Types<'_>, value: &GenericValue) -> GenericValue {
         match value {
-            GenericValue::Const(term) => GenericValue::Const(self.folded_term(design, term)),
+            GenericValue::Const(term) => GenericValue::Const(self.folded_term(types, term)),
             other => self.apply_value(other),
         }
     }
@@ -574,7 +574,7 @@ impl GenericsSolver<'_, '_> {
             BodyExpressionKind::Literal(lit) => match &lit.kind {
                 LiteralKind::Bool(value) => return Some(ConstTerm::Bool(*value)),
                 LiteralKind::Integer(_) => {
-                    if let Some(value) = self.expressions().fold_integer(expr, u8::MAX) {
+                    if let Some(value) = WrittenNumber::of(self.state.design, expr) {
                         return i128::try_from(value).ok().map(ConstTerm::Value);
                     }
                 }
@@ -599,15 +599,12 @@ impl GenericsSolver<'_, '_> {
             }
             _ => {}
         }
-        if let Some(value) = self.expressions().fold_integer(expr, u8::MAX) {
-            return i128::try_from(value).ok().map(ConstTerm::Value);
-        }
         // `{ count }` over a param of the module: the elaborator folds it per body variant, which makes the param structural
         if self.reads_module_param(expr) {
             self.expressions().type_deferred(file, expr);
             return Some(ConstTerm::Expression(self.canonical_length(expr)));
         }
-        // what the folder cannot read off the expression is typed and evaluated in demand order (P3.2)
+        // a constant is typed and evaluated in demand order (P3.2)
         match self.expressions().evaluated_integer(file, expr, position) {
             EvaluatedInteger::Value(value) => return i128::try_from(value).ok().map(ConstTerm::Value),
             EvaluatedInteger::Reported => return None,
@@ -670,17 +667,6 @@ impl GenericsSolver<'_, '_> {
             GenericArgumentNode::Const(expr) => self.mentions_generic_parameter(*expr),
             GenericArgumentNode::Type(ty) => self.const_parameter_named_by(*ty).is_some(),
         })
-    }
-
-    /// Whether the const expression `expr` calls a function anywhere in it: its value is one only evaluation gives.
-    pub(in crate::types) fn holds_call(&self, expr: BodyExpressionId) -> bool {
-        match &self.state.design.expression_node(expr).kind {
-            BodyExpressionKind::Call { .. } | BodyExpressionKind::MethodCall { .. } => true,
-            BodyExpressionKind::Parenthesized(inner) | BodyExpressionKind::Unary { expression: inner, .. } | BodyExpressionKind::Cast { expression: inner, .. } => self.holds_call(*inner),
-            BodyExpressionKind::Binary { left, right, .. } => self.holds_call(*left) || self.holds_call(*right),
-            BodyExpressionKind::Block(block) => block.statements.iter().any(|statement| matches!(&self.state.design.statement_node(*statement).kind, BodyStatementKind::Expression { expression, .. } if self.holds_call(*expression))),
-            _ => false,
-        }
     }
 
     /// Whether the const expression `expr` reads a param of a module anywhere in it (`[Bit; n]`, `[Bit; n + 1]`): an

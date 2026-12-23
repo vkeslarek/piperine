@@ -8,6 +8,7 @@ use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressio
 
 use crate::types::check::TypeCheckContext;
 use super::ModuleTyping;
+use crate::evaluation::ConstPosition;
 use crate::types::{ConstTerm, Length, CheckedType};
 
 impl ModuleTyping<'_, '_> {
@@ -47,7 +48,7 @@ impl ModuleTyping<'_, '_> {
     fn loop_length(&mut self, generation: DeclarationId) -> Length {
         let DeclarationKind::Generation(GenerationData::For { iter, .. }) = &self.state.design.declaration_data(generation).kind else { return Length::Fixed(0) };
         if let BodyExpressionKind::Range { low: Some(lo), high: Some(hi), inclusive } = &self.state.design.expression_node(*iter).kind
-            && let (Some(low), Some(high)) = (self.expressions().fold_integer(*lo, 16), self.expressions().fold_integer(*hi, 16))
+            && let (Some(low), Some(high)) = (self.expressions().fold_integer(*lo, ConstPosition::RangeIndexBound), self.expressions().fold_integer(*hi, ConstPosition::RangeIndexBound))
         {
             return Length::Fixed(u64::try_from(high.saturating_sub(low) + u128::from(*inclusive)).unwrap_or(u64::MAX));
         }

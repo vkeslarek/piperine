@@ -334,3 +334,31 @@ fn a_length_and_a_local_type_over_a_call_are_the_value_of_the_call() {
         assert_eq!(WrittenPosition::value_of(&source), Ok(value.to_string()), "{form}: {source}");
     }
 }
+
+#[test]
+fn a_length_has_the_value_its_expression_has_at_its_types() {
+    // §1 rule 6, §1.4.5: `254u8 + 4u8` wraps to 2 and `300 as u8` is 300 - 256 = 44, in the value of a repeat as in its type, whether
+    // the constant is written out or read over a const generic; plain literals are exact: 3_000_000_001 - 3_000_000_000 + 2 is 3
+    let items = "fn count() -> usize { let a: [f64; 2] = [1.0; (254u8 + 4u8) as usize]; a.len() }\n\
+                 fn wide<const N: usize>() -> usize { let a = [1.0; (N as u8) as usize]; a.len() }\n\
+                 fn exact() -> usize { let a = [1.0; 3_000_000_000 + 1 - 3_000_000_000 + 2]; a.len() }\n";
+    for (form, value) in [("count()", "2"), ("wide::<300>()", "44"), ("exact()", "3")] {
+        let source = format!("{items}module Top() {{ p: usize = {form}; }}");
+        assert_eq!(WrittenPosition::value_of(&source), Ok(value.to_string()), "{form}: {source}");
+    }
+}
+
+#[test]
+fn the_width_of_a_written_repr_is_the_value_of_its_constant() {
+    // §2 rule 2: `WIDTH` is a const like any other, so a call gives it; a pair of `Phase` and a `bool` has 2 + 1 levels
+    let source = "fn levels() -> u32 { 2 }\n\
+                  enum Phase { Off, On }\n\
+                  impl Repr for Phase {\n\
+                      const WIDTH: u32 = levels();\n\
+                      fn encode(self) -> [bool; 2] { match self { Phase::Off => [true, false], Phase::On => [false, true] } }\n\
+                      fn decode(levels: [bool; 2]) -> Option<Phase> { if levels[0] { Some(Phase::Off) } else { Some(Phase::On) } }\n\
+                  }\n\
+                  #[derive(Repr)]\nstruct Pair { phase: Phase, flag: bool }\n\
+                  module Top() { p: usize = Pair::WIDTH as usize; }";
+    assert_eq!(WrittenPosition::value_of(source), Ok("3".to_string()));
+}

@@ -4,7 +4,7 @@
 //! `E0181`, §5.2.15).
 
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{BodyTypeId, DeclarationId, DeclarationKind, Design, BodyExpressionId, FileId, GenericArgumentNode, GenericParamData, LanguageItem, NatureKind, PomResolution};
+use crate::pom::{BodyTypeId, DeclarationId, DeclarationKind, BodyExpressionId, FileId, GenericArgumentNode, GenericParamData, LanguageItem, NatureKind, PomResolution};
 
 use crate::types::check::Checker;
 use super::AnalogTyping;
@@ -31,11 +31,12 @@ impl ResolveImpl {
     /// This `impl` for a carrier that holds a `carried`: its parameters are what its `V` meeting `carried` gives them (§4
     /// rule 8, the `impl` is chosen with the nature's arguments). `None` when it is written for other arguments of the nature.
     /// The bound of a nature parameter is its own `impl` and is given whole.
-    pub fn at(&self, design: &Design, carried: &CheckedType) -> Option<ResolveImpl> {
+    pub fn at(&self, impls: &ImplTable<'_>, carried: &CheckedType) -> Option<ResolveImpl> {
+        let design = impls.design();
         if !matches!(design.declaration_data(self.implementation).kind, DeclarationKind::Impl(_)) {
             return Some(self.clone());
         }
-        if !ImplTable::carries(design, self.implementation, carried) {
+        if !impls.carries(self.implementation, carried) {
             return None;
         }
         let signature = GenericSignature::of(design, self.implementation);
@@ -61,8 +62,8 @@ impl<'checker, 'design> ResolveImpls<'checker, 'design> {
 
     /// The `impl`s of `nature` for a carrier of it that holds a `carried`, in declaration order.
     pub(in crate::types) fn of_carrier(&mut self, nature: DeclarationId, carried: &CheckedType) -> Vec<ResolveImpl> {
-        let design = self.checker.state.design;
-        self.of(nature).iter().filter_map(|written| written.at(design, carried)).collect()
+        let impls = std::rc::Rc::clone(&self.checker.state.traits);
+        self.of(nature).iter().filter_map(|written| written.at(&impls, carried)).collect()
     }
 
     /// Whether the arguments a carrier of `nature` that holds a `carried` gives each `impl` written for it satisfy the bounds of
@@ -234,7 +235,7 @@ impl AnalogTyping<'_, '_> {
     /// holds, mismatching with `code`.
     pub(in crate::types) fn check_drive_value(&mut self, target: &crate::types::carrier::element_target::DriveTarget, value: BodyExpressionId, code: &'static str) {
         let resolved = match self.state.result.carriers.get(&target.carrier).map(CheckedType::innermost) {
-            Some(CheckedType::Carrier { nature, value }) if super::nature_rules::NatureRules::of_carrier(self.state.design, *nature, value).resolved => Some((*nature, (**value).clone())),
+            Some(CheckedType::Carrier { nature, value }) if super::nature_rules::NatureRules::of_carrier(&self.state.traits, *nature, value).resolved => Some((*nature, (**value).clone())),
             _ => None,
         };
         match resolved.map(|(nature, carried)| (nature, carried, target.levels)) {

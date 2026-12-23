@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-use crate::evaluation::DemandChain;
+use crate::evaluation::{ConstPosition, DemandChain};
 
 use crate::refusal::{Refusal, RefusedForm};
 use crate::msl::{Diagnostic, Span};
@@ -122,7 +122,21 @@ pub(super) struct Diagnostics {
 impl<'d> CheckState<'d> {
     /// The empty state of a check of `design`.
     fn new(design: &'d Design) -> Self {
-        let traits = std::rc::Rc::new(super::ImplTable::new(design));
+        let traits = super::ImplTable::new(design);
+        let lengths = traits.written_lengths();
+        if lengths.is_empty() {
+            return Self::over(design, traits);
+        }
+        // the lengths the headers write (`impl Bit<[bool; W]>`) are evaluated by a check of their own, whose faults the check of
+        // the `impl` says again
+        let mut reader = Checker { state: Self::over(design, traits.clone()), worklist: DeclarationWorklist::default(), judges_declarations: false };
+        let numbers = lengths.into_iter().filter_map(|length| reader.expressions().fold_integer(length, ConstPosition::ArrayLength).map(|number| (length, number))).collect();
+        Self::over(design, traits.with_lengths(&numbers))
+    }
+
+    /// The empty state of a check of `design` that reads its traits and `impl`s in `traits`.
+    fn over(design: &'d Design, traits: super::ImplTable<'d>) -> Self {
+        let traits = std::rc::Rc::new(traits);
         CheckState {
             design,
             diagnostics: Diagnostics::default(),
@@ -196,6 +210,7 @@ impl<'d> Checker<'d> {
         self.drain();
         let settled = self.state.literals.settled();
         self.state.result.settle_float_widths(&settled);
+        self.state.result.settled_literals = super::Substitution::new();
         let headers = Checker::new(self.state.design).every_impl_header();
         self.state.result.adopt_impl_headers(headers);
         for found in Checker::new(self.state.design).declaration_diagnostics() {
@@ -280,6 +295,8 @@ impl<'d> Checker<'d> {
                 crate::types::generics::bounds::BoundCheck::new(&mut self).record_impl_header(decl);
             }
         }
+        let settled = self.state.literals.settled();
+        self.state.result.settle_float_widths(&settled);
         self.state.result
     }
 

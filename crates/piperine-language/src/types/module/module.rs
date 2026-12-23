@@ -74,7 +74,7 @@ impl ModuleTyping<'_, '_> {
 
     /// Whether `ty` is a carrier of a nature that combines drives, or an array of them.
     fn is_resolved(&self, ty: &CheckedType) -> bool {
-        matches!(ty.innermost(), CheckedType::Carrier { nature, value } if NatureRules::of_carrier(self.state.design, *nature, value).resolved)
+        matches!(ty.innermost(), CheckedType::Carrier { nature, value } if NatureRules::of_carrier(&self.state.traits, *nature, value).resolved)
     }
 
     /// `name: T = default where cond;`: `T` is a value type a param may hold (§8.1.15), a number, `bool`, an enum, `str`, a module (its value a template `Name { params }`) or a struct, tuple, array or `Option` of them, or a function type; `where` is `bool` (`E0318`).
@@ -750,7 +750,7 @@ impl ModuleTyping<'_, '_> {
             // the element as the source names it: `mem[2]`, `lanes[1].a` for a field of an array of bundles
             let name = self.state.design.element_naming(decl).name(&element.subscript());
             // a resolved carrier has as many drives as modules hand it down or define it (§5.2.1): nothing here is a second one
-            if matches!(self.state.result.carriers.get(&decl).map(CheckedType::innermost), Some(CheckedType::Carrier { nature, value }) if NatureRules::of_carrier(self.state.design, *nature, value).resolved) {
+            if matches!(self.state.result.carriers.get(&decl).map(CheckedType::innermost), Some(CheckedType::Carrier { nature, value }) if NatureRules::of_carrier(&self.state.traits, *nature, value).resolved) {
                 continue;
             }
             let twice = given.give(decl, element);
@@ -821,7 +821,7 @@ impl ModuleTyping<'_, '_> {
             }) else {
                 continue;
             };
-            if NatureRules::of_carrier(self.state.design, nature, &value).resolved {
+            if NatureRules::of_carrier(&self.state.traits, nature, &value).resolved {
                 self.analog().missing_resolved_initial_value(decl);
                 continue;
             }
@@ -833,7 +833,7 @@ impl ModuleTyping<'_, '_> {
             if !self.carriers().has_initial(decl) {
                 self.reach_written_defaults(&value);
             }
-            if !is_carrier || self.carriers().has_initial(decl) || !NatureRules::of_carrier(self.state.design, nature, &value).one_driver || self.trait_typing().implements(&value, DerivedTrait::Default) {
+            if !is_carrier || self.carriers().has_initial(decl) || !NatureRules::of_carrier(&self.state.traits, nature, &value).one_driver || self.trait_typing().implements(&value, DerivedTrait::Default) {
                 continue;
             }
             // each element needs its own driver: the elements no driver names have neither value nor initial value (§3.3.4, §8.2.20)

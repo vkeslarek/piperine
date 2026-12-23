@@ -85,14 +85,6 @@ impl Bindings {
         self.values.get(&param).copied()
     }
 
-    /// The params bound to a non-negative integer, as the integer folder reads them.
-    pub(in crate::elaboration) fn counts(&self) -> BTreeMap<DeclarationId, u128> {
-        self.values.iter().filter_map(|(decl, value)| match value {
-            TypeConstant::Integer(count) => u128::try_from(*count).ok().map(|count| (*decl, count)),
-            _ => None,
-        }).collect()
-    }
-
     /// These bindings with those of `other` added: `other` wins where both bind a name.
     pub(in crate::elaboration) fn overlaid(&self, other: &Bindings) -> Bindings {
         let mut merged = self.clone();

@@ -183,7 +183,7 @@ impl ExpressionTyping<'_, '_> {
         Some(CheckedType::Array(Box::new(element), length))
     }
 
-    /// The length `len` of an array type or an array repeat: a number the folder reads off it, a length over const
+    /// The length `len` of an array type or an array repeat: a number, a length over const
     /// parameters, one that reads a module param, or the value the evaluator gives it in demand order (P3.2). `Some(None)`
     /// when it has none and no diagnostic said so yet, `None` when one did.
     fn constant_length(&mut self, file: FileId, len: BodyExpressionId) -> Option<Option<Length>> {
@@ -229,7 +229,9 @@ impl ExpressionTyping<'_, '_> {
         if !self.generics().reads_module_param(len) {
             return None;
         }
-        self.infer(len)?;
+        let file = self.file_of_expression(len);
+        self.type_deferred(file, len);
+        self.state.result.value_type(len)?;
         Some(Length::Generic(ConstTerm::Expression(self.generics().canonical_length(len))))
     }
 
@@ -241,10 +243,8 @@ impl ExpressionTyping<'_, '_> {
             // `[bool; T::WIDTH]`: the level count of the type argument, known at the instantiation (§2)
             None if let Some(parameter) = self.generics().width_parameter_of(len) => Some(Length::Generic(ConstTerm::Width(parameter))),
             None if self.generics().mentions_generic_parameter(len) => {
-                if self.generics().holds_call(len) {
-                    let file = self.file_of_expression(len);
-                    self.type_deferred(file, len);
-                }
+                let file = self.file_of_expression(len);
+                self.type_deferred(file, len);
                 self.generics().defer_constant(len);
                 Some(Length::Generic(ConstTerm::Expression(self.generics().canonical_length(len))))
             }
