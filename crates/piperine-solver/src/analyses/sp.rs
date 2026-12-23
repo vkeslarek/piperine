@@ -32,6 +32,7 @@
 use piperine_abi::shape::specification::LinkageKind;
 use piperine_analog_solver::netlist::{AnalogReference, AnalogVariable, NodeIdentifier};
 use crate::analyses::AnalysisContext;
+use crate::analyses::adapters::HostHooks;
 use crate::analyses::ac::AcSweepAnalysisOptions;
 use crate::analyses::dc::{DcSolver, PortTermination};
 use crate::circuit::instance::CircuitInstance;
@@ -151,6 +152,16 @@ impl<'a> SpSolver<'a> {
         options: SpOptions,
         context: AnalysisContext,
     ) -> crate::circuit::result::Result<Self> {
+        Self::observed_by(circuit, options, context, Default::default())
+    }
+
+    /// As [`new`](Self::new), the operating point delivered to the host's sink of `host`, as an `ac` run delivers its own.
+    pub(crate) fn observed_by(
+        circuit: &'a mut CircuitInstance,
+        options: SpOptions,
+        context: AnalysisContext,
+        host: HostHooks<'_>,
+    ) -> crate::circuit::result::Result<Self> {
         AnalysisContext::initialize_global();
         circuit.setup_all(&context)?;
 
@@ -164,7 +175,9 @@ impl<'a> SpSolver<'a> {
 
         let terminations = resolved.iter().map(ResolvedPort::termination).collect();
         // the models see `Ac` in the whole run, at this operating point as in the sweep (§16.3)
-        let dc_point = DcSolver::terminated(circuit, context.clone(), terminations)?.linked_as(LinkageKind::AnalysisAc).solve()?;
+        let mut operating_point = DcSolver::terminated(circuit, context.clone(), terminations)?.linked_as(LinkageKind::AnalysisAc);
+        operating_point.host = host;
+        let dc_point = operating_point.solve()?;
 
         let size = circuit.netlist().max_index().map(|i| i + 1).unwrap_or(0);
         let mut system = SpSystem {

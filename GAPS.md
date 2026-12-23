@@ -180,8 +180,6 @@ carrier, wrapping arithmetic, an integer division by zero as a fault naming the 
   names the refusal.
 - **`ir-rust` refuses** `UInt<N>`/`Int<N>` with N outside 1..=64 by name; the ABI's leaves end at
   64 bits.
-- **A DC sweep's points deliver no records**, so a `dc` run of a design with a record stream is `P0010`
-  before anything compiles; `piperine test` counts it `FAIL <name> (did not run)`.
 
 ### 4.8 Diagnostics that are loud and say too little
 

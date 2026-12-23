@@ -10,6 +10,7 @@ use piperine_abi::shape::specification::LinkageKind;
 use piperine_analog_solver::netlist::{AnalogReference, AnalogVariable, NodeIdentifier};
 use crate::analyses::transfer_input::{ResolvedTransferInput, TransferInput};
 use crate::analyses::AnalysisContext;
+use crate::analyses::adapters::HostHooks;
 use crate::analyses::dc::DcSolver;
 use crate::circuit::instance::CircuitInstance;
 use piperine_analog_solver::math::faer::FaerSymbolicMatrix;
@@ -102,11 +103,23 @@ impl<'a> TransferFunctionSolver<'a> {
         options: TransferFunctionAnalysisOptions,
         context: AnalysisContext,
     ) -> crate::circuit::result::Result<Self> {
+        Self::observed_by(circuit, options, context, Default::default())
+    }
+
+    /// As [`new`](Self::new), the operating point delivered to the host's sink of `host`, as an `ac` run delivers its own.
+    pub(crate) fn observed_by(
+        circuit: &'a mut CircuitInstance,
+        options: TransferFunctionAnalysisOptions,
+        context: AnalysisContext,
+        host: HostHooks<'_>,
+    ) -> crate::circuit::result::Result<Self> {
         AnalysisContext::initialize_global();
         circuit.setup_all(&context)?;
 
         // Solve the operating point; the models see `Ac` (§16.3)
-        let dc_point = DcSolver::under(circuit, context.clone(), LinkageKind::AnalysisAc)?.solve()?;
+        let mut operating_point = DcSolver::under(circuit, context.clone(), LinkageKind::AnalysisAc)?;
+        operating_point.host = host;
+        let dc_point = operating_point.solve()?;
 
         // Resolve the input: a voltage source's branch row, or a current source's two node rows
         let input = options.input.resolve(circuit.netlist(), piperine_analog_solver::error::SolverDomain::Tf)?;
