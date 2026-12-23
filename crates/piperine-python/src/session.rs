@@ -3,19 +3,20 @@
 //!
 //! The Rust session lives on its own worker thread: every call sends one owned command and waits
 //! with the GIL released, so other Python threads run while a native build or simulation works.
-//! A session is used from the thread that made it; another thread is refused by name. One operation is in flight per session: the
-//! only second call a thread can make is one from a sink, which is refused before a command is sent. A sink is called on the
-//! calling thread while the worker waits for it (`sink`), so no Python runs inside the solver's thread.
+//! Any thread may call. One operation is in flight per session: a second call, of another thread or of a sink, is refused
+//! before a command is sent. A sink is called on the calling thread while the worker waits for it (`sink`), so no Python runs
+//! inside the solver's thread.
 //!
 //! A run ends where it is when its `cancel` token is cancelled, by another thread or by a signal whose handler raises while the
 //! calling thread waits (`KeyboardInterrupt`). The cancel a signal or a sink made is taken back once the run answered, so a
-//! suspended transient goes on; a cancel of another holder of the token stays.
+//! suspended transient goes on; a cancel of another holder of the token stays. Python handles signals on its main thread only,
+//! so Ctrl-C does not reach a call another thread makes.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::thread::{self, JoinHandle, ThreadId};
+use std::thread::{self, JoinHandle};
 
 use piperine_api::{
     At, CancelToken, CompiledDesign, Failure, HostValue, Metadata, NodeSource, Project, Record, RequestAnalysis, RunOutcome, RunSpec,
@@ -153,6 +154,8 @@ enum RunCall {
     AnalyzeHere {
         /// The analysis.
         analysis: RequestAnalysis,
+        /// What it prints; empty for the entries of the run's `print` it can give.
+        print: Vec<String>,
     },
 }
 
@@ -340,7 +343,7 @@ impl SessionThread {
         let outcome = self.with(|session| match call {
             RunCall::Run => session.run(&mut sink).map(CallResult::Table),
             RunCall::RunUntil { waits, stop } => session.run_until(&waits, stop, &mut sink).map(CallResult::Stop),
-            RunCall::AnalyzeHere { analysis } => session.analyze_here(analysis, &mut sink).map(CallResult::Table),
+            RunCall::AnalyzeHere { analysis, print } => session.analyze_here(analysis, &print, &mut sink).map(CallResult::Table),
         });
         let state = self.session.as_ref().map_or(SessionState::Failed, Session::state);
         Answer::Ran(RunAnswer { outcome, records: sink.delivered, state })
@@ -358,10 +361,8 @@ struct WorkerState {
     commands: Option<Sender<Request>>,
     /// The worker thread; joined on close and drop.
     join: Option<JoinHandle<()>>,
-    /// The records delivered by every call, in order; kept after `close`.
+    /// The records the run delivered, in order; kept after `close`. Those of `analyze_here` are its result's.
     records: Vec<Record>,
-    /// The records of the run itself, which the verdict judges: those of `analyze_here` are not among them.
-    judged: Vec<Record>,
     /// The verdict of the completed run; `None` before one, while it is suspended and after a failed one.
     verdict: Option<Verdict>,
 }
@@ -394,8 +395,6 @@ pub(crate) struct NativeSession {
     built_source: Option<PathBuf>,
     /// The token of the request, which stops the run: the caller's `cancel`, else one of the session's own.
     token: CancelToken,
-    /// The thread that made the session, the only one that may use it.
-    owner: ThreadId,
 }
 
 impl NativeSession {
@@ -425,12 +424,11 @@ impl NativeSession {
         let answer = NativeSession::wait(py, commands.clone(), opening)?;
         match answer {
             Answer::Opened(Ok(opened)) => Ok(NativeSession {
-                state: Mutex::new(WorkerState { commands: Some(commands), join: Some(join), records: Vec::new(), judged: Vec::new(), verdict: None }),
+                state: Mutex::new(WorkerState { commands: Some(commands), join: Some(join), records: Vec::new(), verdict: None }),
                 top: opened.top,
                 built_kind: opened.built_kind,
                 built_source: opened.built_source,
                 token,
-                owner: thread::current().id(),
             }),
             Answer::Opened(Err(mapped)) => {
                 drop(commands);
@@ -488,10 +486,9 @@ impl NativeSession {
         let mut state = self.locked(py)?;
         let commands = NativeSession::commands(&state, py)?;
         let (answer, interrupted) = self.running(py, commands, call, sink)?;
-        state.records.extend(answer.records.iter().cloned());
-        state.judged.extend(answer.records);
+        state.records.extend(answer.records);
         match (&answer.outcome, answer.state) {
-            (Ok(_), SessionState::Finished(_)) => state.verdict = Some(Verdict::judge(&state.judged)),
+            (Ok(_), SessionState::Finished(_)) => state.verdict = Some(Verdict::judge(&state.records)),
             (_, SessionState::Failed) => state.verdict = None,
             _ => {}
         }
@@ -504,12 +501,9 @@ impl NativeSession {
         FailureMap::mapped(py, &mapped)
     }
 
-    /// The state, or the refusal of another thread and of a call a sink makes while its run works.
+    /// The state, or the busy refusal of a second call in flight.
     fn locked(&self, py: Python<'_>) -> PyResult<MutexGuard<'_, WorkerState>> {
-        if thread::current().id() != self.owner {
-            return Err(FailureMap::state(py, "a session is used from the thread that made it, and this is another thread"));
-        }
-        self.state.try_lock().map_err(|_| FailureMap::state(py, "another operation is in flight on this session: a sink must not call the session it observes"))
+        self.state.try_lock().map_err(|_| FailureMap::state(py, "another operation is in flight on this session (a sink must not call the session it observes)"))
     }
 
     /// The command channel of an open session.
@@ -589,18 +583,17 @@ impl NativeSession {
         }
     }
 
-    /// Runs the analysis `keywords` describe at the last instant of the finished transient; its records join the session's and
-    /// leave the verdict as it was.
-    fn analyze_here(&self, py: Python<'_>, keywords: &Bound<'_, PyDict>, sink: SinkCallables) -> PyResult<NativeTable> {
+    /// Runs the analysis `keywords` describe at the last instant of the finished transient, printing `print`; gives its table
+    /// and its records, which are not the run's.
+    fn analyze_here(&self, py: Python<'_>, keywords: &Bound<'_, PyDict>, print: Vec<String>, sink: SinkCallables) -> PyResult<(NativeTable, Vec<Py<NativeRecord>>)> {
         KeywordOverrides::analysis_keys(py, keywords)?;
         let analysis = KeywordOverrides::read(py, keywords)?.analysis(py)?;
-        let mut state = self.locked(py)?;
+        let state = self.locked(py)?;
         let commands = NativeSession::commands(&state, py)?;
-        let (answer, interrupted) = self.running(py, commands, RunCall::AnalyzeHere { analysis }, sink)?;
-        state.records.extend(answer.records);
+        let (answer, interrupted) = self.running(py, commands, RunCall::AnalyzeHere { analysis, print }, sink)?;
         interrupted?;
         match answer.outcome {
-            Ok(CallResult::Table(table)) => Ok(NativeTable { table }),
+            Ok(CallResult::Table(table)) => Ok((NativeTable { table }, NativeRecords::of(py, &answer.records)?)),
             Ok(CallResult::Stop(_)) => Err(FailureMap::state(py, "the session worker gave no table")),
             Err(mapped) => Err(NativeSession::mapped(py, mapped)),
         }
@@ -707,9 +700,16 @@ impl NativeSession {
 
     /// Moves the stop of a finished transient to `stop`; its verdict is that of a run that has not ended again.
     fn continue_to(&self, py: Python<'_>, stop: f64) -> PyResult<()> {
-        self.action(py, Command::ContinueTo { stop })?;
-        self.locked(py)?.verdict = None;
-        Ok(())
+        let mut state = self.locked(py)?;
+        let commands = NativeSession::commands(&state, py)?;
+        match NativeSession::wait(py, commands, Command::ContinueTo { stop })? {
+            Answer::Action(Ok(())) => {
+                state.verdict = None;
+                Ok(())
+            }
+            Answer::Action(Err(mapped)) => Err(NativeSession::mapped(py, mapped)),
+            _ => Err(FailureMap::state(py, "the session worker gave no action reply")),
+        }
     }
 
     /// Narrows the session's record streams to `streams` before the run.

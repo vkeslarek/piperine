@@ -225,3 +225,4 @@ Session::release	Session.release	test_force_release_and_read	the drives' value i
 Session::run_until	Session.run_until	test_a_crossing_stops_where_the_rust_host_stops	suspended at the crossing
 Session::continue_to	Session.continue_to	test_continue_and_analyze_here	the stop moves
 Session::analyze_here	Session.analyze_here	test_continue_and_analyze_here	ac at the last instant
+RunSink	Table.records	test_continue_and_analyze_here	the run's records stay the run's

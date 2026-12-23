@@ -175,7 +175,10 @@ def test_continue_and_analyze_here(tmp_path: Path) -> None:
     assert table["Top.out"][-1] == voltage(1.0 - math.exp(-4e-3 / TAU))
     assert len(session.table()) == len(table)
     corner = 1.0 / (2.0 * math.pi * TAU)
-    response = session.analyze_here("ac", points=2, **{"from": corner, "to": 10.0 * corner})
+    before = session.records
+    response = session.analyze_here("ac", ["out"], points=2, **{"from": corner, "to": 10.0 * corner})
+    assert response.columns == ("freq", "mag(Top.out)", "phase(Top.out)")
+    assert response.records == [] and session.records == before, "the run's records are the run's"
     assert response["mag(Top.out)"][0] == pytest.approx(1.0 / math.sqrt(2.0), rel=1e-3)
     assert session.table()["time"][-1] == pytest.approx(4e-3, abs=1e-12), "the transient stays as it was"
     with pytest.raises(piperine.RequestError) as refused:

@@ -1,8 +1,8 @@
 """Responsive native calls: the GIL is released, one operation is in flight, and close refuses.
 
 A native build or run waits with the GIL released, so a second Python thread executes. The Rust
-session is used from the thread that made it and another is refused with ``HostError``; the second call a
-thread can make is one from a sink, refused too, and a closed session is refused.
+session owns its worker; a second call on the same session while one is in flight is refused with
+``HostError``, from another thread or from a sink, and a closed session is refused.
 """
 
 from __future__ import annotations
@@ -80,23 +80,35 @@ def test_other_python_threads_run_while_a_native_run_works(tmp_path: Path) -> No
     assert after > before, "the other Python thread ran while the native run held the GIL released"
 
 
-def test_another_thread_is_refused(tmp_path: Path) -> None:
+def test_a_second_in_flight_operation_is_refused(tmp_path: Path) -> None:
     session = slow_session(tmp_path)
-    refused: list[piperine.HostError] = []
+    started = threading.Event()
+    outcome: list[object] = []
 
-    def other() -> None:
+    def first() -> None:
+        started.set()
+        try:
+            outcome.append(session.run())
+        except BaseException as error:
+            outcome.append(error)
+
+    thread = threading.Thread(target=first)
+    thread.start()
+    assert started.wait(timeout=5)
+    busy: piperine.HostError | None = None
+    for _ in range(400):
         try:
             session.metadata()
         except piperine.HostError as error:
-            refused.append(error)
-
-    thread = threading.Thread(target=other)
-    thread.start()
+            busy = error
+            break
+        time.sleep(0.005)
     thread.join(timeout=60)
-    assert len(refused) == 1
-    assert refused[0].code is None
-    assert "thread that made it" in refused[0].message
-    assert session.metadata().params, "the thread that made the session still uses it"
+    assert not thread.is_alive()
+    assert busy is not None, "the second call was never refused while the first was in flight"
+    assert busy.code is None
+    assert "in flight" in busy.message
+    assert len(outcome) == 1 and isinstance(outcome[0], piperine.Table)
 
 
 def test_a_closed_session_is_refused(tmp_path: Path) -> None:

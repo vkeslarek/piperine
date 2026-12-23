@@ -15,6 +15,7 @@ import numpy as np
 
 from . import _piperine
 from .errors import IoError
+from .record import Record
 from .values import ABSENT, ExactFloat
 
 _DTYPES = {
@@ -30,8 +31,15 @@ _DTYPES = {
 class Table:
     """The result of one analysis: columns in order and typed cells in row order."""
 
-    def __init__(self, native: _piperine._Table) -> None:
+    def __init__(self, native: _piperine._Table, records: tuple[Record, ...] = ()) -> None:
         self._native = native
+        self._records = records
+
+    @property
+    def records(self) -> list[Record]:
+        """The records of the analysis of this table when ``Session.analyze_here`` gave it; empty for every other
+        table, whose run keeps them in ``Session.records``."""
+        return list(self._records)
 
     @classmethod
     def _snapshot(cls, kind: str, payload: object) -> np.ndarray:

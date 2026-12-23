@@ -117,6 +117,7 @@ FACADE_ONLY = {
     ("Session", "__exit__"),
     ("CancelToken", "__init__"),  # `CancelToken::new`: the constructor builds the native token
     ("Session", "__init__"),  # `Session::open`: the constructor opens through `_Project.session`
+    ("Table", "records"),  # the records of an `analyze_here`, which `_Session.analyze_here` returns beside its table
 }
 
 INSTANCE_ATTRIBUTES = {
@@ -156,7 +157,7 @@ SIGNATURE_ADAPTATIONS = {
     "Plot::of": ({"table", "analysis"}, set(), "`Table.plot()` plots its own table with Matplotlib (MD-89)"),
     "Session::run": ({"sink"}, ("sink",), "the sink is optional"),
     "Session::run_until": (set(), set(), "waits, stop and sink are optional: no wait, the run's stop, no sink"),
-    "Session::analyze_here": ({"analysis", "sink"}, ("analysis", "sink", "keys"), "the analysis is its name and its run keys as keywords; the sink is optional"),
+    "Session::analyze_here": ({"analysis", "print", "sink"}, ("analysis", "print", "sink", "keys"), "the analysis is its name and its run keys as keywords; `print` and the sink are optional"),
     "Session::set": (set(), set(), "`at` defaults to `START`"),
     "Session::drive": (set(), set(), "`at` defaults to `START`"),
     "Session::force": (set(), set(), "`at` defaults to `NOW`"),

@@ -6,11 +6,12 @@ alias of ``resolution`` and passing both is refused. ``run`` runs to the end; ``
 (:mod:`piperine.control`), ``continue_to`` moves the stop of a finished one and ``analyze_here`` runs an analysis at its
 last instant. ``close`` releases the Rust session once.
 
-A session is used from the thread that made it; another thread gets a ``HostError``. A native build or run releases the
-GIL while it works, so other Python threads execute. No user callback runs inside a solver iteration: a ``sink`` is
+Any thread may call a session; one call is in flight at a time, and a second one gets a ``HostError``. A native build or
+run releases the GIL while it works, so other Python threads execute. No user callback runs inside a solver iteration: a ``sink`` is
 called on the calling thread while the run waits for it. A run ends where it is when the :class:`piperine.CancelToken`
-given as ``cancel=`` is cancelled by another thread, and on the main thread ``KeyboardInterrupt`` (any exception of a
-signal handler) stops it the same way and leaves a transient suspended, to go on with the next call. A build is not
+given as ``cancel=`` is cancelled by another thread. Python handles signals on its main thread only: there
+``KeyboardInterrupt`` (any exception of a signal handler) stops a run the same way and leaves a transient suspended, to go
+on with the next call; a call another thread makes does not see Ctrl-C and just runs, so give it a token. A build is not
 stopped: the exception follows it.
 """
 
@@ -138,7 +139,8 @@ class Session:
 
     @property
     def records(self) -> list[Record]:
-        """The records every call delivered, in delivery order; a snapshot never consumes them."""
+        """The records the run delivered (``run`` and ``run_until``), in delivery order; a snapshot never consumes them. Those
+        of ``analyze_here`` are on its table, ``Table.records``."""
         return [Record._from_native(record) for record in self._native.records]
 
     @property
@@ -205,10 +207,14 @@ class Session:
         """Move the stop of a finished transient to the later time ``stop``; nothing runs until the next run."""
         self._native.continue_to(stop)
 
-    def analyze_here(self, analysis: str, sink: object = None, **keys: object) -> Table:
+    def analyze_here(self, analysis: str, print: Iterable[str] | None = None, sink: object = None, **keys: object) -> Table:
         """Run ``analysis`` (``"op"``, ``"dc"``, ``"ac"`` or ``"noise"``) with its run keys from the state a finished
-        transient reached; the transient stays as it was."""
-        return Table(self._native.analyze_here({"analysis": analysis, **keys}, _Arguments.sink(sink)))
+        transient reached; the transient stays as it was, and the records of the analysis are on the table it returns.
+        ``print`` names what it prints; without it, the entries of the run's ``print`` that the analysis can give."""
+        table, records = self._native.analyze_here(
+            {"analysis": analysis, **keys}, list(print or ()), _Arguments.sink(sink)
+        )
+        return Table(table, tuple(Record._from_native(record) for record in records))
 
     def table(self) -> Table:
         """The rows so far, with the columns of the table ``run`` gives."""
