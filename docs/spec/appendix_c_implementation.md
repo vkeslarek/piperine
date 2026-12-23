@@ -144,16 +144,15 @@ The device contract the solver runs against is the device ABI of [`docs/abi/`](.
 
 ### C.2.3 Conformance set
 
-The standard library and the galleries are parsed and resolved by the POM front end, and nothing is executed: no module is type-checked, elaborated or run (Appendix G.38).
-The first compiler pass **SHOULD** run the following as its conformance set:
+The standard library and the galleries are parsed, resolved, type-checked and elaborated, and every fence of Appendices D, E and F runs (Appendix G.38). Each item below says what runs and names the tests that hold it. The ledger `per_item.tsv` of `piperine-language`'s target `spec_structure` lists one row per test, and a guard checks that each test exists.
 
-| Item | Exercises |
-| --- | --- |
-| `transition` (§22.2.11) | `after` in a definition, `at` re-arming, `is_static()` seeding, tie order (§12.1.2) |
-| `zi_nd` (§22.2.12) | `settle` commits, a switch branch selected by the environment, `delay` in small-signal |
-| `inertial` (§22.5.8) | `at` re-armed by a carrier, generic results |
-| `Tran` on nets of a `Resolve<Driven>` nature (§22.3.7) | relaxation of loops among resolved drives (§8.2.3). **Runs:** the compiler elaborates and runs it, and `piperine-parity`'s `source_nets` holds it |
-| the trace of §15.1 | microstep order: commits, definitions, reactions |
+| Item | Exercises | What runs | Held by |
+| --- | --- | --- | --- |
+| `transition` (§22.2.11) | `after` in a definition, `at` re-arming, `is_static()` seeding, tie order (§12.1.2) | **Runs**: the buck's gate driver is definitions with `after`, and the ramps of its power switch are instances of `transition` | `the_gate_driver_delays_and_interlocks` and `the_power_switch_ramps_its_conductance_in_switching_time`, target `buck_power` of `piperine-parity` |
+| `zi_nd` (§22.2.12) | `settle` commits, a switch branch selected by the environment, `delay` in small-signal | **Runs** in a transient, against its difference equation; the `zi_*` form given by poles refuses an unpaired one | `the_zi_family_follows_its_difference_equation` and `an_unpaired_zi_pole_is_refused`, target `source_stdlib` of `piperine-parity` |
+| `inertial` (§22.5.8) | `at` re-armed by a carrier, generic results | **Runs**; a type with no `Default` is refused (`E0187`) | `inertial_delays_and_swallows_short_pulses` and `inertial_at_a_type_without_default_is_refused`, target `source_stdlib` of `piperine-parity` |
+| `Tran` on nets of a `Resolve<Driven>` nature (§22.3.7) | relaxation of loops among resolved drives (§8.2.3) | **Runs**: one pass switch, two in parallel and a ring of three | `tran_drives_each_side_with_the_others_of_the_other` and `two_parallel_trans_carry_a_strong_level_and_stay_two_carriers`, target `source_carriers` of `piperine-parity` |
+| the trace of §15.1 | the instants, the applied values and the reactions, in the order of §15.1 | **Runs** from source | `proof03_ac3_trace_15_1_runs_source_records_list`, target `source_execution` of `piperine-parity` |
 
 ### C.2.4 Where elaboration and a run may differ in the last bit
 

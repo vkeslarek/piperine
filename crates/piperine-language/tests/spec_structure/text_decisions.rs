@@ -1,11 +1,13 @@
 //! Scope: the ledger of the text decisions of spec-closure (`tests/support/text_decisions.tsv`). Each row names a decision, the
 //! page of `docs/spec/`, the heading it sits under and the sentence that states it; the guard finds the sentence under the heading and
 //! no sentence the row lists as contradicting it anywhere in the page. A row with a sixth cell, a task id, is **held**: the spec is never
-//! ahead of the code, so its sentence must not stand yet, and the task that lands it deletes the cell.
+//! ahead of the code, so its sentence must not stand yet, and the task that lands it deletes the cell. Beside it, the ledger of what runs
+//! per item (`tests/support/per_item.tsv`), for Appendix C.2.3 and G.38.
 
 use std::path::Path;
 
 use piperine_language_fixtures::spec_tables::SpecTables;
+use piperine_repository_guards::ProofLedger;
 
 /// One row of the ledger.
 struct TextDecision {
@@ -160,6 +162,82 @@ impl TextDecision {
             })
             .collect()
     }
+}
+
+/// One row of `tests/support/per_item.tsv`: an item of the conformance set, or the galleries, and a test that holds it.
+struct PerItem {
+    /// The item, as the first cell of its row in C.2.3 starts.
+    item: String,
+    /// The command that runs the target of the test.
+    command: String,
+    /// The test's name.
+    test: String,
+}
+
+impl PerItem {
+    /// The item that is no row of the table of C.2.3: the paragraph above the table states it.
+    const GALLERIES: &str = "the galleries";
+
+    /// The rows of the ledger.
+    fn rows() -> Vec<PerItem> {
+        let text = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/support/per_item.tsv")).expect("the ledger is readable");
+        text.lines().filter(|line| !line.starts_with('#') && !line.trim().is_empty()).map(Self::parse).collect()
+    }
+
+    /// One line: item, command, test.
+    fn parse(line: &str) -> PerItem {
+        let cells: Vec<&str> = line.split('\t').collect();
+        let [item, command, test] = cells.as_slice() else { panic!("a row has three cells (item, command, test): {line}") };
+        PerItem { item: item.to_string(), command: command.to_string(), test: test.to_string() }
+    }
+
+    /// The target the command names.
+    fn target(&self) -> &str {
+        self.command.rsplit(' ').next().unwrap_or_default()
+    }
+
+    /// The text of a page of the specification.
+    fn page(file: &str) -> String {
+        std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/spec").join(file)).unwrap_or_else(|error| panic!("{file}: {error}"))
+    }
+
+    /// The rows whose test does not exist in the target its command names.
+    fn without_a_test(rows: &[PerItem], ledger: &ProofLedger) -> Vec<String> {
+        rows.iter().filter(|row| !ledger.test_exists(&row.command, &row.test)).map(|row| format!("{}: {} has no test {}", row.item, row.command, row.test)).collect()
+    }
+
+    /// The rows of the ledger that `cells`, the table of C.2.3, does not state: no row of their item names the test and its target.
+    fn unstated(rows: &[PerItem], cells: &[Vec<String>]) -> Vec<String> {
+        rows.iter()
+            .filter(|row| row.item != Self::GALLERIES)
+            .filter(|row| !cells.iter().any(|cell| cell[0].starts_with(&row.item) && cell[3].contains(&format!("`{}`", row.test)) && cell[3].contains(&format!("`{}`", row.target()))))
+            .map(|row| format!("{}: {}", row.item, row.test))
+            .collect()
+    }
+
+    /// The items of the table of C.2.3 that no row of the ledger holds.
+    fn unheld(rows: &[PerItem], cells: &[Vec<String>]) -> Vec<String> {
+        cells.iter().map(|cell| cell[0].clone()).filter(|item| !rows.iter().any(|row| item.starts_with(&row.item))).collect()
+    }
+}
+
+#[test]
+fn proof03_ac4_feature_merges_appendix_c_2_3_g() {
+    // PROOF-03 AC 4: Appendix C.2.3 and G.38 say per item what runs, naming the test, and a citation of the Verilog-AMS manual has its
+    // edition
+    let rows = PerItem::rows();
+    assert_eq!(PerItem::without_a_test(&rows, &ProofLedger::of_workspace()), Vec::<String>::new(), "each row names a test that exists");
+    let cells = SpecTables::table_rows(&SpecTables::section(&PerItem::page("appendix_c_implementation.md"), "### C.2.3 Conformance set"));
+    assert_eq!(cells.len(), 5, "the conformance set has five items: {cells:?}");
+    assert!(cells.iter().all(|cell| cell.len() == 4 && cell[2].starts_with("**Runs**")), "each item says what runs: {cells:?}");
+    assert_eq!(PerItem::unstated(&rows, &cells), Vec::<String>::new(), "each row of the ledger is stated in C.2.3");
+    assert_eq!(PerItem::unheld(&rows, &cells), Vec::<String>::new(), "each item of C.2.3 has a row of the ledger");
+    let scope = PerItem::page("appendix_g_scope.md");
+    let what_runs = TextDecision::flat(&SpecTables::section(&scope, "### G.38 What runs"));
+    for row in &rows {
+        assert!(what_runs.contains(&format!("`{}`", row.target())), "G.38 names the target `{}` that holds {}: {what_runs}", row.target(), row.item);
+    }
+    assert!(TextDecision::flat(&scope).contains("A citation of the Verilog-AMS reference manual names its edition."), "Appendix G gives `VAMS x.y` its edition");
 }
 
 #[test]

@@ -192,9 +192,11 @@ fn the_filter_runs_under_every_analysis_a_run_table_names() {
     assert!(Filter::refused(grid(|_| {})).contains("P0010: run `filter`: an `ac` run gives exactly one of `per_decade` and `points`"));
 
     // solver~871f37eb "The run starts at time zero from the initial values the design gives, here vout at 0 V.";
-    // solver~b1a27ddc "An initial value is not an option of a run: it belongs to the design. signal vout: Electrical
+    // solver~1d2d1881 "An initial value is not an option of a run: it belongs to the design. signal vout: Electrical
     // = 0.0; starts a transient with that node at 0 V, as the transient above shows in its first row, and the
-    // operating point pays it no attention, as the first listing shows." (the operating point above is 5 V)
+    // operating point uses it only as Newton's starting guess (a nodeset takes precedence), which is why the first
+    // listing does not show 0 V."; solver~2f2b78ce "The = 0.0 on vout is not a constraint here: it only gives Newton's
+    // starting guess, and this circuit has one answer whatever the guess." (the operating point above is 5 V)
     let transient = Filter::ran(Filter::asked("transient", |o| {
         (o.stop, o.print_step) = (Some(5e-3), Some(1e-3));
         o.print = vec!["vout".to_string()];

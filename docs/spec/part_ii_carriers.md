@@ -79,7 +79,7 @@ impl<Q, N: Flow<Q>> Conservative for N {}
 - **§4 rule 8.** `Resolve` is the capability of taking several drives
   ([§3.7.13](part_i_values.md#37-traits)):
 
-  ```rust
+  ```rust,complete
   pub trait Resolve<X: Repr, V: Repr = X>: Discrete<V> {
       fn resolve<const N: usize>(drives: [X; N]) -> V;
   }
@@ -159,7 +159,7 @@ impl<Q, N: Flow<Q>> Conservative for N {}
 
 **Examples**
 
-```rust
+```rust,complete
 pub nature Sda;                                                          // a model's own net (§22.3, Appendix F.4)
 impl Discrete<Driven> for Sda {}
 impl Resolve<Driven> for Sda {
@@ -171,7 +171,7 @@ impl Resolve<Driven> for Sda {
 `Discrete<T>`, each continuous nature implements `Potential<Q>` and, where it has one, `Flow<Q>`, and each probe is a
 function bounded by its quantity. `Bit` alone is `Bit<bool>`.
 
-```rust
+```rust,complete
 /// The potential of an electrical node, in volts.
 pub struct Voltage;
 

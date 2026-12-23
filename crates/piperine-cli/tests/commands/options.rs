@@ -169,7 +169,7 @@ fn csv_and_records_leave_the_header_and_the_wrote_line() {
 
 #[test]
 fn a_passing_check_is_hidden_a_failing_one_shown_and_all_checks_shows_both() {
-    // Book claims held here: welcome~b7e6723a, cli~1f56976d, cli~21724a6d, cli~8c30079b
+    // Book claims held here: welcome~b7e6723a, cli~1f56976d, cli~21724a6d, cli~44d9339c
     // CLI-06 AC 9 (user, 2026-11-16): by default the terminal hides `checks` records with
     // pass=true and shows pass=false, other streams stay; `--all-checks` shows both; the
     // records file keeps every record either way

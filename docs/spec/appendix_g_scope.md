@@ -268,6 +268,8 @@ A traced example is wanted so that the definition is exercised. `SampleHold` (§
 **Status: Closed.**
 The standard library is source: `crates/piperine-language/std/*.msl` compile with zero diagnostics, and Part VII's fences are excerpts of them (§22). Two guards keep that true. `std_excerpts` ties each Part VII fence to its `std` file and each `std` item to a fence. `std_galleries` builds the 20 gallery fences of Appendices D, E and F against the embedded library and requires no diagnostic, a sound design and no unresolved member.
 
+**Per item, what runs.** The conformance set of Appendix C.2.3 says for each of its five items what runs and names the tests that hold it: `transition` in the buck's gate driver and power switch (`buck_power`), `zi_nd` in a transient and `inertial` (`source_stdlib`), `Tran` on nets of a `Resolve<Driven>` nature (`source_carriers`), and the trace of §15.1 (`source_execution`), four targets of `piperine-parity`. Every gallery fence runs in a transient against values derived from its equations (`galleries`, in the target `session` of `piperine-api`). The ledger `per_item.tsv` carries the same rows, and a guard checks that each test exists.
+
 ### G.39 Size of the addition
 
 **Status: Open.** No action is planned.

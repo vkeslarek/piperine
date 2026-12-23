@@ -875,7 +875,7 @@ pub fn nch(l: f64, w: f64) -> Bsim4 {
 let m1 = nch(0.13u, 2u)(d, g, s, b);                                       // likewise
 ```
 
-```rust
+```rust,complete
 /// A device takes an expression as a closure param, and calls it with the probes of its own ports.
 pub module Scaled<F: Fn(Electrical, Electrical) -> f64>(p: Electrical, n: Electrical, control: Electrical) {
     law: F;
