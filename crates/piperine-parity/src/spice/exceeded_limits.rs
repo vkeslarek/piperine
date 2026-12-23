@@ -81,7 +81,9 @@ mod tests {
     #[test]
     fn a_record_gives_its_first_real_field_and_its_limit() {
         let record = |instance: &str, fields: &[(&str, f64)]| Record {
-            time: 0.0,
+            time: Some(0.0),
+            point: None,
+            microstep: 0,
             instance: instance.to_string(),
             stream: "check".to_string(),
             fields: fields.iter().map(|(name, value)| (name.to_string(), ApiRecordField::Real(*value))).collect(),

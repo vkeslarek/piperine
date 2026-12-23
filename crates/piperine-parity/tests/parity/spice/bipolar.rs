@@ -344,7 +344,7 @@ fn a_hicum2_past_each_safe_operating_area_bound_writes_its_record_and_one_inside
             for record in written {
                 assert_eq!(HicumSafeOperatingArea::real(record, "limit"), limit, "`{instance}` writes its own bound in `{stream}`");
                 let quantity = format!("{instance} {stream}");
-                ToleranceContract::DC_VOLTAGE.assert(&Point::new("hicum2 soa_records", &quantity, Coordinate::Time(record.time)), *voltage, HicumSafeOperatingArea::real(record, "voltage"));
+                ToleranceContract::DC_VOLTAGE.assert(&Point::new("hicum2 soa_records", &quantity, Coordinate::Time(record.time.expect("a time"))), *voltage, HicumSafeOperatingArea::real(record, "voltage"));
             }
         }
     }

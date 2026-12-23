@@ -516,7 +516,7 @@ impl SourceOrderDesign {
     /// }
     /// ```
     fn ir() -> Ir {
-        let origin = IrOrigin { file: F.to_string(), line: 1, column: 1 };
+        let origin = IrOrigin { file: F.into(), line: 1, column: 1 };
         let mut w = TopDesign::new();
         let body = w.builder.body(Buck::spec("Order", F, 1));
         let types = [("clk", ValueType::Bool, Some(TypeConstant::Bool(false))), ("other", ValueAliases::unsigned(8), None), ("q", ValueAliases::unsigned(8), None)];
