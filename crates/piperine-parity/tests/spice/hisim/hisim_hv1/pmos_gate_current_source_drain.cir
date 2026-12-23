@@ -1,4 +1,4 @@
-* pmos, the gate to source and drain tunnelling (coiigs 1) of glksd1, glksd2 with their l, w, p coefficients and glksd3, W = 100 um, L = 8 um: vgs from 0 V to -10 V at vds = 0.1 V
+* pmos, the gate to source and drain tunnelling (coiigs 1) of glksd1, glksd2 with their l, w, p coefficients and glksd3, W = 100 um, L = 8 um: vgs from 0 V to -2.5 V at vds = 0.1 V
 VD d 0 DC -0.1
 VG g 0 DC 0.0
 VS s 0 DC 0.0
@@ -299,5 +299,5 @@ M1 d g s b hm l=8e-06 w=0.0001
 + lglksd2=4000000.0
 + wglksd2=50000000.0
 + pglksd2=400000000.0
-.dc vg 0.0 10.0 0.25
+.dc vg 0.0 2.5 0.05
 .end

@@ -1,4 +1,4 @@
-* pmos, the reverse source junction (js0s 1e-5) with xti2s, ctemps, cisbs, cvbs, cisbks and its l, w, p coefficients at 150 C: vs from 0 to 20 V
+* pmos, the reverse source junction (js0s 1e-5) with xti2s, ctemps, cisbs, cvbs, cisbks and its l, w, p coefficients at 150 C: vs from 0 to 3 V
 VD d 0 DC 0.0
 VG g 0 DC 0.0
 VS s 0 DC 0.0
@@ -337,5 +337,5 @@ M1 d g s b hm l=5e-06 w=5e-05 ad=2.5e-11 as=2.5e-11 pd=0.00012 ps=0.00012
 + cisbs=1.0
 + cvbs=0.1
 .options temp=150.0
-.dc vs 0.0 -20.0 -0.5
+.dc vs 0.0 -3.0 -0.1
 .end

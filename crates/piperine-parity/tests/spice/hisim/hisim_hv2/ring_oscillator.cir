@@ -1,12 +1,15 @@
-* a ring oscillator of three inverters at 10 V, started by a current pulse into the first node
+* a ring oscillator of three inverters at 10 V, started by a current pulse into the first node, 1e-12 F at each node
 VDD supply 0 DC 10.0
-I1 0 n1 PULSE(0.0 0.001 0.0 1e-09 1e-09 5e-09 1.0)
+I1 0 n1 PULSE(0.0 0.001 0.0 1e-09 1e-09 2e-08 1.0)
 MN1 n2 n1 0 0 hn l=2e-06 w=2e-05
 MP1 n2 n1 supply supply hp l=2e-06 w=4e-05
 MN2 n3 n2 0 0 hn l=2e-06 w=2e-05
 MP2 n3 n2 supply supply hp l=2e-06 w=4e-05
 MN3 n1 n3 0 0 hn l=2e-06 w=2e-05
 MP3 n1 n3 supply supply hp l=2e-06 w=4e-05
+Cn1 n1 0 1e-12
+Cn2 n2 0 1e-12
+Cn3 n3 0 1e-12
 .model hn nmos level=73 version=2.20
 + corsrd=3
 + corg=0
@@ -653,5 +656,6 @@ MP3 n1 n3 supply supply hp l=2e-06 w=4e-05
 + rdrmuelp=1
 + rdrqover=0
 + shemax=500
-.tran 1e-10 3e-07 0 5e-11
+.options reltol=1e-8 abstol=1e-12 vntol=1e-9
+.tran 5e-10 1e-07 0 5e-11
 .end

@@ -1,4 +1,4 @@
-//! Twin of `nmos_body_diode_reverse_hot.cir`: nmos, the junctions in reverse to 20 V on the drain with the reverse-bias parameters (cisb, cvb, ctemp, cisbk, divx, xti2, js0sw, vdiffj) at 150 C; the binned coefficients of cisbk, vdiffj, js0sw set as on the binned card.
+//! Twin of `nmos_body_diode_reverse_hot.cir`: nmos, the junctions in reverse to 3 V on the drain with the reverse-bias parameters (cisb, cvb, ctemp, cisbk, divx, xti2, js0sw, vdiffj) at 150 C; the binned coefficients of cisbk, vdiffj, js0sw set as on the binned card.
 mod devices;
 use devices::*;
 use std::spice::hisim::HisimHv2;

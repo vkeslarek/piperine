@@ -1,10 +1,12 @@
-* an inverter driving an inverter at 10 V (nmos and pmos, L = 2 um, W = 20 um and 40 um): a pulse at the input
+* an inverter driving an inverter at 10 V (nmos and pmos, L = 2 um, W = 20 um and 40 um): a pulse at the input, 1e-12 F at each output
 VDD supply 0 DC 10.0
-VIN input 0 PULSE(0.0 10.0 2e-08 2e-09 2e-09 1e-07 2.4e-07)
+VIN input 0 PULSE(0.0 10.0 2e-08 1e-08 1e-08 1e-07 1.0)
 MN1 a input 0 0 hn l=2e-06 w=2e-05
 MP1 a input supply supply hp l=2e-06 w=4e-05
 MN2 z a 0 0 hn l=2e-06 w=2e-05
 MP2 z a supply supply hp l=2e-06 w=4e-05
+Ca a 0 1e-12
+Cz z 0 1e-12
 .model hn nmos level=73 version=2.20
 + corsrd=3
 + corg=0
@@ -651,5 +653,6 @@ MP2 z a supply supply hp l=2e-06 w=4e-05
 + rdrmuelp=1
 + rdrqover=0
 + shemax=500
-.tran 1e-10 5e-07 0 1e-10
+.options reltol=1e-7 abstol=1e-12 vntol=1e-9 trtol=1
+.tran 5e-10 3e-07 0 5e-11
 .end

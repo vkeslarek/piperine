@@ -330,5 +330,6 @@ M1 d g s b hm l=5e-06 w=5e-05 ic=4.0,2.0,-1.0
 + rdrmuelp=1
 + rdrqover=3e5
 + shemax=500
-.tran 1e-10 4e-08 uic
+.options reltol=1e-6 abstol=1e-12 vntol=1e-9
+.tran 1e-10 4e-08 1e-10 1e-11 uic
 .end

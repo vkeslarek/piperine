@@ -3410,7 +3410,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-soi; Run gates
 **Commit**: `test(parity): spice Soi3 and the BSIM3SOI models matrix`
 
-**Written, untested (2026-12-22)**: matrices `crates/piperine-parity/tests/spice/soi/{soi3,bsim3_soi_pd,bsim3_soi_fd,bsim3_soi_dd}/` (77, 121, 92 and 104 twins, the walker's floors), walker `crates/piperine-parity/tests/parity/spice/soi.rs`, `coverage.tsv` rows of the four modules and their smoke twins; needs SC1, SC2, SC3, SC5, F2.
+**Written, untested (2026-12-22)**: matrices `crates/piperine-parity/tests/spice/soi/{soi3,bsim3_soi_pd,bsim3_soi_fd,bsim3_soi_dd}/` (81, 129, 98 and 110 twins, the walker's floors), walker `crates/piperine-parity/tests/parity/spice/soi.rs`, `coverage.tsv` rows of the four modules and their smoke twins; needs SC1, SC2, SC3, SC5, F2.
 
 #### T133: `Bsim4Soi`: setup, temperature, currents
 
@@ -3474,7 +3474,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-soi; Run gates
 **Commit**: `test(parity): spice Bsim4Soi matrix`
 
-**Written, untested (2026-12-22)**: matrix `crates/piperine-parity/tests/spice/soi/bsim4_soi/` (564 twins, 6 refused cells with their reasons), its test in `crates/piperine-parity/tests/parity/spice/soi.rs`, `coverage.tsv` row (ceiling 0); needs SC1, SC2, SC3, SC5, SC28, SC29, F2.
+**Written, untested (2026-12-22)**: matrix `crates/piperine-parity/tests/spice/soi/bsim4_soi/` (599 twins, 7 refused cells with their reasons), its test in `crates/piperine-parity/tests/parity/spice/soi.rs`, `coverage.tsv` row (ceiling 0); needs SC1, SC2, SC3, SC5, SC28, SC29, F2.
 
 #### T136: Book and close: phase 15
 
@@ -3588,7 +3588,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-hisim; Run gates
 **Commit**: `test(parity): spice Hisim2 matrix`
 
-**Written, untested (2026-12-22)**: matrix `crates/piperine-parity/tests/spice/hisim/hisim2/` (847 twins, 3 refused cells with their reasons), its test in `crates/piperine-parity/tests/parity/spice/hisim.rs`, `coverage.tsv` row (ceiling 0); needs SC1, SC2, SC3, SC5, SC28, F2.
+**Written, untested (2026-12-22)**: matrix `crates/piperine-parity/tests/spice/hisim/hisim2/` (861 twins, 4 refused cells with their reasons), its test in `crates/piperine-parity/tests/parity/spice/hisim.rs`, `coverage.tsv` row (ceiling 0); needs SC1, SC2, SC3, SC5, SC28, F2.
 
 #### T141: `HisimHv1`
 
@@ -3652,7 +3652,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-hisim; Run gates
 **Commit**: `test(parity): spice HisimHv1, HisimHv2 matrix`
 
-**Written, untested (2026-12-22)**: matrices `crates/piperine-parity/tests/spice/hisim/{hisim_hv1,hisim_hv2}/` (723 and 783 twins, 2 refused cells each with their reasons), the walker `crates/piperine-parity/tests/parity/spice/hisim.rs` (with the smoke matrices of the family), `coverage.tsv` rows (ceiling 0); needs SC1, SC2, SC3, SC5, F2.
+**Written, untested (2026-12-22)**: matrices `crates/piperine-parity/tests/spice/hisim/{hisim_hv1,hisim_hv2}/` (749 and 811 twins, 2 refused cells each with their reasons), the walker `crates/piperine-parity/tests/parity/spice/hisim.rs` (with the smoke matrices of the family), `coverage.tsv` rows (ceiling 0); needs SC1, SC2, SC3, SC5, F2.
 
 #### T144: Book and close: phase 16
 

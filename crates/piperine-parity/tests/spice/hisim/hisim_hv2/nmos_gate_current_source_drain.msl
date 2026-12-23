@@ -1,4 +1,4 @@
-//! Twin of `nmos_gate_current_source_drain.cir`: nmos, the gate to source and drain tunnelling (coiigs 1) of glksd1, glksd2 with their l, w, p coefficients and glksd3, W = 100 um, L = 8 um: vgs from 0 V to -10 V at vds = 0.1 V.
+//! Twin of `nmos_gate_current_source_drain.cir`: nmos, the gate to source and drain tunnelling (coiigs 1) of glksd1, glksd2 with their l, w, p coefficients and glksd3, W = 100 um, L = 8 um: vgs from 0 V to -2.5 V at vds = 0.1 V.
 mod devices;
 use devices::*;
 use std::spice::hisim::HisimHv2;

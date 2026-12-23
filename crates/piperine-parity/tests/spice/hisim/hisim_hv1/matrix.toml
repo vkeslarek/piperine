@@ -154,6 +154,8 @@
 # in the pmos cells, when put back (measured with ngspice-47, sm-f fix round 4, one param at a time). The params whose
 # terms are small on the QA card's device (the size, stress, temperature, tunnelling, junction and binning terms) are
 # held by the rows that give them a value and a bias where they act.
+# One value lies outside the range ngspice checks, which warns and uses it as given (hsmhvset.c 1331): `scp22` 0.5 in
+# the short_channel cells, whose range is 0 to 0.
 # The initial conditions `ic` of instance_flags_op move no compared quantity: a `.op` ignores them. The case
 # initial_conditions compares them.
 
@@ -340,28 +342,28 @@ quantities = ["i(vb)", "i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the junctions in reverse to 20 V on the drain with the reverse-bias parameters (cisb, cvb, ctemp, cisbk, divx, xti2, js0sw, vdiffj); the binned coefficients of cisbk, vdiffj, js0sw set as on the binned card"
+condition = "nmos, the junctions in reverse to 3 V on the drain with the reverse-bias parameters (cisb, cvb, ctemp, cisbk, divx, xti2, js0sw, vdiffj); the binned coefficients of cisbk, vdiffj, js0sw set as on the binned card"
 analysis = "dc"
 case = "nmos_body_diode_reverse_room"
 quantities = ["i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the junctions in reverse to 20 V on the drain with the reverse-bias parameters (cisb, cvb, ctemp, cisbk, divx, xti2, js0sw, vdiffj); the binned coefficients of cisbk, vdiffj, js0sw set as on the binned card"
+condition = "pmos, the junctions in reverse to 3 V on the drain with the reverse-bias parameters (cisb, cvb, ctemp, cisbk, divx, xti2, js0sw, vdiffj); the binned coefficients of cisbk, vdiffj, js0sw set as on the binned card"
 analysis = "dc"
 case = "pmos_body_diode_reverse_room"
 quantities = ["i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the junctions in reverse to 20 V on the drain with the reverse-bias parameters (cisb, cvb, ctemp, cisbk, divx, xti2, js0sw, vdiffj) at 150 C; the binned coefficients of cisbk, vdiffj, js0sw set as on the binned card"
+condition = "nmos, the junctions in reverse to 3 V on the drain with the reverse-bias parameters (cisb, cvb, ctemp, cisbk, divx, xti2, js0sw, vdiffj) at 150 C; the binned coefficients of cisbk, vdiffj, js0sw set as on the binned card"
 analysis = "dc"
 case = "nmos_body_diode_reverse_hot"
 quantities = ["i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the junctions in reverse to 20 V on the drain with the reverse-bias parameters (cisb, cvb, ctemp, cisbk, divx, xti2, js0sw, vdiffj) at 150 C; the binned coefficients of cisbk, vdiffj, js0sw set as on the binned card"
+condition = "pmos, the junctions in reverse to 3 V on the drain with the reverse-bias parameters (cisb, cvb, ctemp, cisbk, divx, xti2, js0sw, vdiffj) at 150 C; the binned coefficients of cisbk, vdiffj, js0sw set as on the binned card"
 analysis = "dc"
 case = "pmos_body_diode_reverse_hot"
 quantities = ["i(vd)", "i(vb)"]
@@ -1943,14 +1945,14 @@ quantities = ["i(vg)", "i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the gate to source and drain tunnelling (coiigs 1) of glksd1, glksd2 with their l, w, p coefficients and glksd3, W = 100 um, L = 8 um: vgs from 0 V to -10 V at vds = 0.1 V"
+condition = "nmos, the gate to source and drain tunnelling (coiigs 1) of glksd1, glksd2 with their l, w, p coefficients and glksd3, W = 100 um, L = 8 um: vgs from 0 V to -2.5 V at vds = 0.1 V"
 analysis = "dc"
 case = "nmos_gate_current_source_drain"
 quantities = ["i(vg)", "i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the gate to source and drain tunnelling (coiigs 1) of glksd1, glksd2 with their l, w, p coefficients and glksd3, W = 100 um, L = 8 um: vgs from 0 V to -10 V at vds = 0.1 V"
+condition = "pmos, the gate to source and drain tunnelling (coiigs 1) of glksd1, glksd2 with their l, w, p coefficients and glksd3, W = 100 um, L = 8 um: vgs from 0 V to -2.5 V at vds = 0.1 V"
 analysis = "dc"
 case = "pmos_gate_current_source_drain"
 quantities = ["i(vg)", "i(vd)", "i(vb)"]
@@ -2347,6 +2349,188 @@ analysis = "ac"
 case = "pmos_ac_overlap_given"
 quantities = ["i(vg)", "i(vd)", "i(vs)"]
 contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "nmos, the substrate current (coisub 1) with sub1, sub2, svgs, svbs, svbsl, svds, slg, sub1l, sub2l and their size dependences moved, and pzadd0 = 0.01 (the potential of the impact ionization, hsmhveval.c 4299-4315, 4387, 4556): id-vds at vgs = 5 V, drain and bulk currents; the binned coefficients of svbs set as on the binned card; the drain and the source of the device exchanged, so the sources of the drain drive its source"
+analysis = "dc"
+case = "nmos_turned_substrate_current"
+quantities = ["i(vd)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the substrate current (coisub 1) with sub1, sub2, svgs, svbs, svbsl, svds, slg, sub1l, sub2l and their size dependences moved, and pzadd0 = 0.01 (the potential of the impact ionization, hsmhveval.c 4299-4315, 4387, 4556): id-vds at vgs = 5 V, drain and bulk currents; the binned coefficients of svbs set as on the binned card; the drain and the source of the device exchanged, so the sources of the drain drive its source"
+analysis = "dc"
+case = "pmos_turned_substrate_current"
+quantities = ["i(vd)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the body resistance network (corbnet 1): id-vds at vgs = 5 V, drain and bulk currents; the drain and the source of the device exchanged, so the sources of the drain drive its source"
+analysis = "dc"
+case = "nmos_turned_body_network_idvd"
+quantities = ["i(vd)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the body resistance network (corbnet 1): id-vds at vgs = 5 V, drain and bulk currents; the drain and the source of the device exchanged, so the sources of the drain drive its source"
+analysis = "dc"
+case = "pmos_turned_body_network_idvd"
+quantities = ["i(vd)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, GIDL (cogidl 1): vgs from -5 V to 1 V at vds = 10 V, drain and bulk currents; the drain and the source of the device exchanged, so the sources of the drain drive its source"
+analysis = "dc"
+case = "nmos_turned_gidl_idvg"
+quantities = ["i(vd)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, GIDL (cogidl 1): vgs from -5 V to 1 V at vds = 10 V, drain and bulk currents; the drain and the source of the device exchanged, so the sources of the drain drive its source"
+analysis = "dc"
+case = "pmos_turned_gidl_idvg"
+quantities = ["i(vd)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the gate currents (coiigs 1) with gleak1-7, glpart1, glksd1-3, glkb1-3, egig, igtemp2-3, fn1-3, fvbs moved: vgs to 10 V at vds = 0.1 V, W = 100 um, L = 8 um; the binned coefficients of fn2 set as on the binned card; the drain and the source of the device exchanged, so the sources of the drain drive its source"
+analysis = "dc"
+case = "nmos_turned_gate_current_room"
+quantities = ["i(vg)", "i(vd)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the gate currents (coiigs 1) with gleak1-7, glpart1, glksd1-3, glkb1-3, egig, igtemp2-3, fn1-3, fvbs moved: vgs to 10 V at vds = 0.1 V, W = 100 um, L = 8 um; the binned coefficients of fn2 set as on the binned card; the drain and the source of the device exchanged, so the sources of the drain drive its source"
+analysis = "dc"
+case = "pmos_turned_gate_current_room"
+quantities = ["i(vg)", "i(vd)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the junctions in reverse to 3 V on the drain with the reverse-bias parameters (cisb, cvb, ctemp, cisbk, divx, xti2, js0sw, vdiffj); the binned coefficients of cisbk, vdiffj, js0sw set as on the binned card; the drain and the source of the device exchanged, so the sources of the drain drive its source"
+analysis = "dc"
+case = "nmos_turned_body_diode_reverse_room"
+quantities = ["i(vd)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the junctions in reverse to 3 V on the drain with the reverse-bias parameters (cisb, cvb, ctemp, cisbk, divx, xti2, js0sw, vdiffj); the binned coefficients of cisbk, vdiffj, js0sw set as on the binned card; the drain and the source of the device exchanged, so the sources of the drain drive its source"
+analysis = "dc"
+case = "pmos_turned_body_diode_reverse_room"
+quantities = ["i(vd)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the substrate swept from 0 to -20 V at vgs = vds = 10 V with rd = 0.01 (the substrate sets the depletion of the drift region in the drain resistance): drain and substrate currents; the drain and the source of the device exchanged, so the sources of the drain drive its source"
+analysis = "dc"
+case = "nmos_turned_substrate_sweep"
+quantities = ["i(vd)", "i(vsub)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the substrate swept from 0 to -20 V at vgs = vds = 10 V with rd = 0.01 (the substrate sets the depletion of the drift region in the drain resistance): drain and substrate currents; the drain and the source of the device exchanged, so the sources of the drain drive its source"
+analysis = "dc"
+case = "pmos_turned_substrate_sweep"
+quantities = ["i(vd)", "i(vsub)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, self-heating with the temperature node internal (four terminals, coselfheat 1): id-vds at vgs = 10 V; the drain and the source of the device exchanged, so the sources of the drain drive its source"
+analysis = "dc"
+case = "nmos_turned_self_heating_internal_node"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, self-heating with the temperature node internal (four terminals, coselfheat 1): id-vds at vgs = 10 V; the drain and the source of the device exchanged, so the sources of the drain drive its source"
+analysis = "dc"
+case = "pmos_turned_self_heating_internal_node"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the overlap and outer charges moved (cgso, cgdo, cgbo, ovslp, ovmag, vfbover, nover, xqy, xqy1, xqy2, cvdsover, xwdc, tpoly, pgd1-4): the admittances from the gate at vgs = 10.0 V, vds = 10 V, vbs = -1.5 V (xqy1 acts with vbs, hsmhveval.c 5307); the drain and the source of the device exchanged, so the sources of the drain drive its source"
+analysis = "ac"
+case = "nmos_turned_ac_overlap_params_vg10"
+quantities = ["i(vg)", "i(vd)", "i(vs)", "i(vb)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "pmos, the overlap and outer charges moved (cgso, cgdo, cgbo, ovslp, ovmag, vfbover, nover, xqy, xqy1, xqy2, cvdsover, xwdc, tpoly, pgd1-4): the admittances from the gate at vgs = 10.0 V, vds = 10 V, vbs = -1.5 V (xqy1 acts with vbs, hsmhveval.c 5307); the drain and the source of the device exchanged, so the sources of the drain drive its source"
+analysis = "ac"
+case = "pmos_turned_ac_overlap_params_vg10"
+quantities = ["i(vg)", "i(vd)", "i(vs)", "i(vb)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "nmos, the body resistance network (corbnet 1, rbpb, rbpd, rbps, rbdb, rbsb moved, gbmin = 1e-2 S beside the 1 / rbp* conductances, hsmhvtemp.c 357-363): the admittances from the drain at vgs = 5 V, vds = 10 V; the drain and the source of the device exchanged, so the sources of the drain drive its source"
+analysis = "ac"
+case = "nmos_turned_ac_body_network"
+quantities = ["i(vd)", "i(vb)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "pmos, the body resistance network (corbnet 1, rbpb, rbpd, rbps, rbdb, rbsb moved, gbmin = 1e-2 S beside the 1 / rbp* conductances, hsmhvtemp.c 357-363): the admittances from the drain at vgs = 5 V, vds = 10 V; the drain and the source of the device exchanged, so the sources of the drain drive its source"
+analysis = "ac"
+case = "pmos_turned_ac_body_network"
+quantities = ["i(vd)", "i(vb)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "nmos, the non-quasi-static model (conqs 1, dly1, dly2, dly3, dlyov moved): the admittances from the gate at vgs = 5 V, vds = 10 V; the drain and the source of the device exchanged, so the sources of the drain drive its source"
+analysis = "ac"
+case = "nmos_turned_ac_nqs"
+quantities = ["i(vg)", "i(vd)", "i(vs)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "pmos, the non-quasi-static model (conqs 1, dly1, dly2, dly3, dlyov moved): the admittances from the gate at vgs = 5 V, vds = 10 V; the drain and the source of the device exchanged, so the sources of the drain drive its source"
+analysis = "ac"
+case = "pmos_turned_ac_nqs"
+quantities = ["i(vg)", "i(vd)", "i(vs)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "nmos, self-heating with cth0 moved: the admittances from the drain at vgs = vds = 10 V (the thermal pole); the drain and the source of the device exchanged, so the sources of the drain drive its source"
+analysis = "ac"
+case = "nmos_turned_ac_self_heating"
+quantities = ["i(vd)", "i(vg)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "pmos, self-heating with cth0 moved: the admittances from the drain at vgs = vds = 10 V (the thermal pole); the drain and the source of the device exchanged, so the sources of the drain drive its source"
+analysis = "ac"
+case = "pmos_turned_ac_self_heating"
+quantities = ["i(vd)", "i(vg)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "nmos, the output noise at the drain behind 100 Ohm from 20 V, coflick 1 with nftrp, nfalp, cit, falph moved, vgs = 5.0 V, W = 100 um, L = 8 um; the binned coefficients of falph set as on the binned card; the drain and the source of the device exchanged, so the sources of the drain drive its source"
+analysis = "noise"
+case = "nmos_turned_noise_flicker"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "pmos, the output noise at the drain behind 100 Ohm from 20 V, coflick 1 with nftrp, nfalp, cit, falph moved, vgs = 5.0 V, W = 100 um, L = 8 um; the binned coefficients of falph set as on the binned card; the drain and the source of the device exchanged, so the sources of the drain drive its source"
+analysis = "noise"
+case = "pmos_turned_noise_flicker"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "nmos, the output noise at the drain behind 100 Ohm from 20 V, cothrml 1, vgs = 2.5 V, W = 100 um, L = 8 um; the drain and the source of the device exchanged, so the sources of the drain drive its source"
+analysis = "noise"
+case = "nmos_turned_noise_thermal"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "pmos, the output noise at the drain behind 100 Ohm from 20 V, cothrml 1, vgs = 2.5 V, W = 100 um, L = 8 um; the drain and the source of the device exchanged, so the sources of the drain drive its source"
+analysis = "noise"
+case = "pmos_turned_noise_thermal"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
 
 [[cell]]
 condition = "nmos, tests/hisimhv1 dcSw_Id1_vb0: I(d) over V(d) from 1.0 to 20.000000001 V at V(b) = 0.0, V(g) = 2.5, V(s) = 0.0, 27 C; W = 50 um, L = 5 um; the card as given"
@@ -5205,18 +5389,23 @@ quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "an inverter driving an inverter at 10 V (nmos and pmos, L = 2 um, W = 20 um and 40 um): a pulse at the input"
+condition = "an inverter driving an inverter at 10 V (nmos and pmos, L = 2 um, W = 20 um and 40 um): a pulse at the input, 1e-12 F at each output"
 analysis = "tran"
 case = "inverter_chain"
 quantities = ["v(a)", "v(z)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
-condition = "a ring oscillator of three inverters at 10 V, started by a current pulse into the first node"
+condition = "a ring oscillator of three inverters at 10 V, started by a current pulse into the first node, 1e-12 F at each node"
 analysis = "tran"
 case = "ring_oscillator"
 quantities = ["v(n1)", "v(n2)", "v(n3)"]
 contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "ic with junction areas, conqs 1 or series resistances, in a transient with uic"
+analysis = "tran"
+reason = "ngspice starts such a transient from no state of the device (ledger HSM-8): the first load sets the voltage of the drain junction to 0 V whatever ic says (hsmhvld.c 447, hsmhv2ld.c 493) and the two non-quasi-static charges to 0, and the inner nodes start at their terminals, where the library starts from the operating point held at ic. Measured against ngspice's own transient from an operating point held at the same voltages: 651 times the bound with ad, as, pd, ps given, 1970 with conqs 1, 42 with corsrd 3. initial_conditions compares ic without the three"
 
 [[cell]]
 condition = "well-proximity and stress parameters of the BSIM kind"

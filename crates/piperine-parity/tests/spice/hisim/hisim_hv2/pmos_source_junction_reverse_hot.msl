@@ -1,4 +1,4 @@
-//! Twin of `pmos_source_junction_reverse_hot.cir`: pmos, the reverse source junction (js0s 1e-5) with xti2s, ctemps, cisbs, cvbs, cisbks and its l, w, p coefficients at 150 C: vs from 0 to 20 V.
+//! Twin of `pmos_source_junction_reverse_hot.cir`: pmos, the reverse source junction (js0s 1e-5) with xti2s, ctemps, cisbs, cvbs, cisbks and its l, w, p coefficients at 150 C: vs from 0 to 3 V.
 mod devices;
 use devices::*;
 use std::spice::hisim::HisimHv2;

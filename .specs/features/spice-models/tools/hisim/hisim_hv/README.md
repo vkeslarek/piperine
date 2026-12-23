@@ -20,3 +20,6 @@ cell sets away from the QA card moves a compared quantity above its contract in 
 (measured with ngspice-47 in sm-f fix round 4). The QA points whose test parameters move nothing are left out by `qa.py`
 (`LEFT_OUT`, `LEFT_OUT_POINTS`, `DUPLICATES`) when another point answers what they answer, and kept (`KEPT`, named in the
 header) when they are the only point of their bias and geometry.
+
+`tools/golden_audit.py` runs every deck again in forms whose answer is known (a finer step, tighter tolerances, the sum of the terminal
+currents, the other polarity, the thermal resistance); run it after a change of the decks.

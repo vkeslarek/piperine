@@ -1,6 +1,6 @@
 * nmos, the quasi-static model in the same transient (conqs 0): the gate steps to 10 V in 1 ns, the drain behind 1 kOhm from 20 V
 VDD supply 0 DC 20.0
-VG g 0 PULSE(0.0 10.0 1e-09 1e-09 1e-09 5e-08 1e-07)
+VG g 0 PULSE(0.0 10.0 1e-09 1e-09 1e-09 4e-09 1.0)
 VS s 0 DC 0.0
 VB b 0 DC 0.0
 R1 supply d 1000.0
@@ -328,5 +328,6 @@ M1 d g s b hm l=5e-06 w=5e-05
 + rdrmuelp=1
 + rdrqover=3e5
 + shemax=500
-.tran 1e-10 1e-07 0 1e-10
+.options reltol=1e-5 abstol=1e-12 vntol=1e-8
+.tran 1e-10 1.2e-08 0 1e-11
 .end

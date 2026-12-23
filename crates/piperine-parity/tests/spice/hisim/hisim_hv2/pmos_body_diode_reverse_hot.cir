@@ -1,4 +1,4 @@
-* pmos, the junctions in reverse to 20 V on the drain with the reverse-bias parameters (cisb, cvb, ctemp, cisbk, divx, xti2, js0sw, vdiffj) at 150 C; the binned coefficients of cisbk, vdiffj, js0sw set as on the binned card
+* pmos, the junctions in reverse to 3 V on the drain with the reverse-bias parameters (cisb, cvb, ctemp, cisbk, divx, xti2, js0sw, vdiffj) at 150 C; the binned coefficients of cisbk, vdiffj, js0sw set as on the binned card
 VD d 0 DC 0.0
 VG g 0 DC 0.0
 VS s 0 DC 0.0
@@ -338,5 +338,5 @@ M1 d g s b hm l=5e-06 w=5e-05 ad=2.5e-11 as=2.5e-11 pd=0.00012 ps=0.00012
 + pcisbk=2.5e-11
 + pvdiffj=0.015
 .options temp=150.0
-.dc vd 0.0 -20.0 -0.5
+.dc vd 0.0 -3.0 -0.1
 .end

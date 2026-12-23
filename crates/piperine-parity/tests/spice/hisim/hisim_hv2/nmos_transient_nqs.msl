@@ -11,7 +11,7 @@ module NmosTransientNqs() {
     signal s: Electrical;
     signal supply: Electrical;
     let vdd = Source { dc: 20.0 }(supply, gnd);
-    let vg = VoltageSource(g, gnd) { waveform: pulse { v1: 0.0, v2: 10.0, td: 1e-09, tr: 1e-09, tf: 1e-09, pw: Some(5e-08), per: Some(1e-07) } };
+    let vg = VoltageSource(g, gnd) { waveform: pulse { v1: 0.0, v2: 10.0, td: 1e-09, tr: 1e-09, tf: 1e-09, pw: Some(4e-09), per: Some(1.0) } };
     let vs = Source { dc: 0.0 }(s, gnd);
     let vb = Source { dc: 0.0 }(b, gnd);
     let r1 = Resistor { r: 1000.0 }(supply, d);
