@@ -13,7 +13,7 @@ use crate::msl::parser::{ParseResult, SourceParser};
 use crate::msl::{Lexer, Span};
 
 /// The embedded files as `(path, text)`; the first is the root of `std`.
-pub(crate) const EMBEDDED: [(&str, &str); 48] = [
+pub(crate) const EMBEDDED: [(&str, &str); 49] = [
     ("std/lib.msl", include_str!("../../std/lib.msl")),
     ("std/constants.msl", include_str!("../../std/constants.msl")),
     ("std/carriers.msl", include_str!("../../std/carriers.msl")),
@@ -30,6 +30,7 @@ pub(crate) const EMBEDDED: [(&str, &str); 48] = [
     ("std/sequences.msl", include_str!("../../std/sequences.msl")),
     ("std/option.msl", include_str!("../../std/option.msl")),
     ("std/numbers.msl", include_str!("../../std/numbers.msl")),
+    ("std/complex.msl", include_str!("../../std/complex.msl")),
     ("std/prelude.msl", include_str!("../../std/prelude.msl")),
     ("std/spice/mod.msl", include_str!("../../std/spice/mod.msl")),
     ("std/spice/constants.msl", include_str!("../../std/spice/constants.msl")),

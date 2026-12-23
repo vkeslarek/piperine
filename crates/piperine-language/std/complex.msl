@@ -1,0 +1,297 @@
+//! Complex numbers and the functions of square complex matrices (Part VII §22.14): the type `Complex`, its operators
+//! (the traits `Add`, `Sub`, `Mul`, `Div` and `Neg` of §22.7), its methods, and the product, the inverse,
+//! the principal square root and the exponential of a matrix `[[Complex; N]; N]`. Everything here is ordinary MSL.
+
+/// The least modulus of a pivot of `matrix_inverse`: below it the matrix is singular.
+const SINGULAR_PIVOT: f64 = 1.0e-300;
+
+/// The most Denman-Beavers steps of `matrix_square_root`.
+const ROOT_STEPS: u32 = 100;
+
+/// The change of a Denman-Beavers step, relative to the iterate, under which `matrix_square_root` has converged.
+const ROOT_TOLERANCE: f64 = 1.0e-14;
+
+/// The norm under which `matrix_exponential` sums the scaled matrix as a Taylor series.
+const SCALED_NORM: f64 = 0.5;
+
+/// The terms of the Taylor series of `matrix_exponential` on a matrix of norm at most `SCALED_NORM`: the eighteenth is
+/// under 1e-21 of the first.
+const TAYLOR_TERMS: u32 = 18;
+
+/// A complex number `re + j im`.
+pub struct Complex {
+    /// The real part.
+    pub re: f64,
+    /// The imaginary part.
+    pub im: f64,
+}
+
+impl Complex {
+    /// The number `re + j im`.
+    pub fn new(re: f64, im: f64) -> Complex {
+        Complex { re: re, im: im }
+    }
+
+    /// The number of modulus `modulus` and argument `argument`, radians.
+    pub fn from_polar(modulus: f64, argument: f64) -> Complex {
+        Complex { re: modulus * argument.cos(), im: modulus * argument.sin() }
+    }
+
+    /// The conjugate, `re - j im`.
+    pub fn conj(self) -> Complex {
+        Complex { re: self.re, im: -self.im }
+    }
+
+    /// The modulus.
+    pub fn abs(self) -> f64 {
+        self.re.hypot(self.im)
+    }
+
+    /// The argument, radians, in `[-pi, pi]`, the `atan2` of the imaginary and the real part.
+    pub fn arg(self) -> f64 {
+        self.im.atan2(self.re)
+    }
+
+    /// The product with the real number `factor`.
+    pub fn scale(self, factor: f64) -> Complex {
+        Complex { re: self.re * factor, im: self.im * factor }
+    }
+
+    /// `e` to the power `self`.
+    pub fn exp(self) -> Complex {
+        Complex::from_polar(self.re.exp(), self.im)
+    }
+
+    /// The principal natural logarithm: the logarithm of the modulus, and the argument.
+    pub fn ln(self) -> Complex {
+        Complex { re: self.abs().ln(), im: self.arg() }
+    }
+
+    /// The principal square root: a real part at least 0, and an imaginary part of the sign of `self.im`.
+    pub fn sqrt(self) -> Complex {
+        let modulus = self.abs();
+        let re = (0.5 * (modulus + self.re)).sqrt();
+        let im = (0.5 * (modulus - self.re)).sqrt();
+        Complex { re: re, im: im.copysign(self.im) }
+    }
+}
+
+/// `a + b` on `Complex`: the sum of the parts.
+impl Add for Complex {
+    fn add(self, rhs: Complex) -> Complex {
+        Complex { re: self.re + rhs.re, im: self.im + rhs.im }
+    }
+}
+
+/// `a - b` on `Complex`: the difference of the parts.
+impl Sub for Complex {
+    fn sub(self, rhs: Complex) -> Complex {
+        Complex { re: self.re - rhs.re, im: self.im - rhs.im }
+    }
+}
+
+/// `a * b` on `Complex`: `(ac - bd) + j(ad + bc)`.
+impl Mul for Complex {
+    fn mul(self, rhs: Complex) -> Complex {
+        Complex {
+            re: self.re * rhs.re - self.im * rhs.im,
+            im: self.re * rhs.im + self.im * rhs.re,
+        }
+    }
+}
+
+/// `a / b` on `Complex`: the product with the conjugate of `b` over its squared modulus; a zero `b` gives the
+/// quotients of `f64` by zero.
+impl Div for Complex {
+    fn div(self, rhs: Complex) -> Complex {
+        let modulus = rhs.re * rhs.re + rhs.im * rhs.im;
+        Complex {
+            re: (self.re * rhs.re + self.im * rhs.im) / modulus,
+            im: (self.im * rhs.re - self.re * rhs.im) / modulus,
+        }
+    }
+}
+
+/// `-a` on `Complex`: both parts negated.
+impl Neg for Complex {
+    fn neg(self) -> Complex {
+        Complex { re: -self.re, im: -self.im }
+    }
+}
+
+/// The identity of the size of `matrix`.
+fn identity_of<const N: usize>(matrix: [[Complex; N]; N]) -> [[Complex; N]; N] {
+    let identity = [[Complex::new(0.0, 0.0); N]; N];
+    for i in 0..N {
+        identity[i][i] = Complex::new(1.0, 0.0);
+    }
+    identity
+}
+
+/// `left + factor right`, entry by entry.
+fn combination<const N: usize>(left: [[Complex; N]; N], right: [[Complex; N]; N], factor: Complex) -> [[Complex; N]; N] {
+    let result = left;
+    for i in 0..N {
+        for j in 0..N {
+            result[i][j] = left[i][j] + right[i][j] * factor;
+        }
+    }
+    result
+}
+
+/// Every entry multiplied by `factor`.
+fn scaled<const N: usize>(matrix: [[Complex; N]; N], factor: Complex) -> [[Complex; N]; N] {
+    let result = matrix;
+    for i in 0..N {
+        for j in 0..N {
+            result[i][j] = matrix[i][j] * factor;
+        }
+    }
+    result
+}
+
+/// The largest sum of the moduli of a row.
+fn row_norm<const N: usize>(matrix: [[Complex; N]; N]) -> f64 {
+    let largest = 0.0;
+    for i in 0..N {
+        let sum = 0.0;
+        for j in 0..N {
+            sum = sum + matrix[i][j].abs();
+        }
+        largest = largest.max(sum);
+    }
+    largest
+}
+
+/// The sum of the diagonal.
+fn trace<const N: usize>(matrix: [[Complex; N]; N]) -> Complex {
+    let sum = Complex::new(0.0, 0.0);
+    for i in 0..N {
+        sum = sum + matrix[i][i];
+    }
+    sum
+}
+
+/// The product `left right` of two complex matrices.
+pub fn matrix_product<const N: usize>(left: [[Complex; N]; N], right: [[Complex; N]; N]) -> [[Complex; N]; N] {
+    let product = left;
+    for i in 0..N {
+        for j in 0..N {
+            let sum = Complex::new(0.0, 0.0);
+            for k in 0..N {
+                sum = sum + left[i][k] * right[k][j];
+            }
+            product[i][j] = sum;
+        }
+    }
+    product
+}
+
+/// The inverse, by Gauss-Jordan elimination with partial pivoting; `None` where a pivot's modulus is under
+/// `SINGULAR_PIVOT`, a singular matrix.
+pub fn matrix_inverse<const N: usize>(matrix: [[Complex; N]; N]) -> Option<[[Complex; N]; N]> {
+    let a = matrix;
+    let b = identity_of(matrix);
+    for i in 0..N {
+        let pivot_row = i;
+        let largest = a[i][i].abs();
+        for j in i + 1..N {
+            if a[j][i].abs() > largest {
+                pivot_row = j;
+                largest = a[j][i].abs();
+            }
+        }
+        if largest < SINGULAR_PIVOT {
+            return None;
+        }
+        if pivot_row != i {
+            for k in 0..N {
+                let held = a[i][k];
+                a[i][k] = a[pivot_row][k];
+                a[pivot_row][k] = held;
+                let held_inverse = b[i][k];
+                b[i][k] = b[pivot_row][k];
+                b[pivot_row][k] = held_inverse;
+            }
+        }
+        let factor = Complex::new(1.0, 0.0) / a[i][i];
+        for k in 0..N {
+            a[i][k] = a[i][k] * factor;
+            b[i][k] = b[i][k] * factor;
+        }
+        for j in 0..N {
+            if j != i {
+                let scale = a[j][i];
+                for k in 0..N {
+                    a[j][k] = a[j][k] - scale * a[i][k];
+                    b[j][k] = b[j][k] - scale * b[i][k];
+                }
+            }
+        }
+    }
+    Some(b)
+}
+
+/// The principal square root of `matrix`, the root whose eigenvalues have a positive real part, by Denman and Beavers'
+/// iteration (`Y <- (Y + Z^-1) / 2`, `Z <- (Z + Y^-1) / 2` from `Y = A`, `Z = I`) on `A` turned by the angle of its
+/// trace, so that a spectrum along the negative real axis is iterated away from it; the root is turned back and its sign
+/// taken so that its trace has a positive real part. `None` where a step meets a singular matrix or the iteration has
+/// not settled in `ROOT_STEPS` steps.
+pub fn matrix_square_root<const N: usize>(matrix: [[Complex; N]; N]) -> Option<[[Complex; N]; N]> {
+    let angle = trace(matrix).arg();
+    let y = scaled(matrix, Complex::from_polar(1.0, -angle));
+    let z = identity_of(matrix);
+    let converged = false;
+    let steps: u32 = 0;
+    while !converged {
+        steps += 1;
+        if steps > ROOT_STEPS {
+            return None;
+        }
+        let y_inverse = match matrix_inverse(y) {
+            Some(inverse) => inverse,
+            None => return None,
+        };
+        let z_inverse = match matrix_inverse(z) {
+            Some(inverse) => inverse,
+            None => return None,
+        };
+        let next_y = scaled(combination(y, z_inverse, Complex::new(1.0, 0.0)), Complex::new(0.5, 0.0));
+        let next_z = scaled(combination(z, y_inverse, Complex::new(1.0, 0.0)), Complex::new(0.5, 0.0));
+        let change = row_norm(combination(next_y, y, Complex::new(-1.0, 0.0)));
+        converged = change <= ROOT_TOLERANCE * row_norm(next_y);
+        y = next_y;
+        z = next_z;
+    }
+    let root = scaled(y, Complex::from_polar(1.0, 0.5 * angle));
+    if trace(root).re < 0.0 {
+        Some(scaled(root, Complex::new(-1.0, 0.0)))
+    } else {
+        Some(root)
+    }
+}
+
+/// The exponential of `matrix`, by scaling and squaring: halved until its norm is at most `SCALED_NORM`, summed as a
+/// Taylor series of `TAYLOR_TERMS` terms, and squared back.
+pub fn matrix_exponential<const N: usize>(matrix: [[Complex; N]; N]) -> [[Complex; N]; N] {
+    let squarings: u32 = 0;
+    let norm = row_norm(matrix);
+    let scale = 1.0;
+    while norm > SCALED_NORM {
+        norm = norm * 0.5;
+        scale = scale * 0.5;
+        squarings += 1;
+    }
+    let reduced = scaled(matrix, Complex::new(scale, 0.0));
+    let result = identity_of(matrix);
+    let term = identity_of(matrix);
+    for k in 1..TAYLOR_TERMS {
+        term = scaled(matrix_product(term, reduced), Complex::new(1.0 / (k as f64), 0.0));
+        result = combination(result, term, Complex::new(1.0, 0.0));
+    }
+    while squarings > 0 {
+        result = matrix_product(result, result);
+        squarings -= 1;
+    }
+    result
+}

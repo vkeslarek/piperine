@@ -648,8 +648,8 @@ fn monitors_resolve_into_std_monitor() {
 
 // ---- the library as a whole (STD-07 to STD-09, STD-17): layout, Index, intrinsics ----
 
-/// The sixteen namespaces of the library, the prelude last.
-const NAMESPACES: [&str; 16] = ["constants", "carriers", "values", "logic", "analog", "nets", "convert", "monitor", "io", "records", "traits", "core", "sequences", "option", "numbers", "prelude"];
+/// The seventeen namespaces of the library, the prelude last.
+const NAMESPACES: [&str; 17] = ["constants", "carriers", "values", "logic", "analog", "nets", "convert", "monitor", "io", "records", "traits", "core", "sequences", "option", "numbers", "complex", "prelude"];
 
 /// The namespaces the root declares and the prelude does not re-export: the SPICE model library (§22.13).
 const OUTSIDE_THE_PRELUDE: [&str; 1] = ["spice"];
@@ -688,7 +688,7 @@ impl IndexName {
             return "core::structure";
         }
         let k: usize = entry.strip_prefix("§22.").and_then(|r| r.split(|c: char| !c.is_ascii_digit()).next()).and_then(|n| n.parse().ok()).unwrap_or_else(|| panic!("entry `{entry}` names a §22 section"));
-        ["values", "analog", "nets", "convert", "monitor", "io", "traits", "core", "records", "sequences", "option", "numbers"][k - 1]
+        ["values", "analog", "nets", "convert", "monitor", "io", "traits", "core", "records", "sequences", "option", "numbers", "spice", "complex"][k - 1]
     }
 }
 
@@ -726,7 +726,7 @@ fn each_namespace_holds_its_section() {
     let set = |xs: &[&str]| xs.iter().map(|s| s.to_string()).collect::<BTreeSet<String>>();
     assert_eq!(names("constants"), set(&["PI", "EULER_NUMBER", "ELEMENTARY_CHARGE", "BOLTZMANN_CONSTANT", "PLANCK_CONSTANT", "SPEED_OF_LIGHT", "ELECTRIC_CONSTANT", "MAGNETIC_CONSTANT", "CELSIUS_TO_KELVIN", "inf", "AMBIENT_TEMPERATURE", "DEFAULT_MULTIPLICITY"]), "constants: §1 rule 3");
     assert_eq!(names("carriers"), set(&["Bit", "Electrical", "Thermal", "VSignal", "Voltage", "Current", "Temperature", "Power", "v", "i", "temp", "pwr", "Short"]), "carriers: §4 and §11");
-    for ns in ["values", "logic", "analog", "nets", "convert", "monitor", "io", "traits", "core", "core::solve", "core::analog", "core::structure", "records", "sequences", "option", "numbers"] {
+    for ns in ["values", "logic", "analog", "nets", "convert", "monitor", "io", "traits", "core", "core::solve", "core::analog", "core::structure", "records", "sequences", "option", "numbers", "complex"] {
         let mut wanted: BTreeSet<String> = StdSpecIndex::index_names().into_iter().filter(|n| !n.member && n.namespace == ns).map(|n| n.name).collect();
         for (space, name) in INDEX_AHEAD_OF_STD.iter().filter(|(space, _)| *space == ns) {
             assert!(wanted.remove(*name), "{space}::{name} is not an Index row any more: drop it from INDEX_AHEAD_OF_STD");
@@ -1320,10 +1320,11 @@ impl OperatorImpls {
 fn every_number_type_implements_its_operators() {
     let design = StdDesign::embedded();
     let wanted = |types: &[&str]| types.iter().map(|name| name.to_string()).collect::<BTreeSet<String>>();
-    for operator in ["Add", "Sub", "Mul", "Div", "Rem"] {
-        assert_eq!(OperatorImpls::self_types(&design, &format!("traits::{operator}")), wanted(&["UInt<N>", "Int<N>", "Float<N>"]), "`{operator}` is implemented for each number family");
+    for operator in ["Add", "Sub", "Mul", "Div"] {
+        assert_eq!(OperatorImpls::self_types(&design, &format!("traits::{operator}")), wanted(&["UInt<N>", "Int<N>", "Float<N>", "Complex"]), "`{operator}` is implemented for each number family and for `Complex` (§22.14)");
     }
-    assert_eq!(OperatorImpls::self_types(&design, "traits::Neg"), wanted(&["Int<N>", "Float<N>"]), "`Neg` has no unsigned impl");
+    assert_eq!(OperatorImpls::self_types(&design, "traits::Rem"), wanted(&["UInt<N>", "Int<N>", "Float<N>"]), "`Rem` is implemented for each number family");
+    assert_eq!(OperatorImpls::self_types(&design, "traits::Neg"), wanted(&["Int<N>", "Float<N>", "Complex"]), "`Neg` has no unsigned impl");
     assert_eq!(OperatorImpls::self_types(&design, "traits::PartialEq"), wanted(&["UInt<N>", "Int<N>", "Float<N>", "Logic<N>", "bool", "str"]), "the numbers, `bool` and `str` in `std::numbers`, and `Logic<N>` in `std::logic`");
     assert_eq!(OperatorImpls::self_types(&design, "traits::PartialOrd"), wanted(&["UInt<N>", "Int<N>", "Float<N>", "str"]), "`bool` has no ordering");
 }
