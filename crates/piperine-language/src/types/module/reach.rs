@@ -189,22 +189,23 @@ impl ModuleTyping<'_, '_> {
 
     /// The target `inst.name` of a definition or a commit when `item` is a resolved carrier of the child that this module may
     /// drive (§5.2.2: any module that sees a `pub` signal drives it, §22.3): the nature has an `impl Resolve`, the item is no
-    /// `in` port and holds no array. `None` leaves the field to `E0222`: a carrier with one driver is written by its own module.
+    /// `in` port; an array of them is driven element by element. `None` leaves the field to `E0222`: a carrier with one driver is written by its own module.
     pub(in crate::types) fn reached_drive_target(&mut self, place: BodyExpressionId, item: DeclarationId) -> Option<DriveTarget> {
         let (declared, direction) = match self.state.design.declaration_data(item).kind.clone() {
             DeclarationKind::Port(p) => (p.value_type, p.direction),
             DeclarationKind::Signal(s) => (s.value_type, None),
             _ => return None,
         };
-        let Some(CheckedType::Carrier { nature, .. }) = self.carriers().port_type(declared) else { return None };
-        if direction == Some(crate::msl::ast::Direction::In) || !crate::types::analog::nature_rules::NatureRules::of(self.state.design, nature).resolved {
+        let ty = self.carriers().port_type(declared)?;
+        let CheckedType::Carrier { nature, value } = ty.innermost().clone() else { return None };
+        if direction == Some(crate::msl::ast::Direction::In) || !crate::types::analog::nature_rules::NatureRules::of_carrier(self.state.design, nature, &value).resolved {
             return None;
         }
         let BodyExpressionKind::Field { expression: receiver, .. } = self.state.design.expression_node(place).kind.clone() else { return None };
         self.infer_receiver(receiver)?;
         let held = self.carriers().read_type(item, declared)?;
         self.state.result.expressions[place.index()] = Some(held.clone());
-        Some(DriveTarget { carrier: item, held, element: Element::Whole, reached: true })
+        Some(DriveTarget { carrier: item, held, element: Element::Whole, levels: Some(ty.array_levels()), reached: true })
     }
 
     /// The receiver of `inst.name`: an instance named there is the place a member is read from, not

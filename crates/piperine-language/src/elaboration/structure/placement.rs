@@ -145,14 +145,14 @@ impl StructureLowering<'_, '_, '_> {
             }
         }
         for resolved in &plan.resolved {
-            let carrier = &plan.carriers[resolved.carrier as usize];
+            let carrier = &plan.carriers[resolved.of.carrier as usize];
             let CarrierRole::Resolved { driven, .. } = &carrier.role else { continue };
             // a reached one is recorded once the child is placed and its net is known (`bind_reaches`)
-            if plan.is_reached(resolved.carrier) {
+            if plan.is_reached(resolved.of.carrier) {
                 continue;
             }
-            let host_port = placing.parent.is_none() && (resolved.carrier as usize) < plan.port_carriers;
-            self.state.digital.resolvers.record(ResolvedUse { instance, path: placing.path.clone(), net: nets[resolved.carrier as usize], plan: resolved.clone(), value: carrier.value_type.clone(), driven: driven.clone(), host_port });
+            let host_port = placing.parent.is_none() && (resolved.of.carrier as usize) < plan.port_carriers;
+            self.state.digital.resolvers.record(ResolvedUse { instance, path: placing.path.clone(), net: nets[resolved.of.carrier as usize], plan: resolved.clone(), value: carrier.value_type.clone(), driven: driven.clone(), host_port });
         }
         stack.push(key);
         let reached = self.place_children(&plan, instance, &placing.path, &bindings, (&nodes, &nets), stack);
@@ -215,7 +215,7 @@ impl StructureLowering<'_, '_, '_> {
 
     /// Remembers the reached carrier `carrier` of `instance` when the body drives it: it is a resolved carrier bound to `net`.
     fn record_reached_drive(&mut self, plan: &ModulePlan, path: &str, instance: InstanceId, carrier: u32, net: IrNetId) {
-        let Some(resolved) = plan.resolved.iter().find(|resolved| resolved.carrier == carrier) else { return };
+        let Some(resolved) = plan.resolved.iter().find(|resolved| resolved.of.carrier == carrier) else { return };
         let carried = &plan.carriers[carrier as usize];
         let CarrierRole::Resolved { driven, .. } = &carried.role else { return };
         self.state.digital.resolvers.record(ResolvedUse { instance, path: path.to_string(), net, plan: resolved.clone(), value: carried.value_type.clone(), driven: driven.clone(), host_port: false });
@@ -346,14 +346,14 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The value of each param of the instance, the one the host bound before the run to a key param, else the one given, else
     /// the default (one that reads earlier params folded over their values here, §8.1.16), and the bindings its children's param
-    /// values read. A required param left out is `E0319`; a false `where` is `E0317`, naming the param's path.
+    /// values read. A required param left out, by the placement or, for the top, by the host, is `E0319`; a false `where` is `E0317`, naming the param's path.
     fn bind_params(&mut self, placing: &Placing, plans: &[ParamPlan]) -> Option<(Vec<TypeConstant>, Bindings)> {
         let mut values = Vec::new();
         let mut bindings = Bindings::new();
         let mut ok = true;
         for (index, param) in plans.iter().enumerate() {
             let given = placing.given.iter().find(|(i, _, _)| *i as usize == index).map(|(_, value, _)| *value);
-            let chosen = match self.host_override(placing.module, &placing.path, plans, index, (placing.file, placing.span)).or(given) {
+            let bound = match self.host_override(placing.module, &placing.path, plans, index, (placing.file, placing.span)).or(given) {
                 Some(value) => Some(value),
                 None => match self.default_of_instance(placing, param, &bindings) {
                     Ok(value) => value,
@@ -362,6 +362,11 @@ impl StructureLowering<'_, '_, '_> {
                         continue;
                     }
                 },
+            };
+            // the top has no placement to bind a required param: the host does (§8.1.17)
+            let chosen = match bound {
+                None if placing.parent.is_none() => self.required_by_the_host(&placing.path, param, (placing.file, placing.span)),
+                bound => bound,
             };
             match chosen {
                 Some(value) => {

@@ -39,11 +39,7 @@ impl<'a> DigitalPrinter<'a> {
     pub fn reaction_name(&self, plan: &ReactionPlan) -> String {
         match plan.mode {
             ReactionMode::Reaction(k) => format!("reaction{k}"),
-            ReactionMode::Delayed(k) => {
-                let c = self.body.drives().get(k as usize).map_or(u32::MAX, |d| d.carrier);
-                let name = self.body.carriers().get(c as usize).map_or_else(|| format!("drive{k}"), |x| Text::identifier(&x.name));
-                format!("{name}_drive_after")
-            }
+            ReactionMode::Delayed(k) => format!("{}_drive_after", Text::identifier(&self.names.driven_name(k))),
             ReactionMode::Arm(k) => format!("at{k}_arm"),
         }
     }
@@ -121,14 +117,21 @@ impl<'a> DigitalPrinter<'a> {
         let Some(drive) = self.body.drives().get(d as usize) else {
             return Err(self.reaction_unsupported(&format!("drive {d}")));
         };
-        let values = ExpressionPrinter::of_digital(self.ir, self.body).with_reads(self.reads());
+        let values = ExpressionPrinter::of_drive(self.ir, self.body).with_reads(self.reads());
         let delay = match drive.after {
             Some(after) => values.expression(after)?,
             None => return Err(self.reaction_unsupported(&format!("drive {d} without an `after`"))),
         };
         // the undelayed value is read from the `.now` pin and committed as it is
         let now = self.names.read_name(PlanSource::Delayed(d));
-        Ok(ReactionLines { values, lines: vec![format!("commits_.commit(0, {now}, {delay});")], origin: drive.origin.clone() })
+        let held = self.body.carriers().get(drive.carrier as usize);
+        let commit = match (drive.element, held) {
+            (Some(element), Some(held)) => format!("commits_.commit_element(0, {element}i128, {}, {:?}, {now}, {delay});", held.count.unwrap_or(0), format!("{}.{}", self.body.name(), held.name)),
+            // a drive of a resolved carrier commits the drive net's bytes: the value, then `driving` set to 1 (ABI §9.1)
+            (None, Some(held)) if matches!(held.role, piperine_ir::CarrierRole::Resolved { .. }) => format!("commits_.commit_drive(0, {now}, {delay});"),
+            _ => format!("commits_.commit(0, {now}, {delay});"),
+        };
+        Ok(ReactionLines { values, lines: vec![commit], origin: drive.origin.clone() })
     }
 
     /// The one `arm` of the reaction of the `at(t)` event `e`.
@@ -150,10 +153,7 @@ impl<'a> DigitalPrinter<'a> {
     pub(crate) fn committed(&self, plan: &ReactionPlan, values: &ExpressionPrinter<'_>) -> Vec<StatementPlan> {
         match plan.mode {
             ReactionMode::Reaction(_) => values.records().committed(),
-            ReactionMode::Delayed(d) => {
-                let drive = self.body.drives().get(d as usize);
-                vec![StatementPlan::commit(self.ir, drive.map_or(u32::MAX, |x| x.carrier), drive.and_then(|x| x.after))]
-            }
+            ReactionMode::Delayed(d) => vec![StatementPlan::of_delayed(self.body, d)],
             ReactionMode::Arm(e) => vec![StatementPlan::arm(self.body, e)],
         }
     }

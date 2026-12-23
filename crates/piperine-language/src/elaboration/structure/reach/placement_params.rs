@@ -114,8 +114,8 @@ impl StructureLowering<'_, '_, '_> {
                         }
                     }
                 }
-                // an `Option` param left out is the absent case (§3.2.10), as for a placement that keeps its body
-                None if let Some(absent) = self.absent_option(declared) => absent,
+                // a param left out is the `omitted()` of its type (§8.1.17), as for a placement that keeps its body
+                None if let Some(omitted) = self.omitted_param(declared) => omitted,
                 None => {
                     folded.faults.push(ParamFault::Required(name));
                     continue;

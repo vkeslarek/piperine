@@ -73,7 +73,12 @@ impl<'c, 'd> BoundCheck<'c, 'd> {
                 {
                     return true;
                 }
-                let entries = crate::types::analog::nature::ResolveImpls::new(self.checker).of(nature);
+                // a carrier satisfies the bound by the `impl`s written for what it holds (§4 rule 8), a nature named alone by its own
+                let mut impls = crate::types::analog::nature::ResolveImpls::new(self.checker);
+                let entries = match ty {
+                    CheckedType::Carrier { value, .. } => impls.of_carrier(nature, value),
+                    _ => impls.of(nature),
+                };
                 entries.iter().any(|entry| {
                     let given: Vec<GenericValue> = [entry.driven.clone(), entry.value.clone()].into_iter().take(asked.len()).map(GenericValue::Type).collect();
                     self.arguments_fit(Vec::new(), None, &given, &asked)

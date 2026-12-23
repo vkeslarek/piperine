@@ -101,6 +101,14 @@ pub enum CarrierRole {
     Internal,
 }
 
+impl CarrierRole {
+    /// The name of the internal carrier that mirrors the element `at` of the array of carriers `array` for analog code
+    /// (ABI §7.3 condition 3): `$` is in no name of the source, so no item collides with it.
+    pub fn analog_mirror_name(array: &str, at: u64) -> String {
+        format!("{array}$analog[{at}]")
+    }
+}
+
 /// A definition of a carrier: `sample = count == 0;` or, delayed, `g = x after tpd;`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Drive {

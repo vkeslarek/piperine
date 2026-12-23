@@ -36,7 +36,11 @@ impl DigitalLowering<'_, '_, '_> {
         }
         let mut statements = Vec::new();
         let value = self.held(scope, &mut statements, "where.value", value, origin);
-        let holds = self.signal_where_holds(scope, (signal, condition), value)?;
+        // what the condition's lowering leaves to run before it (the locals of a loop) runs after the value is held
+        let outer = std::mem::take(&mut scope.values.pending);
+        let holds = self.signal_where_holds(scope, (signal, condition), value);
+        statements.append(&mut std::mem::replace(&mut scope.values.pending, outer));
+        let holds = holds?;
         let fault = self.signal_where_fault(carrier, ("the commit of the reaction", origin), value, &ValueType::Unit);
         let then = self.emit(Expression::Block { statements: Vec::new(), value: None }, ValueType::Unit, origin.clone());
         let guard = self.emit(Expression::If { condition: holds, then, otherwise: fault }, ValueType::Unit, origin.clone());
@@ -49,10 +53,14 @@ impl DigitalLowering<'_, '_, '_> {
     /// The value of a definition of `carrier`: `value` itself, or, for a signal with a `where`, `value` where the `where`
     /// holds for it and the fault where it does not. A definition has no local, so the value is read twice.
     pub(super) fn guarded_definition(&mut self, scope: &ElaboratorScope, carrier: u32, value: LoweredExpr, origin: &IrOrigin) -> Option<LoweredExpr> {
-        let Some(signal) = self.signal_where(scope.values.frame, carrier) else { return Some(value) };
+        let Some((signal, condition)) = self.signal_where(scope.values.frame, carrier) else { return Some(value) };
+        // lowered as the value of a drive is: its locals are the drives' table's, and it is one block
         let mut sub = ElaboratorScope::sub_scope(scope);
-        sub.digital.no_locals = true;
-        let holds = self.signal_where_holds(&mut sub, signal, value)?;
+        sub.values.locals = self.state.digital.structure.drive_locals.table.clone();
+        sub.values.committed_value = Some((signal, value));
+        let holds = self.lower_drive_part(&mut sub, condition);
+        self.state.digital.structure.drive_locals.table = sub.values.locals;
+        let holds = holds?;
         let ty = self.type_of(value);
         let fault = self.signal_where_fault(carrier, ("the definition", origin), value, &ty);
         Some(self.emit(Expression::If { condition: holds, then: value, otherwise: fault }, ty, origin.clone()))

@@ -271,6 +271,8 @@ impl ValueLowering<'_, '_, '_> {
         // one element of an array of carriers is read through the element, never through the array (`elements.rs`)
         match self.digital().element_lookup(scope, expr) {
             ElementLookup::Found(element) => return Some(self.digital().carrier_element_read(scope, element, origin)),
+            // a sub-array `g[r]` of a nested array is the array of its elements' values
+            ElementLookup::Part(run) => return Some(self.digital().run_read(scope, &run, &origin)),
             ElementLookup::Failed => return None,
             ElementLookup::No => {}
         }

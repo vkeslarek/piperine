@@ -1,7 +1,12 @@
 //! Scope: the params a placement binds, elaborated (part III §8.1.16): an array param bound from a value that reads a param or a
-//! body `let` of the placer is fixed at stage `param`. Each test states the rule it proves.
+//! body `let` of the placer is fixed at stage `param`; and what a param nothing binds holds (§8.1.17). Each test states the rule it
+//! proves.
 
+use piperine_ir::{Ir, IrReal, TypeConstant};
+use piperine_language::elaboration::{Elaborator, StructuralOverrides};
+use piperine_language::pom::Design;
 use piperine_language_fixtures::elaboration::SourceElaboration;
+use piperine_language_fixtures::refusals::ElaborationRefusals;
 
 /// Sources whose placer binds an array param with a value that reads its own params.
 struct BoundParamSources;
@@ -37,6 +42,62 @@ fn sm06_ac1_module_const_generic_n_declares_c_f64() {
                   module Top() { signal a: E; let t = Tri::<3>(a, gnd) { c: [1.0, 2.0, 3.0, 4.0, 5.0, 6.0] }; }\n";
     let printed = SourceElaboration::ir(source, "Top").print_structural();
     assert!(printed.contains("[1.0, 2.0, 3.0, 4.0, 5.0, 6.0]"), "the six values are the param:\n{printed}");
+}
+
+/// The values the params of an instance hold.
+struct BoundValue;
+
+impl BoundValue {
+    /// The value of the first param of the instance at `path`.
+    fn first(ir: &Ir, path: &str) -> TypeConstant {
+        *ir.instance_at(path).unwrap_or_else(|| panic!("no instance `{path}`")).param(0).expect("the instance has a param")
+    }
+
+    /// The variant and the parts of the composite value of the first param of the instance at `path`.
+    fn first_parts(ir: &Ir, path: &str) -> (Option<u32>, Vec<TypeConstant>) {
+        match BoundValue::first(ir, path) {
+            TypeConstant::Aggregate(id) => (ir.aggregate(id).variant, ir.aggregate(id).parts.clone()),
+            other => panic!("a composite value, found {other:?}"),
+        }
+    }
+
+    fn real(value: f64) -> TypeConstant {
+        TypeConstant::Real(IrReal::new(value))
+    }
+}
+
+#[test]
+fn own02_ac9_param_has_no_default_nothing_binds_report() {
+    // §8.1.17: a param with no default is required, at a placement and at the top, which no placement binds
+    for (source, param) in [("module Leaf() { r: f64; }\nmodule Top() { let l = Leaf(); }", "`r`"), ("module Top() { g: f64; }", "`g`"), ("module Top() { n: u8; on_: bool = false; }", "`n`")] {
+        let found = ElaborationRefusals::of(source);
+        assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0319"], "{source}\n{found:?}");
+        assert!(found[0].1.contains(param), "{}", found[0].1);
+    }
+    // a param whose type implements `Omittable` is its `omitted()`: `None` for `T?` and `Option<T>`, the model's value for its own type
+    let source = "pub struct Width(f64);\nimpl Omittable for Width { fn omitted() -> Width { Width(2.0) } }\n\
+                  module Short() { t: f64?; }\nmodule Long() { t: Option<f64>; }\nmodule Own() { w: Width; }\n\
+                  module Top() { let short = Short(); let long = Long(); let own = Own(); let given = Own() { w: Width(3.0) }; }";
+    let ir = SourceElaboration::ir(source, "Top");
+    assert_eq!(BoundValue::first_parts(&ir, "Top.short"), (Some(0), Vec::new()));
+    assert_eq!(BoundValue::first_parts(&ir, "Top.long"), (Some(0), Vec::new()));
+    assert_eq!(BoundValue::first_parts(&ir, "Top.own"), (None, vec![BoundValue::real(2.0)]));
+    assert_eq!(BoundValue::first_parts(&ir, "Top.given"), (None, vec![BoundValue::real(3.0)]));
+}
+
+#[test]
+fn the_host_binds_a_required_param_of_the_top() {
+    // §8.1.17: "for the top module the host binds it", a number read as the param's type reads it
+    for (param, given, value) in [("g: f64", 5.0, BoundValue::real(5.0)), ("n: u8", 3.0, TypeConstant::Integer(3)), ("on_: bool", 1.0, TypeConstant::Bool(true))] {
+        let design = Design::builder().source("top.msl", &format!("module Top() {{ {param}; }}")).build();
+        let name = param.split(':').next().unwrap_or(param);
+        let ir = Elaborator::new(&design).run_with("Top", &StructuralOverrides::new(&[(format!("Top.{name}"), given)])).unwrap_or_else(|found| panic!("{param}: {found:?}"));
+        assert_eq!(BoundValue::first(&ir, "Top"), value, "{param}");
+    }
+    // a value the type does not hold is `E0802`, never rounded into one
+    let design = Design::builder().source("top.msl", "module Top() { n: u8; }").build();
+    let refused = Elaborator::new(&design).run_with("Top", &StructuralOverrides::new(&[("Top.n".to_string(), 2.5)])).expect_err("2.5 is no `u8`");
+    assert!(refused.iter().any(|found| found.diagnostic.code.as_ref() == "E0802"), "{refused:?}");
 }
 
 #[test]

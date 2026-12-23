@@ -13,7 +13,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use piperine_digital_solver::net::DigitalNetId;
-use piperine_ir::{BodyId, CarrierRole, ChildValue, Ir};
+use piperine_ir::{BodyId, ChildValue, Ir};
 use piperine_language::elaboration::Elaborator;
 use piperine_language::pom::{Design, DesignDiagnostic, Reflect};
 use piperine_language::types::Types;
@@ -34,6 +34,7 @@ mod run;
 mod sensitivity;
 mod small_signal;
 mod sweep;
+mod top_ports;
 mod transient;
 
 use frequency::FrequencyRunner;
@@ -865,21 +866,6 @@ impl Session {
     /// How many rows the run wrote to the `table_file` of its options; `None` before the run or when the options name none.
     pub fn table_file_rows(&self) -> Option<u64> {
         self.table_rows
-    }
-
-    /// `E0187` naming the first `in` port of the top that holds no value when the analysis starts: no
-    /// initial value (`= value`, or the `Default` of its type) and no value the host wrote before
-    /// the run (`drive` at 0). Nothing writes such a port, so it has no value to start from.
-    fn require_inputs(&self, circuit: &CircuitInstance) -> Result<(), Failure> {
-        let top = self.ir.top();
-        let silent = top.body().carriers().iter().find(|c| c.role == CarrierRole::In && c.initial_value.is_none() && !circuit.net_written(&format!("{}.{}", top.path(), c.name)));
-        match silent {
-            Some(port) => Err(Failure::Host {
-                code: "E0187",
-                message: format!("the `in` port `{}` of the top `{}` has no initial value, no `Default` and no value from the host: give it `= value`, or `drive` it at 0 before the run", port.name, top.path()),
-            }),
-            None => Ok(()),
-        }
     }
 
     /// The request's analysis on `circuit`, every observation of the solver to `delivery`: the

@@ -8,7 +8,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::DigitalLowering;
-use piperine_ir::{CarrierWindow, Projection};
+use piperine_ir::CarrierWindow;
 
 use crate::msl::{Diagnostic, Span};
 use crate::pom::{DeclarationId, FileId};
@@ -103,7 +103,8 @@ pub(in crate::elaboration) struct DriveSite {
     pub(in crate::elaboration) carrier: u32,
     /// The elements it reaches.
     pub(in crate::elaboration) reach: ElementReach,
-    /// The fields below the element it names, outermost first: two drives of different fields compose (§8.2.20).
+    /// The fields and the constant elements of its value below the element it names, outermost first: two drives of different
+    /// ones compose (§8.2.20). An index only the run knows ends them: the drive may reach every element there.
     pub(in crate::elaboration) fields: Vec<u32>,
     /// How it drives.
     pub(in crate::elaboration) way: DriveWay,
@@ -113,21 +114,12 @@ pub(in crate::elaboration) struct DriveSite {
 }
 
 impl DriveSite {
-    /// The field indexes of a place's projections, or `None` when one is an index into the element's value (such a part
-    /// is the checker's to judge).
-    pub(super) fn fields_of(path: &[Projection]) -> Option<Vec<u32>> {
-        path.iter()
-            .map(|step| match step {
-                Projection::Field(index) => Some(*index),
-                Projection::Index(_) => None,
-            })
-            .collect()
-    }
-
-    /// Whether this drive and `other` reach a common level of their carrier.
+    /// Whether this drive and `other` reach a common level of their carrier, or are the definition and the commit of one element,
+    /// which is driven by one or the other whatever fields they name (§8.2.20).
     pub(in crate::elaboration) fn shares(&self, other: &DriveSite) -> bool {
-        let prefix = self.fields.iter().zip(&other.fields).all(|(mine, theirs)| mine == theirs);
-        self.carrier == other.carrier && prefix && self.reach.shares(other.reach)
+        let both_ways = matches!((self.way, other.way), (DriveWay::Definition, DriveWay::Commit) | (DriveWay::Commit, DriveWay::Definition));
+        let levels = both_ways || self.fields.iter().zip(&other.fields).all(|(mine, theirs)| mine == theirs);
+        self.carrier == other.carrier && levels && self.reach.shares(other.reach)
     }
 }
 
@@ -182,9 +174,11 @@ impl DigitalLowering<'_, '_, '_> {
         let mut deferred: Vec<(u32, DeclarationId)> = Vec::new();
         let mut seen: BTreeSet<u32> = BTreeSet::new();
         for frame in &self.state.structure.frames {
-            for (decl, carrier) in &frame.carriers {
-                if self.state.types.defers_drive_overlaps(*decl) && seen.insert(*carrier) {
-                    deferred.push((*carrier, *decl));
+            // each element of an array of resolved carriers is judged as the carrier it is
+            let elements = frame.resolved_arrays.iter().flat_map(|(decl, (first, shape))| (*first..*first + shape.count() as u32).map(move |carrier| (*decl, carrier)));
+            for (decl, carrier) in frame.carriers.iter().map(|(decl, carrier)| (*decl, *carrier)).chain(elements) {
+                if self.state.types.defers_drive_overlaps(decl) && seen.insert(carrier) {
+                    deferred.push((carrier, decl));
                 }
             }
         }

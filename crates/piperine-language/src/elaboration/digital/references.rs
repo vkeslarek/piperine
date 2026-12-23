@@ -14,7 +14,7 @@
 use super::DigitalLowering;
 use super::drive_overlaps::DriveWay;
 use super::element_commits::PlaceTarget;
-use super::elements::{ElementLookup, ElementRef};
+use super::elements::{ArrayBase, ElementLookup, ElementRef};
 use super::signal_where::SignalCommit;
 use piperine_ir::{CarrierRole, Expression, ExpressionId as LoweredExpr, IrOrigin, Statement, StatementId as LoweredStmt, ValueType};
 
@@ -139,9 +139,10 @@ impl DigitalLowering<'_, '_, '_> {
             BodyExpressionKind::Index { .. } => match self.element_lookup(scope, expr) {
                 ElementLookup::Found(element) => {
                     let origin = self.expression_origin(expr);
-                    Some(BoundReference::Place(self.element_place(scope, out, element, guard, &origin)))
+                    Some(self.element_reference(scope, out, element, guard, &origin))
                 }
                 ElementLookup::Failed => None,
+                ElementLookup::Part(_) => self.unknown_reference(scope, expr),
                 ElementLookup::No => self.named_place(scope, expr),
             },
             BodyExpressionKind::If { condition, then, else_: Some(else_) } => {
@@ -196,11 +197,12 @@ impl DigitalLowering<'_, '_, '_> {
         if carried.count.is_some() {
             return self.unknown_reference(scope, expr);
         }
-        Some(BoundReference::Place(PlaceTarget { carrier, element: None, constant: None, path: Vec::new() }))
+        Some(BoundReference::Place(PlaceTarget::of_carrier(carrier)))
     }
 
-    /// The place of the element `element`, an index the run computes held in a local.
-    fn element_place(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, element: ElementRef, guard: Option<LoweredExpr>, origin: &IrOrigin) -> PlaceTarget {
+    /// What the element `element` stands for, an index the run computes held in a local: a place, or, for an element the run
+    /// chooses of an array of resolved carriers, one of its carriers.
+    fn element_reference(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, element: ElementRef, guard: Option<LoweredExpr>, origin: &IrOrigin) -> BoundReference {
         let index = match element.constant {
             Some(_) => element.index,
             None => {
@@ -209,7 +211,15 @@ impl DigitalLowering<'_, '_, '_> {
                 self.held(scope, out, "reference.index", guarded, origin)
             }
         };
-        PlaceTarget { carrier: element.carrier, element: Some(index), constant: element.constant, path: Vec::new() }
+        match (element.separate, element.constant) {
+            (Some(_), Some(at)) => BoundReference::Place(PlaceTarget::of_carrier(element.carrier + at as u32)),
+            (Some(count), None) => {
+                let index = self.checked_position(index, count, origin);
+                let index = self.held(scope, out, "reference.position", index, origin);
+                self.chosen_carrier((element.carrier, count), index, origin)
+            }
+            (None, constant) => BoundReference::Place(PlaceTarget { element: Some(index), constant, ..PlaceTarget::of_carrier(element.carrier) }),
+        }
     }
 
     /// `value` where `guard` holds, else `otherwise`; `value` itself with no guard.
@@ -238,7 +248,7 @@ impl DigitalLowering<'_, '_, '_> {
     pub(in crate::elaboration) fn read_reference(&mut self, scope: &ElaboratorScope, reference: &BoundReference, origin: IrOrigin) -> LoweredExpr {
         match reference {
             BoundReference::Place(place) => match place.element {
-                Some(index) => self.carrier_element_read(scope, ElementRef { carrier: place.carrier, index, constant: place.constant }, origin),
+                Some(index) => self.carrier_element_read(scope, ArrayBase::of_carrier(place.carrier).element(index, place.constant), origin),
                 None => self.carrier_read(place.carrier, origin),
             },
             BoundReference::Choice { condition, then, otherwise } => {

@@ -100,7 +100,12 @@ param by path. A **host drive** writes one of the drives the host holds (rule 1)
 8. A `set` of a non-structural param during a run follows §9 rule 4.
 9. A top-level `in` port starts as §3.3.4 says: its `= value`, else the value the host gave it
    before the analysis, else `Default::default()` of its type. When none of the three exists
-   the analysis is refused with `E0187` naming the port.
+   the analysis is refused with `E0187` naming the port. This is the order of the `in` row of
+   the ownership table (§8.2.10): the `= value` of an `in` port is the value it has when no
+   instance connects it, which is the case of the top alone; a connection at a placement
+   discards it. The host's drive of a port that has an `= value` is a write over that start
+   (rule 4), so the port holds the host's value from the first instant on. A port the host
+   never wrote and nothing starts holds no unknown: it is `E0187` (Part VII, G.72).
 10. At time 0, a reset held low by the host and one held low by `= false` inside the design
     are the same thing (rule 4; §13 rule 6).
 11. Between two analyses, a host `set` or drive follows §16.4: at a transient's last instant

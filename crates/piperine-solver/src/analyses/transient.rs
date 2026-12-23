@@ -1,4 +1,4 @@
-//! Transient (`.tran`) — the options, the UIC hold clamps (ngspice `CKTsetIC`),
+//! Transient (`.tran`) — the options, the nodes held through the operating point
 //! and the adaptive TR-BDF2 driver over the device assembly: Milne-LTE accept
 //! gate, PI timestep control, and live scheduled parameter sets, the time loop
 //! itself run by the owner protocol.
@@ -9,7 +9,7 @@
 //! [`AnalysisContext`](crate::analyses::AnalysisContext) carries what every analysis shares.
 //!
 //! One file per responsibility: `options` (what a run asks for), `system` (the stage's nonlinear
-//! system and the UIC clamps), `scheduled_sets` (the host's timed writes), `step_control` (the
+//! system), `scheduled_sets` (the host's timed writes), `step_control` (the
 //! step, its error test and the next step's size), `attempt` (the analog side the protocol calls);
 //! this file holds the solver, its setup and `solve`'s stages.
 
@@ -22,7 +22,7 @@ mod system;
 pub(crate) use attempt::{DeviceMark, DeviceRun};
 pub use options::{Keep, Reentry, TransientAnalysisOptions};
 pub use scheduled_sets::ScheduledSet;
-pub use system::{TransientSystem, UicClamp};
+pub use system::TransientSystem;
 
 use piperine_analog_solver::device::{CompactionTolerances, JumpPosition};
 use piperine_analog_solver::netlist::AnalogReference;
@@ -153,8 +153,6 @@ impl<'a> TransientSolver<'a> {
             jump: JumpPosition::None,
             last_read_jump: false,
             tfinal: options.stop_time,
-            uic_clamps: Vec::new(),
-            uic_hold: false,
             callback_error: None,
         };
         let bound = &system.circuit.abi;
@@ -252,32 +250,11 @@ impl<'a> TransientSolver<'a> {
         Ok(())
     }
 
-    /// The `(plus, minus, ic)` seeds of the circuit: a continuous pin's `init`
-    /// (ABI §4).
-    fn initial_seeds(&self) -> Vec<(Option<AnalogReference>, Option<AnalogReference>, f64)> {
-        let bound = &self.system.circuit.abi;
-        bound.holds.iter().map(|h| (Some(h.reference.clone()), None, h.value)).collect()
+    /// The circuit's held nodes and the potential each is held at (a continuous pin's `init`, ABI §4), as initial values.
+    fn held_values(&self) -> Vec<InitialValue<AnalogReference, f64>> {
+        self.system.circuit.abi.holds.iter().map(|hold| InitialValue { reference: hold.reference.clone(), value: hold.value }).collect()
     }
 
-    /// `@initial { V(p,n) <- ic }` UIC seeds: the t=0 branch
-    /// voltage `v(plus) = v(minus) + ic` (cap/ind/dio initial condition,
-    /// SPICE `.ic`), overlaid on the DC point so unconstrained nodes keep
-    /// their operating-point values.
-    fn device_initial_conditions(
-        &self,
-        iv_dc: &[InitialValue<AnalogReference, f64>],
-    ) -> Vec<InitialValue<AnalogReference, f64>> {
-        let mut device_ic: Vec<InitialValue<AnalogReference, f64>> = Vec::new();
-        for (plus, minus, ic) in self.initial_seeds() {
-            let Some(plus_ref) = plus else { continue };
-            let v_minus = minus
-                .as_ref()
-                .and_then(|m| m.as_index())
-                .map_or(0.0, |i| iv_dc.iter().find(|iv| iv.reference.as_index() == Some(i)).map_or(0.0, |iv| iv.value));
-            device_ic.push(InitialValue { reference: plus_ref, value: v_minus + ic });
-        }
-        device_ic
-    }
     /// Record an accepted step's snapshot when it falls inside the
     /// `record_from` window. Runtime banks committed by the digital settle
     /// (idt/operator state) post-date the in-step snapshot — re-attach so

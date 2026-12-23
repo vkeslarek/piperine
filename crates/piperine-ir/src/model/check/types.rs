@@ -67,7 +67,7 @@ impl TypeCheck<'_> {
         for p in &body.params {
             found.push((format!("{item} param {}", p.name), p.origin.clone(), p.value_type.clone()));
         }
-        for l in &body.locals {
+        for l in body.locals.iter().chain(&body.drive_locals) {
             found.push((format!("{item} local {}", l.name), body.origin.clone(), l.value_type.clone()));
         }
         for r in &body.reactions {

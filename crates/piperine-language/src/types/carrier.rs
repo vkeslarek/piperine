@@ -7,6 +7,7 @@ pub(super) mod definition;
 pub(super) mod drives;
 pub(super) mod element_target;
 mod event;
+pub(super) mod initial_values;
 mod reaction;
 pub(super) mod nature_identity;
 pub(super) mod resolve_choice;

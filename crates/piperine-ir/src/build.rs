@@ -260,6 +260,7 @@ impl IrBuilder {
             empty_arrays: Vec::new(),
             child_windows: Vec::new(),
             drives: Vec::new(),
+            drive_locals: Vec::new(),
             events: Vec::new(),
             reactions: Vec::new(),
             streams: Vec::new(),
@@ -310,6 +311,12 @@ impl IrBuilder {
         let drives = &mut self.body_data(body)?.drives;
         drives.push(drive);
         Ok(drives.len() as u32 - 1)
+    }
+
+    /// Gives the drives of `body` a table of locals of their own, in place of the body's.
+    pub fn drive_locals(&mut self, body: BodyId, locals: Vec<Local>) -> Result<(), BuildError> {
+        self.body_data(body)?.drive_locals = locals;
+        Ok(())
     }
 
     /// Adds an event to `body` and returns its index for reactions to reference.

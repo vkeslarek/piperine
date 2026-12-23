@@ -4,7 +4,7 @@
 //! element and field commits and drives, and connections by window. Each test states the rule it proves.
 
 
-use piperine_ir::{TypeConstant, Ir, ValueType};
+use piperine_ir::{Ir, TypeConstant, ValueType};
 use piperine_language::pom::{DeclarationKind, Reflect};
 use piperine_language_fixtures::elaboration::SourceElaboration;
 use piperine_language_fixtures::refusals::ElaborationRefusals;
@@ -324,6 +324,53 @@ fn an_element_definition_is_one_drive() {
     assert_eq!(writes.drives, vec![(1, Some(0), vec![]), (1, Some(1), vec![])], "one drive per element, of carrier 1 (`a` is carrier 0)");
     let found = SourceElaboration::run("module Top(in a: Bit, in at: Bit<u2>) { signal bits: [Bit; 4]; bits[at] = a; }", "Top").expect_err("no fold");
     assert!(found.iter().any(|d| d.diagnostic.code == "E0188" && d.diagnostic.message.contains("bits[at]")), "{:?}", found.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
+}
+
+#[test]
+fn definitions_of_different_fields_compose_and_share_no_level() {
+    // §8.2.20: two definitions of different fields, and of different elements of a value, compose into one drive of the whole
+    let module = |body: &str| format!("#[derive(Repr)] struct S {{ n: u8, ok: bool }}\nmodule Top(in x: Bit<u8>, in y: Bit<u8>, in clk: Bit) {{ {body} }}\n");
+    let writes = Writes::of(&module("signal st: Bit<S>; st.n = x; st.ok = clk; signal word: Bit<[u8; 2]>; word[0] = x; word[1] = y;"));
+    assert_eq!(writes.drives, vec![(3, None, vec![]), (4, None, vec![])], "one drive of each carrier, after the three ports");
+    // two of one level are E0335; an initial value under definitions of every field is E0338, and a field with neither E0187
+    Refusals::assert_one(&module("signal st: Bit<S> = S { n: 0, ok: false }; st.n = x; st.n = y;"), "E0335", &["`st`", "`Top`"]);
+    Refusals::assert_one(&module("signal st: Bit<S> = S { n: 0, ok: false }; st.n = x; st.ok = clk;"), "E0338", &["`st`", "`Top`"]);
+    Refusals::assert_one(&module("signal st: Bit<S>; st.n = x;"), "E0187", &["`st`"]);
+    // a carrier is driven by definitions or by commits, whatever fields each names
+    let both = format!("{}digital for Top {{ on clk.rise() {{ st.ok <- true; }} }}", module("signal st: Bit<S> = S { n: 0, ok: false }; st.n = x;"));
+    Refusals::assert_one(&both, "E0221", &["`st`", "`Top`"]);
+}
+
+#[test]
+fn own01_ac5_initial_value_definition_commit_connection_written_array() {
+    // §5.1.8, §8.2.10: an initial value, a definition, a commit and a connection of an array of carriers apply to each element
+    let src = "module Pair(in d: [Bit<u8>; 2]) { }\n\
+               module Top(in x: Bit<u8>, in y: Bit<u8>, in clk: Bit, in at: Bit<u1>) {\n\
+               signal grid: [[Bit<u8>; 2]; 2] = [[1, 2], [3, 4]];\n\
+               signal s: [Bit<u8>; 2]; s = [x, y];\n\
+               signal t: [Bit<u8>; 2] = [0; 2]; t = [x, y] after 1n;\n\
+               signal g: [[Bit<u8>; 2]; 2]; g[0] = s; g[1] = [y, x];\n\
+               let p = Pair(g[1]);\n}\n\
+               digital for Top { on clk.rise() { grid[at] <- [x, y]; } on clk.fall() { grid <- g; } }";
+    let ir = SourceElaboration::ir(src, "Top");
+    let read = Read { ir: &ir };
+    // the initial value of a nested array is every element's, row-major
+    let grid = read.carriers("Top").into_iter().find(|c| c.0 == "grid").expect("grid");
+    let Some(TypeConstant::Aggregate(values)) = grid.3 else { panic!("an array constant: {grid:?}") };
+    assert_eq!((grid.1, ir.aggregate(values).parts.clone()), (Some(4), [1, 2, 3, 4].map(TypeConstant::Integer).to_vec()));
+    // a definition is one drive per element, of the element of the value: `s[1]` reads `y` and nothing else
+    let printed = ir.print_structural();
+    for drive in ["drive s[0] = x", "drive s[1] = y", "drive t[0] = x after ", "drive t[1] = y after ", "drive g[0] = s[0]", "drive g[1] = s[1]", "drive g[2] = y", "drive g[3] = x"] {
+        assert_eq!(printed.lines().filter(|line| line.trim_start().starts_with(drive)).count(), 1, "`{drive}`:\n{printed}");
+    }
+    // a commit is one statement for the elements it names, in a loop over them: of a row at a run-time index, and of the whole
+    let writes = Writes::of(src);
+    let grid = ir.bodies().find(|b| b.name() == "Top").expect("Top").carriers().iter().position(|c| c.name == "grid").expect("grid") as u32;
+    assert_eq!(writes.commits, vec![(grid, true, vec![]), (grid, true, vec![])], "one statement for the row, one for the whole");
+    assert_eq!(writes.drives.len(), 8, "{:?}", writes.drives);
+    let body = ir.bodies().find(|b| b.name() == "Top").expect("Top");
+    // the row `g[1]` is a window of the array at the child's port
+    assert_eq!(body.child_windows(0), [Some(piperine_ir::CarrierWindow { first: 2, length: Some(2) })]);
 }
 
 #[test]

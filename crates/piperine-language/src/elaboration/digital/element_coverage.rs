@@ -33,6 +33,13 @@ impl DigitalLowering<'_, '_, '_> {
             if !missing && !handed && !defined {
                 continue;
             }
+            // the drives of a resolved carrier are judged by its drive type (§5.2.12): only the initial value under them is left
+            if let Some((base, shape)) = self.separate_array(0, decl) {
+                if defined {
+                    self.judge_defined_resolved_array(decl, base.carrier..base.carrier + shape.count() as u32, instance);
+                }
+                continue;
+            }
             // a scalar carrier is one element: a drive written inside generation is judged here as well
             let (Some(carrier), Some(array)) = (self.state.structure.frames[0].carriers.get(&decl).copied(), self.state.constants.typed_carrier(decl)) else { continue };
             let Some(shape) = self.shape_in(&array, 0) else { continue };
@@ -78,10 +85,25 @@ impl DigitalLowering<'_, '_, '_> {
     /// would apply to none (§8.2.21). With an element left, the initial value is that element's.
     fn judge_defined_initial_value(&mut self, decl: DeclarationId, carrier: u32, total: u64, instance: &str) {
         let mut coverage = ElementCoverage::counted(total);
-        self.cover_definitions(&mut coverage, carrier);
-        if !coverage.is_complete() {
-            return;
+        // a definition of a field leaves the others to the initial value (`field_definitions.rs`)
+        for drive in self.state.digital.structure.drives.iter().filter(|drive| drive.carrier == carrier && drive.after.is_none() && drive.path.is_empty()) {
+            Self::cover_drive(&mut coverage, drive);
         }
+        if coverage.is_complete() {
+            self.initial_value_under_definitions(decl, instance);
+        }
+    }
+
+    /// `E0338` for the array `decl` of resolved carriers, the carriers `carriers`, when an undelayed definition names each.
+    fn judge_defined_resolved_array(&mut self, decl: DeclarationId, carriers: std::ops::Range<u32>, instance: &str) {
+        let defined: std::collections::BTreeSet<u32> = self.state.digital.structure.drives.iter().filter(|drive| drive.after.is_none() && drive.path.is_empty()).map(|drive| drive.carrier).collect();
+        if carriers.clone().all(|carrier| defined.contains(&carrier)) {
+            self.initial_value_under_definitions(decl, instance);
+        }
+    }
+
+    /// The report of an initial value of `decl` that no element of it takes.
+    pub(super) fn initial_value_under_definitions(&mut self, decl: DeclarationId, instance: &str) {
         let data = self.state.design.declaration_data(decl).clone();
         let name = data.name.as_ref().map_or("", |n| n.text.as_str()).to_string();
         let message = format!("`{name}` has an initial value and an undelayed definition of every element in `{instance}`: the definitions would replace it in the microstep that commits them (§8.2.21)");

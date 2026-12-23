@@ -244,8 +244,13 @@ impl<'a> ExpressionPrinter<'a> {
         }
     }
 
-    /// The printer of the code of a drive or an event of `body`: its locals are the body's, a
-    /// real is a plain `f64`.
+    /// The printer of the code of a drive of `body`: its locals are the drives' (`Body::drive_locals`), a real is a
+    /// plain `f64`.
+    pub fn of_drive(ir: &'a Ir, body: Body<'a>) -> ExpressionPrinter<'a> {
+        Self::of_digital(ir, body).with_locals(body, body.drive_locals())
+    }
+
+    /// The printer of the code of an event of `body`: its locals are the body's, a real is a plain `f64`.
     pub fn of_digital(ir: &'a Ir, body: Body<'a>) -> ExpressionPrinter<'a> {
         ExpressionPrinter { plain: true, ..Self::of_body(ir, body) }
     }

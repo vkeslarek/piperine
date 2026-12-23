@@ -4,7 +4,6 @@
 //! is the type of those levels (§12.1.9). One drive per element: the book tells a definition of one element from the
 //! commits of another (`E0221` only when they share an element).
 
-use crate::refusal::forms::ValueForm;
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, PomResolution};
 
 use super::CarrierTyping;
@@ -83,6 +82,9 @@ pub(in crate::types) struct DriveTarget {
     pub(in crate::types) held: CheckedType,
     /// The element the place names.
     pub(in crate::types) element: Element,
+    /// The levels of the array of carriers the place leaves unnamed: 0 for one carrier or one element; `None` when it names a
+    /// part of a carrier's value.
+    pub(in crate::types) levels: Option<usize>,
     /// Whether the place is a `pub` resolved signal of a child (`inst.name`), which this module holds a drive of; the
     /// module's own bookkeeping of definitions and commits does not apply to it.
     pub(in crate::types) reached: bool,
@@ -95,6 +97,9 @@ impl CarrierTyping<'_, '_> {
         let file = self.file_of_expression(place);
         let span = self.state.design.expression_node(place).span;
         let (root, steps) = self.place_steps(place);
+        if let Some(target) = self.reached_element_target(place, root, &steps) {
+            return Some(target);
+        }
         let Some(decl) = self.carrier_root(root) else {
             self.coded(file, "E0222", span, format!("the target of a {what} is not a discrete carrier of this module (§8.2.10)"), "not a carrier");
             self.expressions().infer(place);
@@ -110,21 +115,27 @@ impl CarrierTyping<'_, '_> {
         if let Some(why) = self.drive_owner(decl, Some(&declared)).refusal() {
             return self.not_drivable(file, span, what, why);
         }
-        // one index for each level of the array of carriers names the element
-        let (mut levels, mut at) = (Vec::new(), &declared);
-        while let CheckedType::Array(element, length) = at {
-            levels.push(length.clone());
+        // one index for each level of the array of carriers names the element; fewer name a sub-array, whose elements the drive
+        // reaches each (§5.1.8)
+        let mut levels = 0;
+        let mut at = &declared;
+        while let CheckedType::Array(element, _) = at {
+            levels += 1;
             at = element;
         }
-        if steps.len() < levels.len() || steps[..levels.len()].iter().any(|step| !matches!(step, ElementTargetStep::Index(_))) {
-            self.refuse_with(file, span, ValueForm::OfWholeArrayOfCarriersOrOf, [what.to_string()]);
-            self.state.carriers.book.refused.insert(decl);
-            self.expressions().infer(place);
-            return None;
-        }
-        let element = self.element_of(&steps[..levels.len()], &levels);
+        let element = self.element_reached(declared.clone(), &steps[..steps.len().min(levels)]);
         let held = self.expressions().infer(place)?;
-        Some(DriveTarget { carrier: decl, held, element, reached: false })
+        Some(DriveTarget { carrier: decl, held, element, levels: levels.checked_sub(steps.len()), reached: false })
+    }
+
+    /// The target of an element or a sub-array of `inst.name`, an array of resolved carriers of a child (§5.2.2): the module that
+    /// names one holds a drive of it, as of a resolved signal of the child. `None` when `root` is no such item.
+    fn reached_element_target(&mut self, place: BodyExpressionId, root: BodyExpressionId, steps: &[ElementTargetStep]) -> Option<DriveTarget> {
+        let BodyExpressionKind::Field { resolution: PomResolution::Declaration(item), .. } = self.state.design.expression_node(root).kind else { return None };
+        let whole = self.modules().reached_drive_target(root, item)?;
+        let levels = whole.levels?.checked_sub(steps.len()).filter(|_| steps.iter().all(|step| matches!(step, ElementTargetStep::Index(_))))?;
+        let held = self.expressions().infer(place)?;
+        Some(DriveTarget { held, levels: Some(levels), ..whole })
     }
 
     /// The steps from the root of `place` to it, outermost last, and the root expression.

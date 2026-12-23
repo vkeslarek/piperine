@@ -130,7 +130,7 @@ impl<'a> DependencyWalk<'a> {
         }
     }
 
-    /// What the closure `root` reads, its locals a table of `locals` of its own (a convolution site's).
+    /// What `root` reads, its locals a table of `locals` of its own (a convolution site's, the drives' of a body).
     fn closure_sources(&mut self, owner: &str, root: ExpressionId, locals: usize) -> Sources {
         self.scopes = vec![WalkScope::new(owner.to_string(), true, locals)];
         self.run(Task::Expression(root));
@@ -145,9 +145,10 @@ impl<'a> DependencyWalk<'a> {
     /// What each drive's value and `after` delay read.
     fn drive_sources(&mut self, data: &BodyData, owner: &str) -> DriveSources {
         let mut drives = DriveSources { values: Vec::with_capacity(data.drives.len()), afters: Vec::with_capacity(data.drives.len()) };
+        let locals = data.locals_of_drives().len();
         for drive in &data.drives {
-            drives.values.push(self.root_sources(data, owner, Some(drive.value)));
-            drives.afters.push(self.root_sources(data, owner, drive.after));
+            drives.values.push(self.closure_sources(owner, drive.value, locals));
+            drives.afters.push(drive.after.map_or_else(Sources::default, |after| self.closure_sources(owner, after, locals)));
         }
         drives
     }

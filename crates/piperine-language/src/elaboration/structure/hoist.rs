@@ -395,6 +395,7 @@ impl StructureLowering<'_, '_, '_> {
         frame.substitution = substitution.clone();
         let mut node_ports = Vec::new();
         let mut out_ports = Vec::new();
+        let mut resolved_arguments = Vec::new();
         let bound = self.placement_slots(call, args);
         for (k, port) in ports.iter().enumerate() {
             let argument = bound.get(k).copied().flatten();
@@ -409,6 +410,8 @@ impl StructureLowering<'_, '_, '_> {
                 node_ports.push((*port, argument));
             } else if self.is_out_port(*port) {
                 out_ports.push((*port, argument));
+            } else if self.state.types.carrier(*port).is_some_and(|ty| self.state.types.resolved_nature(ty).is_some()) {
+                resolved_arguments.push((*port, argument));
             }
         }
         // An `out` carrier port is the caller's own carrier for its argument: what the callee commits, the caller's carrier holds.
@@ -419,6 +422,28 @@ impl StructureLowering<'_, '_, '_> {
                 return None;
             }
             frame.carriers.insert(port, carrier);
+        }
+        // A resolved port is the caller's own carriers too: the drive the callee writes is the body's drive of the net.
+        let mut resolved_ports: Vec<(DeclarationId, std::ops::Range<u32>)> = Vec::new();
+        for (port, arg) in resolved_arguments {
+            let argument = arg?;
+            let carriers = match self.digital().separate_argument(scope, argument) {
+                Some(run) => {
+                    let run = run?;
+                    if run.shape.dims.is_empty() {
+                        frame.carriers.insert(port, run.first);
+                    } else {
+                        frame.resolved_arrays.insert(port, (run.first, run.shape.clone()));
+                    }
+                    run.carriers()
+                }
+                None => {
+                    let (carrier, _) = self.lower_carrier_argument(scope, &name, port, argument)?;
+                    frame.carriers.insert(port, carrier);
+                    carrier..carrier + 1
+                }
+            };
+            resolved_ports.push((port, carriers));
         }
         // A node port is the caller's terminal for its argument, read in the caller's frame; an array port of nodes the caller's
         // terminal for each element (§8.1.10).
@@ -490,12 +515,19 @@ impl StructureLowering<'_, '_, '_> {
         let caller = caller.clone();
         let gained = self.hoist_nodes(index, module);
         self.record_hoisted(index, module, name, call, gained);
+        for (port, carriers) in &resolved_ports {
+            self.digital().adopt_drives(index, *port, carriers.clone());
+        }
         self.digital().lower_carriers(index, module);
         // A discrete `in` value input: the hoisted carrier, driven by the caller's expression.
         for (position, port) in ports.iter().enumerate() {
             let Some(arg) = bound.get(position).copied().flatten() else { continue };
             // an `out` port is the caller's carrier itself, driven by the callee alone
             if self.is_out_port(*port) {
+                continue;
+            }
+            // a resolved port is the caller's carriers themselves, which both drive
+            if resolved_ports.iter().any(|(resolved, _)| resolved == port) {
                 continue;
             }
             let Some(carrier) = self.state.structure.frames[index].carriers.get(port).copied() else { continue };

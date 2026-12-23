@@ -26,10 +26,17 @@ A program refused today that becomes legal is not one COMPAT-01 AC 3 stops the p
 | Test | What changes | Task |
 | --- | --- | --- |
 | `types_carriers/carrier_arrays.rs:142` (`bits <- [true; 4];`, `P0001` "name an element") | the commit of a whole array is accepted, one commit per element (OWN-01 AC 5) | T338 |
-| `types_carriers/carrier_arrays.rs:251 to 257` (a definition of a whole array or of a sub-array, one `P0001`) | the definition is accepted, one drive per element; the array still counts as driven | T338 |
+| `types_carriers/carrier_arrays.rs:251 to 257` (a definition of a whole array or of a sub-array, one `P0001`) | the definition is accepted, one drive per element; the value `x`, a `bool`, is `E0337` | T338 |
 | `elab_digital/carrier_arrays.rs` (an initial value of a nested array written other than `[x; K]`, a delayed definition of an element) | accepted, element by element | T338, T339 |
 | `api/tests/session/operating_point_lets.rs:233` (`let first = bus[0];`, `P0001` naming H20) | the operating-point variable is written | T338 |
 | `tests/refusals.rs` (`family_sums`, the unnamed row `TargetThatIsNotCarrierOfThis`, the unswept count) | the `Digital` family is empty | T338, T343, T810 |
+| `types_modules/ports.rs` (`D([[a, b], [b, a]])`, two `P0001`) | the nested literal connects its nodes row by row | T343 |
+| `types_modules/subset.rs` (an operand of module type, `P0001`) | `E0187`; the row leaves the table and the test is `elab_digital/digital_forms.rs` | T343 |
+| a loop, an assigned `let` in one or a closure in the value of a definition (`P0001`, "a `let` inside a definition") | the definition runs | T343 |
+| `signal b: [Bit<u8>; n] = [0; 2];` with `n = 3` (accepted, every element 0) | `E0210`: the two lengths differ once `n` folds (a fault the elaborator let pass) | T343 |
+| `Digital ArrayOfResolvedCarriers` (`P0001`, "an array of resolved carriers"; L110 in the `GAPS.md` of `main`, opened by `mcu-cosim`; the L110 of this branch is another gap) | the design runs: one net per element, named `pin[0]`; the row of `main` goes at the merge | T810 |
+| two definitions of different fields of one carrier (`st.n = x; st.m = y;`, `E0335` or `E0338`), and a definition of one field beside others that keep the initial value | they compose (§8.2.20); a field no definition names and no value starts is `E0187` | T811 |
+| a module that only reaches a resolved carrier it never writes itself, and whose parent drives it through `inst.name` | the module no longer holds a drive of its own at the `Default` of the drive type | T810 |
 
 ## Rows with no test of the head
 

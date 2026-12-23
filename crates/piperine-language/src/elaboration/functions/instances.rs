@@ -32,6 +32,18 @@ pub(in crate::elaboration) enum ConcreteValue {
     Closure(BodyExpressionId),
 }
 
+impl ConcreteValue {
+    /// The generic argument `argument` as a concrete one; `None` for a const that is still a parameter.
+    pub(in crate::elaboration) fn of(argument: &GenericValue) -> Option<ConcreteValue> {
+        match argument {
+            GenericValue::Type(ty) => Some(ConcreteValue::Type(ty.clone())),
+            GenericValue::Const(ConstTerm::Value(value)) => Some(ConcreteValue::Const(*value)),
+            GenericValue::Const(ConstTerm::Bool(value)) => Some(ConcreteValue::Bool(*value)),
+            GenericValue::Const(_) => None,
+        }
+    }
+}
+
 /// A generic function and the concrete argument of each of its parameters: what one IR function is
 /// made for (§3.8.10).
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]

@@ -247,7 +247,10 @@ impl StructureLowering<'_, '_, '_> {
     pub(in crate::elaboration) fn lower_nested_carrier_demands(&mut self, scope: &ElaboratorScope, module: DeclarationId) {
         for entry in self.demand_entries(0, module).into_iter().filter(|entry| entry.kind == ReachedKind::Carrier) {
             let slot = self.state.digital.structure.carriers.len() as u32;
-            let made = self.frame_carrier(entry.frame, entry.item);
+            let made = match self.digital().separate_array(entry.frame, entry.item) {
+                Some((base, _)) => Some(base.carrier),
+                None => self.frame_carrier(entry.frame, entry.item),
+            };
             if made != Some(slot) {
                 let span = self.state.design.declaration_data(entry.item).span;
                 self.refuse(scope.values.file, span, ValueForm::CarrierOfChildReadByItsParent);
@@ -283,12 +286,14 @@ impl StructureLowering<'_, '_, '_> {
         let demand = NestedDemand { module, child: *first, path };
         self.state.structure.nested_demands.require(demand.clone());
         let entries = self.entries_under(root, module);
-        let position = entries.iter().filter(|entry| entry.kind == kind).position(|entry| entry.demand == demand && entry.ordinals == ordinals)? as u32;
-        let own = match kind {
-            ReachedKind::Node => self.own_node_total(root)?,
-            ReachedKind::Carrier => self.own_carrier_total(root)?,
+        let alike: Vec<_> = entries.iter().filter(|entry| entry.kind == kind).collect();
+        let position = alike.iter().position(|entry| entry.demand == demand && entry.ordinals == ordinals)?;
+        let slot = match kind {
+            ReachedKind::Node => self.own_node_total(root)? + position as u32,
+            // an array of resolved carriers takes a slot for each element
+            ReachedKind::Carrier => self.own_carrier_total(root)? + alike[..position].iter().map(|entry| self.carrier_width(entry.frame, entry.item)).sum::<u32>(),
         };
-        Some((self.state.structure.frames[root].child?, own + position))
+        Some((self.state.structure.frames[root].child?, slot))
     }
 
     /// The iterations of the generation around the placement owned by `owner` in the module of `frame`, expanded under the frame's

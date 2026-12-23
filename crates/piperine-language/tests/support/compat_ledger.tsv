@@ -9,8 +9,8 @@ refused-after	7c		`alias D = ddt {};`
 refused-after	5b	crates/piperine-language/tests/types_analog/positions.rs::pos04_ac2_module_placed_reaction_body_body_fn_method	A `fn` that places a module: `fn acc(x: f64) -> f64 { idt(x) }` called in an `analog` block
 refused-after	5b	crates/piperine-language/tests/types_analog/positions.rs::pos03_ac1_definition_anonymous_definition_delay_after_later_than	A continuous definition: `y = idt(1.0) > 0.5 after 1n;`
 refused-after	5c	crates/piperine-language/tests/types_analog/convolve.rs::elab05_ac3_lag_k_v_given_second_integral_convolve	Forms that pass today's constancy check of `delay` and `convolve` without being shown constant
-refused-after	8a		An initial value on a body node that an ideal source contradicts
-refused-after	8a		`= value` on a continuous port or on a bundle port
+refused-after	8a	crates/piperine-api/tests/analyses/initial_conditions.rs::own02_ac8_node_declared_body_has_initial_value_loop	An initial value on a body node that an ideal source contradicts
+refused-after	8a	crates/piperine-language/tests/types_carriers/drives.rs::own02_ac7_value_written_port_continuous_nature_value_input	`= value` on a continuous port or on a bundle port
 refused-after	4e	crates/piperine-language/tests/types_generics/traits.rs::vis02_ac1_inherent_impl_written_outside_crate_declares_type	An inherent `impl` on a nature of another crate: `impl Bit<bool> { fn twice(self) -> bool { .. } }` in a user file (probe `h1`), the spec's `impl Thermal { fn celsius(self) .. }` example, the handle tests of three crates. The author writes a trait of the crate and implements it for the nature
 refused-after	4e	crates/piperine-language/tests/types_generics/traits.rs::vis02_ac1_inherent_impl_written_outside_crate_declares_type	An inherent `impl T {}` outside `T`'s crate or on a built-in type; `impl Nature for T`; a repeated generic name; generic arguments on a non-generic alias; two overlapping impls
 refused-after	9b		`#[doc("x")]`, `#[derive = "Repr"]`; a quantity key written twice
