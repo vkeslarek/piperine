@@ -146,6 +146,11 @@ impl TransientAnalysisOptions {
         if on_grid { seconds } else { nearest * tick }
     }
 
+    /// Whether the largest step was written, and is not the default, the stop over 100.
+    pub(super) fn writes_max_time_step(&self) -> bool {
+        self.max_time_step.to_bits() != (self.stop_time / 100.0).to_bits()
+    }
+
     /// The `dt` bounds the stepper strategy clamps into.
     pub fn step_limits(&self) -> piperine_analog_solver::convergence::StepLimits {
         // a default largest step (the stop over 100) under the smallest step is the smallest step

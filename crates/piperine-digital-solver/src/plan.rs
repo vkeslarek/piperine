@@ -511,11 +511,14 @@ impl NameRanks {
         }
     }
 
-    /// The rank of the name `event` is ordered by; none for a change of an element of an array net (`name[element]`).
+    /// The rank of the name `event` is ordered by; none for a change, a force or a release of an element of an array net (`name[element]`).
     pub(crate) fn of_event<Bytes>(&self, event: &ObservedEvent<Bytes>) -> Option<u32> {
         match event {
-            ObservedEvent::Change { net, element: None, .. } | ObservedEvent::Fire { net, .. } => self.nets.get(net.0 as usize).copied(),
-            ObservedEvent::Change { element: Some(_), .. } => None,
+            ObservedEvent::Change { net, element: None, .. }
+            | ObservedEvent::Fire { net, .. }
+            | ObservedEvent::Force { net, element: None, .. }
+            | ObservedEvent::Release { net, element: None, .. } => self.nets.get(net.0 as usize).copied(),
+            ObservedEvent::Change { element: Some(_), .. } | ObservedEvent::Force { element: Some(_), .. } | ObservedEvent::Release { element: Some(_), .. } => None,
             ObservedEvent::Commit { instance, .. } => self.instances.get(*instance as usize).copied(),
             ObservedEvent::Record { instance, pin, .. } => self.streams.get(*instance as usize).and_then(|table| table.get(*pin)).copied(),
         }

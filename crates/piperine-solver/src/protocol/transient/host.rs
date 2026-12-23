@@ -6,7 +6,7 @@
 
 use piperine_analog_solver::error::Result;
 
-use super::super::sides::{EventNetId, NetId, AnalogSide, SideAnalysisKind, DigitalSide, SideHorizon, InstantMode, InstantOutcome, Restart, ShadowOutcome, Tick};
+use super::super::sides::{EventNetId, NetId, AnalogSide, SideAnalysisKind, DigitalSide, HostStop, SideHorizon, InstantMode, InstantOutcome, Restart, ShadowOutcome, Tick};
 use super::Protocol;
 
 /// What became of a host write.
@@ -68,16 +68,22 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
         bytes: &[u8],
         at: Tick,
     ) -> Result<SetOutcome> {
+        if let Some(refused) = Self::host_refusal(discrete, in_transient, net, offset, bytes)? {
+            return Ok(refused);
+        }
+        discrete.host_commit(net, offset, bytes, at)?;
+        Ok(SetOutcome::Committed)
+    }
+
+    /// What the shadow says against a host write; `None` when it may be committed.
+    pub(super) fn host_refusal(discrete: &D, in_transient: bool, net: NetId, offset: u32, bytes: &[u8]) -> Result<Option<SetOutcome>> {
         Ok(match discrete.shadow(net, offset, bytes)? {
-            ShadowOutcome::Accept => {
-                discrete.host_commit(net, offset, bytes, at)?;
-                SetOutcome::Committed
-            }
-            ShadowOutcome::Refused { check } => SetOutcome::Refused { reason: format!("where condition {check} is false") },
+            ShadowOutcome::Accept => None,
+            ShadowOutcome::Refused { check } => Some(SetOutcome::Refused { reason: format!("where condition {check} is false") }),
             ShadowOutcome::Reshape { instance } if in_transient => {
-                SetOutcome::Refused { reason: format!("instance {instance} would need another shape inside a transient") }
+                Some(SetOutcome::Refused { reason: format!("instance {instance} would need another shape inside a transient") })
             }
-            ShadowOutcome::Reshape { instance } => SetOutcome::Reshape { instance },
+            ShadowOutcome::Reshape { instance } => Some(SetOutcome::Reshape { instance }),
         })
     }
 
@@ -96,11 +102,8 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
         let tick = at.map_or(now_tick, |t| self.tick(t)).max(now_tick);
         let outcome = Self::host_write(&mut self.discrete, self.in_transient, net, offset, bytes, tick)?;
         if outcome == SetOutcome::Committed && self.started && !self.in_transient && tick == now_tick {
-            let samples = std::mem::take(&mut self.samples);
             let mode = InstantMode { is_static: false, settle: false };
-            let ran = self.run_whole_instant(now_tick, &samples, SideHorizon { stop: now_tick, crossing: now_tick }, mode);
-            self.samples = samples;
-            let ran = ran?;
+            let ran = self.run_whole_instant(now_tick, SideHorizon { stop: now_tick, crossing: now_tick }, mode)?;
             if self.analog.has_unknowns() && !ran.boundary.is_empty() {
                 let restart = if ran.host_param_write { Restart::IntegratorSmall } else { Restart::Integrator };
                 self.analog.deliver(&ran.boundary, restart);
@@ -121,12 +124,24 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
         self.waiters.push((net, waiter));
     }
 
-    /// Runs the instant `at` to its end, calling the waiters of each host event
-    /// it fires and queuing their writes at the next microstep.
-    pub(super) fn run_whole_instant(&mut self, at: Tick, samples: &[f64], limit: SideHorizon, mode: InstantMode) -> Result<InstantOutcome> {
+    /// Runs the instant `at` to its end, whatever waits of the host's fire on the way: they are kept, to be reported
+    /// after the instant (an operating point's).
+    pub(super) fn run_whole_instant(&mut self, at: Tick, limit: SideHorizon, mode: InstantMode) -> Result<InstantOutcome> {
         let mut whole = InstantOutcome::default();
+        while let Some(stop) = self.run_to_quiet(at, limit, mode, &mut whole)? {
+            if let Some(host) = &mut self.host {
+                host.fired.extend(stop.fired);
+            }
+        }
+        Ok(whole)
+    }
+
+    /// Runs the instant `at` on the last accepted samples until it is quiet (`None`) or suspended for a wait of the
+    /// host's, joining what each part did to `whole`; it calls the waiters of each host event
+    /// it fires and queues their writes at the next microstep.
+    pub(super) fn run_to_quiet(&mut self, at: Tick, limit: SideHorizon, mode: InstantMode, whole: &mut InstantOutcome) -> Result<Option<HostStop>> {
         loop {
-            let part = self.discrete.run_instant(at, samples, limit, mode)?;
+            let part = self.discrete.run_instant(at, &self.samples, limit, mode)?;
             whole.boundary.extend(part.boundary);
             whole.settle_boundary.extend(part.settle_boundary);
             // each part reports what the instant passed through so far: the last part's is the whole
@@ -134,7 +149,7 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
             whole.host_param_write |= part.host_param_write;
             whole.finish |= part.finish;
             if part.host_events.is_empty() {
-                return Ok(whole);
+                return Ok(part.host_stop);
             }
             let time = self.time(at);
             let in_transient = self.in_transient;
@@ -144,6 +159,9 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
                     let mut write = |n: NetId, offset: u32, bytes: &[u8]| Self::host_write(discrete, in_transient, n, offset, bytes, at);
                     waiter(&mut HostContext { time, event: *net, write: &mut write });
                 }
+            }
+            if part.host_stop.is_some() {
+                return Ok(part.host_stop);
             }
         }
     }

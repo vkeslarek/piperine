@@ -6,6 +6,7 @@
 use piperine_analog_solver::error::{AnalogError, Result, SolverDomain};
 
 use super::super::sides::{AnalogSide, SideAnalysisKind, DigitalSide, SideHorizon, InstantMode, Restart, Tick};
+use super::retake::JumpRetake;
 use super::{Ended, Protocol};
 
 
@@ -21,18 +22,21 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
 
     /// Solves the operating point at the current time (ABI Annex D).
     /// A reaction that returns `FINISH` there ends the run: the result is
-    /// `Ended::Finish` and a later `transient` does nothing.
+    /// `Ended::Finish` and a later `transient` does nothing. In a run a host pauses, what it waits for that comes
+    /// between the rounds is reported by the first `advance_until` after it: between two rounds a node voltage is an
+    /// iterate, not a value.
     pub fn operating_point(&mut self) -> Result<Ended> {
         let at = self.now_tick;
         let analysis = SideAnalysisKind::OperatingPoint;
         let unknowns = self.analog.has_unknowns();
         self.start_discrete(at)?;
+        self.act_at_start(at)?;
         self.land_previous_point_settle_commits(at);
         self.started = true;
         self.collect(analysis);
         let mut rounds = 0u32;
         let mut finish = false;
-        let mut samples = Vec::new();
+        self.samples.clear();
         let quiet = InstantMode { is_static: true, settle: false };
         // Time does not advance in an operating point.
         let bound = SideHorizon { stop: at, crossing: at };
@@ -48,9 +52,9 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
                 for net in &accepted.fired {
                     self.discrete.fire(*net, at)?;
                 }
-                samples = accepted.samples;
+                self.samples = accepted.samples;
             }
-            let outcome = self.run_whole_instant(at, &samples, bound, quiet)?;
+            let outcome = self.run_whole_instant(at, bound, quiet)?;
             finish |= outcome.finish;
             self.collect(analysis);
             if !unknowns || outcome.boundary.is_empty() || finish {
@@ -63,14 +67,17 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
             }
             self.analog.deliver(&outcome.boundary, Restart::None);
         }
-        let settled = self.run_whole_instant(at, &samples, bound, InstantMode { is_static: true, settle: true })?;
+        let settled = self.run_whole_instant(at, bound, InstantMode { is_static: true, settle: true })?;
         if unknowns && !settled.boundary.is_empty() {
             // A settle commit is read by the solve that arrives next (ABI Annex D).
             self.analog.deliver(&settled.boundary, Restart::None);
         }
         self.deliver_settle_boundary(unknowns, &settled);
+        self.jump = JumpRetake::new(self.settle_delivered);
+        if let Some(host) = &mut self.host {
+            host.settled(at);
+        }
         finish |= settled.finish;
-        self.samples = samples;
         self.collect(analysis);
         self.delivery.flush_all();
         if finish {

@@ -88,6 +88,8 @@ pub struct AcSystem<'a> {
     pub context: AnalysisContext,
     pub dc_point: DcAnalysisResult,
     pub frequency: f64,
+    /// The `TIME` the devices read: 0 around an operating point, the instant around a transient's last one (§16.2 rule 3).
+    pub(crate) time: f64,
 }
 
 impl<'a> NonLinearSystem<AnalogReference, Complex<f64>> for AcSystem<'a> {
@@ -135,7 +137,7 @@ impl AcSystem<'_> {
     /// The coordinates of a solve at the system's frequency (ABI §7.1).
     fn ambient(&self) -> SolveEnvironment {
         SolveEnvironment {
-            time: 0.0,
+            time: self.time,
             frequency: self.frequency,
             is_static: false,
             equilibrium: false,
@@ -208,7 +210,18 @@ impl<'a> AcSolver<'a> {
         let mut dc_solver = DcSolver::under(circuit, context.clone(), piperine_abi::shape::specification::LinkageKind::AnalysisAc)?;
         dc_solver.host = host;
         let dc_point = dc_solver.solve()?;
+        Self::at_point(circuit, context, dc_point, 0.0)
+    }
 
+    /// A sweep around `dc_point`, a point already solved at `time`, with no operating point of its own: that of the
+    /// sweep's own solve, or the last instant of a transient (§16.4 rule 2). The devices read what the discrete side
+    /// holds in the assembly. `circuit` is set up already.
+    pub(crate) fn at_point(
+        circuit: &'a mut CircuitInstance,
+        context: AnalysisContext,
+        dc_point: DcAnalysisResult,
+        time: f64,
+    ) -> crate::circuit::result::Result<Self> {
         let netlist = circuit.netlist();
         let size = netlist.max_index().map(|i| i + 1).unwrap_or(0);
 
@@ -217,6 +230,7 @@ impl<'a> AcSolver<'a> {
             context,
             dc_point,
             frequency: 0.0,
+            time,
         };
 
         let solver = match NewtonRaphsonSolver::new(&mut system, size, 1) {
@@ -261,7 +275,7 @@ impl<'a> AcSolver<'a> {
         let mut data = Vec::new();
 
         for &f_hz in frequencies.iter() {
-            self.system.context.refuse_cancelled(0.0)?;
+            self.system.context.refuse_cancelled(self.system.time)?;
             self.system.frequency = f_hz;
 
             let max_iter = self.policy.max_iter;

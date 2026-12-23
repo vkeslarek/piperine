@@ -17,7 +17,7 @@ pub trait StepObserver {
 
 /// A reader of discrete nets by id, over a `DigitalSide`. Kept: it erases the side's type behind `StepView`,
 /// which a host names without parameters; `DigitalSide` has an associated `Mark` and is not object safe.
-pub(super) trait NetRead {
+pub(crate) trait NetRead {
     /// The current bytes of a discrete net, if the side knows its identifier.
     fn net(&self, id: NetId) -> Option<&[u8]>;
     /// The net's bytes as printed (`DigitalSide::net_bytes`).
@@ -39,7 +39,7 @@ impl<D: DigitalSide> NetRead for StepNets<'_, D> {
 
 /// A reader of the operating-point variables of an analog side, by instance path and name. Kept: it erases the side's
 /// type behind `StepView`, as `NetRead` does; `AnalogSide` has an associated `Mark` and is not object safe.
-pub(super) trait VariableRead {
+pub(crate) trait VariableRead {
     /// The bytes of the variable at the last accepted solution, if the side keeps it.
     fn variable(&self, instance: &str, name: &str) -> Option<&[u8]>;
 }
@@ -110,17 +110,17 @@ impl<'a> StepView<'a> {
     }
 
     /// Borrows the analog solution and discrete nets at an accepted time.
-    pub(super) fn new(time: f64, solution: &'a [f64], nets: &'a dyn NetRead) -> StepView<'a> {
+    pub(crate) fn new(time: f64, solution: &'a [f64], nets: &'a dyn NetRead) -> StepView<'a> {
         StepView { time, solution, nets, variables: &NoVariables, terms: &NoVariables }
     }
 
     /// The same view, reading operating-point variables through `variables`.
-    pub(super) fn with_variables(self, variables: &'a dyn VariableRead) -> StepView<'a> {
+    pub(crate) fn with_variables(self, variables: &'a dyn VariableRead) -> StepView<'a> {
         StepView { variables, ..self }
     }
 
     /// The same view, reading the flows of terms through `terms`.
-    pub(super) fn with_terms(self, terms: &'a dyn TermRead) -> StepView<'a> {
+    pub(crate) fn with_terms(self, terms: &'a dyn TermRead) -> StepView<'a> {
         StepView { terms, ..self }
     }
 

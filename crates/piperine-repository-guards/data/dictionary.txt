@@ -117,6 +117,7 @@ analyses
 analysis
 analytic
 analyze
+analyzed
 anchor
 anchored
 anchors
@@ -172,6 +173,7 @@ arrow
 arrows
 article
 as
+aside
 ask
 asked
 asker
@@ -627,6 +629,7 @@ contexts
 contextual
 continuation
 continue
+continued
 continues
 continuing
 continuity
@@ -1236,7 +1239,9 @@ forbid
 forbidden
 forbids
 force
+forceable
 forced
+forces
 foreign
 forget
 forgets
@@ -2597,6 +2602,7 @@ restamp
 restart
 restarts
 restore
+restored
 restores
 rests
 result

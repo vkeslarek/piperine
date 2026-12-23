@@ -228,13 +228,15 @@ impl<'a> PssSolver<'a> {
         Ok(Self { circuit, options, context, policy: Policy::default() })
     }
 
-    /// The index-ordered continuous unknowns (nodes + branch currents).
+    /// The index-ordered continuous unknowns (nodes + branch currents) of the circuit: the row of a node the host may
+    /// hold is none of its signals, so naming one adds no shot.
     fn variables(&self) -> Vec<(usize, Arc<AnalogVariable>)> {
         let mut vars: Vec<(usize, Arc<AnalogVariable>)> = self
             .circuit
             .netlist()
             .all_references()
             .into_iter()
+            .filter(|r| !self.circuit.abi.names.is_force(r))
             .filter_map(|r| {
                 use piperine_analog_solver::math::linear::AsIndex;
                 r.as_index().map(|i| (i, r.variable().clone()))

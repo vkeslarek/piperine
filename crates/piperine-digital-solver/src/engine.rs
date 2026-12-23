@@ -3,17 +3,21 @@
 //! discrete side of the owner protocol one to one (ABI §8.5, Annex D).
 
 pub mod advance;
+pub mod aside;
 pub mod instant;
+
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 use crate::engine::instant::{ReachedNets, SettleSlots, SettledNets};
 use crate::fused::FusedPasses;
-use crate::host_watch::EngineHostStop;
+use crate::host_watch::{EngineHostStop, HostWaits};
 use crate::net::{DigitalNetId, DigitalNetKind};
 use crate::observe::{ObservationBuffer, ObservedEvent, ObserveObservation, WatchSet};
 use crate::passing::PassingValues;
 
 use crate::plan::{DigitalBinding, DigitalPlan, NetWriter};
-use crate::queue::{Pending, Queue, QueueMark, QueueWriter};
+use crate::queue::{Instant, Pending, PendingKind, Queue, QueueMark, QueueWriter};
 use crate::run::{InstantEnvironment, DirtyContent, DirtyOrder, FunctionRun};
 use crate::settle::SettleCommits;
 use crate::store::{Store, StoreMark};
@@ -111,6 +115,8 @@ struct EnginePosition {
     suspended: Option<(DigitalTick, u32)>,
     /// What the analog-read nets passed through in the instant it was taken in.
     passing: PassingValues,
+    /// The instant suspended by a wait of the host's that fired in its settle phase.
+    settle_ran: Option<DigitalTick>,
     /// The settle commits held when it was taken: a restore brings them back, so a rejected step
     /// keeps them for the retried time point and a landing it made is taken back (§15 S5).
     settle_commits: SettleCommits,
@@ -129,6 +135,7 @@ impl EnginePosition {
             running: engine.running,
             suspended: engine.suspended,
             passing: engine.passing.clone(),
+            settle_ran: engine.settle_ran,
             settle_commits: engine.settle_commits.clone(),
             passes: engine.plan.passes.clone(),
         }
@@ -143,6 +150,7 @@ impl EnginePosition {
         engine.running = self.running;
         engine.suspended = self.suspended;
         engine.passing = self.passing.clone();
+        engine.settle_ran = self.settle_ran;
         engine.settle_commits = self.settle_commits.clone();
         engine.plan.passes = self.passes.clone();
     }
@@ -183,6 +191,20 @@ impl EngineCheckpoint {
     }
 }
 
+/// What the host asks of a net: a commit, a force or a release.
+pub(crate) struct HostEntry<'b> {
+    /// Which of them.
+    pub(crate) kind: PendingKind,
+    /// The net.
+    pub(crate) net: DigitalNetId,
+    /// The element of an array net; `None` for a net of one carrier.
+    pub(crate) element: Option<u64>,
+    /// The first byte written.
+    pub(crate) offset: u32,
+    /// The bytes; none for a release and for a firing.
+    pub(crate) bytes: &'b [u8],
+}
+
 /// The discrete engine over a bound plan.
 #[derive(Debug)]
 pub struct EngineDigital {
@@ -208,6 +230,12 @@ pub struct EngineDigital {
     pub(crate) waited: Vec<DigitalNetId>,
     /// An instant suspended for the host's waiters: its tick and the microstep it continues at.
     pub(crate) suspended: Option<(DigitalTick, u32)>,
+    /// What a host that pauses the run waits for: nothing in a run no host pauses.
+    pub(crate) host_waits: HostWaits,
+    /// The flag a look-ahead reads before each instant; `None` reads nothing (`heed_cancel`).
+    pub(crate) cancel: Option<Arc<AtomicBool>>,
+    /// The instant whose settle phase ran before a wait of the host's suspended it: resumed, it does not run it again.
+    pub(crate) settle_ran: Option<DigitalTick>,
     /// What the analog-read nets have passed through in the instant being run, over all its parts:
     /// a suspension for the host's waiters keeps it, a new instant starts it again, and a `reopen`
     /// starts it again from the values the nets hold (the owner has read the instant so far).
@@ -216,6 +244,8 @@ pub struct EngineDigital {
     pub(crate) last_run: Option<(DigitalTick, u32)>,
     /// `GMIN` and `SOURCE_SCALE` as reactions and discrete functions read them.
     pub(crate) continuation: (f64, f64),
+    /// The engine is lent to an analysis at the instant it is at (`set_aside`): `STATIC` reads false in every instant.
+    pub(crate) at_instant: bool,
     /// The full copies of the state `checkpoint` has taken (a diagnostic).
     pub(crate) checkpoints_taken: std::sync::atomic::AtomicU64,
     /// Where each net's settled value sits among the commits due at the microstep being applied.
@@ -257,9 +287,13 @@ impl EngineDigital {
             running: false,
             waited: Vec::new(),
             suspended: None,
+            host_waits: HostWaits::default(),
+            cancel: None,
+            settle_ran: None,
             passing: PassingValues::default(),
             last_run: None,
             continuation: (0.0, 1.0),
+            at_instant: false,
             checkpoints_taken: std::sync::atomic::AtomicU64::new(0),
             settle_slots: SettleSlots::default(),
             changed_nets: Vec::new(),
@@ -311,6 +345,7 @@ impl EngineDigital {
         self.call = 0;
         self.running = true;
         self.suspended = None;
+        self.settle_ran = None;
         self.opened_by_settle = None;
         for (i, net) in self.plan.nets.iter().enumerate() {
             // An array net's initial commit changes every element in its microstep without writing one (part IV
@@ -330,6 +365,7 @@ impl EngineDigital {
             self.call += 1;
             self.store.expect_initial(DigitalNetId(i as u32));
             let pending = Pending {
+                kind: PendingKind::Commit,
                 net: DigitalNetId(i as u32),
                 element: None,
                 offset: 0,
@@ -356,10 +392,14 @@ impl EngineDigital {
         Ok(())
     }
 
-    /// The tick of the next thing to run: the earliest queued commit, or the current tick while
-    /// functions still wait for their first evaluation.
+    /// The tick of the next thing to run: the earliest queued commit or the time the host waits for, or the current tick
+    /// while functions still wait for their first evaluation.
     pub fn next_due(&self) -> Option<DigitalTick> {
         let queued = self.queue.next_due().map(|(t, _)| t);
+        let queued = match self.host_waits.stop_after(self.now) {
+            Some(stop) => Some(queued.map_or(stop, |t| t.min(stop))),
+            None => queued,
+        };
         match (queued, !self.dirty.is_empty()) {
             (Some(t), true) => Some(t.min(self.now)),
             (Some(t), false) => Some(t),
@@ -370,11 +410,12 @@ impl EngineDigital {
 
     /// Whether the instant `at` would do nothing: no commit is due at or before `at`, no instant
     /// is suspended for the host, no function waits to run and no pin is bound to `SETTLE`, whose
-    /// phase would run reactions at a time point. A step that ends at such a tick may skip the
+    /// phase would run reactions at a time point; and the host does not wait for `at`. A step that ends at such a tick may skip the
     /// instant and [`pass_instant`](Self::pass_instant) instead.
     pub fn is_idle_at(&self, at: DigitalTick) -> bool {
         self.suspended.is_none()
             && self.dirty.is_empty()
+            && !self.host_waits.stops_at(at)
             && self.plan.analysis().settle_nets().is_empty()
             && self.queue.next_due().is_none_or(|(due, _)| due > at)
     }
@@ -417,23 +458,47 @@ impl EngineDigital {
                 reason: "the element or its bytes lie outside the array net",
             });
         }
+        self.push_host(HostEntry { kind: PendingKind::Commit, net, element: Some(element), offset, bytes }, at)
+    }
+
+    /// Queues `entry` of the host's, due at microstep 0 of `at`, or, while the instant `at` is suspended, at the
+    /// microstep it continues at. Entries due at one instant apply in the order the host made them, whichever
+    /// suspension it made them in.
+    /// Refused inside a microstep a fused unit already ran ahead of, in an instant suspended before its end: the unit
+    /// would not see it.
+    pub(crate) fn push_host(&mut self, entry: HostEntry<'_>, at: DigitalTick) -> Result<(), DigitalError> {
+        let due = self.host_due(at);
+        let ended = self.last_run.is_some_and(|(tick, _)| tick == at);
+        if due.1 > 0 && !ended && self.plan.passes.reaches(due.1) {
+            return Err(DigitalError::HostWrite {
+                net: self.plan.nets[entry.net.0 as usize].name.clone(),
+                reason: "a fused unit already ran past the microstep the instant is suspended at; to act there, run the design unfused (the host's `RequestOptions::fusion` set to members)",
+            });
+        }
         self.call += 1;
         let pending = Pending {
-            net,
-            element: Some(element),
-            offset,
-            bytes: self.queue.spare_bytes().copy(bytes),
+            kind: entry.kind,
+            net: entry.net,
+            element: entry.element,
+            offset: entry.offset,
+            bytes: self.queue.spare_bytes().copy(entry.bytes),
             writer: QueueWriter::Host,
             statement: 0,
-            made: (self.now, 0),
+            made: self.host_due(self.now),
             call: self.call,
-            due: match self.suspended {
-                Some((tick, microstep)) if tick == at => (at, microstep),
-                _ => (at, 0),
-            },
+            due,
         };
         self.queue.push(pending, false);
         Ok(())
+    }
+
+    /// The instant what the host does at tick `at` is due at: microstep 0, or the microstep a suspended instant
+    /// continues at.
+    pub(crate) fn host_due(&self, at: DigitalTick) -> Instant {
+        match self.suspended {
+            Some((tick, microstep)) if tick == at => (at, microstep),
+            _ => (at, 0),
+        }
     }
 
     /// The bytes of `element` of array net `net` now.
@@ -468,23 +533,7 @@ impl EngineDigital {
         if spec.structural && self.running {
             return Err(DigitalError::HostWrite { net: spec.name.clone(), reason: "a STRUCTURAL pin cannot change during a run" });
         }
-        self.call += 1;
-        let pending = Pending {
-            net,
-            element: None,
-            offset,
-            bytes: self.queue.spare_bytes().copy(bytes),
-            writer: QueueWriter::Host,
-            statement: 0,
-            made: (self.now, 0),
-            call: self.call,
-            due: match self.suspended {
-                Some((tick, microstep)) if tick == at => (at, microstep),
-                _ => (at, 0),
-            },
-        };
-        self.queue.push(pending, false);
-        Ok(())
+        self.push_host(HostEntry { kind: PendingKind::Commit, net, element: None, offset, bytes }, at)
     }
 
     /// Registers a host waiter on event net `net` (ABI Annex D): the host is an `IRREVERSIBLE`
