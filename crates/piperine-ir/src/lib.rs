@@ -27,7 +27,7 @@ mod statements;
 mod typing;
 
 pub use check::Broken;
-pub use differentiate::{Differentiation, NotDifferentiable, Variable};
+pub use differentiate::{Differentiation, NotDifferentiable, TangentCode, Variable};
 pub use contributions::{Condition, IrContribution};
 pub use dependencies::{BranchIndex, Dependencies, ParamIndex, SiteIndex, DependencyTarget};
 pub use build::{BodySpec, BuildError, BuildFunctionSpec, InstanceSpec, IrBuilder, BuildNetSpec, NodeSpec};

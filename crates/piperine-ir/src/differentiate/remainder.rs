@@ -15,6 +15,7 @@ impl Differentiation<'_> {
         if self.is_zero(d_divisor) {
             return d_dividend;
         }
+        let (dividend, divisor) = (self.again(dividend), self.again(divisor));
         let ratio = self.quotient(dividend, divisor, origin);
         let whole = self.method_of(ValueMethod::Trunc, ratio, &[], origin);
         let correction = self.product(d_divisor, whole, origin);
@@ -26,10 +27,12 @@ impl Differentiation<'_> {
         if self.is_zero(d_divisor) {
             return d_receiver;
         }
-        let magnitude = self.math_of(MathFn::Abs, divisor, origin);
+        let read = self.again(divisor);
+        let magnitude = self.math_of(MathFn::Abs, read, origin);
+        let receiver = self.again(receiver);
         let ratio = self.quotient(receiver, magnitude, origin);
         let floor = self.method_of(ValueMethod::Floor, ratio, &[], origin);
-        let sign = self.method_of(ValueMethod::Signum, divisor, &[], origin);
+        let sign = self.method_again(ValueMethod::Signum, divisor, &[], origin);
         let scaled = self.product(d_divisor, sign, origin);
         let correction = self.product(scaled, floor, origin);
         self.difference(d_receiver, correction, origin)

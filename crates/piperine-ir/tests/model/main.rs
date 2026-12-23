@@ -17,4 +17,6 @@ mod printed;
 mod resolved;
 mod shape;
 mod structure;
+mod tangent_pass;
+mod tangent_programs;
 mod tangents;

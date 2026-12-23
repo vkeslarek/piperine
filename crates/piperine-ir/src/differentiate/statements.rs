@@ -12,6 +12,9 @@
 //! before it, and binding what they yield to a local whose tangent local is bound beside it. A call of a function whose
 //! tangent function it calls is flattened too, so that call runs once and both halves of its pair are bound. A pattern
 //! `let` and an `if let` are `let`s of the parts of a composite and choices over them, so they need no rule of their own.
+//!
+//! A function body and the `analog` block are written in place, each expression read by one parent (`forward`); `flatten` writes the
+//! statements of the prefix of the block again after it (`FrameKind::Block`).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -19,7 +22,9 @@ use crate::build::IrBuilder;
 use crate::ids::{ExpressionId, StatementId};
 use crate::model::{BinaryOp, DispatchArm, EmitField, Expression, IrOrigin, Local, Place, Projection, Statement, ValueType};
 
+use super::block::Written;
 use super::dispatch::Dispatch;
+use super::need::Need;
 use super::point::HeldAtPoint;
 use super::shape::{Part, Tangent, TangentShape};
 use super::{Differentiation, NotDifferentiable};
@@ -32,6 +37,30 @@ pub(crate) enum FrameKind {
     /// The statement prefix of the `analog` block, once per leaf: the unit computes values only, so a contribution, a
     /// commit, a bound step and a record of the prefix are not written again.
     Block,
+    /// The statements of the `analog` block themselves, walked once per variable: the tangent statements a `ddx` reads are
+    /// written among them (`forward`).
+    Body,
+}
+
+/// Where a `return` goes, in the code being written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ReturnExit {
+    /// Out of a closure written where it is called: a `break` of the loop its body runs in, this many loops deep (§1.5.15).
+    Break(usize),
+    /// Out of the function being written, of a closure called as one (`closure_call`) or of an arm that yields its value with its
+    /// tangent: with the pair of both.
+    Pair,
+    /// Out of code whose tangent is not asked, with its value.
+    Plain,
+}
+
+/// The tangent statement beside a statement: what an earlier walk wrote for it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct TangentStatement {
+    /// The tangent local it writes; `None` for a tangent that is 0 and held in no local.
+    pub(crate) slot: Option<u32>,
+    /// Whether the tangent it gives is 0.
+    pub(crate) zero: bool,
 }
 
 /// A walk over the expressions reached from one through operands, which gives each once however many parents read it.
@@ -136,42 +165,88 @@ pub(crate) struct TangentFrame {
     /// constant, never one held from another call.
     per_call: BTreeSet<u32>,
     /// The statements written so far into the innermost statement list.
-    written: Vec<StatementId>,
+    pub(crate) written: Vec<StatementId>,
     /// Whether each enclosing loop, innermost last, breaks with a value that holds an `f64`.
-    loops: Vec<bool>,
+    pub(crate) loops: Vec<bool>,
     /// The loops each closure body written where it is called runs in (`closure_exit`), by the loop expression: a `return` of the
     /// closure breaks out of it.
-    exit_loops: BTreeSet<ExpressionId>,
-    /// How many loops enclose the body of each closure written where it is called, innermost last: a `return` at that depth
-    /// leaves the closure (§1.5.15). `None` for the body of a closure called as one (`closure_call`): a `return` there is the
-    /// closure's own, with its tangent.
-    closure_exits: Vec<Option<usize>>,
+    pub(crate) exit_loops: BTreeSet<ExpressionId>,
+    /// Where a `return` goes, innermost last: one entry per closure and per arm of a dispatch around the code being written.
+    pub(crate) closure_exits: Vec<ReturnExit>,
     /// The calls of a closure whose `return` sits inside a loop of its body (`closure_exit`): the closure is called as one,
     /// returning its value with its tangent, so each `return` leaves it from any loop, as a function's does.
-    closure_calls: BTreeSet<ExpressionId>,
+    pub(crate) closure_calls: BTreeSet<ExpressionId>,
     /// What the held locals hold at the point being written (`point.rs`).
     pub(crate) point: HeldAtPoint,
     /// Whether a read of a held local whose tangent is 0 at the point reads 0: set while a call of a function value decides
     /// whether its arguments move.
     pub(crate) reading_point: bool,
+    /// Whether expressions are walked at their own ids and written as trees (`forward`): the frame of a function, whose body is a
+    /// copy, and that of the block itself. The prefix frame reads expressions others hold, so it writes new ones over them.
+    pub(crate) trees: bool,
+    /// How many pieces of code around the point were made by the walk or copied for it: every statement of them gets a tangent.
+    pub(crate) unread: usize,
+    /// What the `ddx` of the block read.
+    need: Need,
+    /// The locals the code binds by a `let`.
+    bound: BTreeSet<u32>,
+    /// The tangents written against the variable, by this walk and by those before it.
+    pub(crate) written_tangents: Written,
+    /// The tangent locals this walk made: the tangent of one is the next walk's.
+    pub(crate) deferred: BTreeSet<u32>,
+    /// The locals that hold the pair of a value and its tangent, made by this walk.
+    pub(crate) pairs: BTreeSet<u32>,
+    /// The expression being bound and the local that holds it: a rule that reads its value reads the local.
+    pub(crate) root: Option<(ExpressionId, u32)>,
+    /// The tangent locals whose `let` stands further on in the statements being written, each beside the `let` of a local written.
+    pub(crate) pending: BTreeSet<u32>,
+    /// The tangent statements that read one of `pending`, to be written once it is bound: the tangent local and its value.
+    pub(crate) waiting: Vec<(u32, ExpressionId)>,
+    /// Whether walking each expression asked so far writes a statement that changes a local (`forward`).
+    pub(crate) changing: BTreeMap<ExpressionId, bool>,
+    /// How many tangent statements were written.
+    pub(crate) tangent_statements: usize,
 }
 
 impl TangentFrame {
     /// The frame of a function with the locals `locals` whose body is `body`.
     pub(crate) fn of_function(builder: &IrBuilder, locals: Vec<Local>, body: ExpressionId) -> Self {
-        Self::scanned(builder, FrameKind::Function, locals, &[], body)
+        let mut frame = Self::scanned(builder, FrameKind::Function, locals, &[], Some(body));
+        frame.trees = true;
+        frame
+    }
+
+    /// The frame of the `analog` block itself, for one walk of `statements` and of `last` against a variable: `need` says what its
+    /// `ddx` read, and `written` what the walks before it wrote against the variable.
+    pub(crate) fn of_body(builder: &IrBuilder, locals: Vec<Local>, statements: &[StatementId], last: Option<ExpressionId>, need: Need, mut written: Written) -> Self {
+        let mut frame = Self::scanned(builder, FrameKind::Body, locals, statements, last);
+        frame.trees = true;
+        frame.need = need;
+        frame.tangent_of = std::mem::take(&mut written.tangent_of);
+        frame.written_tangents = written;
+        frame
+    }
+
+    /// The locals of `statements` and `last` bound or written more than once.
+    pub(crate) fn held_in(builder: &IrBuilder, locals: &[Local], statements: &[StatementId], last: Option<ExpressionId>) -> BTreeSet<u32> {
+        Self::scanned(builder, FrameKind::Body, locals.to_vec(), statements, last).held
+    }
+
+    /// The locals, the statements, what was written against the variable, and how many tangent statements were.
+    pub(crate) fn into_block(self) -> (Vec<Local>, Vec<StatementId>, Written, usize) {
+        (self.locals, self.written, Written { tangent_of: self.tangent_of, ..self.written_tangents }, self.tangent_statements)
     }
 
     /// The frame of the `analog` block with the locals `locals`, for the expression `expression` read after the
     /// statements `prefix`.
     pub(crate) fn of_block(builder: &IrBuilder, locals: Vec<Local>, prefix: &[StatementId], expression: ExpressionId) -> Self {
-        Self::scanned(builder, FrameKind::Block, locals, prefix, expression)
+        Self::scanned(builder, FrameKind::Block, locals, prefix, Some(expression))
     }
 
     /// The frame of `kind` with the locals `locals`, its held locals found in `prefix` and in `body`.
-    fn scanned(builder: &IrBuilder, kind: FrameKind, locals: Vec<Local>, prefix: &[StatementId], body: ExpressionId) -> Self {
+    fn scanned(builder: &IrBuilder, kind: FrameKind, locals: Vec<Local>, prefix: &[StatementId], body: Option<ExpressionId>) -> Self {
         let mut scan = Scan { bindings: BTreeMap::new(), held: locals.iter().enumerate().filter(|(_, local)| local.mutable).map(|(index, _)| index as u32).collect(), per_call: BTreeMap::new(), closures: Vec::new() };
-        let mut open = vec![body];
+        let mut open: Vec<ExpressionId> = body.into_iter().collect();
         for statement in prefix {
             scan.note_statement(builder, *statement, false, &mut open);
         }
@@ -182,11 +257,12 @@ impl TangentFrame {
         }
         // a local assigned, declared mutable or bound by more than one `let` of the code is held for that, not per call
         let per_call = scan.per_call.iter().filter(|(local, lets)| **lets <= 1 && scan.bindings.get(*local).copied().unwrap_or(0) == 2 * **lets && !scan.held.contains(*local)).map(|(local, _)| *local).collect();
+        let bound = scan.bindings.keys().copied().collect();
         let mut held = scan.held;
         // a closure's params and the locals its body binds are bound again by every call
         held.extend(scan.per_call.keys().copied());
         held.extend(scan.bindings.into_iter().filter(|(_, count)| *count > 1).map(|(local, _)| local));
-        TangentFrame { kind, locals, tangent_of: BTreeMap::new(), function_values: BTreeMap::new(), held, per_call, written: Vec::new(), loops: Vec::new(), exit_loops: BTreeSet::new(), closure_exits: Vec::new(), closure_calls: BTreeSet::new(), point: HeldAtPoint::default(), reading_point: false }
+        TangentFrame { kind, locals, tangent_of: BTreeMap::new(), function_values: BTreeMap::new(), held, per_call, written: Vec::new(), loops: Vec::new(), exit_loops: BTreeSet::new(), closure_exits: Vec::new(), closure_calls: BTreeSet::new(), point: HeldAtPoint::default(), reading_point: false, trees: false, unread: 0, need: Need::default(), bound, written_tangents: Written::default(), deferred: BTreeSet::new(), pairs: BTreeSet::new(), root: None, pending: BTreeSet::new(), waiting: Vec::new(), changing: BTreeMap::new(), tangent_statements: 0 }
     }
 
     /// Whether `local` is held from its first binding: a read of it is bound before a statement written after it may change it.
@@ -201,16 +277,67 @@ impl TangentFrame {
 
     /// Notes that the held `local` was written here, holding `function` and a tangent that is 0 when `zero` (`point.rs`); a
     /// local bound once needs no note, its `let` says what it holds.
-    fn note_written(&mut self, local: u32, function: Option<ExpressionId>, zero: bool) {
+    pub(crate) fn note_written(&mut self, local: u32, function: Option<ExpressionId>, zero: bool) {
         if self.holds(local) {
             self.point.note(local, function, zero);
         }
+    }
+
+    /// Whether the code binds `local` by a `let`.
+    pub(crate) fn is_bound(&self, local: u32) -> bool {
+        self.bound.contains(&local)
+    }
+
+    /// Whether a `ddx` reads the tangent of what `statement` writes.
+    pub(crate) fn needs(&self, statement: StatementId) -> bool {
+        self.unread > 0 || self.need.statements.contains(&statement)
+    }
+
+    /// Whether `expression` holds a `ddx` against the variable, or a statement one reads.
+    pub(crate) fn works(&self, expression: ExpressionId) -> bool {
+        self.unread > 0 || self.need.work.contains(&expression)
+    }
+
+    /// Whether an arm of the dispatch `expression` reads the tangent of what its leaf captured.
+    pub(crate) fn reads_captures(&self, expression: ExpressionId) -> bool {
+        self.unread > 0 || self.need.captures.contains(&expression)
+    }
+
+    /// Whether the tangent local of an assigned local is declared beside `statement`, its `let`.
+    pub(crate) fn declares(&self, statement: StatementId) -> bool {
+        self.need.declared.contains(&statement)
+    }
+
+    /// The type of `local`.
+    pub(crate) fn local_type(&self, local: u32) -> ValueType {
+        self.locals.get(local as usize).map_or(ValueType::Unit, |local| local.value_type.clone())
+    }
+
+    /// Where a `return` goes at the point being written.
+    pub(crate) fn return_exit(&self) -> ReturnExit {
+        let outside = if self.kind == FrameKind::Function { ReturnExit::Pair } else { ReturnExit::Plain };
+        self.closure_exits.last().copied().unwrap_or(outside)
+    }
+
+    /// Notes that the tangent of `local` is what `slot` holds, 0 for `None`.
+    pub(crate) fn note_tangent(&mut self, local: u32, slot: Option<u32>) {
+        match slot {
+            Some(slot) => self.tangent_of.insert(local, slot),
+            None => self.tangent_of.remove(&local),
+        };
+        self.written_tangents.known.insert(local);
+    }
+
+    /// Notes that the tangent of `local` is what `slot`, a local made for it here, holds.
+    pub(crate) fn hold_tangent(&mut self, local: u32, slot: u32) {
+        self.note_tangent(local, Some(slot));
+        self.deferred.insert(slot);
     }
 }
 
 impl Differentiation<'_> {
     /// The frame of the function being written; outside a function, the refusal of a local.
-    fn frame_mut(&mut self, origin: &IrOrigin) -> Result<&mut TangentFrame, NotDifferentiable> {
+    pub(crate) fn frame_mut(&mut self, origin: &IrOrigin) -> Result<&mut TangentFrame, NotDifferentiable> {
         self.frame.as_mut().ok_or_else(|| NotDifferentiable { form: "a local outside a function", origin: origin.clone() })
     }
 
@@ -225,7 +352,7 @@ impl Differentiation<'_> {
     }
 
     /// Appends `statement` to the statement list being written.
-    fn write(&mut self, statement: Statement, origin: &IrOrigin) -> Result<StatementId, NotDifferentiable> {
+    pub(crate) fn write(&mut self, statement: Statement, origin: &IrOrigin) -> Result<StatementId, NotDifferentiable> {
         let id = self.builder.statement(statement);
         self.frame_mut(origin)?.written.push(id);
         Ok(id)
@@ -239,7 +366,7 @@ impl Differentiation<'_> {
     }
 
     /// The tangent local of `local`: the one already made for a local held from its first binding, else a new one.
-    fn tangent_slot(&mut self, local: u32, origin: &IrOrigin) -> Result<u32, NotDifferentiable> {
+    pub(crate) fn tangent_slot(&mut self, local: u32, origin: &IrOrigin) -> Result<u32, NotDifferentiable> {
         let frame = self.frame_mut(origin)?;
         if frame.holds_tangent(local)
             && let Some(slot) = frame.tangent_of.get(&local)
@@ -249,19 +376,17 @@ impl Differentiation<'_> {
         let (name, value_type) = frame.locals.get(local as usize).map_or(("d".to_string(), ValueType::F64), |l| (format!("d{}", l.name), l.value_type.clone()));
         let mutable = frame.holds_tangent(local);
         let slot = self.fresh_local(name, value_type, mutable, origin)?;
-        self.frame_mut(origin)?.tangent_of.insert(local, slot);
+        self.frame_mut(origin)?.hold_tangent(local, slot);
         Ok(slot)
     }
 
     /// The value of `body`, the body of the function being written, with its tangent: the statements of `entry`, then
-    /// those `body` writes out, then the expression `result` makes of the pure value and its tangent.
-    pub(crate) fn function_body(&mut self, body: ExpressionId, entry: Vec<StatementId>, body_type: &ValueType, result: &mut dyn FnMut(&mut Self, ExpressionId, ExpressionId, &IrOrigin) -> ExpressionId) -> Result<ExpressionId, NotDifferentiable> {
+    /// those `body` writes out, then the pair of the value and its tangent.
+    pub(crate) fn function_body(&mut self, body: ExpressionId, entry: Vec<StatementId>, body_type: &ValueType) -> Result<ExpressionId, NotDifferentiable> {
         let origin = self.origin_of(body);
         self.frame_mut(&origin)?.written = entry;
-        let value = self.flatten(body)?;
-        let tangent = self.tangent(value)?;
-        let tangent = self.written_tangent(tangent, value, &origin);
-        let value = result(self, value, tangent, &origin);
+        let flat = self.flat_all(body)?;
+        let value = self.pair_of(body, flat)?;
         let statements = std::mem::take(&mut self.frame_mut(&origin)?.written);
         if statements.is_empty() {
             return Ok(value);
@@ -321,7 +446,7 @@ impl Differentiation<'_> {
     /// The function value `value` holds, as an expression that names its leaves whatever is written after it: `value` itself
     /// when it reads no held local of a function type, what a held local holds here when it is a read of one (`point.rs`),
     /// and `None` when the leaves are not named or a held function value it reads may change before the call.
-    fn frozen_function(&self, value: ExpressionId) -> Option<ExpressionId> {
+    pub(crate) fn frozen_function(&self, value: ExpressionId) -> Option<ExpressionId> {
         self.dispatch_of(value)?;
         let frame = self.frame.as_ref()?;
         if let Some(Expression::Local(local)) = self.builder.expression_kind(value)
@@ -343,7 +468,7 @@ impl Differentiation<'_> {
     }
 
     /// Whether `expression` reads a local held from its first binding, which a statement written after it may change.
-    fn reads_held_local(&self, expression: ExpressionId) -> bool {
+    pub(crate) fn reads_held_local(&self, expression: ExpressionId) -> bool {
         let Some(frame) = &self.frame else { return false };
         let mut walk = OperandWalk::from(expression);
         while let Some(at) = walk.next() {
@@ -593,7 +718,7 @@ impl Differentiation<'_> {
         let frame = self.frame_mut(origin)?;
         let written = std::mem::take(&mut frame.written);
         let loops = std::mem::take(&mut frame.loops);
-        frame.closure_exits.push(None);
+        frame.closure_exits.push(ReturnExit::Pair);
         let point = frame.point.enter_arm();
         let result = self.inline_value(body, true, origin);
         let frame = self.frame_mut(origin)?;
@@ -609,7 +734,7 @@ impl Differentiation<'_> {
     }
 
     /// Whether a `return` of the closure whose body is `body` is written in it, outside the closures inside it.
-    fn returns_from(&self, body: ExpressionId) -> bool {
+    pub(crate) fn returns_from(&self, body: ExpressionId) -> bool {
         let mut open = vec![body];
         while let Some(at) = open.pop() {
             let Some(kind) = self.builder.expression_kind(at) else { continue };
@@ -632,11 +757,27 @@ impl Differentiation<'_> {
     /// The tangent of the body of a closure, its statements written to the list being written; `None` when it is 0.
     fn closure_body_tangent(&mut self, body: ExpressionId, origin: &IrOrigin) -> Result<Option<ExpressionId>, NotDifferentiable> {
         let body_type = self.type_of(body);
+        let body = self.again(body);
         let body = self.closure_exit(body, &body_type, origin)?;
+        if self.writes_trees() {
+            return self.closure_body_in_place(body, origin);
+        }
         let value = self.flatten(body)?;
         Ok(match self.tangent(value)? {
             Tangent::Zero => None,
             tangent => Some(self.written_tangent(tangent, value, origin)),
+        })
+    }
+
+    /// The tangent of `body`, the copy of the body of a closure, whose loops are its own; `None` when it is 0.
+    fn closure_body_in_place(&mut self, body: ExpressionId, origin: &IrOrigin) -> Result<Option<ExpressionId>, NotDifferentiable> {
+        let loops = std::mem::take(&mut self.frame_mut(origin)?.loops);
+        let flat = self.flat_all(body)?;
+        let tangent = if flat.moves { self.tangent(body)? } else { Tangent::Zero };
+        self.frame_mut(origin)?.loops = loops;
+        Ok(match tangent {
+            Tangent::Zero => None,
+            Tangent::Of(tangent) => Some(tangent),
         })
     }
 
@@ -749,9 +890,9 @@ impl Differentiation<'_> {
         // a `return` of a closure written where it is called breaks out of the loop its body runs in (`closure_exit`)
         let frame = self.frame_mut(origin)?;
         let leaves_closure = match (kind, frame.closure_exits.last()) {
-            (Expression::Return(_), Some(Some(depth))) if *depth == frame.loops.len() => true,
+            (Expression::Return(_), Some(ReturnExit::Break(depth))) if *depth == frame.loops.len() => true,
             // a closure whose `return` sits in a loop is called as one (`closure_exit`), never written where it is called
-            (Expression::Return(_), Some(Some(_))) => return Err(NotDifferentiable { form: Self::RETURN_FROM_A_LOOP_OF_A_CLOSURE, origin: origin.clone() }),
+            (Expression::Return(_), Some(ReturnExit::Break(_))) => return Err(NotDifferentiable { form: Self::RETURN_FROM_A_LOOP_OF_A_CLOSURE, origin: origin.clone() }),
             _ => false,
         };
         let kind = match kind {
@@ -787,7 +928,7 @@ impl Differentiation<'_> {
         let exits = frame.exit_loops.contains(&expression);
         if exits {
             let depth = frame.loops.len() + 1;
-            frame.closure_exits.push(Some(depth));
+            frame.closure_exits.push(ReturnExit::Break(depth));
         }
         let repeated = self.repeat(body, value_type, origin);
         if exits {
@@ -819,7 +960,7 @@ impl Differentiation<'_> {
     }
 
     /// The locals the statements `body` bind or assign, the bodies of the closures written in them included.
-    fn locals_written_in(&self, body: &[StatementId]) -> BTreeSet<u32> {
+    pub(crate) fn locals_written_in(&self, body: &[StatementId]) -> BTreeSet<u32> {
         let mut written = BTreeSet::new();
         let mut open: Vec<ExpressionId> = Vec::new();
         let mut statements = body.to_vec();
@@ -968,7 +1109,7 @@ impl Differentiation<'_> {
 
     /// The tangent local of an assigned local: the one its binding made, or for one with no binding yet a new one bound to
     /// its zero tangent.
-    fn held_slot(&mut self, local: u32, local_type: &ValueType, origin: &IrOrigin) -> Result<u32, NotDifferentiable> {
+    pub(crate) fn held_slot(&mut self, local: u32, local_type: &ValueType, origin: &IrOrigin) -> Result<u32, NotDifferentiable> {
         if let Some(slot) = self.frame_mut(origin)?.tangent_of.get(&local) {
             return Ok(*slot);
         }
@@ -980,7 +1121,7 @@ impl Differentiation<'_> {
     }
 
     /// The read of the place `path` of `local`, and its type.
-    fn place_read(&mut self, local: u32, local_type: &ValueType, path: &[Projection], origin: &IrOrigin) -> (ExpressionId, ValueType) {
+    pub(crate) fn place_read(&mut self, local: u32, local_type: &ValueType, path: &[Projection], origin: &IrOrigin) -> (ExpressionId, ValueType) {
         let mut read = self.add_expression(Expression::Local(local), local_type.clone(), origin);
         let mut read_type = local_type.clone();
         for step in path {
