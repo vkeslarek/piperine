@@ -1263,6 +1263,8 @@ class ParamsCheck:
             return math.inf, "is one ngspice does not end the deck without"
         if size >= 1.0:
             return size, ""
+        if not re.match(r"[-+.\d]+(e[-+]?\d+)?[a-z]*$", value.lower()):  # a list, or a word
+            return size, f"moves {size:.2g}"
         other = self.size(case, cell, case.run(self.without(case.deck, name, value=repr(Deck.number(value) * 1.2)), limit=self.LIMIT))
         if other < 1.0 and re.fullmatch(r"-?[0-6]", value):
             return math.inf, f"is a selector, and moves {size:.2g} without it"
