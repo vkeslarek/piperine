@@ -584,7 +584,7 @@ impl LineRefusal {
 
 #[test]
 fn the_refusals_of_the_coupled_and_the_single_lossy_line_name_their_cause() {
-    // deviations CPL-6 and TXL-2, each refusal reached and named: the cpl ones and the negative loss of a txl ngspice does not
+    // deviations CPL-6, TXL-2 and TXL-4, each refusal reached and named: the cpl ones and the negative loss of a txl ngspice does not
     // make (it runs, or stops in the transient), the distortionless txl ngspice also refuses, by the step that fails
     let cases = [
         (LineRefusal::pair("[[5.0, 5.0], [5.0, 5.0]]", "[[1e-3, -1e-3], [-1e-3, 1e-3]]", "0.3"), "cpl: a leaky line needs a positive definite resistance or conductance matrix"),
@@ -607,6 +607,12 @@ fn the_refusals_of_the_coupled_and_the_single_lossy_line_name_their_cause() {
             "cpl: a lossy mode with a negative R or G",
         ),
         ("let y1 = SingleLossyTransmissionLine { r: 4.0, l: 2e-6, g: -2e-3, c: 1e-10, length: 1.0 }(a1, b1);".to_string(), "txl: a lossy line with a negative R or G"),
+        // finding 75: the Padé form is the model and has poles at +3.02e9 and +2.54e8 1/s, where ngspice runs to 6.3e69 V
+        ("let y1 = SingleLossyTransmissionLine { r: 1.6667, l: 2.5e-7, g: 0.46667, c: 1e-10, length: 0.3 }(a1, b1);".to_string(), "txl: the Pade form of the line has a pole in the right half plane"),
+        (
+            "let p1 = CoupledTransmissionLines::<1> { r: [[1.6667]], l: [[2.5e-7]], g: [[0.46667]], c: [[1e-10]], length: 0.3 }([a1], [b1]);".to_string(),
+            "cpl: the Pade form of a mode has a pole in the right half plane",
+        ),
     ];
     for (placement, message) in cases {
         let refused = LineRefusal::of(&placement);
@@ -620,6 +626,12 @@ fn a_leak_one_mode_does_not_see_runs() {
     // entry, which is a zero, not a negative loss (CPL-6, `rounding_cleared`)
     let g = "[[0.000909090909091, 0.000995859195464], [0.000995859195464, 0.0010909090909091168]]";
     LineRefusal::runs(&LineRefusal::pair("[[5.0, 1.0], [1.0, 8.0]]", g, "0.3"));
+}
+
+#[test]
+fn a_heavy_leak_below_the_growing_pade_form_runs() {
+    // the line of the TXL-4 refusal at G = 0.2 S/m, whose Padé poles are all in the left half plane
+    LineRefusal::runs("let y1 = SingleLossyTransmissionLine { r: 1.6667, l: 2.5e-7, g: 0.2, c: 1e-10, length: 0.3 }(a1, b1);");
 }
 
 #[test]
