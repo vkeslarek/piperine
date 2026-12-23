@@ -10,6 +10,7 @@ use crate::msl::Span;
 use crate::pom::{BodyExpressionId, FileId, GenericArgumentNode, GenericArgumentsNode, LanguageItem, PathId};
 
 use super::ExpressionTyping;
+use crate::types::traits::derives::DerivedTrait;
 use crate::types::CheckedType;
 
 impl ExpressionTyping<'_, '_> {
@@ -40,9 +41,9 @@ impl ExpressionTyping<'_, '_> {
         Some(CheckedType::Range { element: Box::new(element), iterable })
     }
 
-    /// `Range<T>` or `Iterator<T>` written as a type (H.9): the range or the iterator over `T`, a range iterable over an
-    /// integer and an iterator not known to be reversible. Both are elaboration values: naming the type gives them the
-    /// positions of P2.7 and no `Repr`.
+    /// `Range<T>` or `Iterator<T>` written as a type (H.9): the range or the iterator over `T`, a range iterable over the
+    /// types [`Self::is_iterable_element`] admits and an iterator not known to be reversible. Both are elaboration values: naming
+    /// the type gives them the positions of P2.7 and no `Repr`.
     pub(in crate::types) fn sequence_type(&mut self, item: LanguageItem, path: PathId, file: FileId, span: Span) -> Option<CheckedType> {
         let segment = self.state.design.path_node(path).segments.last().cloned();
         let written = segment.as_ref().map_or_else(String::new, |segment| segment.name.text.clone());
@@ -54,9 +55,18 @@ impl ExpressionTyping<'_, '_> {
             }
         };
         Some(match item {
-            LanguageItem::Range => CheckedType::Range { iterable: element.is_integer(), element: Box::new(element) },
+            LanguageItem::Range => CheckedType::Range { iterable: self.is_iterable_element(&element), element: Box::new(element) },
             _ => CheckedType::Iterator { element: Box::new(element), reversible: false },
         })
+    }
+
+    /// Whether a range over `element` with both bounds is an iterator (H.6 rule 3): `element` is an integer type, or a type
+    /// parameter whose bound is the total order the integers alone of a range's types have.
+    fn is_iterable_element(&mut self, element: &CheckedType) -> bool {
+        match element {
+            CheckedType::Param(parameter) => self.generics().param_implements(*parameter, DerivedTrait::Ord),
+            other => other.is_integer(),
+        }
     }
 
     /// The element type and reversibility of `ty` read as an iterator (H.6 rule 3, H.7 rule 1): an
