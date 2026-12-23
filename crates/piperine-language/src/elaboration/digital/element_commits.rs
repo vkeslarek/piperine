@@ -2,9 +2,12 @@
 //! and the definitions `bits[0] = a`. The commit is `Statement::Commit { target: Some(CommitTarget { element, path }) }`:
 //! `element` the flat element of the array carrier (any integer expression), `path` the fields and constant elements
 //! below it. A definition names a constant element (`Drive.element`), so a generation or an unrolled loop gives each
-//! element its own drive; one that does not fold is `E0188` naming it (QC4).
+//! element its own drive; one that does not fold is `E0188` naming it (QC4). A place with fewer indexes than the array has
+//! levels names a run of elements, the whole array with none (`array_places.rs`).
 
 use super::DigitalLowering;
+use super::carrier_arrays::ArrayShape;
+use super::elements::ElementRef;
 use piperine_ir::{CommitTarget, ExpressionId as LoweredExpr, Projection, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
@@ -23,6 +26,9 @@ pub(in crate::elaboration) struct PlaceTarget {
     pub(in crate::elaboration) constant: Option<u64>,
     /// The steps into the element's value.
     pub(in crate::elaboration) path: Vec<Projection>,
+    /// The levels of the elements the place names from `element` on, for a whole array of carriers or a sub-array of a nested
+    /// one; `None` for one carrier or one element.
+    pub(in crate::elaboration) run: Option<ArrayShape>,
 }
 
 impl PlaceTarget {
@@ -64,7 +70,7 @@ impl DigitalLowering<'_, '_, '_> {
             _ => carried.value_type.clone(),
         };
         let mut steps = steps.into_iter().peekable();
-        let (mut element, mut constant) = (None, None);
+        let (mut element, mut constant, mut run) = (None, None, None);
         if let Some(count) = carried.count {
             let Some(decl) = self.root_declaration(scope, root) else { return None };
             let shape = self.carrier_array_shape(decl, scope.values.frame)?.0;
@@ -73,17 +79,22 @@ impl DigitalLowering<'_, '_, '_> {
             let generated = self.generated_carrier_levels(scope, root);
             let mut indexes = Vec::new();
             for _ in generated.len()..shape.dims.len() {
-                match steps.next() {
-                    Some(ElementCommitStep::Index(index)) => indexes.push(index),
-                    _ => {
-                        self.refuse(scope.values.file, span, DigitalForm::CommitOrDefinitionOfWholeArrayOf);
-                        return None;
-                    }
-                }
+                let Some(ElementCommitStep::Index(index)) = steps.next_if(|step| matches!(step, ElementCommitStep::Index(_))) else { break };
+                indexes.push(index);
             }
             debug_assert_eq!(shape.count(), count);
-            let found = self.flat_element(scope, carrier, &shape, (&generated, &indexes), span)?;
-            (element, constant) = (Some(found.index), found.constant);
+            let first: ElementRef = if generated.len() + indexes.len() == shape.dims.len() {
+                self.flat_element(scope, carrier, &shape, (&generated, &indexes), span)?
+            } else {
+                let named = self.named_run(scope, carrier, &shape, (&generated, &indexes), span)?;
+                if steps.peek().is_some() {
+                    self.internal_error("a field of an array of carriers as a place, which the checker gives no type");
+                    return None;
+                }
+                run = Some(named.shape);
+                named.first
+            };
+            (element, constant) = (Some(first.index), first.constant);
         }
         let mut path = Vec::new();
         for step in steps {
@@ -108,7 +119,7 @@ impl DigitalLowering<'_, '_, '_> {
                 }
             }
         }
-        Some(PlaceTarget { carrier, element, constant, path })
+        Some(PlaceTarget { carrier, element, constant, path, run })
     }
 
     /// The root expression of a place and the steps from it, outermost last.
@@ -139,7 +150,7 @@ impl DigitalLowering<'_, '_, '_> {
     }
 
     /// The port or signal declaration a root expression names.
-    fn root_declaration(&mut self, scope: &ElaboratorScope, root: BodyExpressionId) -> Option<crate::pom::DeclarationId> {
+    pub(super) fn root_declaration(&mut self, scope: &ElaboratorScope, root: BodyExpressionId) -> Option<crate::pom::DeclarationId> {
         if let Some(leaf) = self.structure().bundle_leaf(scope, root) {
             return Some(leaf.declaration);
         }

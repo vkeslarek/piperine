@@ -620,7 +620,7 @@ impl StructureLowering<'_, '_, '_> {
         let target = self.reached_item(scope, self.peel_parentheses(place)).and_then(|(frame, item)| {
             let carrier = self.drivable_reached_carrier(frame, item)?;
             let CarrierRole::Resolved { driven: Some(_), .. } = self.state.digital.structure.carriers[carrier as usize].role.clone() else { return None };
-            Some(PlaceTarget { carrier, element: None, constant: None, path: Vec::new() })
+            Some(PlaceTarget { carrier, element: None, constant: None, path: Vec::new(), run: None })
         });
         Some(target)
     }

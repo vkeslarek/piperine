@@ -154,12 +154,9 @@ impl CarrierTyping<'_, '_> {
     }
 
     /// The elements of `decl` a driver specifies the value of: an undelayed definition, an `out` port of a child it is
-    /// handed to, or a drive refused as unsupported (the refusal is the diagnostic, no second one for the carrier).
+    /// handed to.
     pub(in crate::types) fn driven_coverage(&self, decl: DeclarationId, held: &CheckedType) -> ElementCoverage {
         let mut coverage = self.undelayed_coverage(decl, held);
-        if self.state.carriers.book.refused.contains(&decl) {
-            coverage.cover(Element::Whole);
-        }
         for element in self.state.carriers.book.handed_carriers.of(decl) {
             coverage.cover(*element);
         }

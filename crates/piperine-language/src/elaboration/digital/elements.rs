@@ -8,6 +8,7 @@
 use super::DigitalLowering;
 use piperine_ir::{BinaryOp, Expression, ExpressionId as LoweredExpr, IrOrigin, ValueType};
 
+use super::array_places::ElementRun;
 use super::carrier_arrays::ArrayShape;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::refusal::forms::DigitalForm;
@@ -63,6 +64,8 @@ pub(in crate::elaboration) enum ElementLookup {
     Failed,
     /// The element.
     Found(ElementRef),
+    /// The elements of a sub-array of a nested array of carriers (`g[r]`).
+    Part(ElementRun),
 }
 
 impl DigitalLowering<'_, '_, '_> {
@@ -119,9 +122,12 @@ impl DigitalLowering<'_, '_, '_> {
             self.refuse(scope.values.file, span, DigitalForm::ElementOfArrayWhoseLengthIsNot);
             return ElementLookup::Failed;
         };
-        if generated.len() + indexes.len() != shape.dims.len() {
-            self.refuse(scope.values.file, span, DigitalForm::PartOfNestedArrayOfCarriersAs);
-            return ElementLookup::Failed;
+        // more indexes than levels: the rest index the value of the element, which the caller reads first
+        if generated.len() + indexes.len() > shape.dims.len() {
+            return ElementLookup::No;
+        }
+        if generated.len() + indexes.len() < shape.dims.len() {
+            return self.named_run(scope, carrier, &shape, (&generated, &indexes), span).map_or(ElementLookup::Failed, ElementLookup::Part);
         }
         match self.flat_element(scope, carrier, &shape, (&generated, &indexes), span) {
             Some(found) => ElementLookup::Found(found),
@@ -221,7 +227,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// `part` of one element. In the `analog` block (`AnalogScope::in_analog_block`), an element decided at run time is that
     /// index into the array of every element's `part`: the analog side reads constant elements only. Digital code (a
     /// definition, a guard, a reaction) reads one at a run time element through the array's view (ABI §7.1, `WHOLE_ARRAY`).
-    fn element_part(&mut self, scope: &ElaboratorScope, element: ElementRef, part: DigitalElementPart, origin: IrOrigin) -> LoweredExpr {
+    pub(super) fn element_part(&mut self, scope: &ElaboratorScope, element: ElementRef, part: DigitalElementPart, origin: IrOrigin) -> LoweredExpr {
         let ty = part.value_type(&self.state.digital.structure.carriers[element.carrier as usize].value_type);
         if let Some(at) = element.constant {
             return self.constant_element_part(scope, element.carrier, at, part, origin);
@@ -275,7 +281,7 @@ impl DigitalLowering<'_, '_, '_> {
             return *mirror;
         }
         let held = self.state.digital.structure.carriers[carrier as usize].clone();
-        let name = format!("{}$analog[{at}]", held.name);
+        let name = piperine_ir::CarrierRole::analog_mirror_name(&held.name, at);
         let mirror = self.add_carrier(piperine_ir::Carrier { name, value_type: held.value_type.clone(), role: piperine_ir::CarrierRole::Internal, initial_value: None, origin: origin.clone(), count: None });
         let index = self.emit(Expression::Integer(i128::from(at)), ValueType::UnsignedInteger(64), origin.clone());
         let value = self.emit(Expression::CarrierElement { carrier, index }, held.value_type, origin.clone());

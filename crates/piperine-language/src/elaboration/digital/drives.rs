@@ -27,6 +27,9 @@ impl DigitalLowering<'_, '_, '_> {
             }
             iteration_scope.digital.ordinals = iteration.ordinals.clone();
             let scope = &iteration_scope;
+            if self.is_empty_place(scope, definition.place) {
+                continue;
+            }
             let mut place_scope = ElaboratorScope::sub_scope(scope);
             let Some(target) = self.place_target(&mut place_scope, definition.place) else { continue };
             // a definition names a constant element: each element is its own drive (`element_commits.rs`)
@@ -34,14 +37,12 @@ impl DigitalLowering<'_, '_, '_> {
                 self.not_folded(scope, self.state.design.expression_node(definition.place).span, "the element of a definition");
                 continue;
             }
-            if target.element.is_some() && definition.after.is_some() {
-                self.elaboration.refuse(scope.values.file, self.state.design.expression_node(definition.place).span, DigitalForm::DelayedDefinitionOfElementOfArrayOf);
-                continue;
-            }
             let origin = self.state.locator.declaration(child);
             self.record_drive_site(&target, DriveWay::Definition, scope.values.file, self.state.design.expression_node(definition.place).span);
-            if let Some((value, after)) = self.lower_drive_value(scope, definition.value, definition.after) {
-                self.state.digital.structure.drives.push(Drive { carrier: target.carrier, value, after, origin, element: target.constant, path: target.path });
+            let Some((value, after)) = self.lower_drive_value(scope, definition.value, definition.after) else { continue };
+            match &target.run {
+                Some(run) => self.define_run(&target, run, (value, after), &origin),
+                None => self.state.digital.structure.drives.push(Drive { carrier: target.carrier, value, after, origin, element: target.constant, path: target.path }),
             }
         }
     }
@@ -50,7 +51,11 @@ impl DigitalLowering<'_, '_, '_> {
     /// element's value is left to the checker.
     pub(super) fn record_drive_site(&mut self, target: &PlaceTarget, way: DriveWay, file: crate::pom::FileId, span: crate::msl::Span) {
         let Some(fields) = DriveSite::fields_of(&target.path) else { return };
-        let reach = ElementReach::of_element(target.element.is_some(), target.constant);
+        let reach = match (&target.run, target.constant) {
+            (Some(run), Some(first)) => ElementReach::Run(first, first + run.count()),
+            (Some(_), None) => ElementReach::Decided,
+            (None, constant) => ElementReach::of_element(target.element.is_some(), constant),
+        };
         self.state.digital.structure.drive_sites.push(DriveSite { carrier: target.carrier, reach, fields, way, file, span });
     }
 

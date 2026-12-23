@@ -22,6 +22,7 @@ mod function;
 mod function_names;
 mod leaf_enums;
 mod observables;
+mod observed_mirrors;
 mod types;
 mod value;
 

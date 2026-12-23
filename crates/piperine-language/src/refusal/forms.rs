@@ -235,8 +235,6 @@ pub enum ValueForm {
     NodeOfChildReadByItsParent,
     /// a node or a port read as a value
     NodeOrPortReadAsValue,
-    /// a {} of a whole array of carriers or of a part of one: name an element
-    OfWholeArrayOfCarriersOrOf,
     /// operator `+`
     OperatorAdd,
     /// operator `&`
@@ -510,7 +508,6 @@ impl ValueForm {
         ValueForm::NodeOfChildReadAsValue,
         ValueForm::NodeOfChildReadByItsParent,
         ValueForm::NodeOrPortReadAsValue,
-        ValueForm::OfWholeArrayOfCarriersOrOf,
         ValueForm::OperatorAdd,
         ValueForm::OperatorBitAnd,
         ValueForm::OperatorBitOr,
@@ -706,7 +703,6 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::NodeOfChildReadAsValue), text: "a node of a child read as a value", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::NodeOfChildReadByItsParent), text: "a node of a child read by its parent that the child's body could not place where the parent expects it", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::NodeOrPortReadAsValue), text: "a node or a port read as a value", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::OfWholeArrayOfCarriersOrOf), text: "a {} of a whole array of carriers or of a part of one: name an element", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::OperatorAdd), text: "operator `+`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::OperatorBitAnd), text: "operator `&`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::OperatorBitOr), text: "operator `|`", owner: RefusalOwner::Unswept },
@@ -1159,10 +1155,6 @@ pub enum DigitalForm {
     ArrayOfWhoseLengthIsNotConstant,
     /// a carrier whose value type has no value in the IR
     CarrierWhoseValueTypeHasNoValue,
-    /// a commit or a definition of a whole array of carriers, or of a part of one: name an element
-    CommitOrDefinitionOfWholeArrayOf,
-    /// a delayed definition of an element of an array of carriers
-    DelayedDefinitionOfElementOfArrayOf,
     /// a drive value
     DriveValue,
     /// an element of an array whose length is not a constant yet
@@ -1187,14 +1179,10 @@ pub enum DigitalForm {
     InitialValueOfArrayOfNodesOther,
     /// an initial value of an array of nodes that is not an `f64`
     InitialValueOfArrayOfNodesThat,
-    /// an initial value of a nested array of carriers other than `[x; K]`
-    InitialValueOfNestedArrayOfCarriers,
     /// a `let` inside a definition
     LetInsideDefinition,
     /// `{}` of a const argument
     OfConstArgument,
-    /// a part of a nested array of carriers as a value: name an element
-    PartOfNestedArrayOfCarriersAs,
     /// a target that is not a carrier of this module
     TargetThatIsNotCarrierOfThis,
     /// value input port of type `{}`
@@ -1215,8 +1203,6 @@ impl DigitalForm {
         DigitalForm::ArrayOfResolvedCarriers,
         DigitalForm::ArrayOfWhoseLengthIsNotConstant,
         DigitalForm::CarrierWhoseValueTypeHasNoValue,
-        DigitalForm::CommitOrDefinitionOfWholeArrayOf,
-        DigitalForm::DelayedDefinitionOfElementOfArrayOf,
         DigitalForm::DriveValue,
         DigitalForm::ElementOfArrayWhoseLengthIsNot,
         DigitalForm::ElementOfValueThatIsNoArray,
@@ -1229,10 +1215,8 @@ impl DigitalForm {
         DigitalForm::IndexOfArrayOfNodesPastIts,
         DigitalForm::InitialValueOfArrayOfNodesOther,
         DigitalForm::InitialValueOfArrayOfNodesThat,
-        DigitalForm::InitialValueOfNestedArrayOfCarriers,
         DigitalForm::LetInsideDefinition,
         DigitalForm::OfConstArgument,
-        DigitalForm::PartOfNestedArrayOfCarriersAs,
         DigitalForm::TargetThatIsNotCarrierOfThis,
         DigitalForm::ValueInputPortOfType,
         DigitalForm::WithGenericArguments,
@@ -1247,8 +1231,6 @@ impl DigitalForm {
         RefusalRow { form: RefusedForm::Digital(DigitalForm::ArrayOfResolvedCarriers), text: "an array of resolved carriers", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Digital(DigitalForm::ArrayOfWhoseLengthIsNotConstant), text: "an array of {} whose length is not a constant yet", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Digital(DigitalForm::CarrierWhoseValueTypeHasNoValue), text: "a carrier whose value type has no value in the IR", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Digital(DigitalForm::CommitOrDefinitionOfWholeArrayOf), text: "a commit or a definition of a whole array of carriers, or of a part of one: name an element", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Digital(DigitalForm::DelayedDefinitionOfElementOfArrayOf), text: "a delayed definition of an element of an array of carriers", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Digital(DigitalForm::DriveValue), text: "a drive value", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Digital(DigitalForm::ElementOfArrayWhoseLengthIsNot), text: "an element of an array whose length is not a constant yet", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Digital(DigitalForm::ElementOfValueThatIsNoArray), text: "an element of a value that is no array", owner: RefusalOwner::Unswept },
@@ -1261,10 +1243,8 @@ impl DigitalForm {
         RefusalRow { form: RefusedForm::Digital(DigitalForm::IndexOfArrayOfNodesPastIts), text: "an index of an array of nodes past its levels", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Digital(DigitalForm::InitialValueOfArrayOfNodesOther), text: "an initial value of an array of nodes other than `[x; K]` or `[a, b, c]`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Digital(DigitalForm::InitialValueOfArrayOfNodesThat), text: "an initial value of an array of nodes that is not an `f64`", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Digital(DigitalForm::InitialValueOfNestedArrayOfCarriers), text: "an initial value of a nested array of carriers other than `[x; K]`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Digital(DigitalForm::LetInsideDefinition), text: "a `let` inside a definition", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Digital(DigitalForm::OfConstArgument), text: "`{}` of a const argument", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Digital(DigitalForm::PartOfNestedArrayOfCarriersAs), text: "a part of a nested array of carriers as a value: name an element", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Digital(DigitalForm::TargetThatIsNotCarrierOfThis), text: "a target that is not a carrier of this module", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Digital(DigitalForm::ValueInputPortOfType), text: "value input port of type `{}`", owner: RefusalOwner::Gap("L87") },
         RefusalRow { form: RefusedForm::Digital(DigitalForm::WithGenericArguments), text: "`{}` with {} generic arguments", owner: RefusalOwner::Unswept },

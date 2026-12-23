@@ -99,12 +99,13 @@ impl CarrierTyping<'_, '_> {
         if reached {
             return;
         }
+        let by_element = element != Element::Whole || self.is_array_of_carriers(carrier);
         let element_defined = self.state.carriers.book.element_drives.reaches(carrier, Some(element), Some(DriveKind::Definition));
-        if element != Element::Whole || self.state.carriers.book.element_drives.reaches(carrier, None, Some(DriveKind::Definition)) {
+        if by_element || self.state.carriers.book.element_drives.reaches(carrier, None, Some(DriveKind::Definition)) {
             if element_defined || (self.state.carriers.book.defined.contains_key(&carrier) && element == Element::Whole) {
                 self.driven_both_ways(file, place_span, carrier, DrivenBothWays::Element);
             }
-            if element != Element::Whole {
+            if by_element {
                 self.state.carriers.book.drive_element(carrier, element, DriveKind::Commit, place_span);
                 return;
             }

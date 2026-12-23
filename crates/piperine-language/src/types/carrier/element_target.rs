@@ -4,7 +4,6 @@
 //! is the type of those levels (§12.1.9). One drive per element: the book tells a definition of one element from the
 //! commits of another (`E0221` only when they share an element).
 
-use crate::refusal::forms::ValueForm;
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, PomResolution};
 
 use super::CarrierTyping;
@@ -110,19 +109,15 @@ impl CarrierTyping<'_, '_> {
         if let Some(why) = self.drive_owner(decl, Some(&declared)).refusal() {
             return self.not_drivable(file, span, what, why);
         }
-        // one index for each level of the array of carriers names the element
-        let (mut levels, mut at) = (Vec::new(), &declared);
-        while let CheckedType::Array(element, length) = at {
-            levels.push(length.clone());
+        // one index for each level of the array of carriers names the element; fewer name a sub-array, whose elements the drive
+        // reaches each (§5.1.8)
+        let mut levels = 0;
+        let mut at = &declared;
+        while let CheckedType::Array(element, _) = at {
+            levels += 1;
             at = element;
         }
-        if steps.len() < levels.len() || steps[..levels.len()].iter().any(|step| !matches!(step, ElementTargetStep::Index(_))) {
-            self.refuse_with(file, span, ValueForm::OfWholeArrayOfCarriersOrOf, [what.to_string()]);
-            self.state.carriers.book.refused.insert(decl);
-            self.expressions().infer(place);
-            return None;
-        }
-        let element = self.element_of(&steps[..levels.len()], &levels);
+        let element = self.element_reached(declared.clone(), &steps[..steps.len().min(levels)]);
         let held = self.expressions().infer(place)?;
         Some(DriveTarget { carrier: decl, held, element, reached: false })
     }

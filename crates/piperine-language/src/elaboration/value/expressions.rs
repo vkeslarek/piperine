@@ -10,7 +10,6 @@ use crate::elaboration::analog::AnalogLowering;
 use super::ValueLowering;
 use piperine_ir::{BinaryOp, TypeConstant, Expression, ExpressionId as LoweredExpr, Local, MathFn, ValueMethod as IrMethod, IrOrigin, Statement, StatementId as LoweredStmt, UnaryOp, ValueType};
 
-use crate::elaboration::digital::elements::DigitalElementPart;
 use super::compound::EnumLayout;
 use crate::elaboration::constants::Bindings;
 use crate::elaboration::elaborator::{ElaboratorScope};
@@ -528,11 +527,12 @@ impl ValueLowering<'_, '_, '_> {
         if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Signal(_)) && !self.digital().generated_carrier_levels(scope, expr).is_empty() {
             return match self.digital().element_lookup(scope, expr) {
                 crate::elaboration::digital::elements::ElementLookup::Found(element) => Some(self.digital().carrier_element_read(scope, element, origin)),
+                crate::elaboration::digital::elements::ElementLookup::Part(run) => Some(self.digital().run_read(scope, &run, &origin)),
                 _ => None,
             };
         }
         match (self.structure().frame_carrier(scope.values.frame, decl), self.structure().input_of(scope, decl)) {
-            (Some(index), _) if scope.analog.in_analog_block && self.state.digital.structure.carriers[index as usize].count.is_some() => Some(self.digital().elements_of_array(scope, index, DigitalElementPart::Value, origin)),
+            (Some(index), _) if self.state.digital.structure.carriers[index as usize].count.is_some() => self.digital().whole_array_read(scope, decl, index, origin),
             (Some(index), _) => Some(self.digital().carrier_read(index, origin)),
             // A value input of a hoisted module: the caller's expression, in the caller's frame.
             (None, Some(Some(given))) => self.structure().in_caller(scope, |this, scope| this.values().lower_expression(scope, given)),

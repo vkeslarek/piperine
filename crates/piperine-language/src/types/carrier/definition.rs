@@ -7,7 +7,6 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::refusal::forms::ValueForm;
 use crate::msl::{Diagnostic, Span};
 use crate::pom::{DeclarationId, DeclarationKind, DefinitionData, BodyExpressionId, BodyExpressionKind, PomResolution};
 
@@ -41,9 +40,6 @@ pub(in crate::types) struct DriveBook {
     /// The elements of arrays of carriers an undelayed definition drives, by carrier, with where in source order: those
     /// elements have a value from `(0, 0)` on (`coverage.rs`).
     pub(super) defined_elements: super::book::DefinedElements,
-    /// The carriers a drive of which was refused as unsupported (a whole array, a sub-array): the refusal is the one
-    /// diagnostic, so the carrier counts as driven and is not also reported as one nothing drives.
-    pub(super) refused: BTreeSet<DeclarationId>,
 }
 
 impl DriveBook {
@@ -56,8 +52,7 @@ impl DriveBook {
 
 impl CarrierTyping<'_, '_> {
     /// The carrier `place` names and the value type it holds, when this module may drive it;
-    /// else `E0222` naming `what` and `None`. A form of place the subset does not have (an
-    /// element, a field) is `P0001`.
+    /// else `E0222` naming `what` and `None`.
     pub(super) fn drive_target(&mut self, place: BodyExpressionId, what: &str) -> Option<DriveTarget> {
         let written = self.written_target(place, what)?;
         let element = self.judged_element(place, written.carrier, written.element);
@@ -142,11 +137,13 @@ impl CarrierTyping<'_, '_> {
                 self.state.result.expressions[place.index()] = Some((*value).clone());
                 Some(DriveTarget { carrier: decl, held: *value, element: Element::Whole, reached: false })
             }
-            _ => {
-                self.refuse_with(file, node.span, ValueForm::OfWholeArrayOfCarriersOrOf, [what.to_string()]);
-                self.state.carriers.book.refused.insert(decl);
-                None
+            // an array of carriers written whole: the drive applies to each element (§5.1.8)
+            array if array.is_carrier_element() && matches!(array.innermost(), CheckedType::Carrier { .. }) => {
+                let held = array.read_value();
+                self.state.result.expressions[place.index()] = Some(held.clone());
+                Some(DriveTarget { carrier: decl, held, element: Element::Whole, reached: false })
             }
+            _ => self.not_drivable(file, node.span, what, "no discrete carrier"),
         }
     }
 
@@ -177,7 +174,7 @@ impl CarrierTyping<'_, '_> {
         if reached {
             return;
         }
-        if element != Element::Whole {
+        if element != Element::Whole || self.is_array_of_carriers(carrier) {
             return self.define_element(file, carrier, element, place_span, data.after.is_none());
         }
         if self.state.carriers.book.defined.insert(carrier, place_span).is_some() {
@@ -213,6 +210,17 @@ impl CarrierTyping<'_, '_> {
             self.state.carriers.book.defined_elements.define(carrier, element, span);
         }
         self.state.carriers.book.drive_element(carrier, element, DriveKind::Definition, span);
+    }
+
+    /// Whether `carrier` is declared an array of carriers: each element has a drive of its own, so a drive of the whole array
+    /// is one of every element (§5.1.8, §8.2.20).
+    pub(super) fn is_array_of_carriers(&mut self, carrier: DeclarationId) -> bool {
+        let written = match &self.state.design.declaration_data(carrier).kind {
+            DeclarationKind::Port(port) => port.value_type,
+            DeclarationKind::Signal(signal) => signal.value_type,
+            _ => return false,
+        };
+        matches!(self.port_type(written), Some(CheckedType::Array(..)))
     }
 
     /// Whether a port or a signal declares an initial value.

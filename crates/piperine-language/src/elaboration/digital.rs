@@ -1,5 +1,6 @@
 //! Lowering of discrete code (§12, §13): [`DigitalLowering`] and the state it keeps.
 
+mod array_places;
 mod carrier_arrays;
 pub(super) mod carriers;
 mod drive_loops;

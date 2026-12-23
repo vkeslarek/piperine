@@ -39,14 +39,19 @@ impl ArrayShape {
 
     /// The text of element `flat`: `[1][0]` for element 2 of a `[2][2]` array.
     pub(in crate::elaboration) fn subscripts(&self, flat: u64) -> String {
+        self.indexes(flat).into_iter().map(|index| format!("[{index}]")).collect()
+    }
+
+    /// The index of element `flat` in each level, outermost first: `1, 0` for element 2 of a `[2][2]` array.
+    pub(in crate::elaboration) fn indexes(&self, flat: u64) -> Vec<u64> {
         let mut rest = flat;
-        let mut parts = Vec::new();
-        for (level, _) in self.dims.iter().enumerate() {
+        let mut indexes = Vec::with_capacity(self.dims.len());
+        for level in 0..self.dims.len() {
             let below: u64 = self.dims[level + 1..].iter().product();
-            parts.push(format!("[{}]", rest / below));
+            indexes.push(rest / below);
             rest %= below;
         }
-        parts.concat()
+        indexes
     }
 }
 
@@ -164,11 +169,10 @@ impl DigitalLowering<'_, '_, '_> {
         }
     }
 
-    /// The initial value of the array carrier `decl` (`init` written), folded: `[x; K]` is one element's value, every
-    /// element starting at `x`; `[a, b, c]` an array constant of every element's. `None` after a diagnostic.
-    pub(super) fn array_initial_value(&mut self, decl: DeclarationId, init: BodyExpressionId, shape: &ArrayShape, element: &ValueType, frame: usize) -> Option<TypeConstant> {
-        let file = self.state.design.declaration_data(decl).file;
-        let node = self.state.design.expression_node(init).clone();
+    /// The initial value of an array carrier, `init` written, folded: `[x; K]` is one element's value, every
+    /// element starting at `x`; `[a, b, c]` an array constant of every element's, row-major for a nested array
+    /// (`[[a, b], [c, d]]`). `None` after a diagnostic.
+    pub(super) fn array_initial_value(&mut self, init: BodyExpressionId, shape: &ArrayShape, element: &ValueType, frame: usize) -> Option<TypeConstant> {
         // `[x; K]` of the innermost level: every element starts at `x`
         let mut repeated = init;
         while let BodyExpressionKind::ArrayRepeat { element: elem, .. } = self.state.design.expression_node(repeated).kind.clone() {
@@ -178,15 +182,31 @@ impl DigitalLowering<'_, '_, '_> {
             let value = self.carrier_initial_value(repeated, frame)?;
             return Some(self.values().ir_constant(value, element));
         }
-        if shape.dims.len() > 1 {
-            self.refuse(file, node.span, DigitalForm::InitialValueOfNestedArrayOfCarriers);
-            return None;
-        }
         let value = self.carrier_initial_value(init, frame)?;
-        Some(match value {
-            TypeConstant::Aggregate(id) => TypeConstant::Aggregate(id),
-            other => TypeConstant::Aggregate(self.state.builder.aggregate(AggregateData { value_type: ValueType::Array(Box::new(element.clone()), shape.count()), variant: None, parts: vec![other; shape.count() as usize] })),
-        })
+        let parts = self.element_values(value, element, shape.count());
+        Some(TypeConstant::Aggregate(self.state.builder.aggregate(AggregateData { value_type: ValueType::Array(Box::new(element.clone()), parts.len() as u64), variant: None, parts })))
+    }
+
+    /// The values of the `count` elements of type `element` that `value` gives, row-major: the parts of a nested array constant
+    /// down to its elements. A value of fewer levels than the array has, one element's among them, is that of every part it fits:
+    /// the default of a field in an array of bundles.
+    fn element_values(&mut self, value: TypeConstant, element: &ValueType, count: u64) -> Vec<TypeConstant> {
+        let mut values = vec![value];
+        while let Some(TypeConstant::Aggregate(first)) = values.first().copied() {
+            let held = self.state.builder.aggregate_at(first).value_type.clone();
+            if held == *element || !matches!(held, ValueType::Array(..)) {
+                break;
+            }
+            values = values
+                .into_iter()
+                .flat_map(|part| match part {
+                    TypeConstant::Aggregate(id) => self.state.builder.aggregate_at(id).parts.clone(),
+                    scalar => vec![scalar],
+                })
+                .collect();
+        }
+        let held: Vec<TypeConstant> = values.into_iter().map(|part| self.values().ir_constant(part, element)).collect();
+        held.iter().copied().cycle().take(count as usize).collect()
     }
 
     /// The initial value of the array carrier `decl` declared inside generation (shape `shape`, element type `element`): the
@@ -200,14 +220,14 @@ impl DigitalLowering<'_, '_, '_> {
         let mut parts = Vec::with_capacity(shape.count() as usize);
         for iteration in &iterations {
             let bindings = self.structure().iteration_bindings(Some(iteration));
-            parts.extend(self.element_initial_value_parts(decl, init, &inner, element, &bindings)?);
+            parts.extend(self.element_initial_value_parts(init, &inner, element, &bindings)?);
         }
         Some(TypeConstant::Aggregate(self.state.builder.aggregate(AggregateData { value_type: ValueType::Array(Box::new(element.clone()), parts.len() as u64), variant: None, parts })))
     }
 
-    /// The initial values of the `inner.count()` carriers one generated element of `decl` holds, `init` folded over
+    /// The initial values of the `inner.count()` carriers one generated element holds, `init` folded over
     /// `bindings`: one value, or each element of an array element's own. `None` after a diagnostic.
-    fn element_initial_value_parts(&mut self, decl: DeclarationId, init: BodyExpressionId, inner: &ArrayShape, element: &ValueType, bindings: &Bindings) -> Option<Vec<TypeConstant>> {
+    fn element_initial_value_parts(&mut self, init: BodyExpressionId, inner: &ArrayShape, element: &ValueType, bindings: &Bindings) -> Option<Vec<TypeConstant>> {
         let count = inner.count() as usize;
         let mut repeated = init;
         while let BodyExpressionKind::ArrayRepeat { element: elem, .. } = self.state.design.expression_node(repeated).kind.clone() {
@@ -217,15 +237,8 @@ impl DigitalLowering<'_, '_, '_> {
             let value = self.carrier_initial_value_over(repeated, bindings)?;
             return Some(vec![self.values().ir_constant(value, element); count]);
         }
-        if inner.dims.len() > 1 {
-            let span = self.state.design.expression_node(init).span;
-            self.elaboration.refuse(self.state.design.declaration_data(decl).file, span, DigitalForm::InitialValueOfNestedArrayOfCarriers);
-            return None;
-        }
-        match self.carrier_initial_value_over(init, bindings)? {
-            TypeConstant::Aggregate(id) => Some(self.state.builder.aggregate_at(id).parts.clone()),
-            other => Some(vec![self.values().ir_constant(other, element); count]),
-        }
+        let value = self.carrier_initial_value_over(init, bindings)?;
+        Some(self.element_values(value, element, inner.count()))
     }
 
     /// The nodes of the array `decl` of nodes in `role`, named `name[0]` to `name[K-1]` (row-major for a nested array):

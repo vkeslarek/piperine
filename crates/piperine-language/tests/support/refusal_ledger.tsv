@@ -114,7 +114,6 @@ Value	NodeDeclaredInGenerationOfModuleParent	reach	implemented; no such item E01
 Value	NodeOfChildReadAsValue	unnamed by any sub-family (design D-1)	E0180 (T302)	6
 Value	NodeOfChildReadByItsParent	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
 Value	NodeOrPortReadAsValue	six rows named with their codes	E0180	6
-Value	OfWholeArrayOfCarriersOrOf	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
 Value	OperatorAdd	syntax kinds not typed here (operators)	implemented as the trait call of P1.2 (operators are calls)	6
 Value	OperatorBitAnd	syntax kinds not typed here (operators)	implemented as the trait call of P1.2 (operators are calls)	6
 Value	OperatorBitOr	syntax kinds not typed here (operators)	implemented as the trait call of P1.2 (operators are calls)	6
@@ -271,8 +270,6 @@ Digital	ArrayOfNodesOrPartOfNested	arrays of carriers	implemented, element by el
 Digital	ArrayOfResolvedCarriers	arrays of carriers	implemented, element by element; a length not const E0188	8
 Digital	ArrayOfWhoseLengthIsNotConstant	arrays of carriers	implemented, element by element; a length not const E0188	8
 Digital	CarrierWhoseValueTypeHasNoValue	CarrierOfSingleVariantEnum, CarrierWhoseValueTypeHasNoValue	implemented (single variant), E0112 (no value)	8
-Digital	CommitOrDefinitionOfWholeArrayOf	arrays of carriers	implemented, element by element; a length not const E0188	8
-Digital	DelayedDefinitionOfElementOfArrayOf	arrays of carriers	implemented, element by element; a length not const E0188	8
 Digital	DriveValue	LetInsideDefinition, DriveValue, Field*, Element*, Index*PastIts	implemented; out of range E0342 or E0105	8
 Digital	ElementOfArrayWhoseLengthIsNot	arrays of carriers	implemented, element by element; a length not const E0188	8
 Digital	ElementOfValueThatIsNoArray	arrays of carriers	implemented, element by element; a length not const E0188	8
@@ -285,10 +282,8 @@ Digital	IndexOfArrayOfCarriersPastIts	LetInsideDefinition, DriveValue, Field*, E
 Digital	IndexOfArrayOfNodesPastIts	LetInsideDefinition, DriveValue, Field*, Element*, Index*PastIts	implemented; out of range E0342 or E0105	8
 Digital	InitialValueOfArrayOfNodesOther	arrays of carriers	implemented, element by element; a length not const E0188	8
 Digital	InitialValueOfArrayOfNodesThat	arrays of carriers	implemented, element by element; a length not const E0188	8
-Digital	InitialValueOfNestedArrayOfCarriers	arrays of carriers	implemented, element by element; a length not const E0188	8
 Digital	LetInsideDefinition	LetInsideDefinition, DriveValue, Field*, Element*, Index*PastIts	implemented; out of range E0342 or E0105	8
 Digital	OfConstArgument	ValueInputPortOfType, generic-argument rows	implemented; E0187	8
-Digital	PartOfNestedArrayOfCarriersAs	arrays of carriers	implemented, element by element; a length not const E0188	8
 Digital	TargetThatIsNotCarrierOfThis	unnamed by any sub-family (design D-1)	E0222 (T343)	8
 Digital	ValueInputPortOfType	ValueInputPortOfType, generic-argument rows	corrected in 3b: a type that is no node or carrier in a device's port list is E0324 whatever the placement (T522, T475), and a composite or type-parameter operand of a module with a result is admitted (T517, T475); the form stays for an operand of a module with a result that no value is (a module); implemented; E0187	8
 Digital	WithGenericArguments	ValueInputPortOfType, generic-argument rows	implemented; E0187	8

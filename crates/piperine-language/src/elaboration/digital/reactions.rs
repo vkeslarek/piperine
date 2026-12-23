@@ -19,6 +19,10 @@ impl DigitalLowering<'_, '_, '_> {
             Some((None, Some(reference))) => return self.lower_commit_through(scope, out, &reference, place, value, after),
             _ => {}
         }
+        // an array of carriers of no element has nothing to commit to
+        if self.is_empty_place(scope, place) {
+            return true;
+        }
         let target = self.place_target(scope, place);
         if let Some(target) = &target {
             self.record_drive_site(target, super::drive_overlaps::DriveWay::Commit, scope.values.file, self.state.design.expression_node(place).span);
@@ -31,6 +35,11 @@ impl DigitalLowering<'_, '_, '_> {
         match (target, value, after) {
             (Some(target), Some(value), Some(after)) => {
                 self.state.digital.structure.committed.insert(target.carrier);
+                if let Some(run) = &target.run {
+                    let origin = self.expression_origin(place);
+                    self.commit_run(scope, out, (&target, run), (value, after), &origin);
+                    return true;
+                }
                 out.push(self.statement(Statement::Commit { carrier: target.carrier, value, after, target: target.commit_target() }));
                 true
             }

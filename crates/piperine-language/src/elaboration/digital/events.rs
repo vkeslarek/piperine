@@ -424,6 +424,11 @@ impl DigitalLowering<'_, '_, '_> {
             Builtin::Prev => match self.element_lookup(scope, recv) {
                 ElementLookup::Found(element) => Some(self.element_previous(scope, element, origin)),
                 ElementLookup::Failed => None,
+                // `prev` of a sub-array is `E0211` (§5.1.7): the checker lets no such call through
+                ElementLookup::Part(_) => {
+                    self.internal_error("`prev` of a sub-array of carriers, which the checker refuses");
+                    None
+                }
                 ElementLookup::No => {
                     let carrier = self.carrier_of(scope, recv)?;
                     Some(self.previous(carrier, origin))

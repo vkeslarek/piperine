@@ -141,6 +141,7 @@ impl DigitalLowering<'_, '_, '_> {
                     Some(BoundReference::Place(self.element_place(scope, out, element, guard, &origin)))
                 }
                 ElementLookup::Failed => None,
+                ElementLookup::Part(_) => self.unknown_reference(scope, expr),
                 ElementLookup::No => self.named_place(scope, expr),
             },
             BodyExpressionKind::If { condition, then, else_: Some(else_) } => {
@@ -195,7 +196,7 @@ impl DigitalLowering<'_, '_, '_> {
         if carried.count.is_some() {
             return self.unknown_reference(scope, expr);
         }
-        Some(BoundReference::Place(PlaceTarget { carrier, element: None, constant: None, path: Vec::new() }))
+        Some(BoundReference::Place(PlaceTarget { carrier, element: None, constant: None, path: Vec::new(), run: None }))
     }
 
     /// The place of the element `element`, an index the run computes held in a local.
@@ -208,7 +209,7 @@ impl DigitalLowering<'_, '_, '_> {
                 self.held(scope, out, "reference.index", guarded, origin)
             }
         };
-        PlaceTarget { carrier: element.carrier, element: Some(index), constant: element.constant, path: Vec::new() }
+        PlaceTarget { carrier: element.carrier, element: Some(index), constant: element.constant, path: Vec::new(), run: None }
     }
 
     /// `value` where `guard` holds, else `otherwise`; `value` itself with no guard.
@@ -227,7 +228,7 @@ impl DigitalLowering<'_, '_, '_> {
     }
 
     /// A read of a new local named `name` holding `value`, its `let` appended to `out`.
-    fn held(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, name: &str, value: LoweredExpr, origin: &IrOrigin) -> LoweredExpr {
+    pub(super) fn held(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, name: &str, value: LoweredExpr, origin: &IrOrigin) -> LoweredExpr {
         let ty = self.type_of(value);
         let local = self.store_local(scope, out, name.to_string(), value);
         self.emit(Expression::Local(local), ty, origin.clone())

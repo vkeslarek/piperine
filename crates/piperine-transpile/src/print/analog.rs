@@ -110,6 +110,17 @@ impl<'a> AnalogPrinter<'a> {
         &self.values
     }
 
+    /// The name of what drive `k` of the body defines, for the names the printer makes of it: its carrier, or
+    /// `<carrier>_element<n>` for one element of an array of carriers.
+    pub(crate) fn driven_name(&self, k: u32) -> String {
+        let drive = self.body.drives().get(k as usize);
+        let name = drive.and_then(|drive| self.body.carriers().get(drive.carrier as usize)).map_or_else(|| format!("drive{k}"), |carrier| carrier.name.clone());
+        match drive.and_then(|drive| drive.element) {
+            Some(element) => format!("{name}_element{element}"),
+            None => name,
+        }
+    }
+
     /// The variable a read of a function is bound to: a node's or a param's MSL name
     /// (`Text::identifier`); for every other read a generated name, the site's MSL name first
     /// (`vd_limit_`, `vd_last_`, `vd_age_`, `ac_stim_`, `b0_flow_`, `is_static_`).
@@ -144,10 +155,8 @@ impl<'a> AnalogPrinter<'a> {
             PlanSource::CarrierChanged(c) => Self::carrier_part(self.body, c, "changed"),
             PlanSource::CarrierPrevious(c) => Self::carrier_part(self.body, c, "previous"),
             PlanSource::Delayed(k) | PlanSource::DelayedChanged(k) => {
-                let carrier = self.body.drives().get(k as usize).map_or(u32::MAX, |d| d.carrier);
-                let name = self.body.carriers().get(carrier as usize).map_or_else(|| format!("drive{k}"), |x| x.name.clone());
                 let part = if matches!(s, PlanSource::Delayed(_)) { "now" } else { "now_changed" };
-                Text::generated(&format!("{name}_{part}"))
+                Text::generated(&format!("{}_{part}", self.driven_name(k)))
             }
             PlanSource::Crossed(k) => Text::generated(&format!("cross{k}_changed")),
             PlanSource::Timer(k) => Text::generated(&format!("at{k}_changed")),
@@ -233,10 +242,8 @@ impl<'a> AnalogPrinter<'a> {
             PlanTarget::ResolvedDrive(c) => format!("{}.drive", self.body.carriers().get(c as usize).map_or_else(|| c.to_string(), |x| x.name.clone())),
             PlanTarget::EventPin(k) => format!("event:{k}"),
             PlanTarget::Delayed(k) | PlanTarget::DelayedEventPin(k) => {
-                let carrier = self.body.drives().get(k as usize).map_or(u32::MAX, |d| d.carrier);
-                let name = self.body.carriers().get(carrier as usize).map_or_else(|| k.to_string(), |x| x.name.clone());
                 let part = if matches!(t, PlanTarget::Delayed(_)) { "now" } else { "changed" };
-                format!("drive:{name}.{part}")
+                format!("drive:{}.{part}", self.driven_name(k))
             }
             PlanTarget::ElementDrive(k) => format!("drive:{k}[element]"),
             PlanTarget::Watch(k) => format!("cross:{k}"),

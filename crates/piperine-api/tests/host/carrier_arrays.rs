@@ -24,6 +24,16 @@ module Gap() { signal none: [Bit<u8>; 0]; signal bl: [Electrical; 0]; }\n\
 module Hoist() -> f64 { signal e: [Bit<u8>; 0]; 1.0 }\n\
 module Bench() { signal clk: Bit; let osc = Osc(clk) { f: 1G }; let memory = Memory(clk); let ladder = Ladder(); let wide = Wide(); let gap = Gap(); let p = Hoist(); }\n";
 
+/// Arrays written whole and by rows: edge `n` of the first two commits row `n` of `grid`, each edge the whole of `copy`; `row`
+/// and `late` are defined by a row and by a whole array.
+const WHOLE_ARRAYS: &str = "pub module Osc(out clk: Bit = false) { f: f64 = 200M where f > 0.0; }\n\
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }\n\
+module Cells(in clk: Bit) {\n    signal n: Bit<u8> = 0;\n    signal grid: [[Bit<u8>; 2]; 2] = [[1, 2], [3, 4]];\n    signal still: [[Bit<u8>; 2]; 2] = [[1, 2], [3, 4]];\n\
+    signal row: [Bit<u8>; 2]; row = grid[1];\n    signal late: [Bit<u8>; 2] = [0; 2]; late = row after 2n;\n    signal copy: [[Bit<u8>; 2]; 2] = [[0; 2]; 2];\n\
+    signal copied: [Bit<u8>; 4]; copied = [copy[0][0], copy[0][1], copy[1][0], copy[1][1]];\n    signal started: [Bit<u8>; 4]; started = [still[0][0], still[0][1], still[1][0], still[1][1]];\n}\n\
+digital for Cells { on clk.rise() { n <- n + 1; if n < 2 { grid[n] <- [10 + n, 20 + n]; } copy <- grid; } }\n\
+module Bench() { signal clk: Bit; let osc = Osc(clk) { f: 1G }; let cells = Cells(clk); }\n";
+
 /// The last row of the transient of `DESIGN` over the probes `print`.
 struct Run;
 
@@ -38,11 +48,22 @@ impl Run {
         Run::session_of("Bench", print)
     }
 
+    /// The elements of the array cell `cell`, `count` of them, in order.
+    fn elements(cell: &TableCell, count: usize) -> Vec<TableCell> {
+        let TableCell::Composite(whole) = cell else { panic!("a whole array is one composite cell: {cell:?}") };
+        (0..count).map(|k| whole.leaf(&format!("[{k}]")).unwrap_or_else(|| panic!("element {k}"))).collect()
+    }
+
     /// [`session`](Self::session) with `top` as the top module.
     fn session_of(top: &str, print: &[&str]) -> Result<Session, Failure> {
+        Run::session_over(DESIGN, top, print)
+    }
+
+    /// [`session_of`](Self::session_of) over the text `design`.
+    fn session_over(design: &str, top: &str, print: &[&str]) -> Result<Session, Failure> {
         let directory = tempfile::tempdir().expect("tmp");
         let file = directory.path().join("arrays.msl");
-        std::fs::write(&file, DESIGN).expect("write the model");
+        std::fs::write(&file, design).expect("write the model");
         let project = ApiProject::file(&file)?;
         let overrides = RequestOverrides {
             analysis: Some("transient".into()),
@@ -81,6 +102,21 @@ fn array_probes_read_an_element_and_the_whole_array() {
         TableCell::Real(volts) => assert!((volts - 1.0).abs() < 1e-9, "`bl[2]` is 3 V * 1 kOhm / 3 kOhm = 1 V: {volts} V"),
         ref other => panic!("a node is a real: {other:?}"),
     }
+}
+
+#[test]
+fn own01_ac5_a_whole_array_and_a_row_are_written_element_by_element() {
+    // §5.1.8, §8.2.10: the edges at 0.5 ns and 1.5 ns commit the rows `[10, 20]` and `[11, 21]` of `grid` at a run-time row, the
+    // edge at 2.5 ns copies the whole of it, `row` is defined by its row 1, `late` by `row` 2 ns later; `still` keeps its nested
+    // initial value, row by row
+    let probes = ["Bench.cells.row", "Bench.cells.late", "Bench.cells.copied", "Bench.cells.started"];
+    let session = Run::session_over(WHOLE_ARRAYS, "Bench", &probes).and_then(|mut session| session.run(Rc::new(RefCell::new(Ignore))));
+    let table = session.unwrap_or_else(|f| panic!("{f}"));
+    let row = Run::last(&table);
+    assert_eq!(Run::elements(&row[1], 2), [11, 21].map(TableCell::Integer));
+    assert_eq!(Run::elements(&row[2], 2), [11, 21].map(TableCell::Integer));
+    assert_eq!(Run::elements(&row[3], 4), [10, 20, 11, 21].map(TableCell::Integer));
+    assert_eq!(Run::elements(&row[4], 4), [1, 2, 3, 4].map(TableCell::Integer));
 }
 
 #[test]

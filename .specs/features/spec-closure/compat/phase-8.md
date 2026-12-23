@@ -26,7 +26,7 @@ A program refused today that becomes legal is not one COMPAT-01 AC 3 stops the p
 | Test | What changes | Task |
 | --- | --- | --- |
 | `types_carriers/carrier_arrays.rs:142` (`bits <- [true; 4];`, `P0001` "name an element") | the commit of a whole array is accepted, one commit per element (OWN-01 AC 5) | T338 |
-| `types_carriers/carrier_arrays.rs:251 to 257` (a definition of a whole array or of a sub-array, one `P0001`) | the definition is accepted, one drive per element; the array still counts as driven | T338 |
+| `types_carriers/carrier_arrays.rs:251 to 257` (a definition of a whole array or of a sub-array, one `P0001`) | the definition is accepted, one drive per element; the value `x`, a `bool`, is `E0337` | T338 |
 | `elab_digital/carrier_arrays.rs` (an initial value of a nested array written other than `[x; K]`, a delayed definition of an element) | accepted, element by element | T338, T339 |
 | `api/tests/session/operating_point_lets.rs:233` (`let first = bus[0];`, `P0001` naming H20) | the operating-point variable is written | T338 |
 | `tests/refusals.rs` (`family_sums`, the unnamed row `TargetThatIsNotCarrierOfThis`, the unswept count) | the `Digital` family is empty | T338, T343, T810 |

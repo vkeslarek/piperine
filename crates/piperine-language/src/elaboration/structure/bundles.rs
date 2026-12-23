@@ -55,6 +55,7 @@ impl StructureLowering<'_, '_, '_> {
     pub(in crate::elaboration) fn lower_bundle_element(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
         match self.digital().element_lookup(scope, expr) {
             ElementLookup::Found(element) => Some(self.digital().carrier_element_read(scope, element, origin)),
+            ElementLookup::Part(run) => Some(self.digital().run_read(scope, &run, &origin)),
             ElementLookup::Failed => None,
             ElementLookup::No => {
                 self.elaboration.refuse(scope.values.file, self.state.design.expression_node(expr).span, DigitalForm::FieldOfElementOfArrayOfBundles);

@@ -57,16 +57,9 @@ impl<'a> DigitalPrinter<'a> {
 
     /// The name of the Rust function that runs function `f` of the plan.
     pub fn function_name(&self, f: &FunctionPlan) -> String {
-        let carrier = |k: u32| {
-            let c = self.body.drives().get(k as usize).map_or(u32::MAX, |d| d.carrier);
-            self.body.carriers().get(c as usize).map_or_else(|| format!("drive{k}"), |x| Text::identifier(&x.name))
-        };
         match f.mode {
-            PlanMode::Drive(k) => match self.body.drives().get(k as usize).and_then(|d| d.element) {
-                Some(element) => format!("{}_element{element}_drive", carrier(k)),
-                None => format!("{}_drive", carrier(k)),
-            },
-            PlanMode::DelayedEvent(k) => format!("{}_drive_changed", carrier(k)),
+            PlanMode::Drive(k) => format!("{}_drive", Text::identifier(&self.names.driven_name(k))),
+            PlanMode::DelayedEvent(k) => format!("{}_drive_changed", Text::identifier(&self.names.driven_name(k))),
             PlanMode::Event(k) => format!("event{k}"),
             PlanMode::Cross(k) => format!("cross{k}"),
             PlanMode::Ttol(k) => format!("ttol{k}"),

@@ -307,7 +307,7 @@ impl DigitalLowering<'_, '_, '_> {
             }
             Some(expr) if array.is_some() => {
                 let shape = array.clone()?;
-                Some(self.array_initial_value(decl, expr, &shape, &ty, frame)?)
+                Some(self.array_initial_value(expr, &shape, &ty, frame)?)
             }
             Some(expr) => match self.values().hand_written_encode(decl) {
                 Some((encode, arguments)) => Some(self.values().encoded_initial_value(expr, encode, &arguments, frame)?),
