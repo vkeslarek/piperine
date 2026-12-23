@@ -232,7 +232,7 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// The `break` that leaves the innermost loop whatever its value is: it carries the zero of its type, which nothing reads.
-    pub(super) fn leave_loop(&mut self, scope: &ElaboratorScope, origin: IrOrigin) -> LoweredExpr {
+    pub(super) fn leave_loop_around(&mut self, scope: &ElaboratorScope, origin: IrOrigin) -> LoweredExpr {
         let value_type = scope.values.loops.last().map_or(ValueType::Unit, |frame| frame.value.clone());
         let value = if value_type == ValueType::Unit { None } else { self.zero(&value_type, origin.clone()) };
         self.emit_exit(Expression::Break(value), origin)

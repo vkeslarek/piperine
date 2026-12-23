@@ -114,7 +114,7 @@ impl ConstEval<'_, '_> {
     }
 
     /// What the text `text` of an operand that ran already is to a fold.
-    pub(in crate::elaboration) fn held_text(&mut self, text: &str) -> HeldConstant {
+    pub(in crate::elaboration) fn hold_text(&mut self, text: &str) -> HeldConstant {
         let value = self.text_value("a `str` of the body".to_string(), Arc::from(text));
         HeldConstant::Composite(self.export(value))
     }

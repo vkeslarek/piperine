@@ -252,7 +252,7 @@ impl ValueLowering<'_, '_, '_> {
                 top.flag_uses += 1;
             }
         }
-        let leave = self.leave_loop(scope, origin.clone());
+        let leave = self.leave_loop_around(scope, origin.clone());
         let block = self.emit(Expression::Block { statements: stmts.clone(), value: Some(leave) }, ValueType::Unit, origin);
         self.note_block(block, &stmts, Some(leave));
         Some(block)
@@ -264,7 +264,7 @@ impl ValueLowering<'_, '_, '_> {
         let flag = scope.values.inline_exits.last().map_or(0, |frame| frame.flag);
         let flag_ty = scope.values.locals[flag as usize].value_type.clone();
         let read = self.emit(Expression::Local(flag), flag_ty.clone(), origin.clone());
-        let leave = self.leave_loop(scope, origin.clone());
+        let leave = self.leave_loop_around(scope, origin.clone());
         let nothing = self.emit(Expression::Unit, ValueType::Unit, origin.clone());
         let test = self.emit(Expression::If { condition: read, then: leave, otherwise: nothing }, ValueType::Unit, origin);
         self.statement(Statement::Expression(test))

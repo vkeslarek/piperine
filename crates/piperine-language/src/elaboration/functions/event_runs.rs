@@ -184,7 +184,7 @@ impl FunctionLowering<'_, '_, '_> {
             HeldOperand::Event(EventSourceBinding::here(scope, given))
         } else if held_type == Some(CheckedType::Str) && self.digital().is_text_known(scope, given) {
             let text = self.digital().text_of(scope, given)?;
-            constant = self.state.constants.held_text(&text);
+            constant = self.state.constants.hold_text(&text);
             HeldOperand::Text(text)
         } else if self.names_a_place(scope, given, held_type.as_ref()) {
             // what finds the place is read now: a later operand may assign it
@@ -198,7 +198,7 @@ impl FunctionLowering<'_, '_, '_> {
             if !lifted {
                 constant = self.held_constant(scope, given);
             }
-            let value = if operand == given { self.values().lower_unlifted(scope, given)? } else { self.values().lower_expression(scope, given)? };
+            let value = if operand == given { self.values().lower_before_its_lift(scope, given)? } else { self.values().lower_expression(scope, given)? };
             HeldOperand::Value(value)
         };
         // one read as it is written is folded as it is written
