@@ -923,6 +923,8 @@ fn the_coupled_sine_starts_from_its_operating_point_and_follows_the_exact_line()
 #[test]
 fn the_lossy_sine_starts_from_its_operating_point_and_follows_its_pade_line() {
     // single_lossy/sine: the run starts at a = 0.8329 V; the Padé two-port of txlsetup.c from that state (ngspice jumps
-    // to 0.9574 V, TXL-3); that two-port is 21.7 mV from the exact line here, the model's own error (`sine.py txl_gap`)
+    // to 0.9557 V, TXL-3); that two-port is 21.7 mV from the exact line here, the model's own error (`sine.py txl_gap`),
+    // 18 mV of it an offset: its series resistance is 235.29 ohm where R length is 199.2, so the run settles about another
+    // mean than it starts from
     SineGolden::hold("single_lossy", "sine", &["a", "b"], "txl_sine_tran.tsv", 60e-9);
 }

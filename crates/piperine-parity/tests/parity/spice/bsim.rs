@@ -141,6 +141,6 @@ fn the_reverse_bsim_ac_gain_is_the_slope_of_its_dc() {
 }
 
 #[test]
-fn the_forward_body_biased_bsim2_ac_gain_is_the_slope_of_its_dc() {
+fn the_reverse_body_biased_bsim2_ac_gain_is_the_slope_of_its_dc() {
     GainAgainstSlope::check("bsim2_body_bias.msl");
 }

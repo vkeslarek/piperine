@@ -1,5 +1,5 @@
 //! The circuit of `bsim2/gate_ac` with the bulk at -1 V: saturation under reverse body bias, where the output conductance
-//! is negative and ngspice-47 clamps it in its stamps (`b2eval.c` 386). Held by `the_forward_body_biased_bsim2_ac_gain_is_the_slope_of_its_dc`,
+//! is negative and ngspice-47 clamps it in its stamps (`b2eval.c` 386). Held by `the_reverse_body_biased_bsim2_ac_gain_is_the_slope_of_its_dc`,
 //! its gain at 10 Hz against the slope of its own DC (deviation BSIM-6).
 mod devices;
 use devices::*;

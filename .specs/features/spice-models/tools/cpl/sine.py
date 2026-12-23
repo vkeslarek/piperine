@@ -7,8 +7,10 @@ value at t = 0. Two resolutions (2 ps over 400 ns, 1 ps over 800 ns) agree to 1e
     python3 sine.py pair_sine > pair_sine_tran.tsv       the exact line of coupled/pair_sine (nearly lossless: the
                                                          per-mode path of the module is lossless)
     python3 sine.py single_lossy_sine > txl_sine_tran.tsv  the Padé two-port of txlsetup.c (single_lossy.msl) for
-                                                         single_lossy/sine; it is 21.7 mV from the exact line there (the
-                                                         model's error, `python3 sine.py txl_gap`)
+                                                         single_lossy/sine; it is 21.7 mV from the exact line there
+                                                         (`python3 sine.py txl_gap`), the model's error: 18 mV an offset
+                                                         (series resistance 235.29 ohm, R length 199.2; TXL-3) and 3.5 mV
+                                                         at 50 MHz
 Rows: time, node, voltage, at 0.1 ns to the deck's stop every 0.1 ns."""
 import math
 import sys
