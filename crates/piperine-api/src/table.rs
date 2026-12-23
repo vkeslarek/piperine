@@ -2,6 +2,7 @@
 //! value little-endian at its field's offset and nothing else (`CarrierLayout`, contract D3).
 
 mod harmonics;
+mod scattering;
 
 use piperine_abi::raw::leaf;
 use piperine_ir::ValueType;
@@ -210,7 +211,7 @@ impl Table {
                     Probe::Shaped { path, shape, leaf, .. } => net(path).map(|bytes| Probe::shown(shape, leaf.as_deref(), &bytes)).transpose()?,
                     Probe::Term { instance, term: name } => term(instance, name).map(TableCell::Real),
                     Probe::Empty { .. } => Some(Probe::empty_array()),
-                    Probe::Variable { path, instance, name, value_type, shape } => variable(instance, name).map(|bytes| ObservablePath::cell(path, value_type, shape.as_ref(), &bytes)).transpose()?,
+                    Probe::OperatingPointVariable { path, instance, name, value_type, shape } => variable(instance, name).map(|bytes| ObservablePath::cell(path, value_type, shape.as_ref(), &bytes)).transpose()?,
                 };
                 value.ok_or_else(|| Failure::Backend(format!("the operating point holds no value for `{}`", probe.label())))
             })
@@ -286,7 +287,7 @@ impl Table {
         let mut columns = vec!["freq".to_string()];
         let mut held = Vec::new();
         for probe in probes {
-            if let Probe::Variable { path, .. } = probe {
+            if let Probe::OperatingPointVariable { path, .. } = probe {
                 columns.push(path.clone());
                 held.push(Table::operating_point_cell(probe, variable)?);
                 continue;
@@ -308,14 +309,14 @@ impl Table {
                 let mut row = vec![TableCell::Real(step.frequency)];
                 let mut held = held.iter();
                 for probe in probes {
-                    if let Probe::Variable { .. } = probe {
+                    if let Probe::OperatingPointVariable { .. } = probe {
                         row.push(held.next().cloned().ok_or_else(|| Failure::Backend(format!("no value was read for `{}`", probe.label())))?);
                         continue;
                     }
                     let phasor = match probe {
                         Probe::Node { id, .. } => step.get_node(id),
                         Probe::Flow { branch, .. } => step.get_branch(branch.clone()),
-                        Probe::Net { .. } | Probe::Param { .. } | Probe::Shaped { .. } | Probe::Term { .. } | Probe::Empty { .. } | Probe::Variable { .. } => None,
+                        Probe::Net { .. } | Probe::Param { .. } | Probe::Shaped { .. } | Probe::Term { .. } | Probe::Empty { .. } | Probe::OperatingPointVariable { .. } => None,
                     };
                     let phasor = phasor.ok_or_else(|| Failure::Backend(format!("the step at {} Hz holds no value for `{}`", step.frequency, probe.label())))?;
                     row.push(TableCell::Real(phasor.norm()));
@@ -329,7 +330,7 @@ impl Table {
 
     /// The cell of the operating-point variable `probe` at the solution `variable` reads it from.
     fn operating_point_cell(probe: &Probe, variable: &dyn Fn(&str, &str) -> Option<Vec<u8>>) -> Result<TableCell, Failure> {
-        let Probe::Variable { path, instance, name, value_type, shape } = probe else {
+        let Probe::OperatingPointVariable { path, instance, name, value_type, shape } = probe else {
             return Err(Failure::Backend(format!("`{}` is no operating-point variable", probe.label())));
         };
         let bytes = variable(instance, name).ok_or_else(|| Failure::Backend(format!("the operating point holds no value for `{path}`")))?;
@@ -339,7 +340,7 @@ impl Table {
     /// This table with the column `<path>` of each operating-point variable among `probes` appended, the variable's value at
     /// the operating point the run is linearized at (§21 rule 6) in every row: what a `noise` run prints of them.
     pub fn with_operating_point_variables(mut self, probes: &[Probe], variable: &dyn Fn(&str, &str) -> Option<Vec<u8>>) -> Result<Table, Failure> {
-        for probe in probes.iter().filter(|probe| matches!(probe, Probe::Variable { .. })) {
+        for probe in probes.iter().filter(|probe| matches!(probe, Probe::OperatingPointVariable { .. })) {
             let cell = Table::operating_point_cell(probe, variable)?;
             self.columns.push(probe.label());
             self.rows.iter_mut().for_each(|row| row.push(cell.clone()));
@@ -409,7 +410,7 @@ impl Table {
                         },
                         Probe::Term { instance, .. } => return Err(Failure::Host { code: "E0801", message: format!("`i({instance})` is a flow term: a transient prints the flow of a potential branch") }),
                         Probe::Empty { .. } => Some(Probe::empty_array()),
-                        Probe::Variable { path, instance, name, value_type, shape } => {
+                        Probe::OperatingPointVariable { path, instance, name, value_type, shape } => {
                             step.operating_point_variable(instance, name).map(|bytes| ObservablePath::cell(path, value_type, shape.as_ref(), bytes)).transpose()?
                         }
                     };

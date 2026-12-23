@@ -1,6 +1,6 @@
 //! The analyses over frequency: the small-signal `ac` sweep and the `noise` density.
 
-use piperine_solver::prelude::{AcSweepAnalysisOptions, NodeIdentifier, NoiseAnalysisOptions, Solver};
+use piperine_solver::prelude::{NodeIdentifier, NoiseAnalysisOptions, Solver};
 
 use super::run::AnalysisRun;
 use crate::failure::Failure;
@@ -19,15 +19,10 @@ impl<'s> FrequencyRunner<'s> {
         FrequencyRunner { run }
     }
 
-    /// The sweep from `from` to `to` hertz on `grid`.
-    fn sweep(from: f64, to: f64, grid: RequestGrid) -> AcSweepAnalysisOptions {
-        AcSweepAnalysisOptions { start_frequency: from, stop_frequency: to, steps: grid.steps(from, to), logarithmic: matches!(grid, RequestGrid::PerDecade(_)) }
-    }
-
     /// The `ac` sweep from `from` to `to` hertz.
     pub(super) fn ac(self, from: f64, to: f64, grid: RequestGrid) -> Result<Table, Failure> {
         let AnalysisRun { session, circuit, delivery, design, .. } = self.run;
-        let options = Self::sweep(from, to, grid);
+        let options = grid.sweep(from, to);
         let mut solver = Solver::new(circuit).with_context(session.context.clone()).with_sink(delivery).build();
         let result = solver.ac().and_then(|mut ac| ac.solve_sweep(options)).map_err(|error| Failure::from_fault("ac", error, None, &design))?;
         // an operating-point variable holds its value at the operating point the sweep is linearized at (§21 rule 6)
@@ -44,7 +39,7 @@ impl<'s> FrequencyRunner<'s> {
             NoiseOutput::Potential { plus, minus } => (plus.clone(), minus.clone(), None),
             NoiseOutput::Flow(flow) => (NodeIdentifier::Gnd, NodeIdentifier::Gnd, Some(flow.clone())),
         };
-        let options = NoiseAnalysisOptions { sweep_options: Self::sweep(from, to, grid), output_node, reference_node, input_source_name: probe.input.clone(), output_flow };
+        let options = NoiseAnalysisOptions { sweep_options: grid.sweep(from, to), output_node, reference_node, input_source_name: probe.input.clone(), output_flow };
         let unit = probe.unit();
         let mut solver = Solver::new(circuit).with_context(session.context.clone()).with_sink(delivery).build();
         let result = solver.noise(options).and_then(|mut noise| noise.solve()).map_err(|error| Failure::from_fault("noise", error, None, &design))?;

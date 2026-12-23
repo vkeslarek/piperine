@@ -174,6 +174,7 @@ Harmonic	-	exception	the Python `Fourier` and the tables of `Outcome.fourier` ar
 NumberCell	-	exception	number-width decoding is internal to the value adapter
 NumberCell::decode	-	exception	number-width decoding is internal to the value adapter
 NumberCell::is_number_width	-	exception	number-width decoding is internal to the value adapter
+OperatingPointVariableInfo	-	exception	the Python list of the operating-point variables is not written yet: it binds it
 ParamInfo	ParamInfo	bound	the declared parameter
 ParamInfo	ParamInfo.check	bound	a field of the declared parameter
 ParamInfo	ParamInfo.name	bound	a field of the declared parameter
@@ -228,6 +229,7 @@ Probe	-	exception	probe resolution is internal to the result runner
 Probe::column	-	exception	probe resolution is internal to the result runner
 Probe::column_with	-	exception	probe resolution is internal to the result runner
 Probe::defaults	-	exception	probe resolution is internal to the result runner
+Probe::flow_terms	-	exception	the terms a run adds up for `i(<instance>)` are internal to it
 Probe::label	-	exception	probe resolution is internal to the result runner
 Probe::resolve	-	exception	probe resolution is internal to the result runner
 Probe::resolve_all	-	exception	probe resolution is internal to the result runner
@@ -247,6 +249,7 @@ RequestAnalysis::NAMES	-	exception	the analysis names are request keywords
 RequestAnalysis::name	-	exception	the analysis name is a request keyword
 RequestGrid	-	exception	the frequency grid is a request key
 RequestGrid::steps	-	exception	the grid is a request key
+RequestGrid::sweep	-	exception	the grid is a request key
 RequestOverrides	-	exception	request keys arrive as Python keywords; `test_request_keys.py` compares every field with the keywords
 RenderNumber	-	exception	the text of a cell is the library's one text for a terminal and a file; Python reads typed cells
 RenderNumber::text	-	exception	the text of a cell is the library's one text for a terminal and a file; Python reads typed cells

@@ -95,7 +95,7 @@ pub use held::Held;
 pub use host_value::HostValue;
 pub use outcome::RunOutcome;
 pub use piperine_language::types::LogicPattern;
-pub use metadata::{DeclaredAlias, AliasInfo, Metadata, ParamInfo, ParamSource, PortInfo, StreamInfo};
+pub use metadata::{DeclaredAlias, AliasInfo, Metadata, OperatingPointVariableInfo, ParamInfo, ParamSource, PortInfo, StreamInfo};
 pub use plot::Plot;
 pub use probe::{Column, Probe};
 pub use project::{Checked, Project};

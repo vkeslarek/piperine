@@ -28,7 +28,7 @@ impl<'s> PeriodicRunner<'s> {
         options.ttol = session.spec.options.ttol;
         options.min_time_step = session.spec.options.dt_min;
         // a kept step of the orbit holds the operating-point variables a probe names (§21 rule 6)
-        options.record_operating_point_variables = session.probes.iter().any(|probe| matches!(probe, Probe::Variable { .. }));
+        options.record_operating_point_variables = session.probes.iter().any(|probe| matches!(probe, Probe::OperatingPointVariable { .. }));
         let orbit = circuit
             .pss(options, session.context.clone())
             .and_then(|pss| pss.solve())

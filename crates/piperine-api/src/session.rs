@@ -25,6 +25,7 @@ use piperine_solver::prelude::{
 };
 use piperine_transpile::{Compiled, Settings, Transpiler};
 
+mod fourier_window;
 mod frequency;
 pub(crate) mod observables;
 mod operating_point;
@@ -582,7 +583,7 @@ impl Session {
                 Ok((Some(Transfer { input: transfer_input, output: NodeIdentifier::Anonymous(node.id().index()) }), Vec::new()))
             }
             RequestAnalysis::Sensitivity { with_respect_to: wrt } => {
-                if let Some(path) = probes.iter().find_map(|probe| match probe { Probe::Net { path, .. } | Probe::Shaped { path, .. } | Probe::Param { path, .. } | Probe::Empty { path } => Some(path.clone()), Probe::Term { instance, .. } => Some(format!("i({instance})")), Probe::Variable { path, .. } => Some(path.clone()), _ => None }) {
+                if let Some(path) = probes.iter().find_map(|probe| match probe { Probe::Net { path, .. } | Probe::Shaped { path, .. } | Probe::Param { path, .. } | Probe::Empty { path } => Some(path.clone()), Probe::Term { instance, .. } => Some(format!("i({instance})")), Probe::OperatingPointVariable { path, .. } => Some(path.clone()), _ => None }) {
                     let message = format!("`{path}` is a discrete net, a param, a flow term or an operating-point variable: a `sens` run differentiates nodes and flows, not a discrete value");
                     return Err(Failure::Host { code: "P0010", message });
                 }
@@ -931,7 +932,7 @@ impl Session {
             Probe::Flow { branch, .. } => AnalogVariable::Branch(branch.clone()),
             Probe::Net { path, .. } | Probe::Shaped { path, .. } | Probe::Param { path, .. } | Probe::Empty { path } => return Err(Failure::Backend(format!("`{path}` is a discrete net or a param: it has no solved analog net"))),
             Probe::Term { instance, .. } => return Err(Failure::Backend(format!("`i({instance})` is a flow term: it has no solved analog net"))),
-            Probe::Variable { path, .. } => return Err(Failure::Backend(format!("`{path}` is an operating-point variable: it has no solved analog net"))),
+            Probe::OperatingPointVariable { path, .. } => return Err(Failure::Backend(format!("`{path}` is an operating-point variable: it has no solved analog net"))),
         };
         let found = nets.iter().find(|net| net.analog_variable().is_some_and(|v| **v == variable));
         found.cloned().ok_or_else(|| Failure::Backend(format!("`{}` is no solved net of the circuit", probe.label())))
@@ -1049,7 +1050,7 @@ impl Session {
         let wanted: Vec<(BodyId, usize)> = probes
             .iter()
             .filter_map(|probe| match probe {
-                Probe::Variable { instance, name, .. } => {
+                Probe::OperatingPointVariable { instance, name, .. } => {
                     let body = ir.instance_at(instance)?.body();
                     body.observables().iter().position(|observable| observable.name == *name).map(|k| (body.id(), k))
                 }

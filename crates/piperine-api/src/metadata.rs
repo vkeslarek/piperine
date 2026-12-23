@@ -128,6 +128,15 @@ pub struct StreamInfo {
     pub fields: Vec<(String, String)>,
 }
 
+/// An operating-point variable of the design: an observable `let` a run can print (§21 rule 6).
+#[derive(Debug, Clone, PartialEq)]
+pub struct OperatingPointVariableInfo {
+    /// The path a `print` entry names it by: the instance's full path and the name of the `let`.
+    pub path: String,
+    /// The type as the language writes it.
+    pub value_type: String,
+}
+
 /// What a session's design declares.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Metadata {
@@ -139,6 +148,8 @@ pub struct Metadata {
     pub streams: Vec<StreamInfo>,
     /// Every alias of the design with the instances placed through it.
     pub aliases: Vec<AliasInfo>,
+    /// Operating-point variables of all instances.
+    pub operating_point_variables: Vec<OperatingPointVariableInfo>,
 }
 
 impl Metadata {
@@ -153,7 +164,13 @@ impl Metadata {
     /// The metadata of `ir`, each param shown with its value in `held`, the table a run starts
     /// from: the elaborated value, a `set`'s, or what a placement derives from a `set` param.
     pub(crate) fn of(ir: &Ir, held: &Params, declared_aliases: &[DeclaredAlias]) -> Metadata {
-        Metadata { params: Self::params_of(ir, held), ports: Self::ports_of(ir), streams: Self::streams_of(ir), aliases: Self::aliases(ir, declared_aliases) }
+        Metadata {
+            params: Self::params_of(ir, held),
+            ports: Self::ports_of(ir),
+            streams: Self::streams_of(ir),
+            aliases: Self::aliases(ir, declared_aliases),
+            operating_point_variables: Vec::new(),
+        }
     }
 
     /// Every param of every instance, in instance and declaration order.
