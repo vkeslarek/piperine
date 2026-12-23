@@ -738,3 +738,14 @@ fn a_discriminant_of_a_wide_tag_is_the_value_a_cast_reads() {
     CheckedSource::assert_clean(&clean);
     CheckedSource::assert_refused(&CheckedSource::source(enumeration, "let a: [f64; Op::A as u8 as usize] = [0.0; 0];"), "E0180", "mismatched");
 }
+
+#[test]
+fn elab07_ac4_written_expression_type_rangefull_t_expected_type() {
+    // ELAB-07 AC 4 (§1.5.11): `..` is the range with neither bound; its element type is the type of the value `contains` seeks
+    let asked = "module Top(in clk: Bit, in a: Bit<u8>, out d: Bit = false) { }\ndigital for Top { on clk.rise() { d <- (..).contains(a); } }\n";
+    assert_eq!(CheckedSource::standard_findings(asked), []);
+    // with no type given by anything it has none
+    let alone = "module Top(in clk: Bit, out d: Bit = false) { }\ndigital for Top { on clk.rise() { let r = ..; d <- true; } }\n";
+    let found = CheckedSource::standard_findings(alone);
+    assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["P0001"], "{found:?}");
+}

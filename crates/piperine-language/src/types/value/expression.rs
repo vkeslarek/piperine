@@ -32,6 +32,9 @@ impl ExpressionTyping<'_, '_> {
             self.modules().handle_argument(expr, expected);
             return;
         }
+        if self.optional_reference_argument(expr, expected) {
+            return;
+        }
         self.lifted_argument(expr, expected);
     }
 
@@ -52,9 +55,19 @@ impl ExpressionTyping<'_, '_> {
                     return;
                 }
             }
+            // a position that names a reference type keeps the reference (§3.1.6, `references.rs`)
+            if self.reference_stands(expr, expected) {
+                return;
+            }
             let found = self.expected_flow(expr, &node, file, expected, code);
             self.report_found_mismatch(expr, file, node.span, found.clone(), expected, code);
-            self.settle_checked(expr, found, expected);
+            // the value of a branch or a block that stays a reference is read as what the carrier holds
+            match expected {
+                CheckedType::Carrier { .. } if matches!(node.kind, BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } | BodyExpressionKind::Block(_)) => {
+                    self.state.result.expressions[expr.index()] = Some(crate::types::module::ModuleTyping::handle_read_type(expected));
+                }
+                _ => self.settle_checked(expr, found, expected),
+            }
         })
     }
 
@@ -260,7 +273,7 @@ impl ExpressionTyping<'_, '_> {
         Stack::deep(|| {
             let in_event_position = self.state.values.event_slot == Some(expr);
             let mut ty = self.infer_kind(expr).map(|ty| self.resolved(&ty));
-            if ty == Some(CheckedType::Event) && !in_event_position {
+            if ty == Some(CheckedType::Event) && !in_event_position && !self.carriers().is_analog_event_placement(expr) {
                 ty = Some(self.carriers().event_out_of_place(expr));
             }
             self.modules().record_node_choice(expr, ty.as_ref());
@@ -1059,9 +1072,17 @@ impl ExpressionTyping<'_, '_> {
             self.state.values.pending_functions.insert(*binding, init);
             return;
         }
+        // a reference is bound where it is declared: it names what it stands for and is never assigned (§3.1.5)
+        if init.is_none() && matches!(annotated, Some(CheckedType::Carrier { .. })) {
+            let span = self.state.design.pattern_node(pat).span;
+            self.coded(file, "E0133", span, "a `let` of a reference type binds its reference where it is declared".to_string(), "a reference with no initializer");
+            self.state.values.poisoned.insert(*binding);
+            return;
+        }
         let bound = match (annotated, init) {
             (Some(t), Some(init)) => {
                 self.check(init, &t);
+                self.modules().note_reference_binding(*binding, &t);
                 Some(t)
             }
             // the local is a place where every value assigned to it meets the first (§1.2.11)

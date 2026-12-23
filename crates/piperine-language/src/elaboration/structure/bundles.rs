@@ -36,7 +36,7 @@ enum LeafSource {
 
 impl StructureLowering<'_, '_, '_> {
     /// What the chain `expr` names of a bundle in `scope` (`tx.valid`, `rx[k]`, `self.valid` of a handle an inlined function was
-    /// given, `handles.rs`, which is the place the call named, §7 rule 13): a leaf, a group or a bundle, with the element indexes
+    /// given, `references.rs`, which is the place the call named, §7 rule 13): a leaf, a group or a bundle, with the element indexes
     /// of the array of bundles it is in, left for the array machinery to fold over the iteration `scope` is in.
     fn bundle_place_in(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<BundlePlace> {
         let root = self.state.design.bundle_chain_root(expr)?;

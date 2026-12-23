@@ -484,7 +484,7 @@ impl AnalogLowering<'_, '_, '_> {
         let node = self.state.design.expression_node(arg).clone();
         let file = self.state.design.declaration_data(node.owner).file;
         match self.state.design.path_node(path).segments.last().map_or(PomResolution::Unresolved, |s| s.resolution) {
-            // a handle is the node the caller passed (`handles.rs`)
+            // a handle is the node the caller passed (`references.rs`)
             PomResolution::Declaration(decl) if let Some(bound) = scope.digital.handles.get(&decl).copied() => self.lower_terminal(scope, bound),
             // a node declared in generation: the iteration's element, or the arm was not elaborated (`generation.rs`)
             PomResolution::Declaration(decl) if self.state.structure.generated.of(decl).is_some_and(|iterations| iterations.is_empty() || self.state.types.node_array(decl).is_some()) && matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Signal(_)) => {

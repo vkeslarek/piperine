@@ -72,7 +72,7 @@ pub struct Types<'d> {
     pub(super) enum_tags: BTreeMap<DeclarationId, super::EnumTag>,
     pub(super) written: BTreeMap<BodyTypeId, CheckedType>,
     pub(super) obligations: BTreeMap<DeclarationId, Vec<super::Obligation>>,
-    /// The parameters of the functions of the check that are handles (`handles.rs`).
+    /// The parameters of the functions of the check that are handles, and the `let`s that are bound references (`references.rs`).
     pub(super) handles: std::collections::BTreeSet<DeclarationId>,
     /// The `impl Resolve` each value written to a resolved carrier picked: by the value expression (`nature.rs`).
     pub(super) drive_impls: BTreeMap<BodyExpressionId, DeclarationId>,

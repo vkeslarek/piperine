@@ -32,6 +32,9 @@ pub(in crate::types) struct ValueTables {
     /// Bindings whose value could not be typed: a read of one is silent, so one mistake is
     /// one diagnostic.
     pub(super) poisoned: BTreeSet<DeclarationId>,
+    /// The reference type each call of a function that returns a reference has, the call itself reading its value
+    /// (`references.rs`).
+    pub(in crate::types) reference_calls: BTreeMap<BodyExpressionId, CheckedType>,
     /// The initializer of each `let` with a name, which says whether the name's value depends on the run.
     pub(super) let_values: BTreeMap<DeclarationId, BodyExpressionId>,
     /// Which names are places and which locals the body assigns (§1.5.12).
@@ -175,6 +178,7 @@ impl Default for ValueTables {
             event_slot: None,
             in_guard: false,
             poisoned: BTreeSet::new(),
+            reference_calls: BTreeMap::new(),
             let_values: BTreeMap::new(),
             places: Places::default(),
             lift_parts: BTreeMap::new(),

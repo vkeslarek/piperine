@@ -227,14 +227,14 @@ fn a_continuous_result_read_in_a_param_default_is_the_one_e0321() {
 #[test]
 fn an_event_result_outside_an_event_position_is_e0354() {
     // §8.3.10 (`E0354`): the `Event` result of a placement read where only a value may stand. An
-    // core `cross` written there is not a result: it keeps its own code `E0443`.
+    // core `cross` written there is a placement, not a result: accepted (§13 rule 10, re-pinned by T280).
     for body in ["analog for Top { let e = ev(v(p)); }", "analog for Top { i(p) +> ev(v(p)); }"] {
         let src = format!("module ev(x: f64) -> Event {{ cross(x) }}\nmodule Top(p: Electrical) {{ }}\n{body}");
         let d = CheckedSource::standard_expected_diagnostics(&src);
         assert_eq!((CheckedSource::codes(&d), CheckedSource::snippet(&src, &d[0])), (vec!["E0354".to_string()], "ev(v(p))"), "{body}");
     }
     let src = "module Top(p: Electrical) { }\nanalog for Top { let e = cross(v(p)); }";
-    assert_eq!(CheckedSource::codes(&CheckedSource::standard_expected_diagnostics(src)), ["E0443"]);
+    assert_eq!(CheckedSource::standard_findings(src), []);
 }
 
 #[test]

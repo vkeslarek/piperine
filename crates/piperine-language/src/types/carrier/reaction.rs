@@ -3,8 +3,8 @@
 //! definition (`E0222`, `E0220`), the value type of its target (`E0432`) and an `f64` delay
 //! (`E0433`); a carrier is driven by definitions or by commits of a module, never both (`E0221`).
 
-use crate::refusal::forms::AnalogForm;
-use crate::pom::{BodyExpressionId, FileId, ReactionData};
+use crate::refusal::forms::{AnalogForm, ValueForm};
+use crate::pom::{BodyExpressionId, DeclarationId, FileId, ReactionData};
 
 use crate::types::check::TypeCheckContext;
 use crate::types::stage::ReactionBody;
@@ -37,9 +37,22 @@ impl CarrierTyping<'_, '_> {
             self.refuse(file, span, AnalogForm::CommitOutsideReactionBody);
             return;
         }
+        // a commit through a bound reference writes the carriers the reference may stand for (§3.1.6, P2.8)
+        if let Some(binding) = self.modules().reference_binding_named(place) {
+            self.commit_through_reference(file, place, binding, value, after);
+            return;
+        }
         let place_span = self.state.design.expression_node(place).span;
         let target = self.drive_target(place, "commit");
-        match &target {
+        self.committed_value(file, target.as_ref(), value, after);
+        if let Some(target) = target {
+            self.record_commit(file, place_span, target);
+        }
+    }
+
+    /// The value and the delay of a commit to `target`: a value the carrier holds, a delay in seconds.
+    fn committed_value(&mut self, file: FileId, target: Option<&DriveTarget>, value: BodyExpressionId, after: Option<BodyExpressionId>) {
+        match target {
             // §1 rule 9: a function value or a closure has no `Repr`, so no carrier holds one
             Some(_) if self.expressions().is_function_value(value) => {
                 let found = self.expressions().infer(value).map_or_else(|| "a function value".to_string(), |t| t.name(self.state.design));
@@ -54,7 +67,32 @@ impl CarrierTyping<'_, '_> {
         if let Some(after) = after {
             self.expressions().check_as(after, &CheckedType::F64, "E0433");
         }
-        let Some(DriveTarget { carrier, element, reached, .. }) = target else { return };
+    }
+
+    /// A commit written through the reference `binding`, the place `place`: each carrier the reference may stand for is a
+    /// target of the commit.
+    fn commit_through_reference(&mut self, file: FileId, place: BodyExpressionId, binding: DeclarationId, value: BodyExpressionId, after: Option<BodyExpressionId>) {
+        let span = self.state.design.expression_node(place).span;
+        let Some(places) = self.modules().referenced_places(binding) else {
+            self.refuse(file, span, ValueForm::ReferenceOfUnknownCarriers);
+            self.committed_value(file, None, value, after);
+            return;
+        };
+        let targets: Vec<(BodyExpressionId, DriveTarget)> = places.into_iter().filter_map(|arm| self.drive_target(arm, "commit").map(|target| (arm, target))).collect();
+        self.committed_value(file, targets.first().map(|(_, target)| target), value, after);
+        if let Some((_, target)) = targets.first() {
+            self.state.result.expressions[place.index()] = Some(target.held.clone());
+        }
+        for (arm, target) in targets {
+            let arm_span = self.state.design.expression_node(arm).span;
+            self.record_commit(file, arm_span, target);
+        }
+    }
+
+    /// Records the commit of `target`, written at `place_span`, and refuses it where the carrier has a definition (§5.2,
+    /// §8.2.20).
+    fn record_commit(&mut self, file: FileId, place_span: crate::msl::Span, target: DriveTarget) {
+        let DriveTarget { carrier, element, reached, .. } = target;
         if reached {
             return;
         }
