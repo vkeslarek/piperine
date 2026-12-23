@@ -36,6 +36,8 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | §22.13 | `std::spice` | `spice/mod.msl`, `spice/*.msl` |
 | §22.14 | `std::complex` | `complex.msl` |
 
+`std::values` holds the fixed-point numbers `SFix` and `UFix` too (§22.1.9), beside the functions of values and the edges of `Bit`.
+
 **Implemented by the engine.**
 
 | Item | Entry | Reason |
@@ -3367,9 +3369,6 @@ impl<T> Option<T> {
     /// The payload of a `Some`; panics on `None` (§1 rule 11).
     pub extern "intrinsic" fn unwrap(self) -> T;
 
-    /// The payload of a `Some`; panics on `None` with `msg`.
-    pub extern "intrinsic" fn expect(self, msg: str) -> T;
-
     /// The payload of a `Some`, `d` on `None`; `d` is always evaluated.
     pub fn unwrap_or(self, d: T) -> T {
         match self {
@@ -3415,6 +3414,7 @@ impl<T> Option<T> {
 1. `Option<u8>` is ordered by the derive (`None` below every `Some`); `Option<bool>` is not, because `bool` has no `PartialOrd`. `() == ()` holds.
 2. `Option` carries `RecordValue` and `TableRow` by the structural impls of P1.4 (a record field or a table cell of type `T?` whose `T` has them), not by a rule that names it.
 3. `x as T?` is `(x as T)?`. The POM keeps `T?` as written.
+4. `Option::expect` is no method of the library: a call is `E0161`. `unwrap` stays; a param that must hold a condition says so in a `where` (§8.1.1).
 
 ### 22.12 The methods of the numbers and `bool`
 

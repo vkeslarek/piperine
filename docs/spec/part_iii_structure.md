@@ -140,11 +140,15 @@ argument, a generation range or condition, an array length, a param default and 
   `flip` in its type, or `in` (§7). A value input **MUST NOT** have a direction.
 - **§8.1.6** `in` is read. `out` is driven by this module and is read inside it like any of its
   carriers. A module **MUST NOT** write an `in` port (§5.2).
-- **§8.1.7** `= expr` in a port is the first commit of this module's drive of that port (§5.2). It
-  is allowed on an `out` port and on a port of a resolved nature. It is an error on an `in` port, a
-  value input, a bundle port and a port of a continuous nature. It is an expression of stage `param`
-  (Appendix B.2.1, row 10) over constants, const generics and the module's params: `E0210` when it
-  reads a carrier or a probe, `E0323` when it reads an `analysis`-stage function.
+- **§8.1.7** `= expr` on a port is the first commit of this module's drive of that port (§5.2, the
+  table of §8.2.10). It is allowed on an `out` port and on a port of a resolved nature. It is an
+  expression of stage `param` (Appendix B.2.1, row 10) over constants, const generics and the
+  module's params wherever the body declares them, as the `where` of a module reads them (§8.1.1):
+  `out q: Bit<T> = reset` with `reset: T;` in the body is legal. It is `E0210` when it reads a
+  carrier or a probe, `E0323` when it reads an `analysis`-stage function. On an `in` port it is
+  the value used when no instance connects it, which is the top; where an instance connects it,
+  the connection gives the value and the `= value` is discarded, with the warning `W0301`. On a
+  port of a continuous nature and on a value input it is `E0311`; on a bundle port, `E0264`.
 - **§8.1.8** Every port **MUST** be connected at every instance, except a trailing value input of
   type `Option<T>`, which reads `None` when left out (§3.2). A carrier port is never optional.
 - **§8.1.9** Connections are positional. After them, optional value inputs **MAY** be passed by
@@ -174,9 +178,14 @@ argument, a generation range or condition, an array length, a param default and 
 
 **Static semantics: params**
 
-- **§8.1.1** `where` is a `bool` expression over this param and params declared earlier in the
-  body. It is checked at elaboration and on every host `set`. The host reads it as the param's
-  bounds (§23.2). When the value of a placed param reads a param of the placer that is not a
+- **§8.1.1** `where` is a `bool` expression over this param and the params declared earlier in the
+  body (Appendix B.2.1, row 9, stage `param`): one that reads a later param, a carrier, a probe or
+  anything later than `param` is `E0318`. It is checked at elaboration (`E0317`) and on every host
+  `set` (`E0802`). The host reads it as the param's bounds (§23.2). The `where` of a module, after
+  its port list, is the same position: a `bool` expression over const generics and params, `E0304`
+  when it is not, false at elaboration `E0317`, and false after a host `set` `E0802`. The `where`
+  of a **signal** is a position of its own: [§5.1.11](part_ii_carriers.md#51-declaring-and-reading).
+  When the value of a placed param reads a param of the placer that is not a
   constant (`Scale(x) { k: g }`, `g` a param of the placer), the `where` of the placed param cannot
   be decided where the placement is written. It is then judged twice: at elaboration, over the
   default values of the placer's params, where a false `where` is `E0317` naming the placed param
@@ -206,8 +215,11 @@ argument, a generation range or condition, an array length, a param default and 
 - **§8.1.16** A default is a const expression over constants, const generics and earlier params.
   It is folded at elaboration for each instance, over the values its earlier params take there;
   reading the param itself or a later one is `E0321`.
-- **§8.1.17** A param with no default and a type other than `Option<T>` is required. Every instance
-  and every template **MUST** bind it. For the top module the host binds it.
+- **§8.1.17** A param with no default is **required**, except a param whose type implements
+  `Omittable` (§3.2.2), which is `Omittable::omitted()` when nothing binds it: `None` for `T?` and
+  for `Option<T>`. Every instance and every template **MUST** bind a required param (`E0319`). For
+  the top module the host binds it. A param holds the last value that bound it, in the order:
+  default, an alias's block, the placement's block, the host.
 - **§8.1.18** At an instance whose head is a module or an alias (§8.6.6), params are bound in a block, `Name(ports) { name: value }`,
   under the one argument rule of [§3.2](part_i_values.md#32-parameters-and-calls): a left-out optional param is
   `Omittable::omitted()`, and a value that does not unify with its param's type and has a `Lift` is lifted (`Some` for a `T` given
@@ -250,7 +262,7 @@ argument, a generation range or condition, an array length, a param default and 
 | Code | Condition | Phase |
 | --- | --- | --- |
 | `E0310` | wrong direction for the port's kind, or a missing one (§8.1.5) | elaboration |
-| `E0311` | `= expr` on a port that takes no initial value (§8.1.7) | elaboration |
+| `E0311` | `= expr` on a port of a continuous nature or on a value input (§8.1.7) | elaboration |
 | `E0312` | a port left unconnected, or too many connections (§8.1.8) | elaboration |
 | `E0313` | a carrier port connected to a carrier of another array shape (§8.1.10) | elaboration |
 | §6.1 | a carrier port connected to a carrier of another kind (`E0250`) or of a different or incompatible nature (`E0251`) | elaboration |
@@ -353,19 +365,36 @@ expression" survive only as a reading of that order: a **discrete expression** i
   the stdlib `cast` (§22.1): `byte = cast(sh);`. There is no implicit conversion.
 - **§8.2.9** An anonymous definition obeys every rule of a definition without `after`. Its carrier
   belongs to the parent, has no name, and is read only by the port it is connected to.
-- **§8.2.10** The target `place` **MUST** name a discrete carrier, or an element or field of one,
-  that this module may drive under §5.2:
+- **§8.2.10** The target `place` of a definition or a commit **MUST** name a discrete carrier, or an
+  element or field of one, that this module may drive. The **ownership table** is the one statement
+  of who drives each declared thing and of what `= expr` on its declaration means:
+
+  | Declared thing | Who drives it | `= expr` on its declaration | With no `= expr` |
+  | --- | --- | --- | --- |
+  | a param | the last of: its default, an alias's block, the placement's block, the host (§8.1.17) | the value when nothing else binds it | required (`E0319`); `Omittable::omitted()` for a type that implements `Omittable` |
+  | a signal; an `out` port; a bundle field `M` produces (§7) | the declaring module, by definitions or by commits, never both (`E0221`); a carrier handed to an `out` port is the instance's | the first commit of that drive | the drive starts at the `Default` of the driven type, else `E0187` (§5.2.12); a carrier an undelayed definition drives needs none (§3.3.4) |
+  | a carrier or port of a resolved nature, decided per instantiation (§4 rule 8) | one drive from each module that can name it | the first commit of the declarer's drive | each drive starts at the `Default` of its driven type, else `E0187`; a module that holds no drive gives none and needs none (§5.2.3) |
+  | an `in` port | the placer | the value when no instance connects it, which is the top; a connection discards it (§8.1.7) | at the top: the host's value, else `Default`, else `E0187` (§23.1 rule 9) |
+  | a node declared in a body | contributions of every module that can name it | the initial guess of the solve and the initial condition of the transient; one that a loop of potential sources contradicts is `E0503` (§16) | none |
+  | a port of a continuous nature; a value input | the placer's node; an argument | `E0311` | n/a |
+  | a bundle port | by its fields (§7 rule 10) | `E0264` | n/a |
+
+  Its second column, per target of a definition or commit written in a module `M`:
 
   | Target | A definition or commit by module `M` |
   | --- | --- |
-  | a discrete signal declared in `M` | allowed |
+  | a discrete signal declared in `M` | allowed: `M` holds the drive unless it hands the carrier to an `out` port, whose instance then holds it |
   | an `out` port of `M`; a bundle field `M` produces (§7) | allowed |
-  | a port or signal of a resolved nature that `M` sees, a `pub` one of its instances included | allowed: `M` holds its own drive |
-  | an `in` port of `M`; a bundle field `M` consumes | error |
-  | a one-driver carrier of an instance of `M`, `pub` or not | error: a parent never writes a child's drive |
-  | a carrier already handed to an instance's `out` port (§8.1.11) | error (§5.2) |
-  | a node, a param, a value input, a `let` name | error |
+  | a port or signal of a resolved nature that `M` sees, a `pub` one of its instances included | allowed: `M` holds its own drive, one per module that can name it |
+  | an `in` port of `M`; a bundle field `M` consumes | `E0222` |
+  | a one-driver carrier of an instance of `M`, `pub` or not | `E0222`: a parent never writes a child's drive |
+  | a carrier already handed to an instance's `out` port (§8.1.11) | `E0220` (a second drive) |
+  | a node, a param, a value input, a `let` name | `E0222` |
 
+  An initial value given by a module that does not hold the drive, or twice, is `E0223`; on levels a
+  definition without `after` drives it is `E0338` (§8.2.21). Direction is the statement of who
+  drives a one-driver port, so a port of any other kind takes none (`E0310`, §8.1.5). A definition,
+  a commit, an initial value and a connection of an array of carriers are those of each element.
 - **§8.2.19** The expression's type **MUST** be the value type of the levels the `place` names.
 - **§8.2.20** Within one module, a carrier is driven by definitions or by commits of reactions,
   never both (§5.2). Several definitions **MAY** target disjoint levels of one carrier. Two

@@ -1389,16 +1389,20 @@ the error of the rule that applies (`E0161`, `E0180`, `E0187`).
   the two forms of absence never mix inside one value.
 - **§3.3.4 A carrier, a drive and a param start with a value.** The value is the initial value
   written, or `Default::default()` of the type
-  ([Appendix H.8](appendix_h_library.md#h8-traits)). A type that does not
-  implement `Default` requires the initial value, and its absence is `E0187` naming the
-  carrier and the trait. The value is given once, by the carrier's driver
-  ([§5.2.3](part_ii_carriers.md#52-drives)): `E0187` is for a driver that gives none, never for a
-  carrier an undelayed definition drives (its first evaluation, §8.2.29, is its first value) nor
-  for a signal whose `out` port in a child holds the initial value. An array of carriers is `K`
-  carriers and the rule holds per element: an element no undelayed definition and no `out` port
-  names has neither value nor initial value, and `E0187` names it (`b[1..4]`). A length that is a generic argument or a param is known per instance, so the elements are judged there, and `E0187` names the instance (`b[1..4]` in `M::<4>`); so are elements named through a generation index. `Option<T>`, `Logic<N>`, `()`, and a tuple, an array or a struct whose
-  parts all implement `Default`, implement it; **`bool`, `UInt<N>`, `Int<N>`, `Float<N>` and
-  `str` do not implement `Default`.** In this the language differs from Rust on purpose: a
+  ([Appendix H.8](appendix_h_library.md#h8-traits)). The ownership table of
+  [§8.2.10](part_iii_structure.md#82-the-body) states who drives what and what `= expr` means per
+  declaration; this rule states the default. A type that does not implement `Default` requires
+  the initial value, and its absence is `E0187` naming the carrier and the trait, except for what
+  the table excepts: a carrier an undelayed definition drives (its first evaluation, §8.2.29, is
+  its first value), a signal whose `out` port in a child holds the initial value, and a param
+  whose type implements `Omittable`, which is `Omittable::omitted()` (`None` for `T?`). An array
+  of carriers is `K` carriers and the rule holds per element: an element no undelayed definition
+  and no `out` port names has neither value nor initial value, and `E0187` names it (`b[1..4]`).
+  A length that is a generic argument or a param is known per instance, so the elements are
+  judged there, and `E0187` names the instance (`b[1..4]` in `M::<4>`); so are elements named
+  through a generation index. `Option<T>`, `Logic<N>`, `()`, and a tuple, an array or a struct
+  whose parts all implement `Default`, implement it; **`bool`, `UInt<N>`, `Int<N>`, `Float<N>`
+  and `str` do not implement `Default`.** In this the language differs from Rust on purpose: a
   register with no reset value has no meaning that a number can express, so the source says
   which one it has.
 - **§3.3.5 Control takes a `bool`.** The condition of an `if` or a `while`, a guard, and an
