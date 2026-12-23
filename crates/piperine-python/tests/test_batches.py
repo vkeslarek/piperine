@@ -7,6 +7,9 @@ formula over them. A batch is stopped by a token, by ``KeyboardInterrupt`` and b
 
 from __future__ import annotations
 
+import signal
+import time
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -22,6 +25,8 @@ FIRST_DRAW = {"Divider.r1.r": 1010.3443952659143, "Divider.r2.r": 1009.100579749
 class Bench:
     """The three fixtures, each with the request keywords that run it."""
 
+    #: A transient of a thousand million steps: hours of work, and at most ``max_steps`` of it if nothing stops it.
+    ENDLESS = {"top": "Divider", "analysis": "transient", "stop": 1.0, "max_step": 1e-9, "print_step": 1e-2, "max_steps": 100_000_000}
     DIVIDER = {"top": "Divider", "analysis": "transient", "stop": 2e-6}
     FAMILY = {"top": "Rc", "analysis": "ac", "from": 1e3, "to": 1e5, "per_decade": 2, "print": ["out"]}
     SIZE_RC = {"top": "SizeRc", "analysis": "transient", "stop": 2e-6}
@@ -37,6 +42,24 @@ class Bench:
         given = {"draws": 20, "seed": 7, "vary": {"Resistor::r": piperine.normal(rel=0.01, per="instance")}}
         given.update(arguments)
         return Bench.open(repository, "divider").monte_carlo(**given, **Bench.DIVIDER)
+
+
+class Interrupt:
+    """A timer of the process whose signal raises ``KeyboardInterrupt``, as ``SIGINT`` does."""
+
+    @staticmethod
+    def after(seconds: float, call: Callable[[], object]) -> float:
+        """Run ``call``, which the timer interrupts after ``seconds``; how long it took to raise."""
+        previous = signal.signal(signal.SIGALRM, signal.default_int_handler)
+        started = time.monotonic()
+        signal.setitimer(signal.ITIMER_REAL, seconds)
+        try:
+            with pytest.raises(KeyboardInterrupt):
+                call()
+        finally:
+            signal.setitimer(signal.ITIMER_REAL, 0.0)
+            signal.signal(signal.SIGALRM, previous)
+        return time.monotonic() - started
 
 
 def test_the_three_loops_return_what_rust_returns(repository: Path) -> None:
@@ -82,10 +105,11 @@ def test_a_draw_carries_its_judgement(repository: Path) -> None:
     report = Bench.drawn(repository, constraints=["vout_margin"])
     assert isinstance(report, piperine.MonteCarloReport)
     first = report.draws[0]
+    alone = Bench.open(repository, "divider").session(params=first.values, **Bench.DIVIDER)
+    alone.run()
     assert isinstance(first, piperine.Draw)
     assert first.index == 0 and first.values == FIRST_DRAW
-    r1, r2 = first.values["Divider.r1.r"], first.values["Divider.r2.r"]
-    assert first.targets["vout_margin"] == pytest.approx(0.005 - abs(r2 / (r1 + r2) - 0.5))
+    assert first.targets == dict(alone.verdict().targets), "a draw is its request run alone, bit for bit"
     assert first.requires == {"vout_window": True}
     assert first.fatal is False and first.failure is None
     assert len(report.draws) == 20
@@ -169,6 +193,29 @@ def test_keyboard_interrupt_cancels_the_batch(repository: Path) -> None:
         Bench.drawn(repository, jobs=1, on_point=interrupt_at_two, cancel=token)
     assert seen == [0, 1, 2]
     assert token.cancelled, "the batch's token is the one the caller gave"
+
+
+def test_a_signal_stops_a_point_inside_its_transient(repository: Path) -> None:
+    project = Bench.open(repository, "divider")
+    axes = [piperine.Axis.values("r1.r", [1e3])]
+    project.sweep(axes=axes, **Bench.DIVIDER)  # the design is in the cache: the timer finds the point running
+    token = piperine.CancelToken()
+    delivered: list[int] = []
+    elapsed = Interrupt.after(
+        5.0,
+        lambda: project.sweep(
+            axes=axes, on_point=lambda index, values, outcome: delivered.append(index), cancel=token, **Bench.ENDLESS
+        ),
+    )
+    assert elapsed < 30.0, "the point alone takes minutes"
+    assert delivered == [], "the point was stopped, so it is not delivered"
+    assert token.cancelled
+
+
+def test_a_signal_stops_the_run_of_a_session(repository: Path) -> None:
+    session = Bench.open(repository, "divider").session(**Bench.ENDLESS)
+    elapsed = Interrupt.after(1.0, session.run)
+    assert elapsed < 30.0, "the run alone takes minutes"
 
 
 def test_an_exception_of_on_point_is_raised(repository: Path) -> None:
