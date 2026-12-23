@@ -208,28 +208,38 @@ impl<'a> TypeItems<'a> {
         }
         // a Rust type is `Copy` only when every field is: a function value and an indirect payload are each an `Rc`, cloned where read
         derives.copy &= !Self::holds_shared(self.ir, &Self::as_value(self.ir, id));
+        // a function value is an `Rc<dyn Fn>`, which Rust only clones: a type that holds one derives nothing else
+        if Self::holds_function(self.ir, &Self::as_value(self.ir, id)) {
+            derives = Derives { clone: derives.clone, ..Derives::default() };
+        }
         derives
     }
 
     /// Whether a value of `ty` holds a shared part, directly or through a part: a function value or a payload held indirectly
     /// (`TypeReach`, R-4), each an `Rc`. Its Rust type is then not `Copy`, and a read of it clones it (`ExpressionPrinter::local_value`).
     pub fn holds_shared(ir: &Ir, ty: &ValueType) -> bool {
-        Self::holds_shared_visiting(ir, ty, &mut BTreeSet::new())
+        Self::holds_shared_visiting(ir, ty, true, &mut BTreeSet::new())
     }
 
-    /// Whether `ty` holds a shared part; `visited` holds the arena entries being walked.
-    fn holds_shared_visiting(ir: &Ir, ty: &ValueType, visited: &mut BTreeSet<usize>) -> bool {
+    /// Whether a value of `ty` holds a function value, directly or through a part.
+    fn holds_function(ir: &Ir, ty: &ValueType) -> bool {
+        Self::holds_shared_visiting(ir, ty, false, &mut BTreeSet::new())
+    }
+
+    /// Whether `ty` holds a shared part, an indirect payload one only when `indirect`; `visited` holds the arena entries being
+    /// walked.
+    fn holds_shared_visiting(ir: &Ir, ty: &ValueType, indirect: bool, visited: &mut BTreeSet<usize>) -> bool {
         match ty {
             ValueType::Fn(..) => true,
-            ValueType::Tuple(parts) => parts.iter().any(|part| Self::holds_shared_visiting(ir, part, visited)),
-            ValueType::Array(element, _) => Self::holds_shared_visiting(ir, element, visited),
+            ValueType::Tuple(parts) => parts.iter().any(|part| Self::holds_shared_visiting(ir, part, indirect, visited)),
+            ValueType::Array(element, _) => Self::holds_shared_visiting(ir, element, indirect, visited),
             ValueType::Struct(id) | ValueType::Enum(id) => {
                 if !visited.insert(id.index()) {
                     return false;
                 }
                 match &ir.type_data(*id).kind {
-                    ModelTypeKind::Struct { fields, .. } => fields.iter().any(|(_, field)| Self::holds_shared_visiting(ir, field, visited)),
-                    ModelTypeKind::Enum { variants, .. } => variants.iter().any(|v| v.fields.iter().any(|(_, field)| TypeReach::new(ir.types()).is_indirect(*id, field) || Self::holds_shared_visiting(ir, field, visited))),
+                    ModelTypeKind::Struct { fields, .. } => fields.iter().any(|(_, field)| Self::holds_shared_visiting(ir, field, indirect, visited)),
+                    ModelTypeKind::Enum { variants, .. } => variants.iter().any(|v| v.fields.iter().any(|(_, field)| (indirect && TypeReach::new(ir.types()).is_indirect(*id, field)) || Self::holds_shared_visiting(ir, field, indirect, visited))),
                 }
             }
             ValueType::F64 | ValueType::Bool | ValueType::Unit | ValueType::Text | ValueType::UnsignedInteger(_) | ValueType::Integer(_) | ValueType::F32 | ValueType::F16 | ValueType::F128 => false,

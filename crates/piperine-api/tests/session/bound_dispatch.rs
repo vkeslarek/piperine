@@ -1205,7 +1205,7 @@ fn a_parsed_array_is_read_wherever_its_call_stands() {
     BoundDispatchDesign::assert_in_every_position("", "{ let h: [u8; 2] = parse_hex(\"0a 0b\"); h[0] as f64 + 100.0 * h[1] as f64 }", 1110.0);
 }
 
-/// C107 (ELAB-01 AC 4): a chain of 2 000 environments passes the call depth of Appendix C.2: `E0104` in a param value and
+/// C107: a chain of 2 000 environments passes the call depth of Appendix C.2: `E0104` in a param value and
 /// `E0105` in an analog body and in a digital body, the message naming the depth.
 #[test]
 fn a_call_chain_through_environments_past_the_call_depth_panics() {

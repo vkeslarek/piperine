@@ -298,11 +298,11 @@ impl RefusalLedger {
     /// 17 and 19). Less the whole `Constant` family, which the evaluator emptied: each form is evaluated, or is the `E0180`, `E0104` or
     /// `E0106` of §1.5. Plus the one the v6a-check round 6 added (whether an `Option` is given, read through a form the
     /// presence probe does not follow yet, GAPS L111), a value form, which the probe following the flow of a local empties.
-    /// Less the `str` bound by a module-body `let` (T607) and `parse_table` or `parse_hex` outside a `const` (T751), which
+    /// Less the `str` bound by a module-body `let` and `parse_table` or `parse_hex` outside a `const`, which
     /// are legal. Plus the `str` value asked as an IR constant (§1.2.9), a value form since the `Constant` family went. Less the
     /// rows the phase 6 lanes emptied (`Option` as an enum, function values, params of elaboration-value types, references,
     /// structure chosen by a value, guarded arms), counted on the joined tree.
-    /// Plus the one the join added for a device site after an exit whose condition reads an assigned `let` (T278).
+    /// Plus the one the join added for a device site after an exit whose condition reads an assigned `let`.
     fn family_sums() -> [(&'static str, usize); 7] {
         [("Value", 192), ("Analog", 52), ("Structure", 39), ("Digital", 28), ("Pattern", 18), ("Item", 23), ("EventFunction", 11)]
     }

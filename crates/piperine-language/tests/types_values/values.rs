@@ -740,7 +740,7 @@ fn a_discriminant_of_a_wide_tag_is_the_value_a_cast_reads() {
 }
 
 #[test]
-fn elab07_ac4_written_expression_type_rangefull_t_expected_type() {
+fn elab07_ac4_written_expression_type_range_full_t_expected_type() {
     // ELAB-07 AC 4 (§1.5.11): `..` is the range with neither bound; its element type is the type of the value `contains` seeks
     let asked = "module Top(in clk: Bit, in a: Bit<u8>, out d: Bit = false) { }\ndigital for Top { on clk.rise() { d <- (..).contains(a); } }\n";
     assert_eq!(CheckedSource::standard_findings(asked), []);

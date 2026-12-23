@@ -1,4 +1,4 @@
-//! A use that makes structure needs one leaf (ELAB-03, P2.4): the head of a placement, a connection, the target of a
+//! A use that makes structure needs one leaf (P2.4): the head of a placement, a connection, the target of a
 //! contribution or a definition, the head of an `on` and a stream name chosen by a value later than `const` are refused, and a
 //! param that chooses one is structural.
 
@@ -54,7 +54,7 @@ fn elab03_ac2_let_s_sink_p_0_0_else() {
 }
 
 #[test]
-fn elab03_ac3_sink_sig_else_written_sig_signal_report() {
+fn elab03_ac3_sink_signal_else_written_signal_signal_report() {
     // ELAB-03 AC 3: both arms name one node and the choice is still the run's: the test is the stage, never what the evaluator
     // happens to know
     let found = ChosenUse::refused(&ChosenUse::source("let s = Sink(if sig { a } else { a });", ""));

@@ -122,7 +122,8 @@ fn an_enum_tag_holds_its_discriminants() {
     assert_eq!(Entries::with(&too_wide.check(), "does not fit a 2-level tag").len(), 1);
     let repeated = Types::ir(|b| vec![ValueType::Enum(Types::tagged_type(b, 2, [0, 1, 1]))]);
     assert_eq!(Entries::with(&repeated.check(), "two variants have the discriminant 1").len(), 1);
-    let negative = Types::ir(|b| vec![ValueType::Enum(Types::tagged_type(b, 2, [-1, 1, 2]))]);
+    // a negative discriminant is the pattern of its levels, at least -2^(N-1) (§1.3.7): -3 is below -2
+    let negative = Types::ir(|b| vec![ValueType::Enum(Types::tagged_type(b, 2, [-3, 2, 3]))]);
     assert_eq!(Entries::with(&negative.check(), "does not fit a 2-level tag").len(), 1);
     let empty_tag = Types::ir(|b| vec![ValueType::Enum(Types::tagged_type(b, 0, [0, 1, 2]))]);
     assert_eq!(Entries::with(&empty_tag.check(), "outside 1..=64").len(), 1);

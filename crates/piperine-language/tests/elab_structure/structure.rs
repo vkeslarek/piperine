@@ -566,7 +566,7 @@ fn an_array_of_nodes_written_in_place_fills_an_array_port() {
     assert_eq!(StructureReading::child_slots(&ground, "Top", "p")[1], piperine_ir::Terminal::Ground, "`gnd` is an element");
 }
 
-/// C174 (EVAL-07 AC 4): a recursion whose body makes structure (it is inlined where it stands, taking a handle) and whose
+/// C174: a recursion whose body makes structure (it is inlined where it stands, taking a handle) and whose
 /// depth is read from a probe is `E0126` naming the function.
 #[test]
 fn eval07_ac4_recursion_s_body_makes_structure_depth_not() {
@@ -576,7 +576,7 @@ fn eval07_ac4_recursion_s_body_makes_structure_depth_not() {
     assert!(found.iter().any(|d| d.diagnostic.code == "E0126" && d.diagnostic.message.contains("`again`")), "{:?}", found.iter().map(|d| (d.diagnostic.code.to_string(), d.diagnostic.message.clone())).collect::<Vec<_>>());
 }
 
-/// The sources of the unrolling rule (ELAB-04).
+/// The sources of the unrolling rule.
 struct LoopSource;
 
 impl LoopSource {

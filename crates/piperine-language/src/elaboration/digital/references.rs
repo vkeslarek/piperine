@@ -18,7 +18,6 @@ use super::elements::{ElementLookup, ElementRef};
 use piperine_ir::{CarrierRole, Expression, ExpressionId as LoweredExpr, IrOrigin, Statement, StatementId as LoweredStmt, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::elaboration::functions::FunctionLowering;
 use crate::pom::{BlockNode, BodyExpressionId, BodyExpressionKind, BodyStatementKind, DeclarationId, DeclarationKind, PomResolution};
 use crate::refusal::forms::ValueForm;
 use crate::types::Callee;
@@ -40,23 +39,6 @@ pub(in crate::elaboration) enum BoundReference {
         /// What it stands for where it does not.
         otherwise: Box<BoundReference>,
     },
-}
-
-impl FunctionLowering<'_, '_, '_> {
-    /// What the reference parameter of a call is bound to for the argument `arg`: the argument itself (a name in the frame of
-    /// the call), or, when it names a reference parameter of the function being inlined, what that one is bound to. A call that
-    /// returns its own argument stands for that argument.
-    pub(in crate::elaboration) fn handle_argument_target(&mut self, scope: &ElaboratorScope, arg: BodyExpressionId) -> BodyExpressionId {
-        let arg = self.peel_parentheses(arg);
-        let arg = self.digital().returned_argument(arg).unwrap_or(arg);
-        if let BodyExpressionKind::Path(path) = &self.state.design.expression_node(arg).kind
-            && let Some(PomResolution::Declaration(decl)) = self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution)
-            && let Some(bound) = scope.digital.handles.get(&decl)
-        {
-            return *bound;
-        }
-        arg
-    }
 }
 
 impl DigitalLowering<'_, '_, '_> {

@@ -3,6 +3,7 @@
 mod declarations;
 mod events;
 pub(super) mod instances;
+mod reference_arguments;
 pub(super) mod state;
 pub(super) mod variants;
 

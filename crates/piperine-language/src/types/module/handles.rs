@@ -268,7 +268,7 @@ impl ModuleTyping<'_, '_> {
         design.enclosing_statement(call).is_some_and(|statement| matches!(&design.statement_node(statement).kind, BodyStatementKind::Contribution { left, .. } if *left == call))
     }
 
-    /// `E0133` for an `on` head `head` whose event is a method of an `if` or a `match` of carriers the run chooses (ELAB-03): the
+    /// `E0133` for an `on` head `head` whose event is a method of an `if` or a `match` of carriers the run chooses: the
     /// head makes structure, so it names one carrier. `true` when reported, and the head is then not typed.
     pub(in crate::types) fn refuse_chosen_event_head(&mut self, head: BodyExpressionId) -> bool {
         let chosen: Vec<(BodyExpressionId, &'static str, String)> = StructureUse::event_receivers(self.state.design, head)

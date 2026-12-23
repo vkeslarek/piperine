@@ -54,7 +54,7 @@ pub(in crate::elaboration) struct NodeProbe {
     /// What it gives.
     pub(in crate::elaboration) purpose: ProbePurpose,
     /// The type of what it gives.
-    pub(in crate::elaboration) ty: ValueType,
+    pub(in crate::elaboration) value_type: ValueType,
     /// Where it is written.
     pub(in crate::elaboration) origin: IrOrigin,
 }
@@ -75,7 +75,7 @@ impl ChosenOperand {
     /// The type the expression `expr` of the choice is lowered at, what the probe gives; `None` where `expr` is no part of
     /// the choice that gives a node (a condition, a statement of an arm).
     pub(in crate::elaboration) fn value_type_of(&self, expr: BodyExpressionId) -> Option<ValueType> {
-        self.nodes.contains(&expr).then(|| self.probe.ty.clone())
+        self.nodes.contains(&expr).then(|| self.probe.value_type.clone())
     }
 }
 
@@ -135,7 +135,7 @@ impl AnalogLowering<'_, '_, '_> {
             });
         }
         match probe.purpose {
-            ProbePurpose::Read { flow } => self.probe_read(scope, probe.probe, &terminals, flow, probe.ty, probe.origin),
+            ProbePurpose::Read { flow } => self.probe_read(scope, probe.probe, &terminals, flow, probe.value_type, probe.origin),
             ProbePurpose::Derivative { value, span } => self.derivative_of(scope, value, probe.probe, &terminals, span, probe.origin),
         }
     }

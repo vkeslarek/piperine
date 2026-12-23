@@ -10480,7 +10480,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 - [ ] C114 (ELAB-03 AC 1): `structure_choice::elab03_ac1_template_head_placement_connection_target_contribution_definition` passes (`lang-elab-structure`)
 - [ ] C115 (ELAB-03 AC 2): `structure_choice::elab03_ac2_let_s_sink_p_0_0_else` passes (`lang-elab-structure`)
-- [ ] C116 (ELAB-03 AC 3): `structure_choice::elab03_ac3_sink_sig_else_written_sig_signal_report` passes (`lang-elab-structure`)
+- [ ] C116 (ELAB-03 AC 3): `structure_choice::elab03_ac3_sink_signal_else_written_signal_signal_report` passes (`lang-elab-structure`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_structure/structure_choice.rs`
 **Gate**: Build; Run lang-elab-structure
@@ -10583,7 +10583,7 @@ A function with no `self` and a constant of a trait reached through a type param
 - [ ] C128 (ELAB-07 AC 1): `handles::elab07_ac1_reference_discrete_carrier_param_stands_where_expected` passes (`lang-types-carriers`)
 - [ ] C129 (ELAB-07 AC 2): `handles::elab07_ac2_position_names_reference_type_let_parameter_result` passes (`lang-types-carriers`)
 - [ ] C130 (ELAB-07 AC 3): `handles::elab07_ac3_event_read_bool_outside_guard_reaction_body` passes (`lang-types-carriers`)
-- [ ] C131 (ELAB-07 AC 4): `values::elab07_ac4_written_expression_type_rangefull_t_expected_type` passes (`lang-types-values`)
+- [ ] C131 (ELAB-07 AC 4): `values::elab07_ac4_written_expression_type_range_full_t_expected_type` passes (`lang-types-values`)
 
 **Tests**: unit: `types_carriers/handles.rs`, `types_values/values.rs`
 **Gate**: Build; Run lang-types-carriers; Run lang-types-values
@@ -15478,7 +15478,7 @@ Proof: run lang-elab-structure | test structure_choice::elab03_ac1_template_head
 Proof: run lang-elab-structure | test structure_choice::elab03_ac2_let_s_sink_p_0_0_else ... ok
 
 **C116** - IF `Sink(if sig { a } else { a })` is written with `sig` a signal THEN the system SHALL report `E0133`, although both arms name one node. (ELAB-03, AC 3)
-Proof: run lang-elab-structure | test structure_choice::elab03_ac3_sink_sig_else_written_sig_signal_report ... ok
+Proof: run lang-elab-structure | test structure_choice::elab03_ac3_sink_signal_else_written_signal_signal_report ... ok
 
 **C117** - IF the trip count of a loop whose body places, contributes or declares an item is later than `const` THEN the system SHALL report `E0416` (places or contributes; `E0351` is retired, §11 rule 12 having one code) or `E0340` (generation). (ELAB-04, AC 1)
 Proof: run lang-elab-structure | test structure::elab04_ac1_trip_count_loop_whose_body_places_contributes ... ok
@@ -15523,7 +15523,7 @@ Proof: run lang-types-carriers | test handles::elab07_ac2_position_names_referen
 Proof: run lang-types-carriers | test handles::elab07_ac3_event_read_bool_outside_guard_reaction_body ... ok
 
 **C131** - WHEN `..` is written as an expression THEN the system SHALL type it `RangeFull`, with `T` from the expected type or from `contains`. (ELAB-07, AC 4)
-Proof: run lang-types-values | test values::elab07_ac4_written_expression_type_rangefull_t_expected_type ... ok
+Proof: run lang-types-values | test values::elab07_ac4_written_expression_type_range_full_t_expected_type ... ok
 
 **C132** - IF an elaboration value is the carried type of a carrier, is committed, or is the payload of a carried value THEN the system SHALL report `E0112` (`E0441` for an `Event`). (ELAB-08, AC 1)
 Proof: run lang-types-carriers | test carriers::elab08_ac1_elaboration_value_carried_type_carrier_committed_payload ... ok

@@ -1,4 +1,4 @@
-//! Conditional positions (EVAL-03 AC 2, §8.3.14, §8.4.6): the condition of an `if` or the scrutinee of a `match` whose arm
+//! Conditional positions (§8.3.14, §8.4.6): the condition of an `if` or the scrutinee of a `match` whose arm
 //! makes structure (places a module or a core site, or contributes). Such a condition that reads only constants and params
 //! already known is reduced before structure is built: the arms it does not take place nothing. A later condition reduces
 //! nothing and every arm exists. An `if` or a `match` whose arms make no structure is left as written, every arm checked.

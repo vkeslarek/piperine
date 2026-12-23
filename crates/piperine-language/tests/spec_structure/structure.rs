@@ -152,7 +152,7 @@ fn every_error_code_is_defined_exactly_once() {
 /// rule with one code, `E0416`), is named by the Resolution under §8.3's errors; `E0205`, retired by spec-closure amendment A4 (a
 /// nature has no `access` name), is named by the Resolution of §4; `E0206`, retired by it too (a probe on a nature without the capability is an unsatisfied bound, `E0187`); `E0132` and `E0134`, retired by spec-closure (an `impl` holds any item its trait or its type allows), are named by the Resolution of §3.1; `E0122`, retired by spec-closure (a call later than its position has the code of that position), is
 /// named by §3 rule 0; `E0610`, retired by spec-closure (`include_str` stands wherever an expression is), is named by §20 rule 1;
-/// `E0443`, retired by spec-closure T280 (a `cross` or an `at` is legal in `analog`), is named by §13 rule 10.
+/// `E0443`, retired by spec-closure (a `cross` or an `at` is legal in `analog`), is named by §13 rule 10.
 const RETIRED_CODES: [&str; 16] = ["E0102", "E0331", "E0150", "E0151", "E0906", "E0908", "E0701", "E0456", "E0351", "E0205", "E0206", "E0132", "E0134", "E0122", "E0610", "E0443"];
 
 #[test]

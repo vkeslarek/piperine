@@ -896,8 +896,9 @@ impl ValueLowering<'_, '_, '_> {
             BodyStatementKind::Expression { expression: expr, .. } if matches!(self.state.design.expression_node(*expr).kind, BodyExpressionKind::Assign { .. }) => ok &= self.lower_assignment(scope, out, *expr),
             // A loop of an `analog` block that contributes or places is its unrolling (`unroll.rs`).
             BodyStatementKind::Expression { expression: expr, .. } if let Some(lowered) = self.analog().lower_analog_loop(scope, out, *expr) => ok &= lowered,
-            // `emit` and a call of a function that emits are statements (`records.rs`).
-            BodyStatementKind::Expression { expression: expr, .. } if let Some(lowered) = self.digital().lower_record_statement(scope, out, *expr) => ok &= lowered,
+            // `emit` and a call of a function that emits are statements (`records.rs`); such a call that ends a block with a value
+            // is the value of the block, its records written where it is read.
+            BodyStatementKind::Expression { expression: expr, semi } if (*semi || i + 1 != count || matches!(self.typed(*expr), Some(CheckedType::Unit))) && let Some(lowered) = self.digital().lower_record_statement(scope, out, *expr) => ok &= lowered,
             // `bound_step(dt);` is a statement of the analog block (`analog.rs`).
             BodyStatementKind::Expression { expression: expr, .. } if let Some(lowered) = self.analog().lower_bound_step(scope, out, *expr) => ok &= lowered,
             BodyStatementKind::Expression { expression: expr, semi } => match self.lower_expression(scope, *expr) {

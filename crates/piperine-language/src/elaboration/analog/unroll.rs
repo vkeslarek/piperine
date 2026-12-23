@@ -40,7 +40,7 @@ pub(super) const DEPTH: usize = 1024;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(in crate::elaboration) enum Unrolling {
     /// The body adds structure (a contribution, a placement, a core site, an element of an array of nodes), so the loop has a
-    /// constant trip count or is `E0416` (§11 rule 12, ELAB-04).
+    /// constant trip count or is `E0416` (§11 rule 12).
     AddsStructure,
     /// The body assigns a `let` that a `ddx`, a `ddt`, a `delay`, a `noise`, a `convolve` or a `limit` reads: those read the value
     /// the `let` holds where code stands alone, which is the value of each iteration (`value/assignments.rs`). Unrolled when
@@ -138,7 +138,7 @@ impl AnalogLowering<'_, '_, '_> {
     }
 
     /// Why the loop around `body` is unrolled; `None` for a body that adds no structure and assigns no `let` a primitive reads,
-    /// which stays a run-time loop whatever its bounds (ELAB-04).
+    /// which stays a run-time loop whatever its bounds.
     pub(in crate::elaboration) fn held_by_loop(&self, module: DeclarationId, body: &BlockNode) -> Option<Unrolling> {
         if self.adds_structure(body) {
             return Some(Unrolling::AddsStructure);

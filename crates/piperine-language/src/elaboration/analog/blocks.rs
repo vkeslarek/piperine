@@ -83,7 +83,7 @@ impl AnalogLowering<'_, '_, '_> {
             None => args.iter().map(|arg| arg.value).collect(),
         };
         let operands = operands.into_iter().map(NodeOperand::Written).collect();
-        self.lower_node_probe(scope, NodeProbe { probe: expr, operands, purpose: ProbePurpose::Read { flow }, ty, origin })
+        self.lower_node_probe(scope, NodeProbe { probe: expr, operands, purpose: ProbePurpose::Read { flow }, value_type: ty, origin })
     }
 
     /// The probe of the branch `terminals` name, its value: a potential, or with `flow` the flow.

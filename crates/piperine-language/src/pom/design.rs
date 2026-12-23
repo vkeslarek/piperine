@@ -87,7 +87,7 @@ pub struct DesignDiagnostic {
     pub diagnostic: Diagnostic,
 }
 
-/// The sorted by-name tables behind `Design::module` and `Module::signal`:
+/// The sorted by-name tables behind `Design::module` and of the signals of a module:
 /// built from the finished arenas on first use, so a design read from JSON
 /// has them too, and never part of the serialized form or of equality.
 #[derive(Default)]

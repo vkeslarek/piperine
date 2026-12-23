@@ -20,7 +20,7 @@ spec-closure	C127	run lang-elab-values names no test elaboration_values::elab06_
 spec-closure	C128	run lang-types-carriers names no test handles::elab07_ac1_reference_discrete_carrier_param_stands_where_expected
 spec-closure	C129	run lang-types-carriers names no test handles::elab07_ac2_position_names_reference_type_let_parameter_result
 spec-closure	C130	run lang-types-carriers names no test handles::elab07_ac3_event_read_bool_outside_guard_reaction_body
-spec-closure	C131	run lang-types-values names no test values::elab07_ac4_written_expression_type_rangefull_t_expected_type
+spec-closure	C131	run lang-types-values names no test values::elab07_ac4_written_expression_type_range_full_t_expected_type
 spec-closure	C132	run lang-types-carriers names no test carriers::elab08_ac1_elaboration_value_carried_type_carrier_committed_payload
 spec-closure	C133	run api-records names no test records::elab08_ac2_text_chosen_run_time_field_emit_m
 spec-closure	C134	run api-records names no test records::elab08_ac3_record_field_enum_without_repr_enum_r
@@ -250,3 +250,9 @@ params-and-io	C110	run bookpackages names no test e0610_is_raised_for_include_st
 params-and-io	C69	run typesresults names no test a_continuous_result_read_where_probes_are_not_allowed_is_e0354
 # spec-closure T245 (EVAL-07): a chain of instantiations of one function that never ends is the specialisation limit of Appendix C.2, `E0106`, no longer `E0341`; the test is renamed to what it proves now, an_endless_instantiation_chain_is_e0106.
 generics	C46	run elabgen names no test an_endless_instantiation_chain_is_e0341
+# spec-closure phase 6 changed what these frozen features refused; each test they name was re-pinned under the new behaviour's name.
+composite-values	C103	run irctl names no test recursion_reached_from_analog_is_refused
+composite-values	C28	run elabctl names no test a_recursion_reached_from_analog_is_unrolled
+composite-values	C29	run elabctl names no test an_unfoldable_recursion_from_analog_is_e0126
+generics	C117	run elabhandles names no test a_node_chosen_through_a_function_that_reads_the_run_is_e0133
+msl-digital	C43	run tev names no test cross_or_at_outside_an_event_position_is_e0443

@@ -53,7 +53,7 @@ fn a_return_and_a_try_leave_the_closure_alone() {
     }
 }
 
-/// The designs of the closures chosen at run time (ELAB-01, COMPAT-02).
+/// The designs of the closures chosen at run time.
 struct ChosenClosures;
 
 impl ChosenClosures {
@@ -76,7 +76,7 @@ impl ChosenClosures {
     }
 }
 
-/// C105 (ELAB-01 AC 2): a closure reassigned under a run-time `if`, inside a `while`, wrapped in itself or chosen by a settable
+/// C105: a closure reassigned under a run-time `if`, inside a `while`, wrapped in itself or chosen by a settable
 /// param runs: each lowers as a dispatch over its leaves, the param stays settable, and the same source evaluated at elaboration
 /// gives `f(2, 5) = 10`, `f(0, 5) = 6`, `w(3) = 10 + 2`, `w(0) = 10`, `wrap(7) = 10 + 0 + .. + 6 = 31` and `p(c, 4) = 7, 12`.
 #[test]
@@ -94,7 +94,7 @@ fn elab01_ac2_closure_reassigned_under_run_time_reassigned_inside() {
     }
 }
 
-/// C106 (ELAB-01 AC 3): a capture takes the value the local had when the closure was made: `f(1)` is 2 though `k` is 5 by then,
+/// C106: a capture takes the value the local had when the closure was made: `f(1)` is 2 though `k` is 5 by then,
 /// in a param value and in a reaction, where the closure holds a copy of `k`.
 #[test]
 fn elab01_ac3_closure_captures_local_capture_value_local_had() {
@@ -106,7 +106,7 @@ fn elab01_ac3_closure_captures_local_capture_value_local_had() {
     assert!(text.contains("k$copy"), "{text}");
 }
 
-/// C107 (ELAB-01 AC 4): a chain of 2 000 environments passes the call depth of Appendix C.2. A required evaluation of it is
+/// C107: a chain of 2 000 environments passes the call depth of Appendix C.2. A required evaluation of it is
 /// `E0104`; a run holds it as the recursion of the dispatch function, which the run bounds and fails `E0105` (run in
 /// `piperine-api`, `bound_dispatch::a_call_chain_through_environments_past_the_call_depth_panics`).
 #[test]
@@ -120,7 +120,7 @@ fn elab01_ac4_call_chain_through_environments_passes_call_depth() {
     assert_eq!(text.matches(&format!("{}(", dispatch.name())).count(), 2, "its signature and the call of itself: {text}");
 }
 
-/// C376 (COMPAT-02 AC 2): a closure wrapped in a loop, an iterator built in a loop and a text chosen at run time keep running,
+/// C376: a closure wrapped in a loop, an iterator built in a loop and a text chosen at run time keep running,
 /// and the param that chooses one stays settable.
 #[test]
 fn compat02_ac2_while_closure_iterator_text_chosen_assigned_built() {

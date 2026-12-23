@@ -8,6 +8,7 @@ mod module;
 pub(super) mod param_requirement;
 mod port_list;
 mod reach;
+mod reference_places;
 pub(super) mod record;
 mod result;
 mod template_items;

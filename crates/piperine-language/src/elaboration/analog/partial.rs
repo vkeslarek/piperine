@@ -26,7 +26,7 @@ impl AnalogLowering<'_, '_, '_> {
         let span = self.state.design.expression_node(call).span;
         let [value, probe] = args else { return None };
         let operands = self.probe_nodes(*probe)?.into_iter().map(NodeOperand::Written).collect();
-        self.lower_node_probe(scope, NodeProbe { probe: *probe, operands, purpose: ProbePurpose::Derivative { value: *value, span }, ty: ValueType::F64, origin })
+        self.lower_node_probe(scope, NodeProbe { probe: *probe, operands, purpose: ProbePurpose::Derivative { value: *value, span }, value_type: ValueType::F64, origin })
     }
 
     /// The node arguments of the probe call `probe`, as written.

@@ -1,4 +1,4 @@
-//! A use that makes structure needs one leaf (ELAB-03, P2.4): what a chosen node is used for, so the refusal of a choice the
+//! A use that makes structure needs one leaf (P2.4): what a chosen node is used for, so the refusal of a choice the
 //! run makes names the use beside the value that chooses (`types/module/handles.rs`).
 
 use crate::elaboration::ConstEval;

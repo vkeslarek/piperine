@@ -54,7 +54,6 @@ crates/piperine-language/src/pom/reflect/items.rs::Namespace::source_file	kept: 
 crates/piperine-language/src/pom/reflect/items.rs::Namespace::submodules	kept: the public reflection surface `docs/pom/reflection.md` documents
 crates/piperine-language/src/pom/reflect/lookups.rs::Design::struct_named	kept: the public reflection surface `docs/pom/reflection.md` documents
 crates/piperine-language/src/pom/reflect/module.rs::Generation::is_for	kept: the public reflection surface `docs/pom/reflection.md` documents
-crates/piperine-language/src/pom/reflect/module.rs::ReflectedBinding::is_binding	kept: the public reflection surface `docs/pom/reflection.md` documents
 crates/piperine-language/src/pom/reflect/module.rs::ReflectedModule::analog_blocks	kept: the public reflection surface `docs/pom/reflection.md` documents
 crates/piperine-language/src/pom/reflect/module.rs::ReflectedModule::digital_blocks	kept: the public reflection surface `docs/pom/reflection.md` documents
 crates/piperine-language/src/pom/reflect/module.rs::ReflectedModule::result_type	kept: the public reflection surface `docs/pom/reflection.md` documents
