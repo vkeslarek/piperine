@@ -1617,7 +1617,7 @@ fn a_forwarded_fn_parameter_reaches_an_adaptor_at_run_time() {
                  fn anyof<F: Fn(u8) -> bool>(n: u8, f: F) -> bool { (0..n).into_iter().map(|x: u8| x).into_iter().any(f) }\n\
                  fn mapped<F: Fn(u8) -> f64>(n: u8, f: F) -> f64 { (0..n).map(f).sum() }\n\
                  fn applied<U, G: Fn(u8) -> U>(x: u8, g: G) -> U { g(x) }\n\
-                 fn twice<F: Fn(u8) -> f64>(x: u8, f: F) -> f64 { let g = f; applied(x, g) }";
+                 fn twice<F: Fn(u8) -> f64>(x: u8, f: F) -> f64 { let g = f; let y = applied(x, g); y }";
     for (expression, wanted) in [
         ("c(5, |x: u8| x > 2) as f64", 2.0),
         ("held(5, |x: u8| x > 2) as f64", 2.0),
