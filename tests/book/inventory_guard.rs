@@ -10,6 +10,7 @@ use std::path::Path;
 use crate::support;
 
 use support::book::{BlockId, Book, Fingerprint};
+use support::decisions::Decisions;
 use support::gaps::Gaps;
 use support::inventory::{Coverage, Inventory, Kind, Row, Verdict};
 
@@ -324,6 +325,45 @@ fn every_listing_of_amendment_a4_has_its_row() {
         let row = tree.inventory.rows().iter().find(|row| row.id == id).unwrap_or_else(|| panic!("{topic}: no row for {id}"));
         assert_eq!(row.verdict, Verdict::Run, "{topic}: {id}");
     }
+}
+
+/// The forms spec-closure removed from what the Book prints: a stream named under an instance and a path with a `$`.
+struct RemovedForms;
+
+impl RemovedForms {
+    /// Whether `line` heads the records of a stream named under the path of an instance (`stream Blinky.ctr.edge`): a path starts at
+    /// a top, a module's name in capitals, and a dotted stream name (`mylib.trace`) does not.
+    fn names_a_stream_of_an_instance(line: &str) -> bool {
+        let named = line.strip_prefix("stream ").and_then(|rest| rest.split_whitespace().next()).unwrap_or_default();
+        named.contains('.') && named.starts_with(|first: char| first.is_ascii_uppercase())
+    }
+
+    /// Whether `line` holds the old path of an instance with no name (`Top.Resistor$0`), which is `Top.Resistor#[0]` now.
+    fn holds_a_dollar_path(line: &str) -> bool {
+        line.split('$').zip(line.split('$').skip(1)).any(|(before, after)| {
+            before.ends_with(|last: char| last.is_alphanumeric() || last == '_') && after.starts_with(|first: char| first.is_ascii_digit())
+        })
+    }
+}
+
+#[test]
+fn text03_ac1_feature_merges_book_state_cd_121_cd() {
+    // TEXT-03 AC 1 (C358): the Book states CD-121 to CD-148, each by a sentence `decisions.tsv` names; it holds no `.expect(` of
+    // the language, no per-instance stream and no `$` path; every listing keeps its row. The `.expect(` of the Rust blocks is the
+    // standard library's of Rust, as `no_listing_calls_expect` says
+    let tree = Tree::read();
+    assert_eq!(Decisions::read().numbers().into_iter().collect::<Vec<_>>(), (121..=148).collect::<Vec<_>>(), "a sentence for each decision");
+    assert_eq!(Decisions::read().rows_that_are_no_sentence(&tree.book), Vec::<String>::new(), "the Book states each decision");
+    let holding = |form: fn(&str) -> bool| -> Vec<String> { tree.book.blocks().iter().filter(|block| block.text().lines().any(form)).map(|block| block.id().to_string()).collect() };
+    let expects: Vec<String> = tree.book.blocks().iter().filter(|block| block.language() == "msl" && block.text().contains(".expect(")).map(|block| block.id().to_string()).collect();
+    assert_eq!(expects, Vec::<String>::new(), "`msl` blocks that call `Option::expect`");
+    assert_eq!(holding(RemovedForms::names_a_stream_of_an_instance), Vec::<String>::new(), "a stream is one for the design");
+    assert_eq!(holding(RemovedForms::holds_a_dollar_path), Vec::<String>::new(), "an instance with no name is `#[k]`");
+    Guard::expect_none("every block has one row", tree.guard().rows_against_blocks());
+    // the two readings of a line, on lines of each kind
+    assert!(RemovedForms::names_a_stream_of_an_instance("stream Blinky.ctr.edge") && RemovedForms::holds_a_dollar_path("Top.Resistor$0.r = 1"));
+    assert!(!RemovedForms::names_a_stream_of_an_instance("stream edge, written by Blinky.ctr") && !RemovedForms::names_a_stream_of_an_instance("stream mylib.trace"));
+    assert!(!RemovedForms::holds_a_dollar_path("// $readmemh format") && !RemovedForms::holds_a_dollar_path("Top.Resistor#[0]"));
 }
 
 #[test]

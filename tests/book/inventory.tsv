@@ -76,7 +76,7 @@ block	generics#7	59d44a07fe9184da	shown	-	-	-
 block	generics#8	19943f2a2aafd6fe	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run clip.msl --analysis transient --stop 2e-6
 block	generics#9	319d042885819d10	run	piperine/book::generics::the_generic_listings_run_where_a_top_reaches_them	-	-
 block	values#1	96e9ffa84992ffbb	run	piperine/book::values::blinky_counts_three_rising_edges_in_three_microseconds	-	-
-block	values#2	01a6b1a07512449e	shown	-	-	-
+block	values#2	d5c3517b769d4b0a	shown	-	-	-
 block	values#3	e719e6647aab42d6	shown	-	-	-
 block	values#4	2196edeb82095a6f	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run blinky.msl --analysis transient --stop 3e-6
 block	values#5	cef4b6240f4d6713	shown	-	-	-
@@ -89,11 +89,11 @@ block	values#11	e7a809eeb73443df	held	piperine/book::host::the_rust_listings_bui
 block	values#12	775ff75685a16476	run	piperine/book::values::a_function_has_the_class_its_body_gives	-	-
 block	values#13	d9806c64bb24943b	fragment	values#14	-	-
 block	values#14	d6b97a99ce0d742e	run	piperine/book::values::the_monitor_file_runs_its_window_monitor_its_adder_and_its_logic_peek	-	-
-block	values#15	a07bbc60df4e55a9	shown	-	-	-
+block	values#15	7393ee473def917d	shown	-	-	-
 block	values#16	6801c85357a0db7b	shown	-	-	-
 block	values#17	325360f5c8151baa	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run monitor.msl --analysis transient --stop 3e-6 --stream zone
 block	values#18	ca1c8b3113299ab4	run	piperine/book::values::the_monitor_file_runs_its_window_monitor_its_adder_and_its_logic_peek	-	-
-block	values#19	c68146731ab6a79c	shown	-	-	-
+block	values#19	349544889d94ef70	shown	-	-	-
 block	values#20	d022fb86cf9de984	shown	-	-	-
 block	values#21	385d2a7df54334c1	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run monitor.msl --top AdderTop --analysis transient --stop 3e-6 --stream absent
 block	values#22	c38b9093c10370c5	run	piperine/book::values::the_monitor_file_runs_its_window_monitor_its_adder_and_its_logic_peek	-	-
@@ -103,7 +103,7 @@ block	values#25	1c36af9fee8a108e	run	piperine/book::values::analog_reads_a_digit
 block	natures#1	c73bbca035c04343	run	piperine/book::natures::the_book_shows_the_natures_the_standard_library_gives	-	-
 block	natures#2	3d0da9268a0e2cbc	run	piperine/book::natures::signals_of_every_family_run	-	-
 block	natures#3	a53f6d04e0db96bf	run	piperine/book::natures::the_alarm_prints_three_records_of_the_line	-	-
-block	natures#4	3544f7a10903596f	shown	-	-	-
+block	natures#4	6600d720bc09955d	shown	-	-	-
 block	natures#5	c62d8033ca3aff49	shown	-	-	-
 block	natures#6	27e497f3bf3daeb7	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run alarm.msl --analysis transient --stop 4e-6 --stream line
 block	natures#7	954b1af85cb67042	run	piperine/book::natures::a_resistor_that_heats_itself_finds_the_temperature_where_power_in_equals_power_out	-	-
@@ -111,7 +111,7 @@ block	natures#8	23d9546dd7eeb1b1	run	piperine/book::natures::a_nature_of_the_aut
 block	natures#9	2873c252462bda40	run	piperine/book::natures::the_stream_bundle_and_its_slice_run	-	-
 block	modules#1	d1f065bb555cde29	run	piperine/book::modules::the_ladder_runs_for_an_operating_point_and_a_sweep	-	-
 block	modules#2	91f89ceb11bb121f	run	piperine/book::modules::the_half_reactions_report_each_stage_in_time_order	-	-
-block	modules#3	fd35830b4553e5ac	shown	-	-	-
+block	modules#3	093d7d1ceff0ba5c	shown	-	-	-
 block	modules#4	d7b4e96dd3da2949	shown	-	-	-
 block	modules#5	05b6df933dfe08ff	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run ladder.msl --analysis op
 block	modules#6	7c3db491e9d50314	run	piperine/book::modules::the_lowpass_module_runs_over_the_generic_integrator	-	-
@@ -131,7 +131,7 @@ block	modules#19	69998321defee0de	run	piperine/book::modules::the_multiplicity_l
 block	analog#1	e7959c5ad22bef5d	run	piperine/book::analog::a_capacitor_is_open_and_an_inductor_is_a_short_at_the_operating_point	-	-
 block	analog#2	9bf78518e1068493	run	piperine/book::analog::the_clipper_prints_one_clip_record_per_period_near_0_72_volts	-	-
 block	analog#3	d1831a2d7464af45	run	piperine/book::analog::the_clipper_prints_one_clip_record_per_period_near_0_72_volts	-	-
-block	analog#4	f44e0e6d9f174a31	shown	-	-	-
+block	analog#4	44326cd17ed441b5	shown	-	-	-
 block	analog#5	f0d9aa24342fc413	shown	-	-	-
 block	analog#6	f84a342f2d9d688e	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run clipper.msl --analysis transient --stop 2e-3 --print vin --print vout --stream clip --plot clipper.svg
 block	analog#7	b0698644e4961055	shown	-	-	-
@@ -139,20 +139,20 @@ block	analog#8	51e465ec19cbd8b9	held	piperine/book::host::the_python_listings_ar
 block	analog#9	258f0ceb7f5edcba	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
 block	analog#10	82b9491519066366	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
 block	analog#11	51530cf1da928ac0	run	piperine/book::analog::the_diode_with_a_trace_runs	-	-
-block	analog#12	c75a64c2f73e0062	shown	-	-	-
+block	analog#12	fd9d50cc2cfadf46	shown	-	-	-
 block	analog#13	ad5153ed8a776aa7	run	piperine/book::analog::the_switch_shorts_its_nodes_while_its_control_is_high	-	-
 block	analog#14	773ad5360d4b103b	run	piperine/book::analog::the_nullor_drives_its_output_to_a_virtual_short_and_coupled_inductors_couple	-	-
 block	analog#15	6025c0c62d22ad56	run	piperine/book::analog::a_device_takes_a_law_as_a_closure_and_a_waveform_as_a_template	-	-
 block	analog#16	af0fdbeffda59fd3	run	piperine/book::analog::a_limited_junction_has_a_charge_and_ddt_of_an_expression_is_refused	-	-
 block	analog#17	4b1f81c0a888724e	run	piperine/book::analog::the_noise_source_runs_and_reads_as_zero_outside_a_noise_sweep	-	-
 block	digital#1	6ce56412bdca3ba2	run	piperine/book::digital::the_counter_raises_full_exactly_while_the_count_is_255	-	-
-block	digital#2	a15e186f7ce2d093	shown	-	-	-
+block	digital#2	db0157e3c945745d	shown	-	-	-
 block	digital#3	a594897648f9a3c9	run	piperine/book::digital::the_counter_raises_full_exactly_while_the_count_is_255	-	-
 block	digital#4	47d868a14e955d28	shown	-	-	-
 block	digital#5	8edf6a5eb1554578	run	piperine/book::digital::the_set_reset_latch_needs_no_reaction	-	-
 block	digital#6	6d5e2bb1132e7374	run	piperine/book::digital::the_phase_detector_runs_assignment_and_events_read_as_bools	-	-
 block	digital#7	5f930bbf287b4c03	run	piperine/book::digital::the_debouncer_pwm_and_pwm_check_print_their_records	-	-
-block	digital#8	af80f7bef2680656	shown	-	-	-
+block	digital#8	fdcb8a3e6fed80e8	shown	-	-	-
 block	digital#9	21242d386fccfbe6	shown	-	-	-
 block	digital#10	8758459adab22019	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run debounce.msl --analysis transient --stop 7e-3 --stream flip
 block	digital#11	b0724a7b0b1b4a59	run	piperine/book::digital::the_debouncer_pwm_and_pwm_check_print_their_records	-	-
@@ -170,7 +170,7 @@ block	digital#26	d7e1731297196c91	run	piperine/book::digital::the_flip_flop_runs
 block	digital#27	5857ae3c7d886c0f	run	piperine/book::digital::a_pipeline_in_one_reaction_reads_every_register_before_the_edge	-	-
 block	mixed#1	32472dafd3b66dbb	run	piperine/book::mixed_design::the_cycle_counter_counts_the_located_crossings_of_the_sine	-	-
 block	mixed#2	7cf5caf26b7f1a09	run	piperine/book::mixed_design::the_cycle_counter_counts_the_located_crossings_of_the_sine	-	-
-block	mixed#3	cbcd56f92219969e	shown	-	-	-
+block	mixed#3	11cfd91fc485d91a	shown	-	-	-
 block	mixed#4	deaaff1240929f70	shown	-	-	-
 block	mixed#5	cb23d9d451509546	held	piperine-cli/book::every_cli_listing_of_the_book_is_what_the_binary_prints	-	piperine run cycles.msl --analysis transient --stop 3e-3 --print-step 1e-3 --print count --stream pulse
 block	mixed#6	d5fcfa7d5b798fce	shown	-	-	-
@@ -180,7 +180,7 @@ block	mixed#9	61742df1ebe0ae25	held	piperine/book::host::the_rust_listings_build
 block	mixed#10	e8146b5088b19693	run	piperine/book::mixed_design::the_comparator_without_hysteresis_reads_its_event_as_a_bool	-	-
 block	mixed#11	0caceac69ff3d1c2	run	piperine/book::mixed_design::the_digital_to_analog_converter_drives_the_supply_or_ground	-	-
 block	mixed#12	a69f8bcb5a14b6dd	run	piperine/book::mixed_design::the_buck_control_loop_regulates_at_3_3_volts_with_a_duty_of_0_28	-	-
-block	mixed#13	e34a5f2d8cee81d3	shown	-	-	-
+block	mixed#13	980060254175ea29	shown	-	-	-
 block	mixed#14	e79ac838f3352810	run	piperine/book::mixed_design::the_buck_control_loop_regulates_at_3_3_volts_with_a_duty_of_0_28	-	-
 block	mixed#15	d9f0417b5399de0c	shown	-	-	-
 block	mixed#16	063828848af5ddc2	shown	-	-	-

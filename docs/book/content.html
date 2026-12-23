@@ -224,7 +224,7 @@ time         Step.vin    Step.vout
 4.000000e-6  1.000000e0  9.816886e-1
 5.000000e-6  1.000000e0  9.932653e-1</pre>
 
-<p>The line has four parts: <code>@</code> and the time, the path of the instance that wrote the record, the stream name, and the fields. You wrote only the last two; where and when come for free. Two monitors on two nodes never mix their records, because each has its own path.</p>
+<p>The line has four parts: <code>@</code> and the time, the path of the instance that wrote the record, the stream name, and the fields. You wrote only the last two; where and when come for free. Two monitors on two nodes write to the same stream, <code>trip</code>, and the path tells their records apart.</p>
 
 <p>A design full of checks would bury its own prints under passing checks: a monitor that checks every clock edge writes one record per edge. So the terminal shows a <code>checks</code> record only when it fails. To see the passing ones too, add <code>--all-checks</code>:</p>
 
@@ -1598,13 +1598,13 @@ module Blinky() {
 
 <p><code>emit</code> is the output function of the language. It takes the name of a <strong>stream</strong>, a text known when the design is built (a literal or a <code>const</code>), and then any number of <strong>fields</strong>, each written <code>name: value</code>. Every time it runs, it writes one <strong>record</strong> to that stream. The line <code>emit("edge", t: now(), count: count);</code> writes one record at each rising edge. The first three records of a transient look like this, laid out as a table for reading:</p>
 
-<pre data-lang="text">stream Blinky.ctr.edge
+<pre data-lang="text">stream edge, written by Blinky.ctr
   instant        fields
   (0.5 µs, 0)    t = 5.0e-7   count = 0
   (1.5 µs, 0)    t = 1.5e-6   count = 1
   (2.5 µs, 0)    t = 2.5e-6   count = 2</pre>
 
-<p>Two things to notice. The stream is <code>Blinky.ctr.edge</code>: the name you wrote, under the path of the instance that wrote it, so two counters never mix their records. And the first record says <code>count = 0</code> although the line above it committed <code>count + 1</code>: a commit takes effect after the reaction, so the record shows the count <em>before</em> the edge. If you want the new value in the record, emit the expression you committed: <code>count: count + 1</code>.</p>
+<p>Two things to notice. The stream is <code>edge</code>, the name you wrote, and it is one for the whole design: a second counter would write its records to the same stream, in time order, each carrying the path of the instance that wrote it. And the first record says <code>count = 0</code> although the line above it committed <code>count + 1</code>: a commit takes effect after the reaction, so the record shows the count <em>before</em> the edge. If you want the new value in the record, emit the expression you committed: <code>count: count + 1</code>.</p>
 
 <div class="callout run">
   <p class="callout-label">Run it</p>
@@ -1640,7 +1640,7 @@ time         Blinky.count
 <tbody>
 <tr><td>What you write</td><td>A stream name (a literal or a <code>const</code>) and named fields: <code>name: value</code>.</td></tr>
 <tr><td>Formatting</td><td>None in the model. A field keeps its type, and whoever reads the record formats it.</td></tr>
-<tr><td>Where it goes</td><td>To a named stream per instance, read by the host: the command line or your own program.</td></tr>
+<tr><td>Where it goes</td><td>To a stream, one for the whole design under its name, read by the host: the command line or your own program.</td></tr>
 <tr><td>What is attached</td><td>The instance path, the analysis and the instant, on every record.</td></tr>
 <tr><td>When it runs</td><td>When the code around it runs: once per firing in a reaction, at every evaluation in <code>analog</code>.</td></tr>
 <tr><td>A step the solver takes back</td><td>A reaction's record from that step does not exist.</td></tr>
@@ -1655,7 +1655,7 @@ time         Blinky.count
 
 <p>The fields are your choice, with two limits: field names within one <code>emit</code> are distinct, and a field of one name has the same type everywhere a stream is written. A record is its fields and the instance, the analysis and the instant: control takes a <code>bool</code>, so a site is reached or it is not.</p>
 
-<p>Two stream names are reserved and global: <code>sim</code> and <code>checks</code>. You do not write to them with <code>emit</code>, which refuses them (E0603). The standard library does it for you: <code>finish()</code> ends the analysis, and <code>require(name, pass)</code> records a check the host judges. They are the library functions over <code>finish</code> and <code>check</code>, the only writers of the two streams, and chapter 9 uses them. For a plain message there is <code>log(Severity::Info, "text")</code>, which writes to the instance's <code>log</code> stream.</p>
+<p>Two stream names are reserved: <code>sim</code> and <code>checks</code>. You do not write to them with <code>emit</code>, which refuses them (E0603). The standard library does it for you: <code>finish()</code> ends the analysis, and <code>require(name, pass)</code> records a check the host judges. They are the library functions over <code>finish</code> and <code>check</code>, the only writers of the two streams, and chapter 9 uses them. For a plain message there is <code>log(Severity::Info, "text")</code>, which writes to the instance's <code>log</code> stream.</p>
 
 <div class="callout good">
   <p class="callout-label">Good to know</p>
@@ -1824,7 +1824,7 @@ module MonitorTop() {
 
 <p>The clock rises at 0.5, 1.5 and 2.5&nbsp;µs, where the ramp is near 0.5, 1.5 and 2.5&nbsp;V:</p>
 
-<pre data-lang="text">stream MonitorTop.mon.zone
+<pre data-lang="text">stream zone, written by MonitorTop.mon
   instant        fields
   (0.5 µs, 0)    t = 5.0e-7   v ≈ 0.5   from = Ok      to = Under
   (1.5 µs, 0)    t = 1.5e-6   v ≈ 1.5   from = Under   to = Ok
@@ -2017,7 +2017,7 @@ module AdderTop(in b: Bit<Option<u8>>) {
 
 <p>An <code>in</code> port may be connected to an expression, here the literal <code>3</code>. A top-level <code>in</code> port that nothing drives starts at its type's default, here <code>None</code>; for a type with no default, such as <code>Bit&lt;u8&gt;</code>, the run refuses to start and names the port. At each rising edge the <code>match</code> takes exactly one arm, and the record names what was missing:</p>
 
-<pre data-lang="text">stream AdderTop.add.absent
+<pre data-lang="text">stream absent, written by AdderTop.add
   instant        fields
   (0.5 µs, 0)    t = 5.0e-7   a = 3
   (1.5 µs, 0)    t = 1.5e-6   a = 3
@@ -2254,7 +2254,7 @@ digital for Alarm {
 
 <p>The last block is the stimulus, and it is ordinary MSL: the bench owns the two sensor signals, starts them low, and three timed reactions raise <code>door</code> at 1&nbsp;µs, raise <code>window</code> at 2&nbsp;µs, and drop both at 3&nbsp;µs. The monitor writes:</p>
 
-<pre data-lang="text">stream Alarm.watch.line
+<pre data-lang="text">stream line, written by Alarm.watch
   instant      fields
   (0, 0)       t = 0        level = 1    strength = Pull
   (1 µs, 1)    t = 1.0e-6   level = 0    strength = Strong
@@ -2488,7 +2488,7 @@ digital for LadderTop {
 
 <p>Generation works in a <code>digital</code> block too: this is three reactions, one per tap. <code>lad.tap[k]</code> goes through the instance <code>lad</code> to its public array. The loop index is an ordinary value, so it can be a field. The stream gets one record per stage, in order, because the edge reaches the taps one after another:</p>
 
-<pre data-lang="text">stream LadderTop.half
+<pre data-lang="text">stream half, written by LadderTop
   fields
   stage = 1   t = …
   stage = 2   t = …
@@ -2878,7 +2878,7 @@ digital for Clipper {
 
 <p>The <code>wave</code> stream is the table you would plot: one record per accepted time point, none for a step the solver tried and threw away. The <code>clip</code> stream answers a sharper question, "when does the clipping start, and how high is the input then?". The solver locates the crossing in time, so the answer does not depend on where the time points happened to fall:</p>
 
-<pre data-lang="text">stream Clipper.clip
+<pre data-lang="text">stream clip, written by Clipper
   instant           fields
   (≈ 59 µs, 1)      t ≈ 5.9e-5    vin ≈ 0.72
   (≈ 1.059 ms, 1)   t ≈ 1.059e-3  vin ≈ 0.72
@@ -3076,7 +3076,7 @@ vin peaks at 2.00 V, vout at 0.66 V</pre>
 
 <p>This <code>emit</code> runs when the code around it runs, and <code>analog</code> runs at <em>every evaluation</em>: every Newton iteration of every step, including iterations and whole steps that the solver later rejects. Each record also carries the iteration number. The stream is a <strong>trace</strong> of the path Newton took:</p>
 
-<pre data-lang="text">stream Clipper.d1.newton               one record per evaluation
+<pre data-lang="text">stream newton, written by Clipper.d1   one record per evaluation
   time    iteration   fields
   t1      0           vd = …   id = …
   t1      1           vd = …   id = …
@@ -3294,7 +3294,7 @@ digital for Counter {
 
 <p>Why 254 and not 255? Because <strong>every read in a reaction sees the values from before the edge</strong>, exactly like the D inputs of real flip-flops. On the edge where <code>count</code> reads 254, the first commit schedules 255 and the second schedules <code>full = true</code>; both land together. So <code>full</code> is high exactly while <code>count</code> is 255. The stream shows it:</p>
 
-<pre data-lang="text">stream Count.ctr.state               (a 1 MHz clock: edges at 0.5, 1.5, 2.5 µs, …)
+<pre data-lang="text">stream state, written by Count.ctr   (a 1 MHz clock: edges at 0.5, 1.5, 2.5 µs, …)
   instant         fields
   (0.5 µs, 0)     count = 0     full = false
   (1.5 µs, 0)     count = 1     full = false
@@ -3435,7 +3435,7 @@ digital for Press {
 
 <p>The bench plays the finger. Its three timed reactions are the stimulus: the button starts low, bounces high at 2.0&nbsp;ms, low at 2.2&nbsp;ms, and high for good at 2.4&nbsp;ms. Three reactions may commit to the same signal because they are in the same module. The clock is 1&nbsp;kHz, so it samples at 0.5, 1.5, 2.5&nbsp;ms and so on, and never sees the bounce:</p>
 
-<pre data-lang="text">stream Press.db.state
+<pre data-lang="text">stream state, written by Press.db
   instant        fields
   (0.5 ms, 0)    raw = false   run = 0   clean = false
   (1.5 ms, 0)    raw = false   run = 0   clean = false
@@ -3445,7 +3445,7 @@ digital for Press {
   (5.5 ms, 0)    raw = true    run = 3   clean = false     the fourth sample: this edge flips
   (6.5 ms, 0)    raw = true    run = 0   clean = true
 
-stream Press.db.flip
+stream flip, written by Press.db
   (5.5 ms, 0)    t = 5.5e-3   to = true</pre>
 
 <p>The <code>run</code> column lags by one edge, as it must: each row is the state the reaction found. When you debug a state machine this way, read a row as "given this state and these inputs, the block decided…" and look for the decision in the next row.</p>
@@ -3842,7 +3842,7 @@ module CycleCounter() {
 
 <p>The node <code>vin</code> goes to the converter's electrical port; the converter's <code>Bit</code> output goes to the counter. Nothing else connects the two worlds. With a threshold of 0&nbsp;V and 0.2&nbsp;V of hysteresis, the comparator goes high when the sine rises through +0.1&nbsp;V, which first happens 15.9&nbsp;µs into each period:</p>
 
-<pre data-lang="text">stream CycleCounter.ctr.pulse
+<pre data-lang="text">stream pulse, written by CycleCounter.ctr
   instant            fields
   (15.9 µs, 1)       t ≈ 1.59e-5    n = 1
   (1.0159 ms, 1)     t ≈ 1.0159e-3  n = 2
@@ -4065,7 +4065,7 @@ module Buck() {
 
 <p>Run a transient and the <code>loop</code> stream is the start-up of the converter, period by period:</p>
 
-<pre data-lang="text">stream Buck.ctl.loop
+<pre data-lang="text">stream loop, written by Buck.ctl
   instant         fields
   (0, 1)          t = 0        vout = 0.000   err = 3.300   duty = 0.0033
   (10 µs, 0)      t = 1.0e-5   vout ≈ 11.56   err ≈ -8.26   duty = 0
@@ -6731,7 +6731,7 @@ analysis = "op"</pre>
 <li><strong>The manifest</strong> needs only a name and a version. <code>std</code> is not listed: every crate has it. The <code>[run.op]</code> table is for the command line: a run with no <code>bench</code> key takes its top from the library itself.</li>
 </ul>
 
-<p>Splitting a design changes nothing about its instances: the capacitor is still <code>Bench.lp.c1</code>, and a stream written inside the filter is still named under <code>Bench.lp</code>. Paths of instances follow the hierarchy of the design, not the files it is written in.</p>
+<p>Splitting a design changes nothing about its instances: the capacitor is still <code>Bench.lp.c1</code>, and a record written inside the filter still carries the path <code>Bench.lp</code>. Paths of instances follow the hierarchy of the design, not the files it is written in.</p>
 
 <div class="callout run">
   <p class="callout-label">Run it</p>
@@ -7965,7 +7965,7 @@ time         Step.vin    Step.vout
 <thead><tr><th>You want</th><th>Write</th></tr></thead>
 <tbody>
 <tr><td>one stream, wherever it is written</td><td><code>--stream trip</code></td></tr>
-<tr><td>one stream of one instance</td><td><code>--stream Step.mon.trip</code></td></tr>
+<tr><td>the records one instance writes to a stream</td><td><code>--stream Step.mon.trip</code></td></tr>
 <tr><td>several</td><td><code>--stream trip --stream checks</code>, or the <code>streams</code> key</td></tr>
 <tr><td>everything in a file, nothing on the terminal</td><td><code>--records step.jsonl</code></td></tr>
 <tr><td>the passing checks too</td><td><code>--all-checks</code></td></tr>
