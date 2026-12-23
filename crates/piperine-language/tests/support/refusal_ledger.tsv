@@ -177,6 +177,7 @@ Value	StructExpression	syntax kinds not typed here	unreachable, deleted	6
 Value	StructExpressionOfNameThatIsNo	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	StructExpressionThatNamesNeitherStructNor	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	StructItemUsedAsTypeHasCarrier	control flow and let forms	implemented; break/continue/return outside its target E0185	6
+Value	TextValueWithNoConstant	types	unimplemented; a `str` asked as an IR constant (§1.2.9)	6
 Value	ThatReadsParam	unnamed by any sub-family (design D-1)	implemented (T1) (T302)	6
 Value	ThisExpression	syntax kinds not typed here	unreachable, deleted	6
 Value	ThisType	syntax kinds not typed here	unreachable, deleted	6
@@ -276,7 +277,6 @@ Analog	NatureWithoutPotential	node and probe arguments	implemented; misuse E0180
 Analog	NodeArgumentThatIsNotName	node and probe arguments	implemented; misuse E0180, E0206, E0413; out of reach E0244; a target that is no probe E0410	6
 Analog	NodeArgumentThatIsNotNode	node and probe arguments	implemented; misuse E0180, E0206, E0413; out of reach E0244; a target that is no probe E0410	6
 Analog	NoiseNameThatIsNotTextLiteral	str readers	implemented; not const E0188; malformed E0702, E0703, E0706	6
-Analog	ParseTableOrParseHexOutsideConst	str readers	implemented; not const E0188; malformed E0702, E0703, E0706	6
 Analog	PatternThatIsNotTextKnownWhere	str readers	implemented; not const E0188; malformed E0702, E0703, E0706	6
 Analog	ProbeOfMoreThanTwoNodes	node and probe arguments	implemented; misuse E0180, E0206, E0413; out of reach E0244; a target that is no probe E0410	6
 Analog	ProbeThroughThisName	node and probe arguments	implemented; misuse E0180, E0206, E0413; out of reach E0244; a target that is no probe E0410	6
@@ -351,7 +351,6 @@ Structure	RecursionReachedFromAnalogWhoseFunctionReturns	under ddx and recursion
 Structure	RecursionReachedFromAnalogWithOptionParameter	under ddx and recursion	implemented; E0126; the no-body cases re-owned	6
 Structure	RecursionThroughFunctionWithoutBody	under ddx and recursion	implemented; E0126; the no-body cases re-owned	6
 Structure	StrThatIsNotTextAfterExpansion	under ddx and recursion	implemented; E0126; the no-body cases re-owned	6
-Structure	StringLiteralBoundByLet	initial values and params (SM-09, L93, SM-04, SM-06)	implemented; E0311 where T2 says, E0210 past param	8
 Structure	WindowOfArrayOfCarriersAtOut	templates	implemented	7
 Item	BehaviorBlock	all	row deleted; a parse error or E0383, E0121, E0303; value items in a block legal	9
 Item	ConstItem	all	row deleted; a parse error or E0383, E0121, E0303; value items in a block legal	9

@@ -12,7 +12,8 @@ use super::DigitalLowering;
 use piperine_ir::{ReservedField, ReservedStream, EmitField, Expression, ExpressionId as LoweredExpr, IrOrigin, Statement, Stream, StreamField, StatementId as LoweredStmt, TraceSite, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::evaluation::Evaluator;
+use crate::elaboration::constants::{ConstEval, ConstFault};
+use crate::evaluation::{EvaluationEnvironment, Evaluator};
 use crate::refusal::forms::ValueForm;
 use super::state::{BoundField, BoundValue};
 use crate::msl::{Diagnostic, Span};
@@ -44,6 +45,16 @@ impl SiteField {
             SiteField::Raised(name) => name,
         }
     }
+}
+
+/// Why a `str` expression has no text after inlining.
+enum MissingText {
+    /// It is no form that stands for a text: `P0001` where one is required.
+    NoText,
+    /// It names a file that has no text, whose `E0612` or `E0613` is already reported.
+    Reported,
+    /// Its evaluation failed (§1.2.9): reported where a text is required, the reader's own refusal elsewhere.
+    Faulted(ConstFault),
 }
 
 impl DigitalLowering<'_, '_, '_> {
@@ -246,16 +257,7 @@ impl DigitalLowering<'_, '_, '_> {
             }
         };
         if matches!(self.typed(value), Some(CheckedType::Str)) {
-            return match self.text_of(scope, value) {
-                Some(text) => Some(EmitField::Text { name: field_name, text }),
-                // A file with no text was reported as `E0612` or `E0613` by `read_included_files`.
-                None if self.values().names_unreadable_file(value) => None,
-                None => {
-                    let span = self.state.design.expression_node(value).span;
-                    self.refuse(scope.values.file, span, ValueForm::StrThatIsNotTextAfterInlining);
-                    None
-                }
-            };
+            return self.required_text(scope, value).map(|text| EmitField::Text { name: field_name, text });
         }
         // an `Option` field is its presence and its payload, packed as one value (§19 rule 11, D8)
         let value = self.record_field_value(scope, value)?;
@@ -277,52 +279,112 @@ impl DigitalLowering<'_, '_, '_> {
         EmitField::Value { field: at as u32, value }
     }
 
-    /// The text a `str` expression stands for after inlining: a string literal, a `const` of type
-    /// `str` (its literal, or the file an `include_str!` reads, once, §20 rule 3), a `let` bound to a
-    /// text, or a `str` param of an inlined function bound to one.
+    /// The text a `str` expression stands for after inlining: a string literal, a `const` of type `str` (its literal, or the
+    /// file its `include_str` reads, once, §20 rule 3), a call of `include_str` wherever it stands (§20 rule 1), a module-body
+    /// `let`, a `let` bound to a text, a `str` param of an inlined function bound to one, or any other `str` expression the
+    /// evaluator gives a value (§1.2.9: a call of a function that returns one, an `if` that chooses one).
     pub(in crate::elaboration) fn text_of(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<String> {
+        self.text_reading(scope, expr).ok()
+    }
+
+    /// The text of `expr` as [`Self::text_of`] reads it, where a `str` must have one: `P0001` for an expression that has none,
+    /// the fault of an evaluation that failed, nothing more for a file whose fault is already reported (`E0612`, `E0613`). `None`
+    /// after a diagnostic.
+    fn required_text(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<String> {
+        match self.text_reading(scope, expr) {
+            Ok(text) => Some(text),
+            Err(MissingText::Reported) => None,
+            Err(MissingText::Faulted(fault)) => {
+                self.const_fault(&fault, "a `str`");
+                None
+            }
+            Err(MissingText::NoText) => {
+                let span = self.state.design.expression_node(expr).span;
+                self.refuse(scope.values.file, span, ValueForm::StrThatIsNotTextAfterInlining);
+                None
+            }
+        }
+    }
+
+    /// The text of `expr` (see [`Self::text_of`]), or why it has none.
+    fn text_reading(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Result<String, MissingText> {
         let design = self.state.design;
-        match &design.expression_node(self.peel_parentheses(expr)).kind {
-            BodyExpressionKind::Literal(lit) => lit.str_value(),
+        let peeled = self.peel_parentheses(expr);
+        if let Some(argument) = design.include_str_argument(peeled) {
+            return self.included_text(scope, peeled, argument);
+        }
+        match &design.expression_node(peeled).kind {
+            BodyExpressionKind::Literal(lit) => lit.str_value().ok_or(MissingText::NoText),
             BodyExpressionKind::Path(path) => match design.path_node(*path).segments.last().map(|s| s.resolution) {
                 Some(PomResolution::Declaration(decl)) => match &design.declaration_data(decl).kind {
                     DeclarationKind::Const(constant) => match constant.value {
-                        Some(value) if design.included_path(value).is_some() => Evaluator::over(&mut self.elaboration.state.constants).constant_text(decl).ok().map(|text| text.to_string()),
-                        Some(value) => self.text_of(scope, value),
-                        None => None,
+                        Some(value) => self.constant_text(decl, value),
+                        None => Err(MissingText::NoText),
                     },
-                    _ => scope.digital.texts.get(&decl).cloned(),
+                    _ => match (scope.digital.texts.get(&decl), ConstEval::body_let_value(design, decl)) {
+                        (Some(text), _) => Ok(text.clone()),
+                        (None, Some(value)) => self.text_reading(scope, value),
+                        (None, None) => Err(MissingText::NoText),
+                    },
                 },
-                _ => None,
+                _ => Err(MissingText::NoText),
             },
-            _ => None,
+            _ => self.evaluated_text(scope, peeled),
+        }
+    }
+
+    /// The text of the `const` `decl` of type `str` whose initializer is `value`, evaluated once (§1.2.9). The file of an
+    /// `include_str` is read once, its fault reported by `read_included_files`; any other fault is the caller's to report.
+    fn constant_text(&mut self, decl: DeclarationId, value: BodyExpressionId) -> Result<String, MissingText> {
+        match Evaluator::over(&mut self.elaboration.state.constants).constant_text(decl) {
+            Ok(text) => Ok(text.to_string()),
+            Err(_) if self.state.design.include_str_argument(value).is_some() => Err(MissingText::Reported),
+            Err(fault) => Err(MissingText::Faulted(fault)),
+        }
+    }
+
+    /// The text of `expr`, a form with no text of its own (a call of a function that returns a `str`, an `if` that chooses
+    /// one): the value the evaluator gives it over the params of the scope's frame (§1.2.9), or its fault. A text that waits for a
+    /// run-time value (`if ok { "up" } else { "down" }` over a runtime `ok`) has no value here: it is the reader's own refusal.
+    fn evaluated_text(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Result<String, MissingText> {
+        let environment = EvaluationEnvironment::with_bindings(self.scope_bindings(scope));
+        match Evaluator::over(&mut self.elaboration.state.constants).known_text(expr, &environment) {
+            Ok(text) => Ok(text.to_string()),
+            Err(ConstFault::Dynamic { .. } | ConstFault::UnboundParam { .. }) => Err(MissingText::NoText),
+            Err(fault) => Err(MissingText::Faulted(fault)),
+        }
+    }
+
+    /// The text of the file the call `call` of `include_str` names, its path `argument` read as a text where the call stands
+    /// (§20 rule 1): read the first time it is named. A file with no text is `E0612` or `E0613` at the call.
+    fn included_text(&mut self, scope: &ElaboratorScope, call: BodyExpressionId, argument: BodyExpressionId) -> Result<String, MissingText> {
+        let path = self.text_reading(scope, argument)?;
+        match Evaluator::over(&mut self.elaboration.state.constants).included_text(call, &path) {
+            Ok(text) => Ok(text.to_string()),
+            Err(fault) => {
+                self.const_fault(&fault, "an `include_str`");
+                Err(MissingText::Reported)
+            }
         }
     }
 
     /// `let name = text;` of type `str`: the name stands for the text, and no local holds it. `false`
     /// after a diagnostic.
     pub(in crate::elaboration) fn lower_text_let(&mut self, scope: &mut ElaboratorScope, binding: DeclarationId, init: BodyExpressionId) -> bool {
-        match self.text_of(scope, init) {
+        match self.required_text(scope, init) {
             Some(text) => {
                 scope.digital.texts.insert(binding, text);
                 true
             }
-            None => {
-                let span = self.state.design.expression_node(init).span;
-                self.refuse(scope.values.file, span, ValueForm::StrThatIsNotTextAfterInlining);
-                false
-            }
+            None => false,
         }
     }
 
     /// `a == b`, `a != b`, `a < b`, `a <= b`, `a > b` and `a >= b` of two `str`: known at elaboration, the `bool` of how the texts
     /// compare, by code point. `None` after a diagnostic.
     pub(in crate::elaboration) fn lower_text_comparison(&mut self, scope: &ElaboratorScope, op: BinaryOperator, lhs: BodyExpressionId, rhs: BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
-        let (Some(left), Some(right)) = (self.text_of(scope, lhs), self.text_of(scope, rhs)) else {
-            let span = self.state.design.expression_node(lhs).span;
-            self.refuse(scope.values.file, span, ValueForm::StrThatIsNotTextAfterInlining);
-            return None;
-        };
+        let left = self.required_text(scope, lhs)?;
+        let right = self.required_text(scope, rhs)?;
         // by code point: the byte order of UTF-8 is the order of the code points
         let order = left.cmp(&right);
         let holds = match op {
@@ -433,12 +495,7 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// The text of the `str` argument `arg` of an inlined call; `None` after `P0001`, for one that is no text.
     fn inlined_text(&mut self, scope: &ElaboratorScope, arg: BodyExpressionId) -> Option<String> {
-        let text = self.text_of(scope, arg);
-        if text.is_none() {
-            let span = self.state.design.expression_node(arg).span;
-            self.refuse(scope.values.file, span, ValueForm::StrThatIsNotTextAfterInlining);
-        }
-        text
+        self.required_text(scope, arg)
     }
 
     /// A new local named `name` holding `value`, its `let` appended to `out`: the index of the local.

@@ -93,16 +93,31 @@ impl<'e, 'd, 't> Evaluator<'e, 'd, 't> {
         tree.map(KnownValue::from_tree)
     }
 
+    /// The text of the `str` expression `expression` in `environment` (§1.2.9): the value it evaluates to, whatever its form
+    /// (a call of a function that returns one, an `if` that chooses one, ..), or the fault that keeps it from one.
+    pub fn known_text(&mut self, expression: BodyExpressionId, environment: &EvaluationEnvironment) -> Result<std::sync::Arc<str>, ConstFault> {
+        let outer = self.engine.set_substitution(environment.substitution.clone());
+        let text = self.engine.text_of_expression(expression, &environment.bindings);
+        self.engine.set_substitution(outer);
+        text.map(|(_, text)| text)
+    }
+
     /// The value of the `const` item `constant`: its initializer evaluated at the const position of an initializer, once (a
     /// `const` whose value reads the instance it is read for, once per read, §3.7.1).
     pub fn constant(&mut self, constant: DeclarationId) -> Result<KnownValue, ConstFault> {
         self.engine.constant_tree(constant).map(KnownValue::from_tree)
     }
 
-    /// The text of the `const` item `constant` whose initializer is `include_str`, read the first time it is asked (§20
-    /// rule 3).
+    /// The text of the `const` item `constant` of type `str`: its initializer evaluated, the file of an `include_str` read the
+    /// first time it is asked (§20 rule 3).
     pub fn constant_text(&mut self, constant: DeclarationId) -> Result<std::sync::Arc<str>, ConstFault> {
         self.engine.text(constant)
+    }
+
+    /// The text of the file `path` names, as the call of `include_str` at `call` reads it: beside the source that holds the call,
+    /// read the first time it is named (§20 rules 2 to 4), wherever the call stands.
+    pub fn included_text(&mut self, call: BodyExpressionId, path: &str) -> Result<std::sync::Arc<str>, ConstFault> {
+        self.engine.included_text(call, path)
     }
 
     /// The residual of `expression` standing at `position`, written by `lowering`: the known value where the position asks

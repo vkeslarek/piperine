@@ -11,9 +11,16 @@ pub fn same<T: Repr>(a: T, b: T) -> bool {
     a.encode() == b.encode()
 }
 
-pub extern "intrinsic" fn matches_bits<const N: usize>(s: Logic<N>, pattern: str) -> bool;
+pub extern "intrinsic" fn matches_bits<const N: usize>(
+    s: Logic<N>,
+    #[stage(const)]
+    pattern: str,
+) -> bool;
 
-pub extern "intrinsic" fn logic<const N: usize>(pattern: str) -> Logic<N>;
+pub extern "intrinsic" fn logic<const N: usize>(
+    #[stage(const)]
+    pattern: str,
+) -> Logic<N>;
 
 impl Bit {
     /// A change that ends at true: false to true.

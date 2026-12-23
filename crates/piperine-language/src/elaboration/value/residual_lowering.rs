@@ -37,7 +37,7 @@ impl<'d, 't> ResidualLowering<'d, 't> for ResidualValueLowering<'_, '_, 'd, 't> 
 
     /// The params of the scope's frame and the indexes of the loops unrolled around it.
     fn environment(&mut self) -> EvaluationEnvironment {
-        EvaluationEnvironment::with_bindings(self.lowering.frame_bindings(self.scope.values.frame).overlaid(&self.scope.values.unrolled))
+        EvaluationEnvironment::with_bindings(self.lowering.scope_bindings(self.scope))
     }
 
     /// The expression lowered form by form.

@@ -18,6 +18,7 @@
 
 use piperine_ir::{AggregateId, TypeConstant};
 
+use crate::refusal::forms::ValueForm;
 use super::control::{ControlArgument};
 use super::kept_region::KeptRegion;
 use super::{Bindings, ConstEval, ConstFault};
@@ -39,6 +40,10 @@ pub enum CompositeKind {
     /// A function value: its entry in the evaluator's arena of functions, no part. It is the evaluator's own and never a
     /// constant: [`ConstEval::tree`] refuses a value that holds one.
     Function(u32),
+    /// A `str` value (§1.2.9): its entry in the evaluator's arena of texts, no part. It is the evaluator's own and never a
+    /// constant of the IR, whose run reads no character: [`ConstEval::tree`] refuses a value that holds one, and a function
+    /// that reads characters reads its text (`parsed.rs`).
+    Text(u32),
     /// A range: the bounds it has (low, then high), whether `hi` is included.
     Range {
         /// Whether the range has a low bound.
@@ -142,11 +147,14 @@ impl ConstEval<'_, '_> {
         }
     }
 
-    /// The tree of the value of `expr` over `bindings`; a value that holds a function value has none.
+    /// The tree of the value of `expr` over `bindings`; a value that holds a function value or a `str` has none.
     pub fn tree(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<ConstTree, ConstFault> {
         let value = self.fold(expr, bindings)?;
         if self.holds_function(value) {
             return Err(ConstFault::without_row(expr, "this form in a const expression"));
+        }
+        if self.holds_text(value) {
+            return Err(ConstFault::refused(expr, ValueForm::TextValueWithNoConstant));
         }
         Ok(self.export(value))
     }
@@ -158,6 +166,12 @@ impl ConstEval<'_, '_> {
         if self.holds_function(value) {
             return Err(match &self.design.declaration_data(decl).kind {
                 crate::pom::DeclarationKind::Const(crate::pom::ConstData { value: Some(expr), .. }) => ConstFault::internal(*expr, "a `const` that holds a function value is read as its expression"),
+                _ => ConstFault::NoValue { declaration: decl },
+            });
+        }
+        if self.holds_text(value) {
+            return Err(match &self.design.declaration_data(decl).kind {
+                crate::pom::DeclarationKind::Const(crate::pom::ConstData { value: Some(expr), .. }) => ConstFault::refused(*expr, ValueForm::TextValueWithNoConstant),
                 _ => ConstFault::NoValue { declaration: decl },
             });
         }

@@ -58,6 +58,8 @@ impl<'d, 't> Elaboration<'d, 't> {
             CompositeKind::Range { .. } => format!("range({written})"),
             // a function value is told apart by its entry: two entries are two keys, never one key for two functions
             CompositeKind::Function(index) => format!("fn{index}"),
+            // a `str` is told apart by its entry, as a function value is: no tree that holds one leaves the evaluator
+            CompositeKind::Text(index) => format!("text{index}"),
         }
     }
 }

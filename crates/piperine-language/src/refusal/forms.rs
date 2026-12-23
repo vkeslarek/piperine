@@ -361,6 +361,8 @@ pub enum ValueForm {
     StructExpressionThatNamesNeitherStructNor,
     /// `struct` item used as a type: `{}` has a carrier field, a bundle
     StructItemUsedAsTypeHasCarrier,
+    /// a `str` value where a constant of the IR is asked: its characters never reach a run (§1.2.9)
+    TextValueWithNoConstant,
     /// {} that reads a param
     ThatReadsParam,
     /// this expression
@@ -603,6 +605,7 @@ impl ValueForm {
         ValueForm::StructExpressionOfNameThatIsNo,
         ValueForm::StructExpressionThatNamesNeitherStructNor,
         ValueForm::StructItemUsedAsTypeHasCarrier,
+        ValueForm::TextValueWithNoConstant,
         ValueForm::ThatReadsParam,
         ValueForm::ThisExpression,
         ValueForm::ThisType,
@@ -814,6 +817,7 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::StructExpressionOfNameThatIsNo), text: "struct expression of a name that is no struct", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::StructExpressionThatNamesNeitherStructNor), text: "a struct expression that names neither a struct nor a variant", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::StructItemUsedAsTypeHasCarrier), text: "`struct` item used as a type: `{}` has a carrier field, a bundle", owner: RefusalOwner::Unswept },
+        RefusalRow { form: RefusedForm::Value(ValueForm::TextValueWithNoConstant), text: "a `str` value where a constant of the IR is asked: its characters never reach a run (§1.2.9)", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ThatReadsParam), text: "{} that reads a param", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ThisExpression), text: "this expression", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ThisType), text: "this type", owner: RefusalOwner::Unswept },
@@ -1073,8 +1077,6 @@ pub enum AnalogForm {
     NodeArgumentThatIsNotNode,
     /// a `noise` name that is not a text literal
     NoiseNameThatIsNotTextLiteral,
-    /// `parse_table` or `parse_hex` outside a `const`: a run never reads a file (§20)
-    ParseTableOrParseHexOutsideConst,
     /// a pattern that is not a text known where it is read
     PatternThatIsNotTextKnownWhere,
     /// a probe of more than two nodes
@@ -1139,7 +1141,6 @@ impl AnalogForm {
         AnalogForm::NodeArgumentThatIsNotName,
         AnalogForm::NodeArgumentThatIsNotNode,
         AnalogForm::NoiseNameThatIsNotTextLiteral,
-        AnalogForm::ParseTableOrParseHexOutsideConst,
         AnalogForm::PatternThatIsNotTextKnownWhere,
         AnalogForm::ProbeOfMoreThanTwoNodes,
         AnalogForm::ProbeThroughThisName,
@@ -1196,7 +1197,6 @@ impl AnalogForm {
         RefusalRow { form: RefusedForm::Analog(AnalogForm::NodeArgumentThatIsNotName), text: "a node argument that is not a name", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::NodeArgumentThatIsNotNode), text: "a node argument that is not a node", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::NoiseNameThatIsNotTextLiteral), text: "a `noise` name that is not a text literal", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Analog(AnalogForm::ParseTableOrParseHexOutsideConst), text: "`parse_table` or `parse_hex` outside a `const`: a run never reads a file (§20)", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::PatternThatIsNotTextKnownWhere), text: "a pattern that is not a text known where it is read", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::ProbeOfMoreThanTwoNodes), text: "a probe of more than two nodes", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::ProbeThroughThisName), text: "probe through this name", owner: RefusalOwner::Unswept },
@@ -1437,8 +1437,6 @@ pub enum StructureForm {
     RecursionThroughFunctionWithoutBody,
     /// a `str` that is not a text after expansion, inside a `ddx`
     StrThatIsNotTextAfterExpansion,
-    /// a string literal bound by a `let`
-    StringLiteralBoundByLet,
     /// a window of an array of carriers at the `out` port of a hoisted module
     WindowOfArrayOfCarriersAtOut,
 }
@@ -1485,7 +1483,6 @@ impl StructureForm {
         StructureForm::RecursionReachedFromAnalogWithOptionParameter,
         StructureForm::RecursionThroughFunctionWithoutBody,
         StructureForm::StrThatIsNotTextAfterExpansion,
-        StructureForm::StringLiteralBoundByLet,
         StructureForm::WindowOfArrayOfCarriersAtOut,
     ];
 
@@ -1530,7 +1527,6 @@ impl StructureForm {
         RefusalRow { form: RefusedForm::Structure(StructureForm::RecursionReachedFromAnalogWithOptionParameter), text: "a recursion reached from `analog` with an `Option` parameter", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Structure(StructureForm::RecursionThroughFunctionWithoutBody), text: "a recursion through a function without a body", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Structure(StructureForm::StrThatIsNotTextAfterExpansion), text: "a `str` that is not a text after expansion, inside a `ddx`", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Structure(StructureForm::StringLiteralBoundByLet), text: "a string literal bound by a `let`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Structure(StructureForm::WindowOfArrayOfCarriersAtOut), text: "a window of an array of carriers at the `out` port of a hoisted module", owner: RefusalOwner::Unswept },
     ];
 

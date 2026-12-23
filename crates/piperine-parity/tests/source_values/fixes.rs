@@ -17,6 +17,11 @@ use piperine_parity::mixed_design;
 use mixed_design::Seen;
 use piperine_parity::buck_fixture::{NetChanges, HIGH, LOW};
 use piperine_parity::mixed_design::BuiltDesign;
+use piperine_parity::host::HostRun;
+use piperine_api::{ApiProject, Failure, RequestOverrides, Session};
+use piperine_parity::sinks::Ignore;
+use std::cell::RefCell;
+use std::rc::Rc;
 
 /// One nanosecond in ticks.
 const NS: i64 = 1_000_000;
@@ -88,6 +93,17 @@ impl FixesReadings {
     /// The instants of every record the run observed.
     fn all_record_instants(seen: &Seen) -> Vec<f64> {
         seen.all().iter().filter(|o| matches!(o.kind, ObservationKind::Record { .. })).map(|o| o.time).collect()
+    }
+
+    /// The failure the host library gives for the operating point of `top` of `file`, opened as a project as `piperine run`
+    /// does: a run that must fail.
+    fn op_failure(file: &str, top: &str) -> Failure {
+        let path: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixes").join(file);
+        let project = ApiProject::file(&path).unwrap_or_else(|f| panic!("{file}: project: {f}"));
+        let overrides = RequestOverrides { top: Some(top.to_string()), analysis: Some("op".to_string()), ..RequestOverrides::default() };
+        let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{file}: request: {f}"));
+        let mut session = Session::open(&project, &spec, &HostRun::settings()).unwrap_or_else(|f| panic!("{file}: open: {f}"));
+        session.run(Rc::new(RefCell::new(Ignore))).expect_err("the run of this design must fail")
     }
 }
 
@@ -1127,4 +1143,16 @@ fn a_compound_assignment_over_a_struct_runs_in_a_param_value() {
         let committed = FixesReadings::first_commit("compound_struct.msl", "BenchD", &format!("BenchD.lv{row}"));
         assert_eq!(committed, vec![(NS, CarrierBytes::real(value))], "row {row}: the reaction commits the same value");
     }
+}
+
+#[test]
+fn a_wide_index_saturates_at_run_time() {
+    // EVAL-01 AC 3, §1.5.25 (T716): `a[i]` with `i: UInt<100>` computed in the run indexes as a narrow index does: `i = 1` is the
+    // element 20, and `i = 2^90`, past the length of 3, is the run's `E0105` panic naming that index (it was a transpiler
+    // `Unsupported`, and before that a `rustc` error)
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("InRangeBench", "v(a)", Coordinate::OperatingPoint), 20.0, FixesReadings::source_op("wide_index.msl", "InRangeBench"));
+    let failure = FixesReadings::op_failure("wide_index.msl", "PastBench");
+    let text = failure.to_string();
+    assert!(matches!(failure, Failure::Host { code: "E0105", .. }), "{text}");
+    assert!(text.contains("the index 1237940039285380274899124224 is out of range for a length of 3"), "the index 2^90 and the length: {text}");
 }

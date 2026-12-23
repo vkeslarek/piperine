@@ -404,10 +404,9 @@ fn emit_is_typed_in_a_reaction() {
     supervisor += "\n";
     supervisor += &BuckSource::module_with_digital("supervisor.msl", "Supervisor");
     CheckedSource::assert_standard_top_clean(&supervisor, "Supervisor");
-    // A string is not a value a `let` or a carrier holds.
-    let d = CheckedSource::standard_expected_diagnostics("module Top() { let s = \"a\"; }");
-    assert_eq!(CheckedSource::codes(&d), ["P0001"]);
-    assert!(d[0].diagnostic.message.contains("string literal"), "{}", d[0].diagnostic.message);
+    // Re-pinned (T607): a module-body `let` binds a string as any value, its reads standing for the text (§20 rule 1); it was the
+    // `P0001` "a string literal bound by a `let`"
+    assert!(CheckedSource::standard_outcome("module Top() { let s = \"a\"; }").is_empty());
 }
 
 #[test]

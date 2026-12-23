@@ -579,10 +579,13 @@ fn a_row_that_takes_an_fn_runs_a_functions_name_or_a_closure_variable_as_a_closu
 #[test]
 fn expect_with_a_message_elaboration_cannot_read_is_p0001() {
     // CAT-03 AC 8 as amended by code-clarity P16-2: `expect(self, msg: str)` is typed from its declaration, so the checker
-    // accepts any `str`; the fault names its text at compile time, so the message must be one elaboration reads (a literal,
-    // a `const`). A message it cannot read, such as a function's result, is `P0001` naming `expect`.
-    let source = ElaborationForms::reaching("fn why() -> str { \"it is there\" }\nfn f(o: Option<u8>) -> u8 { o.expect(why()) }", &["f(Some(3))"]);
-    let refused = SourceElaboration::run(&source, "Top").expect_err("a message that is a call");
+    // accepts any `str`; the fault names its text at compile time, so the message must be one elaboration reads. A function's
+    // result is one (T750, §1.2.9); a text chosen by a run-time value is not, and is `P0001` naming `expect`.
+    let read = ElaborationForms::reaching("fn why() -> str { \"it is there\" }\nfn f(o: Option<u8>) -> u8 { o.expect(why()) }", &["f(Some(3))"]);
+    let ir = SourceElaboration::ir(&read, "Top");
+    assert_eq!(ir.expressions().filter_map(|e| match e { piperine_ir::Expression::Unwrap { message, .. } => message.clone(), _ => None }).collect::<Vec<_>>(), ["it is there"]);
+    let source = ElaborationForms::reaching("fn f(o: Option<u8>, c: bool) -> u8 { o.expect(if c { \"a\" } else { \"b\" }) }", &["f(Some(3), true)"]);
+    let refused = SourceElaboration::run(&source, "Top").expect_err("a message chosen at run time");
     assert_eq!(SourceElaboration::codes(&refused), ["P0001"], "{source}");
     assert!(refused[0].diagnostic.message.contains("expect"), "{}", refused[0].diagnostic.message);
 }
@@ -791,11 +794,15 @@ fn eval01_ac2_i_x_evaluated_index_evaluated_once_printer() {
 }
 
 #[test]
-fn eval01_ac3_a_wide_index_at_run_time_is_refused_by_name_in_the_transpiler() {
-    // EVAL-01 AC 3, v6c finding 6: `a[i]` with `i: UInt<100>` is read saturated by the constant evaluator (T258); at run time the
-    // printed Rust would index with a `get` the wide integer lacks, so the transpiler refuses the form by name (T716 supports it)
+fn eval01_ac3_a_wide_index_at_run_time_is_read_saturated_by_the_transpiler() {
+    // EVAL-01 AC 3: `a[i]` with `i: UInt<100>` is read saturated by the constant evaluator (T258) and, at run time, by the
+    // printed Rust through `runtime::IndexPosition` (T716; v6c finding 6 refused it by name until then), whose run the parity test
+    // `fixes::a_wide_index_saturates_at_run_time` holds
     let items = "fn wide(a: [u8; 3], i: UInt<100>) -> u8 { a[i] }";
     let ir = SourceElaboration::ir(&ElaborationForms::reaching(items, &["wide([1, 2, 3], 1)"]), "Top");
-    let refused = piperine_transpile::Transpiler::new(std::sync::Arc::new(ir)).expect("a transpiler").source().expect_err("the wide index is refused");
-    assert!(refused.to_string().contains("an index of an integer wider than 64 bits at run time"), "{refused}");
+    let rust = piperine_transpile::Transpiler::new(std::sync::Arc::new(ir)).expect("a transpiler").source().expect("the wide index is printed");
+    let at = rust.find("fn wide(").unwrap_or_else(|| panic!("no `wide` in the Rust:\n{rust}"));
+    let end = rust[at + 1..].find("\nfn ").map_or(rust.len(), |end| at + 1 + end);
+    assert_eq!(rust[at..end].matches("runtime::ControlIndex::at(&").count(), 1, "one checked read:\n{}", &rust[at..end]);
+    assert_eq!(rust[at..end].matches("runtime::IndexPosition::position(").count(), 1, "its index read saturated:\n{}", &rust[at..end]);
 }
