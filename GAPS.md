@@ -34,7 +34,7 @@ change of the IR or the ABI.
 | §5 Spec holes and disagreements | G1–G5 (the buck's; G6 closed by `explicit-unknowns`), X2 (X1 closed by `fix/idtmod-wrap`; X6 decided by `generics`; X3, X4, X7, X8, X9 decided by `host-ii`; X5 closed by `params-and-io`) |
 | §6 Solver, numerics, performance | V13, V16, V17, V18, V20–V25, V31–V33 (V19 and the four rows of the compact model, V27 to V30, closed by `front-end-scaling`; V12 closed by `transient-performance`) |
 | §7 Host surface | H1–H20 (H9 closed by `spec-closure` T421, generation in a module body running as `reruns::h9_runs_from_source` holds; H11 closed by `root-e2e`, H12 by `params-and-io`; H20 found by the `spec-closure` phase 1a fix) |
-| §8 Unproven | U1–U11 (U5, U10 closed by `root-e2e`, U7 by `analog-operators`) |
+| §8 Unproven | U1–U11 (U5, U10 closed by `root-e2e`, U7 by `analog-operators`, U1, U3 by `spec-closure`) |
 | §9 Coverage by spec part | — |
 | §10 Reference lists, changed entries, clusters | — |
 | §11 The Book against the binary | one row per Book block or claim the binary refuses, does not meet, never raises or the spec disputes |

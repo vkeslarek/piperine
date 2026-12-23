@@ -33,7 +33,7 @@ pub(super) enum Reading {
     /// The voltage of `node` over a transient to `stop` with steps of at most `step`, exported as `<fixture>_tran`.
     Transient { node: &'static str, stop: f64, step: f64, rows: usize },
     /// The complex voltage of `node` over a logarithmic AC sweep, exported as `<fixture>_ac`.
-    Sweptac { node: &'static str, rows: usize },
+    SweptAc { node: &'static str, rows: usize },
     /// The complex voltage of `node` at the one frequency of an AC run, printed as `v(<node>)`.
     PrintedAc { node: &'static str, frequency: f64 },
     /// The one pole of the network a current source from `input` to ground drives, read at `output`, printed by
@@ -105,7 +105,7 @@ impl FixtureTwin {
         FixtureTwin { fixture: "urc_lump5", family: "urc", model: "tests/fixture_twins/urc_lump5.msl", reading: Reading::OperatingPoint(&["vin", "vout"]) },
         FixtureTwin { fixture: "urc_lump10", family: "urc", model: "tests/fixture_twins/urc_lump10.msl", reading: Reading::OperatingPoint(&["vin", "vout"]) },
         FixtureTwin { fixture: "urc_isperl", family: "urc", model: "tests/fixture_twins/urc_isperl.msl", reading: Reading::OperatingPoint(&["in", "out"]) },
-        FixtureTwin { fixture: "urc_taper", family: "urc", model: "tests/fixture_twins/urc_taper.msl", reading: Reading::Sweptac { node: "out", rows: 41 } },
+        FixtureTwin { fixture: "urc_taper", family: "urc", model: "tests/fixture_twins/urc_taper.msl", reading: Reading::SweptAc { node: "out", rows: 41 } },
     ];
 
     /// The twin's file.
@@ -130,11 +130,11 @@ impl FixtureTwin {
         let NgspiceReference::Golden(golden) = &reference else { return };
         match &self.reading {
             Reading::OperatingPoint(nodes) => self.operating_point(&mut bench, golden, nodes),
-            Reading::Temperatures(runs) => self.temperatures(&mut bench, golden, runs),
+            Reading::Temperatures(runs) => self.temperatures(&mut bench, golden, *runs),
             Reading::Sweep { swept, measured, rows } => self.sweep(&mut bench, golden, swept, measured, *rows),
             Reading::Noise { node, rows } => self.noise(&mut bench, golden, node, *rows),
             Reading::Transient { node, stop, step, rows } => self.transient(&mut bench, golden, node, (*stop, *step), *rows),
-            Reading::Sweptac { node, rows } => self.swept_ac(&mut bench, golden, node, *rows),
+            Reading::SweptAc { node, rows } => self.swept_ac(&mut bench, golden, node, *rows),
             Reading::PrintedAc { node, frequency } => self.printed_ac(&mut bench, golden, node, *frequency),
             Reading::Pole { input, output } => self.pole(&mut bench, golden, input, output),
             Reading::Harmonics { node, fundamental, stop, step, count } => self.harmonics(&mut bench, golden, node, *fundamental, (*stop, *step), *count),
