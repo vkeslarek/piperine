@@ -236,8 +236,8 @@ T40 -> T41
 **Executor**: Opus implements, another Opus verifies
 
 **Done when**:
-- [ ] the signatures are design's
-- [ ] with `None` no branch is added inside the reaction loop but one test per microstep
+- [x] the signatures are design's
+- [x] with `None` no branch is added inside the reaction loop but one test per microstep
 
 **Tests**: the existing suites, unmoved
 **Gate**: none: no cargo in phase 1; compiled in T35

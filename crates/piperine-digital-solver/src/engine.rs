@@ -21,6 +21,7 @@ use crate::queue::{Instant, Pending, PendingKind, Queue, QueueMark, QueueWriter}
 use crate::run::{InstantEnvironment, DirtyContent, DirtyOrder, FunctionRun};
 use crate::settle::SettleCommits;
 use crate::store::{Store, StoreMark};
+use crate::tangent::CarrierTangents;
 use crate::tick::DigitalTick;
 use crate::error::DigitalError;
 use crate::landing::TimePointRule;
@@ -258,6 +259,8 @@ pub struct EngineDigital {
     pub(crate) settled: SettledNets,
     /// The nets an instant fired and the analog-read nets it changed: reused from instant to instant.
     pub(crate) reached: ReachedNets,
+    /// The derivatives the nets hold; `None` in a run with no gradient.
+    pub(crate) tangents: Option<CarrierTangents>,
 }
 
 impl EngineDigital {
@@ -300,6 +303,7 @@ impl EngineDigital {
             due_commits: Vec::new(),
             settled: SettledNets::default(),
             reached: ReachedNets::default(),
+            tangents: None,
         }
     }
 

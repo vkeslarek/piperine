@@ -14,6 +14,7 @@ use crate::net::{DigitalNetId, DigitalNetKind};
 use crate::passing::PassingValues;
 use crate::queue::{Instant, Pending, PendingKind, QueueWriter};
 use crate::run::{InstantEnvironment, FunctionRun, Phase, ReactionRun};
+use crate::tangent::reaction::ReactionDifference;
 use crate::tick::DigitalTick;
 use crate::error::DigitalError;
 
@@ -376,6 +377,9 @@ impl EngineDigital {
             self.plan.list_firings(Phase::Microstep, &self.store);
             if let Some(cause) = self.landing_after_functions(lookahead, analog_now) {
                 return Ok(Stepped::Landing { cause });
+            }
+            if self.tangents.is_some() {
+                return Err(ReactionDifference::not_written());
             }
             let ran = self.reaction_run(samples, &ambient, here).run_listed()?;
             out.finish |= ran.finish;

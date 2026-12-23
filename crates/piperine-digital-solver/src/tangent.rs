@@ -1,0 +1,182 @@
+//! The tangents the discrete side holds (LRM §23.3 rule 4): the derivative of each real a net holds with respect to each param
+//! of a request, from the commit that wrote it to the next, and what a value or an event time has in place of one where
+//! none exists. A value of a type that is not real has none and gives none.
+//!
+//! - [`Tangent`], [`TangentCause`]: a derivative, or why there is none; it travels like a number.
+//! - [`ParamSeeds`], [`SampleTangents`]: what the owner gives: the params and what they derive, and how the continuous values of
+//!   an instant move.
+//! - [`CarrierTangents`], [`RecordTangent`]: what the engine holds and gives back.
+//! - [`reaction`]: the difference of a reaction along its reads.
+
+use std::collections::BTreeMap;
+
+use crate::engine::EngineDigital;
+use crate::error::DigitalError;
+use crate::net::DigitalNetId;
+use crate::queue::Instant;
+
+pub mod reaction;
+
+/// Why a value has no derivative.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum TangentCause {
+    /// A cause of the owner's, by the number the owner gave it: a crossing that has none.
+    Given(u32),
+    /// The commits of a reaction change in number, target or bytes when the param moves.
+    CommitsChange {
+        /// The position of the instance in the plan.
+        instance: u32,
+        /// The reaction's index in the instance's shape.
+        reaction: u32,
+    },
+}
+
+/// A derivative with respect to one param, or its cause to be missing.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Tangent {
+    /// The derivative.
+    Known(f64),
+    /// There is none.
+    Missing(TangentCause),
+}
+
+/// A real of a net and its derivative before anything runs.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TangentSeed {
+    /// The net.
+    pub net: DigitalNetId,
+    /// Where the real is, in bytes from the start of the net's value.
+    pub leaf: u32,
+    /// Its derivative.
+    pub value: f64,
+}
+
+/// One param of a request, and every net that holds it or a param derived from it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ParamSeeds {
+    /// The param's value: what the step of a difference is relative to.
+    pub value: f64,
+    /// The nets that move with it: its own by 1.
+    pub nets: Vec<TangentSeed>,
+}
+
+/// How what an instant reads from the owner moves, for every param of the request.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SampleTangents {
+    /// By param: `dt/dp` of the instant.
+    pub time: Vec<Tangent>,
+    /// By param, then by position in the instant's samples: the derivative along the motion of the instant.
+    pub samples: Vec<Vec<Tangent>>,
+}
+
+/// Which record an observation is: the instance and the statement that made it, when, and which of them when the
+/// statement made several.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct RecordPlace {
+    /// The position of the instance in the plan.
+    pub instance: u32,
+    /// The reaction's index in the instance's shape.
+    pub reaction: u32,
+    /// The statement's index in the reaction's writes.
+    pub statement: u32,
+    /// The instant that made it.
+    pub made: Instant,
+    /// How many records the same statement made before it in the same call.
+    pub earlier: u32,
+}
+
+/// The derivative of one real of one record.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RecordTangent {
+    /// The record.
+    pub record: RecordPlace,
+    /// The param's position in the request.
+    pub param: usize,
+    /// Where the real is, in bytes from the start of the record.
+    pub leaf: u32,
+    /// Its derivative.
+    pub value: Tangent,
+}
+
+/// The tangents of an engine's nets, for every param of a request.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct CarrierTangents {
+    /// By param: its value.
+    params: Vec<f64>,
+    /// By param: the reals that move, by net and byte. One that is not here does not move.
+    carriers: Vec<BTreeMap<(DigitalNetId, u32), Tangent>>,
+    /// By param: `dt/dp` of the earliest pending commit.
+    due: Vec<Option<Tangent>>,
+    /// How the values of the instant about to run move.
+    samples: SampleTangents,
+    /// The derivatives of the records made and not yet taken.
+    records: Vec<RecordTangent>,
+}
+
+impl CarrierTangents {
+    /// The tangents of a request for `params` before the engine starts: the seeds, and nothing else moves.
+    pub fn new(params: &[ParamSeeds]) -> CarrierTangents {
+        CarrierTangents {
+            params: params.iter().map(|param| param.value).collect(),
+            carriers: params.iter().map(|param| param.nets.iter().map(|seed| ((seed.net, seed.leaf), Tangent::Known(seed.value))).collect()).collect(),
+            due: vec![None; params.len()],
+            samples: SampleTangents::default(),
+            records: Vec::new(),
+        }
+    }
+
+    /// The value of each param, in the order of the request.
+    pub fn params(&self) -> &[f64] {
+        &self.params
+    }
+
+    /// The derivative of the real at byte `leaf` of `net` with respect to param `param`: 0 of one nothing that moves wrote.
+    pub fn carrier(&self, param: usize, net: DigitalNetId, leaf: u32) -> Tangent {
+        self.carriers[param].get(&(net, leaf)).copied().unwrap_or(Tangent::Known(0.0))
+    }
+
+    /// `dt/dp` of the earliest pending commit; `None` with none pending.
+    pub fn due(&self, param: usize) -> Option<Tangent> {
+        self.due[param]
+    }
+
+    /// Says how the values the next instant reads move.
+    pub fn give_samples(&mut self, samples: SampleTangents) {
+        self.samples = samples;
+    }
+
+    /// How the values of the instant about to run move, as they were given.
+    pub fn samples(&self) -> &SampleTangents {
+        &self.samples
+    }
+
+    /// Takes the derivatives of the records made since the last call, in the order they were made.
+    pub fn records(&mut self) -> std::vec::Drain<'_, RecordTangent> {
+        self.records.drain(..)
+    }
+}
+
+impl EngineDigital {
+    /// Makes the engine differentiate every reaction, definition and `resolve` that reads what moves in `tangents`, from the
+    /// next instant on, without changing what any of them does. Refused by name where a tangent reaches a device that
+    /// may not be called again (`IRREVERSIBLE`) and writes a real.
+    pub fn carry_tangents(&mut self, tangents: CarrierTangents) -> Result<(), DigitalError> {
+        self.tangents = Some(tangents);
+        Ok(())
+    }
+
+    /// The tangents the engine holds; `None` in a run with no gradient.
+    pub fn tangents(&self) -> Option<&CarrierTangents> {
+        self.tangents.as_ref()
+    }
+
+    /// The tangents the engine holds, to give the samples of an instant and to take its records'.
+    pub fn tangents_mut(&mut self) -> Option<&mut CarrierTangents> {
+        self.tangents.as_mut()
+    }
+
+    /// Ends the differentiation: the engine is that of a run with no gradient again.
+    pub fn drop_tangents(&mut self) {
+        self.tangents = None;
+    }
+}

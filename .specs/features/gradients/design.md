@@ -239,18 +239,29 @@ impl CrossingMotion {
 impl Assembly { pub fn crossing_motion(&mut self, watch: (usize, usize), at: &PointTangent<'_>, base: &[f64], direction: &[f64], before: Option<CrossingSlope>) -> Result<CrossingMotion, AnalogError>; }
 
 // piperine-digital-solver, src/tangent.rs
-#[derive(Clone, Copy, PartialEq)] pub enum Tangent { Known(f64), Missing(u32) }   // the index the owner gave the cause
+pub enum TangentCause { Given(u32), CommitsChange { instance: u32, reaction: u32 } }   // `Given`: the index the owner gave a cause of its own
+#[derive(Clone, Copy, PartialEq)] pub enum Tangent { Known(f64), Missing(TangentCause) }
+pub struct TangentSeed { pub net: DigitalNetId, pub leaf: u32, pub value: f64 }         // `leaf`: a byte of the value, here and below
+pub struct ParamSeeds { pub value: f64, pub nets: Vec<TangentSeed> }                    // the param's net by 1, and those of the params derived from it
+pub struct SampleTangents { pub time: Vec<Tangent>, pub samples: Vec<Vec<Tangent>> }    // by param; by param and sample
 pub struct CarrierTangents { /* per param, per float leaf; the pending commits' beside the queue */ }
 impl CarrierTangents {
-    pub fn new(plan: &DigitalPlan, params: &[f64]) -> CarrierTangents;
+    pub fn new(params: &[ParamSeeds]) -> CarrierTangents;
+    pub fn params(&self) -> &[f64];
+    pub fn give_samples(&mut self, samples: SampleTangents);     // before each `run_instant`
+    pub fn samples(&self) -> &SampleTangents;
     pub fn carrier(&self, param: usize, net: DigitalNetId, leaf: u32) -> Tangent;
     pub fn due(&self, param: usize) -> Option<Tangent>;      // dt/dp of the earliest commit
     pub fn records(&mut self) -> std::vec::Drain<'_, RecordTangent>;
 }
-pub struct RecordTangent { pub order: u64, pub param: usize, pub leaf: u32, pub value: Tangent }
-pub trait SampleTangents { fn sample(&self, param: usize, slot: usize) -> Tangent; fn time(&self, param: usize) -> Tangent; fn missing(&mut self, cause: DigitalCause) -> u32; }
-pub enum DigitalCause { CommitsChange { instance: u32, reaction: u32 } }
-impl EngineDigital { pub fn with_tangents(self, tangents: CarrierTangents) -> EngineDigital; }
+pub struct RecordPlace { pub instance: u32, pub reaction: u32, pub statement: u32, pub made: Instant, pub earlier: u32 }
+pub struct RecordTangent { pub record: RecordPlace, pub param: usize, pub leaf: u32, pub value: Tangent }
+impl EngineDigital {
+    pub fn carry_tangents(&mut self, tangents: CarrierTangents) -> Result<(), DigitalError>;   // refuses an `IRREVERSIBLE` reaction by name
+    pub fn tangents(&self) -> Option<&CarrierTangents>;
+    pub fn tangents_mut(&mut self) -> Option<&mut CarrierTangents>;
+    pub fn drop_tangents(&mut self);
+}
 
 // piperine-solver, src/analyses/gradient.rs
 pub struct GradientRequest { pub params: Vec<ParamRequest> }
@@ -279,6 +290,24 @@ pub(crate) struct Slopes { pub rank: CandidateRank, pub objectives: Vec<(f64, Ve
 pub(crate) struct GradientSearch { pub combine: Combine, pub bounded: Vec<bool>, pub max_iterations: u32 }
 impl GradientSearch { pub(crate) fn run(&self, start: &[f64], judge: &mut dyn FnMut(&[f64]) -> Result<Result<Slopes, NoGradient>, Failure>) -> Result<SearchEnd, Failure>; }
 ```
+
+### What the contract changed in this design
+
+Written while the contract was read against the tree of the day. **PARA REVISAO**: each line is a choice of the contract lane.
+
+| # | Changed | Why |
+| - | ------- | --- |
+| D1 | the reason in `piperine-plan` is `GradientObstacle`; `NoGradientReason` is the type of `piperine-api` alone | a guard refuses one type name in two crates, and the name of the API is the approved one |
+| D2 | `ReadTangents` is one table by discrete slot, of reals named by their byte; a leaf is a byte everywhere, on both sides | the slots of params and carriers are one space, a composite value holds several reals, and ABI §7.4 names a partial by its byte |
+| D3 | `StageTangent` and `PointTangent` carry the solution and the environment, and the stage is walked again: `ForwardSensitivity` sets the assembly aside (`AnalysisMark`, of `host-iii`), puts back the mark from before the step, assembles, differentiates and pushes each stage, and puts the assembly back | after an acceptance the rings of charges have moved: the trapezoidal stage reads a row the ring no longer has |
+| D4 | new: `keep_accepted_tangent`, `start_tangent`, `HistoryTangents::still` | delays, convolutions and `last_accepted` record at an acceptance, not at a stage; a run starts from tangents; the time direction starts from none |
+| D5 | new: `observed_tangent`, and `flow` and `variable` of `GradientView` | `i(r1)` and an operating-point variable are printed, and neither is an unknown |
+| D6 | new: `equations_reading` | the owner has to know which equations a missing carrier reaches |
+| D7 | `crossing_motion` takes the point and the slope before it (`CrossingSlope`); in a circuit with a watch the time direction is solved in every step | a curvature takes two slopes, and `E0808` is judged at every accepted point |
+| D8 | `SampleTangents` is a value the owner gives before each instant, not a trait; the cause of a missing tangent travels in it (`TangentCause`), and `DigitalCause` is gone | nothing carried the trait to an instant, and a trait with one implementor needs a reason to exist |
+| D9 | `carry_tangents(&mut self)` with a result, and `drop_tangents`, in place of `with_tangents(self)` | an `IRREVERSIBLE` reaction is refused there, and the engine lives inside a bound circuit |
+| D10 | `CarrierTangents::new` takes `ParamSeeds`: the nets that move with each param, derived params included | the sub-solver, and the owner too, know nothing of `DerivePlan` |
+| D11 | a record is named by its place (`RecordPlace`), not by a count | a sink reads some streams only, so two counts of the same run differ |
 
 ## The run
 
