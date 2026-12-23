@@ -1,5 +1,6 @@
 //! Who drives a carrier (docs/spec part III §8.2.10, the ownership table): the module that may define or commit it (`E0222`), a
-//! definition and a commit of one carrier (`E0221`), and the port a direction may be written on (`E0310`). Every source
+//! definition and a commit of one carrier (`E0221`), the port a direction may be written on (`E0310`) and the port an initial value
+//! may be written on (`E0311`, `E0264`). Every source
 //! is a design of `Top` over the embedded standard library.
 
 use piperine_language_fixtures::checked::CheckedSource;
@@ -83,5 +84,24 @@ fn own01_ac4_direction_written_port_no_one_driver_port() {
     for ty in ["Bit", "[Bit; 2]"] {
         let message = DriveSource::refused(&DriveSource::top(&format!("x: {ty}"), "", ""), "E0310", ty);
         assert_eq!(message, "a port of a discrete nature takes `in` or `out` (§8.1.5)");
+    }
+}
+
+#[test]
+fn own02_ac7_value_written_port_continuous_nature_value_input() {
+    // §8.1.7: `= value` is a first commit, and a node port and a value input have none
+    let node = "a port of a continuous nature takes no initial value: the module that declares the node gives it (§8.1.7)";
+    for (port, value) in [("x: Electrical = 1.0", "1.0"), ("x: [Electrical; 2] = [1.0, 2.0]", "[1.0, 2.0]")] {
+        assert_eq!(DriveSource::refused(&DriveSource::top(port, "", ""), "E0311", value), node, "{port}");
+    }
+    let operand = "module Twice(x: f64 = 1.0) -> f64 { 2.0 * x }\nmodule Top() { }\n";
+    assert_eq!(DriveSource::refused(operand, "E0311", "1.0"), "a value input takes no initial value (§8.1.7)");
+    // a bundle port has no value to start: each field's comes from its driver (§7 rule 10)
+    let bundle = "struct Pair { out a: Bit, out b: Bit }\nmodule Give(p: Pair = 0) { p.a = false; p.b = true; }\nmodule Top() { }\n";
+    DriveSource::refused(bundle, "E0264", "0");
+    // the ports that do take one
+    for port in ["out x: Bit = true", "in x: Bit = true", "x: Total = 1.0"] {
+        let src = DriveSource::top(port, "", "");
+        assert_eq!(CheckedSource::standard_outcome(&src), Vec::<(String, String)>::new(), "{src}");
     }
 }

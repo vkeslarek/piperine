@@ -322,7 +322,6 @@ Structure	ParamOfTypeThatHasNoValue	initial values and params (SM-09, L93, SM-04
 Structure	PlacementInsideBlockOfModuleThatIsNotHoisted	instances (L95)	implemented; an expression at an out port E0314; feedback with no unknown E0353	7
 Structure	PlacementThatSets	templates	implemented	7
 Structure	PlacementThroughTemplateValue	templates	implemented	7
-Structure	PortDefaultValue	templates	implemented	7
 Structure	RecursionReachedFromAnalogWhoseFunctionReturns	under ddx and recursion	implemented; E0126; the no-body cases re-owned	6
 Structure	RecursionThroughFunctionWithoutBody	under ddx and recursion	implemented; E0126; the no-body cases re-owned	6
 Structure	StrThatIsNotTextAfterExpansion	under ddx and recursion	implemented; E0126; the no-body cases re-owned	6

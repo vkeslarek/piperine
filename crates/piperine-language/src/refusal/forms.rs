@@ -1333,8 +1333,6 @@ pub enum StructureForm {
     PlacementThatSets,
     /// a placement through a template value
     PlacementThroughTemplateValue,
-    /// port default value
-    PortDefaultValue,
     /// a recursion reached from `analog` whose function returns early or returns an `Option`
     RecursionReachedFromAnalogWhoseFunctionReturns,
     /// a recursion through a function without a body
@@ -1383,7 +1381,6 @@ impl StructureForm {
         StructureForm::PlacementInsideBlockOfModuleThatIsNotHoisted,
         StructureForm::PlacementThatSets,
         StructureForm::PlacementThroughTemplateValue,
-        StructureForm::PortDefaultValue,
         StructureForm::RecursionReachedFromAnalogWhoseFunctionReturns,
         StructureForm::RecursionThroughFunctionWithoutBody,
         StructureForm::StrThatIsNotTextAfterExpansion,
@@ -1427,7 +1424,6 @@ impl StructureForm {
         RefusalRow { form: RefusedForm::Structure(StructureForm::PlacementInsideBlockOfModuleThatIsNotHoisted), text: "a placement inside a behavior block of a module with neither a result nor a value input", owner: RefusalOwner::Gap("L95") },
         RefusalRow { form: RefusedForm::Structure(StructureForm::PlacementThatSets), text: "a placement that sets `{}`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Structure(StructureForm::PlacementThroughTemplateValue), text: "a placement through a template value", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Structure(StructureForm::PortDefaultValue), text: "port default value", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Structure(StructureForm::RecursionReachedFromAnalogWhoseFunctionReturns), text: "a recursion reached from `analog` whose function returns early or returns an `Option`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Structure(StructureForm::RecursionThroughFunctionWithoutBody), text: "a recursion through a function without a body", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Structure(StructureForm::StrThatIsNotTextAfterExpansion), text: "a `str` that is not a text after expansion, inside a `ddx`", owner: RefusalOwner::Unswept },

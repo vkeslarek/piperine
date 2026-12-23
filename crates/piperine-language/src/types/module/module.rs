@@ -13,6 +13,7 @@ use crate::types::stage::MisplacedPlacement;
 use super::ModuleTyping;
 use super::tables::OpenPlacement;
 use crate::types::carrier::coverage::ElementCoverage;
+use crate::types::carrier::initial_values::UnstartedPort;
 use crate::types::traits::derives::DerivedTrait;
 use crate::types::analog::nature_rules::NatureRules;
 use crate::types::{Callee, Substitution, CheckedType};
@@ -31,8 +32,8 @@ impl ModuleTyping<'_, '_> {
     }
 
     /// `dir name: Nature;` — a node, or a carrier of `Bit<T>` that takes a direction (`E0310`).
-    /// A default is the first commit of an `out` carrier (`E0210`); on any other port it is
-    /// outside the subset.
+    /// A default is the first commit of an `out` carrier or of a resolved one, and what an `in` port of the top starts at
+    /// (`E0210`); on any other port it is `E0311`.
     pub(in crate::types) fn port(&mut self, decl: DeclarationId, port: &PortData, file: FileId) {
         let ty = self.listed_port_type(decl, port, file);
         if let Some(carrier) = ty.clone().filter(|t| self.is_carrier_port_type(t)) {
@@ -51,9 +52,9 @@ impl ModuleTyping<'_, '_> {
                 self.state.positions.note(default, 10, "the initial value of a port");
                 self.within(TypeCheckContext::Const, |this| this.expressions().check_as(default, &value, "E0210"));
             }
-            (Some(value), _) if !matches!(value, CheckedType::Node(_) | CheckedType::Carrier { .. }) => {
+            (Some(value), _) if !matches!(value.innermost(), CheckedType::Node(_) | CheckedType::Carrier { .. }) && !self.is_nature_parameter(value.innermost()) => {
                 let span = self.state.design.expression_node(default).span;
-                self.coded(file, "E0311", span, "a value input takes no initial value (§8.1.7)".to_string(), "no initial value here");
+                self.carriers().misplaced_initial_value(UnstartedPort::ValueInput, file, span);
                 self.state.positions.note_refused_input(decl);
                 self.expressions().infer(default);
             }
@@ -62,9 +63,13 @@ impl ModuleTyping<'_, '_> {
                 self.state.positions.note(default, 10, "the initial value of a port");
                 self.within(TypeCheckContext::Const, |this| this.expressions().check_as(default, value, "E0210"));
             }
-            _ => {
+            (Some(node), _) if !matches!(node.innermost(), CheckedType::Carrier { .. }) => {
                 let span = self.state.design.expression_node(default).span;
-                self.refuse(file, span, StructureForm::PortDefaultValue);
+                self.carriers().misplaced_initial_value(UnstartedPort::Node, file, span);
+                self.expressions().infer(default);
+            }
+            // a carrier with the wrong direction (`E0310`) or a type that did not resolve is refused already
+            _ => {
                 self.expressions().infer(default);
             }
         }
