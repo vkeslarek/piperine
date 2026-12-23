@@ -222,16 +222,37 @@ impl Streams {
         }
         let mut kept = HashSet::new();
         for entry in entries {
-            let mut matched: Vec<&String> = self.pins.iter().filter(|(pin, (_, stream, _))| *pin == entry || stream.name == *entry).map(|(pin, _)| pin).collect();
-            matched.extend(self.external.paths().filter(|path| *path == entry || self.external.stream_name(path) == Some(entry.as_str())));
-            if matched.is_empty() {
-                let message = format!("`{entry}` names no record stream of the design: the streams are {}", self.paths().join(", "));
-                return Err(Failure::Host { code: "E0801", message });
-            }
-            kept.extend(matched.into_iter().cloned());
+            kept.extend(self.pins_named(entry)?);
         }
         self.kept = Some(kept);
         Ok(())
+    }
+
+    /// The pin paths of the streams `entry` names: a stream's name, of every instance, or one stream's full path. `E0801` when
+    /// it names none.
+    pub(crate) fn pins_named(&self, entry: &str) -> Result<Vec<String>, Failure> {
+        let mut matched: Vec<&String> = self.pins.iter().filter(|(pin, (_, stream, _))| *pin == entry || stream.name == entry).map(|(pin, _)| pin).collect();
+        matched.extend(self.external.paths().filter(|path| *path == entry || self.external.stream_name(path) == Some(entry)));
+        if matched.is_empty() {
+            let message = format!("`{entry}` names no record stream of the design: the streams are {}", self.paths().join(", "));
+            return Err(Failure::Host { code: "E0801", message });
+        }
+        Ok(matched.into_iter().cloned().collect())
+    }
+
+    /// Whether a reaction or an extern device writes the stream at `path`, so its records have an instant; the traces of
+    /// `analog` have none.
+    pub(crate) fn has_instant(&self, path: &str) -> bool {
+        self.sites.contains_key(path) || self.external.stream_name(path).is_some()
+    }
+
+    /// The record `o` holds, of a stream the run keeps or not; `None` when it is no record.
+    pub(crate) fn decode_any(&self, o: &SideObservation) -> Option<Result<Record, Failure>> {
+        let ObservationKind::Record { site, bytes } = &o.kind else { return None };
+        let mut record = Record::empty();
+        let decoded = self.record_into(o, *site, bytes, &mut record);
+        record.analysis = Some(o.analysis);
+        Some(decoded.map(|()| record))
     }
 
     /// The pin paths whose records the run reads: every stream when none is kept, else the kept ones and the `sim`

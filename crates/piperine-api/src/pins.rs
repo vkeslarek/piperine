@@ -3,7 +3,7 @@
 //! code (`Session::set_param`, `set_leaf`, `set_text_param`: the checks, the recompute of what a
 //! placement derives from it, the table), so what it shows is what a run reads.
 
-use piperine_solver::prelude::{CircuitInstance, ParamValue};
+use piperine_solver::prelude::{ActAt, CircuitInstance, LiveAction, LiveTransient, ParamValue, SetOutcome};
 
 /// The device pins a param write reaches.
 pub(crate) trait PinPins {
@@ -28,6 +28,44 @@ impl PinPins for CircuitInstance {
 
     fn write(&mut self, instance: &str, param: &str, value: ParamValue) -> Result<(), String> {
         self.set(instance, param, value).map_err(|error| error.to_string())
+    }
+}
+
+/// A transient between two calls: a write is a host commit at the microstep after the one it is paused at (§23.1), or a value
+/// before the run while it has not begun.
+impl PinPins for LiveTransient {
+    fn holds(&self, instance: &str, param: &str) -> bool {
+        self.circuit().holds(instance, param)
+    }
+
+    fn check(&self, instance: &str, param: &str, value: &ParamValue) -> Result<(), String> {
+        self.check_set(instance, param, value).map_err(|error| error.to_string())
+    }
+
+    fn write(&mut self, instance: &str, param: &str, value: ParamValue) -> Result<(), String> {
+        let action = LiveAction::Set { path: instance.to_string(), param: param.to_string(), value };
+        match self.act(&action, ActAt::Now).map_err(|error| error.to_string())? {
+            SetOutcome::Committed => Ok(()),
+            SetOutcome::Refused { reason } => Err(reason),
+            SetOutcome::Reshape { instance } => Err(format!("the write would need instance {instance} in another shape")),
+        }
+    }
+}
+
+/// The pins of a run, checked and never written: what a write would be refused for, found before anything changes.
+pub(crate) struct CheckedPins<'a>(pub(crate) &'a dyn PinPins);
+
+impl PinPins for CheckedPins<'_> {
+    fn holds(&self, instance: &str, param: &str) -> bool {
+        self.0.holds(instance, param)
+    }
+
+    fn check(&self, instance: &str, param: &str, value: &ParamValue) -> Result<(), String> {
+        self.0.check(instance, param, value)
+    }
+
+    fn write(&mut self, instance: &str, param: &str, value: ParamValue) -> Result<(), String> {
+        self.0.check(instance, param, &value)
     }
 }
 

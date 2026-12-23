@@ -110,8 +110,7 @@ impl Changed {
         format!("{}.{}", self.instance, self.param)
     }
 
-    /// The value as the circuit takes it: what the host gave stays a real (as every `set` of a
-    /// param has been), a recomputed `bool` is a bool.
+    /// The value as the circuit takes it: what the host gave stays a real, a `bool`'s 0 or 1 is a bool.
     pub fn param_value(&self) -> ParamValue {
         match &self.bytes {
             Some(bytes) => ParamValue::Bytes(bytes.clone()),
@@ -133,7 +132,7 @@ impl Changed {
             return IntrospectValue::Bytes(bytes.clone());
         }
         match (&self.value_type, self.derived) {
-            (ValueType::Bool, true) => IntrospectValue::Boolean(self.value != 0.0),
+            (ValueType::Bool, derived) if derived || Changed::is_flag(self.value) => IntrospectValue::Boolean(self.value != 0.0),
             (ty, _) if Changed::holds_integer(ty) => IntrospectValue::Integer(self.value as i64),
             _ => IntrospectValue::Real(self.value),
         }
@@ -142,10 +141,15 @@ impl Changed {
     /// Encodes a numeric value for the circuit using the parameter type and origin.
     fn encoded(&self, v: f64) -> ParamValue {
         match (&self.value_type, self.derived) {
-            (ValueType::Bool, true) => ParamValue::Bool(v != 0.0),
+            (ValueType::Bool, derived) if derived || Changed::is_flag(v) => ParamValue::Bool(v != 0.0),
             (ty, _) if Changed::holds_integer(ty) => ParamValue::Integer(v as i64),
             _ => ParamValue::Real(v),
         }
+    }
+
+    /// Whether `value` is a flag, 0 or 1: any other number a host gives a `bool` param stays a number, which its pin refuses.
+    fn is_flag(value: f64) -> bool {
+        value == 0.0 || value == 1.0
     }
 
     /// Whether a param of `ty` is an integer pin: an integer, or a unit enum held as its tag.
@@ -318,6 +322,15 @@ impl Params {
     /// The bytes a param holds when no `f64` shows them: a composite's or a number width's.
     fn held_bytes(&self, instance: &str, param: &str) -> Option<&[u8]> {
         self.composite_bytes(instance, param).or_else(|| self.exact_bytes(instance, param))
+    }
+
+    /// The param as it stands, as the change that writes it again; `None` when the design has no such param.
+    pub(crate) fn standing(&self, instance: &str, param: &str) -> Option<Changed> {
+        let held = self.held_bytes(instance, param).map(<[u8]>::to_vec);
+        let value = if held.is_some() { f64::NAN } else { self.get(instance, param)? };
+        let value_type = self.type_of(instance, param);
+        let bytes = held.unwrap_or_else(|| PinBytes::encode(&value_type, value, self.exact_integer(instance, param), self.width_of(instance, param)));
+        Some(Changed { instance: instance.to_string(), param: param.to_string(), value_type, old: value, value, derived: true, bytes: Some(bytes.clone()), old_bytes: Some(bytes), text: None })
     }
 
     /// The leaves of the composite param `param` of `instance`, as the layout names them; `None`

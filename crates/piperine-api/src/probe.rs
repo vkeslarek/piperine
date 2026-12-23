@@ -266,7 +266,7 @@ impl Probe {
     /// The struct-of-arrays name of `entry` when it names a field of an element of an array of bundles: the subscripts of the
     /// element move after the field's path (`Top.lanes[1].a` is `Top.lanes.a[1]`, `Top.tx[1].bits[0]` is `Top.tx.bits[1][0]`).
     /// `None` when no subscript of `entry` is followed by a field.
-    fn field_first(entry: &str) -> Option<String> {
+    pub(crate) fn field_first(entry: &str) -> Option<String> {
         let (base, rest) = entry.split_at(entry.find('[')?);
         let mut end = 0;
         while rest[end..].starts_with('[') {
@@ -309,20 +309,24 @@ impl Probe {
 
     /// Whether `net` is the net of a carrier the elaborator made for its own use (`CarrierRole::Internal`): a host never
     /// names it.
-    fn is_internal(net: &piperine_ir::NetHandle<'_>) -> bool {
+    pub(crate) fn is_internal(net: &piperine_ir::NetHandle<'_>) -> bool {
         let declared = net.declared_by();
         declared.body().carriers().iter().enumerate().any(|(c, carrier)| carrier.role == piperine_ir::CarrierRole::Internal && declared.net(c).is_some_and(|n| n.path() == net.path()))
     }
 
     /// The type a net holds as a host reads it: its carrier's type, and for the net of an array of carriers the array of
     /// them, every element in order (`Top.lines` is `[false, true, ..]`, `Top.lines[3]` its leaf).
-    fn net_type(net: &piperine_ir::NetHandle<'_>) -> ValueType {
-        let declared = net.declared_by();
-        let count = declared.body().carriers().iter().enumerate().find(|(c, _)| declared.net(*c).is_some_and(|n| n.path() == net.path())).and_then(|(_, carrier)| carrier.count);
-        match count {
+    pub(crate) fn net_type(net: &piperine_ir::NetHandle<'_>) -> ValueType {
+        match Probe::carrier_count(net) {
             Some(count) => ValueType::Array(Box::new(net.value_type().clone()), count),
             None => net.value_type().clone(),
         }
+    }
+
+    /// How many carriers the net of an array of carriers holds; `None` for the net of one carrier.
+    pub(crate) fn carrier_count(net: &piperine_ir::NetHandle<'_>) -> Option<u64> {
+        let declared = net.declared_by();
+        declared.body().carriers().iter().enumerate().find(|(c, _)| declared.net(*c).is_some_and(|n| n.path() == net.path())).and_then(|(_, carrier)| carrier.count)
     }
 
     /// The probe of the discrete net `path` of type `ty`: a plain one for a scalar, a shaped one for an
@@ -337,7 +341,7 @@ impl Probe {
 
     /// The net a path names with a leaf after it: `Top.st.n` is the leaf `n` of the net `Top.st`,
     /// `Top.v[2]` the leaf `[2]` of `Top.v`. The longest net path wins.
-    fn leaf_of<'ir>(ir: &'ir Ir, entry: &str) -> Option<(piperine_ir::NetHandle<'ir>, String)> {
+    pub(crate) fn leaf_of<'ir>(ir: &'ir Ir, entry: &str) -> Option<(piperine_ir::NetHandle<'ir>, String)> {
         let (base, tail) = match entry.find('[') {
             Some(at) => entry.split_at(at),
             None => (entry, ""),

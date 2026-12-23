@@ -2452,6 +2452,7 @@ received
 receiver
 receives
 recently
+recharges
 recipe
 reciprocal
 recognise
@@ -2574,6 +2575,7 @@ requirements
 requires
 reread
 reseeds
+resent
 reserve
 reserved
 reset
