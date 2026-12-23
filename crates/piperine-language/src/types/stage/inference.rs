@@ -487,6 +487,9 @@ impl<'a, 'd> StageInference<'a, 'd> {
         // a function value given a handle that is no parameter reads what that handle carries (`parameter_reads.rs`)
         let as_run = self.gives_a_captured_handle(expr);
         for part in BodyWalk::new(design).expression_children(kind) {
+            if self.names_what_the_call_reads(kind, part) {
+                continue;
+            }
             let mut part_staged = self.staged(part);
             if as_run {
                 part_staged.held = self.staged_as_run(part).held;

@@ -252,6 +252,12 @@ impl ValueTables {
         self.event_slot
     }
 
+    /// Whether the body being checked is of a function or a closure whose result is known to be no `Event`: it places no `at` (§13
+    /// rule 10).
+    pub(in crate::types) fn in_body_that_gives_no_event(&self) -> bool {
+        self.context == TypeCheckContext::Function && self.flow.exit.as_ref().and_then(|exit| exit.result.as_ref()).is_some_and(|result| *result != CheckedType::Event)
+    }
+
     /// Hand `expr` down as the one expression that may be an `Event`.
     pub(in crate::types) fn set_event_slot(&mut self, expr: BodyExpressionId) {
         self.event_slot = Some(expr);

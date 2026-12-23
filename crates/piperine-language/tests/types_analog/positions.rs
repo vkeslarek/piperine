@@ -804,7 +804,7 @@ mod one_fault_once {
     #[test]
     fn a_fault_already_said_is_not_the_chain() {
         // T645: the `E0450` at `y` says `ac_stim`; the one at `z` names the `ac_stim` written in it, not `y`
-        let found = FaultSource::diagnostics_of("module Top() { let y = ac_stim(1.0); let z = y + ac_stim(2.0); }");
+        let found = FaultSource::diagnostics_of("module Top(in clk: Bit) { }\ndigital for Top { on clk.rise() { let y = ac_stim(1.0); let z = y + ac_stim(2.0); } }");
         assert_eq!(found.iter().map(|(code, at, _)| (code.as_str(), at.as_str())).collect::<Vec<_>>(), [("E0450", "ac_stim(1.0)"), ("E0450", "y + ac_stim(2.0)")], "{found:?}");
         assert!(found[1].2.contains("`ac_stim`") && !found[1].2.contains("`y`"), "{}", found[1].2);
     }
