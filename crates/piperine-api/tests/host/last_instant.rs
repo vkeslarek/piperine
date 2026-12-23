@@ -23,8 +23,8 @@ pub module Ramp(p: Electrical, n: Electrical) { slope: f64 = 1000000.0; }\n\
 analog for Ramp { v(p, n) +> slope * now() + ac_stim(1.0); }\n\
 pub module Diode(p: Electrical, n: Electrical) {}\n\
 analog for Diode { i(p, n) +> 1e-14 * ((v(p, n) / 0.025852).exp() - 1.0); }\n\
-pub module Capacitor(p: Electrical, n: Electrical) { c: f64 = 1n; }\n\
-analog for Capacitor { i(p, n) +> ddt(c * v(p, n)); }\n\
+pub module Capacitor(p: Electrical, n: Electrical) { signal q: Charge; c: f64 = 1n; }\n\
+analog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(q); }\n\
 pub module Step(p: Electrical, n: Electrical) {}\n\
 analog for Step { v(p, n) +> (if is_static() { 0.0 } else { 1.0 }) + ac_stim(1.0); }\n\
 pub module Choosy(p: Electrical, n: Electrical) {}\n\
@@ -39,7 +39,7 @@ struct LastInstantBench;
 
 impl LastInstantBench {
     /// A divider of 1 kOhm over a conductance that reads 1/1000 when static and 1/3000 when not.
-    const CONDITIONAL: &'static str = "module Top() {\n signal a: Electrical;\n signal out: Electrical;\n let v1 = Source(a, gnd) { dc: 1.0 };\n let r1 = Resistor(a, out) { r: 1k };\n let m = Choosy(out, gnd);\n}\n";
+    const CONDITIONAL: &'static str = "module Top() {\n signal a: Electrical;\n signal mid: Electrical;\n let v1 = Source(a, gnd) { dc: 1.0 };\n let r1 = Resistor(a, mid) { r: 1k };\n let m = Choosy(mid, gnd);\n}\n";
 
     /// The divider of `CONDITIONAL` with a conductance that asks `is_operating_point()` in place of `is_static()`.
     const OPERATING: &'static str = "module Pointed(p: Electrical, n: Electrical) {}\nanalog for Pointed { i(p, n) +> v(p, n) / (if is_operating_point() { 1000.0 } else { 3000.0 }); }\n\
@@ -50,27 +50,27 @@ impl LastInstantBench {
     const TRANSISTOR: &'static str = "use std::spice::hisim::Hisim2;\nmodule Top() {\n signal d: Electrical;\n signal g: Electrical;\n let vd = Source(d, gnd) { dc: 1.0 };\n let vg = Ramp(g, gnd);\n \
         let m1 = Hisim2(d, g, gnd, gnd) { l: 1e-7, w: 1e-5, m: Some(1000000.0) };\n}\n";
 
-    /// A divider of two noisy resistors, 1 kOhm over 3 kOhm: 750 Ohm seen at `out`.
-    const DIVIDER: &'static str = "module Top() {\n signal a: Electrical;\n signal out: Electrical;\n let v1 = Source(a, gnd) { dc: 1.0 };\n let r1 = Resistor(a, out) { r: 1k };\n let r2 = Resistor(out, gnd) { r: 3k };\n}\n";
+    /// A divider of two noisy resistors, 1 kOhm over 3 kOhm: 750 Ohm seen at `mid`.
+    const DIVIDER: &'static str = "module Top() {\n signal a: Electrical;\n signal mid: Electrical;\n let v1 = Source(a, gnd) { dc: 1.0 };\n let r1 = Resistor(a, mid) { r: 1k };\n let r2 = Resistor(mid, gnd) { r: 3k };\n}\n";
 
     /// A diode behind 1 kOhm, fed by a ramp that reaches 1 V at 1 us.
-    const DIODE: &'static str = "module Top() {\n signal a: Electrical;\n signal out: Electrical;\n let v1 = Ramp(a, gnd);\n let r1 = Resistor(a, out) { r: 1k };\n let d = Diode(out, gnd);\n}\n";
+    const DIODE: &'static str = "module Top() {\n signal a: Electrical;\n signal mid: Electrical;\n let v1 = Ramp(a, gnd);\n let r1 = Resistor(a, mid) { r: 1k };\n let d = Diode(mid, gnd);\n}\n";
 
     /// A source whose value doubles once the clock raised `armed`, at 0.5 us, over 1 kOhm.
-    const ARMED: &'static str = "module Top() {\n signal out: Electrical;\n signal armed: Bit = false;\n let clock = Arm(armed);\n let s = Scaled(out, gnd, armed);\n let r1 = Resistor(out, gnd) { r: 1k };\n}\n";
+    const ARMED: &'static str = "module Top() {\n signal mid: Electrical;\n signal armed: Bit;\n let clock = Arm(armed);\n let s = Scaled(mid, gnd, armed);\n let r1 = Resistor(mid, gnd) { r: 1k };\n}\n";
 
     /// A node with the three equilibria -1, 0 and 1 V, on 1 nF, and a current the host sets.
-    const LATCH: &'static str = "module Top() {\n signal out: Electrical;\n let k1 = Kick(out, gnd);\n let g1 = Cubic(out, gnd);\n let c1 = Capacitor(out, gnd);\n}\n";
+    const LATCH: &'static str = "module Top() {\n signal mid: Electrical;\n let k1 = Kick(mid, gnd);\n let g1 = Cubic(mid, gnd);\n let c1 = Capacitor(mid, gnd);\n}\n";
 
     /// An RC low-pass, 1 kOhm and 1 nF, charging from 0 toward 1 V.
-    const RC: &'static str = "module Top() {\n signal a: Electrical;\n signal out: Electrical;\n let v1 = Step(a, gnd);\n let r1 = Resistor(a, out) { r: 1k };\n let c1 = Capacitor(out, gnd);\n}\n";
+    const RC: &'static str = "module Top() {\n signal a: Electrical;\n signal mid: Electrical;\n let v1 = Step(a, gnd);\n let r1 = Resistor(a, mid) { r: 1k };\n let c1 = Capacitor(mid, gnd);\n}\n";
 
     /// A mixed design: a source over 1 kOhm, beside a flag the clock raises at 0.5 us.
-    const MIXED: &'static str = "module Top() {\n signal out: Electrical;\n signal armed: Bit = false;\n let clock = Arm(armed);\n let v1 = Source(out, gnd) { dc: 1.0 };\n let r1 = Resistor(out, gnd) { r: 1k };\n}\n";
+    const MIXED: &'static str = "module Top() {\n signal mid: Electrical;\n signal armed: Bit;\n let clock = Arm(armed);\n let v1 = Source(mid, gnd) { dc: 1.0 };\n let r1 = Resistor(mid, gnd) { r: 1k };\n}\n";
 
     /// A source over 1 kOhm and a guard that records the voltage at each settled point and ends the run past 2.5 V.
     const GUARDED: &'static str = "module Guard(a: Electrical) {}\ndigital for Guard { on settle() { emit(\"seen\", v: v(a)); if v(a) > 2.5 { finish(); } } }\n\
-        module Top() {\n signal out: Electrical;\n let v1 = Source(out, gnd) { dc: 1.0 };\n let r1 = Resistor(out, gnd) { r: 1k };\n let guard = Guard(out);\n}\n";
+        module Top() {\n signal mid: Electrical;\n let v1 = Source(mid, gnd) { dc: 1.0 };\n let r1 = Resistor(mid, gnd) { r: 1k };\n let guard = Guard(mid);\n}\n";
 
     /// A session over `top` with the request of `analysis`.
     fn open(top: &str, analysis: &str, extra: RequestOverrides) -> Session {
@@ -79,14 +79,14 @@ impl LastInstantBench {
         std::fs::write(&file, format!("{PARTS}{top}")).expect("write");
         let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some(analysis.into()), ..extra };
-        let overrides = if overrides.print.is_empty() { RequestOverrides { print: vec!["out".into()], ..overrides } } else { overrides };
+        let overrides = if overrides.print.is_empty() { RequestOverrides { print: vec!["mid".into()], ..overrides } } else { overrides };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"))
     }
 
     /// A transient of `top` to 1 us, run to its stop, with its table.
     fn finished(top: &str) -> (Session, Table) {
-        LastInstantBench::finished_printing(top, &["out"])
+        LastInstantBench::finished_printing(top, &["mid"])
     }
 
     /// [`LastInstantBench::finished`] with the run's `print`.
@@ -112,9 +112,9 @@ impl LastInstantOutput {
         RequestAnalysis::Ac { from: 1e3, to: 1e3, grid: RequestGrid::Points(1) }
     }
 
-    /// The `noise` request of `out` at 1 kHz alone.
+    /// The `noise` request of `mid` at 1 kHz alone.
     fn noise() -> RequestAnalysis {
-        RequestAnalysis::Noise { output: "out".into(), input: None, from: 1e3, to: 1e3, grid: RequestGrid::Points(1) }
+        RequestAnalysis::Noise { output: "mid".into(), input: None, from: 1e3, to: 1e3, grid: RequestGrid::Points(1) }
     }
 
     /// The real in row `row`, column `column`.
@@ -145,7 +145,7 @@ fn a_dc_sweep_starts_from_the_instant() {
     let alone = alone.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(table.columns, alone.columns);
     for (row, level) in [1.0, 2.0, 3.0].into_iter().enumerate() {
-        let point = Point::new("armed", "v(out)", Coordinate::Sweep(level));
+        let point = Point::new("armed", "v(mid)", Coordinate::Sweep(level));
         ToleranceContract::DC_VOLTAGE.assert(&point, 2.0 * level, LastInstantOutput::real(&table, row, 1));
         ToleranceContract::DC_VOLTAGE.assert(&point, level, LastInstantOutput::real(&alone, row, 1));
     }
@@ -164,8 +164,8 @@ fn ac_linearizes_a_ramped_diode() {
         if middle + 1e3 * current(middle) > 1.0 { high = middle } else { low = middle }
     }
     let conductance = (current(low) + 1e-14) / 0.025852;
-    assert_eq!(table.columns, ["freq", "mag(Top.out)", "phase(Top.out)"]);
-    ToleranceContract::AC_MAGNITUDE.assert(&Point::new("diode", "mag(out)", Coordinate::Frequency(1e3)), 1.0 / (1.0 + 1e3 * conductance), LastInstantOutput::real(&table, 0, 1));
+    assert_eq!(table.columns, ["freq", "mag(Top.mid)", "phase(Top.mid)"]);
+    ToleranceContract::AC_MAGNITUDE.assert(&Point::new("diode", "mag(mid)", Coordinate::Frequency(1e3)), 1.0 / (1.0 + 1e3 * conductance), LastInstantOutput::real(&table, 0, 1));
 }
 
 #[test]
@@ -188,13 +188,13 @@ fn no_analysis_there_is_static() {
 fn no_analysis_there_is_an_operating_point() {
     // §11.1.1, §16.4 rule 2: `is_operating_point()` is true only where `is_static()` is, so the divider is 3/4 in each analysis
     // there and 1/2 in an `op` alone
-    let (mut session, _) = LastInstantBench::finished_printing(LastInstantBench::OPERATING, &["mid"]);
+    let (mut session, _) = LastInstantBench::finished(LastInstantBench::OPERATING);
     let at = |quantity| Point::new("pointed", quantity, Coordinate::OperatingPoint);
     let dc = RequestAnalysis::Dc { sweep: "v1.dc".into(), from: 1.0, to: 1.0, step: 1.0 };
     for (name, contract, analysis) in [("op", ToleranceContract::DC_VOLTAGE, RequestAnalysis::Op), ("dc", ToleranceContract::DC_VOLTAGE, dc), ("ac", ToleranceContract::AC_MAGNITUDE, LastInstantOutput::ac())] {
         contract.assert(&at(name), 0.75, LastInstantOutput::real(&LastInstantOutput::here(&mut session, analysis), 0, 1));
     }
-    let alone = LastInstantBench::open(LastInstantBench::OPERATING, "op", RequestOverrides { print: vec!["mid".into()], ..RequestOverrides::default() }).run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
+    let alone = LastInstantBench::open(LastInstantBench::OPERATING, "op", RequestOverrides::default()).run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
     ToleranceContract::DC_VOLTAGE.assert(&at("op alone"), 0.5, LastInstantOutput::real(&alone, 0, 1));
 }
 
@@ -231,10 +231,10 @@ fn an_operating_point_there_is_of_the_time_and_from_the_solution_of_the_transien
     latch.set("k1.level", HostValue::Real(0.0), At::Time(3e-6)).unwrap_or_else(|f| panic!("{f}"));
     latch.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
     let op = LastInstantOutput::here(&mut latch, RequestAnalysis::Op);
-    ToleranceContract::DC_VOLTAGE.assert(&Point::new("latch", "v(out)", Coordinate::Time(2e-5)), 1.0, LastInstantOutput::real(&op, 0, 1));
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("latch", "v(mid)", Coordinate::Time(2e-5)), 1.0, LastInstantOutput::real(&op, 0, 1));
     let mut alone = LastInstantBench::open(LastInstantBench::LATCH, "op", RequestOverrides::default());
     let alone = alone.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
-    ToleranceContract::DC_VOLTAGE.assert(&Point::new("latch alone", "v(out)", Coordinate::OperatingPoint), 0.0, LastInstantOutput::real(&alone, 0, 1));
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("latch alone", "v(mid)", Coordinate::OperatingPoint), 0.0, LastInstantOutput::real(&alone, 0, 1));
 }
 
 #[test]
@@ -276,7 +276,7 @@ fn another_analysis_or_state_is_refused() {
     let (code, text) = LastInstantOutput::refusal(session.analyze_here(RequestAnalysis::Op, &[], &mut Ignore));
     assert!(code == "P0012" && text.contains("suspended"), "{code}: {text}");
     session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
-    let tf = RequestAnalysis::Tf { input: "v1".into(), output: "out".into() };
+    let tf = RequestAnalysis::Tf { input: "v1".into(), output: "mid".into() };
     let (code, text) = LastInstantOutput::refusal(session.analyze_here(tf, &[], &mut Ignore));
     assert!(code == "P0010" && text.contains("`tf`"), "{code}: {text}");
     let mut op = LastInstantBench::open(LastInstantBench::RC, "op", RequestOverrides::default());
@@ -289,13 +289,13 @@ fn another_analysis_or_state_is_refused() {
 fn a_mixed_design_runs_each_analysis_with_the_entries_it_can_give() {
     // with no `print` of its own an analysis takes the entries of the run's `print` it can give: the discrete net `armed`
     // is in `op` and `dc`, and left out of `ac` and `noise`
-    let (mut session, transient) = LastInstantBench::finished_printing(LastInstantBench::MIXED, &["out", "armed"]);
+    let (mut session, transient) = LastInstantBench::finished_printing(LastInstantBench::MIXED, &["mid", "armed"]);
     let op = LastInstantOutput::here(&mut session, RequestAnalysis::Op);
     assert_eq!(op.rows.len(), 2);
     assert_eq!(op.rows[1][1], TableCell::Bool(true));
     let ac = LastInstantOutput::here(&mut session, LastInstantOutput::ac());
-    assert_eq!(ac.columns, ["freq", "mag(Top.out)", "phase(Top.out)"]);
-    ToleranceContract::AC_MAGNITUDE.assert(&Point::new("mixed", "mag(out)", Coordinate::Frequency(1e3)), 1.0, LastInstantOutput::real(&ac, 0, 1));
+    assert_eq!(ac.columns, ["freq", "mag(Top.mid)", "phase(Top.mid)"]);
+    ToleranceContract::AC_MAGNITUDE.assert(&Point::new("mixed", "mag(mid)", Coordinate::Frequency(1e3)), 1.0, LastInstantOutput::real(&ac, 0, 1));
     assert_eq!(LastInstantOutput::here(&mut session, LastInstantOutput::noise()).columns, ["freq", "onoise"]);
     assert_eq!(format!("{:?}", session.table()), format!("{transient:?}"));
 }
@@ -306,12 +306,12 @@ fn a_print_of_its_own_is_given_or_refused_by_name() {
     // refused as the analysis run alone refuses it
     let (mut session, _) = LastInstantBench::finished_printing(LastInstantBench::MIXED, &["armed"]);
     let print = |entries: &[&str]| entries.iter().map(|entry| entry.to_string()).collect::<Vec<_>>();
-    let ac = session.analyze_here(LastInstantOutput::ac(), &print(&["out"]), &mut Ignore).unwrap_or_else(|f| panic!("{f}"));
-    assert_eq!(ac.columns, ["freq", "mag(Top.out)", "phase(Top.out)"]);
-    let (code, text) = LastInstantOutput::refusal(session.analyze_here(LastInstantOutput::ac(), &print(&["out", "armed"]), &mut Ignore));
+    let ac = session.analyze_here(LastInstantOutput::ac(), &print(&["mid"]), &mut Ignore).unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!(ac.columns, ["freq", "mag(Top.mid)", "phase(Top.mid)"]);
+    let (code, text) = LastInstantOutput::refusal(session.analyze_here(LastInstantOutput::ac(), &print(&["mid", "armed"]), &mut Ignore));
     assert!(code == "E0801" && text.contains("`Top.armed`"), "{code}: {text}");
-    let (code, text) = LastInstantOutput::refusal(session.analyze_here(LastInstantOutput::noise(), &print(&["out"]), &mut Ignore));
-    assert!(code == "P0010" && text.contains("`out`"), "{code}: {text}");
+    let (code, text) = LastInstantOutput::refusal(session.analyze_here(LastInstantOutput::noise(), &print(&["mid"]), &mut Ignore));
+    assert!(code == "P0010" && text.contains("`mid`"), "{code}: {text}");
     let (code, text) = LastInstantOutput::refusal(session.analyze_here(RequestAnalysis::Op, &print(&["nothing"]), &mut Ignore));
     assert!(code == "E0801" && text.contains("`nothing`"), "{code}: {text}");
 }
