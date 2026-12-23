@@ -1,0 +1,64 @@
+//! A reaction that reads `ddt` of a signal (Part IV §12.1.12, §14.5.4): the derivative in the solution at the instant its event fired.
+
+/// The potential `1e6 t^2` volts: 0.3025 V at 0.55 ms, where it rises at 1100 V/s.
+module Parabola(p: Electrical) {}
+analog for Parabola { v(p, gnd) +> 1.0e6 * now() * now(); }
+
+/// Commits the rate of the charge `q`, 1 mC per volt of `a`, when `v(a)` rises through 0.3025 V, and holds it on `o`.
+module Sampled(a: Electrical, o: Electrical) {
+    signal q: Charge;
+    signal over: Tracked;
+    signal rate: Bit<f64> = 0.0;
+}
+analog for Sampled {
+    charge(q) +> 1m * v(a);
+    potential(over) +> v(a) - 0.3025;
+    v(o, gnd) +> rate;
+}
+digital for Sampled { on cross(over) { rate <- ddt(q); } }
+
+/// `Sampled` with the rate read by the `analog` block too and held by a local of the reaction: one derivative for both reads.
+module Shared(a: Electrical, o: Electrical) {
+    signal q: Charge;
+    signal over: Tracked;
+    signal rate: Bit<f64> = 0.0;
+    signal seen: Electrical;
+}
+analog for Shared {
+    charge(q) +> 1m * v(a);
+    potential(over) +> v(a) - 0.3025;
+    v(seen, gnd) +> 2.0 * ddt(q);
+    v(o, gnd) +> rate;
+}
+digital for Shared {
+    on cross(over) {
+        let doubled = v(seen);
+        let now_rate = ddt(q);
+        rate <- doubled - now_rate;
+    }
+}
+
+/// Two guards over the rate at the crossing, 1.1 C/s: the first holds, the second does not.
+module Guarded(a: Electrical, o: Electrical) {
+    signal q: Charge;
+    signal over: Tracked;
+    signal count: Bit<f64> = 0.0;
+}
+analog for Guarded {
+    charge(q) +> 1m * v(a);
+    potential(over) +> v(a) - 0.3025;
+    v(o, gnd) +> count;
+}
+digital for Guarded {
+    on cross(over) && ddt(q) > 1.0 { count <- 1.0; }
+    on cross(over) && ddt(q) > 1.2 { count <- 2.0; }
+}
+
+/// `Sampled` under the parabola.
+module SampledBench() { signal a: Electrical; signal o: Electrical; let drive = Parabola(a); let sampled = Sampled(a, o); }
+
+/// `Shared` under the parabola.
+module SharedBench() { signal a: Electrical; signal o: Electrical; let drive = Parabola(a); let shared = Shared(a, o); }
+
+/// `Guarded` under the parabola.
+module GuardedBench() { signal a: Electrical; signal o: Electrical; let drive = Parabola(a); let guarded = Guarded(a, o); }

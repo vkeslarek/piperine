@@ -420,8 +420,9 @@ later microstep.
 - **§12.1.11** A reaction body holds value statements (`let`, assignments to locals,
   `if`, `match`, loops, calls), commits and `emit`. It holds no placement (§8.3.4), no
   contribution and no definition. It reads named results of the body.
-- **§12.1.12** A reaction body **MAY** probe and read the environment (§14.1, §14.4). A named
-  expression it reads is evaluated at its instant (§8.2.25).
+- **§12.1.12** A reaction body **MAY** probe and read the environment (§14.1, §14.4). It **MAY** read `ddt` of a carrier: the
+  derivative in the solution at the instant its event fired (§14.5.4, §12.1.5). A named expression it reads is evaluated at its
+  instant (§8.2.25).
 - **§12.1.13** The delay of `after` is an `f64` expression in seconds, evaluated when the commit is
   made.
 - **§12.1.14** A statement, for §12.1.4, is one `commit` of one elaborated reaction of one
@@ -451,7 +452,8 @@ later microstep.
   either order. This behavior is the **transport delay**.
 - **§12.1.5** **Probes read the latest solution at the instant** the event fired: at `(t, n)`,
   the solution at `t`, solved in §15 step 1 on the left value (§15 step 3.3). A reaction that probes makes its instant a time point of
-  the solver (§17.2).
+  the solver (§17.2). A function over a carrier read there (`ddt`, `delay`, `last_accepted`, `convolve`, `limit`) reads
+  what §14 gives it for a reaction (§14 rule 7; §14.5.4, §14.7.5, §14.14.9, §14.15.9).
 - **§12.1.6** **A reaction never suspends.** It runs to completion at its instant. A sequence over
   time is visible state (§12.2).
 - **§12.1.15** A reaction runs at most once per microstep, however many of the events in its head

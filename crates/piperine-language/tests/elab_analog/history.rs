@@ -136,3 +136,17 @@ fn hist01_ac6_cross_limit_over_carrier_ir_equals_main() {
         }
     }
 }
+
+#[test]
+fn a_reaction_reads_the_derivative_site_of_the_carrier() {
+    // §12.1.12: a `ddt` in a reaction is the site of its branch, whatever locals the reaction holds: the state is an expression of
+    // the body, and the reads of the `analog` block and of a second reaction are reads of the same site
+    let items = "signal q: Charge; signal over: Tracked; signal r: Bit<f64> = 0.0;";
+    let held = "charge(q) +> c * v(a, o); potential(over) +> v(a) - 0.5;";
+    let reaction = "digital for M { on cross(over) { let floor = v(o); let rate = ddt(q); r <- rate - floor; } }";
+    let ir = Histories::design(reaction, items, held);
+    assert_eq!(Histories::derivative_states(&ir), ["(c * probe(a, o))"]);
+    let twice = "digital for M { on cross(over) { r <- ddt(q); } on cross(a) && ddt(q) > 0.0 { r <- 0.0; } }";
+    let ir = Histories::design(twice, items, &format!("{held} i(a, o) +> 2.0 * ddt(q);"));
+    assert_eq!(Histories::derivative_states(&ir), ["(c * probe(a, o))"]);
+}

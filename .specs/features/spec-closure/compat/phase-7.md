@@ -103,11 +103,16 @@ buck's `A2D` body gains two `observable` lines. The `ABSTOL` of `Charge` and `Fl
   `Continuous` nature: the bound of the declaration refuses it, no rule of its own.
 - *Written otherwise*: `ttol` and `etol` of `cross` follow `b`, so a call that gave them by position names them (`cross(over, ttol: 1p)`);
   `limit(v(a, k), f, seed)` is `limit(a, f, seed, b: k)`. `above(a, ttol, etol)` keeps its positions: it has no second node.
-- *Legal after*: `limit` in a `fn` and a closure (one site per written call and expansion). A `cross` in a `fn` or a reaction body gets the
-  code an edge gets there (`E0441`), no longer `E0350`; `let c = cross(p);` in an `analog` block stays legal.
+- *Legal after*: `limit` in a `fn` and a closure (one site per written call and expansion). A `cross` in a `fn` or a reaction body is judged as an edge is there: the `Event` a function returns to an event head, and otherwise the
+  code an edge gets (`E0441`), no longer `E0350`; `let c = cross(p);` in an `analog` block stays legal.
 - *The same*: the watch, the site, the seed and the unlimited value of a call whose operand was a branch or an expression now held by an
   explicit node (`hist01_ac6_cross_limit_over_carrier_ir_equals_main`), and so every located time and every Newton iterate. A port of
   a library module that only reads the potential of its node keeps the node explicit, so `above(over)` adds no unknown.
 - *Not observable*: a `let` that holds a `limit` and is read many times is one site as before; the IR check admits a site read at the top of the
   block and again under a condition, which needs no `enabled` flag because the block already ran it.
 - The instance list loses the `#[k]` paths of `cross` and `limit`.
+
+**T499, a reaction reads `ddt` of a carrier.** Nothing that ran changes. `ddt(q)` written in a reaction body, a guard or the value of a commit,
+legal since T497, is the derivative site of its branch that a body `let` read there already (`an_event_reads_the_derivative_of_the_step`):
+one private continuous pin for the branch, whatever the number of reads, holding the rate of the accepted point (ABI §6.1, T496). Pinned from source by
+`reactions::hist02_ac5_reaction_reads_ddt_q_instant_event` and in the IR by `a_reaction_reads_the_derivative_site_of_the_carrier`.
