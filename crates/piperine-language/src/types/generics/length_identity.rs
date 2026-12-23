@@ -130,6 +130,6 @@ impl GenericsSolver<'_, '_> {
         use crate::types::CheckedType;
         let (CheckedType::Array(_, written), CheckedType::Array(_, wanted)) = (found, expected) else { return false };
         let Some(current) = self.state.generics.generic_item() else { return false };
-        matches!((written, wanted), (Length::Generic(ConstTerm::Expression(_)), Length::Generic(ConstTerm::Expression(_)))) && written != wanted && self.is_written_in_the_definition(written, current)
+        matches!((written, wanted), (Length::Generic(ConstTerm::Expression(_)), Length::Generic(ConstTerm::Expression(_) | ConstTerm::Given(_)))) && written != wanted && self.is_written_in_the_definition(written, current)
     }
 }

@@ -3,6 +3,7 @@
 pub(super) mod argument_match;
 pub(super) mod bounds;
 mod generic_values;
+pub(super) mod given_expression;
 pub(super) mod generics;
 pub(super) mod inference;
 mod length_identity;

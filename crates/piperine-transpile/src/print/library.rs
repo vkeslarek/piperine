@@ -391,7 +391,8 @@ impl LibraryPrinter {
     }
 
     /// No two Rust functions of a body print as one name: an MSL name and a variant name
-    /// (`rev3~1` prints as `rev3_v1`) may spell alike, and that is refused, not shadowed.
+    /// (`rev3~1` prints as `rev3_v1`) may spell alike, and that is refused, not shadowed. Two names that differ
+    /// only in letter case never do ([`Text::identifier`]).
     fn distinct(body: &piperine_ir::Body<'_>, names: &[String]) -> Result<(), TranspileError> {
         let mut seen = BTreeSet::new();
         for (k, name) in names.iter().enumerate() {

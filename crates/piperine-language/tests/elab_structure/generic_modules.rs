@@ -180,3 +180,31 @@ fn a_trait_constant_folds_at_the_instantiation() {
     assert_eq!(given("Top.lit"), piperine_ir::TypeConstant::Bool(true));
     assert_eq!(given("Top.dark"), piperine_ir::TypeConstant::Bool(false));
 }
+
+#[test]
+fn what_a_generic_module_writes_folds_under_the_arguments_of_its_instance() {
+    // T894 (fault F6; §8.1.1, §8.1.16, §8.1.19): the `where` of a param, the value a child is given and the default of a param that
+    // a later default reads each call or read what depends on `N`, and each is folded for the instance: `N` is 2 or 3 as it is placed
+    let items = "fn is_pair<const N: usize>(m: [f64; N]) -> bool { N == 2 }\n\
+                 fn total<const N: usize>(m: [f64; N]) -> f64 { if N == 3 { m[0] * 3.0 } else { 0.0 } }\n\
+                 module Child(a: Electrical) { sum: f64 = 1.0; }\n\
+                 module Pair<const N: usize>(a: [Electrical; N]) { r: [f64; N] where is_pair(r); }\n\
+                 module Given<const N: usize>(a: Electrical) { r: [f64; N]; let c = Child(a) { sum: total(r) }; }\n\
+                 module Keyed<const N: usize>(a: Electrical) { base: f64 = if N == 2 { 1.5 } else { 0.5 }; twice: f64 = base * 2.0; }\n\
+                 module Around<const N: usize>(a: Electrical) { let two = Keyed::<2>(a); let three = Keyed::<3>(a); }\n";
+    let top = |body: &str| format!("{items}module Top() {{ signal x: Electrical; signal pair: [Electrical; 2]; signal trio: [Electrical; 3]; {body} }}\n");
+
+    let ir = ModuleElaboration::run(&top("let p = Pair(pair) { r: [1.0, 1.0] }; let g = Given::<3>(x) { r: [2.0, 2.0, 2.0] }; let o = Around::<3>(x);"), "Top").unwrap_or_else(|found| panic!("{found:?}"));
+    assert!(ir.check().is_empty(), "{:?}", ir.check());
+    assert!(ir.instance_at("Top.p").is_some());
+    let sum = ir.instance_at("Top.g.c").and_then(|child| child.param(0).copied());
+    assert_eq!(sum, Some(piperine_ir::TypeConstant::Real(piperine_ir::IrReal::new(6.0))), "three of 2.0");
+    for (path, twice) in [("Top.o.two", 3.0), ("Top.o.three", 1.0)] {
+        let held = ir.instance_at(path).and_then(|keyed| keyed.param(1).copied());
+        assert_eq!(held, Some(piperine_ir::TypeConstant::Real(piperine_ir::IrReal::new(twice))), "the defaults of {path} read its own `N`, whatever the `N` around it");
+    }
+
+    // the same `where` at three elements is false, and is the refusal of a `where`
+    let found = ModuleElaboration::refused(&top("let p = Pair(trio) { r: [1.0, 1.0, 1.0] };"), "Top");
+    assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0317"], "{found:?}");
+}

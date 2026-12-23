@@ -426,8 +426,8 @@ impl DigitalLowering<'_, '_, '_> {
             }
             // a type with a hand-written `impl Default` starts at what its `default` returns (`Logic<N>`: every level X)
             (CheckedType::Struct(nominal) | CheckedType::Enum(nominal), _) if self.state.impls.has_written_default(ty) => return self.written_default(ty, nominal, stored),
-            (CheckedType::Struct(Nominal { declaration: struct_decl, .. }), ValueType::Struct(id)) if self.state.types.derives(*struct_decl, crate::pom::LanguageItem::Default) => {
-                let fields: Vec<CheckedType> = self.state.types.fields(*struct_decl)?.iter().map(|field| field.value_type.clone()).collect();
+            (CheckedType::Struct(nominal), ValueType::Struct(id)) if self.state.types.derives(nominal.declaration, crate::pom::LanguageItem::Default) => {
+                let fields: Vec<CheckedType> = self.values().fields_of_instance(nominal.declaration, nominal).into_iter().map(|field| field.value_type).collect();
                 let held = self.state.values.type_arena.field_types(*id).to_vec();
                 (None, fields.iter().zip(&held).map(|(field, held)| self.default_constant(field, held)).collect::<Option<Vec<_>>>()?)
             }

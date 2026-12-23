@@ -19,6 +19,7 @@ use crate::elaboration::digital::resolvers::{DeclaredNet, ResolvedUse};
 use crate::refusal::forms::ValueForm;
 use crate::msl::{Diagnostic, Span};
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, FileId};
+use crate::types::Substitution;
 use piperine_ir::NodeRole;
 
 /// One placement about to become an instance.
@@ -78,9 +79,14 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// Place `placing`, then its children. `stack` holds the modules being placed above it; a chain of generic module
-    /// instances may be a thousand deep, so each level runs on a stack segment of its own when the stack runs low.
+    /// instances may be a thousand deep, so each level runs on a stack segment of its own when the stack runs low. What is
+    /// written in the module (a default, a `where`, a param value of a child) reads the generic arguments of the instance.
     fn place(&mut self, placing: Placing, stack: &mut Vec<BodyKey>) -> Option<Placed> {
-        crate::stack::Stack::wide(|| self.place_instance(placing, stack))
+        let own = placing.instance.as_ref().map_or_else(Substitution::new, |instance| self.instance_substitution(instance.item, &instance.arguments));
+        let outer = self.elaboration.state.constants.set_substitution(own);
+        let placed = crate::stack::Stack::wide(|| self.place_instance(placing, stack));
+        self.state.constants.set_substitution(outer);
+        placed
     }
 
     /// [`StructureLowering::place`] on the stack it runs on.
@@ -355,9 +361,10 @@ impl StructureLowering<'_, '_, '_> {
             let given = placing.given.iter().find(|(i, _, _)| *i as usize == index).map(|(_, value, _)| *value);
             let chosen = match self.host_override(placing.module, &placing.path, plans, index, (placing.file, placing.span)).or(given) {
                 Some(value) => Some(value),
-                None => match self.default_of_instance(placing, param, &bindings) {
+                None => match self.default_at(param, &bindings) {
                     Ok(value) => value,
-                    Err(()) => {
+                    Err(fault) => {
+                        self.const_fault(&fault, "a param default");
                         ok = false;
                         continue;
                     }
@@ -420,16 +427,5 @@ impl StructureLowering<'_, '_, '_> {
             }
         }
         ok.then_some((values, bindings))
-    }
-
-    /// The default of `param` at `placing`, folded over the values its earlier params take there (`bound`) under the arguments of
-    /// the instance of a generic module it places. `Err` after the diagnostic of a default that does not fold.
-    fn default_of_instance(&mut self, placing: &Placing, param: &ParamPlan, bound: &Bindings) -> Result<Option<TypeConstant>, ()> {
-        let outer = placing.instance.as_ref().map(|instance| self.elaboration.state.constants.set_substitution(self.instance_substitution(instance.item, &instance.arguments)));
-        let folded = self.default_at(param, bound);
-        if let Some(outer) = outer {
-            self.state.constants.set_substitution(outer);
-        }
-        folded.map_err(|fault| self.const_fault(&fault, "a param default"))
     }
 }

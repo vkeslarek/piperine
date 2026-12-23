@@ -9,6 +9,7 @@ use std::collections::BTreeSet;
 
 use piperine_ir::{Child, ChildValue, TypeConstant, NodeRole, Terminal};
 
+use super::body::ParamPlan;
 use super::bundles::PortBindings;
 use crate::elaboration::constants::{Bindings, ConstFault};
 use super::generation::Iteration;
@@ -18,7 +19,7 @@ use super::templates::TemplateValue;
 use crate::refusal::forms::StructureForm;
 use crate::msl::Diagnostic;
 use crate::pom::{CallClass, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, FileId, PomResolution, StructClass};
-use crate::types::CheckedType;
+use crate::types::{CheckedType, Substitution};
 
 /// A placement, as instance placement needs it.
 #[derive(Clone)]
@@ -180,7 +181,7 @@ impl StructureLowering<'_, '_, '_> {
         }
         let plan = self.plans_of(module, instance).and_then(|plans| plans.iter().find(|p| p.declaration == key)).cloned();
         let default = match (written, plan) {
-            (None, Some(plan)) => match self.default_at(&plan, earlier) {
+            (None, Some(plan)) => match self.default_of_instance(instance, &plan, earlier) {
                 Ok(default) => default,
                 Err(fault) => {
                     self.const_fault(&fault, "a param default");
@@ -197,6 +198,16 @@ impl StructureLowering<'_, '_, '_> {
                 None
             }
         }
+    }
+
+    /// The default of `plan`, a param of a module placed as `instance`, folded over the params before it (`earlier`) under the
+    /// generic arguments of the instance, not those of the body that places it.
+    fn default_of_instance(&mut self, instance: Option<&FunctionInstance>, plan: &ParamPlan, earlier: &Bindings) -> Result<Option<TypeConstant>, ConstFault> {
+        let own = instance.map_or_else(Substitution::new, |instance| self.instance_substitution(instance.item, &instance.arguments));
+        let outer = self.elaboration.state.constants.set_substitution(own);
+        let folded = self.default_at(plan, earlier);
+        self.state.constants.set_substitution(outer);
+        folded
     }
 
     /// Whether the placement `call` is written through an expression that is no name (`(if c { .. } else { .. })(x)`): a choice of

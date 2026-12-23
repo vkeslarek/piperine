@@ -5,13 +5,11 @@
 //! discharges it when it instantiates the item, naming the item and its arguments in the
 //! error. A call substitutes the arguments it infers and folds the lengths they decide.
 
-use std::collections::BTreeMap;
-
 use crate::msl::Span;
 use crate::pom::{DeclarationId, BodyExpressionId, FileId};
 
 use super::GenericsSolver;
-use crate::types::{CheckedType, ConstTerm, GenericValue, Length, Nominal, Substitution};
+use crate::types::{CheckedType, ConstTerm, Length, Substitution};
 
 /// One check a generic item owes at each instantiation.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -95,36 +93,9 @@ impl GenericsSolver<'_, '_> {
         self.defer(Obligation::Constant { expression: expr, file, span, under });
     }
 
-    /// `ty` with the arguments of `substitution` replaced, and each array length that is an
-    /// expression over const parameters folded now that their values are known.
+    /// `ty` with the arguments of `substitution` replaced, and each const term that is an expression over const parameters
+    /// folded now that their values are known ([`Substitution::instantiate`]).
     pub(in crate::types) fn substitute(&self, substitution: &Substitution, ty: &CheckedType) -> CheckedType {
-        self.fold_lengths(&substitution.apply(ty), &substitution.const_values())
-    }
-
-    /// `nominal` with the lengths its type arguments hold folded, as [`Self::fold_lengths`] does for any type.
-    fn fold_nominal_lengths(&self, nominal: &Nominal, values: &BTreeMap<DeclarationId, u128>) -> Nominal {
-        let arguments = nominal.arguments.iter().map(|argument| match argument {
-            GenericValue::Type(held) => GenericValue::Type(self.fold_lengths(held, values)),
-            other => other.clone(),
-        });
-        Nominal { declaration: nominal.declaration, arguments: arguments.collect() }
-    }
-
-    /// Folds the lengths of `ty` that are expressions, with the const parameters in `values`.
-    fn fold_lengths(&self, ty: &CheckedType, values: &BTreeMap<DeclarationId, u128>) -> CheckedType {
-        match ty {
-            CheckedType::Array(element, length) => {
-                let folded = match length {
-                    Length::Generic(ConstTerm::Expression(expr)) => crate::types::value::lengths::IntegerFolder::with_values(self.state.design, values.clone()).fold(*expr, 16).and_then(|n| u64::try_from(n).ok()).map_or_else(|| length.clone(), Length::Fixed),
-                    other => other.clone(),
-                };
-                CheckedType::Array(Box::new(self.fold_lengths(element, values)), folded)
-            }
-            CheckedType::Struct(nominal) => CheckedType::Struct(self.fold_nominal_lengths(nominal, values)),
-            CheckedType::Enum(nominal) => CheckedType::Enum(self.fold_nominal_lengths(nominal, values)),
-            CheckedType::Tuple(items) => CheckedType::Tuple(items.iter().map(|item| self.fold_lengths(item, values)).collect()),
-            CheckedType::Fn(params, ret, capture) => CheckedType::Fn(params.iter().map(|param| self.fold_lengths(param, values)).collect(), Box::new(self.fold_lengths(ret, values)), capture.clone()),
-            other => other.clone(),
-        }
+        substitution.instantiate(self.state.design, ty)
     }
 }

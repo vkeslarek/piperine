@@ -183,3 +183,11 @@ Behaves-otherwise: `o.some`, `o.value` of a table are now `o` (`None` or `Some`)
 an `Option`'s, is `E0802`. Re-pinned: `piperine-cli/tests/commands/run.rs` (`an_option_cell_prints_none_or_the_value`),
 `piperine-api/src/table.rs` (the absent cell), `piperine-python/tests/test_table.py`, `test_csv.py`, `test_dataframes.py`. Both
 rows are in the ledger and in spec.md's tables, marked PARA REVISÃO.
+
+## T896: a param read through a `let` or an `if` is structural
+
+Accepted-after: a value over a `let`, an `if` or a block given to a param that fixes structure (was `P0001`), in a generic module
+too. Behaves-otherwise, as §11 rule 3 and §8.1.2 already say: a contribution selector over a body `let` or an `if` of params fixes
+the kind of its branch at elaboration, so those params are structural and a host `set` of one during a run is `E0803`. The row is in
+spec.md "Runs today, behaves otherwise after" and in the ledger, approved by the user on 2026-12-23. No test of
+the head pins the earlier behaviour (grep of the `if` and `match` selectors of every `analog` block with a potential contribution).
