@@ -5,10 +5,11 @@
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-use piperine_api::{CsvTable, JsonRecord, RenderNumber, TableCell, Failure, RecordField, RequestOverrides, Project, Record, RunSink, RunSpec, Session, Settings, Table, Verdict};
+use piperine_api::{Batch, CsvTable, JsonRecord, RenderNumber, TableCell, Failure, RecordField, RequestOverrides, Project, Record, RunSink, RunSpec, Session, Settings, Table, Verdict};
 
 use crate::cli::Out;
 use crate::commands::Locate;
+use crate::commands::batch::BatchCommand;
 use crate::exit::CliExit;
 use crate::render::diagnostic::DiagnosticReport;
 use crate::render::record::RecordLine;
@@ -128,12 +129,7 @@ impl RunCommand {
     /// `fatal` of the model, 2 for a run that cannot be chosen.
     pub fn execute(&self, out: &Out, err: &mut dyn Write) -> CliExit {
         match self.attempt(out, err) {
-            Ok(None) => CliExit::Done,
-            Ok(Some(fatal)) => {
-                // a closed standard error leaves nothing to tell; the command fails either way
-                let _ = writeln!(err, "{}", Self::fatal_line(&fatal));
-                CliExit::Failed
-            }
+            Ok(exit) => exit,
             Err(CommandRunStop::Failed(failure)) => {
                 // a closed standard error leaves nothing to tell; the command fails either way
                 let _ = DiagnosticReport::write(&failure, err);
@@ -150,8 +146,8 @@ impl RunCommand {
         }
     }
 
-    /// Runs the selected analysis and writes its output, returning any fatal record or failure.
-    fn attempt(&self, out: &Out, err: &mut dyn Write) -> Result<Option<Record>, CommandRunStop> {
+    /// Runs the selected analysis, or the batch its request asks, and writes its output, returning the exit code or the failure.
+    fn attempt(&self, out: &Out, err: &mut dyn Write) -> Result<CliExit, CommandRunStop> {
         if let Some(message) = &self.refused {
             return Err(CommandRunStop::Failed(Failure::Host { code: "P0010", message: message.clone() }));
         }
@@ -164,6 +160,9 @@ impl RunCommand {
         let name = if self.lone().is_some() { None } else { self.target.as_deref() };
         let (mut spec, settings) = self.selected(&project, name)?;
         let base = self.base(&project)?;
+        if let Some(batch) = Batch::of(&spec)? {
+            return Ok(BatchCommand { project: &project, spec: &spec, batch: &batch, settings: &settings, base: &base, judge: false }.run(out, err));
+        }
         // DP-38: `--csv` is written as the run goes, a row at a time, unless a plot needs the rows kept
         if let (Some(file), None) = (&spec.csv, &spec.plot) {
             spec.options.table_file = Some(base.join(file));
@@ -182,7 +181,10 @@ impl RunCommand {
         let table = table?;
         let fatal = live.fatal.clone();
         Self::write_result(&spec, &session, &table, &base, out)?;
-        Ok(fatal)
+        let Some(fatal) = fatal else { return Ok(CliExit::Done) };
+        // a closed standard error leaves nothing to tell; the command fails either way
+        let _ = writeln!(err, "{}", Self::fatal_line(&fatal));
+        Ok(CliExit::Failed)
     }
 
     /// Where the records of the run go: the file `--records` names, else the terminal.
@@ -249,7 +251,7 @@ impl RunCommand {
     }
 
     /// Writes `text` to `file` (under `base` when relative), replacing whatever was there.
-    fn replace(base: &Path, file: &Path, text: &[u8]) -> Result<(), Failure> {
+    pub(crate) fn replace(base: &Path, file: &Path, text: &[u8]) -> Result<(), Failure> {
         let target = base.join(file);
         std::fs::write(&target, text).map_err(|error| Failure::Io { path: file.to_path_buf(), error })
     }

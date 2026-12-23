@@ -85,3 +85,15 @@ fn an_unknown_command_or_flag_exits_2() {
         assert!(out.stdout.is_empty(), "{args:?}: nothing on standard output: {}", PiperineProcess::text(&out.stdout));
     }
 }
+
+#[test]
+fn smo02_the_batch_flags_are_listed() {
+    // SMO-02: `run` takes the four flags of a batch; an optimization is written as a key alone (U2 (a))
+    let help = PiperineProcess::piperine(&["run", "--help"]);
+    assert_eq!(help.status.code(), Some(0), "{}", PiperineProcess::text(&help.stderr));
+    let text = PiperineProcess::text(&help.stdout);
+    for flag in ["--sweeps <AXIS>", "--mc <KEY=VALUE,..>", "--vary <ENTRY>", "--jobs <N>"] {
+        assert!(text.contains(flag), "`{flag}` in\n{text}");
+    }
+    assert!(!text.contains("--optimize"), "{text}");
+}

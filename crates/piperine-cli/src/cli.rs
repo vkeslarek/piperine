@@ -188,6 +188,10 @@ const COMMANDS: &[CommandRow] = &[
             ArgumentRow { id: "z0", kind: ArgumentKind::Reals { value: "OHMS,.." }, help: "sp: the reference impedance of every port, or one for each (default 50)" },
             ArgumentRow { id: "fourier", kind: ArgumentKind::Real { value: "HERTZ" }, help: "transient, pss: the fundamental of a Fourier table of each printed signal" },
             ArgumentRow { id: "harmonics", kind: ArgumentKind::Count { value: "N" }, help: "transient, pss: how many harmonics each Fourier table has, 1 to 99 (default 9)" },
+            ArgumentRow { id: "sweeps", kind: ArgumentKind::Texts { value: "AXIS" }, help: "one axis of a sweep: <path>=<from>:<to>:<step> or <path>=<v1>,<v2>,.. (repeatable)" },
+            ArgumentRow { id: "mc", kind: ArgumentKind::Text { value: "KEY=VALUE,.." }, help: "a Monte Carlo run: draws=<n>,seed=<s>" },
+            ArgumentRow { id: "vary", kind: ArgumentKind::Texts { value: "ENTRY" }, help: "a param drawn: <param>=<dist>,<key>=<value>,.. (repeatable)" },
+            ArgumentRow { id: "jobs", kind: ArgumentKind::Count { value: "N" }, help: "how many points of a batch run at once (default one for each core)" },
         ],
     },
     CommandRow {
@@ -442,10 +446,10 @@ impl Cli {
             harmonics: count("harmonics"),
             table_file: None,
             record_file: None,
-            sweeps: Vec::new(),
-            mc: None,
-            vary: Vec::new(),
-            jobs: None,
+            sweeps: texts("sweeps"),
+            mc: text("mc"),
+            vary: texts("vary"),
+            jobs: count("jobs").map(|jobs| jobs as usize),
         }
     }
 
@@ -573,7 +577,7 @@ mod tests {
         let flags = [
             "bench", "top", "analysis", "stop", "max-step", "print-step", "sweep", "from", "to", "step", "per-decade", "points", "print", "stream", "param", "csv", "records", "plot", "all-checks",
             "reltol", "abstol", "vntol", "trtol", "temp", "resolution", "maxrounds", "maxmicro", "max-steps", "ttol", "dt-min", "nodeset", "input", "output", "wrt", "period", "tstab", "simparam",
-            "ports", "z0", "fourier", "harmonics",
+            "ports", "z0", "fourier", "harmonics", "sweeps", "mc", "vary", "jobs",
         ];
         let command = Cli::command();
         let run = command.find_subcommand("run").expect("a `run` command");
@@ -591,6 +595,7 @@ mod tests {
             "--nodeset", "Top.b=0", "--input", "v1", "--output", "Top.out", "--wrt", "r1.r", "--wrt", "r2.r", "--period", "1e-3", "--tstab", "5e-3",
             "--simparam", "gain=2", "--simparam", "bias=0.5",
             "--ports", "in,out", "--ports", "x", "--z0", "50,75", "--fourier", "1e3", "--harmonics", "5",
+            "--sweeps", "r1.r=1e3,2e3", "--sweeps", "c1.c=1e-9:3e-9:1e-9", "--mc", "draws=8,seed=7", "--vary", "r1.r=normal,rel=0.01", "--jobs", "2",
         ];
         let Ok(Invocation::Run { target, overrides, .. }) = Cli::parse(args) else { panic!("the flags parse as a run") };
         assert_eq!(target.as_deref(), Some("x"));
@@ -639,10 +644,10 @@ mod tests {
             harmonics: Some(5),
             table_file: None,
             record_file: None,
-            sweeps: Vec::new(),
-            mc: None,
-            vary: Vec::new(),
-            jobs: None,
+            sweeps: vec!["r1.r=1e3,2e3".into(), "c1.c=1e-9:3e-9:1e-9".into()],
+            mc: Some("draws=8,seed=7".into()),
+            vary: vec!["r1.r=normal,rel=0.01".into()],
+            jobs: Some(2),
         };
         assert_eq!(overrides, want);
         // a flag not given leaves its field alone, and a bad value is a usage error

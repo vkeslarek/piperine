@@ -11,6 +11,23 @@ use crate::request::RunSpec;
 use crate::table::Table;
 
 impl Sweep {
+    /// How many points the sweep has, the product of its axes' values, read without a design: what a host says before it
+    /// runs one. `P0010` for a sweep with no axis, an axis with no point, or more points than a batch numbers.
+    pub fn point_count(&self) -> Result<usize, Failure> {
+        let refused = |message: &str| Failure::Host { code: "P0010", message: message.to_string() };
+        if self.axes.is_empty() {
+            return Err(refused("`sweeps` has no axis"));
+        }
+        let mut points: u32 = 1;
+        for axis in &self.axes {
+            points = u32::try_from(axis.values()?.len())
+                .ok()
+                .and_then(|count| points.checked_mul(count))
+                .ok_or_else(|| refused("the grid of `sweeps` has more points than a batch numbers"))?;
+        }
+        Ok(points as usize)
+    }
+
     /// The run of `spec` at every point of the grid, on `design`, as one table: a column per axis, named by its param's full
     /// path, then the columns of the first point that ran; each row of a point after the point's values. Every point reaches
     /// `sink`; one that failed, or whose columns are not the first one's (`P0010`), adds no row and the sweep goes on.
@@ -79,6 +96,7 @@ impl SweepTable {
 #[cfg(test)]
 mod tests {
     use super::SweepTable;
+    use crate::batch::{Sweep, SweepAxis};
     use crate::failure::Failure;
     use crate::host_value::HostValue;
     use crate::table::{Table, TableCell};
@@ -112,6 +130,20 @@ mod tests {
         let whole = table.table();
         assert_eq!(whole.columns, ["Top.r", "a", "c"]);
         assert_eq!(whole.rows, [vec![TableCell::Real(1.0), TableCell::Real(1.0), TableCell::Real(1.0)]]);
+    }
+
+    #[test]
+    fn a_sweep_counts_the_product_of_its_axes() {
+        let list = SweepAxis::Values { param: "r1.r".into(), values: vec![HostValue::Real(1.0), HostValue::Real(2.0), HostValue::Real(3.0)] };
+        let steps = SweepAxis::Linear { param: "c1.c".into(), from: 1.0, to: 2.0, step: 1.0 };
+        assert_eq!(Sweep { axes: vec![list.clone(), steps] }.point_count().unwrap_or_else(|f| panic!("{f}")), 6);
+        let empty = SweepAxis::Values { param: "c1.c".into(), values: Vec::new() };
+        for sweep in [Sweep { axes: Vec::new() }, Sweep { axes: vec![list, empty] }] {
+            match sweep.point_count() {
+                Err(Failure::Host { code: "P0010", .. }) => {}
+                other => panic!("{sweep:?}: P0010, found {other:?}"),
+            }
+        }
     }
 
     #[test]
