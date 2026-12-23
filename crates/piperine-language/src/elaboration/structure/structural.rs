@@ -1169,10 +1169,10 @@ impl StructureLowering<'_, '_, '_> {
             self.report(at.0, crate::msl::Diagnostic::new("E0803", message, at.1, "a `str` param is bound in the source"));
             return None;
         }
-        // D13: the host has no text for a template; the param is bound in the source.
+        // D13: the host has no text for a template; the param is bound in the source (§8.1.19, §23.1 rule 7).
         if self.is_template_param(key) {
             let message = format!("`{path}.{}` is a module-typed param: it is bound in the source, a host cannot give it the value {given:?}", plans[index].name);
-            self.report(at.0, crate::msl::Diagnostic::new("E0802", message, at.1, "a module-typed param is bound in the source"));
+            self.report(at.0, crate::msl::Diagnostic::new("E0803", message, at.1, "a module-typed param is bound in the source"));
             return None;
         }
         match (&given, plans[index].default) {
