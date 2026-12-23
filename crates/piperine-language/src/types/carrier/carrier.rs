@@ -70,7 +70,7 @@ impl CarrierTyping<'_, '_> {
             let table = crate::types::analog::nature::ResolveImpls::new(self).of(nature);
             self.state.result.resolve_tables.insert(nature, table);
         }
-        if NatureRules::of_carrier(self.state.design, nature, &value).resolved {
+        if NatureRules::of_carrier(&self.state.traits, nature, &value).resolved {
             crate::types::analog::nature::ResolveImpls::new(self).bounds_hold(nature, &value, (file, span));
         }
         Some(CheckedType::Carrier { nature, value: Box::new(value) })
@@ -316,7 +316,7 @@ impl CarrierTyping<'_, '_> {
     /// resolved carrier is not this rule's (until the resolved carriers are typed it stays `P0001`).
     pub(in crate::types) fn others_on_one_driver(&mut self, expr: BodyExpressionId, recv: BodyExpressionId, args: &[BodyArgument]) -> bool {
         let Some((decl, CheckedType::Carrier { nature, value })) = self.declared_port(recv) else { return false };
-        if !NatureRules::of_carrier(self.state.design, nature, &value).one_driver {
+        if !NatureRules::of_carrier(&self.state.traits, nature, &value).one_driver {
             return false;
         }
         let file = self.file_of_expression(expr);
@@ -357,7 +357,7 @@ impl CarrierTyping<'_, '_> {
         let file = self.file_of_expression(expr);
         let span = self.state.design.expression_node(expr).span;
         match self.modules().carrier_named(recv) {
-            Some(CheckedType::Carrier { nature, value }) if NatureRules::of_carrier(self.state.design, nature, &value).resolved => {
+            Some(CheckedType::Carrier { nature, value }) if NatureRules::of_carrier(&self.state.traits, nature, &value).resolved => {
                 self.expressions().apply(expr, &[], args)?;
                 self.state.result.builtins.insert(expr, Builtin::Others);
                 self.expressions().receiver_once(recv);

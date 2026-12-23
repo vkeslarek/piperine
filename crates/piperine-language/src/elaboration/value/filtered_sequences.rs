@@ -58,7 +58,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// `zip` of `prepared` with `other`, both read as `reading` says, added to the stages of `prepared`. `None` after a diagnostic.
     pub(super) fn zip_with(&mut self, scope: &mut ElaboratorScope, (prepared, mut other, reading): (&mut Prepared, Prepared, SequenceReading), prelude: &mut Vec<LoweredStmt>, origin: &IrOrigin) -> Option<()> {
-        let zipped = if other.filtered && reading == SequenceReading::InOrder {
+        let zipped = if other.filtered && reading != SequenceReading::ByPosition {
             let zero = self.count_of(0, origin);
             ZippedReading::Next(self.hold_mutable(scope, prelude, "next", zero))
         } else {

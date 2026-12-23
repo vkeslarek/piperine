@@ -83,6 +83,12 @@ impl LevelWords {
         LevelWords { words: Vec::new(), len: 0 }
     }
 
+    /// The low `len` bits of `bits` as `len` levels (`len` at most 128): a tag over 64 levels.
+    pub fn of_wide(bits: u128, len: u32) -> LevelWords {
+        let kept = if len >= 128 { bits } else { bits & ((1u128 << len) - 1) };
+        LevelWords { words: (0..len.div_ceil(64)).map(|word| (kept >> (64 * word)) as u64).collect(), len }
+    }
+
     /// The low `len` bits of `bits` as `len` levels (`len` at most 64).
     pub fn of(bits: u64, len: u32) -> LevelWords {
         let kept = if len >= 64 { bits } else { bits & ((1u64 << len) - 1) };
@@ -107,6 +113,11 @@ impl LevelWords {
     /// Level `k`; a level at or past `len` is false.
     pub fn get(&self, k: u32) -> bool {
         k < self.len && self.words[(k / 64) as usize] >> (k % 64) & 1 != 0
+    }
+
+    /// The lowest 128 levels as one word: the whole value when it has at most 128.
+    pub fn low_wide(&self) -> u128 {
+        self.words.iter().take(2).enumerate().fold(0, |value, (word, bits)| value | (u128::from(*bits) << (64 * word)))
     }
 
     /// The lowest 64 levels as one word: the whole value when it has at most 64.
@@ -316,6 +327,18 @@ impl PinTag {
         let mut word = [0u8; 8];
         word[..width].copy_from_slice(&bytes[..width]);
         u64::from_le_bytes(word)
+    }
+
+    /// Writes the tag of more than 64 levels `tag` into `out[..16]`, little-endian.
+    pub fn put_wide(tag: u128, out: &mut [u8]) {
+        out[..16].copy_from_slice(&tag.to_le_bytes());
+    }
+
+    /// The tag of more than 64 levels in `bytes[..16]`.
+    pub fn get_wide(bytes: &[u8]) -> u128 {
+        let mut word = [0u8; 16];
+        word.copy_from_slice(&bytes[..16]);
+        u128::from_le_bytes(word)
     }
 
     /// The widest of `widths`: the payload of a derived enum is as wide as its widest variant's.

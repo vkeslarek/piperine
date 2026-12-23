@@ -33,6 +33,9 @@ pub(in crate::elaboration) struct EventSourceBinding {
     environment: Rc<Environment>,
     /// The parts that lead from the source to what the name holds, outermost first: none for the whole of it.
     path: Vec<EventPart>,
+    /// The assignment `part op= value` the binding is the outcome of, whose source is the part as it was; `None` for a value bound as
+    /// it is.
+    compound: Option<BodyExpressionId>,
     /// The parts of what the name holds that were assigned since, each with what it holds, the last one written last.
     assigned: Vec<(Vec<EventPart>, EventSourceBinding)>,
 }
@@ -40,7 +43,7 @@ pub(in crate::elaboration) struct EventSourceBinding {
 impl EventSourceBinding {
     /// `source` bound where `scope` stands.
     pub(in crate::elaboration) fn here(scope: &ElaboratorScope, source: BodyExpressionId) -> EventSourceBinding {
-        EventSourceBinding { source, environment: Rc::new(Environment::of(scope)), path: Vec::new(), assigned: Vec::new() }
+        EventSourceBinding { source, environment: Rc::new(Environment::of(scope)), path: Vec::new(), compound: None, assigned: Vec::new() }
     }
 
     /// The part of this one that `path` leads to.
@@ -51,6 +54,11 @@ impl EventSourceBinding {
     /// The expression bound.
     pub(in crate::elaboration) fn source(&self) -> BodyExpressionId {
         self.source
+    }
+
+    /// The assignment `part op= value` whose outcome is bound, when one is.
+    pub(super) fn compound(&self) -> Option<BodyExpressionId> {
+        self.compound
     }
 
     /// The parts that lead from the source to what the name holds, outermost first.
@@ -212,9 +220,11 @@ impl DigitalLowering<'_, '_, '_> {
         found
     }
 
-    /// `target = value;` where `target` is a part of a name that holds an event: the name holds the new part from here on. `None` when
-    /// `target` is a part of any other name; `Some(None)` after a diagnostic, of an element whose index does not fold.
-    pub(in crate::elaboration) fn assign_event_part(&mut self, scope: &mut ElaboratorScope, target: BodyExpressionId, value: BodyExpressionId) -> Option<Option<()>> {
+    /// `target = value;` or `target op= value;`, the statement `assignment`, where `target` is a part of a name that holds an event: the
+    /// name holds the new part from here on. `None` when `target` is a part of any other name; `Some(None)` after a diagnostic, of an
+    /// element whose index does not fold or of an operator over a part that holds an event itself.
+    pub(in crate::elaboration) fn assign_event_part(&mut self, scope: &mut ElaboratorScope, assignment: BodyExpressionId) -> Option<Option<()>> {
+        let BodyExpressionKind::Assign { op, left: target, right: value } = self.state.design.expression_node(assignment).kind else { return None };
         let mut path = Vec::new();
         let mut at = target;
         let name = loop {
@@ -243,7 +253,16 @@ impl DigitalLowering<'_, '_, '_> {
             self.refuse(scope.values.file, span, AnalogForm::FormOfEvent);
             return Some(None);
         };
-        let held = EventSourceBinding::here(scope, value);
+        let held = match op {
+            None => EventSourceBinding::here(scope, value),
+            Some(_) if self.typed(target).is_some_and(|part| self.holds_event(&part)) => {
+                let span = self.state.design.expression_node(target).span;
+                self.refuse(scope.values.file, span, AnalogForm::FormOfEvent);
+                return Some(None);
+            }
+            // the part as it was here, under the operator: the environment kept is the one before this assignment
+            Some(_) => EventSourceBinding { compound: Some(assignment), ..EventSourceBinding::here(scope, target) },
+        };
         if let Some(binding) = scope.digital.event_sources.get_mut(&name) {
             binding.assigned.push((path, held));
         }

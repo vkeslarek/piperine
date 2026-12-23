@@ -20,7 +20,6 @@ use super::drive_overlaps::DriveWay;
 use super::element_commits::PlaceTarget;
 use super::elements::{ArrayBase, ElementLookup, ElementRef};
 use super::emitting_callables::InlinedArgument;
-use super::events::Disjunct;
 use super::signal_where::SignalCommit;
 use piperine_ir::{BinaryOp, CarrierRole, EventSource, Expression, ExpressionId as LoweredExpr, IrOrigin, Statement, StatementId as LoweredStmt, ValueType};
 
@@ -481,7 +480,7 @@ impl DigitalLowering<'_, '_, '_> {
         self.dispatched(scope, reference, &origin, |this, scope, place| match this.element_of_place(reference, place, &origin) {
             Some(element) => this.element_changed(scope, element, origin.clone()),
             None => {
-                let event = this.read_event(&Disjunct { source: EventSource::Changed(place.carrier), discrete: Vec::new(), continuous: Vec::new(), origin: origin.clone() });
+                let event = this.read_event(&EventSource::Changed(place.carrier), &[], &origin);
                 this.emit(Expression::Fired(event), ValueType::Bool, origin.clone())
             }
         })

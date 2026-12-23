@@ -7,6 +7,7 @@
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, PomResolution};
 
 use super::CarrierTyping;
+use crate::evaluation::ConstPosition;
 use crate::types::checked_type::Length;
 use crate::types::CheckedType;
 
@@ -302,9 +303,12 @@ impl CarrierTyping<'_, '_> {
                 _ if level == 0 => Some(0),
                 _ => None,
             };
-            let (Some(at), Some(count)) = (self.expressions().fold_length(*index), count) else {
-                return if self.modules().runtime_read(*index).is_none() { Element::Unfolded } else { Element::Any };
-            };
+            // an index the run computes is no constant, whatever else it reads
+            if self.modules().runtime_read(*index).is_some() {
+                return Element::Any;
+            }
+            let at = self.expressions().fold_integer(*index, ConstPosition::RangeIndexBound).and_then(|at| u64::try_from(at).ok());
+            let (Some(at), Some(count)) = (at, count) else { return Element::Unfolded };
             flat = flat * count + at;
         }
         Element::At(flat)

@@ -6,7 +6,7 @@
 //! (`piperine_plan::CompositeLayout`); `CellShape` is the type read once from the arena, so a
 //! decoder needs no `Ir`.
 
-use piperine_ir::{TypeFieldsForm, Ir, ModelTypeKind, ValueType};
+use piperine_ir::{TypeFieldsForm, Ir, ModelTypeKind, ValueType, TypeVariantData};
 
 use crate::leaf_input::LeafInput;
 use crate::failure::Failure;
@@ -96,7 +96,7 @@ impl CellShape {
                 let ModelTypeKind::Enum { tag_levels, variants } = &data.kind else { return None };
                 let variants = variants
                     .iter()
-                    .map(|v| Some(VariantShape { name: v.name.clone(), discriminant: v.discriminant, form: v.form, fields: CellShape::fields(ir, &v.fields)? }))
+                    .map(|v| Some(VariantShape { name: v.name.clone(), discriminant: CompositeTag::shown(v.discriminant, *tag_levels), form: v.form, fields: CellShape::fields(ir, &v.fields)? }))
                     .collect::<Option<Vec<_>>>()?;
                 Some(CellShape::Enum { name: data.name.clone(), tag_width: CompositeTag::width(*tag_levels), apart: ir.lays_variants_apart(*id), variants })
             }
@@ -453,22 +453,30 @@ impl LogicCell {
 struct CompositeTag;
 
 impl CompositeTag {
-    /// The bytes of a tag or an integer of `levels` levels: 0, 1, 2, 4 or 8.
+    /// The bytes of a tag or an integer of `levels` levels: 0, 1, 2, 4 or 8, and 16 for a tag over 64 levels.
     fn width(levels: u32) -> usize {
         match levels {
             0 => 0,
             1..=8 => 1,
             9..=16 => 2,
             17..=32 => 4,
-            _ => 8,
+            33..=64 => 8,
+            _ => 16,
         }
     }
 
-    /// The tag in `bytes`, little-endian.
+    /// The tag in `bytes`, little-endian; a 16-byte one is its pattern read as an `i128`, as
+    /// [`CompositeTag::shown`] holds a variant's discriminant.
     fn read(bytes: &[u8]) -> i128 {
-        let mut word = [0u8; 8];
+        let mut word = [0u8; 16];
         word[..bytes.len()].copy_from_slice(bytes);
-        i128::from(u64::from_le_bytes(word))
+        u128::from_le_bytes(word) as i128
+    }
+
+    /// The discriminant a variant of an enum of `levels` tag levels is matched by: over 64 levels the pattern of its
+    /// levels, which the bytes hold (§1.3.7).
+    fn shown(discriminant: i128, levels: u32) -> i128 {
+        if levels > 64 { TypeVariantData::pattern_of(discriminant, levels) as i128 } else { discriminant }
     }
 }
 

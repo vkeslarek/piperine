@@ -13,7 +13,6 @@ use piperine_ir::{BinaryOp, Carrier, CarrierRole, CommitTarget, EventSource, Exp
 use super::carrier_arrays::ArrayShape;
 use super::element_commits::PlaceTarget;
 use super::elements::{ArrayBase, DigitalElementPart, ElementRef};
-use super::events::Disjunct;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::structure::reach::demands::ReachedKind;
 use crate::elaboration::structure::reach::slots::ReachedSlot;
@@ -290,7 +289,7 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// Whether the carrier `carrier` changed in this microstep, as a `bool`: its event, read.
     fn carrier_changed(&mut self, carrier: u32, origin: IrOrigin) -> LoweredExpr {
-        let event = self.read_event(&Disjunct { source: EventSource::Changed(carrier), discrete: Vec::new(), continuous: Vec::new(), origin: origin.clone() });
+        let event = self.read_event(&EventSource::Changed(carrier), &[], &origin);
         self.emit(Expression::Fired(event), ValueType::Bool, origin)
     }
 

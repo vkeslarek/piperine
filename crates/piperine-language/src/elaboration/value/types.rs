@@ -124,7 +124,6 @@ impl ValueLowering<'_, '_, '_> {
             self.state.values.type_arena.instances.insert(nominal.clone(), IrTypeId((decls.len() + position) as u32));
         }
         for decl in decls {
-            self.refuse_tag_wider_than_a_device(decl);
             let data = self.type_data(&Nominal::plain(decl));
             self.add_type_entry(data);
         }
@@ -132,17 +131,6 @@ impl ValueLowering<'_, '_, '_> {
             self.refuse_fields_past_limit(nominal);
             let data = self.instance_data(nominal);
             self.add_type_entry(data);
-        }
-    }
-
-    /// An enum whose `#[repr(uN)]` tag has more than 64 levels is legal to declare and to read in a const (§1.3.7), but no
-    /// device lays out a tag of that width (ABI §3), so a design that holds one is refused by name.
-    fn refuse_tag_wider_than_a_device(&mut self, decl: DeclarationId) {
-        let wide = self.state.types.enum_tag(decl).is_some_and(|tag| tag.tag_levels > 64);
-        if wide {
-            let data = self.state.design.declaration_data(decl);
-            let (file, span) = (data.file, data.span);
-            self.refuse(file, span, ValueForm::EnumWhoseTagHasMoreThan64Levels);
         }
     }
 

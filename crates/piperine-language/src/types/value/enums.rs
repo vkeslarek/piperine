@@ -10,7 +10,7 @@ use crate::pom::{AttributeArgumentNode, AttributeInputNode, BodyExpressionId, De
 
 use super::aggregate::FieldType;
 use super::ExpressionTyping;
-use super::lengths::EvaluatedInteger;
+use super::lengths::{EvaluatedInteger, WrittenNumber};
 use crate::evaluation::ConstPosition;
 use crate::types::CheckedType;
 
@@ -231,7 +231,7 @@ impl ExpressionTyping<'_, '_> {
     /// The value of the discriminant `expr`: folded off the expression, else evaluated in demand order (P3.2); `None` once a
     /// diagnostic said why it has none.
     fn discriminant_value(&mut self, file: FileId, expr: BodyExpressionId) -> Option<TagValue> {
-        if let Some(value) = self.fold_integer(expr, 16) {
+        if let Some(value) = WrittenNumber::of(self.state.design, expr) {
             return Some(TagValue::unsigned(value));
         }
         match self.evaluated_integer(file, expr, ConstPosition::Discriminant) {

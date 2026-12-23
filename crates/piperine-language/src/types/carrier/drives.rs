@@ -61,7 +61,7 @@ impl CarrierTyping<'_, '_> {
         };
         match ty.map(CheckedType::innermost) {
             Some(CheckedType::Carrier { .. }) if direction == Some(Direction::In) => DriveOwner::Placer,
-            Some(CheckedType::Carrier { nature, value }) if NatureRules::of_carrier(self.state.design, *nature, value).resolved => DriveOwner::EachModule,
+            Some(CheckedType::Carrier { nature, value }) if NatureRules::of_carrier(&self.state.traits, *nature, value).resolved => DriveOwner::EachModule,
             Some(CheckedType::Carrier { .. }) => DriveOwner::DeclaringModule,
             _ => DriveOwner::Contributions,
         }
@@ -90,8 +90,8 @@ impl CarrierTyping<'_, '_> {
     pub(in crate::types) fn port_direction(&mut self, ty: Option<&CheckedType>, direction: Option<Direction>, file: FileId, span: Span) {
         let Some(kind) = ty.map(CheckedType::innermost) else { return };
         let fault = match (kind, direction) {
-            (CheckedType::Carrier { nature, value }, None) if NatureRules::of_carrier(self.state.design, *nature, value).one_driver => Some(("a port of a discrete nature takes `in` or `out` (§8.1.5)", "no direction")),
-            (CheckedType::Carrier { nature, value }, Some(_)) if NatureRules::of_carrier(self.state.design, *nature, value).resolved => {
+            (CheckedType::Carrier { nature, value }, None) if NatureRules::of_carrier(&self.state.traits, *nature, value).one_driver => Some(("a port of a discrete nature takes `in` or `out` (§8.1.5)", "no direction")),
+            (CheckedType::Carrier { nature, value }, Some(_)) if NatureRules::of_carrier(&self.state.traits, *nature, value).resolved => {
                 Some(("a port of a resolved nature takes no direction: its drives are combined by `resolve` (§8.1.5)", "unexpected direction"))
             }
             (CheckedType::Carrier { .. }, _) | (_, None) => None,

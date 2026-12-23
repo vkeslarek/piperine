@@ -83,12 +83,6 @@ pub enum ValueForm {
     DeferredLetWhosePatternIsNotName,
     /// an enum of one variant, whose tag has no level,
     EnumOfOneVariantWhoseTagHas,
-    /// an enum whose tag has more than 64 levels, which no device lays out
-    EnumWhoseTagHasMoreThan64Levels,
-    /// a cast to an integer width written as a const expression, in a const
-    CastToWidthWrittenAsExpression,
-    /// `sum` at run time of a type whose `+` is a written `impl Add`
-    SumThroughWrittenAdd,
     /// `extern` function
     ExternFunction,
     /// an `extern` module whose ABI string does not run: `extern "osdi" module` (owner `foreign-models`, GAPS L33), and an
@@ -301,9 +295,6 @@ impl ValueForm {
         ValueForm::DeferredLetOfTypeWithNoZero,
         ValueForm::DeferredLetWhosePatternIsNotName,
         ValueForm::EnumOfOneVariantWhoseTagHas,
-        ValueForm::EnumWhoseTagHasMoreThan64Levels,
-        ValueForm::CastToWidthWrittenAsExpression,
-        ValueForm::SumThroughWrittenAdd,
         ValueForm::ExternFunction,
         ValueForm::ExternModule,
         ValueForm::FieldAccess,
@@ -429,9 +420,6 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::DeferredLetOfTypeWithNoZero), text: "a deferred `let` of a type with no zero in the IR", owner: RefusalOwner::Task("T298") },
         RefusalRow { form: RefusedForm::Value(ValueForm::DeferredLetWhosePatternIsNotName), text: "a deferred `let` whose pattern is not a name", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::EnumOfOneVariantWhoseTagHas), text: "an enum of one variant, whose tag has no level,", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::EnumWhoseTagHasMoreThan64Levels), text: "an enum whose tag has more than 64 levels, which no device lays out", owner: RefusalOwner::Gap("L110") },
-        RefusalRow { form: RefusedForm::Value(ValueForm::CastToWidthWrittenAsExpression), text: "a cast to an integer width written as a const expression", owner: RefusalOwner::Gap("L115") },
-        RefusalRow { form: RefusedForm::Value(ValueForm::SumThroughWrittenAdd), text: "`sum` at run time of a type whose `+` is a written `impl`", owner: RefusalOwner::Gap("L114") },
         RefusalRow { form: RefusedForm::Value(ValueForm::ExternFunction), text: "`extern` function", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ExternModule), text: "`extern {} module`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::FieldAccess), text: "field access", owner: RefusalOwner::Unswept },

@@ -29,12 +29,13 @@ impl NatureRules {
     /// §8.2.10), so `impl Resolve<u8> for Wire<u8>` gives `Wire<u8>` one drive per module and leaves `Wire<bool>` one driver. In
     /// the definition of a generic item a type parameter is every type it may become: only an `impl` written for every
     /// one of them resolves it.
-    pub(in crate::types) fn of_carrier(design: &Design, nature: DeclarationId, value: &CheckedType) -> NatureRules {
+    pub(in crate::types) fn of_carrier(impls: &ImplTable<'_>, nature: DeclarationId, value: &CheckedType) -> NatureRules {
+        let design = impls.design();
         let rules = Self::of(design, nature);
         if !rules.resolved || !matches!(design.declaration_data(nature).kind, DeclarationKind::Nature(_)) {
             return rules;
         }
-        let resolved = design.resolve_impls_of(nature).into_iter().any(|implementation| ImplTable::carries(design, implementation, value));
+        let resolved = design.resolve_impls_of(nature).into_iter().any(|implementation| impls.carries(implementation, value));
         NatureRules { one_driver: !resolved, resolved, ..rules }
     }
 

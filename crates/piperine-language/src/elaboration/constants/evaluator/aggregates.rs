@@ -29,8 +29,7 @@ impl ConstEval<'_, '_> {
         Ok(self.make(CompositeKind::Array, vec![value; count]))
     }
 
-    /// The `K` of a written `[x; K]`, the expression `expr`, over `bindings`. A length the checker folded has no type of
-    /// its own, so it is read as written before it is evaluated.
+    /// The `K` of a written `[x; K]`, the expression `expr`, over `bindings`.
     pub(in crate::elaboration) fn repeat_count(&mut self, expr: BodyExpressionId, length: BodyExpressionId, bindings: &Bindings) -> Result<u64, ConstFault> {
         if let Some(count) = self.integer(length) {
             return Self::array_count(expr, count).map(|count| count as u64);

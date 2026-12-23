@@ -1,0 +1,20 @@
+// A loop of an `analog` block that holds a contribution goes over a range of any integer type (§11 rule 12, §1.8.9): one contribution
+// for each integer, its value and its node read from the loop variable. Each node has 1 ohm to ground.
+module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+fn base() -> u128 { 1u128 << 100 }
+// 1 + 2 + 3 into `one`; 1, 2 and 3 into the elements of `each`
+module M(one: Electrical, each: [Electrical; 3]) {}
+analog for M {
+    for k in base()..(base() + 3u128) { i(gnd, one) +> (k - base()) as f64 + 1.0; }
+    for k in base()..=(base() + 2u128) { i(gnd, each[(k - base()) as usize]) +> (k - base()) as f64 + 1.0; }
+}
+module Bench() {
+    signal a1: Electrical; signal e: [Electrical; 3]; signal a2: Electrical; signal a3: Electrical;
+    let m = M(a1, e);
+    let load = Resistor { r: 1.0 }(a1, gnd);
+    for k in 0..3 { let l = Resistor { r: 1.0 }(e[k], gnd); }
+    let copy2 = Copy(e[0], a2); let copy3 = Copy(e[2], a3);
+}
+module Copy(p: Electrical, q: Electrical) {}
+analog for Copy { v(q, gnd) +> v(p); }

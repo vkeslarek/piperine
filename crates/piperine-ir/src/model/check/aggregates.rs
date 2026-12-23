@@ -8,7 +8,7 @@ use super::traits::CheckTrait;
 use super::walk::{CodeWalk, ExpressionVisit, WalkStep};
 use super::{IrReader, TypeCheck};
 use crate::ids::ExpressionId;
-use crate::model::{AggregateData, BinaryOp, TypeConstant, Derives, Expression, TypeFieldsForm, IrOrigin, Place, Projection, TypeData, ModelTypeKind, ValueType};
+use crate::model::{AggregateData, BinaryOp, TypeConstant, Derives, Expression, TypeFieldsForm, IrOrigin, Place, Projection, TypeData, TypeVariantData, ModelTypeKind, ValueType};
 
 impl TypeCheck<'_> {
     /// Checks each entry of the type arena, then the arena's containment as a whole.
@@ -59,21 +59,27 @@ impl TypeCheck<'_> {
         }
     }
 
-    /// The tag has up to 64 levels (none only for an enum of one variant, §2 rule 5) and holds each
+    /// The tag has up to 128 levels (none only for an enum of one variant, §2 rule 5) and holds each
     /// discriminant, and no two variants share one.
     fn tag_holds_discriminants<'v>(&mut self, item: &str, data: &TypeData, tag_levels: u32, count: usize, variants: impl Iterator<Item = (&'v str, i128)>) {
-        if tag_levels > 64 || (tag_levels == 0 && count > 1) {
-            self.findings.report(item.to_string(), data.origin.clone(), format!("a tag of {tag_levels} levels is outside 1..=64 for {count} variants (none only for one variant)"));
+        if tag_levels > 128 || (tag_levels == 0 && count > 1) {
+            self.findings.report(item.to_string(), data.origin.clone(), format!("a tag of {tag_levels} levels is outside 1..=128 for {count} variants (none only for one variant)"));
             return;
         }
         let mut seen: BTreeSet<i128> = BTreeSet::new();
         for (name, discriminant) in variants {
             // a negative discriminant is the pattern of its levels, its low `tag_levels` bits (§1.3.7)
-            let lowest = if tag_levels == 0 { 0 } else { -(1i128 << (tag_levels - 1)) };
-            if !(lowest..(1i128 << tag_levels)).contains(&discriminant) {
+            // from 127 levels up every non-negative `i128` is below `2^N`
+            let lowest = match tag_levels {
+                0 => 0,
+                levels if levels >= u128::BITS => i128::MIN,
+                levels => -((1u128 << (levels - 1)) as i128),
+            };
+            let fits = discriminant >= lowest && (tag_levels >= u128::BITS - 1 || discriminant < 1i128 << tag_levels);
+            if !fits {
                 self.findings.report(item.to_string(), data.origin.clone(), format!("the discriminant {discriminant} of {name} does not fit a {tag_levels}-level tag"));
             }
-            if !seen.insert(discriminant.rem_euclid(1i128 << tag_levels)) {
+            if !seen.insert(TypeVariantData::pattern_of(discriminant, tag_levels)) {
                 self.findings.report(item.to_string(), data.origin.clone(), format!("two variants have the discriminant {discriminant}"));
             }
         }

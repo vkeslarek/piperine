@@ -218,7 +218,7 @@ impl StructureLowering<'_, '_, '_> {
         let (analog, observation) = self.analog().differentiate_body(&mut scope, analog, observation);
         self.join_deferred_conditions(&mut scope, module, &mut param_specs);
         self.analog().decide_branch_kinds(&mut scope);
-        self.analog().check_selector_rule(&scope);
+        self.analog().check_selector_rule(&scope, analog.as_deref().unwrap_or_default());
         self.lower_children(&scope, module);
         // a reaction or a guard reads the flow of a branch from its unknown (`branch_flows.rs`)
         self.state.digital.structure.solved_branches = Some(std::mem::take(&mut scope.analog.branches));

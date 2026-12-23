@@ -156,6 +156,6 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// The `impl Resolve`s of `nature` for a carrier that holds a `carried`, in declaration order.
     pub(super) fn resolve_implementations(&self, nature: DeclarationId, carried: &CheckedType) -> Vec<ResolveImpl> {
-        self.state.types.resolve_impls(nature).iter().filter_map(|written| written.at(self.state.design, carried)).collect()
+        self.state.types.resolve_impls(nature).iter().filter_map(|written| written.at(&self.state.impls, carried)).collect()
     }
 }

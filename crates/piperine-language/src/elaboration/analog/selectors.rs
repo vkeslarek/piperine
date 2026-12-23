@@ -17,13 +17,14 @@
 //!
 //! `check_selector_rule` then applies §11 rule 3 to the lowered conditions: a branch that has a
 //! potential contribution anywhere in the module has a kind that is constant during a solve, so no
-//! condition enclosing a contribution to it, potential or flow, may read a probe (`E0414`).
+//! condition enclosing a contribution to it, potential or flow, may read a probe (`E0414`), through whatever locals it reads it
+//! (`probe_flow.rs`).
 
 use super::AnalogLowering;
+use super::probe_flow::ProbeFlow;
 use crate::elaboration::value::state::OuterCall;
-use std::collections::HashSet;
 
-use piperine_ir::{BranchKind, Condition, Expression, ExpressionId as LoweredExpr, QuantityRole, Terminal};
+use piperine_ir::{BranchKind, Condition, Expression, ExpressionId as LoweredExpr, QuantityRole, StatementId, Terminal};
 
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::msl::{Diagnostic, Span};
@@ -40,14 +41,6 @@ pub(in crate::elaboration) struct ContributionRecord {
     pub(in crate::elaboration) span: Span,
     /// The user's call, when the contribution is written in a module or function it reaches in another file.
     pub(in crate::elaboration) called_from: Option<OuterCall>,
-}
-
-/// What the value of a condition depends on, read off its lowered expression.
-#[derive(Default)]
-pub(super) struct SelectorReads {
-    /// The first probe, branch flow, derivative or `limit` value it reads, as the diagnostic
-    /// names it: what no selector of a potential-capable branch may read.
-    pub(in crate::elaboration) probe: Option<String>,
 }
 
 /// What selects an arm of a `match`: its pattern and its guard.
@@ -153,12 +146,16 @@ impl AnalogLowering<'_, '_, '_> {
     /// `E0414` for every contribution, to a branch that has a potential contribution, whose
     /// enclosing conditions read a probe (§11 rule 3). Run after `decide_branch_kinds`; a branch
     /// of kind `Flow` has no potential contribution, so a probe may select between its flows.
-    pub(in crate::elaboration) fn check_selector_rule(&mut self, scope: &ElaboratorScope) {
-        for record in &scope.analog.contributions {
-            if scope.analog.branches.get(record.branch).is_some_and(|branch| branch.kind == BranchKind::Flow) {
-                continue;
-            }
-            let read = record.conditions.iter().find_map(|c| self.selector_reads(scope, c.expression).probe);
+    /// `block` is the lowered `analog` code of the body.
+    pub(in crate::elaboration) fn check_selector_rule(&mut self, scope: &ElaboratorScope, block: &[StatementId]) {
+        let may_hold_a_potential = |record: &&ContributionRecord| scope.analog.branches.get(record.branch).is_none_or(|branch| branch.kind != BranchKind::Flow);
+        let selected: Vec<&ContributionRecord> = scope.analog.contributions.iter().filter(may_hold_a_potential).filter(|record| !record.unselected()).collect();
+        if selected.is_empty() {
+            return;
+        }
+        let mut flow = ProbeFlow::through(self, scope, block);
+        let reads: Vec<Option<String>> = selected.iter().map(|record| record.conditions.iter().find_map(|condition| flow.condition(condition.expression))).collect();
+        for (record, read) in selected.into_iter().zip(reads) {
             let Some(probe) = read else { continue };
             let name = self.branch_name(scope, record.branch);
             let message = format!("a condition enclosing a contribution to the branch {name} reads {probe}: the kind of a branch with a potential contribution is constant during a solve (§11 rule 3)");
@@ -168,52 +165,17 @@ impl AnalogLowering<'_, '_, '_> {
         }
     }
 
-    /// What the lowered condition `condition` reads: a probe, a branch flow, a derivative or a
-    /// `limit` value through any operator, through the initializer of a local it names, and
-    /// through the arguments of a call.
-    fn selector_reads(&self, scope: &ElaboratorScope, condition: LoweredExpr) -> SelectorReads {
-        let mut reads = SelectorReads::default();
-        let mut seen: HashSet<LoweredExpr> = HashSet::new();
-        let mut open = vec![condition];
-        while let Some(id) = open.pop() {
-            if !seen.insert(id) {
-                continue;
-            }
-            let Some(kind) = self.state.builder.expression_kind(id) else { continue };
-            let found = match kind {
-                Expression::Probe { plus, minus } => Some(format!("the probe of ({}, {})", self.terminal_name(*plus), self.terminal_name(*minus))),
-                Expression::Flow { branch } => Some(format!("the flow of the branch {}", self.branch_name(scope, *branch))),
-                Expression::Derivative(_) => Some("a `ddt` result".to_string()),
-                Expression::Delay(_) => Some("a `delay` result".to_string()),
-                Expression::Noise(_) => Some("a `noise` value".to_string()),
-                Expression::Limit { .. } => Some("a `limit` value".to_string()),
-                _ => None,
-            };
-            if found.is_some() {
-                reads.probe = found;
-                return reads;
-            }
-            open.extend(Self::operands_of(kind));
-            open.extend(kind.statements().iter().filter_map(|statement| self.state.builder.statement_kind(*statement)).flat_map(piperine_ir::Statement::operands));
-            if let Expression::Local(local) = kind {
-                open.extend(scope.values.local_initializers.get(local).copied());
-                // the flag of an exit of an unrolled loop is set under the conditions the exit stands in (`control.rs`)
-                open.extend(scope.values.exit_conditions.get(local).into_iter().flatten().copied());
-            }
-        }
-        reads
-    }
-
-    /// The operand expressions of the condition forms `selector_reads` follows.
-    fn operands_of(kind: &Expression) -> Vec<LoweredExpr> {
-        match kind {
-            Expression::Unary { expression: expr, .. } | Expression::Cast { expression: expr, .. } | Expression::Unwrap { expression: expr, .. } => vec![*expr],
-            Expression::Binary { left: lhs, right: rhs, .. } => vec![*lhs, *rhs],
-            Expression::If { condition: cond, then, otherwise } => vec![*cond, *then, *otherwise],
-            Expression::Call { arguments: args, .. } | Expression::Math { arguments: args, .. } => args.clone(),
-            Expression::Method { receiver, arguments: args, .. } => [*receiver].into_iter().chain(args.iter().copied()).collect(),
-            Expression::Block { value, .. } => value.iter().copied().collect(),
-            _ => Vec::new(),
+    /// What the lowered form `form` reads of the solve itself, as a diagnostic names it: what no selector of a potential-capable
+    /// branch may read.
+    pub(super) fn solve_read(&self, scope: &ElaboratorScope, form: &Expression) -> Option<String> {
+        match form {
+            Expression::Probe { plus, minus } => Some(format!("the probe of ({}, {})", self.terminal_name(*plus), self.terminal_name(*minus))),
+            Expression::Flow { branch } => Some(format!("the flow of the branch {}", self.branch_name(scope, *branch))),
+            Expression::Derivative(_) => Some("a `ddt` result".to_string()),
+            Expression::Delay(_) => Some("a `delay` result".to_string()),
+            Expression::Noise(_) => Some("a `noise` value".to_string()),
+            Expression::Limit { .. } => Some("a `limit` value".to_string()),
+            _ => None,
         }
     }
 }

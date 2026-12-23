@@ -47,7 +47,7 @@ impl ExpressionTyping<'_, '_> {
             }
         }
         let ty = self.arms(arms, expected);
-        let missing = scrut.as_ref().filter(|_| patterns_typed).and_then(|t| Coverage::new(self.state.design, &self.state.result.layouts).missing(t, &covered));
+        let missing = scrut.as_ref().filter(|_| patterns_typed).and_then(|t| Coverage::new(&self.state.result).missing(t, &covered));
         if let (Some(t), Some(missing)) = (&scrut, missing) {
             let message = format!("a `match` over `{}` is not exhaustive: `{missing}` is not covered (§1.8.6)", t.name(self.state.design));
             self.coded(file, "E0184", node.span, message, "not exhaustive");

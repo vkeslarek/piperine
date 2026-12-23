@@ -146,7 +146,7 @@ impl StructureLowering<'_, '_, '_> {
     fn instance_reading(&mut self, call: BodyExpressionId, iteration: &Iteration) -> Option<InstanceReading> {
         let mut keys = self.state.structure.body_keys.clone();
         for (variable, value) in &iteration.values {
-            keys.bind(*variable, value.clone());
+            self.bind_param(&mut keys, *variable, *value);
         }
         let module = self.placed_module(call, &keys)?;
         let mut scope = ElaboratorScope::new(self.state.design.declaration_data(self.state.design.expression_node(call).owner).file);

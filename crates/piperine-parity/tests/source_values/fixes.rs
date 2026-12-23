@@ -1244,21 +1244,26 @@ fn a_const_takes_the_forms_a_run_takes() {
 #[test]
 fn a_const_computes_over_wide_ranges_and_written_sums() {
     // §1.5, H.7 rule 9 (T264): ranges and `for` over integers wider than 64 bits (5 + 60 + 600 + 1000), and `sum` through a
-    // written `impl Add` from its `impl Zero` (0.5 + 1 + 2), values a run refuses by name
+    // written `impl Add` from its `impl Zero` (0.5 + 1 + 2), in a param value
     for (node, value) in [("a1", 1665.0), ("a2", 3.5)] {
         ToleranceContract::DC_VOLTAGE.assert(&Point::new("BenchP", &format!("v({node})"), Coordinate::OperatingPoint), value, FixesReadings::node_op("const_only_forms.msl", "BenchP", node));
     }
 }
 
 #[test]
-fn a_form_no_run_writes_is_refused_by_name() {
-    // GAPS L114 and L115 (T753): a `sum` through a written `impl Add` at run time and a cast to a const-expression width are
-    // `P0001` naming the form, never an internal error
-    for (top, form) in [("BenchSum", "`sum` at run time of a type whose `+` is a written `impl`"), ("BenchCast", "a cast to an integer width written as a const expression")] {
-        let refused = FixesModels::project("refused_forms.msl").compile(top).err().unwrap_or_else(|| panic!("{top} is refused"));
-        let named = refused.diagnostics.iter().any(|found| found.diagnostic.code.to_string() == "P0001" && found.diagnostic.message.contains(form));
-        assert!(named, "{top}: {refused}");
-    }
+fn a_sum_through_a_written_add_and_a_cast_to_a_const_width_run() {
+    // §1.3, H.7 rule 9 (T753): a `sum` through a written `impl Add` from its `impl Zero` (0.5 + 1 + 2 and 0.5 + 1 + 4 + 8) and
+    // casts to `UInt<{N + 1}>`, `Int<{N + 1}>` and `UInt<{two() + N}>` (200 and 13 in 4 bits: 8, -3, 8), in a param value, an
+    // analog body and a reaction
+    FixesReadings::assert_rows(&["written_forms.msl"], &[3.5, 13.5, 8.0, -3.0, 8.0]);
+}
+
+#[test]
+fn an_enum_tag_of_128_levels_is_read_at_one_width_everywhere() {
+    // §1.3.7, §2 rule 5 (T715): `#[repr(u128)]` with `A` all ones: `E::A as u8` is 255 written in a body, held in a record,
+    // in a const and in a param, `B` is 0, and a signal that takes `A` is read as 255
+    FixesReadings::assert_rows(&["wide_tags.msl"], &[255.0, 256.0, 255.0, 1.0, 255.0, 0.0]);
+    assert_eq!(FixesReadings::first_commit("wide_tags.msl", "BenchS", "BenchS.s1"), vec![(NS, CarrierBytes::real(255.0))], "the reader of the signal");
 }
 
 #[test]
@@ -1266,4 +1271,64 @@ fn a_parser_through_a_generic_fn_runs_in_a_body() {
     // §22.6.4 rule 1 (T751): `parse_hex` and `parse_table` in a generic `fn` give the array of the instance's length in an
     // analog body and a reaction, as in a param value: 0xff, and 1.5 + 4.5 * 10
     FixesReadings::assert_rows(&["generic_parsers.msl"], &[255.0, 46.5]);
+}
+
+#[test]
+fn a_break_after_a_continue_of_the_run_leaves_the_runs_that_reach_it() {
+    // §1.8.10: the first pass `v(x)` does not skip gives 1 + k through 1 ohm and ends the loop: k = 0 at 0, k = 1 at 0.5, k = 2 at
+    // 1.5; at 5 every pass is skipped
+    for (node, value) in [("a1", 1.0), ("a2", 2.0), ("a3", 3.0), ("a4", 0.0)] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("Bench", &format!("v({node})"), Coordinate::OperatingPoint), value, FixesReadings::node_op("unrolled_break_after_continue.msl", "Bench", node));
+    }
+}
+
+#[test]
+fn a_generation_over_a_range_wider_than_64_bits_places_each_item() {
+    // conductances 1 + 2 + 3 = 6 S and 1 + 2 = 3 S under 1 A; an empty range leaves the 2 ohm load alone
+    for (node, value) in [("a1", 1.0 / 6.0), ("a2", 1.0 / 3.0), ("a3", 2.0)] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("Bench", &format!("v({node})"), Coordinate::OperatingPoint), value, FixesReadings::node_op("wide_generation_range.msl", "Bench", node));
+    }
+}
+
+#[test]
+fn the_closures_of_a_loop_over_a_sequence_capture_by_value() {
+    // §1.5.14, §1.8.15: `map(|x| x * g)` over 1 and 2 with `g` 1 is 1 + 2, whatever the body assigns to `g` (it was 1 + 20 in a run);
+    // `filter(|x| x < g)` keeps 1 and 2 of 3; a closure that leaves early gives 2 + 4 + 0; the second sequence of a `zip`, 4 + 8
+    FixesReadings::assert_rows(&["loop_captures.msl"], &[3.0, 3.0, 6.0, 12.0]);
+}
+
+#[test]
+fn the_operands_of_get_and_contains_are_evaluated_once_in_their_order() {
+    // §1.5.18: `get({ n += 1; n })` of 1, 2, 3 is 2 with `n` 1; `(0..1).contains({ n += 1; n })` is false with `n` 1; `0..=n` is
+    // 0..=5 before the argument leaves `n` 0; a value below `7` still counts 1; `a.get` reads 2 of the old array and 7 of the new
+    FixesReadings::assert_rows(&["operands_once.msl"], &[12.0, 1.0, 100.0, 1.0, 9.0]);
+}
+
+#[test]
+fn a_guard_that_assigns_the_scrutinee_leaves_the_later_tests_what_it_was() {
+    // the second arm binds 1 while `w` is 5: 1 + 50; the literal `1` still matches after `w = 2`; a guard that holds binds 4, not 9
+    FixesReadings::assert_rows(&["guard_assigns.msl"], &[51.0, 3.0, 4.0]);
+}
+
+#[test]
+fn a_loop_of_the_run_counts_integers_wider_than_64_bits() {
+    // §1.8.9: 1, 2, 3 as digits; an empty range and 5; 1 and 3 past a `continue`; -2, -1, 0 as 1, 2, 3 and a `break` at 1; the sum of
+    // a `map`; the two last values of `u128`
+    FixesReadings::assert_rows(&["wide_loops.msl"], &[123.0, 5.0, 13.0, 123.0, 6.0, 2.0]);
+}
+
+#[test]
+fn a_loop_that_unrolls_goes_over_a_range_wider_than_64_bits() {
+    // 1 + 2 + 3 A into 1 ohm; the element at 0 takes 1 A and the one at 2 takes 3 A
+    for (node, value) in [("a1", 6.0), ("a2", 1.0), ("a3", 3.0)] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("Bench", &format!("v({node})"), Coordinate::OperatingPoint), value, FixesReadings::node_op("wide_unrolled_loop.msl", "Bench", node));
+    }
+}
+
+#[test]
+fn an_iteration_of_an_unrolled_loop_assigns_its_own_variable() {
+    // §1.5.12, §1.8.9: `k += 1` over 0 and 1 gives 1 + 2; `k = 10` in the second of three iterations gives 0 + 10 + 2
+    for (node, value) in [("a1", 3.0), ("a2", 12.0)] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("Bench", &format!("v({node})"), Coordinate::OperatingPoint), value, FixesReadings::node_op("unrolled_variable_assigned.msl", "Bench", node));
+    }
 }

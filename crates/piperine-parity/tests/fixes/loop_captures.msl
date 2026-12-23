@@ -1,0 +1,42 @@
+// The closures of a sequence a `for` runs over capture by value where the sequence is made (§1.5.14, §1.8.15): what the body
+// assigns to a captured name changes no later element. Rows `a<k>` and nets `lv<k>`.
+module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+// 1 * 1 + 2 * 1
+fn row1() -> f64 { let g = 1.0; let s = 0.0; for y in [1.0, 2.0].iter().map(|x| x * g) { s += y; g = 10.0; } s }
+// 1 + 2: 3 is not below 2.5
+fn row2() -> f64 { let g = 2.5; let s = 0.0; for y in [1.0, 2.0, 3.0].iter().filter(|x| x < g) { s += y; g = 10.0; } s }
+// a closure that leaves early: 1 * 2 + 2 * 2
+fn row3() -> f64 { let g = 2.0; let s = 0.0; for y in [1.0, 2.0, 7.0].iter().map(|x| { if x > 5.0 { return 0.0; } x * g }) { s += y; g = 10.0; } s }
+// the second sequence of a `zip`: (1 + 1 * 3) + (2 + 2 * 3)
+fn row4() -> f64 { let g = 3.0; let s = 0.0; for (a, b) in [1.0, 2.0].iter().zip([1.0, 2.0].iter().map(|x| x * g)) { s += a + b; g = 10.0; } s }
+fn pick(which: u8) -> f64 { if which == 1 { row1() } else if which == 2 { row2() } else if which == 3 { row3() } else { row4() } }
+module P(p: Electrical) { which: u8 = 1; level: f64 = pick(which); }
+analog for P { v(p, gnd) +> level; }
+module B(p: Electrical) { which: u8 = 1; }
+analog for B { v(p, gnd) +> pick(which); }
+module BenchP() {
+    signal a1: Electrical; let load1 = Resistor { r: 1k }(a1, gnd); let s1 = P(a1);
+    signal a2: Electrical; let load2 = Resistor { r: 1k }(a2, gnd); let s2 = P { which: 2 }(a2);
+    signal a3: Electrical; let load3 = Resistor { r: 1k }(a3, gnd); let s3 = P { which: 3 }(a3);
+    signal a4: Electrical; let load4 = Resistor { r: 1k }(a4, gnd); let s4 = P { which: 4 }(a4);
+}
+module BenchB() {
+    signal a1: Electrical; let load1 = Resistor { r: 1k }(a1, gnd); let s1 = B(a1);
+    signal a2: Electrical; let load2 = Resistor { r: 1k }(a2, gnd); let s2 = B { which: 2 }(a2);
+    signal a3: Electrical; let load3 = Resistor { r: 1k }(a3, gnd); let s3 = B { which: 3 }(a3);
+    signal a4: Electrical; let load4 = Resistor { r: 1k }(a4, gnd); let s4 = B { which: 4 }(a4);
+}
+module Osc(out clk: Bit = false) {
+    f: f64 = 500M where f > 0.0;
+}
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+module Drive(in clk: Bit, out lv: Bit<f64> = 0.0) { which: u8 = 1; }
+digital for Drive { on clk.rise() { lv <- pick(which); } }
+module BenchD() {
+    signal clk: Bit; let o = Osc(clk);
+    signal lv1: Bit<f64>; let d1 = Drive(clk, lv1);
+    signal lv2: Bit<f64>; let d2 = Drive { which: 2 }(clk, lv2);
+    signal lv3: Bit<f64>; let d3 = Drive { which: 3 }(clk, lv3);
+    signal lv4: Bit<f64>; let d4 = Drive { which: 4 }(clk, lv4);
+}

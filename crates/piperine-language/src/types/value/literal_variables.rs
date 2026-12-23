@@ -957,6 +957,13 @@ impl LiteralVariables {
         substitution
     }
 
+    /// [`LiteralVariables::settled`] as it would be had `open` taken the type `wanted`; nothing is written.
+    pub(in crate::types) fn settled_with(&self, open: &CheckedType, wanted: &CheckedType) -> Substitution {
+        let mut trial = self.clone();
+        let _met = trial.meet(open, wanted);
+        trial.settled()
+    }
+
     /// The substitution that replaces every variable of the check by the type it settled to, or by its default (§1.4.2) when
     /// no declaration's end reached it: what the result keeps once the check is done, no variable left.
     pub(in crate::types) fn settled(&self) -> Substitution {

@@ -36,7 +36,10 @@ impl DigitalLowering<'_, '_, '_> {
             self.internal_error("the source of a name that holds an event has no type");
             return None;
         };
-        let value = Self::in_environment_of(scope, binding, |scope, source| self.values().lower_expression(scope, source))?;
+        let value = Self::in_environment_of(scope, binding, |scope, source| match binding.compound() {
+            Some(assignment) => self.values().compound_value(scope, assignment),
+            None => self.values().lower_expression(scope, source),
+        })?;
         let mut held = TypedPart { value, checked };
         for part in binding.path() {
             held = self.part_of(held, part)?;

@@ -1,0 +1,64 @@
+// An enum whose `#[repr(uN)]` tag has 128 levels is laid out (§1.3.7, §2 rule 5, T715): held in a param, a signal and a
+// record, its tag is read at one width everywhere. Rows `a<k>` and nets `lv<k>`, and `BenchS` for the signal.
+module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+#[derive(Repr)]
+#[repr(u128)]
+enum E { A = 0xFFFF_FFFF_FFFF_FFFF_FFFF_FFFF_FFFF_FFFF, B = 0 }
+struct Held { e: E, k: u8 }
+const K: u8 = E::A as u8;
+// 255
+fn row1() -> f64 { (E::A as u8) as f64 }
+// 255 + 1, the tag held in a record
+fn row2() -> f64 { let held = Held { e: E::A, k: 1 }; (held.e as u8) as f64 + held.k as f64 }
+// 255, the const
+fn row3() -> f64 { K as f64 }
+// 0 + 1
+fn row4() -> f64 { (E::B as u8) as f64 + 1.0 }
+// 5 and 6: the variant the param holds, 255 and 0
+fn pick(which: u8, e: E) -> f64 { if which == 1 { row1() } else if which == 2 { row2() } else if which == 3 { row3() } else if which == 4 { row4() } else { (e as u8) as f64 } }
+module P(p: Electrical) { which: u8 = 1; held: E = E::A; level: f64 = pick(which, held); }
+analog for P { v(p, gnd) +> level; }
+module B(p: Electrical) { which: u8 = 1; held: E = E::A; }
+analog for B { v(p, gnd) +> pick(which, held); }
+module BenchP() {
+    signal a1: Electrical; let load1 = Resistor { r: 1k }(a1, gnd); let s1 = P(a1);
+    signal a2: Electrical; let load2 = Resistor { r: 1k }(a2, gnd); let s2 = P { which: 2 }(a2);
+    signal a3: Electrical; let load3 = Resistor { r: 1k }(a3, gnd); let s3 = P { which: 3 }(a3);
+    signal a4: Electrical; let load4 = Resistor { r: 1k }(a4, gnd); let s4 = P { which: 4 }(a4);
+    signal a5: Electrical; let load5 = Resistor { r: 1k }(a5, gnd); let s5 = P { which: 5 }(a5);
+    signal a6: Electrical; let load6 = Resistor { r: 1k }(a6, gnd); let s6 = P { which: 5, held: E::B }(a6);
+}
+module BenchB() {
+    signal a1: Electrical; let load1 = Resistor { r: 1k }(a1, gnd); let s1 = B(a1);
+    signal a2: Electrical; let load2 = Resistor { r: 1k }(a2, gnd); let s2 = B { which: 2 }(a2);
+    signal a3: Electrical; let load3 = Resistor { r: 1k }(a3, gnd); let s3 = B { which: 3 }(a3);
+    signal a4: Electrical; let load4 = Resistor { r: 1k }(a4, gnd); let s4 = B { which: 4 }(a4);
+    signal a5: Electrical; let load5 = Resistor { r: 1k }(a5, gnd); let s5 = B { which: 5 }(a5);
+    signal a6: Electrical; let load6 = Resistor { r: 1k }(a6, gnd); let s6 = B { which: 5, held: E::B }(a6);
+}
+module Osc(out clk: Bit = false) {
+    f: f64 = 500M where f > 0.0;
+}
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+module Drive(in clk: Bit, out lv: Bit<f64> = 0.0) { which: u8 = 1; held: E = E::A; }
+digital for Drive { on clk.rise() { lv <- pick(which, held); } }
+module BenchD() {
+    signal clk: Bit; let o = Osc(clk);
+    signal lv1: Bit<f64>; let d1 = Drive(clk, lv1);
+    signal lv2: Bit<f64>; let d2 = Drive { which: 2 }(clk, lv2);
+    signal lv3: Bit<f64>; let d3 = Drive { which: 3 }(clk, lv3);
+    signal lv4: Bit<f64>; let d4 = Drive { which: 4 }(clk, lv4);
+    signal lv5: Bit<f64>; let d5 = Drive { which: 5 }(clk, lv5);
+    signal lv6: Bit<f64>; let d6 = Drive { which: 5, held: E::B }(clk, lv6);
+}
+// the tag held in a signal: it takes `A` at the first rising edge and its reader commits 255
+module Hold(in clk: Bit, out e: Bit<E> = E::B) {}
+digital for Hold { on clk.rise() { e <- E::A; } }
+module Read(in e: Bit<E>, out lv: Bit<f64> = 0.0) {}
+digital for Read { on e.changed() { lv <- (e as u8) as f64; } }
+module BenchS() {
+    signal clk: Bit; let o = Osc(clk);
+    signal e: Bit<E>; let h = Hold(clk, e);
+    signal s1: Bit<f64>; let r = Read(e, s1);
+}
