@@ -710,7 +710,7 @@ impl ExpressionTyping<'_, '_> {
             self.trait_typing().reach_part_equal_functions(recv_ty);
         }
         if row == CalleeMethod::IteratorSum {
-            self.reach_summed(&result);
+            self.reach_sum_items(&result);
         }
         let reversible = if row == CalleeMethod::IteratorZip { self.zip_can_run_backward(recv_ty, args) } else { recv_ty.iterator_result_can_run_backward(row) };
         Some(match (result, reversible) {
@@ -721,7 +721,7 @@ impl ExpressionTyping<'_, '_> {
 
     /// Reaches the written `add` and `ZERO` a `sum` of elements of type `element` runs (H.7 rule 9), so that they are
     /// checked before a const expression evaluates them.
-    fn reach_summed(&mut self, element: &CheckedType) {
+    fn reach_sum_items(&mut self, element: &CheckedType) {
         if !matches!(element, CheckedType::Struct(_) | CheckedType::Enum(_) | CheckedType::Param(_)) {
             return;
         }
