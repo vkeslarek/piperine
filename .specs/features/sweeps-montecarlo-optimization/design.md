@@ -502,9 +502,9 @@ draw  Top.r1.r  Top.r2.r  vout_margin  vout_window
 yield: 86.3 % (863 of 1000 draws)
 $ piperine run size_rc
 run size_rc: transient, top SizeRc, optimize 2 params
-candidate 0: Top.r = 2000, Top.c = 2e-10 | bw_margin = -0.9497, area_margin = 0.8 | feasible
+candidate 0: Top.r = 2000, Top.c = 2e-10 | bw_margin = -9.497345e-1, area_margin = 8.000000e-1 | feasible
 ...
-best: Top.r = 10000.4, Top.c = 9.9996e-10 | bw_margin = 0.25664, area_margin = 3.6e-11
+best: Top.r = 10000.4, Top.c = 9.9996e-10 | bw_margin = 2.566371e-1, area_margin = 3.600000e-11
 stopped: converged after 266 candidates
 ```
 
