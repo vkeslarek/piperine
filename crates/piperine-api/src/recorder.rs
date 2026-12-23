@@ -156,7 +156,7 @@ impl Recorder {
                 Column::Net { .. } => by_path.entry(label.clone()).or_default().push(at),
                 // a column showing one leaf of a net is still changed by the net's path
                 Column::Shaped { path, .. } => by_path.entry(path.clone()).or_default().push(at),
-                Column::Unknown { .. } | Column::Param { .. } | Column::Held { .. } | Column::Array { .. } | Column::Empty | Column::Variable { .. } => {}
+                Column::Unknown { .. } | Column::Param { .. } | Column::Held { .. } | Column::Array { .. } | Column::Empty | Column::Term { .. } | Column::Variable { .. } => {}
             }
         }
         // every net column is seeded by the first step, and no other column reads `held`
@@ -361,13 +361,13 @@ impl Recorder {
             let prev = self.grid.as_ref().and_then(|g| g.prev.as_ref());
             let values = cells.iter().enumerate().map(|(i, b)| match (&self.columns[i], prev) {
                 (Column::Net { .. } | Column::Shaped { .. }, _) => self.held[i].clone(),
-                // an operating-point variable is a real of the accepted solution, interpolated as an unknown is
-                (Column::Unknown { .. } | Column::Variable { .. }, Some((t0, before))) if at != time => match (&before[i], b) {
+                // a flow term and an operating-point variable are reals of the accepted solution, interpolated as an unknown is
+                (Column::Unknown { .. } | Column::Term { .. } | Column::Variable { .. }, Some((t0, before))) if at != time => match (&before[i], b) {
                     (TableCell::Real(a), TableCell::Real(b)) => TableCell::Real(a + (b - a) * (at - t0) / (time - t0)),
                     (before, _) => before.clone(),
                 },
                 (Column::Held { held }, _) => held.cell_at(at),
-                (Column::Unknown { .. } | Column::Param { .. } | Column::Array { .. } | Column::Empty | Column::Variable { .. }, _) => b.clone(),
+                (Column::Unknown { .. } | Column::Param { .. } | Column::Array { .. } | Column::Empty | Column::Term { .. } | Column::Variable { .. }, _) => b.clone(),
             });
             let row = Recorder::row(at, values.collect());
             if at + slack > time {
@@ -434,6 +434,8 @@ impl Tap {
             Column::Param { id, value_type: ty } => step.net(NetId(*id)).map(|bytes| TableCell::decode_param(ty, bytes)).transpose(),
             Column::Held { held } => Ok(Some(held.cell_at(step.time()))),
             Column::Empty => Ok(Some(Probe::empty_array())),
+            // a term the step holds no flow for leaves the column without a value, never a partial sum
+            Column::Term { instance, terms } => Ok(terms.iter().map(|term| step.term_value(instance, term)).sum::<Option<f64>>().map(TableCell::Real)),
             Column::Variable { instance, name, value_type, shape } => {
                 step.operating_point_variable(instance, name).map(|bytes| ObservablePath::cell(&format!("{instance}.{name}"), value_type, shape.as_ref(), bytes)).transpose()
             }
@@ -475,7 +477,7 @@ mod tests {
         fn solution(solution: &[f64]) -> impl Fn(&Column) -> Result<Option<TableCell>, Failure> + '_ {
             move |column| match column {
                 Column::Unknown { index } => Ok(solution.get(*index).map(|v| TableCell::Real(*v))),
-                Column::Net { .. } | Column::Shaped { .. } | Column::Param { .. } | Column::Held { .. } | Column::Array { .. } | Column::Empty | Column::Variable { .. } => Ok(None),
+                Column::Net { .. } | Column::Shaped { .. } | Column::Param { .. } | Column::Held { .. } | Column::Array { .. } | Column::Empty | Column::Term { .. } | Column::Variable { .. } => Ok(None),
             }
         }
 
@@ -486,7 +488,7 @@ mod tests {
                 Column::Net { id, .. } | Column::Shaped { id, .. } | Column::Param { id, .. } | Column::Array { id, .. } => Ok(nets.get(*id as usize).cloned()),
                 Column::Held { held } => Ok(Some(held.cell_at(0.0))),
                 Column::Empty => Ok(Some(Probe::empty_array())),
-                Column::Variable { .. } => Ok(None),
+                Column::Term { .. } | Column::Variable { .. } => Ok(None),
             }
         }
     }

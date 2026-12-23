@@ -7,7 +7,7 @@ mod scattering;
 use piperine_abi::raw::leaf;
 use piperine_ir::ValueType;
 use piperine_plan::CarrierLayout;
-use piperine_solver::prelude::{AcAnalysisResult, DcAnalysisResult, CircuitNet, PoleZeroResult, SensitivityResult, TransferFunctionAnalysisResult, TransientAnalysisResult};
+use piperine_solver::prelude::{AcAnalysisResult, DcAnalysisResult, CircuitNet, FlowTerm, PoleZeroResult, SensitivityResult, TransferFunctionAnalysisResult, TransientAnalysisResult};
 
 use crate::composite::CompositeCell;
 use crate::number_cell::{FloatCell, NumberCell, WideCell};
@@ -383,18 +383,20 @@ impl Table {
     /// A transient: the column `time`, then one column per probe; one row per step the result
     /// keeps, in time order.
     pub fn transient(probes: &[Probe], result: &TransientAnalysisResult) -> Result<Table, Failure> {
-        Table::transient_with(probes, result, &[])
+        Table::transient_with(probes, result, &[], &[])
     }
 
-    /// [`Table::transient`], a param no net holds read from `held` at each step's time.
-    pub fn transient_with(probes: &[Probe], result: &TransientAnalysisResult, held: &[Held]) -> Result<Table, Failure> {
+    /// [`Table::transient`], a param no net holds read from `held` at each step's time, and the current of a branch that is no
+    /// potential branch as the sum of the terms `flows` gives at its probe's place, which the run recorded
+    /// (`PssAnalysisOptions::record_terms`).
+    pub fn transient_with(probes: &[Probe], result: &TransientAnalysisResult, held: &[Held], flows: &[Vec<FlowTerm>]) -> Result<Table, Failure> {
         let mut columns = vec!["time".to_string()];
         columns.extend(probes.iter().map(Probe::label));
         let rows = result
             .iter()
             .map(|step| {
                 let mut row = vec![TableCell::Real(step.time())];
-                for probe in probes {
+                for (at, probe) in probes.iter().enumerate() {
                     let value = match probe {
                         Probe::Node { id, .. } => step.get_node(id).map(TableCell::Real),
                         Probe::Flow { branch, .. } => step.get_branch(branch.clone()).map(TableCell::Real),
@@ -408,7 +410,7 @@ impl Table {
                             Some(bytes) => Some(TableCell::decode_param(ty, bytes)?),
                             None => held.iter().find(|h| h.path == *path).map(|h| h.cell_at(step.time())),
                         },
-                        Probe::Term { instance, .. } => return Err(Failure::Host { code: "E0801", message: format!("`i({instance})` is a flow term: a transient prints the flow of a potential branch") }),
+                        Probe::Term { .. } => Table::terms_of(probe, flows, at)?.iter().map(|term| step.term_value(term)).sum::<Option<f64>>().map(TableCell::Real),
                         Probe::Empty { .. } => Some(Probe::empty_array()),
                         Probe::OperatingPointVariable { path, instance, name, value_type, shape } => {
                             step.operating_point_variable(instance, name).map(|bytes| ObservablePath::cell(path, value_type, shape.as_ref(), bytes)).transpose()?
@@ -421,6 +423,12 @@ impl Table {
             })
             .collect::<Result<Vec<_>, Failure>>()?;
         Ok(Table { columns, rows })
+    }
+
+    /// The terms `flows` holds for the flow term `probe` at the place `at`. None is a refusal, never a sum of nothing.
+    fn terms_of<'f>(probe: &Probe, flows: &'f [Vec<FlowTerm>], at: usize) -> Result<&'f [FlowTerm], Failure> {
+        let missing = || Failure::Host { code: "E0801", message: format!("`{}` is a flow term and this result records no flow for it", probe.label()) };
+        flows.get(at).map(Vec::as_slice).filter(|terms| !terms.is_empty()).ok_or_else(missing)
     }
 
     /// The table on a print grid: one row per multiple `k*step` of `step`

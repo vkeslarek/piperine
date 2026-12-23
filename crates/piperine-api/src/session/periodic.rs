@@ -30,12 +30,15 @@ impl<'s> PeriodicRunner<'s> {
         options.min_time_step = session.spec.options.dt_min;
         // a kept step of the orbit holds the operating-point variables a probe names (§21 rule 6)
         options.record_operating_point_variables = session.probes.iter().any(|probe| matches!(probe, Probe::OperatingPointVariable { .. }));
+        // and the flow of each term of a printed branch that is no potential branch
+        let flows = session.probes.iter().map(|probe| probe.flow_outputs(&circuit)).collect::<Result<Vec<_>, Failure>>()?;
+        options.record_terms = flows.concat();
         let orbit = circuit
             .pss(options, session.context.clone())
             .and_then(|pss| pss.solve())
             .map_err(|error| Failure::from_fault("pss", error, None, &design))?;
         // the orbit starts at `tstab` and holds one period
-        let table = Table::transient_with(&session.probes, &orbit.trace, &held)?;
+        let table = Table::transient_with(&session.probes, &orbit.trace, &held, &flows)?;
         // the Fourier tables are of the orbit's own steps, whatever grid the run prints on
         if let Some(request) = &session.spec.fourier {
             let analog = session.probes.iter().filter(|probe| probe.is_analog_signal());

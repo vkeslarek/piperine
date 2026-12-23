@@ -4,7 +4,7 @@
 //! analysis runs.
 
 use piperine_ir::{BranchKind, Ir, ValueType};
-use piperine_solver::prelude::{AnalogVariable, BranchIdentifier, CircuitInstance, NodeIdentifier};
+use piperine_solver::prelude::{AnalogVariable, BranchIdentifier, CircuitInstance, FlowTerm, NodeIdentifier};
 
 use crate::composite::CellShape;
 use crate::failure::Failure;
@@ -139,6 +139,13 @@ pub enum Column {
     },
     /// The array of no element: the same empty array at every step.
     Empty,
+    /// The current of a branch that is no potential branch: the flows of its terms at each accepted step, added up.
+    Term {
+        /// Full path of the instance.
+        instance: String,
+        /// The terms of the branch the device has (`Probe::flow_terms`); never empty.
+        terms: Vec<String>,
+    },
     /// An operating-point variable, read from the analog side at each accepted step.
     Variable {
         /// Full path of the instance.
@@ -408,10 +415,7 @@ impl Probe {
         match self {
             Probe::Node { id, .. } => Probe::unknown(circuit, AnalogVariable::Node(id.clone())).ok_or_else(|| none("no unknown of the solution is that node")),
             Probe::Flow { branch, .. } => Probe::unknown(circuit, AnalogVariable::Branch(branch.clone())).ok_or_else(|| none("no unknown of the solution is that branch current")),
-            Probe::Term { instance, .. } => Err(Failure::Host {
-                code: "E0801",
-                message: format!("`i({instance})` is a flow term: only an `op` or a `dc` run prints it, at each solution; a step of a transient does not carry it"),
-            }),
+            Probe::Term { instance, .. } => Ok(Column::Term { instance: instance.clone(), terms: self.flow_terms(circuit)? }),
             Probe::Empty { .. } => Ok(Column::Empty),
             Probe::OperatingPointVariable { instance, name, value_type, shape, .. } => Ok(Column::Variable { instance: instance.clone(), name: name.clone(), value_type: value_type.clone(), shape: shape.clone() }),
             Probe::Shaped { path, shape, leaf, .. } => {
@@ -458,6 +462,12 @@ impl Probe {
             return Err(Probe::nothing(&self.label(), &format!("the branch `{branch}` of `{instance}` has no flow and no charge")));
         }
         Ok(found)
+    }
+
+    /// [`Probe::flow_terms`] as the solver is asked for them: empty for a probe of any other kind than a flow term.
+    pub(crate) fn flow_outputs(&self, circuit: &CircuitInstance) -> Result<Vec<FlowTerm>, Failure> {
+        let Probe::Term { instance, .. } = self else { return Ok(Vec::new()) };
+        Ok(self.flow_terms(circuit)?.into_iter().map(|term| FlowTerm { instance: instance.clone(), term }).collect())
     }
 
     /// Resolves an analog variable to its circuit unknown column, if present.
