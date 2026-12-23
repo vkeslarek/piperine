@@ -295,7 +295,7 @@ impl EngineDigital {
         let ambient = self.begin_microstep(here, limit, mode, &mut out);
         self.function_run().run(here, &ambient)?;
         self.scan_nets(false);
-        self.presettled = Some((at, out.host_param_write));
+        self.opened_by_settle = Some((at, out.host_param_write));
         Ok(self.analog_values())
     }
 
@@ -317,17 +317,10 @@ impl EngineDigital {
         self.reached.begin(self.plan.nets.len());
         // a transient instant run for the owner records the values its analog-read nets pass through
         let tracks_passing = !lookahead && !mode.is_static;
-        let mut opened = self.presettled.take().filter(|(tick, _)| *tick == at && !lookahead);
-        let mut n = if opened.is_some() { 0 } else { self.resume_microstep(at, lookahead) };
+        let (mut opened, mut n) = self.first_microstep(at, lookahead);
         loop {
             let here = (at, n);
-            let ambient = match opened.take() {
-                Some((_, host_param_write)) => {
-                    out.host_param_write |= host_param_write;
-                    self.continue_microstep(here, limit, mode, &mut out)
-                }
-                None => self.begin_microstep(here, limit, mode, &mut out),
-            };
+            let ambient = self.enter_microstep(opened.take(), here, limit, mode, &mut out);
             self.function_run().run(here, &ambient)?;
             let analog_now = self.scan_nets(tracks_passing);
             self.plan.list_firings(Phase::Microstep, &self.store);
@@ -399,10 +392,29 @@ impl EngineDigital {
         }
     }
 
+    /// Where the loop of the instant `at` begins: at the microstep 0 `settle_definitions` left open for it, which a
+    /// look-ahead does not take, or else where the instant resumes.
+    fn first_microstep(&mut self, at: DigitalTick, lookahead: bool) -> (Option<(DigitalTick, bool)>, u32) {
+        let opened = self.opened_by_settle.take().filter(|(tick, _)| *tick == at && !lookahead);
+        let n = if opened.is_some() { 0 } else { self.resume_microstep(at, lookahead) };
+        (opened, n)
+    }
+
+    /// The microstep `here` of the loop: the one `settle_definitions` left open, with what it noted of a host write to a
+    /// param, or else a new one.
+    fn enter_microstep(&mut self, opened: Option<(DigitalTick, bool)>, here: (DigitalTick, u32), limit: EngineHorizon, mode: EngineMode, out: &mut EngineOutcome) -> InstantEnvironment {
+        match opened {
+            Some((_, host_param_write)) => {
+                out.host_param_write |= host_param_write;
+                self.continue_microstep(here, limit, mode, out)
+            }
+            None => self.begin_microstep(here, limit, mode, out),
+        }
+    }
+
     /// Opens the microstep `here`: the commits due at it apply (a write to a host param is noted in `out`), the
     /// reaction counter starts again, and the ambient values (the horizons bounded by `limit`) are read.
     fn begin_microstep(&mut self, here: (DigitalTick, u32), limit: EngineHorizon, mode: EngineMode, out: &mut EngineOutcome) -> InstantEnvironment {
-        let at = here.0;
         self.store.begin_microstep();
         self.call = 0;
         self.continue_microstep(here, limit, mode, out)
