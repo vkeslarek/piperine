@@ -1,4 +1,4 @@
-//! Scope: the patterns of Appendix B.3 (EVAL-05 AC 2, REF-02 AC 1): every one stands where a pattern does, a second `..` in an
+//! Scope: the patterns of Appendix B.3: every one stands where a pattern does, a second `..` in an
 //! array pattern is `E0184`, and a pattern over a type it cannot match is `E0180`.
 
 use piperine_language_fixtures::checked::CheckedSource;

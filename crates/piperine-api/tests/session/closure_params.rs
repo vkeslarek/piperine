@@ -1,5 +1,5 @@
-//! The values of a param of closure type called in the `analog` block (ELAB-12 AC 1 and 2), each computed by hand, and of a
-//! commit to an element a run-time index chooses (ELAB-02 AC 2 and 3).
+//! The values of a param of closure type called in the `analog` block, each computed by hand, and of a
+//! commit to an element a run-time index chooses.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -41,7 +41,7 @@ struct ClosureDevice;
 impl ClosureDevice {
     fn output(of: &str) -> f64 {
         let source = format!(
-            "module Dev<F: Fn(f64) -> f64>(o: Electrical, c: Electrical) {{ f: F; }}\nanalog for Dev {{ i(o) +> {of}; }}\n\
+            "module Dev<F: Fn(f64) -> f64>(o: Electrical, c: Electrical) {{ f: F; }}\nanalog<F> for Dev<F> {{ i(o) +> {of}; }}\n\
              module Load(p: Electrical) {{}}\nanalog for Load {{ i(p) +> v(p); }}\n\
              module Vsource(p: Electrical) {{ dc: f64 = 3.0; }}\nanalog for Vsource {{ v(p) +> dc; }}\n\
              module Top() {{ k: f64 = 2.0; signal c: Electrical; signal o: Electrical; let s = Vsource(c); let d = Dev(o, c) {{ f: |x: f64| k * x * x }}; let r = Load(o); }}\n"

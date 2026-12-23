@@ -1,4 +1,4 @@
-//! Scope: the content stage of a closure bound to a param (ELAB-12 AC 4, ELAB-13 AC 1 and 2): a probe of its own parameters is
+//! Scope: the content stage of a closure bound to a param: a probe of its own parameters is
 //! read at the stage of the argument of each call, a probe or a read it captured makes the closure too late to be a param.
 
 use piperine_language_fixtures::checked::CheckedSource;

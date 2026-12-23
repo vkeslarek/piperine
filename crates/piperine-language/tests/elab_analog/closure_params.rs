@@ -1,4 +1,4 @@
-//! Scope: a param of closure type called in the `analog` block with probes of the device's ports (ELAB-12 AC 1, 2 and 5).
+//! Scope: a param of closure type called in the `analog` block with probes of the device's ports.
 //! The values these designs give are held by the `session` target of `piperine-api`.
 
 use piperine_language_fixtures::elaboration::SourceElaboration;

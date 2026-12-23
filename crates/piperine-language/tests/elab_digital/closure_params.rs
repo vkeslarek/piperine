@@ -1,4 +1,4 @@
-//! Scope: a closure over discrete carrier parameters bound to a param and called in a `digital` block (ELAB-13 AC 4).
+//! Scope: a closure over discrete carrier parameters bound to a param and called in a `digital` block.
 
 use piperine_language_fixtures::elaboration::SourceElaboration;
 

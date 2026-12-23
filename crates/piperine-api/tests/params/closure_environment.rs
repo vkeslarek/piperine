@@ -1,4 +1,4 @@
-//! The environment of a closure bound to a param follows a host `set` of the param it captured (ELAB-12 AC 3).
+//! The environment of a closure bound to a param follows a host `set` of the param it captured.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -9,7 +9,7 @@ use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::sinks::Ignore;
 
 /// The device `f(v(c))` into a 1 ohm load, `c` held at 3 V, its closure capturing the param `k` of `Top`.
-const CAPTURING: &str = "module Dev<F: Fn(f64) -> f64>(o: Electrical, c: Electrical) { f: F; }\nanalog for Dev { i(o) +> f(v(c)); }\n\
+const CAPTURING: &str = "module Dev<F: Fn(f64) -> f64>(o: Electrical, c: Electrical) { f: F; }\nanalog<F> for Dev<F> { i(o) +> f(v(c)); }\n\
     module Load(p: Electrical) {}\nanalog for Load { i(p) +> v(p); }\n\
     module Vsource(p: Electrical) { dc: f64 = 3.0; }\nanalog for Vsource { v(p) +> dc; }\n\
     module Top() { k: f64 = 2.0; signal c: Electrical; signal o: Electrical; let s = Vsource(c); let d = Dev(o, c) { f: |x: f64| k * x * x }; let r = Load(o); }\n";

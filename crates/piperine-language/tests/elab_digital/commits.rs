@@ -1,4 +1,4 @@
-//! Scope: commits to an element a run-time index chooses (ELAB-02 AC 2 to 5).
+//! Scope: commits to an element a run-time index chooses.
 
 use piperine_language_fixtures::elaboration::SourceElaboration;
 

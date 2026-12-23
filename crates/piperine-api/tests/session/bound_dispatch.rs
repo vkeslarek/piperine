@@ -1326,20 +1326,20 @@ fn self_with_self_in_a_concrete_impl_calls_its_own_method() {
 
 /// An `Option` of a value with a written `PartialEq` compares through it in every position (H.8 rule 2): the written `eq` of
 /// `V` answers `true` for unequal fields, so `contains` finds `Some(V)`; `Some(3u100)` is in the array that holds it and is not
-/// equal to `Some(4u100)`.
+/// equal to `Some(4u100)` (2, not 0: a source of 0 V would merge its node with ground).
 #[test]
 fn an_option_of_a_written_equality_compares_in_every_position() {
     let items = "#[derive(Repr)] struct V { a: f64 }\nimpl PartialEq for V { fn eq(self, other: V) -> bool { true } fn ne(self, other: V) -> bool { false } }";
     for (expression, wanted) in [
         ("if [Some(V { a: 1.0 }), None].contains(Some(V { a: 2.0 })) { 1.0 } else { 0.0 }", 1.0),
         ("if [Some(3u100)].contains(Some(3u100)) { 1.0 } else { 0.0 }", 1.0),
-        ("if Some(3u100) == Some(4u100) { 1.0 } else { 0.0 }", 0.0),
+        ("if Some(3u100) == Some(4u100) { 1.0 } else { 2.0 }", 2.0),
     ] {
         BoundDispatchDesign::assert_in_every_position(items, expression, wanted);
     }
 }
 
-/// A recursion reached through a function value gives its value wherever it is called (§3 rule 12, T593): `rf(5)` passes
+/// A recursion reached through a function value gives its value wherever it is called (§3 rule 12): `rf(5)` passes
 /// itself to `fact`, 120, and `down(3)` passes itself to `app`, 7.
 #[test]
 fn a_recursion_through_a_function_value_in_analog_is_refused_by_code() {
@@ -1349,7 +1349,7 @@ fn a_recursion_through_a_function_value_in_analog_is_refused_by_code() {
     BoundDispatchDesign::assert_in_every_position(items, "down(3.0)", 7.0);
 }
 
-/// T754, §1 rule 11: `panic` fails the path that runs with its text, `E0104` in a param value and `E0105` in an analog body
+/// §1 rule 11: `panic` fails the path that runs with its text, `E0104` in a param value and `E0105` in an analog body
 /// and in a digital body from a called function, in a statement of an `analog` block that nothing else reads (the condition
 /// probes the node, so the run evaluates it) and in a reaction; a path the condition does not select runs on.
 #[test]
@@ -1364,7 +1364,7 @@ fn a_panic_fails_the_run_from_every_body() {
     BoundDispatchDesign::assert_run_fails_naming(reaction, "transient", "in a reaction");
 }
 
-/// T756, §1 rule 11: a statement of an `analog` block that can fault runs whether or not a contribution reads it: an
+/// §1 rule 11: a statement of an `analog` block that can fault runs whether or not a contribution reads it: an
 /// `unwrap` of `None`, an index out of range, an integer division by zero, a shift by a negative amount and a call of a
 /// function that divides. `v(p, n) * 0.0` keeps every operand a value of the run that is 0.
 #[test]
@@ -1382,7 +1382,7 @@ fn a_fault_no_contribution_reads_fails_the_run() {
     }
 }
 
-/// T755, §1.2.9: a `str` a method chooses by a `match` over a value of the run is the text of a `panic`, of an `expect`, of
+/// §1.2.9: a `str` a method chooses by a `match` over a value of the run is the text of a `panic`, of an `expect`, of
 /// a comparison and of an order, in an analog body, a called function and a reaction, never refused. `which(x)` is `Low`
 /// for `x < 0` and `High` otherwise, so `v(p, n)` (0 V at the first iterate, then 1 V) picks the arm in the run.
 #[test]
@@ -1402,7 +1402,7 @@ fn a_str_a_method_returns_is_the_text_of_the_fault_and_of_the_record() {
     BoundDispatchDesign::assert_run_fails_naming(&BoundDispatchDesign::stating(items, "panic(which(v(p, n)).name());"), "op", "above");
 }
 
-/// T754, §1 rule 11: `panic` in every position a value stands in, as any generic function: with its turbofish, as an
+/// §1 rule 11: `panic` in every position a value stands in, as any generic function: with its turbofish, as an
 /// operand on either side, the value of a typed `let`, an argument and a `match` whose arms all panic.
 #[test]
 fn a_panic_in_a_value_position_takes_its_type_and_fails_the_run() {
@@ -1418,7 +1418,7 @@ fn a_panic_in_a_value_position_takes_its_type_and_fails_the_run() {
     }
 }
 
-/// T754: an `analog` body whose one statement panics, with no contribution, still runs it.
+/// An `analog` body whose one statement panics, with no contribution, still runs it.
 #[test]
 fn a_panic_in_an_analog_body_with_no_contribution_fails_the_run() {
     let design = "module Body(p: Electrical, n: Electrical) {}\nanalog for Body { if v(p, n) > -1.0 { panic(\"nothing contributed\"); } }\n\

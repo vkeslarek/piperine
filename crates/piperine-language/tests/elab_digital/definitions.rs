@@ -1,10 +1,10 @@
 //! Scope: definitions, guards, selectors, initial values, bound param values and inputs of a core module read through the one
-//! evaluator (EVAL-05): every value form stands in each, subject to the stage of the position alone.
+//! evaluator: every value form stands in each, subject to the stage of the position alone.
 
 use piperine_language_fixtures::elaboration::SourceElaboration;
 use piperine_language_fixtures::elaboration_forms::IrReading;
 
-/// The value forms of EVAL-05 AC 1, each a `u8` over `a`.
+/// The value forms of an evaluated position, each a `u8` over `a`.
 struct ValueForms;
 
 impl ValueForms {

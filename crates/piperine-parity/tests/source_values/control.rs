@@ -619,7 +619,7 @@ fn a_probe_chosen_at_run_time_is_read_and_differentiated() {
 }
 
 #[test]
-fn a_commit_through_a_let_of_a_chosen_carrier_writes_the_carrier_it_chose() {
+fn a_commit_through_a_let_of_a_chosen_carrier_writes_the_chosen_carrier() {
     // T690 (C108, commit target): each instant `q` is `a` when `n` is even and `b` when it is odd and takes `n + 100`; `k`
     // takes one more than `a` when `n` > 1, else than `b`, as they were before the instant. `t` and `u` are chosen texts
     let records = RUN.records_of("chosen_commits.msl", "CommitBench");
