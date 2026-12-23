@@ -367,7 +367,7 @@ impl<'a> AnalogPrinter<'a> {
                 Expression::LevelCast { expression: expr, .. } => stack.push(*expr),
                 Expression::Method { receiver, arguments: args, .. } => stack.extend([*receiver].into_iter().chain(args.iter().copied())),
                 Expression::Binary { left: lhs, right: rhs, .. } => stack.extend([*lhs, *rhs]),
-                aggregate @ (Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::Unwrap { .. } | Expression::Panic { .. } | Expression::Default(_)) => stack.extend(aggregate.operands()),
+                aggregate @ (Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::Unwrap { .. } | Expression::Panic { .. } | Expression::Ddx { .. } | Expression::Default(_)) => stack.extend(aggregate.operands()),
                 Expression::If { condition: cond, then, otherwise } => stack.extend([*cond, *then, *otherwise]),
                 Expression::Block { statements: stmts, value } => {
                     for s in stmts {

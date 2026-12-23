@@ -32,6 +32,9 @@ struct TangentLayout {
 }
 
 impl TangentLayout {
+    /// The layout of a copy of code that stays where it is: every local keeps its place.
+    const IN_PLACE: TangentLayout = TangentLayout { params: 0, tangent_params: 0 };
+
     /// The local of the tangent function that holds the function's local `local`.
     fn slot(&self, local: u32) -> u32 {
         if local < self.params { local } else { local + self.tangent_params }
@@ -80,6 +83,10 @@ impl Differentiation<'_> {
     /// The tangent of `function(args)`: the second half of the call of its tangent function, `Zero` when the result
     /// holds no `f64` or every argument's tangent is 0.
     pub(crate) fn call(&mut self, function: FunctionId, args: &[ExpressionId], origin: &IrOrigin) -> Result<Tangent, NotDifferentiable> {
+        // a call that moves was bound with its tangent (`flat_call`): one that stands is constant
+        if self.writes_trees() {
+            return Ok(Tangent::Zero);
+        }
         let Some(pair) = self.tangent_call(function, args, origin)? else { return Ok(Tangent::Zero) };
         let return_type = self.builder.function_data(function).map_or(ValueType::F64, |data| data.return_type.clone());
         Ok(Tangent::Of(self.part_of(pair, Part::Field(1), &return_type, origin)))
@@ -146,11 +153,20 @@ impl Differentiation<'_> {
         let mut frame = TangentFrame::of_function(self.builder, parts.locals, body);
         frame.tangent_of.extend(parts.tangent_params.iter().copied());
         let mut inner = Differentiation { builder: &mut *self.builder, variable: self.variable, frame: Some(frame), block_locals: Vec::new(), body_locals: 0, limit_arguments: Default::default(), unwritable: None };
-        let tuple_type = pair_type.clone();
-        let body = inner.function_body(body, Vec::new(), pair_type, &mut |this, value, tangent, origin| this.add_expression(Expression::Tuple(vec![value, tangent]), tuple_type.clone(), origin));
+        let body = inner.function_body(body, Vec::new(), pair_type);
         let body = inner.written(body)?;
         let locals = inner.frame.take().map(|frame| frame.locals).unwrap_or_default();
         Ok((locals, body))
+    }
+
+    /// A copy of `expression` over the same locals.
+    pub(crate) fn copied(&mut self, expression: ExpressionId) -> Result<ExpressionId, NotDifferentiable> {
+        self.moved(expression, TangentLayout::IN_PLACE)
+    }
+
+    /// A copy of `statement` over the same locals.
+    pub(crate) fn copied_statement(&mut self, statement: StatementId, origin: &IrOrigin) -> Result<StatementId, NotDifferentiable> {
+        self.moved_statement(statement, TangentLayout::IN_PLACE, origin)
     }
 
     /// A copy of `expression` whose locals sit where `layout` puts them.

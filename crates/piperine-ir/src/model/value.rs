@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::ids::{WideId, ExpressionId, FunctionId, StatementId, IrTypeId};
 use crate::real::IrReal;
+use crate::differentiate::Variable;
 use crate::model::{CommitTarget, DispatchArm, EmitField, IrOrigin, Terminal, ValueType};
 
 /// An expression together with its value type and source origin.
@@ -368,6 +369,14 @@ pub enum Expression {
         /// Interpolation and extrapolation rules.
         control: TableControl
     },
+    /// `ddx(value, variable)` (§14.2.3): the partial derivative of `value` against a probe or a branch flow of the body, of the type of
+    /// `value`. The tangent pass (`Differentiation::of_block`) puts an ordinary expression in its place, so a finished IR holds none.
+    Ddx {
+        /// The value differentiated.
+        value: ExpressionId,
+        /// What it is differentiated against.
+        variable: Variable
+    },
     /// `x[index]`: the value of one element of the array carrier `carrier`, `index` an integer expression (any integer; a run-time index past the end is a fault of the run). Typed as the carrier's `value_type`.
     CarrierElement {
         /// The array carrier's index in the body.
@@ -487,6 +496,7 @@ impl Expression {
             Expression::ArrayRepeat { element, .. } => vec![*element],
             Expression::Field { expression, .. } | Expression::Length(expression) | Expression::IsVariant { expression, .. } | Expression::VariantField { expression, .. } | Expression::Unwrap { expression, .. } => vec![*expression],
             Expression::Panic { message } => vec![*message],
+            Expression::Ddx { value, .. } => vec![*value],
             Expression::Default(_) => Vec::new(),
             Expression::Table { abscissa: x, .. } | Expression::TableSlope { abscissa: x, .. } | Expression::TableDerivative { abscissa: x, .. } => vec![*x],
             Expression::Index { expression, index } => vec![*expression, *index],
@@ -518,6 +528,7 @@ impl Expression {
             Expression::Binary { operator, .. } => Expression::Binary { operator: *operator, left: at(0), right: at(1) },
             Expression::Unwrap { variant, field, message, .. } => Expression::Unwrap { expression: at(0), variant: *variant, field: *field, message: message.clone() },
             Expression::Panic { .. } => Expression::Panic { message: at(0) },
+            Expression::Ddx { variable, .. } => Expression::Ddx { value: at(0), variable: *variable },
             Expression::Same { .. } => Expression::Same { first: at(0), second: at(1) },
             Expression::If { .. } => Expression::If { condition: at(0), then: at(1), otherwise: at(2) },
             Expression::Block { statements, .. } => Expression::Block { statements: statements.clone(), value: operands.first().copied() },

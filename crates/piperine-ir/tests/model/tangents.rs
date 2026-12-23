@@ -4,6 +4,7 @@
 //! its closed form.
 
 use crate::machine::{Machine, Point, Value};
+use crate::tangent_pass::{Program, TangentPass};
 use piperine_ir::{
     BinaryOp, BodyId, BodyNode, BodySpec, Branch, BranchKind, BuildFunctionSpec, Derives, Differentiation, EmitField, Expression, ExpressionId, FunctionId, InstanceSpec, Ir, IrBuilder, IrOrigin, IrReal, IrTypeId, Local, MathFn,
     ModelTypeKind, NodeRef, NodeRole, BodyParam, Place, Projection, Statement, StatementId, TypeConstant, TypeData, TypeFieldsForm, TypeVariantData, Terminal, ValueMethod, ValueType, Variable,
@@ -12,53 +13,57 @@ use piperine_ir_fixtures::devices::Devices;
 use piperine_ir_fixtures::operators::Operators;
 
 /// Writes the expressions of one test into a builder, each typed and placed at one origin.
-struct Writer<'b> {
-    builder: &'b mut IrBuilder,
+pub(crate) struct Writer<'b> {
+    pub(crate) builder: &'b mut IrBuilder,
+    /// The locals and the body of the last function written, for a test that runs the body in the `analog` block.
+    pub(crate) made: Option<(Vec<Local>, ExpressionId)>,
+    /// Whether a function written keeps no code, its body being `made` alone.
+    pub(crate) bodies_only: bool,
 }
 
 impl<'b> Writer<'b> {
     /// A writer over `builder`.
-    fn new(builder: &'b mut IrBuilder) -> Self {
-        Writer { builder }
+    pub(crate) fn new(builder: &'b mut IrBuilder) -> Self {
+        Writer { builder, made: None, bodies_only: false }
     }
 
     /// Adds `kind` of type `value_type`.
-    fn add(&mut self, kind: Expression, value_type: ValueType) -> ExpressionId {
+    pub(crate) fn add(&mut self, kind: Expression, value_type: ValueType) -> ExpressionId {
         self.builder.expression(kind, value_type, Operators::at())
     }
 
     /// The `f64` literal `value`.
-    fn real(&mut self, value: f64) -> ExpressionId {
+    pub(crate) fn real(&mut self, value: f64) -> ExpressionId {
         self.add(Expression::Real(IrReal::new(value)), ValueType::F64)
     }
 
     /// The `i32` literal `value`.
-    fn integer(&mut self, value: i128) -> ExpressionId {
+    pub(crate) fn integer(&mut self, value: i128) -> ExpressionId {
         self.add(Expression::Integer(value), ValueType::Integer(32))
     }
 
     /// The `u64` literal `value`, an index.
-    fn index(&mut self, value: i128) -> ExpressionId {
+    pub(crate) fn index(&mut self, value: i128) -> ExpressionId {
         self.add(Expression::Integer(value), ValueType::UnsignedInteger(64))
     }
 
     /// The probe `v(a, gnd)`, the variable of every `ddx` here.
-    fn variable(&mut self) -> ExpressionId {
+    pub(crate) fn variable(&mut self) -> ExpressionId {
         self.add(Expression::Probe { plus: Terminal::Node(0), minus: Terminal::Ground }, ValueType::F64)
     }
 
     /// The param `k`.
-    fn gain(&mut self) -> ExpressionId {
+    pub(crate) fn gain(&mut self) -> ExpressionId {
         self.add(Expression::Param(0), ValueType::F64)
     }
 
     /// A read of local `index` of type `value_type`.
-    fn local(&mut self, index: u32, value_type: ValueType) -> ExpressionId {
+    pub(crate) fn local(&mut self, index: u32, value_type: ValueType) -> ExpressionId {
         self.add(Expression::Local(index), value_type)
     }
 
     /// `left op right`: a `bool` for a comparison, else the type of `left`.
-    fn binary(&mut self, operator: BinaryOp, left: ExpressionId, right: ExpressionId) -> ExpressionId {
+    pub(crate) fn binary(&mut self, operator: BinaryOp, left: ExpressionId, right: ExpressionId) -> ExpressionId {
         let value_type = match operator {
             BinaryOp::LessThan | BinaryOp::LessEqual | BinaryOp::GreaterThan | BinaryOp::GreaterEqual | BinaryOp::Eq | BinaryOp::Ne => ValueType::Bool,
             _ => self.builder.expression_type(left).cloned().unwrap_or(ValueType::F64),
@@ -67,67 +72,69 @@ impl<'b> Writer<'b> {
     }
 
     /// `if condition { then } else { otherwise }`, of the type of `then`.
-    fn choice(&mut self, condition: ExpressionId, then: ExpressionId, otherwise: ExpressionId) -> ExpressionId {
+    pub(crate) fn choice(&mut self, condition: ExpressionId, then: ExpressionId, otherwise: ExpressionId) -> ExpressionId {
         let value_type = self.builder.expression_type(then).cloned().unwrap_or(ValueType::F64);
         self.add(Expression::If { condition, then, otherwise }, value_type)
     }
 
     /// A tuple of `parts`.
-    fn tuple(&mut self, parts: Vec<ExpressionId>) -> ExpressionId {
+    pub(crate) fn tuple(&mut self, parts: Vec<ExpressionId>) -> ExpressionId {
         let types = parts.iter().map(|part| self.builder.expression_type(*part).cloned().unwrap_or(ValueType::F64)).collect();
         self.add(Expression::Tuple(parts), ValueType::Tuple(types))
     }
 
     /// Field `index`, of type `value_type`, of a struct or a tuple.
-    fn field(&mut self, expression: ExpressionId, index: u32, value_type: ValueType) -> ExpressionId {
+    pub(crate) fn field(&mut self, expression: ExpressionId, index: u32, value_type: ValueType) -> ExpressionId {
         self.add(Expression::Field { expression, index }, value_type)
     }
 
     /// The `f64` element of `expression` at `index`.
-    fn element(&mut self, expression: ExpressionId, index: ExpressionId) -> ExpressionId {
+    pub(crate) fn element(&mut self, expression: ExpressionId, index: ExpressionId) -> ExpressionId {
         self.add(Expression::Index { expression, index }, ValueType::F64)
     }
 
     /// A call of `function`, whose result has type `value_type`.
-    fn call(&mut self, function: FunctionId, arguments: Vec<ExpressionId>, value_type: ValueType) -> ExpressionId {
+    pub(crate) fn call(&mut self, function: FunctionId, arguments: Vec<ExpressionId>, value_type: ValueType) -> ExpressionId {
         self.add(Expression::Call { function, arguments }, value_type)
     }
 
     /// A block of `statements` whose value is `value`.
-    fn block(&mut self, statements: Vec<StatementId>, value: Option<ExpressionId>, value_type: ValueType) -> ExpressionId {
+    pub(crate) fn block(&mut self, statements: Vec<StatementId>, value: Option<ExpressionId>, value_type: ValueType) -> ExpressionId {
         self.add(Expression::Block { statements, value }, value_type)
     }
 
     /// `let local = initial_value;`.
-    fn bind(&mut self, local: u32, initial_value: ExpressionId) -> StatementId {
+    pub(crate) fn bind(&mut self, local: u32, initial_value: ExpressionId) -> StatementId {
         self.builder.statement(Statement::Let { local, initial_value })
     }
 
     /// `local.path = value;`, or `local.path op= value;` with `operator`.
-    fn assign(&mut self, local: u32, path: Vec<Projection>, operator: Option<BinaryOp>, value: ExpressionId) -> StatementId {
+    pub(crate) fn assign(&mut self, local: u32, path: Vec<Projection>, operator: Option<BinaryOp>, value: ExpressionId) -> StatementId {
         self.builder.statement(Statement::Assign { place: Place { local, path }, operator, value })
     }
 
     /// The function `name` with the params `params` and the further locals `locals`, returning `return_type`.
-    fn function(&mut self, name: &str, params: &[(&str, ValueType)], locals: &[(&str, ValueType, bool)], return_type: ValueType, body: ExpressionId) -> FunctionId {
+    pub(crate) fn function(&mut self, name: &str, params: &[(&str, ValueType)], locals: &[(&str, ValueType, bool)], return_type: ValueType, body: ExpressionId) -> FunctionId {
         let params: Vec<Local> = params.iter().map(|(name, value_type)| Local { name: (*name).into(), value_type: value_type.clone(), mutable: false }).collect();
         let mut all = params.clone();
         all.extend(locals.iter().map(|(name, value_type, mutable)| Local { name: (*name).into(), value_type: value_type.clone(), mutable: *mutable }));
+        self.made = Some((all.clone(), body));
+        let body = if self.bodies_only { self.add(Expression::Default(return_type.clone()), return_type.clone()) } else { body };
         self.builder.function(BuildFunctionSpec { name: name.into(), origin: Operators::at(), params, return_type, locals: all, body })
     }
 }
 
 /// The struct `Pair { a: f64, n: i32 }`, the enum `Shape { Dot, Disc(f64), Box(f64, i32) }` and `Option<f64>`, the enum
 /// `std` declares (`enum Option<T> { None, Some(T) }`, H.4, C148), of the tests.
-struct Types {
-    pair: IrTypeId,
-    shape: IrTypeId,
-    option: IrTypeId,
+pub(crate) struct Types {
+    pub(crate) pair: IrTypeId,
+    pub(crate) shape: IrTypeId,
+    pub(crate) option: IrTypeId,
 }
 
 impl Types {
     /// The three types, added to `builder`.
-    fn new(builder: &mut IrBuilder) -> Self {
+    pub(crate) fn new(builder: &mut IrBuilder) -> Self {
         let origin = Operators::at();
         let entry = |name: &str, kind: ModelTypeKind| TypeData { name: name.into(), path: name.into(), origin: origin.clone(), kind, derives: Derives::default(), instance: None, repr: Default::default() };
         let pair = builder.type_data(entry("Pair", ModelTypeKind::Struct { form: TypeFieldsForm::Named, fields: vec![("a".into(), ValueType::F64), ("n".into(), ValueType::Integer(32))] }));
@@ -145,34 +152,34 @@ impl Types {
 }
 
 /// One differentiation against `v(a, gnd)`, its design checked and its tangent evaluated.
-struct Bench;
+pub(crate) struct Bench;
 
 impl Bench {
     /// The point every tangent is read at: `v(a) = x`, `v(b) = 0.3`, `k = 1.5`.
-    fn at(x: f64) -> Point {
+    pub(crate) fn at(x: f64) -> Point {
         Point { abscissa: x, other: 0.3, factor: 1.5, flow: 0.0 }
     }
 
     /// `ddx(expression, v(a, gnd))` as an expression of `builder`.
-    fn tangent(builder: &mut IrBuilder, expression: ExpressionId) -> ExpressionId {
+    pub(crate) fn tangent(builder: &mut IrBuilder, expression: ExpressionId) -> ExpressionId {
         let variable = Variable::Potential { plus: Terminal::Node(0), minus: Terminal::Ground };
         Differentiation::new(builder, BodyId(0), variable).of(expression).expect("differentiable")
     }
 
     /// The design whose `analog` block contributes `root` (an `f64`) or evaluates it (a composite), checked.
-    fn finished(builder: IrBuilder, root: ExpressionId) -> Ir {
+    pub(crate) fn finished(builder: IrBuilder, root: ExpressionId) -> Ir {
         Self::finished_in(builder, root, vec![], vec![])
     }
 
     /// The design whose `analog` block runs `prefix`, then contributes or evaluates `root`, with the locals `locals`.
-    fn finished_in(builder: IrBuilder, root: ExpressionId, locals: Vec<Local>, prefix: Vec<StatementId>) -> Ir {
+    pub(crate) fn finished_in(builder: IrBuilder, root: ExpressionId, locals: Vec<Local>, prefix: Vec<StatementId>) -> Ir {
         let ir = Self::design(builder, root, locals, prefix);
         assert_eq!(ir.check(), vec![], "{ir}");
         ir
     }
 
     /// The design of `finished_in`, not checked.
-    fn design(mut builder: IrBuilder, root: ExpressionId, locals: Vec<Local>, prefix: Vec<StatementId>) -> Ir {
+    pub(crate) fn design(mut builder: IrBuilder, root: ExpressionId, locals: Vec<Local>, prefix: Vec<StatementId>) -> Ir {
         let el = Devices::electrical(&mut builder);
         let origin = Operators::at();
         let statement = if builder.expression_type(root) == Some(&ValueType::F64) { Operators::contribute(&mut builder, root) } else { builder.statement(Statement::Expression(root)) };
@@ -196,16 +203,19 @@ impl Bench {
     }
 
     /// The tangent of the expression `build` writes, evaluated at `v(a) = x`.
-    fn value(x: f64, build: impl FnOnce(&mut IrBuilder) -> ExpressionId) -> Value {
+    pub(crate) fn value(x: f64, build: impl Fn(&mut IrBuilder) -> ExpressionId) -> Value {
         let mut builder = IrBuilder::new();
         let expression = build(&mut builder);
         let tangent = Self::tangent(&mut builder, expression);
         let ir = Self::finished(builder, tangent);
-        Machine::new(&ir, Self::at(x)).value(tangent)
+        let value = Machine::new(&ir, Self::at(x)).value(tangent);
+        let in_the_block = TangentPass::derivative(x, |b| Program { locals: vec![], statements: vec![], value: build(b) });
+        in_the_block.assert_close(&value, 1e-12, "the tangent pass of the block and the tangent of the expression");
+        value
     }
 
     /// The value of the expression `build` writes at `v(a) = x`, not differentiated.
-    fn plain_value(x: f64, build: impl FnOnce(&mut IrBuilder) -> ExpressionId) -> f64 {
+    pub(crate) fn plain_value(x: f64, build: impl FnOnce(&mut IrBuilder) -> ExpressionId) -> f64 {
         let mut builder = IrBuilder::new();
         let expression = build(&mut builder);
         let ir = Self::finished(builder, expression);
@@ -213,14 +223,14 @@ impl Bench {
     }
 
     /// The `f64` tangent of the expression `build` writes at `v(a) = x`, held to `closed` within a relative 1e-12.
-    fn agrees(row: &str, x: f64, closed: f64, build: impl FnOnce(&mut IrBuilder) -> ExpressionId) {
+    pub(crate) fn agrees(row: &str, x: f64, closed: f64, build: impl Fn(&mut IrBuilder) -> ExpressionId) {
         let actual = Self::value(x, build).real();
         let bound = 1e-12 * closed.abs().max(1.0);
         assert!((actual - closed).abs() <= bound, "{row}: tangent {actual}, closed form {closed}");
     }
 
     /// Whether the origin of every test is the fixture's.
-    fn origin() -> IrOrigin {
+    pub(crate) fn origin() -> IrOrigin {
         Operators::at()
     }
 }
@@ -401,11 +411,11 @@ fn eval08_ac2_e_reads_struct_tuple_array_enum_option() {
 }
 
 /// The functions whose bodies run statements and control flow, each of one `f64` param `u`, written into one builder.
-struct Bodies;
+pub(crate) struct Bodies;
 
 impl Bodies {
     /// `power(u) { let mut r = 1.0; let mut n = 0; while n < 3 { r = r * u; n = n + 1; } r }`: u³.
-    fn power(s: &mut Writer<'_>) -> FunctionId {
+    pub(crate) fn power(s: &mut Writer<'_>) -> FunctionId {
         let (one, zero) = (s.real(1.0), s.integer(0));
         let (bind_r, bind_n) = (s.bind(1, one), s.bind(2, zero));
         let (n, three) = (s.local(2, ValueType::Integer(32)), s.integer(3));
@@ -424,7 +434,7 @@ impl Bodies {
     }
 
     /// `grow(u) { let mut r = u; loop { if r > 4 { break r * 2 } r = r * u; } }`: 2u⁴ for u in (√2, 4^(1/3)).
-    fn grow(s: &mut Writer<'_>) -> FunctionId {
+    pub(crate) fn grow(s: &mut Writer<'_>) -> FunctionId {
         let u = s.local(0, ValueType::F64);
         let bind_r = s.bind(1, u);
         let (r, four) = (s.local(1, ValueType::F64), s.real(4.0));
@@ -444,7 +454,7 @@ impl Bodies {
     }
 
     /// `skip(u) { let mut r = 0.0; for i in 0..4 { if i == 1 { continue } r = r + u * u; } r }`: 3u².
-    fn skip(s: &mut Writer<'_>) -> FunctionId {
+    pub(crate) fn skip(s: &mut Writer<'_>) -> FunctionId {
         let zero = s.real(0.0);
         let bind_r = s.bind(1, zero);
         let (i, one) = (s.local(2, ValueType::Integer(32)), s.integer(1));
@@ -466,7 +476,7 @@ impl Bodies {
     }
 
     /// `clip(u) { if u > 1 { return u * u } u * 3 }`: u² above 1, 3u below.
-    fn clip(s: &mut Writer<'_>) -> FunctionId {
+    pub(crate) fn clip(s: &mut Writer<'_>) -> FunctionId {
         let (u, one) = (s.local(0, ValueType::F64), s.real(1.0));
         let over = s.binary(BinaryOp::GreaterThan, u, one);
         let (u, v) = (s.local(0, ValueType::F64), s.local(0, ValueType::F64));
@@ -482,7 +492,7 @@ impl Bodies {
     }
 
     /// `unpack(u) { let (a, b) = (u * u, u); a * b }`, the pattern `let` as the IR holds it: u³.
-    fn unpack(s: &mut Writer<'_>) -> FunctionId {
+    pub(crate) fn unpack(s: &mut Writer<'_>) -> FunctionId {
         let pair = ValueType::Tuple(vec![ValueType::F64, ValueType::F64]);
         let (u, v, w) = (s.local(0, ValueType::F64), s.local(0, ValueType::F64), s.local(0, ValueType::F64));
         let square = s.binary(BinaryOp::Mul, u, v);
@@ -499,7 +509,7 @@ impl Bodies {
 
     /// `maybe(u) { let o = if u > 0 { Some(u * u) } else { None }; if let Some(v) = o { v * u } else { 0 } }`, the
     /// `if let` as the IR holds it: u³ above 0.
-    fn maybe(s: &mut Writer<'_>, types: &Types) -> FunctionId {
+    pub(crate) fn maybe(s: &mut Writer<'_>, types: &Types) -> FunctionId {
         let option = ValueType::Enum(types.option);
         let (u, zero, v, w) = (s.local(0, ValueType::F64), s.real(0.0), s.local(0, ValueType::F64), s.local(0, ValueType::F64));
         let positive = s.binary(BinaryOp::GreaterThan, u, zero);
@@ -523,7 +533,7 @@ impl Bodies {
     }
 
     /// `fields(u) { let mut s = Pair { a: u, n: 1 }; s.a = s.a * u; s.a += u; s.n = 5; s.a * s.n as f64 }`: 5(u² + u).
-    fn fields(s: &mut Writer<'_>, types: &Types) -> FunctionId {
+    pub(crate) fn fields(s: &mut Writer<'_>, types: &Types) -> FunctionId {
         let pair = ValueType::Struct(types.pair);
         let (u, one) = (s.local(0, ValueType::F64), s.integer(1));
         let made = s.add(Expression::StructOf { value_type: types.pair, fields: vec![u, one] }, pair.clone());
@@ -545,7 +555,7 @@ impl Bodies {
     }
 
     /// `elements(u) { let mut a = [u, 0.0]; a[1] = a[0] * u; a[1] *= u; a[1] }`: u³.
-    fn elements(s: &mut Writer<'_>) -> FunctionId {
+    pub(crate) fn elements(s: &mut Writer<'_>) -> FunctionId {
         let array = ValueType::Array(Box::new(ValueType::F64), 2);
         let (u, zero) = (s.local(0, ValueType::F64), s.real(0.0));
         let made = s.add(Expression::Array(vec![u, zero]), array.clone());
@@ -823,16 +833,16 @@ fn a_recursive_function_has_its_closed_form_derivative() {
 }
 
 /// The `analog` block `let k = v(a) * 3.0; let f = |x| x * k;` of the closure tests: the locals `k` (0), `f` (1) and `x` (2).
-struct Captured {
+pub(crate) struct Captured {
     /// The statements the call is read after.
-    prefix: Vec<StatementId>,
+    pub(crate) prefix: Vec<StatementId>,
     /// The locals of the block.
-    locals: Vec<Local>,
+    pub(crate) locals: Vec<Local>,
 }
 
 impl Captured {
     /// The block, written into `builder`.
-    fn new(builder: &mut IrBuilder) -> Self {
+    pub(crate) fn new(builder: &mut IrBuilder) -> Self {
         let mut s = Writer::new(builder);
         let (x, three) = (s.variable(), s.real(3.0));
         let scaled = s.binary(BinaryOp::Mul, x, three);
@@ -847,14 +857,25 @@ impl Captured {
     }
 
     /// `f(argument)`, a call of the closure `f` of the block.
-    fn call(builder: &mut IrBuilder, argument: ExpressionId) -> ExpressionId {
+    pub(crate) fn call(builder: &mut IrBuilder, argument: ExpressionId) -> ExpressionId {
         let mut s = Writer::new(builder);
         let callee = s.local(1, ValueType::Fn(vec![ValueType::F64], Box::new(ValueType::F64)));
         s.add(Expression::CallValue { callee, arguments: vec![argument] }, ValueType::F64)
     }
 
     /// The tangent of the expression `build` writes after the block, at `v(a) = x`.
-    fn tangent(x: f64, build: impl FnOnce(&mut IrBuilder) -> ExpressionId) -> f64 {
+    pub(crate) fn tangent(x: f64, build: impl Fn(&mut IrBuilder) -> ExpressionId) -> f64 {
+        let value = Self::tangent_after(x, &build);
+        let in_the_block = TangentPass::derivative(x, |b| {
+            let block = Captured::new(b);
+            Program { locals: block.locals, statements: block.prefix, value: build(b) }
+        });
+        in_the_block.assert_close(&Value::Real(value), 1e-12, "the tangent pass of the block and the tangent after its statements");
+        value
+    }
+
+    /// [`Captured::tangent`] of `Differentiation::of_after` alone.
+    fn tangent_after(x: f64, build: impl Fn(&mut IrBuilder) -> ExpressionId) -> f64 {
         let mut builder = IrBuilder::new();
         let block = Captured::new(&mut builder);
         let expression = build(&mut builder);
@@ -1132,7 +1153,7 @@ fn the_tangent_of_abs_is_signum_times_the_tangent_at_negative_zero_and_nan() {
 #[test]
 fn a_call_through_a_fn_pointer_has_a_tangent_only_when_no_argument_moves() {
     // `f(1.5)` with `f` a `fn` pointer the block does not know: its argument is constant, so the call is constant
-    let constant = Captured::tangent(0.7, |b| {
+    let constant = Captured::tangent_after(0.7, |b| {
         let mut s = Writer::new(b);
         let callee = s.local(2, ValueType::Fn(vec![ValueType::F64], Box::new(ValueType::F64)));
         let argument = s.real(1.5);
@@ -1190,9 +1211,9 @@ fn the_derivative_of_a_float_remainder_holds_the_quotient_at_its_integer_part() 
     // `(2 x) % x`: the quotient is 2 exactly, so `2 - 1 · 2` = 0
     Bench::agrees("(2 x) % x", x, 0.0, |b| {
         let mut s = Writer::new(b);
-        let (variable, two) = (s.variable(), s.real(2.0));
+        let (variable, divisor, two) = (s.variable(), s.variable(), s.real(2.0));
         let doubled = s.binary(BinaryOp::Mul, two, variable);
-        let remainder = s.binary(BinaryOp::Rem, doubled, variable);
+        let remainder = s.binary(BinaryOp::Rem, doubled, divisor);
         remainder
     });
 }
