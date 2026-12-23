@@ -1,8 +1,8 @@
-* the linear temperature law of the capacitances at 70 C
+* the linear temperature law of the capacitances (tlevc, cta, ctp, tphp) at 70 C
 V1 vin 0 DC -1
 R1 vin out 1k
 D1 out 0 dm pj=2
-.model dm D is=1e-14 cjo=3p cjp=1p tlevc=1 cta=2m ctp=3m tphp=1m
+.model dm D is=1e-14 cjo=3n cjp=1n tlevc=1 cta=2m ctp=3m tphp=1m
 .options temp=70
 .op
 .end

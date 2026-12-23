@@ -141,7 +141,7 @@ quantities = ["@d1[cd]", "@d1[charge]"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "the linear temperature law of the capacitances at 70 C"
+condition = "the linear temperature law of the capacitances (tlevc, cta, ctp, tphp) at 70 C"
 analysis = "op"
 case = "charge_linear_law"
 quantities = ["@d1[cd]"]
