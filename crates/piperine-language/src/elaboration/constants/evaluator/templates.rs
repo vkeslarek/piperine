@@ -27,7 +27,8 @@ impl ConstEval<'_, '_> {
 
     /// The number of `value`, interned in this evaluation: that of an equal template, else the next.
     pub(in crate::elaboration) fn intern_template(&mut self, value: TemplateValue) -> TypeConstant {
-        match self.templates.numbered().find(|(_, known)| self.is_same_template(known, &value)).map(|(number, _)| number) {
+        let known = self.templates.numbered().find(|(_, known)| self.is_same_template(known, &value)).map(|(number, _)| number);
+        match known {
             Some(number) => TypeConstant::Integer(number as i128),
             None => self.templates.add_template(value),
         }

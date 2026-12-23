@@ -173,7 +173,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// A placement of a core module of `std::core::structure` read as a value: a `noise` site. Its arguments are read
     /// port by port, as the checker bound them (§3.2): one left out never moves a later one into its place. A site is numbered when
     /// it is met, so numbering follows the source.
-    pub(in crate::elaboration) fn lower_core_module(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, item: LanguageItem, written: &[BodyExpressionId], ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+    pub(in crate::elaboration) fn lower_core_module(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, item: LanguageItem, written: &[BodyExpressionId], origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expression_node(expr).span;
         let slots: Vec<Option<BodyExpressionId>> = match self.state.types.binding(expr) {
             Some(slots) => slots.to_vec(),

@@ -7,11 +7,11 @@
 //! a reaction body it reads as a `bool` that says whether it fired in the microstep (part IV §13
 //! rules 2 and 9), recorded as an event read for the elaborator.
 
-use crate::pom::{BodyArgument, BehaviorKind, BodyExpressionId, BodyExpressionKind, DeclarationId, DeclarationKind};
+use crate::pom::{BodyArgument, BehaviorKind, BodyExpressionId, BodyExpressionKind, DeclarationId, DeclarationKind, LanguageItem};
 
 use crate::types::check::TypeCheckContext;
 use super::CarrierTyping;
-use crate::types::{Builtin, CheckedType};
+use crate::types::{Builtin, Callee, CheckedType};
 
 impl CarrierTyping<'_, '_> {
     /// `infer` of an expression written in an event position: an `Event` is allowed there.

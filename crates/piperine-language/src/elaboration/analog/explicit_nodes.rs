@@ -127,7 +127,7 @@ impl ExplicitNodes {
     }
 
     /// The first node of the key `key`.
-    pub(super) fn keyed(&self, key: DeclarationId) -> Option<&ExplicitNode> {
+    pub(in crate::elaboration) fn keyed(&self, key: DeclarationId) -> Option<&ExplicitNode> {
         self.keys.get(&key).map(|index| &self.nodes[*index])
     }
 

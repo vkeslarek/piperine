@@ -10,6 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyWalk, DeclarationId, DeclarationKind, Design, PomResolution};
 
 use super::inference::StageTable;
+use crate::elaboration::GivenInput;
 use super::structural_sites::OptionalInputs;
 use crate::elaboration::ConstFault;
 use crate::evaluation::InputTags;

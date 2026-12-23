@@ -37,7 +37,7 @@ pub(crate) struct DeclaredItems {
     /// Every alias, in source order.
     pub(crate) aliases: Vec<DeclaredAlias>,
     /// The file, line and column of each `pub` item.
-    public: HashSet<(String, u32, u32)>,
+    public: HashSet<(std::sync::Arc<str>, u32, u32)>,
 }
 
 impl DeclaredItems {
