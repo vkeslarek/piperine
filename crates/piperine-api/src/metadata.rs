@@ -4,6 +4,7 @@
 
 use piperine_ir::{CarrierRole, InstanceHandle, ParamOrigin, TypeConstant, Ir, NodeRole, ValueType};
 use piperine_language::pom::{Design, Reflect};
+use piperine_plan::BodyPlan;
 
 use crate::composite::CellShape;
 use crate::params::Params;
@@ -169,7 +170,7 @@ impl Metadata {
             ports: Self::ports_of(ir),
             streams: Self::streams_of(ir),
             aliases: Self::aliases(ir, declared_aliases),
-            operating_point_variables: Vec::new(),
+            operating_point_variables: Self::operating_point_variables(ir),
         }
     }
 
@@ -247,6 +248,23 @@ impl Metadata {
             }
         }
         streams
+    }
+
+    /// The `let`s a `print` reads, in instance order and then in the order the body lists them. A `let` the device
+    /// library does not carry is left out: a `print` of its path is refused (`ObservablePath::resolve`).
+    fn operating_point_variables(ir: &Ir) -> Vec<OperatingPointVariableInfo> {
+        let mut variables = Vec::new();
+        for instance in ir.instances() {
+            let body = instance.body();
+            for (k, observable) in body.observables().iter().enumerate() {
+                if !BodyPlan::can_carry_observable(body, k) {
+                    continue;
+                }
+                let path = format!("{}.{}", instance.path(), observable.name);
+                variables.push(OperatingPointVariableInfo { path, value_type: ir.written(ir.expression_type(observable.expression)) });
+            }
+        }
+        variables
     }
 
     /// Each declared alias with the instances placed through it: through its own name, or through an alias whose chain reaches it.

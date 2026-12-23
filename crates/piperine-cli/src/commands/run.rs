@@ -1,11 +1,12 @@
 //! `RunCommand`: `piperine run`. Discover the project, take the run, open the
-//! session, print the header, every record as it arrives, an empty line and the result table.
+//! session, print the header, every record as it arrives, an empty line and the result table, then one block for each
+//! Fourier table of the run.
 //! Standard output is data and deterministic; a first compile is announced on standard error.
 
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-use piperine_api::{Batch, CsvTable, JsonRecord, RenderNumber, TableCell, Failure, RecordField, RequestOverrides, Project, Record, RunSink, RunSpec, Session, Settings, Table, Verdict};
+use piperine_api::{Batch, CsvTable, FourierTable, JsonRecord, RenderNumber, TableCell, Failure, RecordField, RequestOverrides, Project, Record, RunSink, RunSpec, Session, Settings, Table, Verdict};
 
 use crate::cli::Out;
 use crate::commands::Locate;
@@ -218,6 +219,8 @@ impl RunCommand {
                 }
             }
         }
+        // after the table or the `wrote` line: the Fourier tables are part of the report, never of the CSV
+        Self::write_fourier(&session.outcome().fourier, &mut *out)?;
         if let Some(file) = &spec.plot {
             let mut text = Vec::new();
             SvgPlot::write(&session.plot()?, &mut text)?;
@@ -225,6 +228,18 @@ impl RunCommand {
             writeln!(out, "wrote {}", file.display())?;
         }
         out.flush()?;
+        Ok(())
+    }
+
+    /// One block for each of `tables`, each after an empty line: `fourier <signal>`, the harmonics, then `thd`, `hd2`
+    /// and `hd3`. A run writes its own after its table; a batch can write those of each of its points.
+    pub(crate) fn write_fourier(tables: &[FourierTable], out: &mut dyn Write) -> io::Result<()> {
+        for table in tables {
+            writeln!(out)?;
+            writeln!(out, "fourier {}", table.signal)?;
+            TextTable::write(&Table::fourier(table), out)?;
+            TextTable::write_summary(&Table::distortion(table), out)?;
+        }
         Ok(())
     }
 

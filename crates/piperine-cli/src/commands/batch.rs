@@ -373,7 +373,7 @@ impl BatchPrinter {
     }
 
     /// What a shown point carries beside its rows: its records, to the file when one is named and else under `header` on
-    /// the terminal, and the summary of a noise run under them.
+    /// the terminal, the summary of a noise run under them and the Fourier tables after both.
     fn attached(&mut self, header: Option<String>, point: &PointResult) {
         if self.judge {
             return;
@@ -395,6 +395,8 @@ impl BatchPrinter {
             // a vector takes every write
             let _ = TextTable::write_summary(&Table::summary(report), &mut text);
         }
+        // a vector takes every write; as `run` does, the blocks are printed whether the table goes to a file or not
+        let _ = RunCommand::write_fourier(&point.outcome.fourier, &mut text);
         if !text.is_empty() {
             let header = header.map(|line| format!("{line}\n")).unwrap_or_default();
             self.write(&format!("{header}{}", String::from_utf8_lossy(&text)));
