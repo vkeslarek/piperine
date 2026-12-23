@@ -6,7 +6,7 @@ use std::process::Command;
 use piperine_parity::bench::Bench;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::golden::{Complex, Golden};
-use piperine_parity::ngspice::{Ngspice, NgspiceLookup, NgspiceReference};
+use piperine_parity::ngspice::{Ngspice, NgspiceReference};
 use piperine_solver::prelude::{AcSweepAnalysisOptions, AnalysisContext, SpOptions, SpPort, SpResult};
 
 /// The twin `sp_lpf` compared with the reference.
