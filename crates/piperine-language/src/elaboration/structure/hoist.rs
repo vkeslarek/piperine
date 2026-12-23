@@ -151,6 +151,8 @@ struct OpenedFrame<'a> {
     ports: &'a [DeclarationId],
     /// The argument of the placement in the slot of each port, by the checker's one binder (§3.2); `None` where none binds it.
     bound: &'a [Option<BodyExpressionId>],
+    /// Each resolved port with the carriers of the caller's that stand for it.
+    resolved_ports: &'a [(DeclarationId, std::ops::Range<u32>)],
 }
 
 impl StructureLowering<'_, '_, '_> {
@@ -467,7 +469,7 @@ impl StructureLowering<'_, '_, '_> {
                 return None;
             }
         }
-        let hoisted = self.hoist_frame(scope, OpenedFrame { call, index, module, name: &name, ports: &ports, bound: &bound });
+        let hoisted = self.hoist_frame(scope, OpenedFrame { call, index, module, name: &name, ports: &ports, bound: &bound, resolved_ports: &resolved_ports });
         self.state.constants.set_substitution(outer);
         hoisted
     }
@@ -511,11 +513,11 @@ impl StructureLowering<'_, '_, '_> {
 
     /// What the frame `index` holds: its nodes, carriers, drives, definitions, placements and reactions.
     fn hoist_contents(&mut self, scope: &ElaboratorScope, opened: &OpenedFrame, caller: &crate::types::Substitution) -> Option<usize> {
-        let OpenedFrame { call, index, module, name, ports, bound } = *opened;
+        let OpenedFrame { call, index, module, name, ports, bound, resolved_ports } = *opened;
         let caller = caller.clone();
         let gained = self.hoist_nodes(index, module);
         self.record_hoisted(index, module, name, call, gained);
-        for (port, carriers) in &resolved_ports {
+        for (port, carriers) in resolved_ports {
             self.digital().adopt_drives(index, *port, carriers.clone());
         }
         self.digital().lower_carriers(index, module);

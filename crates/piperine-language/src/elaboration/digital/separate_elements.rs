@@ -72,7 +72,7 @@ impl DigitalLowering<'_, '_, '_> {
             let element = piperine_ir::Carrier { name: format!("{}{}", whole.name, shape.subscripts(at)), initial_value: start, ..whole.clone() };
             let carrier = self.add_carrier(element);
             self.record_resolved_carrier(carrier, decl, nature);
-            self.state.digital.structure.port_carriers += u32::from(is_port);
+            self.state.digital.structure.port_carriers += usize::from(is_port);
         }
         self.state.structure.frames[frame].resolved_arrays.insert(decl, (first, shape));
         Some(())

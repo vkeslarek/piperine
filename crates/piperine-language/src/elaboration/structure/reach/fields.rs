@@ -656,7 +656,8 @@ impl StructureLowering<'_, '_, '_> {
     /// The number of carriers the port or signal `decl` of the frame `frame` is in its module's body: one, none for an array of
     /// length 0, and one for each element of an array of resolved carriers.
     pub(in crate::elaboration) fn carrier_width(&mut self, frame: usize, decl: DeclarationId) -> u32 {
-        let outer = self.state.constants.set_substitution(self.state.structure.frames[frame].substitution.clone());
+        let substitution = self.state.structure.frames[frame].substitution.clone();
+        let outer = self.state.constants.set_substitution(substitution);
         let width = if self.digital().is_empty_array(frame, decl) {
             0
         } else if self.digital().is_resolved_array(decl) {

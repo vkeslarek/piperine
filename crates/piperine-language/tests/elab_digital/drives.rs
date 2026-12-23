@@ -126,7 +126,7 @@ fn own02_ac3_module_holds_no_drive_resolved_carrier_give() {
     let src = format!("{}module Add(a: Total) {{ a = 2.0; }}\nmodule Start(a: Total = 1.0) {{ }}\nmodule Look(a: Total, out r: Bit<f64>) {{ r = a; }}\n\
                        module Top() {{ signal w: Total; signal r: Bit<f64>; let x = Add(w); let y = Start(w); let z = Look(w, r); }}", DriveReading::TOTAL);
     let read = DriveReading::of(&src);
-    assert_eq!(read.drives("Top.w"), Some((ValueType::Real, vec![Some("Top.x".to_string()), Some("Top.y".to_string())])));
+    assert_eq!(read.drives("Top.w"), Some((ValueType::F64, vec![Some("Top.x".to_string()), Some("Top.y".to_string())])));
     assert_eq!(read.start("Top", "w"), None);
     assert_eq!(read.start("Look", "a"), None);
     assert_eq!(read.start("Start", "a"), Some(TypeConstant::Real(IrReal::new(1.0))));

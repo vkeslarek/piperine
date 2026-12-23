@@ -40,6 +40,8 @@ impl ConcreteValue {
             GenericValue::Const(ConstTerm::Value(value)) => Some(ConcreteValue::Const(*value)),
             GenericValue::Const(ConstTerm::Bool(value)) => Some(ConcreteValue::Bool(*value)),
             GenericValue::Const(_) => None,
+            GenericValue::Function(function) => Some(ConcreteValue::Function(*function)),
+            GenericValue::Closure(closure) => Some(ConcreteValue::Closure(*closure)),
         }
     }
 }

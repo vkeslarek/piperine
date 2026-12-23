@@ -30,7 +30,6 @@ use crate::analyses::AnalysisContext;
 use crate::circuit::instance::CircuitInstance;
 use piperine_analog_solver::math::integration::TrBdf2Phase;
 use piperine_analog_solver::math::initial_value::InitialValue;
-use piperine_analog_solver::math::linear::AsIndex;
 use piperine_analog_solver::math::newton_raphson::NewtonRaphsonSolver;
 use piperine_analog_solver::device::SolveEnvironment;
 use crate::prelude::{TransientAnalysisResult, TransientStep};

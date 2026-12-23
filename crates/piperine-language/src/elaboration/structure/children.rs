@@ -337,7 +337,8 @@ impl StructureLowering<'_, '_, '_> {
                 let repeated = self.array_element_terminals(scope, element)?;
                 let shape = self.typed(peeled).and_then(|array| self.digital().shape_in(&array, scope.values.frame));
                 let Some(count) = shape.and_then(|shape| shape.dims.first().copied()) else {
-                    self.digital().not_folded(scope, self.state.design.expression_node(peeled).span, "the length of an array of nodes");
+                    let span = self.state.design.expression_node(peeled).span;
+                    self.digital().not_folded(scope, span, "the length of an array of nodes");
                     return None;
                 };
                 Some(repeated.repeat(count as usize))
