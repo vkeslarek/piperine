@@ -315,11 +315,11 @@ impl ToleranceContract {
     /// exact line: its own measured error, rounded up.
     pub const COUPLED_LINE_OPEN_ENDS: Self = Self {
         reltol: 0.0,
-        abstol: 9e-4,
+        abstol: 2.5e-4,
         class: ContractClass::Point,
         rationale: "the measured end-voltage error of the fitted terms on the asymmetric line with open far ends (R = 5, 1, \
-                    8 ohm/m, 0.3 m, 50 ohm near ends, 1 V) over the 31 frequencies of the golden, 8.53e-4 V, rounded up; \
-                    zeroed residues give 1.02e-1 V (deviations CPL-1, CPL-5); decided by the orchestrator, PARA REVISÃO by \
+                    8 ohm/m, 0.3 m, 50 ohm near ends, 1 V) over the 31 frequencies of the golden, 2.11e-4 V, rounded up; \
+                    zeroed residues give 1.85e-2 V (deviations CPL-1, CPL-5); decided by the orchestrator, PARA REVISÃO by \
                     the user",
     };
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The goldens of the coupled-loss tests (crates/piperine-parity/tests/spice/line/analytic/): the end voltages of a twin
-(a 1 V source, DC and AC, behind 50 ohms on line 1's near end, 50 ohms at the other three ends) from the exact line, at
+(a 1 V source, DC and AC, behind 50 ohms on line 1's near end, 50 ohms at the other near end and at the far ends) from the exact line, at
 the 31 frequencies of the twin's sweep (100 Hz to 3 GHz, logarithmic) as real and imaginary parts, and at equilibrium
 (frequency 0): with g = 0 the series resistance R length with its mutual entry, else the exact two-port at s = 0.
     python3 golden.py asymmetric > cpl_mixed_ac.tsv
@@ -9,12 +9,12 @@ the 31 frequencies of the twin's sweep (100 Hz to 3 GHz, logarithmic) as real an
     python3 golden.py distortionless > cpl_distortionless.tsv
     python3 golden.py leaky_shared_return > cpl_leaky_shared_return.tsv
     python3 golden.py distortionless_mode > cpl_distortionless_mode.tsv
-    python3 golden.py asymmetric open > cpl_open_ends.tsv       (the far ends open)
+    python3 golden.py asymmetric open > cpl_open_ends.tsv       (the far ends open, the near ends as before)
 With `transient`, the golden of `the_coupled_loss_transient_equals_the_exact_line` (analytic/cpl_mixed_tran.tsv): the end
 voltages of the twin `coupled/pair_coupled_loss` (the `light_loss` line, the pulse of transient.py) by Fourier synthesis,
 at the instants of 0.1 ns to 20 ns every 0.1 ns that lie more than 0.3 ns from every arrival of an edge of the source (an
 edge start or end plus a whole number of modal delays): off the edges, where a step error of the solver is not the fit's
-(measured on the prototype: fit 1.92e-5 V, residues zeroed 6.68e-4 V):
+(measured on the prototype: fit 1.50e-5 V, residues zeroed 6.68e-4 V):
     python3 golden.py transient > cpl_mixed_tran.tsv"""
 import math
 import sys
@@ -32,22 +32,23 @@ NODES = ["a1", "a2", "b1", "b2"]
 class Golden:
     """The rows of the golden of the AC twin of the line `name`."""
 
-    def __init__(self, name, load=50.0):
+    def __init__(self, name, far=50.0):
         r, l, g, c, length = CASES[name]
-        self.load = load
+        self.far = far
         self.r = np.array(r, float)
         self.g = np.array(g, float)
         self.length = length
         self.line = ExactLine(r, l, g, c, length)
-        self.circuit = Circuit(len(l), load=load)
+        self.circuit = Circuit(len(l), far=far)
 
     def equilibrium(self):
-        """g = 0: v_a = s - 50 i, v_b = 50 i, v_b = v_a - R length i; else the exact two-port at s = 0."""
+        """g = 0: v_a = s - 50 i, v_b = 50 i, v_b = v_a - R length i, or no current and v = s with the far ends open; else the
+        exact two-port at s = 0."""
         n = len(self.r)
         if np.any(self.g != 0.0):
             return self.chain_voltages()
         source = np.zeros(n); source[0] = 1.0
-        if math.isinf(self.load):
+        if math.isinf(self.far):
             return np.concatenate([source, source])
         current = np.linalg.solve(100.0 * np.eye(n) + self.r * self.length, source)
         return np.concatenate([source - 50.0 * current, 50.0 * current])

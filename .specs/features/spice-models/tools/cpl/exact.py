@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The oracle: the exact admittance matrix of N coupled lossy lines (numpy eigen-decomposition of Z(s) Y(s)), and the
-two-port of the modal approximation, each in a circuit of a source behind `source` ohms on line 0's near end and `load`
-ohms at every other end."""
+two-port of the modal approximation, each in a circuit of a source behind `near` ohms on line 0's near end, `near` ohms at
+the other near ends and `far` ohms at the far ones."""
 import numpy as np
 
 
@@ -26,13 +26,13 @@ class ExactLine:
 
 
 class Circuit:
-    """The end voltages of a line admittance between a 1 V source behind `source` ohms on line 0's near end and
-    `load` ohms on every other end."""
+    """The end voltages of a line admittance between a 1 V source behind `near` ohms on line 0's near end, `near` ohms on
+    every other near end and `far` ohms on every far end (`math.inf`: open)."""
 
-    def __init__(self, n, source=50.0, load=50.0):
+    def __init__(self, n, near=50.0, far=50.0):
         self.n = n
-        self.conductance = np.diag([1 / source] + [1 / load] * (2 * n - 1))
-        self.injection = np.concatenate([[1 / source], np.zeros(2 * n - 1)])
+        self.conductance = np.diag([1 / near] * n + [1 / far] * n)
+        self.injection = np.concatenate([[1 / near], np.zeros(2 * n - 1)])
 
     def voltages(self, admittance):
         return np.linalg.solve(admittance + self.conductance, self.injection)
