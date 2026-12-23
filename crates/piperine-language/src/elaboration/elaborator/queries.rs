@@ -203,6 +203,11 @@ impl<'d, 't> Elaboration<'d, 't> {
         crate::elaboration::constants::ConstEval::body_let_value(self.state.design, binding)
     }
 
+    /// The expression a module-body `let` name is computed from: its value, or the whole its pattern takes it out of.
+    pub(in crate::elaboration) fn body_let_source(&self, binding: DeclarationId) -> Option<BodyExpressionId> {
+        crate::elaboration::constants::ConstEval::body_let_source(self.state.design, binding)
+    }
+
     /// The generation `for`s around `decl`, outermost first.
     pub(in crate::elaboration) fn generation_loops(&self, decl: DeclarationId) -> Vec<DeclarationId> {
         let mut loops = Vec::new();

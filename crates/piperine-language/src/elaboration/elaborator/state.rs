@@ -44,9 +44,12 @@ pub(in crate::elaboration) struct ElaborationState<'d, 't> {
     /// The state of module bodies and the placed tree (§8): bodies, plans, key params, frames, generated items, reads
     /// through children.
     pub(in crate::elaboration) structure: StructureTables,
-    /// How many free functions outside the standard library have each name, root crate and dependencies alike (`a::f` and
-    /// `b::f` give two), found when first asked.
-    pub(in crate::elaboration) free_function_names: std::cell::OnceCell<std::collections::BTreeMap<String, usize>>,
+    /// What the run has cost so far.
+    pub(in crate::elaboration) statistics: super::RunStatistics,
+    /// The IR name of every function no `impl` and no trait holds, found when first asked.
+    pub(in crate::elaboration) free_function_names: std::cell::OnceCell<super::naming::FreeFunctionNames>,
+    /// The name of every closure of the design, found when first asked.
+    pub(in crate::elaboration) closure_names: std::cell::OnceCell<std::collections::BTreeMap<crate::pom::BodyExpressionId, String>>,
 }
 
 impl<'d, 't> ElaborationState<'d, 't> {
@@ -67,7 +70,9 @@ impl<'d, 't> ElaborationState<'d, 't> {
             analog: AnalogSites::default(),
             digital: DigitalTables::default(),
             structure: StructureTables::new(demands),
+            statistics: super::RunStatistics::default(),
             free_function_names: std::cell::OnceCell::new(),
+            closure_names: std::cell::OnceCell::new(),
         }
     }
 }

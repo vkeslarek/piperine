@@ -22,7 +22,7 @@ struct Design;
 
 impl Design {
     fn origin(file: &str, line: u32, column: u32) -> IrOrigin {
-        IrOrigin { file: file.to_string(), line, column }
+        IrOrigin { file: file.into(), line, column }
     }
 
     /// `body` placed as the design, its nodes on nodes of their own and its carriers on nets of
@@ -1040,6 +1040,7 @@ fn the_new_method_rows_type_their_operands_and_results() {
         (M::Cbrt, "cbrt", f.clone(), vec![], f.clone()),
         (M::ExpM1, "exp_m1", f.clone(), vec![], f.clone()),
         (M::Ln1p, "ln_1p", f.clone(), vec![], f.clone()),
+        (M::FiniteOrZero, "finite_or_zero", f.clone(), vec![], f.clone()),
     ];
     let value = |x: &mut DigitalExpressionBuilder<'_>, value_type: &ValueType| match value_type {
         ValueType::F64 => x.real(0.5),

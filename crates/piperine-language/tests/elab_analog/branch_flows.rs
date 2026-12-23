@@ -22,7 +22,8 @@ fn eval08_ac6_flow_branch_no_potential_contribution_read_give() {
     let ir = SourceElaboration::ir(&Sources::design("i(a, gnd) +> v(a, gnd) / 1k; i(a, gnd) +> 3.0; v(o, gnd) +> i(a, gnd);"), "Top");
     let text = ir.to_string();
     assert!(text.contains("let flow$0 = 0.0"), "{text}");
-    assert!(text.contains("flow$0 += (probe(a, gnd) / 1000.0)"), "{text}");
+    // the contribution and the sum read one local, so the term is computed once
+    assert!(text.contains("let term = (probe(a, gnd) / 1000.0)") && text.contains("flow$0 += term"), "{text}");
     assert!(text.contains("flow$0 += 3.0"), "{text}");
     assert!(text.contains("b1.potential +> direct flow$0"), "{text}");
     // read the other way round than the contribution: the sum of the branch as the read names it
@@ -35,7 +36,7 @@ fn eval08_ac6_flow_branch_no_potential_contribution_read_give() {
     // under `ddx` it is a leaf contributing 1 against itself, and a derivative that reads its value reads the local
     let ir = SourceElaboration::ir(&Sources::design("i(a, gnd) +> 2.0 * v(a, gnd); v(o, gnd) +> ddx(i(a, gnd) * i(a, gnd), i(a, gnd));"), "Top");
     let text = ir.to_string();
-    assert!(text.contains("potential +> direct (flow$0 + e"), "{text}");
+    assert!(text.contains("potential +> direct (flow$0 + flow$0)"), "{text}");
 }
 
 #[test]
@@ -52,7 +53,7 @@ fn a_flow_sum_adds_contributions_in_a_loop_a_match_or_holding_a_site() {
     // a contribution that holds a `ddt` makes its site once: the local adds the rate the contribution adds
     let ddt = SourceElaboration::ir(&Sources::design("i(a, gnd) +> ddt(v(a, gnd)); v(o, gnd) +> i(a, gnd) + ddx(i(a, gnd) * v(a, gnd), v(a, gnd));"), "Top");
     let text = ddt.to_string();
-    assert!(text.contains("flow$0 += rate(D0)") && !text.contains("D1"), "{text}");
+    assert!(text.contains("let term = rate(D0)") && text.contains("flow$0 += term") && !text.contains("D1"), "{text}");
     assert!(text.contains("potential +> direct (flow$0 + flow$0)"), "{text}");
 }
 
@@ -138,8 +139,10 @@ fn a_flow_read_in_a_guard_of_a_contribution_to_the_same_branch_is_e0353() {
 }
 
 #[test]
-fn a_contribution_to_a_flow_a_primitive_reads_that_binds_a_local_is_refused_by_name() {
-    let refused = SourceElaboration::run(&Sources::design("i(a, gnd) +> { let t = 1.0; let n = 0; while n < 3 { t = t * 2.0; n += 1; } t }; v(o, gnd) +> delay(i(a, gnd), 1n);"), "Top").expect_err("a contribution that binds a local, read in a delay input");
-    assert_eq!(SourceElaboration::codes(&refused), ["P0001"], "{refused:?}");
-    assert!(refused[0].diagnostic.message.contains("binds a local that input has nowhere to hold"), "{}", refused[0].diagnostic.message);
+fn a_contribution_to_a_flow_a_primitive_reads_may_bind_a_local() {
+    // the input of the `delay` is computed in the block, after the sum: what a contribution binds is in reach
+    let ir = SourceElaboration::ir(&Sources::design("i(a, gnd) +> { let t = 1.0; let n = 0; while n < 3 { t = t * 2.0; n += 1; } t }; v(o, gnd) +> delay(i(a, gnd), 1n);"), "Top");
+    let text = ir.to_string();
+    let (add, input) = (text.find("flow$0 += term").expect(&text), text.find("let delay0_input = flow$0").expect(&text));
+    assert!(add < input, "{text}");
 }

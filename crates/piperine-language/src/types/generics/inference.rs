@@ -276,7 +276,7 @@ impl<'s> Inference<'s> {
     pub(in crate::types) fn owns_every_parameter_of(&self, ty: &CheckedType) -> bool {
         let term = |term: &ConstTerm| match term {
             ConstTerm::Param(parameter) => self.owns(*parameter),
-            ConstTerm::Width(_) | ConstTerm::Expression(_) => false,
+            ConstTerm::Width(_) | ConstTerm::Expression(_) | ConstTerm::Given(_) => false,
             _ => true,
         };
         match ty {

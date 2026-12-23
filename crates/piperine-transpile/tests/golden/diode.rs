@@ -107,7 +107,7 @@ fn pnjlim<R: RuntimeReal>(new: R, old: R, nvt: R, vcrit: R) -> R {
 }
 
 // fn std::option::Option<T>.unwrap_or::<f64> @ option.msl:1:1
-fn std_u3a_u3aoption_u3a_u3aoption_gt_e_dunwrap_or_gf64_e<R: RuntimeReal>(self_: OptionGf64E<R>, d: R) -> R {
+fn std_u3a_u3aoption_u3a_u3aoption_gt_e_dunwrap_or_gf64_e_k19_21<R: RuntimeReal>(self_: OptionGf64E<R>, d: R) -> R {
     if matches!(self_, OptionGf64E::Some_ { .. }) {
         let v = match self_ { OptionGf64E::Some_ { 0: field_, .. } => field_, _ => runtime::Panic::raise("option.msl:1:1: the value is not the variant OptionGf64E::Some_".to_string()) };
         v
@@ -201,7 +201,7 @@ pub mod diode {
 
         // Diode.analog, `limit` site `vd`: its input, its function and its seed @ devices.msl:39:17
         fn vd_limit_block<R: RuntimeReal>(a: R, k: R, is: R, n: R, temperature_: R, temperature_given_: bool) -> (R, impl Fn(R, R) -> R, R) {
-            let nvt = n * vt(std_u3a_u3aoption_u3a_u3aoption_gt_e_dunwrap_or_gf64_e(if temperature_given_ {
+            let nvt = n * vt(std_u3a_u3aoption_u3a_u3aoption_gt_e_dunwrap_or_gf64_e_k19_21(if temperature_given_ {
                 OptionGf64E::<R>::Some_(temperature_)
             } else {
                 OptionGf64E::<R>::None_
@@ -247,7 +247,7 @@ pub mod diode {
 
         // Diode.analog @ devices.msl:31:1
         fn terms_block<R: RuntimeReal>(vd_limit_: R, is: R, n: R, cj0: R, temperature_: R, temperature_given_: bool, gmin_: R) -> [R; 2] {
-            let nvt = n * vt(std_u3a_u3aoption_u3a_u3aoption_gt_e_dunwrap_or_gf64_e(if temperature_given_ {
+            let nvt = n * vt(std_u3a_u3aoption_u3a_u3aoption_gt_e_dunwrap_or_gf64_e_k19_21(if temperature_given_ {
                 OptionGf64E::<R>::Some_(temperature_)
             } else {
                 OptionGf64E::<R>::None_

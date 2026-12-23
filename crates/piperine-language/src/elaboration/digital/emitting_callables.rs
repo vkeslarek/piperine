@@ -4,7 +4,6 @@
 //! it ([`EmittingCallable`]) and holds no value: each call of the name runs the body where the call stands, its parameters bound to
 //! locals and the names it captured read as they were where the closure was written.
 
-use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use piperine_ir::{Expression, ExpressionId as LoweredExpr, IrOrigin, StatementId as LoweredStmt, ValueType};
@@ -13,8 +12,8 @@ use super::records::InlinedCall;
 use super::references::BoundReference;
 use super::DigitalLowering;
 use crate::elaboration::analog::expansion::Environment;
+use crate::elaboration::analog::AnalogLowering;
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::elaboration::value::environment::BoundEnvironment;
 use crate::elaboration::structure::bundle_references::{BoundBundle, BundleName};
 use crate::elaboration::structure::callables::CallableBody;
 use crate::pom::{BodyClosureParam, BodyExpressionId, BodyExpressionKind, BodyPatternKind, DeclarationId, DeclarationKind, FileId, PatternId, PomResolution};
@@ -42,18 +41,14 @@ pub(in crate::elaboration) enum EmittingCallable {
     Param(DeclarationId),
 }
 
-/// What the names of some code stand for at one point: what a closure written there captures.
+/// What the names of some code stand for at one point: what a closure written there captures, and what a function value read later than
+/// it is bound is read among.
+#[derive(Clone)]
 pub(in crate::elaboration) struct CapturedNames {
     /// The file of the code.
     file: FileId,
-    /// The local each name is held by.
-    locals: BTreeMap<DeclarationId, u32>,
-    /// What the parameters of the functions expanded and inlined around it stand for.
-    parameters: Environment,
-    /// The values the assigned `let`s held.
-    held: Rc<BoundEnvironment>,
-    /// The names that stand for a function value that emits.
-    emitting: BTreeMap<DeclarationId, EmittingCallable>,
+    /// What each name stands for.
+    names: Environment,
     /// The generic arguments the code stands under.
     substitution: Substitution,
 }
@@ -88,8 +83,6 @@ pub(in crate::elaboration) enum InlinedArgument {
         parameter: DeclarationId,
         /// The chain.
         source: BodyExpressionId,
-        /// What the names of the chain stood for.
-        environment: Rc<BoundEnvironment>,
     },
     /// A `str` known at elaboration.
     Text {
@@ -105,15 +98,21 @@ pub(in crate::elaboration) enum InlinedArgument {
         /// The function value.
         callable: EmittingCallable,
     },
+    /// A function or a closure that reaches an analog intrinsic (`analog/intrinsic_reach.rs`).
+    Intrinsic {
+        /// The parameter.
+        parameter: DeclarationId,
+        /// The function or the closure.
+        source: BodyExpressionId,
+        /// What it is read among.
+        environment: Rc<CapturedNames>,
+    },
     /// A value, held by a local.
     Value {
         /// The parameter.
         parameter: DeclarationId,
         /// The local.
         local: u32,
-        /// The argument and what its names stood for: code that stands alone (a `ddx` value) holds no local and reads the parameter
-        /// as this. `None` for a parameter the call leaves out.
-        source: Option<(BodyExpressionId, Rc<BoundEnvironment>)>,
     },
 }
 
@@ -127,15 +126,8 @@ impl InlinedArgument {
             | InlinedArgument::Sequence { parameter, .. }
             | InlinedArgument::Text { parameter, .. }
             | InlinedArgument::Callable { parameter, .. }
+            | InlinedArgument::Intrinsic { parameter, .. }
             | InlinedArgument::Value { parameter, .. } => *parameter,
-        }
-    }
-
-    /// This argument read through its local alone.
-    pub(in crate::elaboration) fn without_source(self) -> InlinedArgument {
-        match self {
-            InlinedArgument::Value { parameter, local, .. } => InlinedArgument::Value { parameter, local, source: None },
-            other => other,
         }
     }
 
@@ -150,7 +142,9 @@ impl InlinedArgument {
         scope.digital.emitting.remove(&parameter);
         scope.values.local_index.remove(&parameter);
         scope.values.let_sources.remove(&parameter);
-        scope.values.let_environment.remove(&parameter);
+        scope.values.callable_environments.remove(&parameter);
+        scope.analog.values.remove(&parameter);
+        scope.values.unrolled.unbind(parameter);
         match self {
             InlinedArgument::Handle { parameter, target } => {
                 scope.digital.handles.insert(parameter, target);
@@ -161,9 +155,8 @@ impl InlinedArgument {
             InlinedArgument::Bundle { parameter, bundle } => {
                 scope.digital.bundles.insert(BundleName::Declared(parameter), bundle);
             }
-            InlinedArgument::Sequence { parameter, source, environment } => {
+            InlinedArgument::Sequence { parameter, source } => {
                 scope.values.let_sources.insert(parameter, source);
-                scope.values.let_environment.insert(parameter, environment);
             }
             InlinedArgument::Text { parameter, text } => {
                 scope.digital.texts.insert(parameter, text);
@@ -171,34 +164,10 @@ impl InlinedArgument {
             InlinedArgument::Callable { parameter, callable } => {
                 scope.digital.emitting.insert(parameter, callable);
             }
-            InlinedArgument::Value { parameter, local, source } => {
+            InlinedArgument::Intrinsic { parameter, source, environment } => AnalogLowering::name_callable(scope, parameter, source, environment),
+            InlinedArgument::Value { parameter, local } => {
                 scope.values.local_index.insert(parameter, local);
-                if let Some((source, environment)) = source {
-                    scope.values.let_sources.insert(parameter, source);
-                    scope.values.let_environment.insert(parameter, environment);
-                }
             }
-        }
-    }
-}
-
-impl EmittingCallable {
-    /// This function value as code that stands alone reads it: such code holds no local, so a name a closure captured stands for what
-    /// it was bound to.
-    pub(in crate::elaboration) fn without_locals(&self) -> EmittingCallable {
-        match self {
-            EmittingCallable::Closure { site, names } => EmittingCallable::Closure {
-                site: *site,
-                names: Rc::new(CapturedNames {
-                    file: names.file,
-                    locals: BTreeMap::new(),
-                    parameters: names.parameters.clone(),
-                    held: names.held.clone(),
-                    emitting: names.emitting.iter().map(|(name, callable)| (*name, callable.without_locals())).collect(),
-                    substitution: names.substitution.clone(),
-                }),
-            },
-            other => other.clone(),
         }
     }
 }
@@ -206,23 +175,18 @@ impl EmittingCallable {
 impl CapturedNames {
     /// What the names of `scope` stand for now, under the generic arguments `substitution`.
     pub(in crate::elaboration) fn of(scope: &ElaboratorScope, substitution: Substitution) -> Self {
-        CapturedNames {
-            file: scope.values.file,
-            locals: scope.values.local_index.clone(),
-            parameters: Environment::of(scope),
-            held: Rc::new(scope.current_environment()),
-            emitting: scope.digital.emitting.clone(),
-            substitution,
-        }
+        CapturedNames { file: scope.values.file, names: Environment::of(scope), substitution }
+    }
+
+    /// The generic arguments the code stands under.
+    pub(in crate::elaboration) fn substitution(&self) -> &Substitution {
+        &self.substitution
     }
 
     /// Makes the names of `scope` stand for these again.
     pub(in crate::elaboration) fn restore(&self, scope: &mut ElaboratorScope) {
         scope.values.file = self.file;
-        scope.values.local_index = self.locals.clone();
-        self.parameters.clone().restore(scope);
-        scope.enter_environment(&self.held);
-        scope.digital.emitting = self.emitting.clone();
+        self.names.clone().restore(scope);
     }
 }
 
@@ -412,34 +376,56 @@ impl DigitalLowering<'_, '_, '_> {
     pub(in crate::elaboration) fn closure_arguments(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, site: BodyExpressionId, parameters: &[BodyClosureParam], arguments: &[BodyExpressionId]) -> Option<Vec<InlinedArgument>> {
         let mut given = Vec::with_capacity(arguments.len());
         for (parameter, argument) in parameters.iter().zip(arguments) {
-            match self.state.design.pattern_node(parameter.pattern).kind {
-                BodyPatternKind::Identifier { binding, sub: None, .. } => {
-                    let taken = self.typed_local(binding);
-                    given.push(self.inlined_argument(scope, out, "closure", (binding, taken), *argument)?);
-                }
-                // a parameter with no name reads nothing, and its argument runs all the same
-                BodyPatternKind::Wild if !self.is_emitting_callable(scope, *argument) => {
-                    let value = self.values().lower_expression(scope, *argument)?;
-                    self.store_local(scope, out, "closure._".to_string(), value);
-                }
-                BodyPatternKind::Wild => {}
-                _ => {
-                    let node = self.state.design.expression_node(site);
-                    let (file, span) = (self.state.design.declaration_data(node.owner).file, node.span);
-                    self.refuse(file, span, ValueForm::ClosureParameterThatIsNotName);
-                    return None;
-                }
-            }
+            self.closure_argument(scope, out, (site, parameter.pattern), *argument, &mut given)?;
         }
         Some(given)
     }
 
+    /// The names of the parameter `pattern` of the closure at `site` with the `argument` it takes, added to `given`: a name, one that takes
+    /// none, or an array pattern of nodes over an array written as a list of them (`|[a, b]| ddt(v(a, b))`). `None` after a diagnostic.
+    fn closure_argument(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, (site, pattern): (BodyExpressionId, PatternId), argument: BodyExpressionId, given: &mut Vec<InlinedArgument>) -> Option<()> {
+        match self.state.design.pattern_node(pattern).kind.clone() {
+            BodyPatternKind::Identifier { binding, sub: None, .. } => {
+                let taken = self.typed_local(binding);
+                given.push(self.inlined_argument(scope, out, "closure", (binding, taken), argument)?);
+            }
+            // a parameter with no name reads nothing, and its argument runs all the same
+            BodyPatternKind::Wild if self.has_no_value(scope, argument) => {}
+            BodyPatternKind::Wild => {
+                let value = self.values().lower_expression(scope, argument)?;
+                self.store_local(scope, out, "closure._".to_string(), value);
+            }
+            BodyPatternKind::Array(names) if self.values().stands_for_its_argument(scope, pattern, argument) => {
+                let elements = self.values().written_elements(scope, argument).unwrap_or_default();
+                for (name, element) in names.into_iter().zip(elements) {
+                    self.closure_argument(scope, out, (site, name), element, given)?;
+                }
+            }
+            _ => {
+                let node = self.state.design.expression_node(site);
+                let (file, span) = (self.state.design.declaration_data(node.owner).file, node.span);
+                self.refuse(file, span, ValueForm::ClosureParameterThatIsNotName);
+                return None;
+            }
+        }
+        Some(())
+    }
+
+    /// Whether `argument` has no value to run: a function value called alone, a node, an array of them.
+    fn has_no_value(&mut self, scope: &ElaboratorScope, argument: BodyExpressionId) -> bool {
+        self.is_emitting_callable(scope, argument) || self.analog().holds_site_callable(scope, argument) || self.typed(argument).is_some_and(|ty| self.values().value_type(&ty).is_none())
+    }
+
     /// The parameter `parameter`, of the type `taken`, of the inlined body named `body_name` with the argument `argument`: a function
-    /// value that emits stands for itself, a handle for its target, a `str` for its text, a range or an iterator for the chain written;
+    /// value that emits or reaches an analog intrinsic stands for itself, a handle for its target, a `str` for its text, a range or an iterator for the chain written;
     /// any other is held by a local, whose `let` is appended to `out`. `None` after a diagnostic.
     pub(super) fn inlined_argument(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, body_name: &str, (parameter, taken): (DeclarationId, Option<CheckedType>), argument: BodyExpressionId) -> Option<InlinedArgument> {
         if let Some(callable) = self.emitting_callable(scope, out, argument) {
             return Some(InlinedArgument::Callable { parameter, callable });
+        }
+        if self.analog().intrinsic_callable(scope, argument).is_some() {
+            let (source, environment) = self.analog().callable_environment(scope, out, argument);
+            return Some(InlinedArgument::Intrinsic { parameter, source, environment });
         }
         if self.state.types.handle(parameter) {
             let target = self.functions().handle_argument_target(scope, argument);
@@ -456,20 +442,19 @@ impl DigitalLowering<'_, '_, '_> {
         if matches!(self.typed(argument), Some(CheckedType::Str)) && self.is_text_known(scope, argument) {
             return Some(InlinedArgument::Text { parameter, text: self.required_text(scope, argument)? });
         }
-        let environment = Rc::new(scope.current_environment());
         if !self.is_expanded_again(scope, parameter) && self.values().stands_for_sequence(scope, parameter, argument) {
-            return Some(InlinedArgument::Sequence { parameter, source: argument, environment });
+            return Some(InlinedArgument::Sequence { parameter, source: argument });
         }
         let value = self.values().lower_expression(scope, argument)?;
         let name = format!("{body_name}.{}", self.parameter_name(parameter));
-        Some(InlinedArgument::Value { parameter, local: self.store_local(scope, out, name, value), source: Some((argument, environment)) })
+        Some(InlinedArgument::Value { parameter, local: self.store_local(scope, out, name, value) })
     }
 
     /// Whether the function of `parameter` is one whose recursion is being expanded: a level gives the parameter a value, for a chain
     /// that names the parameter of the level around it would stand for itself.
     fn is_expanded_again(&self, scope: &ElaboratorScope, parameter: DeclarationId) -> bool {
         let owner = self.state.design.declaration_data(parameter).parent;
-        scope.analog.expanding.iter().any(|open| Some(open.function) == owner)
+        owner.is_some_and(|owner| scope.analog.expanding.iter().any(|open| open.is_of(owner)))
     }
 
     /// The name of `parameter` as written.

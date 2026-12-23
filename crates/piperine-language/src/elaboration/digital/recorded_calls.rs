@@ -178,8 +178,7 @@ impl DigitalLowering<'_, '_, '_> {
         let every = self.record_count(-1, &origin);
         let start = self.empty_log(recursion, every, &origin)?;
         let returned = self.call_with_log(scope, &mut out, (id, &result), (arguments, start), &origin);
-        // the replay of a loop reads its values, and the loop it replays has written its records (`replays.rs`)
-        if !scope.values.in_replay && !recursion.sites.is_empty() {
+        if !recursion.sites.is_empty() {
             if scope.analog.in_analog_code {
                 for site in &recursion.sites {
                     let stream = self.state.digital.structure.streams[site.stream as usize].name.clone();

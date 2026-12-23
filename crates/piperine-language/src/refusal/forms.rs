@@ -333,10 +333,6 @@ pub enum ValueForm {
     TypeThatHasNoValueInIr,
     /// unary expression
     UnaryExpression,
-    /// {} under a condition that binds a local
-    UnderConditionThatBindsLocal,
-    /// {} after a `break` or `continue` whose condition reads an assigned `let`
-    UnderExitThatSetsFlag,
     /// unit type
     UnitType,
     /// an unresolved name
@@ -524,8 +520,6 @@ impl ValueForm {
         ValueForm::TypeName,
         ValueForm::TypeThatHasNoValueInIr,
         ValueForm::UnaryExpression,
-        ValueForm::UnderConditionThatBindsLocal,
-        ValueForm::UnderExitThatSetsFlag,
         ValueForm::UnitType,
         ValueForm::UnresolvedName,
         ValueForm::UsedAsType,
@@ -702,8 +696,6 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::TypeName), text: "type", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::TypeThatHasNoValueInIr), text: "a type that has no value in the IR", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::UnaryExpression), text: "unary expression", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::UnderConditionThatBindsLocal), text: "{} under a condition that binds a local", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::UnderExitThatSetsFlag), text: "{} after a `break` or `continue` whose condition reads a `let` the loop assigns", owner: RefusalOwner::Task("T278") },
         RefusalRow { form: RefusedForm::Value(ValueForm::UnitType), text: "unit type", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::UnresolvedName), text: "an unresolved name", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::UsedAsType), text: "{} used as a type", owner: RefusalOwner::Unswept },
@@ -743,20 +735,12 @@ pub enum AnalogForm {
     AssignmentToSomethingThatIsNoName,
     /// a `bound_step` inside a closure or an `Option` method
     BoundStepInsideClosureOrOptionMethod,
-    /// a contribution to a flow a primitive's input reads that binds a local
-    FlowSumContributionThatBindsLocal,
     /// a function or a closure that holds `emit`, `ac_stim` or `bound_step` used as a value
     SiteFunctionUsedAsValue,
-    /// a `bound_step` under a condition whose step binds a local
-    BoundStepUnderConditionWhoseStepBinds,
     /// a `break`, a `continue` or a nested `while` in a loop of {}
     BreakContinueOrNestedWhileInLoop,
     /// this call as an event
     CallAsEvent,
-    /// a closure or an `Option` binding inside a `ddt` state
-    ClosureOrOptionBindingInsideDdtState,
-    /// a closure or an `Option` binding inside a `noise` density
-    ClosureOrOptionBindingInsideNoiseDensity,
     /// commit `<-` outside a reaction body
     CommitOutsideReactionBody,
     /// a compound assignment through an operator of a type, in {}
@@ -793,14 +777,12 @@ pub enum AnalogForm {
     FunctionOfCalledWithWrongNumberOf,
     /// a generated node outside the generation that declares it, without an index
     GeneratedNodeOutsideGenerationThatDeclaresIt,
-    /// a guarded `ac_stim` whose input binds a local
-    GuardedAcStimWhoseInputBindsLocal,
-    /// a guarded `limit` whose input binds a local
-    GuardedLimitWhoseInputBindsLocal,
     /// an index of a value that is no array of nodes
     IndexOfValueThatIsNoArray,
     /// a `{}` inside an `Option` method
     InsideOptionMethod,
+    /// a `ddx` in a closure held as a value that reads a local of the code around it
+    DdxInClosureValueThatCapturesLocal,
     /// a `let` in the argument of an event
     LetInArgumentOfEvent,
     /// a `let` in the guard of a head split per disjunct
@@ -852,13 +834,9 @@ impl AnalogForm {
         AnalogForm::AnalysisOfSomethingOtherThanAnAnalysisVariant,
         AnalogForm::AssignmentToSomethingThatIsNoName,
         AnalogForm::BoundStepInsideClosureOrOptionMethod,
-        AnalogForm::FlowSumContributionThatBindsLocal,
         AnalogForm::SiteFunctionUsedAsValue,
-        AnalogForm::BoundStepUnderConditionWhoseStepBinds,
         AnalogForm::BreakContinueOrNestedWhileInLoop,
         AnalogForm::CallAsEvent,
-        AnalogForm::ClosureOrOptionBindingInsideDdtState,
-        AnalogForm::ClosureOrOptionBindingInsideNoiseDensity,
         AnalogForm::CommitOutsideReactionBody,
         AnalogForm::CompoundAssignmentThroughOperatorOfTypeIn,
         AnalogForm::ContributionOutsideAnalogBlock,
@@ -877,10 +855,9 @@ impl AnalogForm {
         AnalogForm::FormOfEvent,
         AnalogForm::FunctionOfCalledWithWrongNumberOf,
         AnalogForm::GeneratedNodeOutsideGenerationThatDeclaresIt,
-        AnalogForm::GuardedAcStimWhoseInputBindsLocal,
-        AnalogForm::GuardedLimitWhoseInputBindsLocal,
         AnalogForm::IndexOfValueThatIsNoArray,
         AnalogForm::InsideOptionMethod,
+        AnalogForm::DdxInClosureValueThatCapturesLocal,
         AnalogForm::LetInArgumentOfEvent,
         AnalogForm::LetInGuardOfHeadSplitPer,
         AnalogForm::LetOfPatternThatIsNoName,
@@ -911,13 +888,9 @@ impl AnalogForm {
         RefusalRow { form: RefusedForm::Analog(AnalogForm::AnalysisOfSomethingOtherThanAnAnalysisVariant), text: "`analysis` of something other than a variant of `Analysis`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::AssignmentToSomethingThatIsNoName), text: "an assignment to something that is no name of {}", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::BoundStepInsideClosureOrOptionMethod), text: "a `bound_step` inside a closure or an `Option` method", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Analog(AnalogForm::FlowSumContributionThatBindsLocal), text: "the flow of a branch is read in the input of a primitive, and a contribution to it binds a local that input has nowhere to hold", owner: RefusalOwner::Gap("L108") },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::SiteFunctionUsedAsValue), text: "a function or a closure that holds `emit`, `ac_stim` or `bound_step` used as a value other than in a call of it or as the argument of a function", owner: RefusalOwner::Gap("L113") },
-        RefusalRow { form: RefusedForm::Analog(AnalogForm::BoundStepUnderConditionWhoseStepBinds), text: "a `bound_step` under a condition whose step binds a local", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::BreakContinueOrNestedWhileInLoop), text: "a `break`, a `continue` or a nested `while` in a loop of {}", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::CallAsEvent), text: "this call as an event", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Analog(AnalogForm::ClosureOrOptionBindingInsideDdtState), text: "a closure or an `Option` binding inside a `ddt` state", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Analog(AnalogForm::ClosureOrOptionBindingInsideNoiseDensity), text: "a closure or an `Option` binding inside a `noise` density", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::CommitOutsideReactionBody), text: "commit `<-` outside a reaction body", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::CompoundAssignmentThroughOperatorOfTypeIn), text: "a compound assignment through an operator of a type, in {}", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::ContributionOutsideAnalogBlock), text: "contribution outside an `analog` block", owner: RefusalOwner::Unswept },
@@ -936,10 +909,9 @@ impl AnalogForm {
         RefusalRow { form: RefusedForm::Analog(AnalogForm::FormOfEvent), text: "this form of an event", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::FunctionOfCalledWithWrongNumberOf), text: "a function of §22.1 called with the wrong number of arguments", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::GeneratedNodeOutsideGenerationThatDeclaresIt), text: "a generated node outside the generation that declares it, without an index", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Analog(AnalogForm::GuardedAcStimWhoseInputBindsLocal), text: "a guarded `ac_stim` whose input binds a local", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Analog(AnalogForm::GuardedLimitWhoseInputBindsLocal), text: "a guarded `limit` whose input binds a local", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::IndexOfValueThatIsNoArray), text: "an index of a value that is no array of nodes", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::InsideOptionMethod), text: "a `{}` inside an `Option` method", owner: RefusalOwner::Unswept },
+        RefusalRow { form: RefusedForm::Analog(AnalogForm::DdxInClosureValueThatCapturesLocal), text: "a `ddx` in a closure held as a value that reads a local of the code around it", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::LetInArgumentOfEvent), text: "a `let` in the argument of an event", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::LetInGuardOfHeadSplitPer), text: "a `let` in the guard of a head split per disjunct", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::LetOfPatternThatIsNoName), text: "a `let` of a pattern that is no name in {}", owner: RefusalOwner::Unswept },
@@ -1123,12 +1095,6 @@ pub enum StructureForm {
     ArrayOfTemplatesThatIsNotWritten,
     /// a `bool` initial value
     BoolInitialValue,
-    /// a call of a function that emits inside a `ddx`
-    CallOfFunctionThatEmitsInsideDdx,
-    /// a call of a function with no body inside a `ddx`
-    CallOfFunctionWithNoBodyInside,
-    /// a call whose arguments the type checker did not bind, inside a `ddx`
-    CallWhoseArgumentsTypeCheckerDidNot,
     /// a choice of arrays of templates with no array in the arm it takes
     ChoiceOfArraysOfTemplatesWithNo,
     /// a composite initial value
@@ -1183,8 +1149,6 @@ pub enum StructureForm {
     PlacementThroughTemplateValue,
     /// port default value
     PortDefaultValue,
-    /// a recursion reached from `analog` whose function returns early or returns an `Option`
-    RecursionReachedFromAnalogWhoseFunctionReturns,
     /// a recursion through a function without a body
     RecursionThroughFunctionWithoutBody,
     /// a `str` that is not a text after expansion, inside a `ddx`
@@ -1202,9 +1166,6 @@ impl StructureForm {
         StructureForm::ArrayOfTemplatesThatIsNotArray,
         StructureForm::ArrayOfTemplatesThatIsNotWritten,
         StructureForm::BoolInitialValue,
-        StructureForm::CallOfFunctionThatEmitsInsideDdx,
-        StructureForm::CallOfFunctionWithNoBodyInside,
-        StructureForm::CallWhoseArgumentsTypeCheckerDidNot,
         StructureForm::ChoiceOfArraysOfTemplatesWithNo,
         StructureForm::CompositeInitialValue,
         StructureForm::CompositeValueOfTypeThatHasNo,
@@ -1232,7 +1193,6 @@ impl StructureForm {
         StructureForm::PlacementThatSets,
         StructureForm::PlacementThroughTemplateValue,
         StructureForm::PortDefaultValue,
-        StructureForm::RecursionReachedFromAnalogWhoseFunctionReturns,
         StructureForm::RecursionThroughFunctionWithoutBody,
         StructureForm::StrThatIsNotTextAfterExpansion,
         StructureForm::WindowOfArrayOfCarriersAtOut,
@@ -1246,9 +1206,6 @@ impl StructureForm {
         RefusalRow { form: RefusedForm::Structure(StructureForm::ArrayOfTemplatesThatIsNotArray), text: "an array of templates that is not an array", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Structure(StructureForm::ArrayOfTemplatesThatIsNotWritten), text: "an array of templates that is not written out, held by a `let`, a `const` or a `param`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Structure(StructureForm::BoolInitialValue), text: "a `bool` initial value", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Structure(StructureForm::CallOfFunctionThatEmitsInsideDdx), text: "a call of a function that emits inside a `ddx`", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Structure(StructureForm::CallOfFunctionWithNoBodyInside), text: "a call of a function with no body inside a `ddx`", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Structure(StructureForm::CallWhoseArgumentsTypeCheckerDidNot), text: "a call whose arguments the type checker did not bind, inside a `ddx`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Structure(StructureForm::ChoiceOfArraysOfTemplatesWithNo), text: "a choice of arrays of templates with no array in the arm it takes", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Structure(StructureForm::CompositeInitialValue), text: "a composite initial value", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Structure(StructureForm::CompositeValueOfTypeThatHasNo), text: "a composite value of a type that has no value type", owner: RefusalOwner::Unswept },
@@ -1276,7 +1233,6 @@ impl StructureForm {
         RefusalRow { form: RefusedForm::Structure(StructureForm::PlacementThatSets), text: "a placement that sets `{}`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Structure(StructureForm::PlacementThroughTemplateValue), text: "a placement through a template value", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Structure(StructureForm::PortDefaultValue), text: "port default value", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Structure(StructureForm::RecursionReachedFromAnalogWhoseFunctionReturns), text: "a recursion reached from `analog` whose function returns early or returns an `Option`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Structure(StructureForm::RecursionThroughFunctionWithoutBody), text: "a recursion through a function without a body", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Structure(StructureForm::StrThatIsNotTextAfterExpansion), text: "a `str` that is not a text after expansion, inside a `ddx`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Structure(StructureForm::WindowOfArrayOfCarriersAtOut), text: "a window of an array of carriers at the `out` port of a hoisted module", owner: RefusalOwner::Unswept },

@@ -132,6 +132,8 @@ pub(super) struct DependencyWalk<'a> {
     charge: Vec<Sources>,
     affine: Vec<bool>,
     limits: Vec<Sources>,
+    /// Per `limit` site: what its input alone reads, what a function evaluated at a solution reads in its place.
+    limit_inputs: Vec<Sources>,
     stimuli: Vec<Sources>,
     /// While a reaction is walked: the sources of every expression it evaluates.
     reads: Option<Sources>,

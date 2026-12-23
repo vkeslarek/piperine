@@ -5,7 +5,7 @@ use piperine_ir::{ValueType};
 use crate::elaboration::functions::instances::ConcreteValue;
 use crate::elaboration::value::expressions::ValueTypes;
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId};
-use crate::types::{CheckedType, ConstTerm, GenericSignature, GenericValue, Length, Nominal, Substitution};
+use crate::types::{CheckedType, ConstTerm, GenericSignature, GenericValue, Substitution};
 use super::Elaboration;
 
 impl<'d, 't> Elaboration<'d, 't> {
@@ -37,31 +37,30 @@ impl<'d, 't> Elaboration<'d, 't> {
         if matches!(ty, CheckedType::Str) { Some(ValueType::Text) } else { self.value_type(ty) }
     }
 
-    /// `ty` with each `[_; T::WIDTH]` that is still generic (the consts evaluator folds the built-in layouts) folded
-    /// to the `WIDTH` of the hand-written `impl Repr` of the type `T` is given.
+    /// `ty` with each `T::WIDTH` that is still generic (the consts evaluator folds the built-in layouts), the length of an array
+    /// or an argument of a generic type, folded to the `WIDTH` of the hand-written `impl Repr` of the type `T` is given.
     pub(in crate::elaboration) fn with_hand_written_widths(&self, ty: &CheckedType) -> CheckedType {
-        match ty {
-            CheckedType::Array(element, Length::Generic(ConstTerm::Width(parameter))) => {
-                let element = Box::new(self.with_hand_written_widths(element));
-                let width = match self.state.constants.substitution().get(*parameter) {
-                    Some(GenericValue::Type(given)) => self.level_count(given),
-                    _ => None,
-                };
-                match width {
-                    Some(levels) => CheckedType::Array(element, Length::Fixed(u64::from(levels))),
-                    None => CheckedType::Array(element, Length::Generic(ConstTerm::Width(*parameter))),
-                }
+        self.with_widths_of(self.state.constants.substitution(), ty)
+    }
+
+    /// `ty` with each `T::WIDTH` it holds replaced by the level count of the type `substitution` gives `T`.
+    pub(in crate::elaboration) fn with_widths_of(&self, substitution: &Substitution, ty: &CheckedType) -> CheckedType {
+        ty.reading_terms(&|term| self.width_read_by(substitution, term))
+    }
+
+    /// The integer the const term `term` is where it is, or reads, the level count of a type `substitution` gives.
+    fn width_read_by(&self, substitution: &Substitution, term: &ConstTerm) -> Option<i128> {
+        match term {
+            ConstTerm::Value(number) => Some(*number),
+            ConstTerm::Width(parameter) => match substitution.get(*parameter) {
+                Some(GenericValue::Type(given)) => self.level_count(given).map(i128::from),
+                _ => None,
+            },
+            ConstTerm::Given(given) => {
+                let values = given.values(&|argument| self.width_read_by(substitution, argument), &|ty| self.level_count(&substitution.apply(ty)));
+                self.state.types.fold_with(given.expression(), values).and_then(|count| i128::try_from(count).ok())
             }
-            CheckedType::Array(element, length) => CheckedType::Array(Box::new(self.with_hand_written_widths(element)), length.clone()),
-            CheckedType::Tuple(items) => CheckedType::Tuple(items.iter().map(|item| self.with_hand_written_widths(item)).collect()),
-            CheckedType::Enum(nominal) => CheckedType::Enum(Nominal {
-                declaration: nominal.declaration,
-                arguments: nominal.arguments.iter().map(|argument| match argument {
-                    GenericValue::Type(held) => GenericValue::Type(self.with_hand_written_widths(held)),
-                    other => other.clone(),
-                }).collect(),
-            }),
-            other => other.clone(),
+            _ => None,
         }
     }
 

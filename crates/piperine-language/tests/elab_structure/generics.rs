@@ -5,6 +5,8 @@
 //! POM keeps the generic item as written.
 
 use std::path::{Path, PathBuf};
+use piperine_language::elaboration::Elaborator;
+use piperine_language::pom::{CrateGraph, Design, DesignBuilder, StandardLibrary};
 use piperine_language_fixtures::elaboration::SourceElaboration;
 use piperine_language_fixtures::refusals::ElaborationRefusals;
 use piperine_language_fixtures::elaboration_forms::IrReading;
@@ -477,4 +479,73 @@ fn decode_through_the_name_of_a_derived_type_lowers_as_a_parameter_does() {
                   digital for Top { on clk.rise() { let t = Trio { a: 1u8, b: true, c: 2u8 }; match Trio::decode(t.encode()) { Some(_) => { d <- true; } None => { d <- false; } } } }\n";
     let text = SourceElaboration::ir(source, "Top").to_string();
     assert!(text.contains("level_cast"), "the decode is a level cast:\n{text}");
+}
+
+/// The names of the free functions of designs whose files hold functions of one name.
+struct SharedNames;
+
+impl SharedNames {
+    /// The whole standard library, its root file ending with `items`.
+    fn library(items: &str) -> DesignBuilder {
+        StandardLibrary::paths().fold(Design::builder(), |builder, path| {
+            let text = StandardLibrary::file(path).unwrap_or_default();
+            let text = if path == "std/lib.msl" { format!("{text}\n{items}\n") } else { text.to_string() };
+            builder.std_source(path, text)
+        })
+    }
+
+    /// The sorted names of the functions of the elaborated `Top` of `design`, which must be clean and pass `Ir::check`.
+    fn of(design: &Design) -> Vec<String> {
+        assert!(design.diagnostics().is_empty(), "{:?}", design.diagnostics());
+        let ir = Elaborator::new(design).run("Top").unwrap_or_else(|found| panic!("{found:?}"));
+        assert_eq!(ir.check(), vec![], "{ir}");
+        let mut names = IrFunctions::names(&ir);
+        names.sort();
+        names
+    }
+
+    /// The source of a `Top` whose `analog` block contributes `value`, after `items`.
+    fn top(items: &str, value: &str) -> String {
+        format!("{items}\nmodule Top() {{ signal o: Electrical; }}\nanalog for Top {{ v(o) +> {value}; }}\n")
+    }
+}
+
+#[test]
+fn functions_of_one_name_are_named_by_their_paths() {
+    // T893 (fault F10): two private functions of one name in two files of the library are two functions of the IR, named by their
+    // paths; the name of one does not change with what else the design reads, so a design that reads one file names it the same
+    let diode = "pub mod diode { fn density(x: f64) -> f64 { x * 2.0 } pub fn one(x: f64) -> f64 { density(x) } }";
+    let jfet = "pub mod jfet { fn density(x: f64) -> f64 { x * 3.0 } pub fn two(x: f64) -> f64 { density(x) } }";
+    let both = SharedNames::top("use std::parts::diode::one;\nuse std::parts::jfet::two;", "one(1.0) + two(1.0)");
+    let expected = ["std::parts::diode::density", "std::parts::diode::one", "std::parts::jfet::density", "std::parts::jfet::two"];
+    for order in [[diode, jfet], [jfet, diode]] {
+        let design = SharedNames::library(&format!("pub mod parts {{ {} }}", order.join(" "))).source("top.msl", both.as_str()).build();
+        assert_eq!(SharedNames::of(&design), expected, "the order of the files names nothing");
+    }
+    let alone = SharedNames::library(&format!("pub mod parts {{ {diode} }}")).source("top.msl", SharedNames::top("use std::parts::diode::one;", "one(1.0)")).build();
+    assert_eq!(SharedNames::of(&alone), expected[..2], "the names of a design that reads one of the two");
+
+    // the functions of two `mod`s of a project, and the instances of a generic function they and their closures are given to
+    let apply = "fn apply<G: Fn(f64) -> f64>(g: G, x: f64) -> f64 { g(x) }";
+    let a = "mod a { pub fn f(x: f64) -> f64 { x } pub fn held(x: f64) -> f64 { super::apply(|y: f64| y + 1.0, x) } }";
+    let b = "mod b { pub fn f(x: f64) -> f64 { x * 2.0 } pub fn held(x: f64) -> f64 { super::apply(|y: f64| y + 2.0, x) } }";
+    for items in [[apply, a, b], [b, a, apply]] {
+        let source = SharedNames::top(&items.join("\n"), "apply(a::f, 1.0) + apply(b::f, 1.0) + a::held(1.0) + b::held(1.0)");
+        let names = SharedNames::of(&SourceElaboration::design(&source));
+        for name in ["a::f", "b::f", "a::held", "b::held", "apply::<a::f>", "apply::<b::f>", "apply::<closure$a::held$0>", "apply::<closure$b::held$0>"] {
+            assert_eq!(names.iter().filter(|found| *found == name).count(), 1, "`{name}`: {names:?}");
+        }
+    }
+}
+
+#[test]
+fn functions_of_one_path_in_two_crates_are_named_by_their_crates() {
+    // T893: `fir::gain` of the root crate and of a dependency are two functions, each named by its crate
+    let mut graph = CrateGraph::new();
+    let bench = graph.add_crate("bench", "bench.msl").expect("the bench crate");
+    let filters = graph.add_crate("filters", "filters.msl").expect("the filters crate");
+    graph.add_dependency(bench, "filters", filters).expect("the bench depends on filters");
+    let source = SharedNames::top("mod fir { pub fn gain(x: f64) -> f64 { x } }", "fir::gain(1.0) + filters::fir::gain(1.0)");
+    let design = Design::builder().source("bench.msl", source).source("filters.msl", "pub mod fir { pub fn gain(x: f64) -> f64 { x * 2.0 } }\n").crates(graph).build();
+    assert_eq!(SharedNames::of(&design), ["crate$bench::fir::gain", "crate$filters::fir::gain"]);
 }

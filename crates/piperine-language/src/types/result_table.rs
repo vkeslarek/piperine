@@ -428,10 +428,10 @@ impl<'d> Types<'d> {
     }
 
     /// The fields of `owner` (a generic struct, or one of its variants) as the instance `nominal` has them: the
-    /// declared field types with the instance's arguments put in the place of the parameters.
+    /// declared field types with the instance's arguments put in the place of the parameters, and what they decide folded.
     pub fn instance_fields(&self, owner: DeclarationId, nominal: &Nominal) -> Vec<super::FieldType> {
         let substitution = super::Substitution::of(&super::GenericSignature::of(self.design, nominal.declaration), &nominal.arguments);
-        self.fields(owner).unwrap_or(&[]).iter().map(|field| super::FieldType { value_type: substitution.apply(&field.value_type), ..field.clone() }).collect()
+        self.fields(owner).unwrap_or(&[]).iter().map(|field| super::FieldType { value_type: substitution.instantiate(self.design, &field.value_type), ..field.clone() }).collect()
     }
 
     /// The typed fields of the struct or enum variant `owner`, in declaration order.

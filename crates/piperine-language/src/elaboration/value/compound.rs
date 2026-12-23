@@ -20,7 +20,7 @@ use super::ValueLowering;
 use piperine_ir::{BinaryOp, BuildFunctionSpec, Expression, ExpressionId as LoweredExpr, FunctionId, Local, ValueMethod as IrMethod, IrOrigin, StatementId, UnaryOp, ValueType, Derives, ModelTypeKind, TypeData, TypeFieldsForm, TypeVariantData};
 
 use super::patterns::PatternSubject;
-use crate::elaboration::analog::selectors::{ArmCondition, ArmSelector};
+use crate::elaboration::analog::selectors::ArmSelector;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::refusal::forms::ValueForm;
 use crate::pom::{BodyArm, DeclarationId, DeclarationKind, Design, BodyExpressionId, BodyExpressionKind, FileId, LanguageItem, LiteralKind, PatternId, BodyPatternKind, BodyWalk, PomResolution};
@@ -67,7 +67,7 @@ impl ValueLowering<'_, '_, '_> {
     /// The tests that select the arm `arm` of a `match` on `scrutinee` (`None` for
     /// the last arm, which has no test) after the arms `earlier` did not: one
     /// `bool` per test, read in `scope`, a scope with no local, so the scrutinee is read again at
-    /// each test (`selectors.rs`, a guarded site's `enabled`). `None` after a diagnostic.
+    /// each test (the guard of an event). `None` after a diagnostic.
     pub(in crate::elaboration) fn standalone_arm_tests(&mut self, scope: &mut ElaboratorScope, scrutinee: BodyExpressionId, earlier: &[ArmSelector], arm: Option<ArmSelector>) -> Option<Vec<LoweredExpr>> {
         let subject = PatternSubject::Reread(scrutinee);
         let mut tests = Vec::new();
@@ -99,7 +99,7 @@ impl ValueLowering<'_, '_, '_> {
     /// `match scrutinee { arms }`, whose value has the base type `base`.
     pub(super) fn lower_match(&mut self, scope: &mut ElaboratorScope, scrutinee: BodyExpressionId, arms: &[BodyArm], base: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let (subject, binding) = self.subject_of(scope, scrutinee)?;
-        let chain = self.arms_chain(scope, scrutinee, &subject, arms, &base, &origin)?;
+        let chain = self.arms_chain(scope, &subject, arms, &base, &origin)?;
         if binding.is_empty() {
             return Some(chain);
         }
@@ -118,8 +118,8 @@ impl ValueLowering<'_, '_, '_> {
             Some(guard) => {
                 let origin = self.expression_origin(guard);
                 let read = self.names_read_in(&matched.bindings, &names, guard);
-                let lets = self.binding_lets(scope, &read, self.state.design.pattern_node(arm.pattern).span);
-                let held = self.lower_expression(scope, guard)?;
+                let lets = self.binding_lets(&read);
+                let held = self.lower_in_block(scope, |values, scope| values.lower_expression(scope, guard))?;
                 let held = if lets.is_empty() {
                     held
                 } else {
@@ -160,9 +160,8 @@ impl ValueLowering<'_, '_, '_> {
 
     /// The body of an arm under the `let`s of the names its pattern binds that it reads.
     fn arm_body(&mut self, scope: &mut ElaboratorScope, names: &[(u32, LoweredExpr)], body: BodyExpressionId) -> Option<LoweredExpr> {
-        let span = self.state.design.expression_node(body).span;
-        let lets = self.binding_lets(scope, names, span);
-        let lowered = self.lower_expression(scope, body)?;
+        let lets = self.binding_lets(names);
+        let lowered = self.lower_in_block(scope, |values, scope| values.lower_expression(scope, body))?;
         if lets.is_empty() {
             return Some(lowered);
         }
@@ -173,15 +172,14 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// The `if` chain of `arms` over `subject`, from the last arm back: the last arm, or the
-    /// first that matches everything, is the final value. Every arm reads the scrutinee again in the
-    /// environment where it was read (`read`), before an assignment in an arm changed a `let` it reads.
-    fn arms_chain(&mut self, scope: &mut ElaboratorScope, scrutinee: BodyExpressionId, subject: &PatternSubject, arms: &[BodyArm], base: &ValueType, origin: &IrOrigin) -> Option<LoweredExpr> {
+    /// first that matches everything, is the final value.
+    fn arms_chain(&mut self, scope: &mut ElaboratorScope, subject: &PatternSubject, arms: &[BodyArm], base: &ValueType, origin: &IrOrigin) -> Option<LoweredExpr> {
         let mut tests = Vec::new();
         let mut bodies = Vec::new();
         let mut ok = true;
         // The body of arm `k` runs when no test before it held and its own does: the conditions
         // of the `if` chain this lowers to (§11, `Body::contributions`).
-        let (enclosing, read) = (scope.analog.conditions.len(), std::rc::Rc::new(scope.current_environment()));
+        let enclosing = scope.analog.conditions.len();
         for (k, arm) in arms.iter().enumerate() {
             let last = k + 1 == arms.len();
             let Some(tested) = self.test_arm(scope, subject, arm) else {
@@ -197,15 +195,12 @@ impl ValueLowering<'_, '_, '_> {
             let test = if last { None } else { tested.test };
             let everything = !last && test.is_none();
             let own = AnalogLowering::enter_arm(scope, test, true);
-            let condition = ArmCondition::MatchArm { scrutinee, earlier: arms[..k].iter().map(ArmSelector::of).collect(), arm: (!last).then(|| ArmSelector::of(arm)), environment: read.clone() };
-            scope.analog.guards.push(condition);
             // the names an arm's pattern binds are bound at the head of its body (a guard binds them for itself, `test_arm`)
             let body = self.arm_body(scope, &tested.names, arm.body);
             match body {
                 Some(body) => bodies.push(self.fit_to(body, base)),
                 None => ok = false,
             }
-            scope.analog.guards.pop();
             AnalogLowering::leave_arm(scope, own);
             AnalogLowering::enter_arm(scope, test, false);
             tests.push(test);
@@ -388,11 +383,15 @@ impl ValueLowering<'_, '_, '_> {
         };
         let payload = self.option_payload(&ty)?;
         let (a, b) = (self.lower_expression(scope, recv)?, self.lower_expression(scope, other)?);
+        let mut statements = Vec::new();
+        let a = self.read_once(scope, &mut statements, "left", a, &origin);
+        let b = self.read_once(scope, &mut statements, "right", b, &origin);
         let overflowed = self.emit(Expression::Method { method: overflows, receiver: a, arguments: vec![b] }, ValueType::Bool, origin.clone());
         let present = self.emit(Expression::Unary { operator: UnaryOp::Not, expression: overflowed }, ValueType::Bool, origin.clone());
-        let (a, b) = (self.lower_expression(scope, recv)?, self.lower_expression(scope, other)?);
+        let (a, b) = (self.read_again(a), self.read_again(b));
         let value = self.emit(Expression::Binary { operator: op, left: a, right: b }, payload, origin.clone());
-        self.option_when(&ty, present, value, origin)
+        let option = self.option_when(&ty, present, value, origin.clone())?;
+        Some(self.after(statements, option, &origin))
     }
 
     /// `o.unwrap()` and `o.expect(msg)` (H.4 rule 2): the payload of `Some`, a run fault naming the message on `None`.
@@ -448,7 +447,7 @@ impl ValueLowering<'_, '_, '_> {
         };
         scope.analog.nesting += 1;
         let lowered = match body {
-            Some(body) => self.lower_expression(scope, body),
+            Some(body) => self.lower_in_block(scope, |values, scope| values.lower_expression(scope, body)),
             None => self.call_function_value(scope, function, &[], origin),
         };
         scope.analog.nesting -= 1;
@@ -488,12 +487,11 @@ impl ValueLowering<'_, '_, '_> {
             match self.state.design.pattern_node(*pat).kind.clone() {
                 BodyPatternKind::Identifier { binding, sub: None, .. } => {
                     let local = self.bind_local(scope, binding);
-                    self.bind_source(scope, binding, item);
                     let init = self.lower_expression(scope, item);
                     match (local, init) {
                         (Some(local), Some(init)) => {
                             scope.values.locals[local as usize].value_type = self.type_of(init);
-                            self.bind_let(scope, out, local, init, span);
+                            self.bind_let(out, local, init);
                         }
                         _ => ok = false,
                     }

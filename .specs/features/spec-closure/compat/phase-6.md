@@ -245,3 +245,11 @@ rows are in the ledger and in spec.md's tables, marked PARA REVISÃO.
 - PARA REVISAO (Appendix C.2.1, new row): an array holds at most 2^32 elements, `E0104` past it, in every array type and `[x; N]`,
   whether the length is written, wrapped (`[0.0; 0usize - 1usize]`) or given by the arguments or the params of an instance. No bound
   was stated before.
+
+## T896: a param read through a `let` or an `if` is structural
+
+Accepted-after: a value over a `let`, an `if` or a block given to a param that fixes structure (was `P0001`), in a generic module
+too. Behaves-otherwise, as §11 rule 3 and §8.1.2 already say: a contribution selector over a body `let` or an `if` of params fixes
+the kind of its branch at elaboration, so those params are structural and a host `set` of one during a run is `E0803`. The row is in
+spec.md "Runs today, behaves otherwise after" and in the ledger, approved by the user on 2026-12-23. No test of
+the head pins the earlier behaviour (grep of the `if` and `match` selectors of every `analog` block with a potential contribution).

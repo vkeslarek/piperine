@@ -62,13 +62,22 @@ impl AnalogLowering<'_, '_, '_> {
         let summed = role == QuantityRole::Flow && self.sums_flow(scope, (plus, minus));
         let rules = LeafRules { whole_addends: scope.analog.conditions.is_empty() && !summed, lets: &scope.analog.addend_lets.clone() };
         self.flatten(&rules, rhs, false, &mut leaves);
-        let Some(addends) = self.addends(scope, &leaves, reversed) else { return false };
+        let Some(mut addends) = self.addends(scope, &leaves, reversed) else { return false };
         if summed {
+            self.hold_addends(scope, out, &mut addends);
             self.accumulate_flow(scope, out, branch, &addends, span);
-            self.record_flow_term(scope, rhs, plus, minus, span);
         }
         out.push(self.statement(Statement::Contribute { branch, quantity: role, addends }));
         true
+    }
+
+    /// Makes the value of each of `addends` one that is computed once, by a `let` of `out` when it computes anything: the
+    /// contribution and the sum of the flow of its branch both read it.
+    fn hold_addends(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, addends: &mut [Addend]) {
+        for addend in addends {
+            let origin = self.state.values.expression_origins[addend.value.index()].clone();
+            addend.value = self.values().read_once(scope, out, "term", addend.value, &origin);
+        }
     }
 
     /// The quantity and the terminals the left side names: `i(a, b)`, `v(a)`, `flow(a, b)`.

@@ -66,9 +66,9 @@ struct IntegerSlot {
     signed: Option<bool>,
     /// Its width, once a use fixes that (the sign is then fixed too).
     width: Option<u32>,
-    /// Its width as a const term of the enclosing generic item (`N` of a caller's `UInt<N>`), once a use ties it to one: the
-    /// literal shares that width, whatever it is in each instance (§1.4.9). A width of its own and such a term exclude each other.
-    caller: Option<ConstTerm>,
+    /// The const parameter of the enclosing generic item its width is (`N` of a caller's `UInt<N>`), once a use ties it to one: the
+    /// literal shares that width, whatever it is in each instance (§1.4.9). A width of its own and such a parameter exclude each other.
+    caller: Option<DeclarationId>,
     /// The values its literals are written with.
     values: WrittenValues,
 }
@@ -110,15 +110,15 @@ impl IntegerSlot {
     }
 
     /// The slot with what nothing fixed given its default (§1.4.2): the sign and width of `i32`. A width tied to a caller's
-    /// const term is no default's: it stays that term.
+    /// const parameter is no default's: it stays that parameter.
     fn defaulted(self) -> IntegerSlot {
         let width = if self.caller.is_some() { None } else { Some(self.width.unwrap_or(DEFAULT_INTEGER_WIDTH)) };
         IntegerSlot { signed: Some(self.signed.unwrap_or(true)), width, ..self }
     }
 
-    /// The slot whose width is also tied to the caller's const term `caller`, when one is given: a width of its own, or another
-    /// term, is a mismatch.
-    fn with_caller(self, caller: Option<ConstTerm>) -> Result<IntegerSlot, LiteralConflict> {
+    /// The slot whose width is also tied to the caller's const parameter `caller`, when one is given: a width of its own, or
+    /// another parameter, is a mismatch.
+    fn with_caller(self, caller: Option<DeclarationId>) -> Result<IntegerSlot, LiteralConflict> {
         match (self.caller, caller) {
             (_, None) => Ok(self),
             (Some(own), Some(other)) if own != other => Err(LiteralConflict::Mismatch),
@@ -133,7 +133,7 @@ impl IntegerSlot {
         match (self.signed, self.width) {
             (Some(true), Some(width)) => CheckedType::Integer(width),
             (Some(false), Some(width)) => CheckedType::UnsignedInteger(width),
-            (Some(signed), None) => CheckedType::GenericInteger { signed, width: self.caller.unwrap_or(ConstTerm::Inferred(width_root)) },
+            (Some(signed), None) => CheckedType::GenericInteger { signed, width: self.caller.map_or(ConstTerm::Inferred(width_root), ConstTerm::Param) },
             (None, _) => CheckedType::OpenInteger(root),
         }
     }
@@ -380,7 +380,7 @@ impl LiteralVariables {
     /// literal's, the variable itself for a float width.
     fn width_term(&self, variable: u32) -> ConstTerm {
         match self.integer_slot(variable) {
-            Some(slot) => slot.caller.unwrap_or(ConstTerm::Inferred(self.width_root(variable))),
+            Some(slot) => slot.caller.map_or_else(|| ConstTerm::Inferred(self.width_root(variable)), ConstTerm::Param),
             None => ConstTerm::Inferred(self.root(variable)),
         }
     }
@@ -437,7 +437,7 @@ impl LiteralVariables {
             CheckedType::GenericInteger { signed, width: ConstTerm::Inferred(_) } => self.fix_integer(variable, *signed, None),
             CheckedType::GenericInteger { signed, width } => {
                 self.fix_integer(variable, *signed, None)?;
-                self.join_caller_width(variable, *width)
+                self.join_caller_width(variable, width)
             }
             CheckedType::OpenInteger(other) => self.join(variable, *other),
             _ => Ok(()),
@@ -470,7 +470,7 @@ impl LiteralVariables {
                 _ if *other_signed != signed => Err(LiteralConflict::Mismatch),
                 ConstTerm::Value(width) => u32::try_from(*width).map_or(Ok(()), |width| self.fix_width(variable, width)),
                 ConstTerm::Inferred(_) => Ok(()),
-                term => self.join_caller_width(variable, *term),
+                term => self.join_caller_width(variable, term),
             },
             other => match other.integer_shape() {
                 Some((_, other_signed)) if other_signed != signed => Err(LiteralConflict::Mismatch),
@@ -509,19 +509,22 @@ impl LiteralVariables {
         self.caller_parameters.contains(&parameter)
     }
 
-    /// `term` when it is a const parameter of the declaration being checked (`N` of its own `UInt<N>`): a width a literal may
-    /// share in every instance (§1.4.9). `None` for any other term, a parameter of an `impl` being weighed among them.
-    fn caller_term(&self, term: ConstTerm) -> Option<ConstTerm> {
-        matches!(term, ConstTerm::Param(parameter) if self.caller_parameters.contains(&parameter)).then_some(term)
+    /// The const parameter of the declaration being checked `term` is (`N` of its own `UInt<N>`): a width a literal may share in
+    /// every instance (§1.4.9). `None` for any other term, a parameter of an `impl` being weighed among them.
+    fn caller_parameter(&self, term: &ConstTerm) -> Option<DeclarationId> {
+        match term {
+            ConstTerm::Param(parameter) if self.is_caller_parameter(*parameter) => Some(*parameter),
+            _ => None,
+        }
     }
 
     /// Ties the width of the integer literal variable `variable`, and of every variable whose width is tied to it, to the const
     /// term `caller` when it is a parameter of the declaration being checked (`N` of a caller's `UInt<N>`): the literal has that
     /// width in every instance, and is judged in it there (§1.4.9). A width already fixed, or another parameter, is a mismatch;
     /// a term of another item is the caller's to compare.
-    fn join_caller_width(&mut self, variable: u32, caller: ConstTerm) -> Result<(), LiteralConflict> {
+    fn join_caller_width(&mut self, variable: u32, caller: &ConstTerm) -> Result<(), LiteralConflict> {
         let Some(slot) = self.integer_slot(variable) else { return Err(LiteralConflict::Mismatch) };
-        let Some(caller) = self.caller_term(caller) else { return Ok(()) };
+        let Some(caller) = self.caller_parameter(caller) else { return Ok(()) };
         let tied = slot.with_caller(Some(caller))?;
         self.store_integer(variable, tied);
         Ok(())
@@ -636,7 +639,7 @@ impl LiteralVariables {
             (GenericValue::Const(ConstTerm::Inferred(variable)), GenericValue::Const(ConstTerm::Value(width))) | (GenericValue::Const(ConstTerm::Value(width)), GenericValue::Const(ConstTerm::Inferred(variable))) if self.integer_slot(*variable).is_some() => u32::try_from(*width).map_or(Ok(()), |width| self.fix_width(*variable, width)),
             (GenericValue::Const(ConstTerm::Inferred(variable)), GenericValue::Const(ConstTerm::Value(width))) | (GenericValue::Const(ConstTerm::Value(width)), GenericValue::Const(ConstTerm::Inferred(variable))) => u32::try_from(*width).map_or(Ok(()), |width| self.settle(*variable, width)),
             // a literal's width given a caller's const term shares it (§1.4.9)
-            (GenericValue::Const(ConstTerm::Inferred(variable)), GenericValue::Const(term @ (ConstTerm::Param(_) | ConstTerm::Expression(_) | ConstTerm::Width(_)))) | (GenericValue::Const(term @ (ConstTerm::Param(_) | ConstTerm::Expression(_) | ConstTerm::Width(_))), GenericValue::Const(ConstTerm::Inferred(variable))) if self.integer_slot(*variable).is_some() => self.join_caller_width(*variable, *term),
+            (GenericValue::Const(ConstTerm::Inferred(variable)), GenericValue::Const(term @ (ConstTerm::Param(_) | ConstTerm::Expression(_) | ConstTerm::Width(_)))) | (GenericValue::Const(term @ (ConstTerm::Param(_) | ConstTerm::Expression(_) | ConstTerm::Width(_))), GenericValue::Const(ConstTerm::Inferred(variable))) if self.integer_slot(*variable).is_some() => self.join_caller_width(*variable, term),
             _ => Ok(()),
         }
     }
@@ -715,7 +718,7 @@ impl LiteralVariables {
             }
             CheckedType::GenericInteger { signed, width: ConstTerm::Inferred(_) } => slot.may_be(*signed, None, self.values_skipped),
             // a caller's const term: the literal may share it unless a width of its own or another term is fixed (§1.4.9)
-            CheckedType::GenericInteger { signed, width } => self.caller_term(*width).is_none_or(|caller| slot.with_caller(Some(caller)).is_ok()) && slot.may_be(*signed, None, self.values_skipped),
+            CheckedType::GenericInteger { signed, width } => self.caller_parameter(width).is_none_or(|caller| slot.with_caller(Some(caller)).is_ok()) && slot.may_be(*signed, None, self.values_skipped),
             CheckedType::OpenInteger(other) => self.joins_holding(slot, *other),
             _ => true,
         }
@@ -962,7 +965,7 @@ impl LiteralVariables {
             match self.integer_slot(variable) {
                 Some(slot) => {
                     let defaulted = slot.defaulted();
-                    let width = defaulted.caller.unwrap_or_else(|| ConstTerm::Value(i128::from(defaulted.width.unwrap_or(DEFAULT_INTEGER_WIDTH))));
+                    let width = defaulted.caller.map_or_else(|| ConstTerm::Value(i128::from(defaulted.width.unwrap_or(DEFAULT_INTEGER_WIDTH))), ConstTerm::Param);
                     substitution.bind_width(variable, width);
                     substitution.bind_integer(variable, defaulted.known_type(variable, variable));
                 }

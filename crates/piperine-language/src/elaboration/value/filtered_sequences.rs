@@ -12,7 +12,6 @@ use super::ValueLowering;
 use piperine_ir::{BinaryOp, Expression, ExpressionId as LoweredExpr, IrOrigin, Place, Projection, Statement, StatementId as LoweredStmt, UnaryOp, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::msl::Span;
 
 /// The length of the longest source whose elements are gathered into one array, a local of the generated code.
 const LONGEST_ARRAY: u64 = 4096;
@@ -45,32 +44,32 @@ impl ValueLowering<'_, '_, '_> {
 
     /// What numbers the elements of `prepared` for `enumerate`: `None` where the position does, and the local of a counter where a
     /// `filter` left some out and they are read in order. `None` after a diagnostic.
-    pub(super) fn element_counter(&mut self, scope: &mut ElaboratorScope, (prepared, reading): (&mut Prepared, SequenceReading), prelude: &mut Vec<LoweredStmt>, origin: &IrOrigin, at: Span) -> Option<Option<u32>> {
+    pub(super) fn element_counter(&mut self, scope: &mut ElaboratorScope, (prepared, reading): (&mut Prepared, SequenceReading), prelude: &mut Vec<LoweredStmt>, origin: &IrOrigin) -> Option<Option<u32>> {
         if !prepared.filtered {
             return Some(None);
         }
         if reading == SequenceReading::ByPosition {
-            self.gather(scope, prepared, prelude, origin, at)?;
+            self.gather(scope, prepared, prelude, origin)?;
             return Some(None);
         }
         let zero = self.count_of(0, origin);
-        Some(Some(self.hold_mutable(scope, prelude, "count", zero, at)))
+        Some(Some(self.hold_mutable(scope, prelude, "count", zero)))
     }
 
     /// `zip` of `prepared` with `other`, both read as `reading` says, added to the stages of `prepared`. `None` after a diagnostic.
-    pub(super) fn zip_with(&mut self, scope: &mut ElaboratorScope, (prepared, mut other, reading): (&mut Prepared, Prepared, SequenceReading), prelude: &mut Vec<LoweredStmt>, origin: &IrOrigin, at: Span) -> Option<()> {
+    pub(super) fn zip_with(&mut self, scope: &mut ElaboratorScope, (prepared, mut other, reading): (&mut Prepared, Prepared, SequenceReading), prelude: &mut Vec<LoweredStmt>, origin: &IrOrigin) -> Option<()> {
         let zipped = if other.filtered && reading == SequenceReading::InOrder {
             let zero = self.count_of(0, origin);
-            ZippedReading::Next(self.hold_mutable(scope, prelude, "next", zero, at))
+            ZippedReading::Next(self.hold_mutable(scope, prelude, "next", zero))
         } else {
-            self.element_counter(scope, (&mut other, reading), prelude, origin, at)?;
-            match self.element_counter(scope, (&mut *prepared, reading), prelude, origin, at)? {
+            self.element_counter(scope, (&mut other, reading), prelude, origin)?;
+            match self.element_counter(scope, (&mut *prepared, reading), prelude, origin)? {
                 Some(counter) => ZippedReading::AtCount(counter),
                 None => ZippedReading::AtPosition,
             }
         };
         if matches!(zipped, ZippedReading::AtPosition) {
-            prepared.length = self.shorter(scope, prelude, prepared.length, other.length, origin, at);
+            prepared.length = self.shorter(scope, prelude, prepared.length, other.length, origin);
         }
         prepared.most = match (prepared.most, other.most) {
             (Some(first), Some(second)) => Some(first.min(second)),
@@ -83,7 +82,7 @@ impl ValueLowering<'_, '_, '_> {
     /// The number held in `counter`, which counts one more from here.
     pub(super) fn take_number(&mut self, scope: &mut ElaboratorScope, counter: u32, body: &mut LoopBody, origin: &IrOrigin) -> LoweredExpr {
         let current = self.read(scope, counter, origin);
-        let taken = self.hold(scope, &mut body.statements, "index", current, body.span);
+        let taken = self.hold(scope, &mut body.statements, "index", current);
         let counted = self.count_one(counter, origin);
         body.statements.push(counted);
         self.read(scope, taken, origin)
@@ -100,15 +99,15 @@ impl ValueLowering<'_, '_, '_> {
     /// is of ends where there is none. `None` after a diagnostic.
     pub(super) fn next_element(&mut self, scope: &mut ElaboratorScope, other: &Prepared, next: u32, body: &mut LoopBody, origin: &IrOrigin) -> Option<LoweredExpr> {
         let position = self.position_local(scope);
-        let mut search = LoopBody::at(body.span);
+        let mut search = LoopBody::default();
         let (j, one) = (self.read(scope, position, origin), self.count_of(1, origin));
         let after = self.emit(Expression::Binary { operator: BinaryOp::Add, left: j, right: one }, ValueType::UnsignedInteger(64), origin.clone());
         search.statements.push(self.assign(next, after));
         let element = self.element(scope, other, other.stages.len(), j, &mut search, origin)?;
         let element_type = self.type_of(element);
         let (nothing, no) = (self.zero(&element_type, origin.clone())?, self.emit(Expression::Bool(false), ValueType::Bool, origin.clone()));
-        let joined = self.hold_mutable(scope, &mut body.statements, "joined", nothing, body.span);
-        let found = self.hold_mutable(scope, &mut body.statements, "found", no, body.span);
+        let joined = self.hold_mutable(scope, &mut body.statements, "joined", nothing);
+        let found = self.hold_mutable(scope, &mut body.statements, "found", no);
         let yes = self.emit(Expression::Bool(true), ValueType::Bool, origin.clone());
         search.statements.push(self.assign(joined, element));
         search.statements.push(self.assign(found, yes));
@@ -124,14 +123,14 @@ impl ValueLowering<'_, '_, '_> {
 
     /// Reads the elements of `prepared` once, in order, by a loop of `prelude`, and makes the ones that pass its source: each
     /// position of it is then an element. `None` after a diagnostic.
-    fn gather(&mut self, scope: &mut ElaboratorScope, prepared: &mut Prepared, prelude: &mut Vec<LoweredStmt>, origin: &IrOrigin, at: Span) -> Option<()> {
+    fn gather(&mut self, scope: &mut ElaboratorScope, prepared: &mut Prepared, prelude: &mut Vec<LoweredStmt>, origin: &IrOrigin) -> Option<()> {
         let position = self.position_local(scope);
         let j = self.read(scope, position, origin);
-        let mut body = LoopBody::at(at);
+        let mut body = LoopBody::default();
         let element = self.element(scope, prepared, prepared.stages.len(), j, &mut body, origin)?;
         let whole = prepared.most.filter(|most| *most <= LONGEST_ARRAY);
         let element_type = self.type_of(element);
-        let kept = self.kept_elements(scope, (element_type, whole), prelude, origin, at)?;
+        let kept = self.kept_elements(scope, (element_type, whole), prelude, origin)?;
         let number = self.read(scope, kept.count, origin);
         let slot = if whole.is_some() { number } else { self.number_in_block(number, origin) };
         body.statements.push(self.statement(Statement::Assign { place: Place { local: kept.array, path: vec![Projection::Index(slot)] }, operator: None, value: element }));
@@ -141,8 +140,8 @@ impl ValueLowering<'_, '_, '_> {
         let guarded = self.guarded(body, origin);
         prelude.push(self.loop_over(prepared, position, guarded, origin));
         let counted = self.read(scope, kept.count, origin);
-        let length = self.hold(scope, prelude, "len", counted, at);
-        prepared.bound = self.gathered_source(scope, &kept, prelude, origin, at);
+        let length = self.hold(scope, prelude, "len", counted);
+        prepared.bound = self.gathered_source(scope, &kept, prelude, origin);
         prepared.stages.clear();
         prepared.length = self.read(scope, length, origin);
         prepared.filtered = false;
@@ -151,16 +150,16 @@ impl ValueLowering<'_, '_, '_> {
 
     /// The locals elements of type `element` are gathered in: one array of `whole` elements, or arrays of [`BLOCK`] when the length
     /// is not known. `None` for a type with no zero, which no element has.
-    fn kept_elements(&mut self, scope: &mut ElaboratorScope, (element, whole): (ValueType, Option<u64>), prelude: &mut Vec<LoweredStmt>, origin: &IrOrigin, at: Span) -> Option<KeptElements> {
+    fn kept_elements(&mut self, scope: &mut ElaboratorScope, (element, whole): (ValueType, Option<u64>), prelude: &mut Vec<LoweredStmt>, origin: &IrOrigin) -> Option<KeptElements> {
         let empty = self.zero(&ValueType::Array(Box::new(element.clone()), whole.unwrap_or(BLOCK)), origin.clone())?;
-        let array = self.hold_mutable(scope, prelude, "kept", empty, at);
+        let array = self.hold_mutable(scope, prelude, "kept", empty);
         let zero = self.count_of(0, origin);
-        let count = self.hold_mutable(scope, prelude, "count", zero, at);
+        let count = self.hold_mutable(scope, prelude, "count", zero);
         let earlier = match whole {
             Some(_) => None,
             None => {
                 let none = self.zero(&Self::reader_type(&element), origin.clone())?;
-                Some(self.hold_mutable(scope, prelude, "earlier", none, at))
+                Some(self.hold_mutable(scope, prelude, "earlier", none))
             }
         };
         Some(KeptElements { array, count, earlier, element })
@@ -184,7 +183,7 @@ impl ValueLowering<'_, '_, '_> {
         let mut statements = Vec::new();
         let (count, block) = (self.read(scope, kept.count, origin), self.count_of(BLOCK, origin));
         let first = self.emit(Expression::Binary { operator: BinaryOp::Sub, left: count, right: block }, ValueType::UnsignedInteger(64), origin.clone());
-        let reader = self.joined_reader(scope, (kept, earlier), first, &mut statements, origin, body.span);
+        let reader = self.joined_reader(scope, (kept, earlier), first, &mut statements, origin);
         statements.push(self.assign(earlier, reader));
         let count = self.read(scope, kept.count, origin);
         let (place, zero) = (self.number_in_block(count, origin), self.count_of(0, origin));
@@ -197,11 +196,11 @@ impl ValueLowering<'_, '_, '_> {
 
     /// The function that reads an element by number: from the array of `kept`, whose first element is numbered `first`, or by
     /// `earlier` below it. What it reads is held by statements of `statements`, so it is of this moment.
-    fn joined_reader(&mut self, scope: &mut ElaboratorScope, (kept, earlier): (&KeptElements, u32), first: LoweredExpr, statements: &mut Vec<LoweredStmt>, origin: &IrOrigin, at: Span) -> LoweredExpr {
-        let first = self.hold(scope, statements, "first", first, at);
+    fn joined_reader(&mut self, scope: &mut ElaboratorScope, (kept, earlier): (&KeptElements, u32), first: LoweredExpr, statements: &mut Vec<LoweredStmt>, origin: &IrOrigin) -> LoweredExpr {
+        let first = self.hold(scope, statements, "first", first);
         let (array, before) = (self.read(scope, kept.array, origin), self.read(scope, earlier, origin));
-        let array = self.hold(scope, statements, "block", array, at);
-        let before = self.hold(scope, statements, "before", before, at);
+        let array = self.hold(scope, statements, "block", array);
+        let before = self.hold(scope, statements, "before", before);
         let number = self.position_local(scope);
         let wanted = self.read(scope, number, origin);
         let start = self.read(scope, first, origin);
@@ -216,17 +215,17 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// The elements gathered in `kept` as the source of a sequence, held in `prelude` after the loop that gathered them.
-    fn gathered_source(&mut self, scope: &mut ElaboratorScope, kept: &KeptElements, prelude: &mut Vec<LoweredStmt>, origin: &IrOrigin, at: Span) -> IteratorBound {
+    fn gathered_source(&mut self, scope: &mut ElaboratorScope, kept: &KeptElements, prelude: &mut Vec<LoweredStmt>, origin: &IrOrigin) -> IteratorBound {
         let element = kept.element.clone();
         let Some(earlier) = kept.earlier else {
             let array = self.read(scope, kept.array, origin);
-            return IteratorBound::Array { local: self.hold(scope, prelude, "array", array, at), element };
+            return IteratorBound::Array { local: self.hold(scope, prelude, "array", array), element };
         };
         let count = self.read(scope, kept.count, origin);
         let last = self.number_in_block(count, origin);
         let first = self.emit(Expression::Binary { operator: BinaryOp::Sub, left: count, right: last }, ValueType::UnsignedInteger(64), origin.clone());
-        let reader = self.joined_reader(scope, (kept, earlier), first, prelude, origin, at);
-        IteratorBound::Gathered { reader: self.hold(scope, prelude, "at", reader, at), element }
+        let reader = self.joined_reader(scope, (kept, earlier), first, prelude, origin);
+        IteratorBound::Gathered { reader: self.hold(scope, prelude, "at", reader), element }
     }
 
     /// `local = value`, as one statement.

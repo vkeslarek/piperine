@@ -103,7 +103,7 @@ pub struct ConstEval<'d, 't> {
 use std::sync::Arc;
 
 use crate::pom::{ConstData, DeclarationKind, BodyExpressionId, BodyExpressionKind, PomResolution, StructClass, BodyTypeId};
-use crate::types::{CheckedType, ConstTerm, GenericValue, Length, Nominal};
+use crate::types::{CheckedType, ConstTerm, GenericValue};
 
 /// The most nested calls an evaluation follows: a call past it is a panic (§1 rule 11, Q5).
 const CALL_DEPTH: usize = 1024;
@@ -186,35 +186,31 @@ impl<'d, 't> ConstEval<'d, 't> {
         self.types.fold_with(expr, values)
     }
 
-    /// `ty` with the lengths that are const expressions folded over the const arguments of the substitution.
+    /// `ty` with the const terms it holds, an array length or an argument of a generic type, folded over the const arguments
+    /// of the substitution; `T::WIDTH` is the level count of the type `T` is given (§2).
     pub(super) fn folded_lengths(&self, ty: &CheckedType) -> CheckedType {
-        match ty {
-            CheckedType::Array(element, Length::Generic(ConstTerm::Expression(expr))) => {
-                let element = Box::new(self.folded_lengths(element));
-                match self.integer(*expr).and_then(|count| u64::try_from(count).ok()) {
-                    Some(count) => CheckedType::Array(element, Length::Fixed(count)),
-                    None => CheckedType::Array(element, Length::Generic(ConstTerm::Expression(*expr))),
-                }
+        ty.reading_terms(&|term| self.number_of(term))
+    }
+
+    /// The integer the const term `term` is in the instance being lowered, `None` for a parameter nothing gives and for an
+    /// expression that does not fold. One read from another generic item folds over the arguments it is given.
+    pub(super) fn number_of(&self, term: &ConstTerm) -> Option<i128> {
+        match term {
+            ConstTerm::Value(number) => Some(*number),
+            ConstTerm::Param(parameter) => match self.substitution.get(*parameter) {
+                Some(GenericValue::Const(ConstTerm::Value(number))) => Some(*number),
+                _ => None,
+            },
+            ConstTerm::Expression(expression) => self.integer(*expression).and_then(|count| i128::try_from(count).ok()),
+            ConstTerm::Given(given) => {
+                let levels = |ty: &CheckedType| {
+                    let ty = self.substitution.apply(ty);
+                    self.types.repr_levels(&ty).or_else(|| ty.levels())
+                };
+                self.types.fold_with(given.expression(), given.values(&|argument| self.number_of(argument), &levels)).and_then(|count| i128::try_from(count).ok())
             }
-            // `[bool; T::WIDTH]` of an instance is the level count of the type `T` is given (§2)
-            CheckedType::Array(element, Length::Generic(ConstTerm::Width(parameter))) => {
-                let element = Box::new(self.folded_lengths(element));
-                match self.parameter_width(*parameter) {
-                    Some(levels) => CheckedType::Array(element, Length::Fixed(u64::from(levels))),
-                    None => CheckedType::Array(element, Length::Generic(ConstTerm::Width(*parameter))),
-                }
-            }
-            CheckedType::Array(element, length) => CheckedType::Array(Box::new(self.folded_lengths(element)), length.clone()),
-            CheckedType::Tuple(items) => CheckedType::Tuple(items.iter().map(|item| self.folded_lengths(item)).collect()),
-            CheckedType::Enum(nominal) => CheckedType::Enum(Nominal {
-                declaration: nominal.declaration,
-                arguments: nominal.arguments.iter().map(|argument| match argument {
-                    GenericValue::Type(held) => GenericValue::Type(self.folded_lengths(held)),
-                    other => other.clone(),
-                }).collect(),
-            }),
-            CheckedType::Fn(params, ret, capture) => CheckedType::Fn(params.iter().map(|param| self.folded_lengths(param)).collect(), Box::new(self.folded_lengths(ret)), capture.clone()),
-            other => other.clone(),
+            ConstTerm::Width(parameter) => self.parameter_width(*parameter).map(i128::from),
+            ConstTerm::Bool(_) | ConstTerm::Inferred(_) => None,
         }
     }
 

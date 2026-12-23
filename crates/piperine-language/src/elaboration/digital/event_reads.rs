@@ -51,9 +51,12 @@ impl DigitalLowering<'_, '_, '_> {
             return None;
         }
         // the event is read whole: the parts still to be taken are of the aggregate this read stands in the guard of
-        let outer = std::mem::take(&mut scope.digital.event_parts);
+        let parts = std::mem::take(&mut scope.digital.event_parts);
+        // an event is no code of the root that reads it: a body `let` in its guard or its argument is bound by none
+        let root = std::mem::take(&mut scope.values.named);
         let disjuncts = self.disjuncts(scope, expr);
-        scope.digital.event_parts = outer;
+        scope.values.named = root;
+        scope.digital.event_parts = parts;
         let disjuncts = disjuncts?;
         let mut arms = Vec::with_capacity(disjuncts.len());
         for disjunct in disjuncts {

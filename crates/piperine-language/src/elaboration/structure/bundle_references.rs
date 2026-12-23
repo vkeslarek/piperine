@@ -250,6 +250,8 @@ impl StructureLowering<'_, '_, '_> {
     /// `value` where the pair `pair` numbers the place `which`, else `otherwise`.
     fn where_chosen(&mut self, (pair, which): (LoweredExpr, usize), value: LoweredExpr, otherwise: LoweredExpr, origin: &IrOrigin) -> LoweredExpr {
         let count = ValueType::UnsignedInteger(64);
+        // code that holds no local computes the pair where each place is tested
+        let pair = self.own_copy(pair);
         let chosen = self.emit(Expression::Field { expression: pair, index: 0 }, count.clone(), origin.clone());
         let wanted = self.emit(Expression::Integer(which as i128), count, origin.clone());
         let condition = self.emit(Expression::Binary { operator: BinaryOp::Eq, left: chosen, right: wanted }, ValueType::Bool, origin.clone());
@@ -261,7 +263,7 @@ impl StructureLowering<'_, '_, '_> {
     /// `None` after a diagnostic.
     fn bundle_choice(&mut self, scope: &mut ElaboratorScope, name: BundleName, origin: &IrOrigin) -> Option<(Vec<LoweredStmt>, LoweredExpr, Vec<BundlePlace>)> {
         let initializer = match (scope.digital.bundles.get(&name), name) {
-            (Some(BoundBundle::Chosen(chosen)), _) if !scope.reads_lets_as_values() => {
+            (Some(BoundBundle::Chosen(chosen)), _) if !scope.values.inline_lets => {
                 let (selection, places) = (chosen.selection, chosen.places.clone());
                 let pair = self.emit(Expression::Local(selection), ReferenceSelection::value_type(), origin.clone());
                 return Some((Vec::new(), pair, places));
@@ -278,37 +280,6 @@ impl StructureLowering<'_, '_, '_> {
         let selection = self.digital().store_local(scope, &mut statements, "bundle".to_string(), pair);
         let pair = self.emit(Expression::Local(selection), ReferenceSelection::value_type(), origin.clone());
         Some((statements, pair, places))
-    }
-
-    /// Every place the field `expr` may name: its own, or that of each bundle the run may choose. `None` when it is no field of a
-    /// bundle the run chooses.
-    pub(in crate::elaboration) fn run_chosen_places(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<Vec<BundlePlace>> {
-        self.run_chosen_bundle(scope, expr)?;
-        let places = self.places_of(scope, expr);
-        Some(places)
-    }
-
-    /// Every place `expr` may stand for in `scope`, through the names and the choices on the way.
-    fn places_of(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Vec<BundlePlace> {
-        let expr = self.peel_parentheses(expr);
-        let name = match self.bundle_start(scope, expr) {
-            BundleStart::Place(place) => return vec![place],
-            BundleStart::NoBundle => return Vec::new(),
-            BundleStart::Chosen(name) => name,
-        };
-        if matches!(self.state.design.expression_node(expr).kind, BodyExpressionKind::Field { .. } | BodyExpressionKind::Index { .. }) {
-            let start = self.state.design.bundle_chain_start(expr);
-            return self.places_of(scope, start).into_iter().filter_map(|place| self.state.design.bundle_place_through(expr, place)).collect();
-        }
-        if let Some(BoundBundle::Chosen(chosen)) = scope.digital.bundles.get(&name) {
-            return chosen.places.clone();
-        }
-        match name {
-            // a name bound to a choice elsewhere: the places of what it is bound to
-            BundleName::Written(written) if written != expr => self.places_of(scope, written),
-            BundleName::Written(written) => self.analog().leaves_of_choice(scope, written).into_iter().filter(|leaf| *leaf != written).flat_map(|leaf| self.places_of(scope, leaf)).collect(),
-            BundleName::Declared(_) => Vec::new(),
-        }
     }
 
     /// The node the leaf `place` of a bundle is. `None` after a diagnostic.

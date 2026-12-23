@@ -315,3 +315,10 @@ fn an_if_whose_arms_feed_two_branches_declares_only_the_partials_that_flow_into_
     let flow = |branch: u32, node: u32| (format!("{:?}", piperine_plan::PlanTarget::Term(piperine_plan::PlanTerm::Flow(branch))), format!("{:?}", piperine_plan::PlanSource::Node(node)));
     assert_eq!(partials, [flow(0, 0), flow(0, 2), flow(1, 1), flow(1, 2)], "four partials, no cross pair");
 }
+
+#[test]
+fn a_flow_read_at_a_loop_variable_is_that_of_each_iteration() {
+    // §11 rule 12: `n[j]` stands at `x` = 0.7 V through a source of 0 V from `a` and draws `(j + 1) x` mA, 0.7 and 1.4; the two currents
+    // read in another loop, of the sources (unknowns of the solve) and of the two loads (sums of contributions), make 2.1 mA, times 1 kohm
+    BoundLocals::assert_all(&[("BenchFlowsHeldInConstantFor", 2.1), ("BenchFlowsSummedInConstantFor", 2.1)]);
+}

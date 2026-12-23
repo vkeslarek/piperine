@@ -1,5 +1,6 @@
 //! The `arenas` section: one line per expression and statement, and the id-level references.
 
+use crate::differentiate::Variable;
 use crate::ids::{ExpressionId, StatementId};
 use crate::model::{
     BinaryOp, BodyData, ChildValue, EmitField, ValueEnvironment, EventSource, Expression, MathFn, PresencePart, ValueMethod, NodeRef, Operator, Projection, QuantityRole, Statement, Terminal, UnaryOp,
@@ -255,6 +256,10 @@ impl<'a> IrPrinter<'a> {
             Expression::LevelCast { expression, to, tags, part } => match tags {
                 Some(tags) => format!("level_cast {} to {to} tags {tags:?} {}", e(expression), IrPrinter::presence(*part)),
                 None => format!("level_cast {} to {to} {}", e(expression), IrPrinter::presence(*part)),
+            },
+            Expression::Ddx { value, variable } => match variable {
+                Variable::Potential { plus, minus } => format!("ddx {} probe {} {}", e(value), terminal(plus), terminal(minus)),
+                Variable::Flow { branch } => format!("ddx {} flow b{branch}", e(value)),
             },
             Expression::Unwrap { expression, variant, field, message } => format!("unwrap {} v{variant} .{field} {message:?}", e(expression)),
             Expression::Loop { body } => format!("loop ({})", IrPrinter::statement_ids(body)),

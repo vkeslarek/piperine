@@ -132,14 +132,12 @@ impl AccessTable {
     }
 }
 
-/// How a function writes: pins, analog tables, both, or nothing.
+/// How a function writes: pins, analog tables, or both.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum WriteSort {
-    /// No write: neither solver calls the function.
-    Nothing,
     /// Only pins: a digital function.
     Pins,
-    /// Only analog tables, step bounds or aspects nothing may write: an analog function.
+    /// No pin: an analog function, which writes analog tables, step bounds, aspects nothing may write, or nothing.
     Analog,
     /// Pins and something else (ABI §7.2).
     Both,
@@ -151,9 +149,8 @@ impl WriteSort {
         let pins = function.writes.iter().any(|write| matches!(write.aspect, aspect::DISCRETE_PIN_VALUE | aspect::EVENT_PIN_FIRED));
         let others = function.writes.iter().any(|write| !matches!(write.aspect, aspect::DISCRETE_PIN_VALUE | aspect::EVENT_PIN_FIRED));
         match (pins, others) {
-            (false, false) => WriteSort::Nothing,
             (true, false) => WriteSort::Pins,
-            (false, true) => WriteSort::Analog,
+            (false, _) => WriteSort::Analog,
             (true, true) => WriteSort::Both,
         }
     }
@@ -192,7 +189,6 @@ impl<'s> AccessCheck<'s> {
     /// The first way `function` uses what it may not.
     fn function_access_wrong(&self, function: &RawFunction<'_>, entry: &Entry<'s>) -> Option<String> {
         let user = match WriteSort::of(function) {
-            WriteSort::Nothing => return None,
             WriteSort::Both => return Some("writes both a pin and an analog table".into()),
             WriteSort::Pins => AccessUser::DigitalFunction,
             WriteSort::Analog => AccessUser::AnalogFunction,

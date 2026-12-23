@@ -100,15 +100,8 @@ impl DigitalLowering<'_, '_, '_> {
         // is read, and the drive holds no local
         sub.digital.no_locals = !self.binds_locals(value) && !after.is_some_and(|after| self.binds_locals(after));
         sub.values.locals = std::mem::take(&mut scope.values.locals);
-        let origin = self.expression_origin(value);
-        let lowered = self.values().lower_from_root(&mut sub, origin, |values, sub| values.lower_expression(sub, value));
-        let delay = match after {
-            Some(after) => {
-                let origin = self.expression_origin(after);
-                Some(self.values().lower_from_root(&mut sub, origin, |values, sub| values.lower_expression(sub, after)))
-            }
-            None => None,
-        };
+        let lowered = self.analog().lower_differentiated_root(&mut sub, |values, sub| values.lower_expression(sub, value));
+        let delay = after.map(|after| self.analog().lower_differentiated_root(&mut sub, |values, sub| values.lower_expression(sub, after)));
         scope.values.locals = std::mem::take(&mut sub.values.locals);
         if lowered.is_none() && self.state.diagnostics.is_empty() {
             let span = self.state.design.expression_node(value).span;

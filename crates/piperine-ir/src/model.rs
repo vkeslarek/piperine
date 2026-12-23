@@ -5,6 +5,8 @@
 //! through handles. The small leaf structs a builder caller assembles (`Param`, `BodyNode`,
 //! `Child`, ...) have public fields: they are inputs to [`IrBuilder`](crate::IrBuilder).
 
+use std::sync::Arc;
+
 use serde::{Deserialize, Serialize};
 
 use crate::ids::{BodyId, InstanceId, NatureId, IrNetId, NodeId};
@@ -28,7 +30,7 @@ mod value;
 pub use analog::{ConvolutionSite, HistoryInterpolation, DelaySite, LastAcceptedSite, Derivative, Hoisted, NoiseSource, PartialDerivative, SessionParameter, AnalogSite, TraceSite, WholeDerivative};
 pub use body::{BodyData, BodyNode, Branch, BranchKind, Child, ChildValue, FrozenParam, Inflow, Local, Merge, NodeRole, BodyParam, Reach, ReachedItem, Terminal};
 pub use digital::{Carrier, CarrierRole, CarrierWindow, CommitTarget, Drive, EmitField, EmptyArray, Event, EventSource, NodeArray, DigitalReaction, Stream, StreamField};
-pub(crate) use observables::ObservableNames;
+pub(crate) use observables::ObservableIndex;
 pub use observables::{Observable, ObservableScope, UnlistedObservable, UnlistedPlacement};
 pub use function::{FunctionData, GenericInstance};
 pub use function_names::FunctionName;
@@ -39,8 +41,8 @@ pub use value::{Addend, ValueAnalysisKind, BinaryOp, ValueEnvironment, Expressio
 /// A source position, printed `file:line:column`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct IrOrigin {
-    /// The source file containing the item.
-    pub file: String,
+    /// The source file containing the item, one text shared by every item of the file.
+    pub file: Arc<str>,
     /// The line within the source file.
     pub line: u32,
     /// The column within the source line.

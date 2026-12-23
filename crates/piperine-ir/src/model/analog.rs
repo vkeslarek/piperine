@@ -30,7 +30,8 @@ pub struct Derivative {
     /// Name of the derivative site.
     pub name: String,
     /// The differentiated quantity, an `f64`. It is evaluated at every accepted solution whatever
-    /// control flow surrounds the `ddt` (§14 rule 9), so it reads nothing a condition set.
+    /// control flow surrounds the `ddt` (§14 rule 9), so it is read where the `analog` block ends: a local it reads is
+    /// one a top-level `let` of the block binds.
     pub state: ExpressionId,
     /// `ddt(x, abstol)`: the absolute tolerance of the state, an `f64` that reads no probe,
     /// carrier or clock (a constant or a param expression).

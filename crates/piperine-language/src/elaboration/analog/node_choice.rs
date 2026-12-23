@@ -257,38 +257,38 @@ impl AnalogLowering<'_, '_, '_> {
         }
         // the walk starts again at the root: what led to it is lowered by no one
         let mut walk = ChoiceWalk { root, nodes: BTreeSet::new(), leaves: Vec::new() };
-        self.walk_choice(scope, root, &Rc::default(), &mut walk);
+        self.walk_node_choice(scope, root, &Rc::default(), &mut walk);
         Some(walk)
     }
 
     /// Adds `at`, an expression that gives the node chosen, to `walk`, and those that give it its value: through parentheses,
     /// blocks, the arms of choices, the functions called, each with what `call` gives its parameters, and the names bound to a node.
-    fn walk_choice(&self, scope: &ElaboratorScope, at: BodyExpressionId, call: &Rc<NodeCall>, walk: &mut ChoiceWalk) {
+    fn walk_node_choice(&self, scope: &ElaboratorScope, at: BodyExpressionId, call: &Rc<NodeCall>, walk: &mut ChoiceWalk) {
         // an arm that leaves its function gives no value: the value it leaves with is one of the function's
         if self.typed(at) == Some(CheckedType::Never) {
             return;
         }
         walk.nodes.insert(at);
         match &self.state.design.expression_node(at).kind {
-            BodyExpressionKind::Parenthesized(inner) => self.walk_choice(scope, *inner, call, walk),
+            BodyExpressionKind::Parenthesized(inner) => self.walk_node_choice(scope, *inner, call, walk),
             BodyExpressionKind::If { then, else_, .. } => {
                 for arm in self.tail_of(then).into_iter().chain(*else_) {
-                    self.walk_choice(scope, arm, call, walk);
+                    self.walk_node_choice(scope, arm, call, walk);
                 }
             }
             BodyExpressionKind::Match { arms, .. } => {
                 for arm in arms {
-                    self.walk_choice(scope, arm.body, call, walk);
+                    self.walk_node_choice(scope, arm.body, call, walk);
                 }
             }
             BodyExpressionKind::Block(block) => {
                 if let Some(tail) = self.tail_of(block) {
-                    self.walk_choice(scope, tail, call, walk);
+                    self.walk_node_choice(scope, tail, call, walk);
                 }
             }
             BodyExpressionKind::Call { .. } | BodyExpressionKind::MethodCall { .. } if let Some(function) = self.node_function(at).filter(|function| !call.runs(*function)) => self.walk_returned(scope, (at, function), call, walk),
             _ => match self.node_name(scope, at, call) {
-                Some((bound, caller)) => self.walk_choice(scope, bound, &caller, walk),
+                Some((bound, caller)) => self.walk_node_choice(scope, bound, &caller, walk),
                 None => walk.leaves.push(at),
             },
         }
@@ -308,7 +308,7 @@ impl AnalogLowering<'_, '_, '_> {
             _ => None,
         });
         for value in self.tail_of(body).into_iter().chain(returned) {
-            self.walk_choice(scope, value, &inside, walk);
+            self.walk_node_choice(scope, value, &inside, walk);
         }
     }
 
@@ -356,28 +356,6 @@ impl AnalogLowering<'_, '_, '_> {
         folded
     }
 
-    /// Every list of terminals the node arguments of the probe `probe` can name, one for each node each choice can take.
-    pub(super) fn probe_terminals(&mut self, scope: &ElaboratorScope, probe: BodyExpressionId) -> Vec<Vec<Terminal>> {
-        let mut lists: Vec<Vec<Terminal>> = vec![Vec::new()];
-        for operand in self.probe_nodes(probe).unwrap_or_default() {
-            let leaves = match self.run_time_choice(scope, operand) {
-                Some(walk) => walk.leaves,
-                None => vec![operand],
-            };
-            let terminals: Vec<Terminal> = leaves.into_iter().flat_map(|leaf| self.leaf_terminals(scope, leaf)).collect();
-            lists = lists.iter().flat_map(|list| terminals.iter().map(|terminal| list.iter().copied().chain([*terminal]).collect())).collect();
-        }
-        lists
-    }
-
-    /// The nodes the argument `leaf` names: one, or that of each bundle the run may choose.
-    fn leaf_terminals(&mut self, scope: &ElaboratorScope, leaf: BodyExpressionId) -> Vec<Terminal> {
-        match self.structure().run_chosen_places(scope, leaf) {
-            Some(places) => places.iter().filter_map(|place| self.structure().bundle_terminal(scope, place)).collect(),
-            None => self.lower_terminal(scope, leaf).into_iter().collect(),
-        }
-    }
-
     /// The value `block` ends with.
     fn tail_of(&self, block: &BlockNode) -> Option<BodyExpressionId> {
         match self.state.design.statement_node(*block.statements.last()?).kind {
@@ -399,13 +377,6 @@ impl AnalogLowering<'_, '_, '_> {
     /// Whether a name of type `ty` is one of hardware chosen as a node is: a node or a bundle.
     fn names_hardware(&self, ty: Option<&CheckedType>) -> bool {
         matches!(ty, Some(CheckedType::Node(_) | CheckedType::AnyNode)) || self.is_bundle(ty)
-    }
-
-    /// The leaves of the choice or the call `expr`: the expressions that name what it may give.
-    pub(in crate::elaboration) fn leaves_of_choice(&self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Vec<BodyExpressionId> {
-        let mut walk = ChoiceWalk { root: expr, nodes: BTreeSet::new(), leaves: Vec::new() };
-        self.walk_choice(scope, expr, &Rc::default(), &mut walk);
-        walk.leaves
     }
 
     /// The function with a body the call `expr` calls, when its result is a node or a bundle.

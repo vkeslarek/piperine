@@ -5,6 +5,7 @@
 use super::StructureLowering;
 use piperine_ir::{BodyId, BodyNode, BodySpec, Carrier, Child, TypeConstant, NatureId, NodeRole, IrOrigin, Merge, BodyParam, IrReal, Terminal, ValueType};
 
+use crate::elaboration::analog::observables::BodyObservables;
 use crate::elaboration::digital::carriers::{CarrierFrame, Structure};
 use super::children::ChildPlan;
 use crate::elaboration::constants::{Bindings, ConstFault};
@@ -233,7 +234,6 @@ impl StructureLowering<'_, '_, '_> {
         }
         // what the closures the params hold captured is given by the placement, after both (`callables.rs`)
         param_specs.extend(self.lower_environment_params(&mut scope, module));
-        self.values().reserve_let_slots(&mut scope, module);
         self.lower_nodes(module);
         self.lower_nested_demands(&scope, module);
         let ammeters = self.analog().lower_ammeters(&mut scope, module);
@@ -251,11 +251,17 @@ impl StructureLowering<'_, '_, '_> {
         if let Some(hoisted) = self.lower_hoisted_analog(&mut scope) {
             analog.get_or_insert_with(Vec::new).extend(hoisted);
         }
+        let BodyObservables { listed: mut observables, unlisted, observation } = self.analog().body_observables(&mut scope, module);
+        // every `ddx` of the body's code is differentiated by one pass over the whole of it (`partial.rs`)
+        let (analog, observation) = self.analog().differentiate_body(&mut scope, analog, observation);
         self.join_deferred_conditions(&mut scope, &mut param_specs);
         self.analog().decide_branch_kinds(&mut scope);
         self.analog().check_selector_rule(&scope);
         let (children, child_plans): (Vec<Child>, Vec<ChildPlan>) = self.lower_children(&mut scope, module).into_iter().unzip();
+        // a reaction or a guard reads the flow of a branch from its unknown (`branch_flows.rs`)
+        self.state.digital.structure.solved_branches = Some(std::mem::take(&mut scope.analog.branches));
         self.digital().lower_digital(&mut scope, module);
+        scope.analog.branches = self.state.digital.structure.solved_branches.take().unwrap_or_default();
         self.digital().judge_element_coverage(module, &name);
         self.digital().judge_drive_overlaps(&name);
         self.digital().judge_drive_loops(&name);
@@ -265,9 +271,7 @@ impl StructureLowering<'_, '_, '_> {
         let reaches = self.state.digital.structure.reaches.clone();
         let merged = scope.analog.merged.clone();
         let (node_specs, node_plans): (Vec<BodyNode>, Vec<NodePlan>) = std::mem::take(&mut self.state.digital.structure.nodes).into_iter().unzip();
-        let (mut observables, unlisted) = self.analog().body_observables(&mut scope, module);
         observables.append(&mut scope.analog.observables);
-        self.values().type_let_slots(&mut scope);
         let body = self.elaboration.state.builder.body(BodySpec {
             name,
             origin: self.state.locator.declaration(module),
@@ -287,6 +291,8 @@ impl StructureLowering<'_, '_, '_> {
         }
         self.analog().list_observables(body, observables);
         self.analog().list_unlisted(body, unlisted);
+        let built = self.state.builder.observation(body, observation);
+        self.built(built);
         self.digital().finish_structure(body);
         for (plus, minus) in &merged {
             let built = self.state.builder.merge(body, Merge { plus: *plus, minus: *minus });
@@ -299,20 +305,18 @@ impl StructureLowering<'_, '_, '_> {
     /// each body param it reads, so a check that fails names a param it reads: a deferred value reads the placer's params, so the check
     /// runs when any of them is set and when the run starts. A placer with no param holds no deferred value, so none is left to judge.
     fn join_deferred_conditions(&mut self, scope: &mut ElaboratorScope, params: &mut [BodyParam]) {
-        for (blamed, condition, label) in self.lower_deferred_conditions(scope) {
-            for index in blamed {
-                let Some(param) = params.get_mut(index as usize) else { continue };
-                // the check judges the param's own `where` first, then each placed param's: its name says which
-                let judged = param.check_label.take().or_else(|| param.check.map(|_| param.name.clone()));
-                param.check_label = Some(judged.map_or_else(|| label.clone(), |earlier| format!("{earlier}, {label}")));
-                param.check = Some(match param.check {
-                    None => condition,
-                    Some(own) => {
-                        let origin = param.origin.clone();
-                        self.emit(piperine_ir::Expression::Binary { operator: piperine_ir::BinaryOp::And, left: own, right: condition }, ValueType::Bool, origin)
-                    }
-                });
-            }
+        for (index, condition, label) in self.lower_deferred_conditions(scope) {
+            let Some(param) = params.get_mut(index as usize) else { continue };
+            // the check judges the param's own `where` first, then each placed param's: its name says which
+            let judged = param.check_label.take().or_else(|| param.check.map(|_| param.name.clone()));
+            param.check_label = Some(judged.map_or_else(|| label.clone(), |earlier| format!("{earlier}, {label}")));
+            param.check = Some(match param.check {
+                None => condition,
+                Some(own) => {
+                    let origin = param.origin.clone();
+                    self.emit(piperine_ir::Expression::Binary { operator: piperine_ir::BinaryOp::And, left: own, right: condition }, ValueType::Bool, origin)
+                }
+            });
         }
     }
 

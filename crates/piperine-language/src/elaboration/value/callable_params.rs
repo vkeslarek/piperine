@@ -60,12 +60,14 @@ impl ValueLowering<'_, '_, '_> {
             CallableBody::Function { function, site } => return self.lower_callable_function(scope, call, (*function, *site, &callable.substitution), arguments, origin),
             CallableBody::Closure { site, parameters, .. } => (*site, parameters),
         };
-        if self.digital().is_emitting_param(scope, holder) {
-            return self.inline_bound_closure(scope, (holder, &callable), site, arguments, origin);
-        }
-        let read_in_place = scope.digital.no_locals || scope.values.expand_closure_calls || !parameters.iter().all(|parameter| self.names_a_value(*parameter)) || self.leaf_type_of_expression(scope, site).is_some();
-        if read_in_place && let Some(lowered) = self.expand_closure_body(scope, (site, Some(holder)), arguments) {
+        if scope.digital.no_locals && let Some(lowered) = self.expand_closure_body(scope, (site, Some(holder)), arguments) {
             return lowered;
+        }
+        // one that writes records or reaches an analog intrinsic, that takes a node or a pattern, or whose value is a leaf runs where it
+        // is called
+        let runs_in_place = self.digital().is_emitting_param(scope, holder) || self.expression_reach(site).any() || !parameters.iter().all(|parameter| self.names_a_value(*parameter)) || self.leaf_type_of_expression(scope, site).is_some();
+        if runs_in_place {
+            return self.inline_bound_closure(scope, (holder, &callable), site, arguments, origin);
         }
         self.call_bound_closure(scope, (holder, &callable), site, arguments, origin)
     }
@@ -82,9 +84,6 @@ impl ValueLowering<'_, '_, '_> {
             None => Vec::new(),
         };
         let slots: Vec<Option<BodyExpressionId>> = arguments.iter().copied().map(Some).collect();
-        if self.analog().expands_call(scope, call, function) {
-            return self.analog().expand_method_call(scope, call, function, slots, instance);
-        }
         if let Some(inlined) = self.lower_inlined_call(scope, (call, function), &slots, &instance, &origin) {
             return inlined;
         }
@@ -136,9 +135,9 @@ impl ValueLowering<'_, '_, '_> {
         }
     }
 
-    /// The body of the closure at `site`, which `bound` names and which writes records, run where its call with `arguments` stands.
+    /// The body of the closure at `site`, which `bound` names, run where its call with `arguments` stands.
     /// `None` after a diagnostic.
-    fn inline_bound_closure(&mut self, scope: &mut ElaboratorScope, bound: (DeclarationId, &CallableValue), site: BodyExpressionId, arguments: &[BodyExpressionId], origin: IrOrigin) -> Option<LoweredExpr> {
+    pub(in crate::elaboration) fn inline_bound_closure(&mut self, scope: &mut ElaboratorScope, bound: (DeclarationId, &CallableValue), site: BodyExpressionId, arguments: &[BodyExpressionId], origin: IrOrigin) -> Option<LoweredExpr> {
         let BodyExpressionKind::Closure { params, body, .. } = self.state.design.expression_node(site).kind.clone() else { return None };
         let mut out = Vec::new();
         let given = self.digital().closure_arguments(scope, &mut out, site, &params, arguments)?;

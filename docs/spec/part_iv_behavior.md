@@ -896,7 +896,7 @@ user-approved 2026-12-22: the limit `continuous` the 5a fix round wrote is lifte
 | §13 rule 21 | the `ttol` or `etol` of `cross` reads a value later than `param` (`E0444`) | elaboration |
 | `E0457` | an item or a binding of a value named `gnd` (§14 rule 1) | elaboration |
 | `E0458` | a `second_integral`, `steady`, `response`, `reltol` or `abstol` of `convolve` whose content stage is later than `analysis` (§14.14.1, §14.14.2; Appendix B.2.1, row 19; P2.6) | elaboration |
-| `E0459` | the first argument of `ddx` depends on the probe through a call of a `fn` pointer (§14.2.3) | elaboration |
+| `E0459` | the first argument of `ddx` depends on the probe through a call of a `fn` pointer, or the `ddx` forms a derivative of an order above 8 (§14.2.3) *(PARA REVISÃO: the order)* | elaboration |
 | §8.1 | an environment function in a const context (`E0323`, `E0188`) | elaboration |
 | §8.2 | `now()`, `freq()`, `gmin()`, `source_scale()`, `is_static()` or a probe in a definition (`E0336`) | elaboration |
 | §8.3 | a core module placed in a `fn`, a closure or a reaction body, an event source included (`E0350`) | elaboration |
@@ -967,11 +967,15 @@ entering the module at its port `p`.
   - *The one refusal.* A call through a `fn` pointer has no `f'` to name. If any argument's tangent is not identically zero it is
     `E0459`; otherwise its tangent is that of the environment of the function it holds: 0 for a named `fn`, which captures nothing,
     and for a closure the tangent of its body through what it captured. A callee that is an elaboration value is dispatched first
-    (P2.3) and each leaf has its `f'`.
+    (P2.3) and each leaf has its `f'`; so is one chosen at run time among functions of which one at least is a closure, whose leaves are
+    known (P2.2), and a function that a call gives to another function. *(PARA REVISÃO)*
   - *The loop rule.* A `ddx` whose argument reads, through what a loop carries, a value made from that `ddx`'s own result reads a
     tangent one order higher at each iteration, so no tangent of a fixed order holds it. Such a loop has a constant trip count and is
     unrolled, one copy per iteration (§11 rule 12); without one it is `E0416`. This is a rule of the loop, not of the form: the `ddx`
     itself is differentiated as above.
+  - *The highest order.* The order of a `ddx` is one more than the highest order of a `ddx` its argument was made from, written there or
+    read through names, calls and the passes of an unrolled loop. An order above 8 is `E0459` at the first `ddx` that forms it; the message
+    gives the order and, in an unrolled loop, the pass. *(PARA REVISÃO)*
 
   The result of an instance is a named value read any number of times (§8.3.5; P5.4), so the `limit` inside `e` and inside `de` is one
   site. `a % b` has the tangent `da − db · trunc(a / b)` (H.2 rule 11).

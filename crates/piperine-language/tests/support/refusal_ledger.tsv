@@ -162,8 +162,6 @@ Value	Type	syntax kinds not typed here	unreachable, deleted	6
 Value	TypeName	syntax kinds not typed here	unreachable, deleted	6
 Value	TypeThatHasNoValueInIr	types	implemented or the code of the type rule	6
 Value	UnaryExpression	syntax kinds not typed here	unreachable, deleted	6
-Value	UnderConditionThatBindsLocal	elaboration values	implemented; structure chosen at run time E0133, carried E0112, a name parameter not const E0188	6
-Value	UnderExitThatSetsFlag	elaboration values	implemented; a device site after an exit held by a flag (T278)	6
 Value	UnitType	syntax kinds not typed here	unreachable, deleted	6
 Value	UnresolvedName	checker left no answer	deleted (elaboration does not run after a failed check; an invariant is P0004)	9
 Value	UsedAsType	syntax kinds not typed here	unreachable, deleted	6
@@ -177,12 +175,8 @@ Value	WithWidthThatIsNotIntegerLiteral	syntax kinds not typed here	unreachable, 
 Analog	AnalysisOfSomethingOtherThanAnAnalysisVariant	event forms	implemented	6
 Analog	AssignmentToSomethingThatIsNoName	"binds a local" inputs	implemented	6
 Analog	BoundStepInsideClosureOrOptionMethod	"binds a local" inputs	implemented	6
-Analog	FlowSumContributionThatBindsLocal	"binds a local" inputs	unimplemented; L108	6
-Analog	BoundStepUnderConditionWhoseStepBinds	"binds a local" inputs	implemented	6
 Analog	BreakContinueOrNestedWhileInLoop	loops	a run-time loop that makes no structure is lowered as a loop; else E0416 (E0351 retired)	6
 Analog	CallAsEvent	event forms	implemented	6
-Analog	ClosureOrOptionBindingInsideDdtState	"binds a local" inputs	implemented	6
-Analog	ClosureOrOptionBindingInsideNoiseDensity	"binds a local" inputs	implemented	6
 Analog	CommitOutsideReactionBody	node and probe arguments	implemented; misuse E0180, E0206, E0413; out of reach E0244; a target that is no probe E0410	6
 Analog	CompoundAssignmentThroughOperatorOfTypeIn	"binds a local" inputs	implemented	6
 Analog	ContributionOutsideAnalogBlock	node and probe arguments	implemented; misuse E0180, E0206, E0413; out of reach E0244; a target that is no probe E0410	6
@@ -201,10 +195,9 @@ Analog	ForWhoseVariableIsNoNameIn	loops	a run-time loop that makes no structure 
 Analog	FormOfEvent	event forms	implemented	6
 Analog	FunctionOfCalledWithWrongNumberOf	AnalysisOf, CorePrimitive, EncodeOn, LevelCast, wrong argument count	implemented; E0141	6
 Analog	GeneratedNodeOutsideGenerationThatDeclaresIt	unnamed by any sub-family (design D-1)	implemented (F7.1) (T303)	6
-Analog	GuardedAcStimWhoseInputBindsLocal	"binds a local" inputs	implemented	6
-Analog	GuardedLimitWhoseInputBindsLocal	"binds a local" inputs	implemented	6
 Analog	IndexOfValueThatIsNoArray	unnamed by any sub-family (design D-1)	E0180 (T303)	6
 Analog	InsideOptionMethod	"binds a local" inputs	implemented	6
+Analog	DdxInClosureValueThatCapturesLocal	under ddx and recursion	refused by name; the pass gives a closure's body no tangent of what it captured; L117	6
 Analog	LetInArgumentOfEvent	"binds a local" inputs	implemented	6
 Analog	LetInGuardOfHeadSplitPer	"binds a local" inputs	implemented	6
 Analog	LetOfPatternThatIsNoName	"binds a local" inputs	implemented	6
@@ -261,9 +254,6 @@ Structure	ArrayOfTemplatesInsideArrayOfTemplates	templates	implemented	7
 Structure	ArrayOfTemplatesThatIsNotArray	templates	implemented	7
 Structure	ArrayOfTemplatesThatIsNotWritten	templates	implemented	7
 Structure	BoolInitialValue	initial values and params (SM-09, L93, SM-04, SM-06)	implemented; E0311 where T2 says, E0210 past param	8
-Structure	CallOfFunctionThatEmitsInsideDdx	under ddx and recursion	implemented; E0126; the no-body cases re-owned	6
-Structure	CallOfFunctionWithNoBodyInside	under ddx and recursion	implemented; E0126; the no-body cases re-owned	6
-Structure	CallWhoseArgumentsTypeCheckerDidNot	under ddx and recursion	implemented; E0126; the no-body cases re-owned	6
 Structure	ChoiceOfArraysOfTemplatesWithNo	templates	implemented	7
 Structure	CompositeInitialValue	initial values and params (SM-09, L93, SM-04, SM-06)	implemented; E0311 where T2 says, E0210 past param	8
 Structure	CompositeValueOfTypeThatHasNo	initial values and params (SM-09, L93, SM-04, SM-06)	implemented; E0311 where T2 says, E0210 past param	8
@@ -291,7 +281,6 @@ Structure	PlacementInsideBlockOfModuleThatIsNotHoisted	instances (L95)	implement
 Structure	PlacementThatSets	templates	implemented	7
 Structure	PlacementThroughTemplateValue	templates	implemented	7
 Structure	PortDefaultValue	templates	implemented	7
-Structure	RecursionReachedFromAnalogWhoseFunctionReturns	under ddx and recursion	implemented; E0126; the no-body cases re-owned	6
 Structure	RecursionThroughFunctionWithoutBody	under ddx and recursion	implemented; E0126; the no-body cases re-owned	6
 Structure	StrThatIsNotTextAfterExpansion	under ddx and recursion	implemented; E0126; the no-body cases re-owned	6
 Structure	WindowOfArrayOfCarriersAtOut	templates	implemented	7

@@ -877,7 +877,7 @@ impl<'d, 't> ConstEval<'d, 't> {
         let arguments: Vec<GenericValue> = arguments
             .iter()
             .map(|argument| match self.substitution.apply_value(argument) {
-                GenericValue::Const(ConstTerm::Expression(expr)) => self.integer(expr).and_then(|count| i128::try_from(count).ok()).map_or(GenericValue::Const(ConstTerm::Expression(expr)), |count| GenericValue::Const(ConstTerm::Value(count))),
+                GenericValue::Const(term @ (ConstTerm::Expression(_) | ConstTerm::Given(_))) => GenericValue::Const(self.number_of(&term).map_or(term, ConstTerm::Value)),
                 other => other,
             })
             .collect();

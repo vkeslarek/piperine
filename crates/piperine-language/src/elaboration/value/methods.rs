@@ -31,12 +31,8 @@ impl ValueLowering<'_, '_, '_> {
             Some(slots) => slots.to_vec(),
             None => std::iter::once(receiver).chain(arguments.iter().copied()).map(Some).collect(),
         };
-        // a method called in a value that is differentiated, or one that reaches an analog intrinsic, is expanded where it
-        // stands (`expansion.rs`)
-        if self.analog().expands_call(scope, expr, function) {
-            return self.analog().expand_method_call(scope, expr, function, slots, impl_arguments);
-        }
-        // a method with a handle for `self` (an `impl` on a nature) is inlined at the call (`references.rs`)
+        // a method with a handle for `self` (an `impl` on a nature) and one that reaches an analog intrinsic are inlined at the call
+        // (`references.rs`, `intrinsic_reach.rs`)
         if let Some(inlined) = self.lower_inlined_call(scope, (expr, function), &slots, &impl_arguments, &origin) {
             return inlined;
         }

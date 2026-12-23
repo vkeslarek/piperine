@@ -1,5 +1,6 @@
 //! The code of the tree: statements and expressions, written by an iterative walk.
 
+use crate::differentiate::Variable;
 use crate::ids::{ExpressionId, StatementId};
 use crate::model::{DispatchArm, 
     BinaryOp, CommitTarget, Drive, EmitField, ValueEnvironment, Expression, ExpressionData, Ir, Operator, PresencePart, Place, Projection, QuantityRole, Statement, Terminal, UnaryOp, ValueType,
@@ -15,6 +16,14 @@ impl<'a> IrPrinter<'a> {
             Terminal::Ground => "gnd".to_string(),
             Terminal::Node(i) => scope.nodes.get(i as usize).map_or(format!("<bad node {i}>"), |n| IrPrinter::name(&n.name)),
             Terminal::Own(k) => format!("own{k}"),
+        }
+    }
+
+    /// What a `ddx` differentiates against, as the read of it prints.
+    fn variable(scope: PrintScope<'_>, variable: Variable) -> String {
+        match variable {
+            Variable::Potential { plus, minus } => format!("probe({}, {})", IrPrinter::terminal(scope, plus), IrPrinter::terminal(scope, minus)),
+            Variable::Flow { branch } => format!("flow(b{branch})"),
         }
     }
 
@@ -456,6 +465,7 @@ impl<'a> IrPrinter<'a> {
                 IrPrinter::list(next, args);
                 next.push(text(")".into()));
             }
+            Expression::Ddx { value, variable } => next.extend([text("ddx(".into()), PrintPiece::Expression(*value), text(format!(", {})", IrPrinter::variable(scope, *variable)))]),
             Expression::Unwrap { expression, variant, field, message } => {
                 next.extend([text("unwrap(".into()), PrintPiece::Expression(*expression), text(format!(" as variant {variant} .{field}, {message:?})"))]);
             }
@@ -560,7 +570,7 @@ impl<'a> IrPrinter<'a> {
             Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } => None,
             Expression::Length(_) => Some(ValueType::UnsignedInteger(64)),
             Expression::IsVariant { .. } => Some(ValueType::Bool),
-            Expression::VariantField { .. } | Expression::Unwrap { .. } => None,
+            Expression::VariantField { .. } | Expression::Unwrap { .. } | Expression::Ddx { .. } => None,
             Expression::Default(value_type) => Some(value_type.clone()),
         }
     }

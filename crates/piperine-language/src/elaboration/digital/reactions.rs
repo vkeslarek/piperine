@@ -21,7 +21,7 @@ impl DigitalLowering<'_, '_, '_> {
         }
         // no element of an empty array exists. Under a condition the commit fails the run that reaches it (§1 rule 11), and a
         // condition that never holds (`if D > 0 { ys[0] <- acc; }` at `D = 0`) leaves it unreached
-        if scope.digital.in_reaction && !scope.analog.guards.is_empty() && self.writes_empty_array(scope, place) {
+        if scope.digital.in_reaction && !scope.analog.conditions.is_empty() && self.writes_empty_array(scope, place) {
             let span = self.state.design.expression_node(place).span;
             let origin = self.state.locator.origin(scope.values.file, span);
             let text = self.state.builder.text("the element is out of range for an array of 0 carriers (§1 rule 11)");

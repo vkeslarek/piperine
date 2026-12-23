@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::ids::{WideId, ExpressionId, FunctionId, StatementId, IrTypeId};
 use crate::real::IrReal;
+use crate::differentiate::Variable;
 use crate::model::{CommitTarget, DispatchArm, EmitField, IrOrigin, Terminal, ValueType};
 
 /// An expression together with its value type and source origin.
@@ -370,6 +371,14 @@ pub enum Expression {
         /// Interpolation and extrapolation rules.
         control: TableControl
     },
+    /// `ddx(value, variable)` (§14.2.3): the partial derivative of `value` against a probe or a branch flow of the body, of the type of
+    /// `value`. The tangent pass (`Differentiation::of_block`) puts an ordinary expression in its place, so a finished IR holds none.
+    Ddx {
+        /// The value differentiated.
+        value: ExpressionId,
+        /// What it is differentiated against.
+        variable: Variable
+    },
     /// `x[index]`: the value of one element of the array carrier `carrier`, `index` an integer expression (any integer; a run-time index past the end is a fault of the run). Typed as the carrier's `value_type`.
     CarrierElement {
         /// The array carrier's index in the body.
@@ -489,6 +498,7 @@ impl Expression {
             Expression::ArrayRepeat { element, .. } => vec![*element],
             Expression::Field { expression, .. } | Expression::Length(expression) | Expression::IsVariant { expression, .. } | Expression::VariantField { expression, .. } | Expression::Unwrap { expression, .. } => vec![*expression],
             Expression::Panic { message } => vec![*message],
+            Expression::Ddx { value, .. } => vec![*value],
             Expression::Default(_) => Vec::new(),
             Expression::Table { abscissa: x, .. } | Expression::TableSlope { abscissa: x, .. } | Expression::TableDerivative { abscissa: x, .. } => vec![*x],
             Expression::Index { expression, index } => vec![*expression, *index],
@@ -520,6 +530,7 @@ impl Expression {
             Expression::Binary { operator, .. } => Expression::Binary { operator: *operator, left: at(0), right: at(1) },
             Expression::Unwrap { variant, field, message, .. } => Expression::Unwrap { expression: at(0), variant: *variant, field: *field, message: message.clone() },
             Expression::Panic { .. } => Expression::Panic { message: at(0) },
+            Expression::Ddx { variable, .. } => Expression::Ddx { value: at(0), variable: *variable },
             Expression::Same { .. } => Expression::Same { first: at(0), second: at(1) },
             Expression::If { .. } => Expression::If { condition: at(0), then: at(1), otherwise: at(2) },
             Expression::Block { statements, .. } => Expression::Block { statements: statements.clone(), value: operands.first().copied() },
@@ -689,6 +700,40 @@ impl Statement {
                 })
                 .collect(),
         }
+    }
+}
+
+impl Statement {
+    /// The operands of the statement ([`Statement::operands`]), each to be written over in place.
+    pub fn operands_mut(&mut self) -> Vec<&mut ExpressionId> {
+        match self {
+            Statement::Let { initial_value, .. } => vec![initial_value],
+            Statement::Expression(expression) => vec![expression],
+            Statement::Assign { place, value, .. } => [value].into_iter().chain(Projection::indexes_mut(&mut place.path)).collect(),
+            Statement::Contribute { addends, .. } => addends.iter_mut().map(|addend| &mut addend.value).collect(),
+            Statement::Commit { value, after, target, .. } => {
+                let target = target.iter_mut().flat_map(|target| target.element.iter_mut().chain(Projection::indexes_mut(&mut target.path)));
+                [value].into_iter().chain(after).chain(target).collect()
+            }
+            Statement::BoundStep { value, when, .. } => [value].into_iter().chain(when).collect(),
+            Statement::Emit { fields, .. } | Statement::Trace { fields, .. } => fields
+                .iter_mut()
+                .filter_map(|field| match field {
+                    EmitField::Value { value, .. } => Some(value),
+                    EmitField::Text { .. } => None,
+                })
+                .collect(),
+        }
+    }
+}
+
+impl Projection {
+    /// The index expressions of the steps `path`, outermost first, each to be written over in place.
+    pub fn indexes_mut(path: &mut [Projection]) -> impl Iterator<Item = &mut ExpressionId> {
+        path.iter_mut().filter_map(|step| match step {
+            Projection::Index(index) => Some(index),
+            Projection::Field(_) => None,
+        })
     }
 }
 
@@ -892,6 +937,10 @@ pub enum ValueMethod {
     ExpM1,
     /// `ln(1 + x)`, exact near zero.
     Ln1p,
+    /// The receiver where it is finite, with every partial of it, else `0.0` with none. No source spells it: it is what the
+    /// elaborator reads the input of a site through where the condition around its call does not hold (§14 rule 9), so a
+    /// value the source never asked for there reaches no state and no matrix.
+    FiniteOrZero,
 }
 
 impl ValueMethod {
@@ -951,6 +1000,7 @@ impl ValueMethod {
             ValueMethod::Cbrt => "cbrt",
             ValueMethod::ExpM1 => "exp_m1",
             ValueMethod::Ln1p => "ln_1p",
+            ValueMethod::FiniteOrZero => "finite_or_zero",
         }
     }
 }

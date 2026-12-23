@@ -6,7 +6,7 @@
 //!
 //! - `Range<T>` is the tuple `(low, high, has_low, has_high, inclusive)`; a bound the range does not have is the zero of `T`, read
 //!   under its flag only.
-//! - `Iterator<T>` is the tuple `(length, at)`: the number of positions, and the function that gives what stands at a position,
+//! - `Iterator<T>` is the tuple `(length)`: the number of positions, and the function that gives what stands at a position,
 //!   `(true, element)`, or `(false, zero)` where a `filter` left the element out. `at` captures by value the sources, evaluated once
 //!   where the iterator is made, and what the closures of its adaptors read. A closure runs when a position is asked (H.7 rule 4);
 //!   the ones before an `enumerate` or a `zip` of filtered elements run once where the iterator is made, which gathers what passes
@@ -18,7 +18,6 @@ use piperine_ir::{BinaryOp, BuildFunctionSpec, Expression, ExpressionId as Lower
 
 use crate::elaboration::constants::ConstTree;
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::msl::Span;
 use crate::pom::{BodyExpressionId, BodyExpressionKind, DeclarationId, DeclarationKind, PomResolution};
 use crate::types::{CalleeMethod, CheckedType};
 
@@ -123,7 +122,7 @@ impl ValueLowering<'_, '_, '_> {
             BodyExpressionKind::Path(_) => {
                 self.written_source(scope, expr)?;
                 let name = self.named_declaration(expr)?;
-                Some(self.read_let_source(scope, name, origin.clone()))
+                Some(self.read_let_source(scope, name))
             }
             _ => None,
         }
@@ -163,16 +162,15 @@ impl ValueLowering<'_, '_, '_> {
             self.internal_error("an iterator whose value is not its length and its function");
             return None;
         };
-        let span = self.state.design.expression_node(expr).span;
         let sequence = self.sequence(scope, expr)?;
-        let prepared = self.prepare(scope, (&sequence, SequenceReading::ByPosition), prelude, origin, span)?;
+        let prepared = self.prepare(scope, (&sequence, SequenceReading::ByPosition), prelude, origin)?;
         let position = self.position_local(scope);
         scope.analog.nesting += 1;
-        let body = self.lower_from_root(scope, origin.clone(), |values, scope| {
+        let body = self.lower_from_root(scope, |values, scope| {
             let at = values.read(scope, position, origin);
-            let mut body = LoopBody::at(span);
+            let mut body = LoopBody::default();
             let element = values.element(scope, &prepared, prepared.stages.len(), at, &mut body, origin)?;
-            values.element_given(scope, (body, element), given, origin, span)
+            values.element_given(scope, (body, element), given, origin)
         });
         scope.analog.nesting -= 1;
         let function = self.emit(Expression::Closure { params: vec![position], body: body? }, function_type.clone(), origin.clone());
@@ -215,7 +213,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// What the function of an iterator gives at one position: `(true, element)` after the statements of `body`, and `(false, zero)`
     /// where a guard of `body` fails. `None` after a diagnostic.
-    fn element_given(&mut self, scope: &mut ElaboratorScope, (mut body, element): (LoopBody, LoweredExpr), given: &ValueType, origin: &IrOrigin, span: Span) -> Option<LoweredExpr> {
+    fn element_given(&mut self, scope: &mut ElaboratorScope, (mut body, element): (LoopBody, LoweredExpr), given: &ValueType, origin: &IrOrigin) -> Option<LoweredExpr> {
         let present = self.emit(Expression::Bool(true), ValueType::Bool, origin.clone());
         let held = self.emit(Expression::Tuple(vec![present, element]), given.clone(), origin.clone());
         if body.guards.is_empty() {
@@ -223,7 +221,7 @@ impl ValueLowering<'_, '_, '_> {
         }
         let absent = self.zero(given, origin.clone())?;
         let mut statements = Vec::new();
-        let result = self.hold_mutable(scope, &mut statements, "given", absent, span);
+        let result = self.hold_mutable(scope, &mut statements, "given", absent);
         body.statements.push(self.statement(Statement::Assign { place: Place { local: result, path: Vec::new() }, operator: None, value: held }));
         statements.extend(self.guarded(body, origin));
         let value = self.read(scope, result, origin);
@@ -237,14 +235,14 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// The range value `expr` held in a local by a statement of `prelude`. `None` after a diagnostic.
-    pub(super) fn held_range(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, prelude: &mut Vec<LoweredStmt>, origin: &IrOrigin, at: Span) -> Option<HeldRange> {
+    pub(super) fn held_range(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, prelude: &mut Vec<LoweredStmt>, origin: &IrOrigin) -> Option<HeldRange> {
         let value = self.lower_expression(scope, expr)?;
         let ValueType::Tuple(parts) = self.type_of(value) else {
             self.internal_error("a range whose value is not the tuple of its bounds");
             return None;
         };
         let element = parts.into_iter().next()?;
-        let local = self.hold(scope, prelude, "range", value, at);
+        let local = self.hold(scope, prelude, "range", value);
         Some(HeldRange {
             low: self.tuple_part(scope, local, 0, element.clone(), origin),
             high: self.tuple_part(scope, local, 1, element, origin),
@@ -255,7 +253,7 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// The iterator value `expr` held in locals by statements of `prelude`. `None` after a diagnostic.
-    pub(super) fn held_iterator(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, prelude: &mut Vec<LoweredStmt>, origin: &IrOrigin, at: Span) -> Option<HeldIterator> {
+    pub(super) fn held_iterator(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, prelude: &mut Vec<LoweredStmt>, origin: &IrOrigin) -> Option<HeldIterator> {
         let value = self.lower_expression(scope, expr)?;
         let ty = self.type_of(value);
         let Some((function_type, ValueType::Tuple(given))) = Self::function_of_positions(&ty) else {
@@ -263,21 +261,21 @@ impl ValueLowering<'_, '_, '_> {
             return None;
         };
         let element = given.last()?.clone();
-        let local = self.hold(scope, prelude, "sequence", value, at);
+        let local = self.hold(scope, prelude, "sequence", value);
         let length = self.tuple_part(scope, local, 0, ValueType::UnsignedInteger(64), origin);
-        let length = self.hold(scope, prelude, "len", length, at);
+        let length = self.hold(scope, prelude, "len", length);
         let function = self.tuple_part(scope, local, 1, function_type.clone(), origin);
-        let function = self.hold(scope, prelude, "at", function, at);
+        let function = self.hold(scope, prelude, "at", function);
         Some(HeldIterator { function, element, length: self.read(scope, length, origin) })
     }
 
     /// The element of type `element` the function held in local `function` gives at position `j`, read in `body`, whose later
     /// statements sit under the guard that there is one.
-    pub(super) fn called_element(&mut self, scope: &mut ElaboratorScope, (function, element): (u32, &ValueType), j: LoweredExpr, body: &mut LoopBody, (origin, span): (&IrOrigin, Span)) -> LoweredExpr {
+    pub(super) fn called_element(&mut self, scope: &mut ElaboratorScope, (function, element): (u32, &ValueType), j: LoweredExpr, body: &mut LoopBody, origin: &IrOrigin) -> LoweredExpr {
         let callee = self.read(scope, function, origin);
         let given = ValueType::Tuple(vec![ValueType::Bool, element.clone()]);
         let called = self.emit(Expression::CallValue { callee, arguments: vec![j] }, given, origin.clone());
-        let local = self.hold(scope, &mut body.statements, "given", called, span);
+        let local = self.hold(scope, &mut body.statements, "given", called);
         let present = self.tuple_part(scope, local, 0, ValueType::Bool, origin);
         body.guards.push((body.statements.len(), present));
         self.tuple_part(scope, local, 1, element.clone(), origin)
@@ -303,11 +301,10 @@ impl ValueLowering<'_, '_, '_> {
 
     /// `r.contains(x)` of the range value `range` (H.6 rule 1): each bound it has is tested. `None` after a diagnostic.
     pub(super) fn held_range_contains(&mut self, scope: &mut ElaboratorScope, range: BodyExpressionId, sought: BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
-        let at = self.state.design.expression_node(range).span;
         let mut statements = Vec::new();
-        let range = self.held_range(scope, range, &mut statements, &origin, at)?;
+        let range = self.held_range(scope, range, &mut statements, &origin)?;
         let sought = self.lower_expression(scope, sought)?;
-        let sought = self.hold(scope, &mut statements, "sought", sought, at);
+        let sought = self.hold(scope, &mut statements, "sought", sought);
         let value = self.read(scope, sought, &origin);
         let (open_low, open_high) = (self.fails(range.has_low, &origin), self.fails(range.has_high, &origin));
         let above = self.test(BinaryOp::LessEqual, range.low, value, &origin);
@@ -321,9 +318,8 @@ impl ValueLowering<'_, '_, '_> {
     /// `r.is_empty()` of the range value `range` (H.6 rule 2): no value lies between its bounds. A range without a bound is not
     /// empty. `None` after a diagnostic.
     pub(super) fn held_range_is_empty(&mut self, scope: &mut ElaboratorScope, range: BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
-        let at = self.state.design.expression_node(range).span;
         let mut statements = Vec::new();
-        let range = self.held_range(scope, range, &mut statements, &origin, at)?;
+        let range = self.held_range(scope, range, &mut statements, &origin)?;
         let ordered = self.within_high(&range, range.low, &origin);
         let crossed = self.fails(ordered, &origin);
         let bounded = self.test(BinaryOp::And, range.has_low, range.has_high, &origin);

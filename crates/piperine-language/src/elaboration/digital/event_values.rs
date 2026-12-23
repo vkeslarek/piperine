@@ -114,11 +114,11 @@ impl DigitalLowering<'_, '_, '_> {
         }
     }
 
-    /// Whether `declaration` names a value the code of `scope` holds: a local, the value of an expanded name, a name a pattern
-    /// bound, or a block `let` read as its source.
+    /// Whether `declaration` names a value the code of `scope` holds: a local, the value of an expanded name, or a block
+    /// `let` read as its source.
     fn names_held_value(scope: &ElaboratorScope, declaration: DeclarationId) -> bool {
         let values = &scope.values;
-        values.local_index.contains_key(&declaration) || values.pattern_values.contains_key(&declaration) || values.let_sources.contains_key(&declaration) || scope.analog.values.contains_key(&declaration)
+        values.local_index.contains_key(&declaration) || values.let_sources.contains_key(&declaration) || scope.analog.values.contains_key(&declaration)
     }
 
     /// Whether one of the `operands` of a call holds an event as a value.

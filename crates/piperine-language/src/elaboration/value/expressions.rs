@@ -15,9 +15,8 @@ use crate::elaboration::digital::records::InlinedCall;
 use crate::elaboration::digital::references::ReferenceSelection;
 use super::compound::EnumLayout;
 use crate::elaboration::constants::Bindings;
-use crate::elaboration::elaborator::{ElaboratorScope};
+use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::functions::instances::ConcreteValue;
-use crate::elaboration::analog::selectors::ArmCondition;
 use crate::elaboration::structure::callables::EnvironmentKey;
 use crate::refusal::forms::{AnalogForm, StructureForm, ValueForm};
 use crate::elaboration::constants::OperatorImplementation;
@@ -274,34 +273,13 @@ impl ValueLowering<'_, '_, '_> {
             // selects is lowered (`structural.rs`, §11 rule 3).
             BodyExpressionKind::If { condition: cond, then, else_ } if let Some(holds) = self.analog().folded_decision(scope, *cond).or_else(|| self.structure().reduced_arm_of(scope, expr).map(|taken| taken == 0)) => self.lower_folded_if(scope, expr, holds, &then.statements, *else_, origin),
             BodyExpressionKind::If { condition: cond, then, else_ } => self.lower_if(scope, expr, *cond, &then.statements, *else_, ty, origin),
-            BodyExpressionKind::Block(block) => self.lower_block_expression(scope, file, &block.statements, node.span),
+            BodyExpressionKind::Block(block) => self.lower_block(scope, file, &block.statements, node.span),
             BodyExpressionKind::Assign { .. } => self.lower_assignment_expression(scope, expr, origin),
-            BodyExpressionKind::While { condition: cond, body } => {
-                let lowered = self.lower_while(scope, *cond, body, origin);
-                self.hold_loop_assignments(scope, expr, lowered.is_some());
-                lowered
-            }
-            // a loop that assigns, met by the symbolic run of a `fn` expanded under a derivative, has no local to run in: refused
-            // by name, the run leaves the call to the differentiator, which gives the function a tangent function
-            BodyExpressionKind::Loop { body } if scope.analog.differentiated && scope.digital.no_locals && !scope.values.in_replay && !scope.analog.expanding.is_empty() && self.assigns_in(body) => {
-                self.refuse(file, node.span, ValueForm::Loop);
-                None
-            }
-            // the value a `loop` that assigns gives by `break`, read where code stands alone (a `ddx`, a site input), is its
-            // replay (`replays.rs`)
-            BodyExpressionKind::Loop { .. } if scope.analog.differentiated && !scope.values.in_replay && self.replays_break_value(expr) => self.read_loop_value(scope, expr),
-            BodyExpressionKind::Loop { body } => {
-                let lowered = self.lower_loop(scope, body, ty, matches!(self.typed(expr), Some(CheckedType::Never)), origin);
-                self.hold_loop_assignments(scope, expr, lowered.is_some());
-                lowered
-            }
-            BodyExpressionKind::For { pattern: pat, iter, body } => {
-                let lowered = self.lower_for(scope, *pat, *iter, body, origin);
-                self.hold_loop_assignments(scope, expr, lowered.is_some());
-                lowered
-            }
+            BodyExpressionKind::While { condition: cond, body } => self.lower_while(scope, *cond, body, origin),
+            BodyExpressionKind::Loop { body } => self.lower_loop(scope, body, ty, matches!(self.typed(expr), Some(CheckedType::Never)), origin),
+            BodyExpressionKind::For { pattern: pat, iter, body } => self.lower_for(scope, *pat, *iter, body, origin),
             BodyExpressionKind::Break(value) => self.lower_break(scope, *value, node.span, origin),
-            BodyExpressionKind::Continue => self.lower_continue(scope, node.span, origin),
+            BodyExpressionKind::Continue => self.lower_continue(scope, origin),
             BodyExpressionKind::Return(value) => self.lower_return(scope, *value, node.span, origin),
             // `?` the checker resolved to the `impl` function of `Try` for a model's own type is the call of it
             BodyExpressionKind::Try(inner) if let Some(Callee::Method(function)) = self.state.types.callee(expr) => self.lower_try_impl(scope, expr, function, *inner, node.span, origin),
@@ -321,19 +299,6 @@ impl ValueLowering<'_, '_, '_> {
                 None
             }
         }
-    }
-
-    /// Whether the statements of `body`, at any depth, hold an assignment.
-    pub(super) fn assigns_in(&self, body: &crate::pom::BlockNode) -> bool {
-        let walk = crate::pom::BodyWalk::new(self.state.design);
-        let mut expressions = Vec::new();
-        for statement in walk.nested_statements(&body.statements) {
-            for own in walk.statement_own_expressions(statement) {
-                expressions.push(own);
-                walk.descendants_depth_first(own, &mut expressions);
-            }
-        }
-        expressions.iter().any(|expression| matches!(self.state.design.expression_node(*expression).kind, BodyExpressionKind::Assign { .. }))
     }
 
     /// The read of an integer name whose value is known (`names_known_value`), or a method of a module type run on the
@@ -379,18 +344,13 @@ impl ValueLowering<'_, '_, '_> {
         // The right operand of `&&`/`||` runs only when the left does not decide: it is
         // conditional exactly like an `if` arm.
         let short_circuit = matches!(op, BinaryOperator::And | BinaryOperator::Or);
-        let left = lhs;
         let lhs = self.lower_expression(scope, lhs);
-        // `a && b` runs `b` when `a` holds, `a || b` when it does not.
-        if short_circuit {
-            let environment = std::rc::Rc::new(scope.current_environment());
-            scope.analog.guards.push(ArmCondition::If { condition: left, holds: matches!(op, BinaryOperator::And), environment });
-        }
         // the right operand is the closure `|| rhs` (H.10): one its `return` or `?` leaves is made and called
-        let rhs = if short_circuit && self.leaves_early(rhs) { self.lower_operand_call(scope, rhs, origin.clone()) } else { self.lower_expression(scope, rhs) };
-        if short_circuit {
-            scope.analog.guards.pop();
-        }
+        let rhs = match short_circuit {
+            true if self.leaves_early(rhs) => self.lower_operand_call(scope, rhs, origin.clone()),
+            true => self.lower_in_block(scope, |values, scope| values.lower_expression(scope, rhs)),
+            false => self.lower_expression(scope, rhs),
+        };
         let (lhs, rhs) = (lhs?, rhs?);
         let op = Self::binary_op(op);
         Some(self.emit(Expression::Binary { operator: op, left: lhs, right: rhs }, ty, origin))
@@ -414,23 +374,16 @@ impl ValueLowering<'_, '_, '_> {
     fn lower_if(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, cond: BodyExpressionId, then: &[BodyStatementId], else_: Option<BodyExpressionId>, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let node = self.state.design.expression_node(expr);
         let (file, span) = (self.state.design.declaration_data(node.owner).file, node.span);
-        let source = cond;
         let cond = self.lower_expression(scope, cond);
-        // both arms read the condition again as it was tested, before an assignment in either changed a `let` it reads
-        let tested = std::rc::Rc::new(scope.current_environment());
         scope.values.decisions += 1;
         let arm = AnalogLowering::enter_arm(scope, cond, true);
-        scope.analog.guards.push(ArmCondition::If { condition: source, holds: true, environment: tested.clone() });
         let then = self.lower_block(scope, file, then, span);
-        scope.analog.guards.pop();
         AnalogLowering::leave_arm(scope, arm);
         let arm = AnalogLowering::enter_arm(scope, cond, false);
-        scope.analog.guards.push(ArmCondition::If { condition: source, holds: false, environment: tested });
         let otherwise = match else_ {
-            Some(else_) => self.lower_expression(scope, else_),
+            Some(else_) => self.lower_in_block(scope, |values, scope| values.lower_expression(scope, else_)),
             None => Some(self.emit(Expression::Unit, ValueType::Unit, origin.clone())),
         };
-        scope.analog.guards.pop();
         AnalogLowering::leave_arm(scope, arm);
         scope.values.decisions -= 1;
         let (cond, then, otherwise) = (cond?, then?, otherwise?);
@@ -528,14 +481,6 @@ impl ValueLowering<'_, '_, '_> {
         }
     }
 
-    /// A block as an expression, one level deeper in the analog block it sits in.
-    fn lower_block_expression(&mut self, scope: &mut ElaboratorScope, file: FileId, stmts: &[BodyStatementId], span: Span) -> Option<LoweredExpr> {
-        scope.analog.block_depth += 1;
-        let lowered = self.lower_block(scope, file, stmts, span);
-        scope.analog.block_depth -= 1;
-        lowered
-    }
-
     /// An `as` cast of `operand` to the type of the expression.
     fn lower_cast(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, operand: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         // a type to the same type is the value: a definition, not an impl (§1.4.5)
@@ -590,6 +535,8 @@ impl ValueLowering<'_, '_, '_> {
         match (self.structure().frame_carrier(scope.values.frame, decl), self.structure().input_of(scope, decl)) {
             (Some(index), _) if scope.analog.in_analog_block && self.state.digital.structure.carriers[index as usize].count.is_some() => Some(self.digital().elements_of_array(scope, index, DigitalElementPart::Value, origin)),
             (Some(index), _) => Some(self.digital().carrier_read(index, origin)),
+            // one that reads a local of the block: the local its placement bound (`analog/placement_inputs.rs`)
+            (None, Some(Some(_))) if let Some(local) = self.analog().placed_input(scope, decl) => Some(self.emit(Expression::Local(local), ty, origin)),
             // A value input of a hoisted module: the caller's expression, in the caller's frame.
             (None, Some(Some(given))) => self.structure().in_caller(scope, |this, scope| this.values().lower_expression(scope, given)),
             // A value input its placement leaves out: `Omittable::omitted()` of its type (§3.2.2).
@@ -616,7 +563,7 @@ impl ValueLowering<'_, '_, '_> {
         // The loop variable of an unrolled analog loop and the parameter of an expanded recursion
         // are the constant of this iteration or call (`unroll.rs`).
         if let Some(value) = scope.analog.values.get(&decl).copied() {
-            return Some(value);
+            return Some(self.own_copy(value));
         }
         // a name that stands for a source that holds an event (`event_values.rs`)
         if let Some(value) = self.digital().event_source_value(scope, decl) {
@@ -634,30 +581,18 @@ impl ValueLowering<'_, '_, '_> {
                 Some(self.emit(Expression::Local(*index), ty, origin))
             }
             // a `let` written in generation: the iteration's value inside its loops, the array of them outside (§8.2.23)
-            None if self.body_let_value(decl).is_some() && self.state.structure.generated.of(self.state.design.declaration_data(decl).parent?).is_some() => self.structure().lower_generated_let(scope, expr, decl, ty, origin),
-            // A function or a closure that holds a site is called, never read (`intrinsic_reach.rs`)
+            None if self.body_let_source(decl).is_some() && self.state.structure.generated.of(self.state.design.declaration_data(decl).parent?).is_some() => self.structure().lower_generated_let(scope, expr, decl, ty, origin),
+            // A function or a closure that reaches a site is called, never read (`intrinsic_reach.rs`)
             None if scope.values.let_sources.get(&decl).copied().or_else(|| self.body_let_value(decl)).is_some_and(|source| self.analog().holds_site_callable(scope, source)) => self.refuse_site_value(scope, span),
-            // A module-body `let`: bound once by the function that reads it twice, else lowered at its read (Appendix
-            // C.1.1, `bound_lets.rs`, `hoist.rs`).
-            None if self.body_let_value(decl).is_some() => {
-                let value = self.body_let_value(decl)?;
-                self.lower_named_value(scope, decl, value, origin)
+            // A module-body `let`: bound once by the root that reads it (Appendix C.1.1, `bound_lets.rs`, `hoist.rs`).
+            None if self.body_let_source(decl).is_some() => self.lower_body_binding(scope, decl, origin),
+            // a closure that differentiates stands for its source, read among the names it was bound among
+            None if scope.values.callable_environments.contains_key(&decl) => {
+                let source = scope.values.let_sources.get(&decl).copied()?;
+                self.analog().in_callable_environment(scope, Some(decl), |analog, scope| analog.values().lower_expression(scope, source))
             }
-            // A block-local `let` in a standalone scope is its source expression (`derivatives.rs`), or the value it holds
-            // after the assignments written before the read (`assignments.rs`); one assigned where that value cannot be named
-            // is refused.
-            None if scope.reads_lets_as_values() && scope.values.replay_held.contains_key(&decl) && !scope.values.may_bind_locals => self.refuse_replay(scope, decl),
-            None if scope.reads_lets_as_values() && scope.values.unreadable.contains_key(&decl) => self.refuse_unreadable(scope, decl),
-            None if scope.reads_lets_as_values() && scope.values.assigned_values.contains_key(&decl) => self.read_assigned_value(scope, decl, span, &origin),
-            // The result of a `limit` is a named value: a read in a `ddx` value reads the expression the `let` bound, one site
-            // (a named result), and the derivative of its argument is taken where no local is readable (`results.rs`). Code evaluated on
-            // its own at a solution (a `noise` density, a `delay` input, even inside a `ddx`) reads the source, whose `limit` is
-            // its argument there (§14.7.4): the site itself stands only in the `analog` block.
-            None if scope.reads_lets_as_values() && scope.analog.differentiated && !scope.analog.at_solution && scope.analog.limit_results.contains_key(&decl) => self.analog().bound_limit_result(scope, decl),
-            None if scope.reads_lets_as_values() && scope.values.pattern_values.contains_key(&decl) => scope.values.pattern_values.get(&decl).copied(),
-            None if (scope.reads_lets_as_values() || scope.values.inline_lets || self.holds_function_in_a_module_body(decl)) && scope.values.let_sources.contains_key(&decl) => {
-                self.read_let_source(scope, decl, origin)
-            }
+            // A `let` that holds no value of its own stands for its source expression, in code that binds no local
+            None if (scope.digital.no_locals || scope.values.inline_lets || self.holds_function_in_a_module_body(decl)) && scope.values.let_sources.contains_key(&decl) => self.read_let_source(scope, decl),
             None => {
                 self.refuse(scope.values.file, span, ValueForm::NameWithNoValueHere);
                 None
@@ -714,9 +649,6 @@ impl ValueLowering<'_, '_, '_> {
         // `W::f(..)`, `Self::f(..)`, `S::f(..)`: the function the instance dispatches to, for its instance (`methods.rs`)
         if let Some(dispatched) = self.associated_function(scope, expr) {
             let (function, instance) = dispatched?;
-            if self.analog().expands_call(scope, expr, function) {
-                return self.analog().expand_associated_call(scope, expr, function, instance);
-            }
             let slots = self.call_slots(expr);
             if let Some(inlined) = self.lower_inlined_call(scope, (expr, function), &slots, &instance, &origin) {
                 return inlined;
@@ -725,22 +657,13 @@ impl ValueLowering<'_, '_, '_> {
             let (id, ret) = self.functions().request_instance(function, instance)?;
             return Some(self.emit(Expression::Call { function: id, arguments: lowered }, ret, origin));
         }
-        // a `fn` called in a value that is differentiated, or one that reaches an analog intrinsic, is expanded where it stands
-        // (`expansion.rs`)
-        if let Some(Callee::Function(function)) = self.state.types.callee(expr)
-            && !self.state.design.call_is_probe(expr)
-            && self.analog().expands_call(scope, expr, function)
-            && let Some(expanded) = self.analog().expand_function_call(scope, expr)
-        {
-            return expanded;
-        }
         // a call of a function value that writes records and has no value of its own runs its body here (`emitting_callables.rs`)
         if let Some(run) = self.digital().lower_emitting_value_call(scope, expr, args, &origin) {
             return run;
         }
-        // so is a call of a function or a closure value that reaches one (`intrinsic_reach.rs`)
-        if let Some(expanded) = self.analog().lower_intrinsic_value_call(scope, expr, args) {
-            return expanded;
+        // a call of a function or a closure value that reaches an analog intrinsic is inlined where it stands (`intrinsic_reach.rs`)
+        if let Some(inlined) = self.analog().lower_intrinsic_value_call(scope, expr, args, &origin) {
+            return inlined;
         }
         // a call of a generic function is typed (generics T20 to T23) and instantiated by T33 and T34: until
         // then the elaborator names it and stops
@@ -818,7 +741,7 @@ impl ValueLowering<'_, '_, '_> {
             (_, None) if let BodyExpressionKind::Call { callee, .. } = &self.state.design.expression_node(expr).kind && let Some(owner) = self.constructed_declaration(*callee) => self.lower_constructor_call(scope, args, owner, ty, origin),
             // a param that holds a closure or a function (`callable_params.rs`)
             (_, None) if let Some(holder) = self.called_callable(scope, expr) => self.lower_callable_call(scope, expr, holder, args, origin),
-            (_, None) if (scope.digital.no_locals || scope.values.expand_closure_calls) && let Some(expanded) = self.expand_closure_call(scope, expr, args) => expanded,
+            (_, None) if scope.digital.no_locals && let Some(expanded) = self.expand_closure_call(scope, expr, args) => expanded,
             (_, None) if let Some(decl) = self.called_local(scope, expr) => self.lower_value_call(scope, expr, decl, args, origin),
             // a callee that is an expression whose value is a function (`(|y: f64| y * 2.0)(x)`, `doubler()(x)`, `(twice)(x)`)
             (_, None) if let BodyExpressionKind::Call { callee, .. } = &self.state.design.expression_node(expr).kind && self.is_function_valued(*callee) => {
@@ -874,13 +797,9 @@ impl ValueLowering<'_, '_, '_> {
         ok.then_some(lowered)
     }
 
-    /// `let local = init;` appended to `out` and, in a loop that has tangent twins, the twin of `local` bound beside it
-    /// (§14.2.3). Every local the lowering binds as a statement is bound here, a `let` of a name and each name a pattern binds
-    /// alike (an `if let`, a `match` arm, a destructuring `let`, a `for` element), so each carries its tangent the same way.
-    pub(in crate::elaboration) fn bind_let(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, local: u32, init: LoweredExpr, span: Span) {
+    /// `let local = init;` appended to `out`.
+    pub(in crate::elaboration) fn bind_let(&mut self, out: &mut Vec<LoweredStmt>, local: u32, init: LoweredExpr) {
         out.push(self.statement(Statement::Let { local, initial_value: init }));
-        scope.values.bound_values.insert(local, init);
-        self.analog().bind_twins(scope, out, local, init, span);
     }
 
     /// Refuses the value or the name at `span`, whose type `checked` the IR has no value of (an array of nodes): by name when the
@@ -947,7 +866,7 @@ impl ValueLowering<'_, '_, '_> {
         let mut ok = true;
         let outer = std::mem::take(&mut scope.values.pending);
         let mut after_exits: Vec<(usize, Vec<super::state::RuntimeExit>)> = Vec::new();
-        let root = scope.values.named.enter();
+        scope.values.named.open(scope.values.locals.len());
         for (i, stmt) in stmts.iter().enumerate() {
             // a statement a parent's read of an `analog` `let` does not need (`analog_slice.rs`)
             if scope.analog.slice.as_ref().is_some_and(|slice| slice.drops(*stmt)) {
@@ -970,13 +889,14 @@ impl ValueLowering<'_, '_, '_> {
                 out.push(self.leave_if_inlined_return_ran(scope, origin));
             }
             let mut declared = std::mem::take(&mut scope.values.pending);
-            // the body `let`s the statement bound go first, at the top of the function (`bound_lets.rs`)
-            if root {
-                declared.splice(0..0, scope.values.named.take_pending());
-            }
+            // the body `let`s the statement bound in this block go first (`bound_lets.rs`)
+            declared.splice(0..0, scope.values.named.take_statements());
             out.splice(start..start, declared);
             // a `break` or `continue` of an unrolled loop was decided in this statement: the statements after it are not lowered
             if scope.values.unrolled_exit.is_some() {
+                break;
+            }
+            if self.ends_expanded_code(scope, &out) {
                 break;
             }
             // nothing follows the tail: its own exits guard no statement of this block
@@ -994,7 +914,7 @@ impl ValueLowering<'_, '_, '_> {
             out.push(self.statement(Statement::Expression(tail)));
         }
         self.guard_statements_after_exits(scope, &mut out, after_exits);
-        scope.values.named.leave();
+        scope.values.named.close();
         scope.values.pending = outer;
         ok.then_some((out, value))
     }
@@ -1067,9 +987,13 @@ impl ValueLowering<'_, '_, '_> {
                 self.bind_source(scope, binding, init);
                 true
             }
-            // A range or an iterator written here, or a function or closure that holds a site, holds no value: the name stands for
-            // its source
-            BodyPatternKind::Identifier { binding, sub: None, .. } if self.stands_for_sequence(scope, binding, init) || self.analog().holds_site_callable(scope, init) => {
+            // A function or a closure that reaches a site or a `ddx` stands for its source, inlined where it is called
+            BodyPatternKind::Identifier { binding, sub: None, .. } if self.analog().intrinsic_callable(scope, init).is_some() => {
+                self.analog().bind_callable(scope, out, binding, init);
+                true
+            }
+            // A range or an iterator written here holds no value: the name stands for its source
+            BodyPatternKind::Identifier { binding, sub: None, .. } if self.stands_for_sequence(scope, binding, init) => {
                 self.bind_source(scope, binding, init);
                 true
             }
@@ -1097,7 +1021,6 @@ impl ValueLowering<'_, '_, '_> {
             }
             BodyPatternKind::Identifier { binding, sub: None, .. } => {
                 let local = self.bind_local(scope, binding);
-                self.bind_source(scope, binding, init);
                 let name = self.state.design.declaration_data(binding).name.as_ref().map(|n| n.text.clone());
                 scope.analog.limit_name = name.map(|n| (self.peel_parentheses(init), n));
                 let init_expression = init;
@@ -1106,9 +1029,6 @@ impl ValueLowering<'_, '_, '_> {
                 match (local, init) {
                     (Some(local), Some(init)) => {
                         self.analog().note_observable(scope, binding, local, init_expression);
-                        if matches!(self.state.builder.expression_kind(init), Some(Expression::Limit { .. })) {
-                            scope.analog.limit_results.insert(binding, init);
-                        }
                         // A local is what its initializer is.
                         let mutable = scope.values.locals[local as usize].mutable;
                         let ty = self.type_of(init);
@@ -1116,7 +1036,7 @@ impl ValueLowering<'_, '_, '_> {
                         if !mutable {
                             scope.values.local_initializers.insert(local, init);
                         }
-                        self.bind_let(scope, out, local, init, span);
+                        self.bind_let(out, local, init);
                         true
                     }
                     _ => false,
@@ -1133,6 +1053,31 @@ impl ValueLowering<'_, '_, '_> {
                 false
             }
         }
+    }
+
+    /// Makes the `let` `binding`, which holds no value of its own, stand for its source `source`.
+    pub(in crate::elaboration) fn bind_source(&mut self, scope: &mut ElaboratorScope, binding: DeclarationId, source: BodyExpressionId) {
+        scope.values.let_sources.insert(binding, source);
+    }
+
+    /// The source of the `let` `binding` lowered where the name is read.
+    fn read_let_source(&mut self, scope: &mut ElaboratorScope, binding: DeclarationId) -> Option<LoweredExpr> {
+        let source = scope.values.let_sources.get(&binding).copied()?;
+        crate::stack::Stack::deep(|| self.lower_expression(scope, source))
+    }
+
+    /// Whether `binding` is a `let` of a block in a module body whose value is a function held by a variant: such a value
+    /// builds nothing until it is called (§3 rule 6), so the name stands for its source and is read where it is called.
+    fn holds_function_in_a_module_body(&self, binding: DeclarationId) -> bool {
+        let mut held = self.typed_local(binding);
+        let mut wrapped = false;
+        while let Some(payload) = held.as_ref().and_then(|ty| ty.optional_payload(self.state.design)).cloned() {
+            held = Some(payload);
+            wrapped = true;
+        }
+        let parent = self.state.design.declaration_data(binding).parent;
+        let in_a_module_body = parent.is_some_and(|owner| matches!(self.state.design.declaration_data(owner).kind, DeclarationKind::Let(_) | DeclarationKind::Module(_)));
+        wrapped && matches!(held, Some(CheckedType::Fn(..))) && in_a_module_body && !self.state.types.is_assigned(binding)
     }
 
     /// The IR operator corresponding to a source binary operator.

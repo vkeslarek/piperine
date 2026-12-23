@@ -224,7 +224,8 @@ impl Typing {
             | ValueMethod::ToRadians
             | ValueMethod::Cbrt
             | ValueMethod::ExpM1
-            | ValueMethod::Ln1p => float,
+            | ValueMethod::Ln1p
+            | ValueMethod::FiniteOrZero => float,
             ValueMethod::Atan2 | ValueMethod::Powf | ValueMethod::Hypot | ValueMethod::Copysign | ValueMethod::MulAdd => float && same,
             ValueMethod::LeadingZeros | ValueMethod::TrailingZeros | ValueMethod::CountOnes => base.is_integer(),
             ValueMethod::RotateLeft | ValueMethod::RotateRight => base.is_integer() && args.iter().all(|a| **a == ValueType::UnsignedInteger(32)),

@@ -3,7 +3,8 @@
 //! A source is the `NOISE` input `noise:<k>`. Every read of its result is a read of the input's
 //! `VALUE` (`ExpressionPrinter` prints the variable `noise<k>_input_`; a reaction or a guard prints
 //! `0.0`, the value at every accepted solution). The function `noise:<k>` writes the input's
-//! `PSD` from the source's density, a block over the cone the density reads (it may read
+//! `PSD` from the source's density, a block over the cone the density reads, the statements of the
+//! `analog` block that bind what it reads first (it may read
 //! `freq()`: the assembly runs it only in a noise sweep, so `k / freq().powf(e)` is never
 //! evaluated at `freq() == 0`, §14.8.3). A density that is negative or not finite is the fault
 //! 454 naming the source and the frequency it was read at.
@@ -46,17 +47,16 @@ impl<'p, 'a> NoisePrinter<'p, 'a> {
         let Some(noise) = printer.body.noise_sources().get(source as usize) else {
             return Err(printer.unsupported(&format!("noise source {source}, which the body does not have")));
         };
-        let value = printer.values.expression(noise.density)?;
+        let value = printer.values_in(f.mode).expression(noise.density)?;
         let name = format!("noise{source}");
         let reads: Vec<(usize, PlanSource)> = f.reads.iter().copied().enumerate().collect();
         // the block takes what the density reads; the frequency a fault names stays with the function
-        let (mut locals, mut used) = (std::collections::BTreeSet::new(), std::collections::BTreeSet::new());
-        printer.reads(noise.density, PlanMode::Noise(source), &mut locals, &mut used);
+        let used = printer.input_slice(f.mode, &[noise.density]).sources;
         let block_reads: Vec<(usize, PlanSource)> = reads.iter().copied().filter(|(_, s)| used.contains(s)).collect();
         let mut t = Text::new();
         t.comment(&format!("{}.noise {source}: its density", printer.body.name()), &noise.origin);
         t.line(&format!("fn {name}_density_block<R: RuntimeReal>({}) -> R {{", printer.block_params(&block_reads)?));
-        t.indented(|t| t.line(&value));
+        printer.input_block(&mut t, f.mode, &[noise.density], value)?;
         t.line("}");
         t.line("");
         let names: Vec<String> = f.reads.iter().map(|s| printer.read_name(*s)).collect();

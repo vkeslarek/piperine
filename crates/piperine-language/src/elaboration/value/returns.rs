@@ -121,7 +121,7 @@ impl ValueLowering<'_, '_, '_> {
             return self.lower_statements(scope, &body.statements);
         }
         let result = self.inlined_result(function, scope).unwrap_or(ValueType::Unit);
-        self.run_inlined(scope, result, origin, |values, scope| values.lower_inlined_body(scope, body))
+        self.lower_leaving_body(scope, result, origin, |values, scope| values.lower_inlined_body(scope, body))
     }
 
     /// The body `body` of the closure `closure` run where its call stands, its parameters bound: its statements and its value, a `return`
@@ -131,7 +131,7 @@ impl ValueLowering<'_, '_, '_> {
             return self.lower_inlined_closure_body(scope, body);
         }
         let result = self.closure_result(closure, body).unwrap_or(ValueType::Unit);
-        self.run_inlined(scope, result.clone(), origin, |values, scope| {
+        self.lower_leaving_body(scope, result.clone(), origin, |values, scope| {
             let (statements, value) = values.lower_inlined_closure_body(scope, body)?;
             Some((statements, value.map(|value| values.fit_to(value, &result))))
         })
@@ -151,7 +151,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// The body `lower` gives, whose exits leave it with a value of the type `result`, run inside a `loop` it leaves by a `break`:
     /// its statements and the read of its value. `None` after a diagnostic.
-    fn run_inlined(&mut self, scope: &mut ElaboratorScope, result: ValueType, origin: IrOrigin, lower: impl FnOnce(&mut Self, &mut ElaboratorScope) -> Option<(Vec<StatementId>, Option<LoweredExpr>)>) -> Option<(Vec<StatementId>, Option<LoweredExpr>)> {
+    fn lower_leaving_body(&mut self, scope: &mut ElaboratorScope, result: ValueType, origin: IrOrigin, lower: impl FnOnce(&mut Self, &mut ElaboratorScope) -> Option<(Vec<StatementId>, Option<LoweredExpr>)>) -> Option<(Vec<StatementId>, Option<LoweredExpr>)> {
         let mut stmts = Vec::new();
         let frame = self.declare_exit_slots(result, scope, &origin)?;
         scope.values.inline_exits.push(frame.clone());
@@ -181,6 +181,10 @@ impl ValueLowering<'_, '_, '_> {
         };
         let statements = if tail.is_some() { &body.statements[..body.statements.len() - 1] } else { &body.statements[..] };
         let (mut inner, last) = self.lower_statements(scope, statements)?;
+        // a recursion that is expanded ends where a decision that folds returns: the tail after it is code no run reaches
+        if last.is_none() && self.ends_expanded_code(scope, &inner) {
+            return Some((inner, None));
+        }
         if let Some(last) = last {
             inner.push(self.statement(Statement::Expression(last)));
             if scope.values.inline_exits.last_mut().is_some_and(|frame| std::mem::take(&mut frame.loop_flagged)) {
@@ -193,6 +197,13 @@ impl ValueLowering<'_, '_, '_> {
             None => None,
         };
         Some((inner, tail))
+    }
+
+    /// Whether the last of `statements`, code of a recursion being expanded, never gives the run back: what follows it is not
+    /// lowered, so the recursion ends where its decisions fold to a `return`.
+    pub(super) fn ends_expanded_code(&self, scope: &ElaboratorScope, statements: &[StatementId]) -> bool {
+        let last = statements.last().and_then(|last| self.state.builder.statement_kind(*last));
+        !scope.analog.expanding.is_empty() && matches!(last, Some(Statement::Expression(ended)) if self.state.values.divergences.diverges(*ended))
     }
 
     /// The temporaries of an inlined function that leaves early: its result, of the type `result`, and the loop flag.

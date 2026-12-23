@@ -60,6 +60,11 @@ impl ConstEval<'_, '_> {
     /// What the `let` of `pattern` and `value` gives the local `decl`: the value, or the part the pattern binds to it.
     fn bound_by_let(&mut self, decl: DeclarationId, pattern: PatternId, value: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         let folded = self.carried(value, bindings)?;
+        self.taken_part(decl, pattern, folded, value, bindings)
+    }
+
+    /// The part of `folded`, the value of `value`, that `pattern` binds to `decl`.
+    pub(super) fn taken_part(&mut self, decl: DeclarationId, pattern: PatternId, folded: TypeConstant, value: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         if !self.matches(pattern, folded, value, bindings)? {
             return Err(ConstFault::panicked(value, "a `let` whose pattern does not match its value"));
         }
