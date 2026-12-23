@@ -26,7 +26,7 @@ pub(super) mod resolved_drives;
 pub(super) mod resolvers;
 pub(super) mod field_definitions;
 pub(super) mod separate_elements;
-mod signal_where;
+pub(super) mod signal_where;
 pub(super) mod state;
 
 use std::ops::{Deref, DerefMut};
