@@ -1,7 +1,7 @@
 //! Scope: templates as values (`docs/spec` §8.4): a template
 //! `Name { params }` is a value of its module's type wherever a value goes (`E0319` for a missing
 //! required param, `E0362` outside a const context, `E0112` as a carried type), a placement
-//! through a template or a function result types as its module (`E0361` for a param block), and
+//! through a template or a function result types as its module (a param block binds the template again, P5.5), and
 //! `C: Fn(P)` holds for a module whose ports match.
 
 use piperine_language::pom::{Design, DesignDiagnostic, BodyExpressionId};
@@ -125,11 +125,11 @@ fn a_placement_through_a_template_or_a_function_types_as_its_module() {
 }
 
 #[test]
-fn a_param_block_on_a_template_placement_is_e0361() {
-    // §8.4.4 (GN-22 AC 2): the params belong to the template, so `C1(x) { cs: 2.0 }` and `pick(true)(x) { cs: 2.0 }` are `E0361`
+fn a_param_block_on_a_template_placement_binds_the_template_again() {
+    // §8.4.4 (CALL-05 AC 1, P5.5): `C1(x) { cs: 2.0 }` is `C1 { cs: 2.0 }(x)`, and so is `pick(true)(x) { cs: 2.0 }`
     let head = "const C1: Cell = Cell { cs: 30.0 };\nfn pick(big: bool) -> Cell { Cell { cs: 2.0 } }\n";
     let source = TemplateSource::new(&format!("{head}module Top(x: E) {{ let a = C1(x) {{ cs: 2.0 }}; let c = pick(true)(x) {{ cs: 2.0 }}; }}"));
-    assert_eq!(source.codes(), ["E0361", "E0361"], "{}", source.message());
+    assert!(source.codes().is_empty(), "{}", source.message());
 }
 
 /// Two modules with the ports of `Fn(E, E)`, one that differs, and a bank bound by `C: Fn(E, E)`.

@@ -35,8 +35,26 @@ impl ConstEval<'_, '_> {
             }
             folded.push((param, tree, field.value));
         }
+        // `t { .. }` with `t` holding a template: its value bound further (P5.5)
+        if let Some(base) = self.design.template_base(expr) {
+            let number = self.template_of_declaration(expr, base, bindings)?;
+            let held = self.templates.get(number).cloned().ok_or_else(|| ConstFault::mistyped(expr, "a template applied again that is no template"))?;
+            return Ok(self.templates.intern(held.bound_again(folded)));
+        }
         let arguments = self.template_arguments(expr, bindings)?;
         Ok(self.templates.intern(TemplateValue { module, arguments, fields: folded }))
+    }
+
+    /// The number of the template the declaration `held` holds, as `expr` applies it again: a param as `bindings` binds it, a
+    /// body `let` or a `const` folded from its value.
+    pub(in crate::elaboration) fn template_of_declaration(&mut self, expr: BodyExpressionId, held: DeclarationId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+        let value = match self.design.declaration_data(held).kind.clone() {
+            DeclarationKind::Const(data) => data.value,
+            DeclarationKind::Binding(_) => ConstEval::body_let_value(self.design, held),
+            _ => return bindings.get(held).ok_or(ConstFault::UnboundParam { expression: expr, param: held }),
+        };
+        let value = value.ok_or_else(|| ConstFault::mistyped(expr, "a template applied again that has no value"))?;
+        self.fold(value, bindings)
     }
 
     /// The generic arguments the template `expr` names (§8.4.3), folded: the ones its head writes or its param values give, empty for

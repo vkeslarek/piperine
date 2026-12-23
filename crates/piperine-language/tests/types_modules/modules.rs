@@ -311,11 +311,10 @@ fn a_module_typed_param_takes_a_template() {
 }
 
 #[test]
-fn a_param_block_on_a_placement_through_a_param_is_e0361() {
-    // PI-04 AC 3, §8.4.4: the params belong to the template, so `cell(x) { cs: 2.0 }` is E0361
-    let (src, d) = NatureSource::diagnostics(&format!("{CELLS}module Top(x: E) {{ cell: Cell = Cell {{ cs: 30.0 }}; let c1 = cell(x) {{ cs: 2.0 }}; }}"));
-    assert_eq!(CheckedSource::codes(&d), ["E0361"]);
-    assert!(CheckedSource::snippet(&src, &d[0]).starts_with("cell(x)"), "{}", CheckedSource::snippet(&src, &d[0]));
+fn a_param_block_on_a_placement_through_a_param_binds_the_template_again() {
+    // §8.4.4 (CALL-05 AC 1, P5.5): `cell(x) { cs: 2.0 }` is `cell { cs: 2.0 }(x)`
+    let (_, d) = NatureSource::diagnostics(&format!("{CELLS}module Top(x: E) {{ cell: Cell = Cell {{ cs: 30.0 }}; let c1 = cell(x) {{ cs: 2.0 }}; }}"));
+    assert!(CheckedSource::codes(&d).is_empty(), "{:?}", CheckedSource::codes(&d));
 }
 
 #[test]

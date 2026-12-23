@@ -62,7 +62,7 @@ pub(in crate::elaboration) struct PlacementParams {
 pub(in crate::elaboration) struct PlacementSite<'a> {
     /// The fields of the placement's param block.
     pub(in crate::elaboration) fields: &'a [BodyFieldInitializer],
-    /// The template the placement is written through, which fixes every param.
+    /// The template the placement is written through: it fixes every param the block does not bind again (P5.5).
     pub(in crate::elaboration) template: Option<&'a crate::elaboration::structure::templates::TemplateValue>,
     /// The caller's constants: its params that fold, its loop variables.
     pub(in crate::elaboration) caller: &'a Bindings,
@@ -96,11 +96,11 @@ impl StructureLowering<'_, '_, '_> {
             let data = self.state.design.declaration_data(*param).clone();
             let DeclarationKind::Param(declared) = &data.kind else { continue };
             let fixed = template_values.iter().find(|(bound, _, _)| bound == param).map(|(_, value, _)| *value);
-            let given = site.fields.iter().find(|field| field.resolution == PomResolution::Declaration(*param)).map(|field| field.value).filter(|_| site.template.is_none());
+            let given = site.fields.iter().find(|field| field.resolution == PomResolution::Declaration(*param)).map(|field| field.value);
             let name = data.name.as_ref().map_or("", |n| n.text.as_str()).to_string();
             let value = match given.or(declared.default) {
                 // a template folded the value already
-                _ if let Some(fixed) = fixed => fixed,
+                _ if given.is_none() && let Some(fixed) = fixed => fixed,
                 // a given value reads the caller's constants (its params, its loop variables); a default the params before it
                 Some(expr) => {
                     let read = if given.is_some() { site.caller.clone() } else { bindings.clone() };

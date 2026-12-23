@@ -723,3 +723,38 @@ fn a_template_param_of_a_module_with_a_result_places_the_templates_params() {
     assert!(read(array("Inner { c: [8.0, 9.0] }", "")).contains("([8.0, 9.0] : [f64; 2])[1i32]"));
     assert!(read(array("Inner { c: [8.0, 9.0] }", " { t: Inner { c: [1.0, 2.0] } }")).contains("([1.0, 2.0] : [f64; 2])[1i32]"));
 }
+
+/// A module with two params, each read by its behaviour, and an alias that binds the second.
+const TWO: &str = "module Two(a: Electrical) { cs: f64 = 1.0; g: f64 = 5.0; }\nanalog for Two { i(a, gnd) +> v(a, gnd) * cs * g; }\nalias Wide = Two { g: 7.0 };\n";
+
+#[test]
+fn call05_ac1_x_p_v_written_x_module_alias() {
+    // CALL-05 AC 1 (P5.5): `X { p: v }` binds a module, an alias or a template value, which may be bound again, a later
+    // binding replacing an earlier one; `X(conns) { block }` is `X { block }(conns)`
+    let body = "signal x: Electrical; let t = Two { cs: 30.0 }; let u = t { g: 2.0 }; let w = u { cs: 3.0 }; \
+                let a = w(x); let b = t(x) { g: 4.0 }; let c = Wide { cs: 9.0 }(x); let d = Wide(x) { cs: 8.0 }; \
+                let e = (Two { cs: 6.0 })(x) { g: 8.0 }; let f = (t { g: 11.0 })(x);";
+    let ir = SourceElaboration::ir(&format!("{TWO}module Top() {{ {body} }}"), "Top");
+    let expected = [("a", 3.0, 2.0), ("b", 30.0, 4.0), ("c", 9.0, 7.0), ("d", 8.0, 7.0), ("e", 6.0, 8.0), ("f", 30.0, 11.0)];
+    for (name, cs, g) in expected {
+        let instance = ir.instance_at(&format!("Top.{name}")).unwrap_or_else(|| panic!("no instance {name}"));
+        assert_eq!(instance.param(0), Some(&TypeConstant::Real(IrReal::new(cs))), "cs of {name}");
+        assert_eq!(instance.param(1), Some(&TypeConstant::Real(IrReal::new(g))), "g of {name}");
+    }
+}
+
+#[test]
+fn call05_ac3_generic_arguments_written_alias_module_no_generic() {
+    // CALL-05 AC 3: generic arguments on a module or an alias with no generic list, or that do not match its list, are `E0187`
+    let generic = "module Sized<const N: usize>(a: Electrical) { g: f64 = 1.0; }\nanalog for Sized { i(a, gnd) +> v(a, gnd) * g; }\n";
+    for placement in ["let a = Two::<u8>(x);", "let a = Wide::<u8>(x);", "let t = Two::<u8> { cs: 2.0 }; let a = t(x);", "let a = Sized::<1, 2>(x);"] {
+        let source = format!("{TWO}{generic}module Top() {{ signal x: Electrical; {placement} }}");
+        let design = piperine_language::pom::Design::builder().source("top.msl", source.as_str()).build();
+        let found = match design.diagnostics() {
+            [] => piperine_language::elaboration::Elaborator::new(&design).run("Top").err().unwrap_or_default(),
+            resolved => resolved.to_vec(),
+        };
+        let codes: Vec<String> = found.iter().map(|d| d.diagnostic.code.to_string()).collect();
+        assert!(!codes.is_empty() && codes.iter().all(|code| code == "E0187"), "{placement}: {codes:?}");
+    }
+}

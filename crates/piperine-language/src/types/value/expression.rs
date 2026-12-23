@@ -243,6 +243,12 @@ impl ExpressionTyping<'_, '_> {
         self.modules().template_value(expr, module, &fields, None)
     }
 
+    /// The type of the value the template expression `expr` applies again (P5.5): the read of the declaration `base`.
+    pub(in crate::types) fn template_base_type(&mut self, expr: BodyExpressionId, base: crate::pom::DeclarationId) -> Option<CheckedType> {
+        let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
+        self.declaration_value(expr, base, file, span)
+    }
+
     /// A function's name used as a value: reached, typed from its signature.
     fn function_value(&mut self, expr: BodyExpressionId) -> Option<CheckedType> {
         let decl = self.function_named(expr)?;

@@ -26,6 +26,15 @@ pub(in crate::elaboration) struct TemplateValue {
     pub(in crate::elaboration) fields: Vec<(DeclarationId, ConstTree, BodyExpressionId)>,
 }
 
+impl TemplateValue {
+    /// This template with `fields` bound over it, a param bound again taking its new value (P5.5).
+    pub(in crate::elaboration) fn bound_again(mut self, fields: Vec<(DeclarationId, ConstTree, BodyExpressionId)>) -> TemplateValue {
+        self.fields.retain(|(param, _, _)| !fields.iter().any(|(over, _, _)| over == param));
+        self.fields.extend(fields);
+        self
+    }
+}
+
 /// What holds the elements of an array of templates.
 enum TemplateItems {
     /// The expressions of the elements.
@@ -213,6 +222,10 @@ impl StructureLowering<'_, '_, '_> {
             }
             return self.state.constants.value(expr, bindings);
         };
+        // `t { .. }` with `t` holding a template: its value bound further (P5.5)
+        if let Some(base) = self.state.design.template_base(expr) {
+            return self.fold_applied_template(expr, base, &written, bindings);
+        }
         // `Alias { .. }`: the chain's bindings, then the fields written (§8.6.9)
         let fields = self.state.design.fields_through_alias(self.state.design.alias_named_by(expr), &written);
         let arguments = self.state.constants.template_arguments(expr, bindings)?;
@@ -226,6 +239,20 @@ impl StructureLowering<'_, '_, '_> {
         let folded = self.fold_template_fields(&fields, bindings);
         self.elaboration.state.constants.set_substitution(outer);
         Ok(self.state.constants.intern_template(TemplateValue { module, arguments, fields: folded? }))
+    }
+
+    /// The template the declaration `base` holds with `written` bound over it, interned (P5.5).
+    fn fold_applied_template(&mut self, expr: BodyExpressionId, base: DeclarationId, written: &[crate::pom::BodyFieldInitializer], bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+        let number = self.state.constants.template_of_declaration(expr, base, bindings)?;
+        let held = self.state.constants.templates().get(number).cloned().ok_or_else(|| ConstFault::mistyped(expr, "a template applied again that is no template"))?;
+        let mut substitution = self.state.constants.substitution().clone();
+        for (parameter, value) in self.instance_substitution(held.module, &held.arguments).entries() {
+            substitution.bind(parameter, value.clone());
+        }
+        let outer = self.elaboration.state.constants.set_substitution(substitution);
+        let folded = self.fold_template_fields(written, bindings);
+        self.elaboration.state.constants.set_substitution(outer);
+        Ok(self.state.constants.intern_template(held.bound_again(folded?)))
     }
 
     /// The constant a param holds for `text`: its index in the design's table, which the constant evaluator remembers so a

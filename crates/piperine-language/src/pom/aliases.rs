@@ -5,7 +5,7 @@
 use super::body::{BodyExpressionKind, BodyFieldInitializer};
 use super::declaration::DeclarationKind;
 use super::ids::{BodyExpressionId, DeclarationId};
-use super::resolution::PomResolution;
+use super::resolution::{PomResolution, StructClass};
 use super::Design;
 
 impl Design {
@@ -88,7 +88,27 @@ impl Design {
     /// nodes are the ones written, in the aliases and in the block: nothing is rewritten.
     pub fn fields_through_alias(&self, alias: Option<DeclarationId>, own: &[BodyFieldInitializer]) -> Vec<BodyFieldInitializer> {
         let Some(alias) = alias else { return own.to_vec() };
-        let all: Vec<&BodyFieldInitializer> = self.alias_bindings(alias).into_iter().chain(own).collect();
+        Self::later_bindings(self.alias_bindings(alias).into_iter().chain(own))
+    }
+
+    /// `base` then `over`, a later binding of a name replacing an earlier one (P5.5: binding a template again).
+    pub fn rebound_fields(&self, base: &[BodyFieldInitializer], over: &[BodyFieldInitializer]) -> Vec<BodyFieldInitializer> {
+        Self::later_bindings(base.iter().chain(over))
+    }
+
+    /// The bindings of `all` no later one of the same name replaces.
+    fn later_bindings<'a>(all: impl Iterator<Item = &'a BodyFieldInitializer>) -> Vec<BodyFieldInitializer> {
+        let all: Vec<&BodyFieldInitializer> = all.collect();
         all.iter().enumerate().filter(|(k, field)| !all[k + 1..].iter().any(|later| later.name.text == field.name.text)).map(|(_, field)| (*field).clone()).collect()
+    }
+
+    /// The value the template expression `expr` applies again (`t { p: v }`, `t` holding a template; P5.5): the declaration its
+    /// head names when that is neither a module nor an alias. `None` for any other expression.
+    pub fn template_base(&self, expr: BodyExpressionId) -> Option<DeclarationId> {
+        let BodyExpressionKind::Struct { path, class: StructClass::Template(_), .. } = &self.expression_node(expr).kind else { return None };
+        match self.path_node(*path).segments.last()?.resolution {
+            PomResolution::Declaration(head) if !matches!(self.declaration_data(head).kind, DeclarationKind::Module(_) | DeclarationKind::Alias(_)) => Some(head),
+            _ => None,
+        }
     }
 }

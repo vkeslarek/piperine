@@ -280,18 +280,22 @@ impl ModuleTyping<'_, '_> {
         let mut through_value = false;
         let fields: Vec<BodyFieldInitializer> = match &callee_node.kind {
             // through an alias, its chain's bindings come first and the block's replace them (§8.6.6)
-            BodyExpressionKind::Struct { fields, class: StructClass::Template(m), .. } if *m == module && params.is_none() => self.state.design.fields_through_alias(self.state.design.alias_named_by(*callee), fields),
+            // `T { a } (c) { b }` is `T { a, b } (c)` (P5.5); a head that applies a value again reads it
+            BodyExpressionKind::Struct { fields, class: StructClass::Template(m), .. } if *m == module => {
+                if let Some(base) = self.state.design.template_base(*callee) {
+                    self.expressions().template_base_type(*callee, base);
+                    through_value = true;
+                }
+                let written = self.state.design.rebound_fields(fields, params.as_deref().unwrap_or(&[]));
+                self.state.design.fields_through_alias(self.state.design.alias_named_by(*callee), &written)
+            }
             BodyExpressionKind::Path(_) if matches!(self.state.design.declaration_data(module).kind, DeclarationKind::Module(_)) && self.callee_is(*callee, module) => self.state.design.fields_through_alias(self.state.design.alias_named_by(*callee), params.as_deref().unwrap_or(&[])),
             // `cell(c)`, `C1(c)` or `nch(l, w)(c)`: a call through a template value, a param, a `const` or a function's
-            // result of module type (§8.4.4); the module's ports are connected, the param block belongs to the template, so
-            // one on the placement is `E0361`
+            // result of module type (§8.4.4); the module's ports are connected, and a param block binds the template
+            // further: `cell(c) { p }` is `cell { p } (c)` (P5.5)
             _ if self.callee_is_template_of(*callee, module) => {
-                if params.is_some() {
-                    let name = self.state.design.declaration_data(module).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
-                    self.coded(file, "E0361", node.span, format!("a placement through a template value of module `{name}` takes no param block: the template holds the params (§8.4.4)"), "param block on a placement through a template value");
-                }
                 through_value = true;
-                Vec::new()
+                params.clone().unwrap_or_default()
             }
             // the head's value is no template of the module: a value of another type is a mismatch (§1.5); a head that has no
             // type was refused where it is typed, and the placement adds nothing to that
@@ -308,6 +312,9 @@ impl ModuleTyping<'_, '_> {
         };
         // the arguments of a generic module placed through a template value are the ones its type names, `G<2>` (§8.4.3)
         let generic = self.state.design.declaration_data(module).generics_span.is_some();
+        if !generic {
+            self.require_head_arguments(*callee, module);
+        }
         let through_template = (generic && through_value).then(|| self.generics().template_substitution(*callee, module));
         // pushed before the arguments are typed: a `let` that feeds back through its own placement is judged by §8.3.5
         self.state.modules.begin_placement(OpenPlacement::Module(module));

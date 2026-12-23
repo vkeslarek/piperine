@@ -136,7 +136,8 @@ impl StructureLowering<'_, '_, '_> {
         // `(Cell { cs: 2.0 })(x)`: the template written in place, through parentheses
         let head = self.peel_parentheses(*callee);
         let written = match &self.state.design.expression_node(head).kind {
-            BodyExpressionKind::Struct { fields, class: StructClass::Template(m), .. } if *m == module => fields.clone(),
+            // `T { a } (c) { b }` is `T { a, b } (c)` (P5.5)
+            BodyExpressionKind::Struct { fields, class: StructClass::Template(m), .. } if *m == module => self.state.design.rebound_fields(fields, params.as_deref().unwrap_or(&[])),
             _ => params.clone().unwrap_or_default(),
         };
         self.state.design.fields_through_alias(self.state.design.alias_named_by(head), &written)
@@ -214,6 +215,17 @@ impl StructureLowering<'_, '_, '_> {
         let CallClass::Instance { module: placed, via } = class else { return Ok(None) };
         // a placement in the body of a hoisted module reads the params its own placement bound, not the keys of the body that holds it
         let keys = if scope.values.frame == 0 { scope.values.keys.clone() } else { self.frame_bindings(scope.values.frame) };
+        // `t { p: v } (c)` with `t` holding a template: the params `t` bound stay, the ones the placement writes replace them
+        if let Some(base) = self.applied_head(call) {
+            let (head, value) = base;
+            return match self.state.constants.template_of_declaration(head, value, &keys.overlaid(&scope.values.unrolled)) {
+                Ok(number) => Ok(self.state.constants.templates().get(number).cloned()),
+                Err(fault) => {
+                    self.const_fault(&fault, "the head of a placement through a template");
+                    Err(())
+                }
+            };
+        }
         match via {
             Some(via) if placed.is_some_and(|placed| *via == placed) => return Ok(None),
             Some(via) if self.is_module_param(*via) => return Ok(keys.get(*via).and_then(|number| self.state.constants.templates().get(number)).cloned()),
@@ -233,6 +245,13 @@ impl StructureLowering<'_, '_, '_> {
         }
     }
 
+    /// The head of the placement `call` when it applies a template value again (P5.5), with the declaration of that value.
+    fn applied_head(&self, call: BodyExpressionId) -> Option<(BodyExpressionId, DeclarationId)> {
+        let BodyExpressionKind::Call { callee, .. } = &self.state.design.expression_node(call).kind else { return None };
+        let head = self.peel_parentheses(*callee);
+        self.state.design.template_base(head).map(|base| (head, base))
+    }
+
     /// The values the key params of `module` take at the placement `call`: the template's when the placement goes through one,
     /// else the ones its block writes (`child_key_values`). `None` after a diagnostic.
     pub(super) fn placement_key_values(&mut self, scope: &ElaboratorScope, call: BodyExpressionId, module: DeclarationId, span: crate::msl::Span) -> Option<Bindings> {
@@ -240,7 +259,10 @@ impl StructureLowering<'_, '_, '_> {
         let instance = if self.is_generic_module(module) { Some(self.placement_instance(scope, call, module)?) } else { None };
         match self.template_through(scope, call, &class) {
             Err(()) => None,
-            Ok(Some(template)) => self.template_values(&template, instance.as_ref(), scope.values.file, span).map(|(_, keys)| keys),
+            Ok(Some(template)) => {
+                let fields = self.placement_fields(call, module);
+                self.template_values(scope, (&template, &fields), instance.as_ref(), span).map(|(_, keys)| keys)
+            }
             Ok(None) => {
                 let fields = self.placement_fields(call, module);
                 let BodyExpressionKind::Call { arguments, .. } = self.state.design.expression_node(call).kind.clone() else { return None };
@@ -249,9 +271,11 @@ impl StructureLowering<'_, '_, '_> {
         }
     }
 
-    /// What a placement through a template gives its module: the constant of each param the block
-    /// binds, as `lower_child` keeps them, and the values of the module's key params.
-    fn template_values(&mut self, template: &TemplateValue, instance: Option<&FunctionInstance>, file: FileId, span: crate::msl::Span) -> Option<(Vec<(u32, Option<TypeConstant>, BodyExpressionId)>, Bindings)> {
+    /// What a placement through a template gives its module: the constant of each param the template
+    /// binds, as `lower_child` keeps them, and the values of the module's key params, one the placement's own `fields` bind
+    /// again taking theirs (P5.5).
+    fn template_values(&mut self, scope: &ElaboratorScope, (template, fields): (&TemplateValue, &[BodyFieldInitializer]), instance: Option<&FunctionInstance>, span: crate::msl::Span) -> Option<(Vec<(u32, Option<TypeConstant>, BodyExpressionId)>, Bindings)> {
+        let file = scope.values.file;
         let params: Vec<DeclarationId> = self.state.design.declaration_data(template.module).children.iter().copied().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::Param(_))).collect();
         let constants = match self.template_constants(template) {
             Ok(constants) => constants,
@@ -263,7 +287,16 @@ impl StructureLowering<'_, '_, '_> {
         let given: Vec<(u32, Option<TypeConstant>, BodyExpressionId)> = constants.iter().filter_map(|(param, value, expr)| Some((params.iter().position(|p| p == param)? as u32, Some(*value), *expr))).collect();
         let mut keys = Bindings::new();
         for key in self.state.structure.keys.of(template.module).to_vec() {
-            let written = constants.iter().find(|(param, _, _)| *param == key).map(|(_, value, _)| *value);
+            let written = match fields.iter().find(|field| field.resolution == PomResolution::Declaration(key)) {
+                Some(field) => match self.fold_param_value(field.value, &scope.values.keys.overlaid(&scope.values.unrolled)) {
+                    Ok(value) => Some(value),
+                    Err(fault) => {
+                        self.const_fault(&fault, "the value of a param that fixes structure");
+                        return None;
+                    }
+                },
+                None => constants.iter().find(|(param, _, _)| *param == key).map(|(_, value, _)| *value),
+            };
             let value = self.key_value((template.module, instance), key, written, &keys, (file, span))?;
             self.bind_param(&mut keys, key, value);
         }
@@ -281,7 +314,7 @@ impl StructureLowering<'_, '_, '_> {
             return None;
         }
         let Ok(through) = self.template_through(scope, call, class) else { return None };
-        let fields = if through.is_some() { Vec::new() } else { self.placement_fields(call, module) };
+        let fields = self.placement_fields(call, module);
         let module_name = self.state.design.declaration_data(module).name.as_ref().map_or_else(String::new, |n| n.text.clone());
         let name = self.placement_name(call, &module_name, ordinal);
         let ports: Vec<DeclarationId> = self.state.design.declaration_data(module).children.iter().copied().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::Port(_))).collect();
@@ -385,14 +418,15 @@ impl StructureLowering<'_, '_, '_> {
     fn child_given_and_keys(&mut self, scope: &ElaboratorScope, (module, instance): (DeclarationId, Option<&FunctionInstance>), (through, (fields, arguments), ports_bound): (Option<TemplateValue>, (&[BodyFieldInitializer], &[crate::pom::BodyArgument]), bool), index: u32, (file, span): (FileId, crate::msl::Span)) -> Option<(Vec<(u32, Option<TypeConstant>, BodyExpressionId)>, Bindings)> {
         let mut ok = ports_bound;
         let templated = match &through {
-            Some(template) => match self.template_values(template, instance, file, span) {
+            Some(template) => match self.template_values(scope, (template, fields), instance, span) {
                 Some(values) => Some(values),
                 None => return None,
             },
             None => None,
         };
         let given = match &templated {
-            Some((given, _)) => Some(given.clone()),
+            // the params the placement binds again replace the template's (P5.5)
+            Some((given, _)) => self.lower_given(scope, file, module, index, fields).map(|again| given.iter().filter(|(param, _, _)| !again.iter().any(|(over, _, _)| over == param)).cloned().chain(again.iter().cloned()).collect()),
             None => self.lower_given(scope, file, module, index, fields),
         };
         let given = match given {

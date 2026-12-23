@@ -13,6 +13,10 @@ impl ModuleTyping<'_, '_> {
     /// inferred, `Name<G>` (§8.4.3), so a template of another module, or of the same module with other arguments, where a module
     /// type is expected is a mismatch (`E0180`) naming both. An argument left out is taken from the `expected` type first.
     pub(in crate::types) fn template_value(&mut self, expr: BodyExpressionId, module: DeclarationId, fields: &[BodyFieldInitializer], expected: Option<&CheckedType>) -> Option<CheckedType> {
+        if let Some(base) = self.state.design.template_base(expr) {
+            return self.applied_template(expr, base, fields);
+        }
+        self.require_head_arguments(expr, module);
         self.param_block(fields, None, false);
         self.require_bound_params(expr, module, fields);
         self.require_const_params(fields);
@@ -32,6 +36,40 @@ impl ModuleTyping<'_, '_> {
         let ty = CheckedType::Module(Nominal { declaration: module, arguments });
         self.state.result.expressions[expr.index()] = Some(ty.clone());
         Some(ty)
+    }
+
+    /// `t { p: v }` with `t` holding a template (P5.5): the template bound further. Its type is the one of `t`; the params `t`
+    /// bound stay bound, so none is required here.
+    fn applied_template(&mut self, expr: BodyExpressionId, base: DeclarationId, fields: &[BodyFieldInitializer]) -> Option<CheckedType> {
+        self.require_head_arguments(expr, base);
+        let held = self.expressions().template_base_type(expr, base);
+        let substitution = match &held {
+            Some(CheckedType::Module(nominal)) => Some(self.generics().nominal_substitution(nominal)),
+            _ => None,
+        };
+        self.param_block(fields, substitution.as_ref(), false);
+        self.require_const_params(fields);
+        let ty = held?;
+        self.state.result.expressions[expr.index()] = Some(ty.clone());
+        Some(ty)
+    }
+
+    /// Generic arguments written on a head that has no generic list are `E0187` (CALL-05 AC 3). `item` is what the head names:
+    /// the module, or the value applied again; an alias is judged as the alias. A generic module's arguments are judged
+    /// where they are inferred.
+    pub(in crate::types) fn require_head_arguments(&mut self, expr: BodyExpressionId, item: DeclarationId) {
+        let item = self.state.design.alias_named_by(expr).unwrap_or(item);
+        if self.state.design.declaration_data(item).generics_span.is_some() {
+            return;
+        }
+        let (BodyExpressionKind::Path(path) | BodyExpressionKind::Struct { path, .. }) = &self.state.design.expression_node(expr).kind else { return };
+        // an alias of a generic module passes its arguments on, which `alias_arguments` counts against the alias's own list
+        if self.state.design.alias_module(item).is_some_and(|module| self.state.design.declaration_data(module).generics_span.is_some()) {
+            return;
+        }
+        let written = self.state.design.path_node(*path).segments.last().map_or(0, |segment| crate::types::generics::GenericsSolver::angle_arguments(segment.arguments.clone()).len());
+        let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
+        self.generics().written_arguments_fit(item, written, file, span);
     }
 
     /// The module a bare name `expr` names (`Cell`, read as the template `Cell {}`, §8.4.1 amendment; an alias `Big`, the template of its

@@ -31,7 +31,7 @@ use crate::elaboration::elaborator::ElaboratorScope;
 use super::reach::placement_params::PlacementSite;
 use crate::refusal::forms::StructureForm;
 use crate::msl::Diagnostic;
-use crate::pom::{BehaviorKind, BindingOrigin, CallClass, DeclarationId, DeclarationKind, Design, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, BodyPatternKind, LanguageItem, PomResolution, StructClass, SyntaxUnaryOperator};
+use crate::pom::{BehaviorKind, BindingOrigin, CallClass, DeclarationId, DeclarationKind, Design, BodyExpressionId, BodyExpressionKind, BodyPatternKind, LanguageItem, PomResolution, SyntaxUnaryOperator};
 use crate::types::{Callee, Types};
 
 /// Whether a placement of a module that takes a value input keeps an instance of its own instead of being hoisted into its
@@ -350,16 +350,11 @@ impl StructureLowering<'_, '_, '_> {
             }
             chain = self.state.structure.frames[k].parent;
         }
-        let BodyExpressionKind::Call { callee, arguments: args, params, class } = &node.kind else { return None };
+        let BodyExpressionKind::Call { arguments: args, class, .. } = &node.kind else { return None };
         if !self.hoistable(module, file, node.span) {
             return None;
         }
-        let written: Vec<BodyFieldInitializer> = match &self.state.design.expression_node(self.state.design.same_value(*callee)).kind {
-            BodyExpressionKind::Struct { fields, class: StructClass::Template(m), .. } if *m == module => fields.clone(),
-            _ => params.clone().unwrap_or_default(),
-        };
-        // through an alias, the bindings of its chain come first (§8.6.6)
-        let fields = self.state.design.fields_through_alias(self.state.design.alias_named_by(*callee), &written);
+        let fields = self.placement_fields(call, module);
         // a generic module places an instance: its arguments those of the template the call goes through (`waveform()` of a
         // `piecewise_linear::<3> { .. }`, §8.4.3), else folded under the caller's; its `where` discharged
         let instance = if self.is_generic_module(module) { Some(self.placement_instance(scope, call, module)?) } else { None };
