@@ -7,7 +7,7 @@ use crate::real::IrReal;
 use crate::ids::{BodyId, ExpressionId, FunctionId, InstanceId, NatureId, IrNetId, NodeId, StatementId, IrTypeId, AggregateId, WideId};
 use crate::model::{ParamOrigin, UnlistedObservable, 
     CarrierWindow, EmptyArray, NodeArray,
-    BodyData, BodyNode, Branch, Carrier, CarrierRole, Child, ChildValue, ConvolutionSite, TypeConstant, DelaySite, LastAcceptedSite, Derivative, Drive, NoiseSource, Observable, SessionParameter, TraceSite, PartialDerivative, WholeDerivative, EmitField, Event, Expression, FunctionData, GenericInstance, Hoisted, InstanceData, Inflow, Ir, Local, Merge, Reach,
+    BodyData, BodyNode, Branch, ExternalBody, Carrier, CarrierRole, Child, ChildValue, ConvolutionSite, TypeConstant, DelaySite, LastAcceptedSite, Derivative, Drive, NoiseSource, Observable, SessionParameter, TraceSite, PartialDerivative, WholeDerivative, EmitField, Event, Expression, FunctionData, GenericInstance, Hoisted, InstanceData, Inflow, Ir, Local, Merge, Reach,
     IrNatureData, NetData, NodeData, NodeRef, NodeRole, IrOrigin, BodyParam, IrQuantity, DigitalReaction, IrResolution, AnalogSite, Statement, Stream, ReprForm, TypeData, ModelTypeKind, ValueType, AggregateData, WideData,
 };
 use crate::contributions::{IrContribution, Contributions};
@@ -280,6 +280,11 @@ impl<'a> Body<'a> {
     /// The instance of a generic module this body lowers, `None` for a module as written.
     pub fn instance(&self) -> Option<&'a GenericInstance> {
         self.data().instance.as_ref()
+    }
+
+    /// The foreign device this body stands for (`extern "cosim" module`), `None` for a body lowered from MSL.
+    pub fn external(&self) -> Option<&'a ExternalBody> {
+        self.data().external.as_ref()
     }
 
     /// The parameters declared by this body.

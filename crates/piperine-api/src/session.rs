@@ -24,10 +24,11 @@ use piperine_solver::prelude::{
     AnalogVariable, BranchIdentifier, CircuitInstance, AnalysisContext, Keep, CircuitNet, NodeIdentifier, ParamValue,
     TransferInput, TransientAnalysisOptions,
 };
-use piperine_transpile::{Compiled, Settings, Transpiler};
+use piperine_transpile::{Compiled, ExternalStructure, Settings, Transpiler};
 
 mod fourier_window;
 mod frequency;
+mod link_failure;
 pub(crate) mod observables;
 mod operating_point;
 mod periodic;
@@ -40,6 +41,7 @@ mod sweep;
 mod transient;
 
 use frequency::FrequencyRunner;
+pub(crate) use link_failure::LinkFailure;
 use operating_point::OperatingPointRunner;
 use periodic::PeriodicRunner;
 pub(crate) use resolved_request::ResolvedRequest;
@@ -65,6 +67,7 @@ use crate::pins::{PinPins, Unbound};
 use crate::params::{Changed, Derive, Params, Underived};
 use crate::plot::Plot;
 use crate::probe::Probe;
+use crate::external_records::{ExternalDelivery, ExternalRecords};
 use crate::record::{Record, RecordDelivery, Streams};
 use crate::record_file::RecordFile;
 use crate::run_sink::RunSink;
@@ -172,21 +175,35 @@ impl ParamPath {
         format!("{}.{}", self.instance, self.param)
     }
 
-    /// Whether this param is structural: its value selects the body at elaboration.
-    pub fn is_structural(&self, ir: &Ir) -> bool {
-        ir.instance_at(&self.instance).and_then(|i| i.body().params().iter().find(|p| p.name == self.param).map(|p| p.structural)).unwrap_or(false)
+    /// Whether this param is structural, the one rule every write of a param asks (Part III §8.1.2, §8.5.10): its value
+    /// selects the body at elaboration (the IR marks it), or the descriptor of its extern body reads it when the instance
+    /// is created (`external`, recorded when the descriptor was held to its module; [`ExternalStructure::NONE`] before
+    /// the design is compiled).
+    pub fn is_structural(&self, ir: &Ir, external: &ExternalStructure) -> bool {
+        self.selects_body(ir) || ir.instance_at(&self.instance).is_some_and(|instance| external.marks(instance.body().id(), &self.param))
     }
 
-    /// `E0803` when this param is structural: a structural param selects the body at elaboration,
-    /// so a write of it after the session opened (a `set` at any time, a sweep of it) would run
-    /// the variant of its old value; it is refused (§23.1 rule 7). Its value before the run is a
-    /// request param, an elaboration input.
-    pub fn refuse_structural(&self, ir: &Ir) -> Result<(), Failure> {
-        let structural = ir.instance_at(&self.instance).and_then(|i| i.body().params().iter().find(|p| p.name == self.param).map(|p| p.structural));
-        match structural {
-            Some(true) => Err(Failure::Host { code: "E0803", message: format!("`{}` is a structural param: its value selects the body at elaboration, so a write after the session opened would run the old variant: give it as a request param (before `open`) or re-elaborate", self.label()) }),
-            _ => Ok(()),
+    /// Whether this param's value selects the body at elaboration (the IR marks it a key param): the elaborator takes a
+    /// request value of it (`StructuralOverrides`), so that value is used before any device exists. A param an extern
+    /// descriptor marks `STRUCTURAL` is not one: its request value reaches the device as a write before the run, as every
+    /// other param's does.
+    pub fn selects_body(&self, ir: &Ir) -> bool {
+        ir.instance_at(&self.instance).is_some_and(|instance| instance.body().params().iter().any(|p| p.name == self.param && p.structural))
+    }
+
+    /// `E0803` when this param is structural ([`ParamPath::is_structural`]): its value is read once, when the body is
+    /// elaborated or the extern instance created, so a write of it after the session opened (a `set` at any time, a sweep
+    /// of it) would run with its old value; it is refused (§23.1 rule 7). Its value before the run is a request param, an
+    /// elaboration input.
+    pub fn refuse_structural(&self, ir: &Ir, external: &ExternalStructure) -> Result<(), Failure> {
+        if !self.is_structural(ir, external) {
+            return Ok(());
         }
+        let read = match ir.instance_at(&self.instance).is_some_and(|instance| instance.body().external().is_some()) {
+            true => "the descriptor of its extern module reads it when the instance is created",
+            false => "its value selects the body at elaboration",
+        };
+        Err(Failure::Host { code: "E0803", message: format!("`{}` is a structural param: {read}, so a write after the session opened would run the old value: give it as a request param (before `open`) or re-elaborate", self.label()) })
     }
 
     /// The params of the children of this param's instance whose placement derives them from it
@@ -393,13 +410,15 @@ impl Session {
     }
 
     /// Writes the `--param` entry `text` of `target`: a leaf of a composite takes a number or a flag, a whole param is read
-    /// by its type. A structural param is an elaboration input already used, so the text is only checked against its type.
+    /// by its type. A key param ([`ParamPath::selects_body`]) is an elaboration input already used, so its text is only
+    /// checked against its type; every other param, one an extern descriptor marks `STRUCTURAL` included, is written, as
+    /// the numeric request path writes it.
     pub(crate) fn set_target_text(table: &mut Params, derive: &dyn Derive, circuit: &mut dyn PinPins, ir: &Ir, target: &ParamTarget, text: &str) -> Result<(), Failure> {
         match &target.leaf {
             Some(leaf) => {
                 Session::set_leaf(table, derive, circuit, &target.param, leaf, &LeafInput::Text(text.to_string()))
             }
-            None if target.param.is_structural(ir) => ParamText::read(ir, &target.param, text).map(|_| ()),
+            None if target.param.selects_body(ir) => ParamText::read(ir, &target.param, text).map(|_| ()),
             None => Session::set_text_param(table, derive, circuit, ir, &target.param, text),
         }
     }
@@ -447,7 +466,7 @@ impl Session {
     /// The session of `spec` on `design`, whose names are `request`: a circuit of its own bound and the request's values
     /// written. `binding` is when this session's part of the open began.
     pub(crate) fn bound(design: &CompiledDesign, spec: &RunSpec, request: ResolvedRequest<'_>, binding: std::time::Instant) -> Result<Session, Failure> {
-        let ResolvedRequest { probes, streams, swept, params, texts, nodeset, transfer, with_respect_to, noise } = request;
+        let ResolvedRequest { probes, mut streams, swept, params, texts, nodeset, transfer, with_respect_to, noise } = request;
         let (ir, compiled) = (design.ir(), design.compiled());
         let mut context = Session::context_of(&spec.options);
         let session_parameters = crate::parameters::SessionParameters::of(ir, &spec.options);
@@ -458,6 +477,13 @@ impl Session {
             None => compiled.circuit(),
         };
         let mut circuit = circuit.map_err(|e| Failure::Backend(format!("the compiled design cannot bind: {e}")))?;
+        if let Some(swept) = &swept {
+            swept.refuse_structural(ir, compiled.external_structure())?;
+        }
+        if streams.awaits_external() {
+            streams.add_external(ExternalRecords::of(ir, compiled)?);
+            streams.keep(&spec.streams)?;
+        }
         let fusion = FusionRunReport::of(decision, &spec.options, compiled.fusion(), compiled.fusion().report(ir));
         // the nodeset is the first iterate of every operating point the run takes, whichever analysis
         // takes it: it rides in the context, which the solver hands each of them
@@ -472,9 +498,9 @@ impl Session {
         Ok(match &spec.analysis {
             RequestAnalysis::Dc { sweep, .. } => {
                 let path = ParamPath::resolve(ir, ir.top().path(), sweep)?;
-                // a sweep of a key param needs one elaboration per value (GAPS: owned by
-                // sweeps-montecarlo-optimization): refused before anything compiles
-                path.refuse_structural(ir)?;
+                // a sweep of a key param needs one elaboration per value, which a batch gives (`sweeps`): refused before
+                // anything compiles, and a param an extern descriptor marks once the descriptor is read
+                path.refuse_structural(ir, &ExternalStructure::NONE)?;
                 Some(path)
             }
             _ => None,
@@ -742,7 +768,7 @@ impl Session {
         if last == CompileStage::Elaborate {
             return Ok(timing);
         }
-        let transpiler = Transpiler::new(ir).map_err(|e| Failure::Backend(e.to_string()))?;
+        let transpiler = Transpiler::new(ir).map_err(|e| LinkFailure { project, spec }.of(e))?;
         timing.set(CompileStage::Plan, clock.since_last());
         if last == CompileStage::Plan {
             return Ok(timing);
@@ -752,7 +778,7 @@ impl Session {
             timing.set(CompileStage::Print, clock.since_last());
             return Ok(timing);
         }
-        let compiled = transpiler.compile(settings).map_err(|e| Failure::Backend(e.to_string()))?;
+        let compiled = transpiler.compile(settings).map_err(|e| LinkFailure { project, spec }.of(e))?;
         timing.set_compile(compiled.report());
         Ok(timing)
     }
@@ -826,17 +852,18 @@ impl Session {
         }
         let circuit = self.circuit.take().ok_or_else(|| Failure::Backend("this session has already run: open another".into()))?;
         let failure = Rc::new(RefCell::new(None));
+        let seconds_per_tick = circuit.bound().digital.plan().resolution.seconds_per_tick;
         let table = match self.spec.options.record_file.clone() {
             Some(path) => {
                 let mut file = RecordFile::create(&path, sink)?;
-                let delivery = self.delivery(&mut file, &failure);
+                let delivery = self.delivery(seconds_per_tick, &mut file, &failure);
                 let table = self.analysis(circuit, delivery);
                 let written = file.finish();
                 // a run that failed keeps its own failure
                 table.and_then(|table| written.map(|()| table))
             }
             None => {
-                let delivery = self.delivery(sink, &failure);
+                let delivery = self.delivery(seconds_per_tick, sink, &failure);
                 self.analysis(circuit, delivery)
             }
         };
@@ -853,9 +880,11 @@ impl Session {
     }
 
     /// The solver's sink of this run: the records of the session's streams go to `sink`, and the first that cannot be decoded is
-    /// kept in `failure`.
-    fn delivery<'k>(&self, sink: &'k mut dyn RunSink, failure: &Rc<RefCell<Option<Failure>>>) -> Box<RecordDelivery<'k>> {
-        Box::new(RecordDelivery { streams: self.streams.clone(), sink, failure: failure.clone(), recorder: None, finished: Rc::new(RefCell::new(None)), decoded: Record::empty() })
+    /// kept in `failure`. `seconds_per_tick` is the resolution of the run's digital engine, which the due ticks of an extern
+    /// device's records are stamped with.
+    fn delivery<'k>(&self, seconds_per_tick: f64, sink: &'k mut dyn RunSink, failure: &Rc<RefCell<Option<Failure>>>) -> Box<RecordDelivery<'k>> {
+        let external = ExternalDelivery::new(self.streams.external_read(), seconds_per_tick);
+        Box::new(RecordDelivery { streams: self.streams.clone(), sink, failure: failure.clone(), recorder: None, finished: Rc::new(RefCell::new(None)), decoded: Record::empty(), external })
     }
 
     /// The table of a run, written to `table_file` now unless the run wrote it as it went (a transient whose columns are all

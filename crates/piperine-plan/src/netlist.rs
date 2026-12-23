@@ -117,7 +117,8 @@ impl<'a> PlanNetlist<'a> {
     /// `CircuitBuilder::device` per instance whose body has a module, under the instance's path.
     /// A body node is bound by position to the instance's design node (`NodeRef::Ground` to the
     /// reference). Each param is passed by name, except one that holds its body's default: it
-    /// is given no value and its pin keeps the default.
+    /// is given no value and its pin keeps the default. An external body's instance is given every
+    /// param its body lists, a default included: the device's own default never stands for the MSL one.
     ///
     /// A carrier that is a `PORT` pin of its shape (an `in` or `out` carrier, or a `signal` a
     /// child's carrier port is bound to: `BodyPlan::carrier_is_port`) is bound, after the node
@@ -262,11 +263,13 @@ impl<'a> PlanNetlist<'a> {
         ports
     }
 
-    /// The value of each param of `instance` that does not hold its body's default, by name.
+    /// The value of each param of `instance` that does not hold its body's default, by name; of every param, for an
+    /// instance of an external body.
     fn instance_values(&self, instance: InstanceHandle<'a>) -> Result<Vec<(&'a str, ParamValue)>> {
         let body = instance.body();
+        let every = body.external().is_some();
         let mut values: Vec<(&'a str, ParamValue)> = Vec::new();
-        for (param, given) in body.params().iter().zip(instance.params()).filter(|(param, given)| param.default.as_ref() != Some(*given)) {
+        for (param, given) in body.params().iter().zip(instance.params()).filter(|(param, given)| every || param.default.as_ref() != Some(*given)) {
             let value = match given {
                 TypeConstant::Real(r) => ParamValue::Real(r.get()),
                 TypeConstant::Bool(b) => ParamValue::Bool(*b),

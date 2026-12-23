@@ -17,6 +17,7 @@
 //! - [`table`]: the result of an analysis as columns of typed cells.
 //! - [`fourier`]: the harmonics and the distortion of one signal over its last period.
 //! - [`record`]: an `emit` record and its decoding.
+//! - `external_records`: the records of an extern device, read by its descriptor and stamped where their commits come due.
 //! - [`run_sink`]: what a host lends a run to observe it.
 //! - [`batch`]: sweeps, Monte Carlo runs and optimizations over one compiled design.
 //! - [`compiled_design`]: a design built once that opens many sessions.
@@ -44,6 +45,7 @@ pub mod cancel;
 pub mod compiled_design;
 pub mod composite;
 mod csv_table;
+mod external_records;
 pub mod failure;
 pub mod fourier;
 pub mod fusion;

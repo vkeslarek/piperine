@@ -2,7 +2,6 @@ crates/piperine-abi/src/caller.rs::CallError::call_status	kept: the status a con
 crates/piperine-abi/src/caller.rs::DeviceHandle::locks_taken	kept: the diagnostic count of an instance's locks that proves an unshared handle takes none and a hold one per instant (digital-performance T24)
 crates/piperine-abi/src/device.rs::Fault::needs_another_shape	kept: a device of the authoring surface returns it from evaluate; the producers of step B (T28 onwards) call it
 crates/piperine-abi/src/raw/library.rs::RawDeviceType::default_shape_pointer	kept: a device plugin host that calls the C `create` entry
-crates/piperine-abi/src/raw/library.rs::RawDeviceType::implemented_by	kept: the safe constructor of a device type the specification names; the worked examples and the hand-written test devices are made with it
 crates/piperine-abi/src/raw/library.rs::RawDeviceType::made_by	kept: the safe constructor of a device type over a `&'static` factory; the fused-unit and digital test devices of piperine-plan and piperine-digital-solver are made with it
 crates/piperine-abi/src/raw/specified.rs::SpecifiedConstants::named_values	kept: the layout test that holds GROUND, SESSION_DEFAULT and WHOLE_ARRAY to the specification
 crates/piperine-abi/src/shape/builder.rs::ShapeBuilder::written_unchecked	kept: a producer outside the authoring surface that hands out a shape the validator has not checked; the malformed fixture devices are written with it
@@ -138,3 +137,11 @@ crates/piperine-language/src/elaboration/constants/evaluator.rs::ConstEval::set_
 crates/piperine-language/src/evaluation/classes.rs::PositionClass::is_reduced_at	kept: the one place that says when a class reduces an expression of a stage (EVAL-03 AC 2); the conditional positions of T267 call it
 crates/piperine-language/src/evaluation/classes.rs::PositionClass::panic_code	kept: the one place that says which code a panic has in a class (`E0104` required, none elsewhere); the lowering of T247 onward reads it instead of the diagnostic's own table
 crates/piperine-language/src/pom/reflect/items.rs::ReflectedGenericParam::is_const	kept: the reflection of a generic parameter tells a const parameter from a type parameter (docs/pom/reflection.md), for the tool authors the POM guide is written for; the tests of `pom` read it
+crates/piperine-language/src/types/result_table.rs::Types::is_structural_param	kept: whether a param is structural by the position table, which a host of the checker may ask (§8.1.2)
+crates/piperine-mcu/src/digital.rs::FlexPin::set_as_input	kept: the firmware-facing HAL of the generic MCU, which a user's firmware calls; the test firmwares of mcu-cosim T40 call it too
+crates/piperine-mcu/src/digital.rs::FlexPin::set_as_open_drain	kept: the firmware-facing HAL of the generic MCU, which a user's firmware calls; the test firmwares of mcu-cosim T40 call it too
+crates/piperine-mcu/src/digital.rs::FlexPin::set_as_output	kept: the firmware-facing HAL of the generic MCU, which a user's firmware calls; the test firmwares of mcu-cosim T40 call it too
+crates/piperine-mcu/src/mcu.rs::Mcu::flex	kept: the firmware-facing HAL of the generic MCU, which a user's firmware calls; the test firmwares of mcu-cosim T40 call it too
+crates/piperine-mcu/src/mcu.rs::Mcu::micros	kept: the firmware-facing HAL of the generic MCU, which a user's firmware calls; the test firmwares of mcu-cosim T40 call it too
+crates/piperine-mcu/src/mcu.rs::Mcu::millis	kept: the firmware-facing HAL of the generic MCU, which a user's firmware calls; the test firmwares of mcu-cosim T40 call it too
+crates/piperine-mcu/src/mcu.rs::Mcu::now_seconds	kept: the firmware-facing HAL of the generic MCU, which a user's firmware calls; the test firmwares of mcu-cosim T40 call it too

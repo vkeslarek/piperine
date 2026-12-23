@@ -293,7 +293,7 @@ traced in [§15.1](part_v_execution.md#151-an-instant-traced).
 | [`part_iv_behavior.md`](part_iv_behavior.md) | behavior blocks, `analog`, `digital`, events, core primitives | §10–14 | `E04xx` |
 | [`part_v_execution.md`](part_v_execution.md) | the instant, the jump, the operating point, analyses, transient, limiting | §15–18 | `E05xx` |
 | [`part_vi_io.md`](part_vi_io.md) | streams and checks, input data, metadata | §19–21 | `E06xx` |
-| [`part_vii_stdlib.md`](part_vii_stdlib.md) | the standard library | §22 | `E07xx` |
+| [`part_vii_stdlib.md`](part_vii_stdlib.md) | the standard library, with the SPICE model library (§22.13) and the generic MCU (§22.14) | §22 | `E07xx` |
 | [`part_viii_host.md`](part_viii_host.md) | testbenches, optimization, gradients across events | §23 | `E08xx` |
 | [`appendix_a_lexical.md`](appendix_a_lexical.md) | lexical structure: source text, identifiers, keywords, literals, comments, punctuation | App. A | `E09xx` |
 | [`appendix_b_grammar.md`](appendix_b_grammar.md) | B.1 the mixed-signal constructs, B.2 where each thing is allowed (B.2.1 the positions table), B.3 the complete grammar | App. B | — |
@@ -362,6 +362,7 @@ Each term has one defining occurrence. The table points at it.
 | `force`, `release` | [§23.1](part_viii_host.md#231-testbenches) |
 | stage, position | [§3](part_i_values.md#3-functions) |
 | generation | [§8.2.7](part_iii_structure.md#82-the-body) |
+| generic MCU, `GenericMcu`, `McuIo` | [§22.14](part_vii_stdlib.md#2214-the-generic-mcu) (PARA REVISÃO) |
 | `gnd` | [§6](part_ii_carriers.md#6-continuous-carriers) rule 1 |
 | gradient param | [§21](part_vi_io.md#21-metadata) rule 7 |
 | gradient, sensitivity, saltation correction, grazing crossing | [§23.3](part_viii_host.md#233-gradients-across-events) |

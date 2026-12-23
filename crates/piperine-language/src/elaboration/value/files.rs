@@ -94,14 +94,17 @@ impl IncludedFiles {
     /// Resolution). A source whose path has no directory, an in-memory one, resolves nothing
     /// (D14): the process's working directory is never consulted.
     fn resolve(source: Option<&Path>, literal: &str) -> Result<PathBuf, FileFault> {
+        IncludedFiles::resolved(source, literal).ok_or_else(|| FileFault::NoDirectory { path: PathBuf::from(literal) })
+    }
+
+    /// `literal` against the directory of `source`, an absolute path as it is; `None` for a relative path in a source with no
+    /// directory. The one rule of a path a source names: `include_str!`'s file (§20) and `#[link]`'s library (§8.5.9).
+    pub(in crate::elaboration) fn resolved(source: Option<&Path>, literal: &str) -> Option<PathBuf> {
         let path = Path::new(literal);
         if path.is_absolute() {
-            return Ok(path.to_path_buf());
+            return Some(path.to_path_buf());
         }
-        match source.and_then(Path::parent).filter(|directory| !directory.as_os_str().is_empty()) {
-            Some(directory) => Ok(directory.join(path)),
-            None => Err(FileFault::NoDirectory { path: path.to_path_buf() }),
-        }
+        source.and_then(Path::parent).filter(|directory| !directory.as_os_str().is_empty()).map(|directory| directory.join(path))
     }
 
     /// The text of the file at `path`, or why it has none.

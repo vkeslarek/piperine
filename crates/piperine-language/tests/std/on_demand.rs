@@ -210,7 +210,7 @@ fn the_elaboration_of_an_empty_design_and_of_rc_stays_within_the_bound() {
     for design in [ElaborationTiming::empty(""), ElaborationTiming::rc("")] {
         let read = SmallLibrary::read(&design);
         for path in StandardLibrary::paths() {
-            let spared = path.starts_with("std/spice/");
+            let spared = path.starts_with("std/spice/") || path == "std/mcu.msl";
             assert_eq!(read.iter().any(|file| file == path), !spared, "`{path}` is read exactly when the prelude reaches it");
         }
     }

@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
 
-use piperine_ir::Ir;
+use piperine_ir::{ExternalAbi, Ir};
 use piperine_transpile::{Compiled, Settings, Transpiler};
 
 use crate::compile_timing::CompileTiming;
@@ -16,7 +16,7 @@ use crate::host_value::HostValue;
 use crate::metadata::DeclaredAlias;
 use crate::project::Project;
 use crate::request::RunSpec;
-use crate::session::{ParamTarget, ResolvedRequest, Session, SessionBuilt};
+use crate::session::{LinkFailure, ParamTarget, ResolvedRequest, Session, SessionBuilt};
 
 /// A design elaborated, compiled and loaded once. `Send + Sync`; a clone is another handle on the same design.
 #[derive(Clone)]
@@ -126,11 +126,8 @@ impl CompiledDesign {
     /// run into each other: a firmware (`extern "cosim"`), whose mutable `static`s are one for the process. A batch over such a
     /// design runs on one thread unless the request names a thread count. No other device has such state: a library keeps
     /// none (ABI §12.2).
-    ///
-    /// `extern "cosim"` is refused at elaboration in this tree, so no design that builds places one. The `external` ABI of the
-    /// design's bodies is read here once the IR holds it.
     pub fn shares_state_between_sessions(&self) -> bool {
-        false
+        self.ir().bodies().any(|body| body.external().is_some_and(|external| matches!(external.abi, ExternalAbi::Cosim)))
     }
 
     /// The elaborated design.
@@ -169,16 +166,18 @@ impl CompiledDesign {
         let ir = Session::with_observed(ir, &probes);
         let request = ResolvedRequest::of(&ir, spec, probes)?;
         let structure = DesignStructure::of(&ir, spec)?;
-        let compiled = CompiledDesign::compile(&ir, &origin.settings, &top, compiling)?;
+        let compiled = CompiledDesign::compile(&ir, &origin, spec, &mut || compiling(&top))?;
         let timing = CompileTiming::of(&front, compiled.report(), opening.elapsed());
         Ok((CompiledDesign { parts: Arc::new(DesignParts { ir, compiled, top, aliases, timing, structure, origin }) }, request))
     }
 
-    /// `ir` compiled, or found in the cache. The compiled design owns what a bind reads: the transpiler's plans are dropped
-    /// here, so the two never live together with a circuit.
-    fn compile(ir: &Arc<Ir>, settings: &Settings, top: &str, compiling: &mut dyn FnMut(&str)) -> Result<Compiled, Failure> {
-        let transpiler = Transpiler::new(ir.clone()).map_err(|e| Failure::Backend(e.to_string()))?;
-        transpiler.compile_announced(settings, &mut || compiling(top)).map_err(|e| Failure::Backend(e.to_string()))
+    /// `ir`, the design of `spec`, compiled or found in the cache; `compiling` is called once before `rustc` runs. The compiled
+    /// design owns what a bind reads: the transpiler's plans are dropped here, so the two never live together with a circuit. A
+    /// library of an extern module that cannot be opened or matched is a coded diagnostic at the module.
+    fn compile(ir: &Arc<Ir>, origin: &DesignOrigin, spec: &RunSpec, compiling: &mut dyn FnMut()) -> Result<Compiled, Failure> {
+        let failures = LinkFailure { project: &origin.project, spec };
+        let transpiler = Transpiler::new(ir.clone()).map_err(|e| failures.of(e))?;
+        transpiler.compile_announced(&origin.settings, compiling).map_err(|e| failures.of(e))
     }
 
     /// The first key of `spec` that asks another design than this one, `None` when this is its design. The params are read
@@ -200,13 +199,13 @@ impl DesignStructure {
         let mut bound = BTreeMap::new();
         for (entry, value) in &spec.params {
             let target = ParamTarget::resolve(ir, top, entry)?;
-            if target.param.is_structural(ir) {
+            if target.param.selects_body(ir) {
                 bound.insert(target.label(), HostValue::Real(*value).shown());
             }
         }
         for (entry, text) in &spec.param_texts {
             let target = ParamTarget::resolve_text(ir, top, entry)?;
-            if target.param.is_structural(ir) {
+            if target.param.selects_body(ir) {
                 bound.insert(target.label(), text.trim().to_string());
             }
         }

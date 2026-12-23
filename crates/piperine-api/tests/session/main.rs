@@ -5,6 +5,8 @@ mod bindings;
 mod bound_dispatch;
 mod cancel;
 mod compiled_design;
+mod cosim;
+mod generic_mcu;
 mod deferred_where;
 mod event_arguments;
 mod fusion;

@@ -311,3 +311,20 @@ partialeq	the library trait of `==`, as NAME-08 AC 1 writes it in the name of it
 recordvalue	the library trait of a field of a record, as NAME-08 AC 4 writes it in the name of its test (part I §3.2.13)
 specialised	the class of a call whose signature has an elaboration-value type, as Part I section 3 rule 12 and the evaluator write it (P3.3)
 specialisations	the functions made once per tuple of type arguments, const arguments and leaf sets, and their limit, as Appendix C.2 and `EvaluationLimits` write it (P3.8)
+cosim	the co-simulation interface of an extern module (`extern "cosim"`, §8.5.8): a foreign device in the microstep loop
+osdi	the Open Source Device Interface of compact models, the ABI an `extern "osdi"` module names (§8.5.8)
+mcu	a microcontroller unit: the generic MCU of `std::mcu`, whose firmware runs as an `extern "cosim"` module, and the crate `piperine-mcu`
+anew	once more, from the start: a library rebuilt on disk is mapped anew (`rebuilt_file_loads_anew`)
+descriptor	the `Library` a device library returns from `piperine_abi_1` and the default shapes it holds (ABI §2): what an external module's interface is checked against
+gpio	a general-purpose input/output pad of a microcontroller
+hal	a hardware abstraction layer (`embedded-hal`)
+ms	milliseconds, as `embedded_hal::delay::DelayNs::delay_ms` names them
+millis	the milliseconds since the start, as Arduino's `millis()` names them
+micros	the microseconds since the start, as Arduino's `micros()` names them
+writeln	the line-writing macro of `core::fmt`, `writeln!`
+dev	a development-only dependency, Cargo's `[dev-dependencies]` table (mcu-cosim)
+vdd	the positive supply node of a model, a port of `std::mcu::GenericMcu` and of the converters of §22.4 (mcu-cosim)
+vss	the reference node of `std::mcu::GenericMcu`: its ADC, DACs and pull-downs (mcu-cosim)
+ron	the on resistance of a driving pad, a param of `std::mcu::GenericMcu` (mcu-cosim)
+rpull	the resistance of a pull-up or pull-down, a param of `std::mcu::GenericMcu` (mcu-cosim)
+rdac	the output resistance of a DAC, a param of `std::mcu::GenericMcu` (mcu-cosim)

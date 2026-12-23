@@ -177,6 +177,7 @@ ParamSource	-	exception	the origin is read as its text, `ParamInfo.origin`
 ParamPath	-	exception	resolved param paths are internal to request and action validation
 ParamPath::derived	-	exception	resolved param paths are internal to request and action validation
 ParamPath::is_structural	-	exception	resolved param paths are internal to request and action validation
+ParamPath::selects_body	-	exception	resolved param paths are internal to request and action validation
 ParamPath::label	-	exception	resolved param paths are internal to request and action validation
 ParamPath::refuse_structural	-	exception	resolved param paths are internal to request and action validation
 ParamPath::resolve	-	exception	resolved param paths are internal to request and action validation

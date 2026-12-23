@@ -17,7 +17,7 @@ use crate::request::{RequestAnalysis, RunSpec};
 pub(crate) struct ResolvedRequest<'r> {
     /// The columns of the result: the `print` entries, or the top's defaults.
     pub(super) probes: Vec<Probe>,
-    /// The record streams the request keeps.
+    /// The record streams the request keeps; every stream still, when the design links an extern device.
     pub(super) streams: Streams,
     /// The param a `dc` run sweeps.
     pub(super) swept: Option<ParamPath>,
@@ -40,7 +40,10 @@ impl<'r> ResolvedRequest<'r> {
     pub(crate) fn of(ir: &Arc<Ir>, spec: &'r RunSpec, probes: Vec<Probe>) -> Result<ResolvedRequest<'r>, Failure> {
         let top = ir.top().path();
         let mut streams = Streams::of(ir.clone());
-        streams.keep(&spec.streams)?;
+        // an extern device's streams are known once its library is open: `Session::bound` keeps the request's then
+        if !streams.awaits_external() {
+            streams.keep(&spec.streams)?;
+        }
         let swept = Session::swept_of(ir, spec)?;
         let texts = spec.param_texts.iter().map(|(entry, text)| Ok((ParamTarget::resolve_text(ir, top, entry)?, text.as_str()))).collect::<Result<Vec<_>, Failure>>()?;
         let params = spec.params.iter().map(|(entry, value)| Ok((ParamTarget::resolve(ir, top, entry)?, *value))).collect::<Result<Vec<_>, Failure>>()?;

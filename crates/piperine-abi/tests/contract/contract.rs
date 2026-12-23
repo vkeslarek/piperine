@@ -15,7 +15,7 @@ fn every_constant_has_its_pinned_value() {
         ("leaf", &[
             (leaf::BOOL, 1), (leaf::U8, 2), (leaf::U16, 3), (leaf::U32, 4), (leaf::U64, 5),
             (leaf::I8, 6), (leaf::I16, 7), (leaf::I32, 8), (leaf::I64, 9), (leaf::F32, 10),
-            (leaf::F64, 11),
+            (leaf::F64, 11), (leaf::TEXT, 12),
         ]),
         ("reaction_flag", &[(reaction_flag::IRREVERSIBLE, 1)]),
         ("status", &[(status::OK, 1), (status::FAULT, 2), (status::RESHAPE, 3), (status::FINISH, 4)]),

@@ -4,6 +4,7 @@ pub(super) mod body;
 mod deferred_where;
 mod bundles;
 mod children;
+mod external;
 pub(super) mod generation;
 mod generic_bodies;
 pub(super) mod hoist;

@@ -22,6 +22,7 @@ piperine-language-fixtures = { path = "../piperine-language-fixtures" }
 piperine-parity = { path = "../piperine-parity" }
 piperine-digital-solver = { path = "../piperine-digital-solver" }
 piperine-heap-fixtures = { path = "../piperine-heap-fixtures" }
+piperine-mcu-fixtures = { path = "../piperine-mcu-fixtures" }
 tempfile.workspace = true
 
 [lints]

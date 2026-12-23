@@ -10,6 +10,7 @@
 // builders it names, included by path as the parity targets do.
 mod clock;
 mod half_bridge;
+mod mcu_cosim;
 mod package;
 mod pi_loop;
 mod pwm_filter;

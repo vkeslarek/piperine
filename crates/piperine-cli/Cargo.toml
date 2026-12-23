@@ -19,6 +19,8 @@ piperine-transpile = { path = "../piperine-transpile" }
 # The twins' corpus layout (`Corpus`), read by the twins target.
 piperine-parity = { path = "../piperine-parity" }
 tempfile.workspace = true
+# The cosim fixture libraries a `run` of an extern module links.
+piperine-mcu-fixtures = { path = "../piperine-mcu-fixtures" }
 
 # Runs by name, not by `cargo test` (MD-77; registered in `suite_hygiene.rs`).
 [[test]]
