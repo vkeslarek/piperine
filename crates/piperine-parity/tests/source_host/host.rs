@@ -8,7 +8,7 @@ use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use piperine_api::{NodeSource, RequestOverrides, ApiProject, Record, RecordSink, Session, Table};
+use piperine_api::{NodeSource, RequestOverrides, Project, Record, RecordSink, Session, Table};
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::host::HostRun;
 use piperine_parity::ngspice::{Ngspice, NgspiceReference};
@@ -28,7 +28,7 @@ impl HostDrivenRc {
     /// A session of `RcTop` with `overrides` on top of the top and the print.
     fn session(overrides: RequestOverrides) -> Session {
         let path: PathBuf = [env!("CARGO_MANIFEST_DIR"), "tests", "source_host", "rc_top.msl"].iter().collect();
-        let project = ApiProject::file(&path).unwrap_or_else(|f| panic!("project: {f}"));
+        let project = Project::file(&path).unwrap_or_else(|f| panic!("project: {f}"));
         let overrides = RequestOverrides { top: Some("RcTop".to_string()), print: vec!["out".to_string()], ..overrides };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("request: {f}"));
         Session::open(&project, &spec, &HostRun::settings()).unwrap_or_else(|f| panic!("open: {f}"))

@@ -10,7 +10,7 @@ use crate::support;
 
 use std::path::{Path, PathBuf};
 
-use piperine::{TableCell, RequestOverrides, ApiProject, Session};
+use piperine::{TableCell, RequestOverrides, Project, Session};
 use piperine_cli::{Cli, Invocation};
 use piperine_language::elaboration::Elaborator;
 use piperine_language::pom::Design;
@@ -54,7 +54,7 @@ impl BuiltFiles {
     /// Opens a session of `model` building into a new cache directory.
     fn of(model: &Model, overrides: &RequestOverrides) -> BuiltFiles {
         let cache = FreshCache::seeded();
-        let project = ApiProject::file(model.opened_path()).unwrap_or_else(|failure| panic!("{failure}"));
+        let project = Project::file(model.opened_path()).unwrap_or_else(|failure| panic!("{failure}"));
         let spec = project.request(None, &RequestOverrides { ..overrides.clone() }).unwrap_or_else(|failure| panic!("{failure}"));
         Session::open(&project, &spec, &cache.settings()).unwrap_or_else(|failure| panic!("{failure}"));
         let mut files = Vec::new();

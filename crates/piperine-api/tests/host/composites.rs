@@ -8,7 +8,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use piperine_api::{CellShape, TableCell, Failure, ApiRecordField, RequestOverrides, ParamValue, ApiProject, Record, Session};
+use piperine_api::{CellShape, TableCell, Failure, RecordField, RequestOverrides, ParamValue, Project, Record, Session};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Kept;
 
@@ -28,7 +28,7 @@ impl Host {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, DESIGN).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("transient".into()), stop: Some(2e-7), max_step: Some(1e-8), ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
@@ -46,7 +46,7 @@ impl Host {
     }
 
     /// The `seen` record of the run.
-    fn seen(&mut self) -> Vec<(String, ApiRecordField)> {
+    fn seen(&mut self) -> Vec<(String, RecordField)> {
         let kept = Rc::new(RefCell::new(Kept::default()));
         self.session.run(kept.clone()).unwrap_or_else(|f| panic!("{f}"));
         let records = kept.borrow().0.clone();
@@ -61,7 +61,7 @@ struct Seen;
 
 impl Seen {
     /// The field `name` of `fields`; the test fails naming it when there is none.
-    fn of<'a>(fields: &'a [(String, ApiRecordField)], name: &str) -> &'a ApiRecordField {
+    fn of<'a>(fields: &'a [(String, RecordField)], name: &str) -> &'a RecordField {
         &fields.iter().find(|(n, _)| n == name).unwrap_or_else(|| panic!("no field {name} in {fields:?}")).1
     }
 }
@@ -90,12 +90,12 @@ fn a_host_sets_a_composite_param_by_leaf_and_checks_its_where() {
     assert_eq!(host.refused("Top.t.1", 2.0).0, "E0802", "a bool leaf holds 0 or 1");
     // the run reads what was written: g.a = 7, num[2] = 0.5, t.1 = true, g.on = true, the rest the defaults
     let seen = host.seen();
-    assert_eq!(Seen::of(&seen, "a"), &ApiRecordField::Integer(7));
-    assert_eq!(Seen::of(&seen, "n"), &ApiRecordField::Real(0.5));
-    assert_eq!(Seen::of(&seen, "t1"), &ApiRecordField::Bool(true));
-    assert_eq!(Seen::of(&seen, "armed"), &ApiRecordField::Bool(true));
-    assert_eq!(Seen::of(&seen, "b"), &ApiRecordField::Real(0.5), "g.b is the default");
-    assert_eq!(Seen::of(&seen, "t0"), &ApiRecordField::Integer(4), "t.0 is the default");
+    assert_eq!(Seen::of(&seen, "a"), &RecordField::Integer(7));
+    assert_eq!(Seen::of(&seen, "n"), &RecordField::Real(0.5));
+    assert_eq!(Seen::of(&seen, "t1"), &RecordField::Bool(true));
+    assert_eq!(Seen::of(&seen, "armed"), &RecordField::Bool(true));
+    assert_eq!(Seen::of(&seen, "b"), &RecordField::Real(0.5), "g.b is the default");
+    assert_eq!(Seen::of(&seen, "t0"), &RecordField::Integer(4), "t.0 is the default");
 }
 
 #[test]
@@ -125,7 +125,7 @@ impl Carried {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, CARRIED).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides {
             top: Some("Top".into()),
             analysis: Some("transient".into()),
@@ -228,7 +228,7 @@ impl Printed {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, text).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides {
             top: Some("Top".into()),
             analysis: Some("op".into()),

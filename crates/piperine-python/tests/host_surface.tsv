@@ -6,39 +6,39 @@ AliasInfo	AliasInfo.bindings	bound	a field of the alias
 AliasInfo	AliasInfo.instances	bound	a field of the alias
 AliasInfo	AliasInfo.path	bound	a field of the alias
 AliasInfo	AliasInfo.target	bound	a field of the alias
-ApiHeld	-	exception	held-param bytes are internal to the analysis runner
-ApiHeld::bytes_at	-	exception	held-param bytes are internal to the analysis runner
-ApiHeld::cell_at	-	exception	held-param bytes are internal to the analysis runner
-ApiHeld::new	-	exception	held-param bytes are internal to the analysis runner
-ApiHeld::value_at	-	exception	held-param bytes are internal to the analysis runner
-ApiProject	Project	bound	the project facade
-ApiProject::at	Project.open	bound	the Python constructor opens a package directory
-ApiProject::check	Project.check	bound	a Checked dataclass; several failures as ExceptionGroup
-ApiProject::design	-	exception	the elaborated Design is internal to session and check
-ApiProject::directory	Project.directory	bound	a property as pathlib.Path
-ApiProject::discover	-	exception	package discovery upward is the CLI project search; Project.open opens the named path
-ApiProject::faults	-	exception	check and request already return the structured faults
-ApiProject::file	Project.open	bound	the Python constructor opens a lone file
-ApiProject::name	Project.name	bound	a property
-ApiProject::request	Project.session	bound	selects the run and opens a session
-ApiProject::runs	Project.runs	bound	a property listing the run names
-ApiRecordField	-	exception	record fields arrive as typed Python values, not mirror classes
-ApiVerdict	Verdict	bound	the judged verdict
-ApiVerdict	Verdict.checks	bound	a field of the judged verdict
-ApiVerdict	Verdict.covers	bound	a field of the judged verdict
-ApiVerdict	Verdict.failed	bound	a field of the judged verdict
-ApiVerdict	Verdict.fatal	bound	a field of the judged verdict
-ApiVerdict	Verdict.passed	bound	a field of the judged verdict
-ApiVerdict	Verdict.targets	bound	a field of the judged verdict
-ApiVerdict::checks	Verdict.checks	bound	the method's value is the field on the judged verdict
-ApiVerdict::covers	Verdict.covers	bound	the method's value is the field on the judged verdict
-ApiVerdict::failed	Verdict.failed	bound	the method's value is the field on the judged verdict
-ApiVerdict::fatal	Verdict.fatal	bound	the method's value is the field on the judged verdict
-ApiVerdict::is_fatal	-	exception	the fatal record is read through Verdict.fatal
-ApiVerdict::judge	Session.verdict	bound	the verdict of the completed run
-ApiVerdict::new	-	exception	verdict construction is internal to ApiVerdict::judge
-ApiVerdict::passed	Verdict.passed	bound	the method's value is the field on the judged verdict
-ApiVerdict::targets	Verdict.targets	bound	the method's value is the field on the judged verdict
+Held	-	exception	held-param bytes are internal to the analysis runner
+Held::bytes_at	-	exception	held-param bytes are internal to the analysis runner
+Held::cell_at	-	exception	held-param bytes are internal to the analysis runner
+Held::new	-	exception	held-param bytes are internal to the analysis runner
+Held::value_at	-	exception	held-param bytes are internal to the analysis runner
+Project	Project	bound	the project facade
+Project::at	Project.open	bound	the Python constructor opens a package directory
+Project::check	Project.check	bound	a Checked dataclass; several failures as ExceptionGroup
+Project::design	-	exception	the elaborated Design is internal to session and check
+Project::directory	Project.directory	bound	a property as pathlib.Path
+Project::discover	-	exception	package discovery upward is the CLI project search; Project.open opens the named path
+Project::faults	-	exception	check and request already return the structured faults
+Project::file	Project.open	bound	the Python constructor opens a lone file
+Project::name	Project.name	bound	a property
+Project::request	Project.session	bound	selects the run and opens a session
+Project::runs	Project.runs	bound	a property listing the run names
+RecordField	-	exception	record fields arrive as typed Python values, not mirror classes
+Verdict	Verdict	bound	the judged verdict
+Verdict	Verdict.checks	bound	a field of the judged verdict
+Verdict	Verdict.covers	bound	a field of the judged verdict
+Verdict	Verdict.failed	bound	a field of the judged verdict
+Verdict	Verdict.fatal	bound	a field of the judged verdict
+Verdict	Verdict.passed	bound	a field of the judged verdict
+Verdict	Verdict.targets	bound	a field of the judged verdict
+Verdict::checks	Verdict.checks	bound	the method's value is the field on the judged verdict
+Verdict::covers	Verdict.covers	bound	the method's value is the field on the judged verdict
+Verdict::failed	Verdict.failed	bound	the method's value is the field on the judged verdict
+Verdict::fatal	Verdict.fatal	bound	the method's value is the field on the judged verdict
+Verdict::is_fatal	-	exception	the fatal record is read through Verdict.fatal
+Verdict::judge	Session.verdict	bound	the verdict of the completed run
+Verdict::new	-	exception	verdict construction is internal to Verdict::judge
+Verdict::passed	Verdict.passed	bound	the method's value is the field on the judged verdict
+Verdict::targets	Verdict.targets	bound	the method's value is the field on the judged verdict
 CellShape	-	exception	composite layout decoding is internal to the typed value adapter
 CellShape::can_hold_leaf	-	exception	composite layout decoding is internal to the typed value adapter
 CellShape::decode	-	exception	composite layout decoding is internal to the typed value adapter
@@ -185,7 +185,7 @@ Record	Record.iteration	bound	a field of the delivered record
 Record	Record.stream	bound	a field of the delivered record
 Record	Record.time	bound	a field of the delivered record
 Record::holds	Record.field	bound	a Python mapping lookup over the ordered fields
-Record::is_passing_check	-	exception	verdict judging is internal to ApiVerdict
+Record::is_passing_check	-	exception	verdict judging is internal to Verdict
 RecordSink	-	exception	the sink is internal; Python sees the delivered record order
 RequestAnalysis	-	exception	the analysis is a request keyword, not a Python class
 RequestAnalysis::NAMES	-	exception	the analysis names are request keywords
@@ -197,8 +197,8 @@ RenderNumber	-	exception	the text of a cell is the library's one text for a term
 RenderNumber::text	-	exception	the text of a cell is the library's one text for a terminal and a file; Python reads typed cells
 RunSpec	-	exception	the validated request is internal; Python supplies the same keys
 RunSpec::from_flags	-	exception	flags are Python keywords on the session
-RunSpec::merged	-	exception	request merging is internal to ApiProject::request
-RunSpec::read	-	exception	the run table is read by ApiProject::request
+RunSpec::merged	-	exception	request merging is internal to Project::request
+RunSpec::read	-	exception	the run table is read by Project::request
 RunTiming	-	exception	the timing of a run's phases is the Rust bench's measurement; a Python host times its own run
 RunTiming::setup	-	exception	the timing of a run's phases is the Rust bench's measurement
 RunTiming::steps	-	exception	the timing of a run's phases is the Rust bench's measurement

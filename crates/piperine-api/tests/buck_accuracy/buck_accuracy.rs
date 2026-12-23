@@ -12,7 +12,7 @@ use std::path::Path;
 use std::rc::Rc;
 use std::sync::OnceLock;
 
-use piperine_api::{TableCell, RequestOverrides, ApiProject, Session, Table};
+use piperine_api::{TableCell, RequestOverrides, Project, Session, Table};
 use piperine_solver::protocol::{InstantCause, StepEnd};
 use piperine_transpile::Settings;
 use piperine_parity::sinks::Ignore;
@@ -50,7 +50,7 @@ impl Run {
     fn with_max_step(max_step: f64) -> Run {
         let buck = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/buck");
         let cache = tempfile::tempdir().expect("tmp");
-        let project = ApiProject::at(&buck).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::at(&buck).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides {
             stop: Some(100e-6),
             max_step: Some(max_step),

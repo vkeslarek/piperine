@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use piperine_api::{TableCell, Failure, ApiRecordField, NodeSource, RequestOverrides, ApiProject as HostProject, Record, RecordSink, Session, Streams};
+use piperine_api::{TableCell, Failure, RecordField, NodeSource, RequestOverrides, Project as HostProject, Record, RecordSink, Session, Streams};
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::project::ParityProject;
 use piperine_solver::prelude::{AcSweepAnalysisOptions, AnalogVariable, AnalysisContext, NodeIdentifier};
@@ -120,7 +120,7 @@ impl Model {
             .map(|r| r.unwrap_or_else(|f| panic!("{f}")))
             .filter(|r| r.stream == name)
             .map(|r| r.fields.into_iter().map(|(field, value)| match value {
-                ApiRecordField::Integer(value) => (field, value),
+                RecordField::Integer(value) => (field, value),
                 other => panic!("no integer field `{field}`: {other:?}"),
             }).collect())
             .collect()
@@ -153,7 +153,7 @@ fn a_counter_over_a_project_byte_nature_commits_and_records() {
         .map(|r| r.unwrap_or_else(|f| panic!("{f}")))
         .filter(|r| r.stream == "seen")
         .map(|r| match r.fields.iter().find(|(name, _)| name == "count") {
-            Some((_, ApiRecordField::Integer(value))) => *value,
+            Some((_, RecordField::Integer(value))) => *value,
             other => panic!("no integer field `count`: {other:?}"),
         })
         .collect();

@@ -1,6 +1,6 @@
 //! Scope: the ngspice twins through the user's entry point. Each twin of
 //! `tests/e2e/twins/` runs the command its `<name>.command` holds, parsed with the binary's own
-//! parser, through `piperine::` (`ApiProject`, `Session`) as the compiled design, and the table
+//! parser, through `piperine::` (`Project`, `Session`) as the compiled design, and the table
 //! it gives is held to what ngspice computes for the twin's `.cir` under the `ToleranceContract`.
 //! `piperine-parity` stays the harness (corpus, ngspice, contract); the `parity_*` targets there keep
 //! their own comparisons. One test per twin, named after it; ngspice runs once per twin.
@@ -9,7 +9,7 @@ use std::cell::{Cell as Counter, RefCell};
 use std::path::Path;
 use std::rc::Rc;
 
-use piperine::{TableCell, Failure, RequestOverrides, ApiProject, Record, RecordSink, Session, Table};
+use piperine::{TableCell, Failure, RequestOverrides, Project, Record, RecordSink, Session, Table};
 use piperine_cli::{Cli, Invocation};
 use piperine_parity::compile_cache::FreshCache;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
@@ -77,7 +77,7 @@ impl Scenario {
     /// outlive the session).
     fn open(&self) -> Result<(Session, FreshCache), Failure> {
         let build = FreshCache::seeded();
-        let project = ApiProject::file(&self.twin.model())?;
+        let project = Project::file(&self.twin.model())?;
         let spec = project.request(None, &self.overrides)?;
         let session = Session::open(&project, &spec, &build.settings())?;
         Ok((session, build))

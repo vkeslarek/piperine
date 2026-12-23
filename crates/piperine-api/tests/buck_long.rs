@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 
 use piperine_heap_fixtures::HeapCounter;
 use piperine_digital_solver::landing::TimePointRule;
-use piperine_api::{TableCell, RequestOverrides, ApiProject, Record, RecordSink, Session, Table, TransientStatistics};
+use piperine_api::{TableCell, RequestOverrides, Project, Record, RecordSink, Session, Table, TransientStatistics};
 use piperine_solver::protocol::{SideLandingCause, StepEnd};
 use piperine_transpile::Settings;
 
@@ -57,7 +57,7 @@ impl Start {
         START.get_or_init(|| {
             let buck = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/buck");
             let cache = tempfile::tempdir().expect("tmp");
-            let project = ApiProject::at(&buck).unwrap_or_else(|f| panic!("{f}"));
+            let project = Project::at(&buck).unwrap_or_else(|f| panic!("{f}"));
             let overrides = RequestOverrides {
                 print_step: Some(1e-8),
                 print: ["buck.vout", "buck.ctl.reference", "mode", "pgood"].map(String::from).to_vec(),

@@ -6,7 +6,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use piperine_api::{ApiProject, ApiRecordField, RequestOverrides, Session};
+use piperine_api::{Project, RecordField, RequestOverrides, Session};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Kept;
 
@@ -25,7 +25,7 @@ impl ArmedDesign {
         let directory = tempfile::tempdir().expect("tmp");
         let file = directory.path().join("armed.msl");
         std::fs::write(&file, source).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides { analysis: Some("transient".into()), top: Some("Top".into()), stop: Some(60e-9), print: vec!["sel".into()], ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{argument}: {f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{argument}: {f}"));
@@ -33,7 +33,7 @@ impl ArmedDesign {
         session.run(kept.clone()).unwrap_or_else(|f| panic!("{argument}: {f}"));
         let records = kept.borrow().0.clone();
         records.iter().filter(|record| record.stream == "fired").map(|record| match record.fields.iter().find(|(name, _)| name == "t") {
-            Some((_, ApiRecordField::Real(t))) => *t,
+            Some((_, RecordField::Real(t))) => *t,
             other => panic!("{argument}: a real `t`, found {other:?}"),
         }).collect()
     }

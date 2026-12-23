@@ -21,7 +21,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::rc::Rc;
 
-use piperine::{ApiProject, Failure, RequestOverrides, Session};
+use piperine::{Project, Failure, RequestOverrides, Session};
 use piperine_parity::compile_cache::CompileCache;
 use support::records::KeptRecords;
 use support::book::{Block, Book};
@@ -224,7 +224,7 @@ fn the_library_refuses_and_fails_as_the_chapter_says() {
     let (_, actions) = listings.iter().find(|(name, _)| name == "actions").expect("the `actions` listing");
     let work = tempfile::Builder::new().prefix("piperine-host-claims-").tempdir().expect("a work directory");
     let directory = ListingDirectory::build(&book, actions, work.path());
-    let project = ApiProject::file(&directory.join("divider.msl")).unwrap_or_else(|failure| panic!("{failure}"));
+    let project = Project::file(&directory.join("divider.msl")).unwrap_or_else(|failure| panic!("{failure}"));
     let open = |overrides: RequestOverrides| {
         let spec = project.request(None, &overrides).unwrap_or_else(|failure| panic!("{failure}"));
         Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|failure| panic!("{failure}"))

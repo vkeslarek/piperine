@@ -9,7 +9,7 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use piperine_api::{TableCell, Failure, ApiProject, RenderNumber, RunSpec, Session, ApiVerdict};
+use piperine_api::{TableCell, Failure, Project, RenderNumber, RunSpec, Session, Verdict};
 use piperine_transpile::Settings;
 
 use crate::cli::Out;
@@ -97,14 +97,14 @@ impl TestCommand {
 
     /// One run executed and judged. The run's own output keys do not apply: no file is written,
     /// and the stream filter is cleared so that every check reaches the verdict.
-    fn judge(project: &ApiProject, spec: &RunSpec, settings: &Settings, err: &mut dyn Write) -> Result<ApiVerdict, Failure> {
+    fn judge(project: &Project, spec: &RunSpec, settings: &Settings, err: &mut dyn Write) -> Result<Verdict, Failure> {
         let mut spec = spec.clone();
         spec.csv = None;
         spec.records = None;
         spec.plot = None;
         spec.streams = Vec::new();
         let mut session = Session::open_announced(project, &spec, settings, &mut |top| RunCommand::announce(err, &spec.name, top))?;
-        let verdict = Rc::new(RefCell::new(ApiVerdict::new()));
+        let verdict = Rc::new(RefCell::new(Verdict::new()));
         let ran = session.run(verdict.clone());
         let verdict = verdict.borrow().clone();
         // a `fatal` ends the run with a verdict of its own; any other failure is a run that did not run

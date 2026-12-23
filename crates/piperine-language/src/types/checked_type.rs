@@ -183,14 +183,14 @@ impl Ord for Capture {
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct RecordType {
     /// The fields written at the call, each with the type of its value.
-    pub fields: Vec<RecordField>,
+    pub fields: Vec<RecordTypeField>,
     /// The type parameter of the named variadic the call forwards, `None` for a call that forwards none.
     pub forward: Option<DeclarationId>,
 }
 
 /// One field of an anonymous record type: its name and the type of its value.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
-pub struct RecordField {
+pub struct RecordTypeField {
     /// The field's name, as written (`level` of `level: 1`).
     pub name: String,
     /// The type of the field's value.

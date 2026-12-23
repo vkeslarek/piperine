@@ -7,7 +7,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use piperine_api::{TableCell, Failure, ApiRecordField, RequestOverrides, ParamPath, ParamValue, ApiProject, Record, Session, Table};
+use piperine_api::{TableCell, Failure, RecordField, RequestOverrides, ParamPath, ParamValue, Project, Record, Session, Table};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Kept;
 
@@ -23,7 +23,7 @@ impl ActionSession {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, DESIGN).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some(analysis.into()), ..extra };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"))
@@ -67,7 +67,7 @@ impl ActionOutput {
         records.iter().filter(|r| r.stream == "edge").collect()
     }
 
-    fn field<'a>(record: &'a Record, name: &str) -> &'a ApiRecordField {
+    fn field<'a>(record: &'a Record, name: &str) -> &'a RecordField {
         &record.fields.iter().find(|(n, _)| n == name).unwrap_or_else(|| panic!("no field {name} in {record:?}")).1
     }
 
@@ -109,10 +109,10 @@ fn a_drive_later_fires_a_reaction_at_its_time() {
     let edges = ActionOutput::edges(&records);
     assert_eq!(edges.len(), 1, "{records:?}");
     assert!((edges[0].time - 1e-6).abs() < 1e-12, "{:?}", edges[0]);
-    assert_eq!(ActionOutput::field(edges[0], "level"), &ApiRecordField::Integer(7));
+    assert_eq!(ActionOutput::field(edges[0], "level"), &RecordField::Integer(7));
     // the record reads `count` before its non-blocking assignment lands (the Book's Blinky prints
     // `count=0` at its first edge)
-    assert_eq!(ActionOutput::field(edges[0], "count"), &ApiRecordField::Integer(0));
+    assert_eq!(ActionOutput::field(edges[0], "count"), &RecordField::Integer(0));
 }
 
 #[test]

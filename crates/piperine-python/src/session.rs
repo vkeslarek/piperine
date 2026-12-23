@@ -17,7 +17,7 @@ use std::thread::{self, JoinHandle};
 
 use piperine_api::noise::NoiseReport;
 use piperine_api::{
-    ApiProject, ApiVerdict, Failure, Metadata, NodeSource, ParamValue, Record, RunSpec, Session,
+    Project, Verdict, Failure, Metadata, NodeSource, ParamValue, Record, RunSpec, Session,
     SessionBuilt, Settings, Table, TransientStatistics,
 };
 use pyo3::exceptions::PyTypeError;
@@ -38,7 +38,7 @@ enum Command {
     /// Open the selected request on the project.
     Open {
         /// The project the worker opens the session from.
-        project: Arc<ApiProject>,
+        project: Arc<Project>,
         /// The validated request.
         spec: RunSpec,
         /// The runtime settings.
@@ -239,7 +239,7 @@ impl SessionThread {
     }
 
     /// Opens the session on the worker and keeps its names and build provenance.
-    fn open(&mut self, project: &ApiProject, spec: &RunSpec, settings: &Settings) -> Result<OpenedSession, MappedFailure> {
+    fn open(&mut self, project: &Project, spec: &RunSpec, settings: &Settings) -> Result<OpenedSession, MappedFailure> {
         let session = Session::open(project, spec, settings).map_err(|failure| MappedFailure::of(&failure))?;
         let (built_kind, built_source) = match session.built() {
             SessionBuilt::Compiled { source } => ("compiled".to_string(), Some(source)),
@@ -276,7 +276,7 @@ struct SessionState {
     /// The records the run delivered, in order; kept after `close`.
     records: Vec<Record>,
     /// The verdict of the completed run; `None` before one and after a failed one.
-    verdict: Option<ApiVerdict>,
+    verdict: Option<Verdict>,
 }
 
 impl Drop for SessionState {
@@ -314,7 +314,7 @@ impl NativeSession {
     }
 
     /// Opens the run `run` (or the sole or named package run) with `keywords` over the request.
-    pub(crate) fn open(py: Python<'_>, project: Arc<ApiProject>, run: Option<String>, keywords: &Bound<'_, PyDict>) -> PyResult<NativeSession> {
+    pub(crate) fn open(py: Python<'_>, project: Arc<Project>, run: Option<String>, keywords: &Bound<'_, PyDict>) -> PyResult<NativeSession> {
         let keyword = KeywordOverrides::read(py, keywords)?;
         let spec = project.request(run.as_deref(), &keyword.overrides).map_err(|failure| FailureMap::keyword(py, &failure))?;
         let settings = Settings::from_environment().map_err(|error| FailureMap::raised(py, &Failure::Backend(error.to_string())))?;
@@ -453,7 +453,7 @@ impl NativeSession {
                 }
                 match outcome {
                     Ok(table) => {
-                        state.verdict = Some(ApiVerdict::judge(&state.records));
+                        state.verdict = Some(Verdict::judge(&state.records));
                         Ok(NativeTable { table })
                     }
                     Err(mapped) => Err(NativeSession::mapped(py, mapped)),

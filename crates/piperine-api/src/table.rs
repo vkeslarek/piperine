@@ -11,7 +11,7 @@ use crate::number_cell::{FloatCell, NumberCell, WideCell};
 use crate::failure::Failure;
 use crate::noise::NoiseReport;
 use crate::probe::Probe;
-use crate::held::ApiHeld;
+use crate::held::Held;
 use crate::session::ParamPath;
 use crate::session::observables::ObservablePath;
 
@@ -384,7 +384,7 @@ impl Table {
     }
 
     /// [`Table::transient`], a param no net holds read from `held` at each step's time.
-    pub fn transient_with(probes: &[Probe], result: &TransientAnalysisResult, held: &[ApiHeld]) -> Result<Table, Failure> {
+    pub fn transient_with(probes: &[Probe], result: &TransientAnalysisResult, held: &[Held]) -> Result<Table, Failure> {
         let mut columns = vec!["time".to_string()];
         columns.extend(probes.iter().map(Probe::label));
         let rows = result

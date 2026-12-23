@@ -2,10 +2,10 @@
 
 pub use crate::failure::Failure;
 pub use crate::request::{RequestAnalysis, RequestGrid, RequestOverrides, RunSpec};
-pub use crate::project::{Checked, ApiProject};
+pub use crate::project::{Checked, Project};
 pub use crate::session::{SessionBuilt, Session};
 pub use crate::settings::Settings;
 pub use crate::probe::Probe;
-pub use crate::record::{ApiRecordField, Record, RecordSink, Streams};
+pub use crate::record::{RecordField, Record, RecordSink, Streams};
 pub use crate::table::{TableCell, Table};
-pub use crate::verdict::ApiVerdict;
+pub use crate::verdict::Verdict;

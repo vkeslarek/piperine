@@ -6,7 +6,7 @@
 //! within 128 +- 3, and the output within 0.5 V +- 50 mV (25 mV of ripple, 20 mV of limit cycle,
 //! one LSB) once the loop has settled, from 50 us.
 
-use piperine::{ApiRecordField, Record};
+use piperine::{RecordField, Record};
 use piperine_parity::scenario::{CompletedRun, Stimulus};
 
 use crate::suite::{Scenario, Suite};
@@ -110,7 +110,7 @@ impl Samples {
     /// The integer field `name` of `record`.
     fn field(record: &Record, name: &str) -> i64 {
         match record.fields.iter().find(|(label, _)| label == name).map(|(_, value)| value) {
-            Some(ApiRecordField::Integer(value)) => *value as i64,
+            Some(RecordField::Integer(value)) => *value as i64,
             other => panic!("the `{}` record at {:e} s has no integer `{name}`: {other:?}", record.stream, record.time),
         }
     }
@@ -156,7 +156,7 @@ fn the_code_stays_within_three_of_128_after_50_microseconds() {
 fn every_regulated_check_passes_after_50_microseconds() {
     // IT-08 AC 3: after 50 us the `regulated` check delivers records, none before, and every one passes
     let ran = Suite::get().ran(PiLoopScenario::RUN);
-    let regulated: Vec<&Record> = ran.records.iter().filter(|record| record.stream == "checks" && record.fields.iter().any(|(name, field)| name == "name" && *field == ApiRecordField::Text("regulated".to_string()))).collect();
+    let regulated: Vec<&Record> = ran.records.iter().filter(|record| record.stream == "checks" && record.fields.iter().any(|(name, field)| name == "name" && *field == RecordField::Text("regulated".to_string()))).collect();
     let failed = regulated.iter().filter(|record| !record.is_passing_check()).count();
     println!("pi_loop: {} `regulated` records, {failed} failed", regulated.len());
     assert!(!regulated.is_empty(), "the `regulated` check delivered no record");

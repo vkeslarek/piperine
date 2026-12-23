@@ -77,7 +77,7 @@ impl PartPaths {
 
 /// One function value held at a path: what its call reads and why, and why its call emits.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(in crate::types) struct Held {
+pub(in crate::types) struct HeldFunction {
     /// The latest stage a call of the value reads.
     pub(in crate::types) stage: Stage,
     /// What set it.
@@ -90,21 +90,21 @@ pub(in crate::types) struct Held {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(in crate::types) struct HeldValues {
     /// The joined function value at each path.
-    at: BTreeMap<PartPath, Held>,
+    at: BTreeMap<PartPath, HeldFunction>,
 }
 
 impl HeldValues {
     /// One function value, `held`, at `path`.
-    pub(in crate::types) fn single(path: PartPath, held: Held) -> HeldValues {
+    pub(in crate::types) fn single(path: PartPath, held: HeldFunction) -> HeldValues {
         HeldValues { at: BTreeMap::from([(path, held)]) }
     }
 
     /// Holds `held` at `path`, joined with what is held there: the later stage (on a tie the first cause) and the first
     /// effect.
-    pub(in crate::types) fn join_at(&mut self, path: PartPath, held: Held) {
+    pub(in crate::types) fn join_at(&mut self, path: PartPath, held: HeldFunction) {
         let joined = match self.at.get(&path) {
-            Some(known) if held.stage > known.stage => Held { emits: known.emits.or(held.emits), ..held },
-            Some(known) => Held { emits: known.emits.or(held.emits), ..*known },
+            Some(known) if held.stage > known.stage => HeldFunction { emits: known.emits.or(held.emits), ..held },
+            Some(known) => HeldFunction { emits: known.emits.or(held.emits), ..*known },
             None => held,
         };
         self.at.insert(path, joined);
@@ -118,12 +118,12 @@ impl HeldValues {
     }
 
     /// The function value held at `path`, if any.
-    pub(in crate::types) fn at(&self, path: PartPath) -> Option<Held> {
+    pub(in crate::types) fn at(&self, path: PartPath) -> Option<HeldFunction> {
         self.at.get(&path).copied()
     }
 
     /// Every path that holds a function value, with it.
-    pub(in crate::types) fn iter(&self) -> impl Iterator<Item = (PartPath, Held)> + '_ {
+    pub(in crate::types) fn iter(&self) -> impl Iterator<Item = (PartPath, HeldFunction)> + '_ {
         self.at.iter().map(|(path, held)| (*path, *held))
     }
 }

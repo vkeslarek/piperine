@@ -10,7 +10,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use piperine_api::{TableCell, RequestOverrides, ApiProject, Session, Table};
+use piperine_api::{TableCell, RequestOverrides, Project, Session, Table};
 use piperine_solver::prelude::AnalysisContext;
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
@@ -74,7 +74,7 @@ impl Bistable {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, Bistable::text()).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides { top: Some("Top".into()), reltol: Some(Bistable::TIGHT), vntol: Some(Bistable::TIGHT), ..overrides };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));

@@ -6,7 +6,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use piperine_api::{ApiRecordField, RequestOverrides, ApiProject, Record, Session};
+use piperine_api::{RecordField, RequestOverrides, Project, Record, Session};
 use piperine_solver::protocol::SideAnalysisKind;
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Kept;
@@ -23,7 +23,7 @@ impl Bench {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, BENCH).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), print: vec!["a".into()], streams: streams.iter().map(|s| s.to_string()).collect(), ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
@@ -45,11 +45,11 @@ fn traces_are_recorded_only_for_a_named_stream() {
         assert_eq!(record.analysis, Some(SideAnalysisKind::OperatingPoint));
         assert!(record.iteration.is_some(), "a trace carries its Newton iteration");
         // the value field, then the site's text field
-        assert!(matches!(record.fields.as_slice(), [(v, ApiRecordField::Real(_)), (who, ApiRecordField::Text(text))] if v == "v" && who == "who" && text == "top"), "{:?}", record.fields);
+        assert!(matches!(record.fields.as_slice(), [(v, RecordField::Real(_)), (who, RecordField::Text(text))] if v == "v" && who == "who" && text == "top"), "{:?}", record.fields);
     }
     // the last evaluation is at the operating point, 0.3 V
     let last = named.last().expect("a record");
-    assert!(matches!(last.fields[0].1, ApiRecordField::Real(x) if (x - 0.3).abs() <= 1e-12), "{:?}", last.fields);
+    assert!(matches!(last.fields[0].1, RecordField::Real(x) if (x - 0.3).abs() <= 1e-12), "{:?}", last.fields);
     assert!(Bench::records(&[]).is_empty(), "no stream named, no trace");
     let other = Bench::records(&["aux"]);
     assert!(!other.is_empty() && other.iter().all(|record| record.stream == "aux"), "only `aux` named: no `conv` record arrives, {other:?}");

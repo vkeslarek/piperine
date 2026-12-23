@@ -9,7 +9,7 @@ use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use piperine_api::{TableCell, Failure, RequestOverrides, ApiProject, Record, RecordSink, Session, Table};
+use piperine_api::{TableCell, Failure, RequestOverrides, Project, Record, RecordSink, Session, Table};
 use piperine_solver::protocol::ObservationKind;
 use piperine_transpile::Settings;
 use piperine_parity::compile_cache::CompileCache;
@@ -41,7 +41,7 @@ impl Hiss {
 
     /// The noise run of `top` measuring `output`: its session and table, or the failure.
     fn run(top: &str, output: &str) -> Result<(Session, Table), Failure> {
-        let project = ApiProject::file(&Self::path()).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&Self::path()).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides { top: Some(top.into()), analysis: Some("noise".into()), output: Some(output.into()), from: Some(1e3), to: Some(1e6), per_decade: Some(1), ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &Self::settings())?;
@@ -51,7 +51,7 @@ impl Hiss {
 
     /// The table of the run `overrides` of `top`, printing `signal`.
     fn table(top: &str, signal: &str, overrides: RequestOverrides) -> Table {
-        let project = ApiProject::file(&Self::path()).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&Self::path()).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides { top: Some(top.into()), print: vec![signal.into()], ..overrides };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &Self::settings()).unwrap_or_else(|f| panic!("{f}"));

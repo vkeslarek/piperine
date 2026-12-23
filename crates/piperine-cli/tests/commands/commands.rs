@@ -115,7 +115,7 @@ fn check_writes_the_host_report_byte_for_byte() {
     // T4/PYH-06.2: `piperine check` writes the host library's one report; the one-error
     // `type_error` fixture is the oracle, so the CLI bytes and `Failure::report` must be equal.
     let project = ProjectDirectory::fixture("type_error");
-    let failures = piperine_api::ApiProject::at(&project).expect("the fixture opens").check().expect_err("the fixture has one error");
+    let failures = piperine_api::Project::at(&project).expect("the fixture opens").check().expect_err("the fixture has one error");
     assert_eq!(failures.len(), 1, "one error");
     let expected = failures[0].report();
     let out = PiperineProcess::piperine_shared(&project, &["check"]);

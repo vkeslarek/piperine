@@ -23,19 +23,19 @@ pub mod test;
 
 use std::path::Path;
 
-use piperine_api::{Failure, RequestOverrides, ApiProject, RunSpec};
+use piperine_api::{Failure, RequestOverrides, Project, RunSpec};
 
 /// Where a command finds its project.
 pub struct Locate;
 
 impl Locate {
     /// The package at `dir`, else the nearest one upward from the working directory.
-    pub fn package(dir: Option<&Path>) -> Result<ApiProject, Failure> {
+    pub fn package(dir: Option<&Path>) -> Result<Project, Failure> {
         match dir {
-            Some(dir) => ApiProject::at(dir),
+            Some(dir) => Project::at(dir),
             None => {
                 let here = std::env::current_dir().map_err(|error| Failure::Io { path: ".".into(), error })?;
-                ApiProject::discover(&here)
+                Project::discover(&here)
             }
         }
     }
@@ -48,7 +48,7 @@ impl Select {
     /// The runs named, in the order given, or every run in manifest order when none is named.
     /// A name that is no run is `Failure::NoRun` (a usage error); a malformed run table is its
     /// first fault.
-    pub fn runs(project: &ApiProject, names: &[String]) -> Result<Vec<RunSpec>, Failure> {
+    pub fn runs(project: &Project, names: &[String]) -> Result<Vec<RunSpec>, Failure> {
         if names.is_empty() {
             if let Some(first) = project.faults().into_iter().next() {
                 return Err(first);

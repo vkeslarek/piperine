@@ -15,7 +15,7 @@ use std::process::Command;
 use std::rc::Rc;
 use std::time::Instant;
 
-use piperine_api::{NodeSource, RequestOverrides, ApiProject, Session};
+use piperine_api::{NodeSource, RequestOverrides, Project, Session};
 use piperine_transpile::Settings;
 use piperine_parity::sinks::Ignore;
 
@@ -70,7 +70,7 @@ impl PowerStage {
     /// The accepted steps and the wall time of one run of Piperine on the design.
     fn piperine_run() -> Measured {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/power_stage");
-        let project = ApiProject::file(&dir.join("power_stage.msl")).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&dir.join("power_stage.msl")).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides {
             top: Some("PowerStage".into()),
             analysis: Some("transient".into()),

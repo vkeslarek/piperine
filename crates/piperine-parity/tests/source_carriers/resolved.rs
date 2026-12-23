@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use piperine_api::{TableCell, Failure, ApiRecordField, RequestOverrides, ApiProject as HostProject, Record, RecordSink, Session, Streams};
+use piperine_api::{TableCell, Failure, RecordField, RequestOverrides, Project as HostProject, Record, RecordSink, Session, Streams};
 use piperine_parity::project::ParityProject;
 
 use piperine_parity::mixed_design;
@@ -90,7 +90,7 @@ impl Model {
                 r.fields
                     .into_iter()
                     .map(|(field, value)| match value {
-                        ApiRecordField::Real(value) => (field, value),
+                        RecordField::Real(value) => (field, value),
                         other => panic!("no real field `{field}`: {other:?}"),
                     })
                     .collect()

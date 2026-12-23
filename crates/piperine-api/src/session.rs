@@ -47,7 +47,7 @@ use transient::TransientRunner;
 use crate::failure::Failure;
 use crate::fusion::{FusionDecision, FusionRunReport};
 use crate::noise::{NoiseProbe, NoiseReport};
-use crate::held::ApiHeld;
+use crate::held::Held;
 use crate::host::{HostAction, TimedChange, TimedSet};
 use crate::metadata::{DeclaredAlias, Metadata};
 use crate::leaf_input::LeafInput;
@@ -60,7 +60,7 @@ use crate::record::{Record, RecordDelivery, RecordSink, Streams};
 use crate::record_file::RecordFile;
 use crate::table::Table;
 use crate::table_file::TableFile;
-use crate::project::ApiProject;
+use crate::project::Project;
 use crate::request::{RequestAnalysis, RequestOptions, RunSpec};
 use crate::source::NodeSources;
 use crate::statistics::TransientStatistics;
@@ -407,14 +407,14 @@ impl Session {
 
 impl Session {
     /// `spec` of `project`, from source to a bound circuit of the compiled design; `settings` locate `rustc` and the cache.
-    pub fn open(project: &ApiProject, spec: &RunSpec, settings: &Settings) -> Result<Session, Failure> {
+    pub fn open(project: &Project, spec: &RunSpec, settings: &Settings) -> Result<Session, Failure> {
         Session::open_announced(project, spec, settings, &mut |_| {})
     }
 
     /// [`Session::open`], calling `compiling` with the top's name once, before `rustc` runs, when
     /// the transpiler builds a design the cache does not hold: a host says so
     /// while the build runs, not after.
-    pub fn open_announced(project: &ApiProject, spec: &RunSpec, settings: &Settings, compiling: &mut dyn FnMut(&str)) -> Result<Session, Failure> {
+    pub fn open_announced(project: &Project, spec: &RunSpec, settings: &Settings, compiling: &mut dyn FnMut(&str)) -> Result<Session, Failure> {
         let opening = std::time::Instant::now();
         let (ir, top, aliases, front) = Session::elaborate_timed(project, spec)?;
         let probes = Session::probes_of(&ir, spec)?;
@@ -670,15 +670,15 @@ impl Session {
     }
 
     /// The stages before the design is built: the design of `spec` read, every item type-checked, its top
-    /// chosen, checked and elaborated. `open` and `ApiProject::check` run the same code, so a check
+    /// chosen, checked and elaborated. `open` and `Project::check` run the same code, so a check
     /// finds what a run would.
-    pub(crate) fn elaborate(project: &ApiProject, spec: &RunSpec) -> Result<(Arc<Ir>, String, Vec<DeclaredAlias>), Failure> {
+    pub(crate) fn elaborate(project: &Project, spec: &RunSpec) -> Result<(Arc<Ir>, String, Vec<DeclaredAlias>), Failure> {
         let (ir, top, aliases, _) = Session::elaborate_timed(project, spec)?;
         Ok((ir, top, aliases))
     }
 
     /// [`Session::elaborate`], with the time of its load, check and elaboration stages.
-    pub(crate) fn elaborate_timed(project: &ApiProject, spec: &RunSpec) -> Result<(Arc<Ir>, String, Vec<DeclaredAlias>, FrontEndTiming), Failure> {
+    pub(crate) fn elaborate_timed(project: &Project, spec: &RunSpec) -> Result<(Arc<Ir>, String, Vec<DeclaredAlias>, FrontEndTiming), Failure> {
         let mut clock = StageClock::start();
         let design = project.design(spec)?;
         let load = clock.since_last();
@@ -718,7 +718,7 @@ impl Session {
     /// The stages of an open up to `last` and no further: what a bench that times one stage runs at a size whose later
     /// stages it need not pay. The time of each stage run, the others zero; `Build` and `Library` run the compile
     /// whole, `Bind` is [`Session::open`] itself.
-    pub fn open_until(project: &ApiProject, spec: &RunSpec, settings: &Settings, last: CompileStage) -> Result<CompileTiming, Failure> {
+    pub fn open_until(project: &Project, spec: &RunSpec, settings: &Settings, last: CompileStage) -> Result<CompileTiming, Failure> {
         if last == CompileStage::Bind {
             return Session::open(project, spec, settings).map(|session| session.compile_timing());
         }
@@ -903,7 +903,7 @@ impl Session {
 
     /// The params `print` names that no net of the circuit holds, and every composite param it names, each with the
     /// value the table gives it and the changes of `timed`: a row reads them from here.
-    fn held_params(&self, circuit: &CircuitInstance, timed: &[TimedChange]) -> Result<Vec<ApiHeld>, Failure> {
+    fn held_params(&self, circuit: &CircuitInstance, timed: &[TimedChange]) -> Result<Vec<Held>, Failure> {
         let nets = circuit.bound().digital.plan().nets.iter().map(|n| n.name.as_str()).collect::<Vec<_>>();
         self.probes
             .iter()
@@ -911,14 +911,14 @@ impl Session {
                 Probe::Param { path, value_type: ty } if !nets.contains(&path.as_str()) => {
                     let (instance, param) = path.rsplit_once('.')?;
                     let changes = timed.iter().filter(|t| t.change.instance == instance && t.change.param == param).map(|t| (t.at, t.change.value)).collect();
-                    Some(Ok(ApiHeld::new(path.clone(), ty.clone(), self.params.get(instance, param)?, changes)))
+                    Some(Ok(Held::new(path.clone(), ty.clone(), self.params.get(instance, param)?, changes)))
                 }
                 Probe::Shaped { path, shape, leaf, .. } => {
                     let (instance, param) = path.rsplit_once('.')?;
                     let initial = self.params.composite_bytes(instance, param)?.to_vec();
                     let ty = self.ir.instance_at(instance)?.body().params().iter().find(|p| p.name == param)?.value_type.clone();
                     let changes = timed.iter().filter(|t| t.change.instance == instance && t.change.param == param).filter_map(|t| Some((t.at, t.change.bytes.clone()?))).collect();
-                    Some(ApiHeld::composite(path.clone(), ty, shape, leaf.as_deref(), initial, changes))
+                    Some(Held::composite(path.clone(), ty, shape, leaf.as_deref(), initial, changes))
                 }
                 _ => None,
             })
@@ -926,7 +926,7 @@ impl Session {
     }
 
     /// The bytes of the held param at `path` at the start of a run, as a param's net holds them.
-    fn held_bytes(held: &[ApiHeld], path: &str) -> Option<Vec<u8>> {
+    fn held_bytes(held: &[Held], path: &str) -> Option<Vec<u8>> {
         held.iter().find(|h| h.path == path).map(|h| h.bytes_at(0.0))
     }
 
@@ -999,7 +999,7 @@ impl Session {
     /// is compiled only when the request sets a param and some placement derives a param; `settings` is asked for then and not
     /// otherwise, and nothing is built. Diagnostics are the `Failure` of a design that does not elaborate, as `Session::open`
     /// gives them.
-    pub fn describe(project: &ApiProject, spec: &RunSpec, settings: &dyn Fn() -> Result<Settings, Failure>) -> Result<(String, Metadata), Failure> {
+    pub fn describe(project: &Project, spec: &RunSpec, settings: &dyn Fn() -> Result<Settings, Failure>) -> Result<(String, Metadata), Failure> {
         let (ir, top, aliases) = Session::elaborate(project, spec)?;
         let mut table = Params::of(&ir);
         let sets_a_param = !spec.params.is_empty() || !spec.param_texts.is_empty();
@@ -1101,7 +1101,7 @@ mod tests {
             let file = dir.path().join("bench.msl");
             let text = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\npub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\nmodule Top() {\n    signal a: Electrical;\n    let v1 = Vsource(a, gnd) { dc: 1.0 };\n    let r1 = Resistor(a, gnd) { r: 1k };\n}\n";
             std::fs::write(&file, text).expect("write");
-            let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+            let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
             let overrides = crate::request::RequestOverrides { analysis: Some("transient".into()), stop: Some(1e-6), top: Some("Top".into()), ..Default::default() };
             let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
             let mut session = Session::open(&project, &spec, &piperine_parity::compile_cache::CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));

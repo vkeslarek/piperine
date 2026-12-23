@@ -1,5 +1,5 @@
 //! `Model`: a model of the Book written into a directory of its own and run through `piperine::`
-//! (`ApiProject`, `Session`), the way the host library runs it. A model is the Book's text, never a
+//! (`Project`, `Session`), the way the host library runs it. A model is the Book's text, never a
 //! copy a test wrote by hand: blocks come by id through `Inventory::checked_block`, so a block
 //! that moved or changed fails by name instead of running another text.
 
@@ -7,7 +7,7 @@ use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use piperine::{TableCell, Failure, Metadata, RequestOverrides, ApiProject, Record, Session, Table};
+use piperine::{TableCell, Failure, Metadata, RequestOverrides, Project, Record, Session, Table};
 use piperine_transpile::Settings;
 
 use super::book::Book;
@@ -162,8 +162,8 @@ impl Model {
     /// A session open on the model as `overrides` ask, before any run: what a test reads the metadata of, or sets a param of.
     pub fn opened(&self, overrides: RequestOverrides) -> Result<Session, Failure> {
         let project = match &self.opening {
-            Opening::File(path) => ApiProject::file(path)?,
-            Opening::Package(root) => ApiProject::at(root)?,
+            Opening::File(path) => Project::file(path)?,
+            Opening::Package(root) => Project::at(root)?,
         };
         let spec = project.request(self.named.as_deref(), &overrides)?;
         Session::open(&project, &spec, &Self::settings())

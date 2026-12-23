@@ -7,7 +7,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use piperine_api::{CsvTable, JsonRecord, RenderNumber, TableCell, Failure, ApiRecordField, RequestOverrides, ApiProject, Record, RecordSink, RunSpec, Session, Settings, Table, ApiVerdict};
+use piperine_api::{CsvTable, JsonRecord, RenderNumber, TableCell, Failure, RecordField, RequestOverrides, Project, Record, RecordSink, RunSpec, Session, Settings, Table, Verdict};
 
 use crate::cli::Out;
 use crate::commands::Locate;
@@ -75,7 +75,7 @@ struct LiveRecords {
 impl RecordSink for LiveRecords {
     /// Writes a record to its destination and retains the first fatal record or write error.
     fn record(&mut self, record: &Record) {
-        if self.fatal.is_none() && ApiVerdict::is_fatal(record) {
+        if self.fatal.is_none() && Verdict::is_fatal(record) {
             self.fatal = Some(record.clone());
         }
         if self.closed.is_some() {
@@ -120,7 +120,7 @@ impl RunCommand {
     /// `fatal at <t:e>: <msg>`: what a run says of the `fatal` record that ended it.
     pub(crate) fn fatal_line(record: &Record) -> String {
         let msg = record.fields.iter().find_map(|(name, field)| match field {
-            ApiRecordField::Text(text) if name == "msg" => Some(text.as_str()),
+            RecordField::Text(text) if name == "msg" => Some(text.as_str()),
             _ => None,
         });
         format!("fatal at {}: {}", RenderNumber::text(&TableCell::Real(record.time)), msg.unwrap_or(""))
@@ -229,7 +229,7 @@ impl RunCommand {
     }
 
     /// The run's request and the settings of this process's environment.
-    fn selected(&self, project: &ApiProject, name: Option<&str>) -> Result<(RunSpec, Settings), CommandRunStop> {
+    fn selected(&self, project: &Project, name: Option<&str>) -> Result<(RunSpec, Settings), CommandRunStop> {
         let spec = project.request(name, &self.overrides)?;
         let settings = Settings::from_environment().map_err(|error| CommandRunStop::Failed(Failure::Backend(error.to_string())))?;
         Ok((spec, settings))
@@ -243,7 +243,7 @@ impl RunCommand {
 
     /// What a relative output path is under: the project directory, the working
     /// directory for a lone file.
-    fn base(&self, project: &ApiProject) -> Result<PathBuf, Failure> {
+    fn base(&self, project: &Project) -> Result<PathBuf, Failure> {
         if self.lone().is_some() {
             return std::env::current_dir().map_err(|error| Failure::Io { path: PathBuf::from("."), error });
         }
@@ -259,9 +259,9 @@ impl RunCommand {
     /// The project: a lone file when the target ends in `.msl` (its run is made from the flags,
     /// named by the file's stem), else the package at `--project`, else the nearest one upward
     /// from here.
-    fn discover(&self) -> Result<ApiProject, Failure> {
+    fn discover(&self) -> Result<Project, Failure> {
         if let Some(file) = self.lone() {
-            return ApiProject::file(file);
+            return Project::file(file);
         }
         Locate::package(self.project.as_deref())
     }

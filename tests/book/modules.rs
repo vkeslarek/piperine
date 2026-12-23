@@ -7,7 +7,7 @@
 
 use crate::support;
 
-use piperine::{ApiRecordField, Failure, RequestOverrides, TableCell};
+use piperine::{RecordField, Failure, RequestOverrides, TableCell};
 use support::chapter::Chapter;
 use support::faulty::Faulty;
 use support::model::Model;
@@ -89,8 +89,8 @@ fn the_half_reactions_report_each_stage_in_time_order() {
     let ran = model.run(RequestOverrides { analysis: Some("transient".to_string()), stop: Some(20e-6), streams: vec!["half".to_string()], ..RequestOverrides::default() }).unwrap_or_else(|failure| panic!("{:?}", Refusal::of(Err(failure), "modules#2")));
     let half = ran.stream("half");
     assert_eq!(half.len(), 3, "one record per tap: {:?}", half.iter().map(|record| &record.fields).collect::<Vec<_>>());
-    let stages: Vec<ApiRecordField> = half.iter().map(|record| Fields::of(record, "stage").clone()).collect();
-    assert_eq!(stages, [ApiRecordField::Integer(1), ApiRecordField::Integer(2), ApiRecordField::Integer(3)], "the stages in order");
+    let stages: Vec<RecordField> = half.iter().map(|record| Fields::of(record, "stage").clone()).collect();
+    assert_eq!(stages, [RecordField::Integer(1), RecordField::Integer(2), RecordField::Integer(3)], "the stages in order");
     let times: Vec<f64> = half.iter().map(|record| Fields::real(record, "t")).collect();
     assert!(times.windows(2).all(|pair| pair[0] < pair[1]), "the edge reaches the taps one after another: {times:?}");
     // 0.69 times the Elmore delay of 3, 5 and 6 times r * c after the step at 1 us: the rule over-estimates a ladder

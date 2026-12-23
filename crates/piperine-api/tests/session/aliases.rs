@@ -3,7 +3,7 @@
 //! against its `where` and moving the origin to the host, and a `dc` sweep and a `sens` of an alias-bound param equal to
 //! those of the same design written out in full.
 
-use piperine_api::{AliasInfo, ApiProject, Failure, Metadata, ParamSource, RequestOverrides, Session, Table, TableCell};
+use piperine_api::{AliasInfo, Project, Failure, Metadata, ParamSource, RequestOverrides, Session, Table, TableCell};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
 use std::cell::RefCell;
@@ -33,7 +33,7 @@ impl AliasSession {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, text).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let spec = project.request(None, &RequestOverrides { top: Some("Top".into()), ..overrides }).unwrap_or_else(|f| panic!("{f}"));
         Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"))
     }

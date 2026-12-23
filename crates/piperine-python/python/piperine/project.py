@@ -1,6 +1,6 @@
 """Projects: opening a package or a lone file and checking it.
 
-The native class is the private mirror of ``ApiProject``; this module is its Python facade. A
+The native class is the private mirror of ``Project``; this module is its Python facade. A
 single check failure is raised as its mapped :class:`piperine.Failure`; several are raised as a
 Python :class:`ExceptionGroup`, preserving their order and individual codes.
 """

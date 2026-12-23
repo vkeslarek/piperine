@@ -10,7 +10,7 @@ use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use piperine_api::{ApiRecordField, ApiProject, Failure, Record, RecordSink, RequestOverrides, Session, Table, TableCell};
+use piperine_api::{RecordField, Project, Failure, Record, RecordSink, RequestOverrides, Session, Table, TableCell};
 use piperine_solver::prelude::{AnalysisContext, TransientAnalysisOptions};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
@@ -28,7 +28,7 @@ impl GridRun {
     }
 
     fn session(path: &Path, overrides: RequestOverrides) -> Session {
-        let project = ApiProject::file(path).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(path).unwrap_or_else(|f| panic!("{f}"));
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"))
     }
@@ -144,7 +144,7 @@ fn a_run_table_and_flags_give_equal_tables() {
     // LR-07 AC 2: `examples/rc`'s `step` (a `[run]` table with `print_step`) and the same run
     // given as flags on its bench are one table
     let rc = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/rc");
-    let project = ApiProject::at(&rc).unwrap_or_else(|f| panic!("{f}"));
+    let project = Project::at(&rc).unwrap_or_else(|f| panic!("{f}"));
     let spec = project.request(Some("step"), &RequestOverrides::default()).unwrap_or_else(|f| panic!("{f}"));
     let from_table = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}")).run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"));
     let bench = rc.join("benches/step.msl");
@@ -194,7 +194,7 @@ fn core05_ac3_dc_sweep_runs_design_record_stream_deliver() {
     let dir = tempfile::tempdir().expect("tmp");
     let file = dir.path().join("bench.msl");
     std::fs::write(&file, SWEPT_MONITOR).expect("write");
-    let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
     let overrides = RequestOverrides { analysis: Some("dc".into()), sweep: Some("Top.v1.dc".into()), from: Some(0.0), to: Some(1.0), step: Some(0.5), top: Some("Top".into()), print: vec!["a".into()], ..RequestOverrides::default() };
     let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
     let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
@@ -205,7 +205,7 @@ fn core05_ac3_dc_sweep_runs_design_record_stream_deliver() {
     let found: Vec<(f64, f64)> = records
         .iter()
         .map(|record| match record.fields.as_slice() {
-            [(name, ApiRecordField::Real(v))] if name == "v" => (record.time, *v),
+            [(name, RecordField::Real(v))] if name == "v" => (record.time, *v),
             other => panic!("one real `v`, found {other:?}"),
         })
         .collect();

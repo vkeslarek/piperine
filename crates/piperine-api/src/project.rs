@@ -1,4 +1,4 @@
-//! `ApiProject`: the package a command works on, its runs, and the crate graph of one run. A run with a bench roots its graph at the bench file, a crate named
+//! `Project`: the package a command works on, its runs, and the crate graph of one run. A run with a bench roots its graph at the bench file, a crate named
 //! `bench` that depends on the package under the package's name and on each of the package's
 //! direct dependencies under their names (Cargo's rule for an integration test); a run without
 //! one roots at the package's crate. A lone file is a bench of the package found upward from it,
@@ -19,7 +19,7 @@ use crate::session::Session;
 const BENCH: &str = "bench";
 const MANIFEST: &str = "Piperine.toml";
 
-/// What `ApiProject::check` found when every stage passed: the package and how much it covered.
+/// What `Project::check` found when every stage passed: the package and how much it covered.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Checked {
     /// The package's name; a lone file's stem.
@@ -35,7 +35,7 @@ pub struct Checked {
 
 /// A package, or a lone file, ready to run.
 #[derive(Debug)]
-pub struct ApiProject {
+pub struct Project {
     name: String,
     /// The package directory; a lone file's own directory when it has no package.
     directory: PathBuf,
@@ -45,15 +45,15 @@ pub struct ApiProject {
     manifest: Option<String>,
     /// The runs of the package's own manifest (a dependency's are never read).
     runs: Vec<RunSpec>,
-    /// The file `ApiProject::file` was given: the bench of every request.
+    /// The file `Project::file` was given: the bench of every request.
     lone: Option<PathBuf>,
 }
 
-impl ApiProject {
+impl Project {
     /// The package of the nearest `Piperine.toml` upward from `start` (`E0170` when none).
-    pub fn discover(start: &Path) -> Result<ApiProject, Failure> {
+    pub fn discover(start: &Path) -> Result<Project, Failure> {
         match ProjectRoot::find_root(start) {
-            Some(dir) => ApiProject::at(&dir),
+            Some(dir) => Project::at(&dir),
             None => {
                 let message = format!("no `{MANIFEST}` found in `{}` or any directory above it", start.display());
                 let diagnostic = Diagnostic::new("E0170", message, Span::new(0, 0), "a package holds a `Piperine.toml`");
@@ -63,13 +63,13 @@ impl ApiProject {
     }
 
     /// The package at `dir`; no search upward.
-    pub fn at(dir: &Path) -> Result<ApiProject, Failure> {
+    pub fn at(dir: &Path) -> Result<Project, Failure> {
         let packages = Resolver::resolve(dir, ResolverOptions::default()).map_err(Failure::Package)?;
         let root = &packages.packages[0];
         let file = root.directory.join(MANIFEST);
         let text = std::fs::read_to_string(&file).map_err(|error| Failure::Io { path: file.clone(), error })?;
         let runs = RunSpec::read(&text, &file).unwrap_or_default();
-        Ok(ApiProject {
+        Ok(Project {
             name: root.manifest.package.name.clone(),
             directory: root.directory.clone(),
             runs,
@@ -81,14 +81,14 @@ impl ApiProject {
 
     /// A lone file: a bench of the package found upward from its directory, a crate alone when
     /// there is none; a file under that package's `src/` is refused (`P0010`).
-    pub fn file(path: &Path) -> Result<ApiProject, Failure> {
+    pub fn file(path: &Path) -> Result<Project, Failure> {
         let file = path.canonicalize().map_err(|error| Failure::Io { path: path.to_path_buf(), error })?;
         let dir = file.parent().map(Path::to_path_buf).unwrap_or_default();
         let stem = file.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
         let Some(root) = ProjectRoot::find_root(&dir) else {
-            return Ok(ApiProject { name: stem, directory: dir, packages: None, manifest: None, runs: Vec::new(), lone: Some(file) });
+            return Ok(Project { name: stem, directory: dir, packages: None, manifest: None, runs: Vec::new(), lone: Some(file) });
         };
-        let mut project = ApiProject::at(&root)?;
+        let mut project = Project::at(&root)?;
         if file.starts_with(project.directory.join("src")) {
             let message = format!(
                 "`{}` is part of the crate of package `{}`, not a bench: run a file outside `src/`, or a run of the package",
@@ -196,7 +196,7 @@ impl ApiProject {
             return Ok(Design::load(bench.unwrap_or_default()));
         };
         let Some(bench) = bench else { return Ok(Design::load_crates(packages.graph.clone())) };
-        let graph = ApiProject::bench_graph(&bench, packages).map_err(|message| Failure::Host { code: "P0010", message })?;
+        let graph = Project::bench_graph(&bench, packages).map_err(|message| Failure::Host { code: "P0010", message })?;
         Ok(Design::load_crates(graph))
     }
 

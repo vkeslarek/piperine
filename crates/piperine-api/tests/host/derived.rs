@@ -6,7 +6,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use piperine_api::{TableCell, Failure, RequestOverrides, ApiProject, Session, Table};
+use piperine_api::{TableCell, Failure, RequestOverrides, Project, Session, Table};
 use piperine_transpile::Settings;
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
@@ -57,7 +57,7 @@ impl DerivedSession {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, text).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let print = if overrides.print.is_empty() { vec!["b".into()] } else { overrides.print.clone() };
         let overrides = RequestOverrides { top: Some("Top".into()), print, ..overrides };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
@@ -302,7 +302,7 @@ fn metadata_lists_a_derived_param_at_the_value_the_run_uses() {
     let dir = tempfile::tempdir().expect("tmp");
     let file = dir.path().join("bench.msl");
     std::fs::write(&file, DerivedSource::product_source()).expect("write");
-    let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
     let overrides = RequestOverrides { analysis: Some("op".into()), top: Some("Top".into()), params: vec![("Top.q".into(), 1500.0)], ..RequestOverrides::default() };
     let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
     let described = Session::describe(&project, &spec, &|| Ok(CompileCache::shared().settings())).unwrap_or_else(|f| panic!("{f}")).1;

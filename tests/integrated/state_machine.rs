@@ -5,7 +5,7 @@
 //! rules and fed what the table holds before each edge; the capacitor is judged against
 //! [`PiecewiseRc`] built on the reference's phases, under TRAN_VOLTAGE.
 
-use piperine::{TableCell, ApiRecordField, ParamValue, Record};
+use piperine::{TableCell, RecordField, ParamValue, Record};
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::scenario::{CompletedRun, NamedColumn, Stimulus};
 
@@ -220,7 +220,7 @@ impl Stream {
     /// The declaration index of the phase the field `name` of `record` names.
     fn phase(record: &Record, name: &str) -> i128 {
         match record.fields.iter().find(|(label, _)| label == name).map(|(_, value)| value) {
-            Some(ApiRecordField::Variant(variant)) => Printed::index("phase", variant),
+            Some(RecordField::Variant(variant)) => Printed::index("phase", variant),
             other => panic!("the `{}` record at {:e} s has no variant `{name}`: {other:?}", record.stream, record.time),
         }
     }

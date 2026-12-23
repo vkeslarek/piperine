@@ -7,7 +7,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use piperine_api::{TableCell, RequestOverrides, ApiProject, Record, RecordSink, Session, Table};
+use piperine_api::{TableCell, RequestOverrides, Project, Record, RecordSink, Session, Table};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
 
@@ -42,7 +42,7 @@ impl BoundSession {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, SOURCE).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         Session::open(&project, &spec, &CompileCache::shared().settings())
     }
@@ -58,7 +58,7 @@ impl BoundSession {
 
     /// What a 3 ms transient of `WATCHED` records, as (stream, fields), after `params` bound before the run
     /// and a timed `set_at` of `Top.w.r` when `timed` gives (value, instant).
-    fn watched(params: Vec<(String, f64)>, timed: Option<(f64, f64)>) -> Vec<(f64, String, Vec<(String, piperine_api::ApiRecordField)>)> {
+    fn watched(params: Vec<(String, f64)>, timed: Option<(f64, f64)>) -> Vec<(f64, String, Vec<(String, piperine_api::RecordField)>)> {
         #[derive(Default)]
         struct All(Vec<piperine_api::Record>);
         impl RecordSink for All {
@@ -69,7 +69,7 @@ impl BoundSession {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, WATCHED).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides { analysis: Some("transient".into()), stop: Some(3e-3), max_step: Some(1e-4), top: Some("Top".into()), params, ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
@@ -84,7 +84,7 @@ impl BoundSession {
 
     /// What a 1 ms transient of the lone module `Top` of `module` records, as (stream, fields), after `params`
     /// bound before the run.
-    fn emitted(module: &str, params: Vec<(String, f64)>) -> Vec<(String, Vec<(String, piperine_api::ApiRecordField)>)> {
+    fn emitted(module: &str, params: Vec<(String, f64)>) -> Vec<(String, Vec<(String, piperine_api::RecordField)>)> {
         #[derive(Default)]
         struct All(Vec<piperine_api::Record>);
         impl RecordSink for All {
@@ -95,7 +95,7 @@ impl BoundSession {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, format!("{}{module}", &WATCHED[..WATCHED.find("module Watch").expect("the parts")])).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides { analysis: Some("transient".into()), stop: Some(1e-3), max_step: Some(1e-4), top: Some("Top".into()), params, ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
@@ -122,9 +122,9 @@ impl ValueReading {
     }
 
     /// The value of the field `name` of a record's fields.
-    fn field(fields: &[(String, piperine_api::ApiRecordField)], name: &str) -> f64 {
+    fn field(fields: &[(String, piperine_api::RecordField)], name: &str) -> f64 {
         match fields.iter().find(|(n, _)| n == name) {
-            Some((_, piperine_api::ApiRecordField::Real(v))) => *v,
+            Some((_, piperine_api::RecordField::Real(v))) => *v,
             other => panic!("a real field `{name}`, found {other:?}"),
         }
     }
@@ -196,7 +196,7 @@ fn a_binding_of_count_recomputes_the_scale_a_body_let_derives() {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, DERIVED).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides { analysis: Some("op".into()), top: Some("Top".into()), print: vec!["c".into()], params, ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
@@ -264,7 +264,7 @@ fn an_initial_value_over_a_param_follows_its_binding() {
     // AS-15 AC 1: `signal s: Bit<f64> = k0;` holds `k0` from (0, 0): 2.5 by default, and 4.0 after
     // `--param Top.k0=4.0` (the param is structural: the binding selects the variant that folds it).
     let top = "module Top() {\n    k0: f64 = 2.5;\n    signal s: Bit<f64> = k0;\n    signal a: Electrical;\n    let v1 = Vsource(a, gnd) { dc: 1.0 };\n    let r1 = Resistor(a, gnd) { r: 1k };\n}\ndigital for Top { on at(0.5m) { emit(\"s\", v: s); } }\n";
-    let value = |records: &[(String, Vec<(String, piperine_api::ApiRecordField)>)]| ValueReading::field(&records.iter().find(|(s, _)| s == "s").expect("an `s` record").1, "v");
+    let value = |records: &[(String, Vec<(String, piperine_api::RecordField)>)]| ValueReading::field(&records.iter().find(|(s, _)| s == "s").expect("an `s` record").1, "v");
     assert_eq!(value(&BoundSession::emitted(top, vec![])), 2.5, "the default");
     assert_eq!(value(&BoundSession::emitted(top, vec![("Top.k0".into(), 4.0)])), 4.0, "after --param Top.k0=4.0");
     // and from (0, 0): the record at 0 reads the same value, not one reached later

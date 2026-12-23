@@ -1,7 +1,7 @@
 //! `KeptRecords`: the sink a Book test hands to a run, so the records the run emits can be read
 //! afterwards in the order the solver delivered them.
 
-use piperine::{TableCell, CompositeCell, ApiRecordField, Record, RecordSink};
+use piperine::{TableCell, CompositeCell, RecordField, Record, RecordSink};
 use piperine_parity::table_columns::TableColumns;
 
 /// A `RecordSink` that keeps every record it is handed.
@@ -29,14 +29,14 @@ pub struct Fields;
 
 impl Fields {
     /// The value of the field `name` of `record`. Panics naming the field when there is none.
-    pub fn of<'a>(record: &'a Record, name: &str) -> &'a ApiRecordField {
+    pub fn of<'a>(record: &'a Record, name: &str) -> &'a RecordField {
         &record.fields.iter().find(|(field, _)| field == name).unwrap_or_else(|| panic!("no field `{name}` in {:?}", record.fields)).1
     }
 
     /// The real number of the field `name` of `record`. Panics when the field is not a real number.
     pub fn real(record: &Record, name: &str) -> f64 {
         match Self::of(record, name) {
-            ApiRecordField::Real(value) => *value,
+            RecordField::Real(value) => *value,
             other => panic!("field `{name}`: a real number, found {other:?}"),
         }
     }
@@ -47,12 +47,12 @@ pub struct Rows;
 
 impl Rows {
     /// The text of a field: a variant by its name, a flag as `true` or `false`, a number as itself.
-    fn text(field: &ApiRecordField) -> String {
+    fn text(field: &RecordField) -> String {
         match field {
-            ApiRecordField::Variant(name) | ApiRecordField::Text(name) => name.clone(),
-            ApiRecordField::Bool(flag) => flag.to_string(),
-            ApiRecordField::Integer(number) => number.to_string(),
-            ApiRecordField::Real(number) => format!("{number:e}"),
+            RecordField::Variant(name) | RecordField::Text(name) => name.clone(),
+            RecordField::Bool(flag) => flag.to_string(),
+            RecordField::Integer(number) => number.to_string(),
+            RecordField::Real(number) => format!("{number:e}"),
             other => format!("{other:?}"),
         }
     }

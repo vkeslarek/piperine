@@ -7,7 +7,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use piperine::{TableCell, RequestOverrides, ParamValue, ApiProject, Record, RecordSink, Session, Table};
+use piperine::{TableCell, RequestOverrides, ParamValue, Project, Record, RecordSink, Session, Table};
 use piperine_transpile::Settings;
 
 /// Keeps every record, in the order it is handed over.
@@ -32,7 +32,7 @@ impl HostSurfaceRun {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, DESIGN).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|failure| panic!("{failure}"));
+        let project = Project::file(&file).unwrap_or_else(|failure| panic!("{failure}"));
         let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some(analysis.into()), ..overrides };
         let spec = project.request(None, &overrides).unwrap_or_else(|failure| panic!("{failure}"));
         let cache = dir.path().join("cache");

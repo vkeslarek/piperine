@@ -9,7 +9,7 @@ use piperine_transpile::CompiledReport;
 /// One stage of an open, in the order the open runs them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CompileStage {
-    /// Reading the sources and resolving the design (`ApiProject::design`).
+    /// Reading the sources and resolving the design (`Project::design`).
     Load,
     /// Type checking the design and the top.
     Check,

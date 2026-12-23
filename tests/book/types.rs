@@ -8,7 +8,7 @@
 
 use crate::support;
 
-use piperine::{ApiRecordField, RequestOverrides};
+use piperine::{RecordField, RequestOverrides};
 use support::chapter::Chapter;
 use support::faulty::Faulty;
 use support::printed::Printed;
@@ -235,9 +235,9 @@ fn optional_arguments_may_be_left_out_or_named() {
     let model = chapter.wrapped("scale.msl", "", "types#4", &format!("module Top() {{ }}\ndigital for Top {{ on at(1u) {{ {body} }} }}\n"));
     let s = ValueFile::only(model.run(ValueFile::transient()), "s");
     let s = &s;
-    assert_eq!(Fields::of(s, "left_out"), &ApiRecordField::Real(10.0), "k = 2.0 unless given");
-    assert_eq!(Fields::of(s, "positional"), &ApiRecordField::Real(15.0), "k = Some(3.0)");
-    assert_eq!(Fields::of(s, "named"), &ApiRecordField::Real(1.0), "limit skips k and clamps 10.0 to 1.0");
+    assert_eq!(Fields::of(s, "left_out"), &RecordField::Real(10.0), "k = 2.0 unless given");
+    assert_eq!(Fields::of(s, "positional"), &RecordField::Real(15.0), "k = Some(3.0)");
+    assert_eq!(Fields::of(s, "named"), &RecordField::Real(1.0), "limit skips k and clamps 10.0 to 1.0");
     let integer = Faulty::elaborating("types~4b156a2d", "module Top() { r: f64 = 100; }\n", "Top");
     assert_eq!(integer.first("E0180").message, "mismatched types: expected `f64`, found `an integer literal`");
 }

@@ -5,28 +5,28 @@ AliasInfo	AliasInfo.bindings	test_metadata_lists_the_origin_of_every_param_and_t
 AliasInfo	AliasInfo.instances	test_metadata_lists_the_origin_of_every_param_and_the_aliases_with_their_instances	the instances placed through it
 AliasInfo	AliasInfo.path	test_metadata_lists_the_origin_of_every_param_and_the_aliases_with_their_instances	the alias path
 AliasInfo	AliasInfo.target	test_metadata_lists_the_origin_of_every_param_and_the_aliases_with_their_instances	the target as written
-ApiProject	Project	test_a_package_opens_and_lists_its_runs_in_manifest_order	a package opens as a Project
-ApiProject::at	Project.open	test_a_package_opens_and_lists_its_runs_in_manifest_order	the directory opens
-ApiProject::check	Project.check	test_a_passing_check_reports_what_it_covered	a passing check returns Checked
-ApiProject::directory	Project.directory	test_a_package_opens_and_lists_its_runs_in_manifest_order	the directory is resolved
-ApiProject::file	Project.open	test_a_lone_file_opens_with_no_run_table	a lone file opens
-ApiProject::name	Project.name	test_a_package_opens_and_lists_its_runs_in_manifest_order	the name is rc
-ApiProject::request	Project.session	test_a_named_run_is_selected	the named run opens
-ApiProject::runs	Project.runs	test_a_package_opens_and_lists_its_runs_in_manifest_order	the runs are op, step
-ApiVerdict	Verdict	test_a_passing_run_reports_its_checks	a verdict is Verdict
-ApiVerdict	Verdict.checks	test_a_passing_run_reports_its_checks	the check count
-ApiVerdict	Verdict.covers	test_covers_count_their_hits_by_name_and_never_fail_a_run	the cover hits
-ApiVerdict	Verdict.failed	test_a_failing_check_is_reported_verbatim	the failed checks
-ApiVerdict	Verdict.fatal	test_a_model_fatal_is_a_verdict_not_an_exception	the fatal record
-ApiVerdict	Verdict.passed	test_a_passing_run_reports_its_checks	the pass flag
-ApiVerdict	Verdict.targets	test_targets_keep_the_last_margin_and_never_fail_a_run	the target margins
-ApiVerdict::checks	Verdict.checks	test_a_passing_run_reports_its_checks	the check count
-ApiVerdict::covers	Verdict.covers	test_covers_count_their_hits_by_name_and_never_fail_a_run	the cover hits
-ApiVerdict::failed	Verdict.failed	test_a_failing_check_is_reported_verbatim	the failed checks
-ApiVerdict::fatal	Verdict.fatal	test_a_model_fatal_is_a_verdict_not_an_exception	the fatal record
-ApiVerdict::passed	Verdict.passed	test_a_passing_run_reports_its_checks	the pass flag
-ApiVerdict::targets	Verdict.targets	test_targets_keep_the_last_margin_and_never_fail_a_run	the target margins
-ApiVerdict::judge	Session.verdict	test_a_passing_run_reports_its_checks	the Rust verdict
+Project	Project	test_a_package_opens_and_lists_its_runs_in_manifest_order	a package opens as a Project
+Project::at	Project.open	test_a_package_opens_and_lists_its_runs_in_manifest_order	the directory opens
+Project::check	Project.check	test_a_passing_check_reports_what_it_covered	a passing check returns Checked
+Project::directory	Project.directory	test_a_package_opens_and_lists_its_runs_in_manifest_order	the directory is resolved
+Project::file	Project.open	test_a_lone_file_opens_with_no_run_table	a lone file opens
+Project::name	Project.name	test_a_package_opens_and_lists_its_runs_in_manifest_order	the name is rc
+Project::request	Project.session	test_a_named_run_is_selected	the named run opens
+Project::runs	Project.runs	test_a_package_opens_and_lists_its_runs_in_manifest_order	the runs are op, step
+Verdict	Verdict	test_a_passing_run_reports_its_checks	a verdict is Verdict
+Verdict	Verdict.checks	test_a_passing_run_reports_its_checks	the check count
+Verdict	Verdict.covers	test_covers_count_their_hits_by_name_and_never_fail_a_run	the cover hits
+Verdict	Verdict.failed	test_a_failing_check_is_reported_verbatim	the failed checks
+Verdict	Verdict.fatal	test_a_model_fatal_is_a_verdict_not_an_exception	the fatal record
+Verdict	Verdict.passed	test_a_passing_run_reports_its_checks	the pass flag
+Verdict	Verdict.targets	test_targets_keep_the_last_margin_and_never_fail_a_run	the target margins
+Verdict::checks	Verdict.checks	test_a_passing_run_reports_its_checks	the check count
+Verdict::covers	Verdict.covers	test_covers_count_their_hits_by_name_and_never_fail_a_run	the cover hits
+Verdict::failed	Verdict.failed	test_a_failing_check_is_reported_verbatim	the failed checks
+Verdict::fatal	Verdict.fatal	test_a_model_fatal_is_a_verdict_not_an_exception	the fatal record
+Verdict::passed	Verdict.passed	test_a_passing_run_reports_its_checks	the pass flag
+Verdict::targets	Verdict.targets	test_targets_keep_the_last_margin_and_never_fail_a_run	the target margins
+Verdict::judge	Session.verdict	test_a_passing_run_reports_its_checks	the Rust verdict
 Checked	Checked	test_a_passing_check_reports_what_it_covered	Checked carries package, crates, runs and typed
 Checked	Checked.crates	test_a_passing_check_reports_what_it_covered	the crate count
 Checked	Checked.package	test_a_passing_check_reports_what_it_covered	the package name
@@ -111,7 +111,7 @@ Table	Table.row_count	test_columns_preserve_names_and_order	the row count
 Table	Table.to_pandas	test_pandas_preserves_column_order_dtypes_and_typed_objects	the pandas frame
 Table	Table.to_polars	test_polars_preserves_column_order_dtypes_and_typed_objects	the Polars frame
 Table::expanded	Table.to_csv	test_csv_expands_composites_keeps_types_and_never_reruns	CSV expands composites
-ApiProject::request	Project.session	test_a_twin_matches_the_rust_host_values	the seven twins match the Rust host typed values
+Project::request	Project.session	test_a_twin_matches_the_rust_host_values	the seven twins match the Rust host typed values
 Session::statistics	Session.statistics	test_statistics_are_none_before_the_run_and_after_an_operating_point	None before the run and for an operating point
 TransientStatistics	TransientStatistics	test_a_transient_reports_its_steps_and_their_causes	a frozen dataclass of the two counts
 TransientStatistics::steps	TransientStatistics.steps	test_a_transient_reports_its_steps_and_their_causes	accepted steps are at least the printed intervals

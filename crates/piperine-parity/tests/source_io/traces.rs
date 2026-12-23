@@ -7,7 +7,7 @@ use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use piperine_api::{TableCell, ApiRecordField, RequestOverrides, ApiProject, Record, RecordSink, Session, Table};
+use piperine_api::{TableCell, RecordField, RequestOverrides, Project, Record, RecordSink, Session, Table};
 use piperine_transpile::Settings;
 use piperine_parity::compile_cache::CompileCache;
 
@@ -43,7 +43,7 @@ impl Traced {
 
     /// As [`run`](Self::run), with the number of step attempts the transient rejected (0 for another analysis).
     fn run_counting_rejections(top: &str, overrides: RequestOverrides) -> (Table, Vec<Record>, usize) {
-        let project = ApiProject::file(&Self::path()).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&Self::path()).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides { top: Some(top.into()), ..overrides };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &Self::settings()).unwrap_or_else(|f| panic!("{f}"));
@@ -62,7 +62,7 @@ impl Traced {
     /// The real field `field` of `record`.
     fn real(record: &Record, field: &str) -> f64 {
         match record.fields.iter().find(|(name, _)| name == field) {
-            Some((_, ApiRecordField::Real(v))) => *v,
+            Some((_, RecordField::Real(v))) => *v,
             other => panic!("no real `{field}` in {record:?}: {other:?}"),
         }
     }

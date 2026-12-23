@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use piperine_api::{Failure, ApiRecordField, RequestOverrides, ApiProject as HostProject, Record, RecordSink, Session, Streams};
+use piperine_api::{Failure, RecordField, RequestOverrides, Project as HostProject, Record, RecordSink, Session, Streams};
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::project::ParityProject;
 use piperine_solver::prelude::NodeIdentifier;
@@ -60,7 +60,7 @@ impl Levels {
             .map(|r| r.unwrap_or_else(|f| panic!("{f}")))
             .filter(|r| r.stream == name)
             .map(|r| match r.fields.iter().find(|(candidate, _)| candidate == field) {
-                Some((_, ApiRecordField::Real(value))) => *value,
+                Some((_, RecordField::Real(value))) => *value,
                 other => panic!("a real field `{field}`, found {other:?}"),
             })
             .collect()
@@ -123,7 +123,7 @@ impl Model {
             .filter(|r| r.stream == "line")
             .map(|r| {
                 let real = |name: &str| match r.fields.iter().find(|(field, _)| field == name) {
-                    Some((_, ApiRecordField::Real(value))) => *value,
+                    Some((_, RecordField::Real(value))) => *value,
                     other => panic!("a real field `{name}`, found {other:?}"),
                 };
                 Held { level: real("level"), strength: real("strength") }

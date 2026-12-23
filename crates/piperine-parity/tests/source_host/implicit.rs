@@ -7,7 +7,7 @@ use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use piperine_api::{TableCell, Failure, RequestOverrides, ApiProject, Record, RecordSink, Session, Table};
+use piperine_api::{TableCell, Failure, RequestOverrides, Project, Record, RecordSink, Session, Table};
 use piperine_transpile::Settings;
 use piperine_parity::compile_cache::CompileCache;
 
@@ -39,7 +39,7 @@ impl Bench {
             _ => "runs.msl",
         };
         let file = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/implicit").join(name);
-        let project = ApiProject::file(&file)?;
+        let project = Project::file(&file)?;
         let overrides = RequestOverrides { top: Some(top.into()), print: vec!["o".into()], ..overrides };
         let spec = project.request(None, &overrides)?;
         Session::open(&project, &spec, &Self::settings())

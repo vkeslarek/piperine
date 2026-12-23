@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 
-use piperine_api::{TableCell, ApiRecordField, Failure, RequestOverrides, ApiProject, Record, Session, Streams, ApiVerdict};
+use piperine_api::{TableCell, RecordField, Failure, RequestOverrides, Project, Record, Session, Streams, Verdict};
 use piperine_solver::protocol::{SideAnalysisKind, SideObservation, ObservationKind};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Kept;
@@ -43,7 +43,7 @@ struct RecordRun;
 impl RecordRun {
     /// The records of `analysis` (to `stop` for a transient) of the lone file `path`, top `Top`.
     fn records_of(path: &Path, top: &str, analysis: &str, stop: Option<f64>) -> Result<Vec<Record>, Failure> {
-        let project = ApiProject::file(path).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(path).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides { analysis: Some(analysis.into()), stop, top: Some(top.into()), max_step: stop.map(|s| s / 100.0), ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings())?;
@@ -66,7 +66,7 @@ impl RecordRun {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, text).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides {
             analysis: Some("transient".into()),
             stop: Some(5e-6),
@@ -88,7 +88,7 @@ impl RecordRun {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, text).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides {
             analysis: Some("transient".into()),
             stop: Some(5e-6),
@@ -135,7 +135,7 @@ fn an_emit_gives_one_record_with_time_instance_stream_and_fields() {
     let r = &all[0];
     assert!((r.time - 1e-6).abs() <= 1e-15, "the timer's instant, to the solver's tick: {}", r.time);
     assert_eq!((r.instance.as_str(), r.stream.as_str()), ("Top.m", "s"));
-    assert_eq!(r.fields, [("a".to_string(), ApiRecordField::Real(1.5)), ("b".to_string(), ApiRecordField::Bool(true))]);
+    assert_eq!(r.fields, [("a".to_string(), RecordField::Real(1.5)), ("b".to_string(), RecordField::Bool(true))]);
 
     // task T14: bytes of another length than the stream's layout are a failure, never a
     // truncated record. `s` is `a: f64` (8 bytes) then `b: bool` (1 byte at 8), rounded up to the
@@ -143,7 +143,7 @@ fn an_emit_gives_one_record_with_time_instance_stream_and_fields() {
     let dir = tempfile::tempdir().expect("tmp");
     let file = dir.path().join("bench.msl");
     std::fs::write(&file, &text).expect("write");
-    let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
     let overrides = RequestOverrides { analysis: Some("op".into()), top: Some("Top".into()), ..RequestOverrides::default() };
     let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
     let session = {
@@ -177,7 +177,7 @@ fn a_record_holds_its_declared_fields_only() {
     let dir = tempfile::tempdir().expect("tmp");
     let file = dir.path().join("bench.msl");
     std::fs::write(&file, &text).expect("write");
-    let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
     let overrides = RequestOverrides { analysis: Some("op".into()), top: Some("Top".into()), ..RequestOverrides::default() };
     let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
     let session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
@@ -187,7 +187,7 @@ fn a_record_holds_its_declared_fields_only() {
         streams.decode(&observation).expect("a record observation")
     };
     let record = decode(vec![1]).unwrap_or_else(|f| panic!("{f}"));
-    assert_eq!(record.fields, [("ok".to_string(), ApiRecordField::Bool(true))], "the declared field and no other");
+    assert_eq!(record.fields, [("ok".to_string(), RecordField::Bool(true))], "the declared field and no other");
     let long = decode(vec![1, 0]);
     assert!(matches!(&long, Err(Failure::Backend(m)) if m.contains("2 bytes where the stream's layout holds 1")), "{long:?}");
 }
@@ -199,11 +199,11 @@ fn a_require_is_a_pass_or_a_fail() {
     // record is a third thing: `pass` is a `bool`
     let m = "module M() { ok: bool = true; }\ndigital for M { on at(1u) { require(\"held\", ok); } }\n";
     let held = RecordRun::records(&RecordSource::design(m, "    let m = M();\n"));
-    assert_eq!(held.iter().map(|r| r.fields[2].1.clone()).collect::<Vec<_>>(), [ApiRecordField::Bool(true)], "{held:?}");
-    assert!(ApiVerdict::judge(&held).passed());
+    assert_eq!(held.iter().map(|r| r.fields[2].1.clone()).collect::<Vec<_>>(), [RecordField::Bool(true)], "{held:?}");
+    assert!(Verdict::judge(&held).passed());
     let failed = RecordRun::records(&RecordSource::design(m, "    let m = M() { ok: false };\n"));
-    assert_eq!(failed.iter().map(|r| r.fields[2].1.clone()).collect::<Vec<_>>(), [ApiRecordField::Bool(false)], "{failed:?}");
-    let verdict = ApiVerdict::judge(&failed);
+    assert_eq!(failed.iter().map(|r| r.fields[2].1.clone()).collect::<Vec<_>>(), [RecordField::Bool(false)], "{failed:?}");
+    let verdict = Verdict::judge(&failed);
     assert!(!verdict.passed());
     assert_eq!((verdict.checks(), verdict.failed().len()), (1, 1));
 }
@@ -216,10 +216,10 @@ fn a_fatal_record_ends_the_run() {
     let m = "module M() {}\ndigital for M { on at(2u) { fatal(\"boom\"); } }\n";
     let text = RecordSource::design(m, "    let m = M();\n");
     let all = RecordRun::records(&text);
-    let verdict = ApiVerdict::judge(&all);
+    let verdict = Verdict::judge(&all);
     assert!(!verdict.passed(), "{all:?}");
     let fatal = verdict.fatal().expect("the fatal record");
-    assert_eq!(fatal.fields.last(), Some(&("msg".to_string(), ApiRecordField::Text("boom".into()))));
+    assert_eq!(fatal.fields.last(), Some(&("msg".to_string(), RecordField::Text("boom".into()))));
     let times = RecordReading::time_column(&RecordRun::table_of(&text, None).unwrap_or_else(|f| panic!("{f}")));
     let last = *times.last().expect("rows");
     assert!((last - 2e-6).abs() <= 1e-12, "the last row is at the fatal instant, not 5 us: {last}");
@@ -230,8 +230,8 @@ fn records_arrive_in_time_order() {
     // CLI-06 AC 3: timers written at 3 us, 1 us, 2 us arrive at 1, 2, 3 us
     let m = "module M() {}\ndigital for M {\n    on at(3u) { emit(\"s\", k: 3); }\n    on at(1u) { emit(\"s\", k: 1); }\n    on at(2u) { emit(\"s\", k: 2); }\n}\n";
     let all = RecordRun::records(&RecordSource::design(m, "    let m = M();\n"));
-    let seen: Vec<(i64, ApiRecordField)> = all.iter().map(|r| ((r.time * 1e9).round() as i64, r.fields[0].1.clone())).collect();
-    assert_eq!(seen, [(1000, ApiRecordField::Integer(1)), (2000, ApiRecordField::Integer(2)), (3000, ApiRecordField::Integer(3))]);
+    let seen: Vec<(i64, RecordField)> = all.iter().map(|r| ((r.time * 1e9).round() as i64, r.fields[0].1.clone())).collect();
+    assert_eq!(seen, [(1000, RecordField::Integer(1)), (2000, RecordField::Integer(2)), (3000, RecordField::Integer(3))]);
 }
 
 #[test]
@@ -240,7 +240,7 @@ fn a_text_field_is_the_sources_literal() {
     let m = "module M() {}\ndigital for M { on at(1u) { emit(\"log\", msg: \"overrange\"); } }\n";
     let all = RecordRun::records(&RecordSource::design(m, "    let m = M();\n"));
     assert_eq!(all.len(), 1, "{all:?}");
-    assert_eq!(all[0].fields, [("msg".to_string(), ApiRecordField::Text("overrange".into()))]);
+    assert_eq!(all[0].fields, [("msg".to_string(), RecordField::Text("overrange".into()))]);
 }
 
 #[test]
@@ -253,7 +253,7 @@ fn a_failed_require_is_one_checks_record_with_pass_false() {
     assert_eq!(all[0].stream, "checks");
     assert_eq!(
         all[0].fields,
-        [("kind".to_string(), ApiRecordField::Text("require".into())), ("name".to_string(), ApiRecordField::Text("lim".into())), ("pass".to_string(), ApiRecordField::Bool(false))]
+        [("kind".to_string(), RecordField::Text("require".into())), ("name".to_string(), RecordField::Text("lim".into())), ("pass".to_string(), RecordField::Bool(false))]
     );
 }
 
@@ -271,9 +271,9 @@ fn a_reserved_stream_keeps_its_name_and_its_site() {
     // name and the instance path of the reaction that wrote it, here the second of two monitors
     let m = "module M() { ok: bool = true; }\ndigital for M { on at(1u) { require(\"held\", ok); } }\n";
     let all = RecordRun::records(&RecordSource::design(m, "    let first = M();\n    let second = M() { ok: false };\n"));
-    let mut seen: Vec<(&str, &str, &ApiRecordField)> = all.iter().map(|r| (r.instance.as_str(), r.stream.as_str(), &r.fields[2].1)).collect();
+    let mut seen: Vec<(&str, &str, &RecordField)> = all.iter().map(|r| (r.instance.as_str(), r.stream.as_str(), &r.fields[2].1)).collect();
     seen.sort_by_key(|(i, _, _)| *i);
-    assert_eq!(seen, [("Top.first", "checks", &ApiRecordField::Bool(true)), ("Top.second", "checks", &ApiRecordField::Bool(false))]);
+    assert_eq!(seen, [("Top.first", "checks", &RecordField::Bool(true)), ("Top.second", "checks", &RecordField::Bool(false))]);
 }
 
 #[test]
@@ -339,7 +339,7 @@ fn a_digital_only_run_without_finish_reaches_its_stop() {
     let dir = tempfile::tempdir().expect("tmp");
     let file = dir.path().join("bench.msl");
     std::fs::write(&file, m).expect("write");
-    let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
     let overrides = RequestOverrides { analysis: Some("transient".into()), stop: Some(5e-6), top: Some("Top".into()), ..RequestOverrides::default() };
     let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
     let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
@@ -366,18 +366,18 @@ fn a_stream_named_like_a_signal_of_the_same_record_size_keeps_the_signals_change
     let file = dir.path().join("bench.msl");
     std::fs::write(&file, text).expect("write");
     let seen = RecordRun::records_of(&file, "Top", "transient", Some(5e-6)).unwrap_or_else(|f| panic!("{f}"));
-    let values: Vec<(&ApiRecordField, &ApiRecordField)> = seen.iter().map(|r| (&r.fields[0].1, &r.fields[1].1)).collect();
-    assert_eq!(values, [(&ApiRecordField::Integer(7), &ApiRecordField::Bool(false)), (&ApiRecordField::Integer(42), &ApiRecordField::Bool(true))], "None at the start, then Some(42)");
+    let values: Vec<(&RecordField, &RecordField)> = seen.iter().map(|r| (&r.fields[0].1, &r.fields[1].1)).collect();
+    assert_eq!(values, [(&RecordField::Integer(7), &RecordField::Bool(false)), (&RecordField::Integer(42), &RecordField::Bool(true))], "None at the start, then Some(42)");
 }
 
 #[test]
 fn a_false_finish_field_does_not_end_the_run() {
     // FIX-01 AC 3 at the host (§19 rule 4): `finish` is the field a host reads to end the run, and only a true one does;
     // the language writes it true alone (code-clarity T119), but a record may carry it false
-    let simulation = |fields: Vec<(String, ApiRecordField)>| Record { time: 1e-9, instance: "Top".into(), stream: "sim".into(), fields, iteration: None, analysis: None };
-    assert!(simulation(vec![("finish".into(), ApiRecordField::Bool(true))]).holds("finish"));
-    assert!(!simulation(vec![("finish".into(), ApiRecordField::Bool(false))]).holds("finish"), "false does not end the run");
-    assert!(!simulation(vec![("msg".into(), ApiRecordField::Text("note".into()))]).holds("finish"), "an unknown field does not end the run");
+    let simulation = |fields: Vec<(String, RecordField)>| Record { time: 1e-9, instance: "Top".into(), stream: "sim".into(), fields, iteration: None, analysis: None };
+    assert!(simulation(vec![("finish".into(), RecordField::Bool(true))]).holds("finish"));
+    assert!(!simulation(vec![("finish".into(), RecordField::Bool(false))]).holds("finish"), "false does not end the run");
+    assert!(!simulation(vec![("msg".into(), RecordField::Text("note".into()))]).holds("finish"), "an unknown field does not end the run");
 }
 
 #[test]
@@ -388,7 +388,7 @@ fn a_run_reads_its_printed_nets_and_its_streams() {
     let dir = tempfile::tempdir().expect("tmp");
     let file = dir.path().join("bench.msl");
     std::fs::write(&file, &text).expect("write");
-    let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
     let overrides = RequestOverrides { analysis: Some("op".into()), top: Some("Top".into()), ..RequestOverrides::default() };
     let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
     let session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
@@ -423,7 +423,7 @@ fn core02_ac1_cover_never_hit_test_not_fail_verdict() {
     // records: neither fails the run, the three records count as checks and the hits are kept by name
     let m = "module M() {}\ndigital for M { on at(1u) { cover(\"rare\", false); cover(\"seen\", true); } on at(2u) { cover(\"seen\", false); } }\n";
     let all = RecordRun::records(&RecordSource::design(m, "    let m = M();\n"));
-    let verdict = ApiVerdict::judge(&all);
+    let verdict = Verdict::judge(&all);
     assert!(verdict.passed(), "{all:?}");
     assert_eq!((verdict.checks(), verdict.failed().len()), (3, 0), "{all:?}");
     assert_eq!(verdict.covers(), [("rare".to_string(), 0), ("seen".to_string(), 1)]);

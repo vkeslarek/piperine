@@ -35,7 +35,7 @@ pub struct Record {
     /// Name of the emitted stream.
     pub stream: String,
     /// Named fields in source order.
-    pub fields: Vec<(String, ApiRecordField)>,
+    pub fields: Vec<(String, RecordField)>,
     /// The Newton iteration that wrote the record: `Some` for a trace (`emit` in `analog`, §19 rule
     /// 3), `None` for the record of a reaction.
     pub iteration: Option<u32>,
@@ -52,13 +52,13 @@ impl Record {
     /// Whether the field `name` is the `bool` true on this record: a `sim` record's `finish` or
     /// `failed`.
     pub fn holds(&self, name: &str) -> bool {
-        self.fields.iter().any(|(field, value)| field == name && *value == ApiRecordField::Bool(true))
+        self.fields.iter().any(|(field, value)| field == name && *value == RecordField::Bool(true))
     }
 }
 
 /// The value of one field of a record.
 #[derive(Debug, Clone, PartialEq)]
-pub enum ApiRecordField {
+pub enum RecordField {
     /// A real-valued field.
     Real(f64),
     /// A boolean field.
@@ -81,21 +81,21 @@ pub enum ApiRecordField {
 /// the records of one site again and again allocates nothing once the record has grown.
 struct RecordFill<'r> {
     /// The fields being filled.
-    fields: &'r mut Vec<(String, ApiRecordField)>,
+    fields: &'r mut Vec<(String, RecordField)>,
     /// How many fields were filled.
     filled: usize,
 }
 
 impl<'r> RecordFill<'r> {
     /// Starts filling `fields` from the first.
-    fn new(fields: &'r mut Vec<(String, ApiRecordField)>) -> RecordFill<'r> {
+    fn new(fields: &'r mut Vec<(String, RecordField)>) -> RecordFill<'r> {
         RecordFill { fields, filled: 0 }
     }
 
     /// The next entry, its name set to `name`.
-    fn next(&mut self, name: &str) -> &mut ApiRecordField {
+    fn next(&mut self, name: &str) -> &mut RecordField {
         if self.filled == self.fields.len() {
-            self.fields.push((String::new(), ApiRecordField::Bool(false)));
+            self.fields.push((String::new(), RecordField::Bool(false)));
         }
         let (field, value) = &mut self.fields[self.filled];
         field.clear();
@@ -105,18 +105,18 @@ impl<'r> RecordFill<'r> {
     }
 
     /// The next field: `name`, holding `value`.
-    fn value(&mut self, name: &str, value: ApiRecordField) {
+    fn value(&mut self, name: &str, value: RecordField) {
         *self.next(name) = value;
     }
 
     /// The next field: `name`, holding the text literal `text` (in the room of the text the entry held, if any).
     fn text(&mut self, name: &str, text: &str) {
         match self.next(name) {
-            ApiRecordField::Text(held) => {
+            RecordField::Text(held) => {
                 held.clear();
                 held.push_str(text);
             }
-            other => *other = ApiRecordField::Text(text.to_string()),
+            other => *other = RecordField::Text(text.to_string()),
         }
     }
 
@@ -283,7 +283,7 @@ impl Streams {
         }
         let record = &bytes[start..];
         let body = self.ir.instance_at(instance).ok_or_else(|| refused("no instance of the design has that path".into()))?.body();
-        let value = |field: u32| -> Result<(String, ApiRecordField), Failure> {
+        let value = |field: u32| -> Result<(String, RecordField), Failure> {
             let f = stream.fields.get(field as usize).ok_or_else(|| refused(format!("no value field {field}")))?;
             let (offset, carrier) = &layout.fields[field as usize];
             let slice = &record[*offset as usize..(offset + carrier.size()) as usize];
@@ -291,10 +291,10 @@ impl Streams {
                 Some(shape) if !matches!(shape, CellShape::Scalar(_)) => shape.decode(slice)?,
                 _ => TableCell::decode(&self.ir.carried(&f.value_type), slice)?,
             };
-            Ok((f.name.clone(), ApiRecordField::of(cell)?))
+            Ok((f.name.clone(), RecordField::of(cell)?))
         };
         let mut fields = (0..stream.fields.len() as u32).map(value).collect::<Result<Vec<_>, Failure>>()?;
-        fields.extend(body.trace_texts(site).into_iter().map(|(name, text)| (name.to_string(), ApiRecordField::Text(text.to_string()))));
+        fields.extend(body.trace_texts(site).into_iter().map(|(name, text)| (name.to_string(), RecordField::Text(text.to_string()))));
         Ok(Record { time: o.time, instance: instance.to_string(), stream: stream.name.clone(), fields, iteration: Some(iteration), analysis: Some(o.analysis) })
     }
 
@@ -318,7 +318,7 @@ impl Streams {
         if bytes.len() != layout.size as usize {
             return Err(refused(format!("{} bytes where the stream's layout holds {}", bytes.len(), layout.size)));
         }
-        let value = |field: u32| -> Result<(&str, ApiRecordField), Failure> {
+        let value = |field: u32| -> Result<(&str, RecordField), Failure> {
             let f = stream.fields.get(field as usize).ok_or_else(|| refused(format!("no value field {field}")))?;
             let (offset, carrier) = &layout.fields[field as usize];
             let slice = &bytes[*offset as usize..(offset + carrier.size()) as usize];
@@ -326,7 +326,7 @@ impl Streams {
                 Some(shape) if !matches!(shape, CellShape::Scalar(_)) => shape.decode(slice)?,
                 _ => TableCell::decode(&self.ir.carried(&f.value_type), slice)?,
             };
-            Ok((f.name.as_str(), ApiRecordField::of(cell)?))
+            Ok((f.name.as_str(), RecordField::of(cell)?))
         };
         let mut fill = RecordFill::new(&mut record.fields);
         match site {
@@ -368,21 +368,21 @@ impl Record {
     /// Whether this is a passing check: a record of the reserved `checks` stream whose `pass`
     /// is true. A failing check and a `target` (which has no `pass`) are not.
     pub fn is_passing_check(&self) -> bool {
-        ReservedStream::Checks.is(&self.stream) && self.fields.iter().any(|(name, field)| ReservedField::Pass.is(name) && *field == ApiRecordField::Bool(true))
+        ReservedStream::Checks.is(&self.stream) && self.fields.iter().any(|(name, field)| ReservedField::Pass.is(name) && *field == RecordField::Bool(true))
     }
 }
 
-impl ApiRecordField {
+impl RecordField {
     /// Converts a decoded table cell to a record field, rejecting absent cells.
-    fn of(cell: TableCell) -> Result<ApiRecordField, Failure> {
+    fn of(cell: TableCell) -> Result<RecordField, Failure> {
         Ok(match cell {
-            TableCell::Real(v) => ApiRecordField::Real(v),
-            TableCell::Bool(v) => ApiRecordField::Bool(v),
-            TableCell::Integer(v) => ApiRecordField::Integer(v),
-            TableCell::Float(v) => ApiRecordField::Float(v),
-            TableCell::Wide(v) => ApiRecordField::Wide(v),
-            TableCell::Text(v) => ApiRecordField::Variant(v),
-            TableCell::Composite(v) => ApiRecordField::Composite(v),
+            TableCell::Real(v) => RecordField::Real(v),
+            TableCell::Bool(v) => RecordField::Bool(v),
+            TableCell::Integer(v) => RecordField::Integer(v),
+            TableCell::Float(v) => RecordField::Float(v),
+            TableCell::Wide(v) => RecordField::Wide(v),
+            TableCell::Text(v) => RecordField::Variant(v),
+            TableCell::Composite(v) => RecordField::Composite(v),
             TableCell::Absent => return Err(Failure::Backend("a record field decoded from its bytes is a value, never the absent cell".into())),
         })
     }

@@ -9,7 +9,7 @@ use piperine_ir::Ir;
 use piperine_solver::prelude::CircuitInstance;
 
 use super::Session;
-use crate::held::ApiHeld;
+use crate::held::Held;
 use crate::host::HostAction;
 use crate::record::RecordDelivery;
 
@@ -24,7 +24,7 @@ pub(super) struct AnalysisRun<'s> {
     /// The design, which a fault names its model by.
     pub(super) design: Arc<Ir>,
     /// The params `print` names that no net holds, with their values.
-    pub(super) held: Vec<ApiHeld>,
+    pub(super) held: Vec<Held>,
     /// The host's drives and sets due after the start of a transient.
     pub(super) timed: Vec<HostAction>,
 }

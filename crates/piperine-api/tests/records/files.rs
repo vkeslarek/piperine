@@ -6,7 +6,7 @@ use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use piperine_api::{ApiProject, CsvTable, Failure, JsonRecord, Record, RequestOverrides, Session, Table};
+use piperine_api::{Project, CsvTable, Failure, JsonRecord, Record, RequestOverrides, Session, Table};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Kept;
 
@@ -24,7 +24,7 @@ impl FileRun {
     fn of(dir: &Path, print_step: Option<f64>, table_file: Option<PathBuf>, record_file: Option<PathBuf>) -> Result<FileRun, Failure> {
         let file = dir.join("blinky.msl");
         std::fs::write(&file, BLINKY).expect("write");
-        let project = ApiProject::file(&file)?;
+        let project = Project::file(&file)?;
         let overrides = RequestOverrides { analysis: Some("transient".into()), top: Some("Blinky".into()), stop: Some(3e-6), print_step, print: vec!["clk".into(), "count".into()], ..RequestOverrides::default() };
         let mut spec = project.request(None, &overrides)?;
         spec.options.table_file = table_file;
@@ -93,7 +93,7 @@ fn a_table_file_and_a_plot_are_refused_together() {
     let dir = tempfile::tempdir().expect("tmp");
     let file = dir.path().join("blinky.msl");
     std::fs::write(&file, BLINKY).expect("write");
-    let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
     let overrides = RequestOverrides { analysis: Some("transient".into()), top: Some("Blinky".into()), stop: Some(3e-6), print: vec!["clk".into()], plot: Some(dir.path().join("p.svg")), ..RequestOverrides::default() };
     let mut spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
     spec.options.table_file = Some(dir.path().join("table.csv"));

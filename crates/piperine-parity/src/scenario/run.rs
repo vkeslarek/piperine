@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use piperine_api::{RequestOverrides, ApiProject, Record, RecordSink, Session, Table};
+use piperine_api::{RequestOverrides, Project, Record, RecordSink, Session, Table};
 use piperine_ir::ReservedStream;
 
 use super::stimulus::Stimulus;
@@ -101,7 +101,7 @@ impl ScenarioRun {
         let started = Instant::now();
         let fail = |stage: &str, what: &dyn std::fmt::Display| format!("run `{}`: {stage}: {what}", self.run);
         let build = FreshCache::seeded();
-        let project = ApiProject::at(&self.package).map_err(|failure| fail("project", &failure))?;
+        let project = Project::at(&self.package).map_err(|failure| fail("project", &failure))?;
         let spec = project.request(Some(&self.run), &RequestOverrides::default()).map_err(|failure| fail("request", &failure))?;
         let settings = build.settings();
         let mut session = Session::open(&project, &spec, &settings).map_err(|failure| fail("open", &failure))?;
@@ -152,7 +152,7 @@ impl ScenarioBatch {
 
 #[cfg(test)]
 mod tests {
-    use piperine_api::{ApiRecordField, ParamValue};
+    use piperine_api::{RecordField, ParamValue};
 
     use super::*;
     use crate::scenario::planted::PlantedPackage;
@@ -163,7 +163,7 @@ mod tests {
     impl Records {
         /// A record of `stream` with the field `pass`, when given.
         fn of(stream: &str, pass: Option<bool>) -> Record {
-            Record { time: 0.0, instance: "top.mon".into(), stream: stream.into(), fields: pass.map(|flag| ("pass".to_string(), ApiRecordField::Bool(flag))).into_iter().collect(), iteration: None, analysis: None }
+            Record { time: 0.0, instance: "top.mon".into(), stream: stream.into(), fields: pass.map(|flag| ("pass".to_string(), RecordField::Bool(flag))).into_iter().collect(), iteration: None, analysis: None }
         }
     }
 
@@ -211,7 +211,7 @@ mod tests {
         assert_eq!(ran.records.len(), 4, "{:?}", ran.records);
         for (index, record) in ran.records.iter().enumerate() {
             assert_eq!(record.stream, "tick");
-            assert_eq!(record.fields, vec![("edge".to_string(), ApiRecordField::Integer(index as i128))], "record {index}");
+            assert_eq!(record.fields, vec![("edge".to_string(), RecordField::Integer(index as i128))], "record {index}");
             assert!((record.time - (index as f64 + 0.5) * 1e-6).abs() < 1e-12, "record {index} at {}", record.time);
         }
         assert_eq!(ran.checks, CheckTally::default(), "no stream of the run is `checks`");

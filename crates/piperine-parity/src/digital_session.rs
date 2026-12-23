@@ -4,7 +4,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Instant;
 
-use piperine_api::{ApiProject, RecordSink, RequestOverrides, Session, Table, TableCell};
+use piperine_api::{Project, RecordSink, RequestOverrides, Session, Table, TableCell};
 use piperine_plan::FusionModeRequest;
 use piperine_transpile::Settings;
 
@@ -59,7 +59,7 @@ impl BenchSession {
         let directory = tempfile::tempdir().expect("a temporary directory");
         let file = directory.path().join("bench.msl");
         std::fs::write(&file, &case.source).expect("the case's source is written");
-        let project = ApiProject::file(&file).unwrap_or_else(|failure| panic!("{}: {failure}", case.name));
+        let project = Project::file(&file).unwrap_or_else(|failure| panic!("{}: {failure}", case.name));
         let stop = cycles as f64 * 10e-9 + 2.5e-9;
         let overrides = RequestOverrides { analysis: Some("transient".into()), top: Some(case.top.into()), stop: Some(stop), print_step: Some(stop), print: vec![case.probe.into()], ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|failure| panic!("{}: {failure}", case.name));
@@ -86,7 +86,7 @@ impl BenchSession {
         let directory = tempfile::tempdir().expect("a temporary directory");
         let file = directory.path().join("bench.msl");
         std::fs::write(&file, &case.source).expect("the case's source is written");
-        let project = ApiProject::file(&file).unwrap_or_else(|failure| panic!("{}: {failure}", case.name));
+        let project = Project::file(&file).unwrap_or_else(|failure| panic!("{}: {failure}", case.name));
         // the stop is a quarter period past the last rising edge's fall, so `cycles` rising edges land
         let stop = cycles as f64 * 10e-9 + 2.5e-9;
         let overrides = RequestOverrides {

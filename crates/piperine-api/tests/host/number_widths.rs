@@ -8,7 +8,7 @@
 use std::fs;
 use std::path::PathBuf;
 
-use piperine_api::{TableCell, Failure, FloatCell, FloatFormat, RequestOverrides, ApiProject, Session, WideCell};
+use piperine_api::{TableCell, Failure, FloatCell, FloatFormat, RequestOverrides, Project, Session, WideCell};
 use piperine_ir::ValueType;
 use piperine_parity::compile_cache::CompileCache;
 
@@ -27,7 +27,7 @@ impl Host {
         let dir = tempfile::tempdir().expect("a source directory");
         let file: PathBuf = dir.path().join("top.msl");
         fs::write(&file, PARAMS).expect("the source");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides { analysis: Some("op".into()), top: Some("Top".into()), ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let settings = CompileCache::shared().settings();

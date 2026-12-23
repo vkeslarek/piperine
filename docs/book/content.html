@@ -388,13 +388,13 @@ piperine = { path = "/path/to/piperine" }    # the checkout the command was inst
 use std::path::Path;
 use std::rc::Rc;
 
-use piperine::{ApiProject, ApiVerdict, RequestOverrides, Session, Settings, TableCell};
+use piperine::{Project, Verdict, RequestOverrides, Session, Settings, TableCell};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let project = ApiProject::at(Path::new("."))?;
+    let project = Project::at(Path::new("."))?;
     let spec = project.request(Some("step"), &RequestOverrides::default())?;
     let mut session = Session::open(&project, &spec, &Settings::from_environment()?)?;
-    let table = session.run(Rc::new(RefCell::new(ApiVerdict::new())))?;
+    let table = session.run(Rc::new(RefCell::new(Verdict::new())))?;
 
     println!("{}", table.columns.join(", "));
     println!("{} rows", table.rows.len());
@@ -407,10 +407,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 <p>The program in Rust spells out the steps that Python's one line takes together:</p>
 
 <ol class="steps">
-<li><strong><code>ApiProject::at(Path::new("."))</code></strong> opens the project of this directory.</li>
+<li><strong><code>Project::at(Path::new("."))</code></strong> opens the project of this directory.</li>
 <li><strong><code>project.request(Some("step"), …)</code></strong> selects the run by name and gives its description, a <code>RunSpec</code>. <code>RequestOverrides</code> is where a program changes the run, as flags do on the command line; its default changes nothing.</li>
 <li><strong><code>Session::open(…)</code></strong> checks and compiles, like the Python constructor. <code>Settings::from_environment()</code> finds the Rust compiler and the cache of compiled designs the way the command does.</li>
-<li><strong><code>session.run(…)</code></strong> runs the analysis. Its argument is a <strong>sink</strong>: the place the run hands each record to, at the moment it is written. <code>ApiVerdict</code> is the library's own sink, which counts the checks; chapter 5 writes another one.</li>
+<li><strong><code>session.run(…)</code></strong> runs the analysis. Its argument is a <strong>sink</strong>: the place the run hands each record to, at the moment it is written. <code>Verdict</code> is the library's own sink, which counts the checks; chapter 5 writes another one.</li>
 <li><strong><code>table.columns</code> and <code>table.rows</code></strong> are plain vectors. A cell is a <code>TableCell</code>, an enum with one variant per kind of value, and a real number is <code>TableCell::Real</code>.</li>
 <li><strong><code>?</code></strong> passes any failure on: a missing project, a wrong run name and an error in the sources are all the one type <code>Failure</code>.</li>
 </ol>
@@ -1665,7 +1665,7 @@ with piperine.Session("blinky.msl", analysis="transient", stop=3e-6) as session:
 use std::path::Path;
 use std::rc::Rc;
 
-use piperine::{ApiProject, ApiRecordField, Record, RecordSink, RequestOverrides, Session, Settings};
+use piperine::{Project, RecordField, Record, RecordSink, RequestOverrides, Session, Settings};
 
 /// A sink that keeps every record the run delivers, in order.
 struct Keep(Vec<Record>);
@@ -1677,7 +1677,7 @@ impl RecordSink for Keep {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let project = ApiProject::file(Path::new("blinky.msl"))?;
+    let project = Project::file(Path::new("blinky.msl"))?;
     let flags = RequestOverrides { analysis: Some("transient".into()), stop: Some(3e-6), ..RequestOverrides::default() };
     let spec = project.request(None, &flags)?;
     let mut session = Session::open(&project, &spec, &Settings::from_environment()?)?;
@@ -1685,7 +1685,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     session.run(kept.clone())?;
 
     for record in &kept.borrow().0 {
-        if let Some((_, ApiRecordField::Integer(count))) = record.fields.iter().find(|(name, _)| name == "count") {
+        if let Some((_, RecordField::Integer(count))) = record.fields.iter().find(|(name, _)| name == "count") {
             println!("{} {} at {:.1} us: count {count}", record.instance, record.stream, record.time * 1e6);
         }
     }
@@ -1696,9 +1696,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 <p>Three things are new since chapter 1:</p>
 
 <ul>
-<li><strong>A lone file is opened by its path.</strong> Python takes the path where it took the project directory; in Rust it is <code>ApiProject::file</code>, beside <code>ApiProject::at</code>. A lone file has no run to name, so the run's name is left out.</li>
+<li><strong>A lone file is opened by its path.</strong> Python takes the path where it took the project directory; in Rust it is <code>Project::file</code>, beside <code>Project::at</code>. A lone file has no run to name, so the run's name is left out.</li>
 <li><strong>A flag is a keyword.</strong> <code>--analysis transient --stop 3e-6</code> becomes <code>analysis="transient", stop=3e-6</code> in Python and two fields of <code>RequestOverrides</code> in Rust. The names are the keys of the run table, the same in all three.</li>
-<li><strong>The records are values.</strong> Each has the four parts of the printed line: <code>time</code>, <code>instance</code>, <code>stream</code> and its fields, in the order they were written. In Python <code>session.records</code> holds them once the run is over, and <code>record.field("count")</code> is a Python <code>int</code>. In Rust the run hands every record to the sink at the moment it is written: <code>Keep</code> is a sink of five lines that stores them, and a field is an <code>ApiRecordField</code>, an enum like the table's cell.</li>
+<li><strong>The records are values.</strong> Each has the four parts of the printed line: <code>time</code>, <code>instance</code>, <code>stream</code> and its fields, in the order they were written. In Python <code>session.records</code> holds them once the run is over, and <code>record.field("count")</code> is a Python <code>int</code>. In Rust the run hands every record to the sink at the moment it is written: <code>Keep</code> is a sink of five lines that stores them, and a field is an <code>RecordField</code>, an enum like the table's cell.</li>
 </ul>
 
 <p>The two programs print the same three lines, formatted the way this program wanted them and not the way the terminal does:</p>
@@ -2974,10 +2974,10 @@ table.plot().figure.savefig("clipper.png")</pre>
 use std::path::Path;
 use std::rc::Rc;
 
-use piperine::{ApiProject, ApiVerdict, RequestOverrides, Session, Settings, TableCell};
+use piperine::{Project, Verdict, RequestOverrides, Session, Settings, TableCell};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let project = ApiProject::file(Path::new("clipper.msl"))?;
+    let project = Project::file(Path::new("clipper.msl"))?;
     let flags = RequestOverrides {
         analysis: Some("transient".into()),
         stop: Some(2e-3),
@@ -2987,7 +2987,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     let spec = project.request(None, &flags)?;
     let mut session = Session::open(&project, &spec, &Settings::from_environment()?)?;
-    let table = session.run(Rc::new(RefCell::new(ApiVerdict::new())))?;
+    let table = session.run(Rc::new(RefCell::new(Verdict::new())))?;
 
     let peak = |name: &str| {
         let at = table.columns.iter().position(|column| column == name).expect("a printed column");
@@ -3466,13 +3466,13 @@ print("PASS" if verdict.passed else "FAIL", f"({verdict.checks} checks, {len(ver
 use std::path::Path;
 use std::rc::Rc;
 
-use piperine::{ApiProject, ApiVerdict, RequestOverrides, Session, Settings};
+use piperine::{Project, Verdict, RequestOverrides, Session, Settings};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let project = ApiProject::at(Path::new("."))?;
+    let project = Project::at(Path::new("."))?;
     let spec = project.request(Some("step"), &RequestOverrides::default())?;
     let mut session = Session::open(&project, &spec, &Settings::from_environment()?)?;
-    let verdict = Rc::new(RefCell::new(ApiVerdict::new()));
+    let verdict = Rc::new(RefCell::new(Verdict::new()));
     session.run(verdict.clone())?;
 
     let verdict = verdict.borrow();
@@ -3772,7 +3772,7 @@ for earlier, later in zip(times, times[1:]):
 use std::path::Path;
 use std::rc::Rc;
 
-use piperine::{ApiProject, ApiRecordField, Record, RecordSink, RequestOverrides, Session, Settings};
+use piperine::{Project, RecordField, Record, RecordSink, RequestOverrides, Session, Settings};
 
 /// A sink that keeps every record the run delivers, in order.
 struct Keep(Vec<Record>);
@@ -3784,14 +3784,14 @@ impl RecordSink for Keep {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let project = ApiProject::file(Path::new("cycles.msl"))?;
+    let project = Project::file(Path::new("cycles.msl"))?;
     let flags = RequestOverrides { analysis: Some("transient".into()), stop: Some(3e-3), streams: vec!["pulse".into()], ..RequestOverrides::default() };
     let spec = project.request(None, &flags)?;
     let mut session = Session::open(&project, &spec, &Settings::from_environment()?)?;
     let kept = Rc::new(RefCell::new(Keep(Vec::new())));
     session.run(kept.clone())?;
 
-    let field = |record: &Record| record.fields.iter().find_map(|(name, value)| if let ("t", ApiRecordField::Real(t)) = (name.as_str(), value) { Some(*t) } else { None });
+    let field = |record: &Record| record.fields.iter().find_map(|(name, value)| if let ("t", RecordField::Real(t)) = (name.as_str(), value) { Some(*t) } else { None });
     let times: Vec<f64> = kept.borrow().0.iter().filter_map(field).collect();
     for pair in times.windows(2) {
         println!("period {:.3} ms", (pair[1] - pair[0]) * 1e3);
@@ -5476,16 +5476,16 @@ for ohms in (1e3, 4e3, 16e3):
 use std::path::Path;
 use std::rc::Rc;
 
-use piperine::{ApiProject, ApiVerdict, RequestOverrides, Session, Settings, TableCell};
+use piperine::{Project, Verdict, RequestOverrides, Session, Settings, TableCell};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let project = ApiProject::file(Path::new("divider.msl"))?;
+    let project = Project::file(Path::new("divider.msl"))?;
     let settings = Settings::from_environment()?;
     for ohms in [1e3, 4e3, 16e3] {
         let flags = RequestOverrides { analysis: Some("op".into()), params: vec![("r2.r".into(), ohms)], ..RequestOverrides::default() };
         let spec = project.request(None, &flags)?;
         let mut session = Session::open(&project, &spec, &settings)?;
-        let table = session.run(Rc::new(RefCell::new(ApiVerdict::new())))?;
+        let table = session.run(Rc::new(RefCell::new(Verdict::new())))?;
         if let TableCell::Real(b) = table.rows[1][1] {
             println!("r2 = {:.0} k: b = {b:.3} V", ohms / 1e3);
         }
@@ -6639,17 +6639,17 @@ print(f"{table['signal'][0]} = {table['value'][0]:.1f} V")</pre>
 use std::path::Path;
 use std::rc::Rc;
 
-use piperine::{ApiProject, ApiVerdict, RequestOverrides, Session, Settings, TableCell};
+use piperine::{Project, Verdict, RequestOverrides, Session, Settings, TableCell};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let project = ApiProject::at(Path::new("."))?;
+    let project = Project::at(Path::new("."))?;
     let checked = project.check().map_err(|failures| failures.into_iter().next().expect("a failed check names a failure"))?;
     let runs: Vec<&str> = project.runs().iter().map(|run| run.name.as_str()).collect();
     println!("{}: checked {} runs: {}", project.name(), checked.runs, runs.join(", "));
 
     let spec = project.request(Some("op"), &RequestOverrides::default())?;
     let mut session = Session::open(&project, &spec, &Settings::from_environment()?)?;
-    let table = session.run(Rc::new(RefCell::new(ApiVerdict::new())))?;
+    let table = session.run(Rc::new(RefCell::new(Verdict::new())))?;
     if let [TableCell::Text(signal), TableCell::Real(value)] = table.rows[0].as_slice() {
         println!("{signal} = {value:.1} V");
     }
@@ -7368,10 +7368,10 @@ except piperine.DiagnosticsError as error:
         print(f"{error.stage}: {found.code}: {found.message}")</pre>
 <pre data-lang="rust" data-host-run="diagnostics" data-host-lines="6-18">use std::path::Path;
 
-use piperine::{ApiProject, Failure, RequestOverrides, Session, Settings};
+use piperine::{Project, Failure, RequestOverrides, Session, Settings};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let project = ApiProject::file(Path::new("broken.msl"))?;
+    let project = Project::file(Path::new("broken.msl"))?;
     let flags = RequestOverrides { analysis: Some("op".into()), ..RequestOverrides::default() };
     let spec = project.request(None, &flags)?;
     match Session::open(&project, &spec, &Settings::from_environment()?) {
@@ -7903,13 +7903,13 @@ print(len(lines) - 1, "rows")</pre>
 use std::path::Path;
 use std::rc::Rc;
 
-use piperine::{ApiProject, ApiVerdict, RequestOverrides, Session, Settings, TableCell};
+use piperine::{Project, Verdict, RequestOverrides, Session, Settings, TableCell};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let project = ApiProject::at(Path::new("."))?;
+    let project = Project::at(Path::new("."))?;
     let spec = project.request(Some("step"), &RequestOverrides::default())?;
     let mut session = Session::open(&project, &spec, &Settings::from_environment()?)?;
-    let table = session.run(Rc::new(RefCell::new(ApiVerdict::new())))?;
+    let table = session.run(Rc::new(RefCell::new(Verdict::new())))?;
 
     let mut csv = table.columns.join(",") + "\n";
     for row in &table.rows {
@@ -8087,10 +8087,10 @@ with piperine.Session("lowpass.msl", analysis="op") as session:
         print(f"{param.path}: {param.value_type}, where {param.check or '-'}")</pre>
 <pre data-lang="rust" data-host-run="metadata" data-host-lines="6-12">use std::path::Path;
 
-use piperine::{ApiProject, RequestOverrides, Session, Settings};
+use piperine::{Project, RequestOverrides, Session, Settings};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let project = ApiProject::file(Path::new("lowpass.msl"))?;
+    let project = Project::file(Path::new("lowpass.msl"))?;
     let flags = RequestOverrides { analysis: Some("op".into()), ..RequestOverrides::default() };
     let spec = project.request(None, &flags)?;
     let session = Session::open(&project, &spec, &Settings::from_environment()?)?;
@@ -9463,12 +9463,12 @@ time         Startup.buck.ctl.reference  Startup.mode  Startup.buck.vout
 <div class="table-wrap"><table>
 <thead><tr><th>To</th><th>Shell</th><th>In Python</th><th>In Rust</th><th>Chapter</th></tr></thead>
 <tbody>
-<tr><td>run a run of a project</td><td><code>piperine run step</code></td><td><code>Session(".", "step").run()</code></td><td><code>ApiProject::at</code>, <code>request</code>, <code>Session::open</code>, <code>run</code></td><td>1</td></tr>
-<tr><td>run a lone file</td><td><code>piperine run f.msl --analysis …</code></td><td><code>Session("f.msl", analysis=…)</code></td><td><code>ApiProject::file</code></td><td>5</td></tr>
+<tr><td>run a run of a project</td><td><code>piperine run step</code></td><td><code>Session(".", "step").run()</code></td><td><code>Project::at</code>, <code>request</code>, <code>Session::open</code>, <code>run</code></td><td>1</td></tr>
+<tr><td>run a lone file</td><td><code>piperine run f.msl --analysis …</code></td><td><code>Session("f.msl", analysis=…)</code></td><td><code>Project::file</code></td><td>5</td></tr>
 <tr><td>change a setting</td><td>a flag</td><td>a keyword</td><td>a field of <code>RequestOverrides</code></td><td>5</td></tr>
 <tr><td>read the records</td><td>the <code>@</code> lines, <code>--records</code></td><td><code>session.records</code></td><td>a <code>RecordSink</code></td><td>5</td></tr>
 <tr><td>look at a waveform</td><td><code>--plot</code></td><td><code>table.to_pandas()</code>, <code>table.plot()</code></td><td>the rows of the table</td><td>8</td></tr>
-<tr><td>judge the checks</td><td><code>piperine test</code></td><td><code>session.verdict()</code></td><td><code>ApiVerdict</code></td><td>9</td></tr>
+<tr><td>judge the checks</td><td><code>piperine test</code></td><td><code>session.verdict()</code></td><td><code>Verdict</code></td><td>9</td></tr>
 <tr><td>keep one stream</td><td><code>--stream</code></td><td><code>streams=[…]</code></td><td><code>streams</code></td><td>10</td></tr>
 <tr><td>set a param</td><td><code>--param</code></td><td><code>params={…}</code></td><td><code>params</code></td><td>11</td></tr>
 <tr><td>check a project</td><td><code>piperine check</code></td><td><code>Project.open(…).check()</code></td><td><code>project.check()</code></td><td>12</td></tr>
@@ -12328,13 +12328,13 @@ flowchart TD
 <div class="table-wrap"><table>
 <thead><tr><th>In Rust</th><th>In Python</th><th>What differs</th></tr></thead>
 <tbody>
-<tr><td><code>ApiProject::at</code>, <code>ApiProject::file</code></td><td><code>Project.open(path)</code></td><td>Python decides by the path: a directory is a project, a <code>.msl</code> file a lone file.</td></tr>
+<tr><td><code>Project::at</code>, <code>Project::file</code></td><td><code>Project.open(path)</code></td><td>Python decides by the path: a directory is a project, a <code>.msl</code> file a lone file.</td></tr>
 <tr><td><code>project.request(name, &amp;overrides)</code>, then <code>Session::open</code></td><td><code>project.session(name, **keywords)</code>, or <code>Session(path, name, **keywords)</code></td><td>Python selects the run and opens the session in one call.</td></tr>
 <tr><td><code>RequestOverrides { … }</code></td><td>keyword arguments</td><td>The same keys; three spellings differ (below).</td></tr>
 <tr><td><code>Settings</code></td><td>none</td><td>Python reads the environment itself when a session opens.</td></tr>
 <tr><td><code>session.run(sink)</code></td><td><code>session.run()</code>, <code>session.records</code></td><td>In Rust the records go to your sink while the run goes on; Python keeps them for you.</td></tr>
 <tr><td><code>Table</code>, <code>TableCell</code></td><td><code>Table</code>, NumPy arrays</td><td>Rows of cells in Rust, columns in Python.</td></tr>
-<tr><td><code>ApiVerdict</code></td><td><code>session.verdict()</code>, <code>Verdict</code></td><td>A sink in Rust, a value asked for after the run in Python.</td></tr>
+<tr><td><code>Verdict</code></td><td><code>session.verdict()</code>, <code>Verdict</code></td><td>A sink in Rust, a value asked for after the run in Python.</td></tr>
 <tr><td><code>Failure</code> and its variants</td><td><code>Failure</code> and its subclasses</td><td>A <code>Result</code> in Rust, an exception in Python.</td></tr>
 <tr><td><code>SessionBuilt</code></td><td><code>Built</code></td><td>An enum in Rust, a <code>kind</code> and a <code>source</code> in Python.</td></tr>
 <tr><td>methods: <code>project.name()</code>, <code>session.top()</code></td><td>properties: <code>project.name</code>, <code>session.top</code></td><td>Spelling only.</td></tr>
@@ -12364,9 +12364,9 @@ flowchart TD
 <div class="table-wrap"><table>
 <thead><tr><th>In Rust</th><th>In Python</th><th>What it is</th></tr></thead>
 <tbody>
-<tr><td><code>ApiProject::at(dir)</code></td><td><code>Project.open(dir)</code></td><td>The project whose <code>Piperine.toml</code> is in <code>dir</code>.</td></tr>
-<tr><td><code>ApiProject::file(path)</code></td><td><code>Project.open(path)</code></td><td>A lone <code>.msl</code> file, by the rules of chapter 15: a crate by itself, or a bench of the project around it.</td></tr>
-<tr><td><code>ApiProject::discover(start)</code></td><td>none</td><td>The project found upward from <code>start</code>, as the command finds it. Python opens the path it is given.</td></tr>
+<tr><td><code>Project::at(dir)</code></td><td><code>Project.open(dir)</code></td><td>The project whose <code>Piperine.toml</code> is in <code>dir</code>.</td></tr>
+<tr><td><code>Project::file(path)</code></td><td><code>Project.open(path)</code></td><td>A lone <code>.msl</code> file, by the rules of chapter 15: a crate by itself, or a bench of the project around it.</td></tr>
+<tr><td><code>Project::discover(start)</code></td><td>none</td><td>The project found upward from <code>start</code>, as the command finds it. Python opens the path it is given.</td></tr>
 <tr><td><code>name()</code>, <code>directory()</code></td><td><code>name</code>, <code>directory</code></td><td>The package's name, or the stem of a lone file; the directory.</td></tr>
 <tr><td><code>runs()</code></td><td><code>runs</code></td><td>The runs of the manifest in its order: each a <code>RunSpec</code> in Rust, its name in Python. Empty for a lone file.</td></tr>
 <tr><td><code>check()</code></td><td><code>check()</code></td><td>Every stage before the design is built, as <code>piperine check</code>. On success a <code>Checked</code>: the package, the number of crates and of runs, and whether a top was type-checked.</td></tr>
@@ -12444,15 +12444,15 @@ for time, b in zip(table["time"], table["Divider.b"]):
 use std::path::Path;
 use std::rc::Rc;
 
-use piperine::{ApiProject, ApiVerdict, RequestOverrides, Session, Settings, TableCell};
+use piperine::{Project, Verdict, RequestOverrides, Session, Settings, TableCell};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let project = ApiProject::file(Path::new("divider.msl"))?;
+    let project = Project::file(Path::new("divider.msl"))?;
     let flags = RequestOverrides { analysis: Some("transient".into()), stop: Some(40e-6), print_step: Some(10e-6), print: vec!["b".into()], ..RequestOverrides::default() };
     let spec = project.request(None, &flags)?;
     let mut session = Session::open(&project, &spec, &Settings::from_environment()?)?;
     session.set_at("r2.r", 1e3, 20e-6)?;
-    let table = session.run(Rc::new(RefCell::new(ApiVerdict::new())))?;
+    let table = session.run(Rc::new(RefCell::new(Verdict::new())))?;
 
     for row in &table.rows {
         if let [TableCell::Real(time), TableCell::Real(b)] = row.as_slice() {
@@ -12518,7 +12518,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 <tr><td><code>time</code></td><td>The instant, in seconds.</td></tr>
 <tr><td><code>instance</code></td><td>The path of the instance that wrote it.</td></tr>
 <tr><td><code>stream</code></td><td>The stream's name, as written in the <code>emit</code>.</td></tr>
-<tr><td><code>fields</code></td><td>The fields as pairs of a name and a typed value, in the order of the source. A value is an <code>ApiRecordField</code> in Rust, with the variants of a cell and <code>Variant</code> for an enum's variant name; in Python it is the value of the table above. Python adds <code>record.field(name)</code>.</td></tr>
+<tr><td><code>fields</code></td><td>The fields as pairs of a name and a typed value, in the order of the source. A value is an <code>RecordField</code> in Rust, with the variants of a cell and <code>Variant</code> for an enum's variant name; in Python it is the value of the table above. Python adds <code>record.field(name)</code>.</td></tr>
 <tr><td><code>iteration</code></td><td>The Newton iteration, for a record written from an <code>analog</code> block (chapter 8); none for the record of a reaction.</td></tr>
 <tr><td><code>analysis</code></td><td>The analysis that was running, when the record carries it.</td></tr>
 </tbody></table></div>
@@ -12530,7 +12530,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 <h3>The verdict</h3>
 
 <div class="table-wrap"><table>
-<thead><tr><th>In Rust: <code>ApiVerdict</code></th><th>In Python: <code>Verdict</code></th><th>What it holds</th></tr></thead>
+<thead><tr><th>In Rust: <code>Verdict</code></th><th>In Python: <code>Verdict</code></th><th>What it holds</th></tr></thead>
 <tbody>
 <tr><td><code>passed()</code></td><td><code>passed</code></td><td>True when no check failed and the model called no <code>fatal</code>.</td></tr>
 <tr><td><code>checks()</code></td><td><code>checks</code></td><td>How many records the run wrote to <code>checks</code>, passing ones included.</td></tr>
@@ -12539,7 +12539,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 <tr><td><code>targets()</code></td><td><code>targets</code></td><td>The last margin of each <code>target</code>, by name, in the order of first writing. A margin informs; it never fails a run.</td></tr>
 </tbody></table></div>
 
-<p>In Rust a verdict is built in one of two ways: hand <code>ApiVerdict::new()</code> to <code>run</code> as the sink, as chapter 9 does, or call <code>ApiVerdict::judge(&amp;records)</code> on records another sink kept. As a sink it stores only the failures, so a long run with a million passing checks costs no memory. In Python <code>session.verdict()</code> is asked after the run; before one there is no verdict, and asking is an error.</p>
+<p>In Rust a verdict is built in one of two ways: hand <code>Verdict::new()</code> to <code>run</code> as the sink, as chapter 9 does, or call <code>Verdict::judge(&amp;records)</code> on records another sink kept. As a sink it stores only the failures, so a long run with a million passing checks costs no memory. In Python <code>session.verdict()</code> is asked after the run; before one there is no verdict, and asking is an error.</p>
 
 <h3>The metadata</h3>
 

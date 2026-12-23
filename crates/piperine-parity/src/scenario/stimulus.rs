@@ -127,7 +127,7 @@ mod tests {
     use std::cell::RefCell;
     use std::rc::Rc;
 
-    use piperine_api::{TableCell, RequestOverrides, ApiProject, Record, RecordSink};
+    use piperine_api::{TableCell, RequestOverrides, Project, Record, RecordSink};
     use crate::compile_cache::CompileCache;
 
     use super::*;
@@ -146,7 +146,7 @@ mod tests {
     impl Sessions {
         /// Opens the `short` run of the planted package.
         fn open(package: &PlantedPackage) -> Session {
-            let project = ApiProject::at(package.path()).unwrap_or_else(|f| panic!("{f}"));
+            let project = Project::at(package.path()).unwrap_or_else(|f| panic!("{f}"));
             let spec = project.request(Some("short"), &RequestOverrides::default()).unwrap_or_else(|f| panic!("{f}"));
             Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"))
         }

@@ -7,7 +7,7 @@ use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use piperine_api::{ApiProject, Record, RecordSink, RequestOverrides, Session, TableCell};
+use piperine_api::{Project, Record, RecordSink, RequestOverrides, Session, TableCell};
 use piperine_transpile::Settings;
 
 /// Counts the records a run delivers.
@@ -54,7 +54,7 @@ impl Twin {
 
     /// The typed table at full precision, then the record count, as the oracle file holds them.
     fn rendered(&self, cache: &Path) -> String {
-        let project = ApiProject::file(&Self::sources().join(format!("{}.msl", self.name))).unwrap_or_else(|failure| panic!("{failure}"));
+        let project = Project::file(&Self::sources().join(format!("{}.msl", self.name))).unwrap_or_else(|failure| panic!("{failure}"));
         let spec = project.request(None, &self.overrides).unwrap_or_else(|failure| panic!("{failure}"));
         let mut session = Session::open(&project, &spec, &Settings::new(None, cache.to_path_buf())).unwrap_or_else(|failure| panic!("{failure}"));
         let records = Rc::new(RefCell::new(Counted::default()));

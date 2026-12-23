@@ -8,7 +8,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use piperine_api::fusion::FusionOff;
-use piperine_api::{ApiProject, RequestOverrides, RunSpec, Session};
+use piperine_api::{Project, RequestOverrides, RunSpec, Session};
 use piperine_digital_solver::landing::TimePointRule;
 use piperine_plan::{FusionChoice, FusionExclusion, FusionMode, FusionModeRequest};
 use piperine_solver::prelude::{AnalysisContext, TransientAnalysisOptions};
@@ -47,7 +47,7 @@ impl FusionSession {
 
     /// The `op` run of the design, its options changed by `options`.
     fn open(&self, options: impl FnOnce(&mut RunSpec)) -> Session {
-        let project = ApiProject::file(&self.file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&self.file).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides { analysis: Some("op".into()), top: Some("Top".into()), ..RequestOverrides::default() };
         let mut spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         options(&mut spec);

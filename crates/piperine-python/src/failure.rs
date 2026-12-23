@@ -224,7 +224,7 @@ pub(crate) use binding::FailureMap;
 mod tests {
     use std::path::PathBuf;
 
-    use piperine_api::{ApiProject, Failure, RequestOverrides};
+    use piperine_api::{Project, Failure, RequestOverrides};
 
     use super::MappedFailure;
 
@@ -275,7 +275,7 @@ mod tests {
     #[test]
     fn a_package_failure_maps_its_manifest_diagnostic() {
         let dir = TestProject::written(&[]);
-        let failure = ApiProject::at(dir.path()).expect_err("the directory holds no package");
+        let failure = Project::at(dir.path()).expect_err("the directory holds no package");
         let mapped = MappedFailure::of(&failure);
         assert_eq!(mapped.class_name, "PackageError", "{failure}");
         assert_eq!(mapped.stage, "package");
@@ -291,7 +291,7 @@ mod tests {
         // Python failure test uses the same file for `str(error)`, so the two hosts are pinned
         // to one text (T4 wrote it, and T4's CLI test holds the CLI to `Failure::report`).
         let expected = include_str!("../tests/fixtures/type_error.report");
-        let project = ApiProject::at(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../piperine-cli/tests/projects/type_error")).expect("the fixture opens");
+        let project = Project::at(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../piperine-cli/tests/projects/type_error")).expect("the fixture opens");
         let failures = project.check().expect_err("the fixture has one type error");
         let failure = failures.first().expect("one failure");
         let mapped = MappedFailure::of(failure);
@@ -309,7 +309,7 @@ mod tests {
     fn a_request_failure_keeps_its_manifest_and_span() {
         let manifest = TestProject::manifest("typed", "\n[run.main]\nanalysis = 3\n");
         let dir = TestProject::written(&[("Piperine.toml", manifest.as_str()), ("src/lib.msl", "module Top() {}\n")]);
-        let project = ApiProject::at(dir.path()).expect("the manifest opens");
+        let project = Project::at(dir.path()).expect("the manifest opens");
         let failure = project.request(Some("main"), &RequestOverrides::default()).expect_err("the analysis is no name");
         let mapped = MappedFailure::of(&failure);
         assert_eq!(mapped.class_name, "RequestError", "{failure}");

@@ -7,7 +7,7 @@ use std::cell::RefCell;
 use std::path::Path;
 use std::rc::Rc;
 
-use piperine_api::{Failure, RequestOverrides, ApiProject, Record, RecordSink, Session};
+use piperine_api::{Failure, RequestOverrides, Project, Record, RecordSink, Session};
 use piperine_parity::bench::Bench;
 use piperine_parity::host::HostRun;
 use piperine_solver::prelude::AnalysisContext;
@@ -66,7 +66,7 @@ impl RunErrors {
     /// the file opened as a project, as `piperine run` does.
     fn failure(name: &str) -> Failure {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/run_errors").join(format!("{name}.msl"));
-        let project = ApiProject::file(&path).unwrap_or_else(|f| panic!("{name}: project: {f}"));
+        let project = Project::file(&path).unwrap_or_else(|f| panic!("{name}: project: {f}"));
         let overrides = RequestOverrides { analysis: Some("op".to_string()), ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{name}: request: {f}"));
         let mut session = Session::open(&project, &spec, &HostRun::settings()).unwrap_or_else(|f| panic!("{name}: open: {f}"));

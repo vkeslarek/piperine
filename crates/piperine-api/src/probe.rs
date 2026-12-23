@@ -9,7 +9,7 @@ use piperine_solver::prelude::{AnalogVariable, BranchIdentifier, CircuitInstance
 use crate::composite::CellShape;
 use crate::failure::Failure;
 use crate::table::TableCell;
-use crate::held::ApiHeld;
+use crate::held::Held;
 
 /// A column's signal, with its full path and what the solver knows it by.
 #[derive(Debug, Clone, PartialEq)]
@@ -135,7 +135,7 @@ pub enum Column {
     /// A param no net holds, read from the host's table over the run.
     Held {
         /// Value held in the host's table over the run.
-        held: ApiHeld,
+        held: Held,
     },
     /// The array of no element: the same empty array at every step.
     Empty,
@@ -425,7 +425,7 @@ impl Probe {
     }
 
     /// [`Probe::column`], a param the circuit has no net for read from `held`.
-    pub fn column_with(&self, circuit: &CircuitInstance, held: &[ApiHeld]) -> Result<Column, Failure> {
+    pub fn column_with(&self, circuit: &CircuitInstance, held: &[Held]) -> Result<Column, Failure> {
         match self {
             Probe::Param { path, .. } => match held.iter().find(|h| h.path == *path) {
                 Some(found) => Ok(Column::Held { held: found.clone() }),

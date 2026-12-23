@@ -8,7 +8,7 @@ use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use piperine_api::{ApiProject, Failure, Record, RecordSink, RequestOverrides, Session};
+use piperine_api::{Project, Failure, Record, RecordSink, RequestOverrides, Session};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 
@@ -38,7 +38,7 @@ impl DensityBenches {
     /// The output density at each sweep frequency of the noise run of `top`, with the session parameter `multiplicity` set to `multiplicity`
     /// when it is given.
     fn density_at_multiplicity(top: &str, multiplicity: Option<f64>) -> Result<Vec<f64>, Failure> {
-        let project = ApiProject::file(&Self::path())?;
+        let project = Project::file(&Self::path())?;
         let overrides = RequestOverrides { top: Some(top.into()), analysis: Some("noise".into()), output: Some("o".into()), from: Some(1e3), to: Some(1e6), per_decade: Some(1), simparam: multiplicity.map(|m| vec![("multiplicity".to_string(), m)]).unwrap_or_default(), ..RequestOverrides::default() };
         let spec = project.request(None, &overrides)?;
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings())?;

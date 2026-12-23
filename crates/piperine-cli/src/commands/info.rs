@@ -5,7 +5,7 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use piperine_api::{TableCell, Failure, Metadata, RequestOverrides, ApiProject, Session, Table};
+use piperine_api::{TableCell, Failure, Metadata, RequestOverrides, Project, Session, Table};
 use piperine_transpile::Settings;
 
 use crate::cli::Out;
@@ -48,7 +48,7 @@ impl InfoCommand {
     fn attempt(&self, out: &Out) -> Result<(), CommandRunStop> {
         let lone = self.target.as_deref().map(Path::new).filter(|p| p.extension().is_some_and(|e| e == "msl"));
         let project = match lone {
-            Some(file) => ApiProject::file(file)?,
+            Some(file) => Project::file(file)?,
             None => Locate::package(self.project.as_deref())?,
         };
         // a lone file has no run table: an operating point names the top as the run would

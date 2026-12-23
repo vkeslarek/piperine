@@ -7,7 +7,7 @@ use std::cell::RefCell;
 use std::path::Path;
 use std::rc::Rc;
 
-use piperine::{TableCell, RequestOverrides, ApiProject, Record, RecordSink, Session};
+use piperine::{TableCell, RequestOverrides, Project, Record, RecordSink, Session};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::tree_copy::TreeCopy;
 use piperine_parity::table_columns::TableColumns;
@@ -34,7 +34,7 @@ impl BuckStart {
         let directory = tempfile::Builder::new().prefix("piperine-book-").tempdir().expect("a model directory");
         let root = directory.path().join("buck");
         TreeCopy::copy(&Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/buck"), &root);
-        let project = ApiProject::at(&root).unwrap_or_else(|failure| panic!("{failure}"));
+        let project = Project::at(&root).unwrap_or_else(|failure| panic!("{failure}"));
         let spec = project.request(Some(name), &overrides).unwrap_or_else(|failure| panic!("{failure}"));
         let session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|failure| panic!("{failure}"));
         BuckStart { session, _directory: directory }

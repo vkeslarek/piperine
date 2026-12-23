@@ -1,11 +1,11 @@
-//! The native mirror of `ApiProject`: opening a package or a lone file, its runs in manifest
+//! The native mirror of `Project`: opening a package or a lone file, its runs in manifest
 //! order, and the whole check. The public facade `piperine.project` wraps these values and adds
 //! the Python spelling; this module only moves the Rust host's results across the boundary.
 
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use piperine_api::{ApiProject, Checked};
+use piperine_api::{Project, Checked};
 use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyTuple};
@@ -16,7 +16,7 @@ use crate::failure::{FailureMap, MappedFailure};
 #[pyclass(module = "piperine._piperine", name = "_Project")]
 pub(crate) struct NativeProject {
     /// The project every operation of this object reads; the session worker shares it.
-    pub(crate) project: Arc<ApiProject>,
+    pub(crate) project: Arc<Project>,
 }
 
 impl NativeProject {
@@ -27,7 +27,7 @@ impl NativeProject {
 
     /// Opens `path` by Rust's rule: a directory is the package at it, anything else a lone file.
     fn opened(py: Python<'_>, path: PathBuf) -> PyResult<NativeProject> {
-        let opened = if path.is_dir() { ApiProject::at(&path) } else { ApiProject::file(&path) };
+        let opened = if path.is_dir() { Project::at(&path) } else { Project::file(&path) };
         opened.map(|project| NativeProject { project: Arc::new(project) }).map_err(|failure| FailureMap::raised(py, &failure))
     }
 

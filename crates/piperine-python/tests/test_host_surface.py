@@ -114,11 +114,11 @@ MANUAL_RUST_ITEMS = {
 # Reviewed signature adaptations (PYH-16.2): the Rust parameters Python does not take, and the Python
 # parameters Rust does not have, per Rust item. Anything else must match the Rust parameter names in order.
 SIGNATURE_ADAPTATIONS = {
-    "ApiVerdict::judge": ({"records"}, set(), "the session judges its own delivered records"),
+    "Verdict::judge": ({"records"}, set(), "the session judges its own delivered records"),
     "NodeSource::dc": (set(), {"ac", "corners"}, "the constructor takes the optional AC stimulus and corners the Rust builders add"),
     "NodeSource::with_corners": ({"f64"}, set(), "the Rust parameter list is `&[(f64, f64)]`; Python takes the corners"),
-    "ApiProject::at": ({"dir"}, {"path"}, "Python opens a package directory or a lone `.msl` file by `path`"),
-    "ApiProject::request": ({"name"}, ("run", "overrides"), "Python names the run `run` and takes the overrides as keywords"),
+    "Project::at": ({"dir"}, {"path"}, "Python opens a package directory or a lone `.msl` file by `path`"),
+    "Project::request": ({"name"}, ("run", "overrides"), "Python names the run `run` and takes the overrides as keywords"),
     "Session::open": ({"project", "spec", "settings"}, ("path", "run", "overrides"), "the constructor opens through the project, the selected run and the environment's settings"),
     "Table::expanded": ({"with_text"}, {"path"}, "`Table.to_csv(path)` writes the expanded cells with Python's CSV layout (MD-89)"),
     "Plot::of": ({"table", "analysis"}, set(), "`Table.plot()` plots its own table with Matplotlib (MD-89)"),

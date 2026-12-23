@@ -28,7 +28,7 @@
 //! - [`metadata`], [`noise`], [`recorder`], [`prelude`]: what a design declares, what a noise run names, the rows of a transient
 //!   as it runs, and the names a host imports.
 //!
-//! Data path: `ApiProject` → `RunSpec` → `Session` → `Table`, whose failures are a `Failure`.
+//! Data path: `Project` → `RunSpec` → `Session` → `Table`, whose failures are a `Failure`.
 
 #![deny(missing_docs)]
 
@@ -70,13 +70,13 @@ pub use csv_table::CsvTable;
 pub use json_record::JsonRecord;
 pub use render_number::RenderNumber;
 pub use failure::Failure;
-pub use held::ApiHeld;
+pub use held::Held;
 pub use piperine_language::types::LogicPattern;
 pub use metadata::{DeclaredAlias, AliasInfo, Metadata, ParamInfo, ParamSource, PortInfo, StreamInfo};
 pub use plot::Plot;
 pub use probe::{Column, Probe};
-pub use project::{Checked, ApiProject};
-pub use record::{ApiRecordField, Record, RecordSink, Streams};
+pub use project::{Checked, Project};
+pub use record::{RecordField, Record, RecordSink, Streams};
 pub use request::{RequestAnalysis, RequestGrid, RequestOverrides, RunSpec};
 pub use compile_timing::{CompileStage, CompileTiming};
 pub use run_timing::RunTiming;
@@ -92,4 +92,4 @@ pub use piperine_solver::protocol::SideAnalysisKind;
 pub use piperine_ir::TypeFieldsForm;
 pub use number_cell::{FloatCell, FloatFormat, NumberCell, WideCell};
 pub use table::{TableCell, Table};
-pub use verdict::ApiVerdict;
+pub use verdict::Verdict;

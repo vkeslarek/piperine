@@ -1,13 +1,13 @@
 //! Scope: chapter 1 of the Book, "Welcome": the resistor, the
 //! RC project `piperine new rc` makes, the monitor, the delayed bench and the inverter run through
-//! `piperine::` (`ApiProject`, `Session`), and each value the chapter states about them (the 63 % and
+//! `piperine::` (`Project`, `Session`), and each value the chapter states about them (the 63 % and
 //! 86 % of the charge, the crossing at 693.1 ns against 693.147 ns, the operating point's 1 V) is
 //! asserted at the precision the Book prints it. Each test opens with the inventory ids it holds, from
 //! `tests/book/inventory.tsv`.
 
 use crate::support;
 
-use piperine::{TableCell, ApiRecordField, RequestOverrides};
+use piperine::{TableCell, RecordField, RequestOverrides};
 use support::chapter::Chapter;
 use support::printed::Printed;
 use support::model::{Model, Ran};
@@ -67,7 +67,7 @@ fn the_rc_step_charges_as_the_book_says() {
     assert_eq!(trips[0].instance, "Step.mon");
     Printed::holds("6.931071e-7", trips[0].time, "the trip instant");
     Printed::holds("693.1e-9", trips[0].time, "693.1 ns");
-    assert!(matches!(&trips[0].fields[..], [(name, ApiRecordField::Real(v))] if name == "v" && (v - 0.5).abs() < 1e-6), "v = 0.5 at the crossing: {:?}", trips[0].fields);
+    assert!(matches!(&trips[0].fields[..], [(name, RecordField::Real(v))] if name == "v" && (v - 0.5).abs() < 1e-6), "v = 0.5 at the crossing: {:?}", trips[0].fields);
     let theory = 1e-6 * std::f64::consts::LN_2;
     Printed::holds("693.147e-9", theory, "the theory");
     let early = theory - trips[0].time;
@@ -82,7 +82,7 @@ fn si_suffixes_are_f64_and_a_plain_number_is_an_integer() {
     let overrides = RequestOverrides { analysis: Some("transient".to_string()), top: Some("Top".to_string()), stop: Some(2e-6), ..RequestOverrides::default() };
     let ran = Model::written("numbers.msl", source).run(overrides).unwrap_or_else(|failure| panic!("{failure}"));
     let numbers = ran.stream("numbers");
-    assert_eq!(numbers[0].fields, [("kilo".to_string(), ApiRecordField::Real(1000.0)), ("nano".to_string(), ApiRecordField::Real(1e-9)), ("plain".to_string(), ApiRecordField::Integer(1))]);
+    assert_eq!(numbers[0].fields, [("kilo".to_string(), RecordField::Real(1000.0)), ("nano".to_string(), RecordField::Real(1e-9)), ("plain".to_string(), RecordField::Integer(1))]);
 }
 
 #[test]
@@ -127,7 +127,7 @@ fn the_delayed_bench_steps_at_one_microsecond() {
     let tau = ran.stream("tau");
     assert_eq!(tau.len(), 1, "{:?}", ran.records);
     Printed::holds("1.999933e-6", tau[0].time, "the tau record's instant");
-    let ApiRecordField::Real(vout) = tau[0].fields[1].1 else { panic!("vout is a real number: {:?}", tau[0].fields) };
+    let RecordField::Real(vout) = tau[0].fields[1].1 else { panic!("vout is a real number: {:?}", tau[0].fields) };
     Printed::holds("6.321206e-1", vout, "vout at the record");
     assert!((vout - (1.0 - (-1.0f64).exp())).abs() < 5e-7, "1 - 1/e to the digit");
     let before = 2e-6 - tau[0].time;
@@ -144,13 +144,13 @@ fn the_inverter_drives_its_output_a_propagation_delay_after_its_input() {
     let model = chapter.lone("inv.msl", &["welcome#21"]).with_source("inv.msl", top);
     let overrides = RequestOverrides { analysis: Some("transient".to_string()), top: Some("Top".to_string()), stop: Some(2e-9), ..RequestOverrides::default() };
     let ran = model.run(overrides).unwrap_or_else(|failure| panic!("{failure}"));
-    let edges: Vec<(f64, &ApiRecordField)> = ran.stream("edge").iter().map(|record| (record.time, &record.fields[1].1)).collect();
+    let edges: Vec<(f64, &RecordField)> = ran.stream("edge").iter().map(|record| (record.time, &record.fields[1].1)).collect();
     assert_eq!(edges.len(), 3, "{:?}", ran.records);
-    assert_eq!((edges[0].0, edges[0].1), (0.0, &ApiRecordField::Bool(false)), "the initial value is the first change");
+    assert_eq!((edges[0].0, edges[0].1), (0.0, &RecordField::Bool(false)), "the initial value is the first change");
     Printed::holds("1.000000e-11", edges[1].0, "y first drives after tpd");
-    assert_eq!(edges[1].1, &ApiRecordField::Bool(true));
+    assert_eq!(edges[1].1, &RecordField::Bool(true));
     Printed::holds("1.010000e-9", edges[2].0, "y falls tpd after a rises");
-    assert_eq!(edges[2].1, &ApiRecordField::Bool(false));
+    assert_eq!(edges[2].1, &RecordField::Bool(false));
 }
 
 /// A mistake the chapter's table names: a bench of the Book written wrong.

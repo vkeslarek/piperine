@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Mutex;
 
-use piperine_api::{CompileStage, SessionBuilt, Failure, RequestOverrides, ParamValue, ApiProject, RunSpec, Session, TableCell};
+use piperine_api::{CompileStage, SessionBuilt, Failure, RequestOverrides, ParamValue, Project, RunSpec, Session, TableCell};
 use piperine_solver::prelude::{AnalysisContext, TransientAnalysisOptions};
 use piperine_transpile::Settings;
 use piperine_parity::compile_cache::CompileCache;
@@ -62,7 +62,7 @@ impl SessionOpening {
     /// A session of the lone file `text` with `overrides`; a refusal of the request is the failure.
     fn open(text: &str, overrides: &RequestOverrides, settings: &Settings) -> Result<Session, Failure> {
         let (_dir, file) = LoneSource::lone(text);
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let spec = project.request(None, overrides)?;
         Session::open(&project, &spec, settings)
     }
@@ -109,7 +109,7 @@ fn a_run_fails_on_an_unreached_error_with_the_check_diagnostic() {
     // diagnostic `Types::check_model` (and so `piperine check`) gives
     let text = format!("{DEVICES}\n{}\nfn broken(x: f64) -> bool {{ x + 1.0 }}\n", LoneSource::portless("Only"));
     let (_dir, file) = LoneSource::lone(&text);
-    let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
     let spec = project.request(None, &SessionOpening::flags("op", None)).unwrap_or_else(|f| panic!("{f}"));
     let design = project.design(&spec).unwrap_or_else(|f| panic!("{f}"));
     let expected = piperine_language::types::Types::check_model(&design).expect_err("the model check fails");
@@ -168,7 +168,7 @@ fn a_run_compiles_once_and_never_during_an_analysis() {
     // CLI-04 AC 9, under a compiler wrapper that counts
     let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     let compiler = Counting::new();
-    let project = ApiProject::at(&LoneSource::examples_rc()).unwrap_or_else(|f| panic!("{f}"));
+    let project = Project::at(&LoneSource::examples_rc()).unwrap_or_else(|f| panic!("{f}"));
     let spec: RunSpec = project.request(Some("step"), &RequestOverrides::default()).unwrap_or_else(|f| panic!("{f}"));
     let mut session = Session::open(&project, &spec, &compiler.settings).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(compiler.design_builds(), 1, "one build of the design");
@@ -233,7 +233,7 @@ fn a_module_typed_param_is_not_set_by_text() {
     let text = format!("{devices}\n{top}");
     // "the design opens" is its description: elaborated, no run
     let (_dir, file) = LoneSource::lone(&text);
-    let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
     let spec = project.request(None, &SessionOpening::flags("op", Some("Top"))).unwrap_or_else(|f| panic!("{f}"));
     Session::describe(&project, &spec, &|| Ok(SessionOpening::shared())).unwrap_or_else(|f| panic!("the design opens: {f}"));
     let overrides = RequestOverrides { params: vec![("Top.cell".to_string(), 1.0)], ..SessionOpening::flags("op", Some("Top")) };
@@ -261,7 +261,7 @@ fn a_session_returns_the_statistics_of_its_last_transient() {
     // point's; before any run the session has no statistics
     let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/e2e/twins/tran_rc.msl");
-    let project = ApiProject::file(&path).unwrap_or_else(|f| panic!("{f}"));
+    let project = Project::file(&path).unwrap_or_else(|f| panic!("{f}"));
     let overrides = RequestOverrides {
         analysis: Some("transient".into()),
         stop: Some(10e-6),
@@ -285,7 +285,7 @@ fn a_session_times_the_setup_the_steps_and_the_teardown_of_its_transient() {
     // the phases of a run: none before it; after it, the three parts lie within the wall the host timed
     let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/e2e/twins/tran_rc.msl");
-    let project = ApiProject::file(&path).unwrap_or_else(|f| panic!("{f}"));
+    let project = Project::file(&path).unwrap_or_else(|f| panic!("{f}"));
     let overrides = RequestOverrides { analysis: Some("transient".into()), stop: Some(10e-6), print: vec!["out".into()], ..RequestOverrides::default() };
     let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
     let mut session = Session::open(&project, &spec, &SessionOpening::shared()).unwrap_or_else(|f| panic!("{f}"));
@@ -311,7 +311,7 @@ impl TimedOpen {
     /// `rc` built into the cache of `settings`.
     fn rc_with(settings: &Settings) -> (Session, std::time::Duration) {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/e2e/twins/tran_rc.msl");
-        let project = ApiProject::file(&path).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&path).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides { analysis: Some("transient".into()), stop: Some(10e-6), print: vec!["out".into()], ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let started = std::time::Instant::now();
@@ -495,7 +495,7 @@ fn an_integer_above_2_pow_53_is_set_exactly() {
     }
     // the description of the design (`Session::describe`, built nothing) shows the same exact value
     let (_dir, file) = LoneSource::lone(TYPED_PARAMS);
-    let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
     let overrides = RequestOverrides { param_texts: vec![("Top.l.big".to_string(), "9007199254740993".to_string())], ..SessionOpening::flags("op", Some("Top")) };
     let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
     let (_, metadata) = Session::describe(&project, &spec, &|| Ok(SessionOpening::shared())).unwrap_or_else(|f| panic!("{f}"));
@@ -604,7 +604,7 @@ fn a_description_shows_the_values_a_run_reads_for_every_param_kind() {
     // param a placement passes down reads the same in the description as in the run: an integer, an enum, an `Option`, a leaf of a
     // composite, a scalar a placement scales, and an integer above 2^53
     let (_dir, file) = LoneSource::lone(PASSED);
-    let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
     let settings = || CompileCache::shared().settings();
     let texts = [("Top.w.n", "6"), ("Top.w.md", "Slow"), ("Top.w.rs", "3000"), ("Top.w.cfg.g", "2.5"), ("Top.w.rt", "2500"), ("Top.w.big", "9007199254740993")];
     let overrides = RequestOverrides { param_texts: texts.iter().map(|(entry, text)| (entry.to_string(), text.to_string())).collect(), ..SessionOpening::flags("op", Some("Top")) };
@@ -631,7 +631,7 @@ fn a_description_shows_the_values_a_run_reads_for_every_param_kind() {
 fn a_described_option_and_leaf_reach_the_child() {
     // F38: `Top.w.rs=3000` shows `Some(3000)` in the child, not `None`; `Top.w.cfg.g=2.5` shows 2.5, not 1.0 (numeric `--param` form too)
     let (_dir, file) = LoneSource::lone(PASSED);
-    let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
     let overrides = RequestOverrides { params: vec![("Top.w.cfg.g".into(), 2.5)], param_texts: vec![("Top.w.rs".to_string(), "3000".to_string())], ..SessionOpening::flags("op", Some("Top")) };
     let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
     let (_, metadata) = Session::describe(&project, &spec, &|| Ok(CompileCache::shared().settings())).unwrap_or_else(|f| panic!("{f}"));
@@ -645,7 +645,7 @@ fn describing_a_request_shows_the_values_a_run_derives_of_every_param_type() {
     // F36, HII-10, IR-P3 AC 1: `describe` of a request with `Top.w.n = 6` and `Top.w.md = Slow` evaluates what the placement passes to the child
     // (an integer, an enum) through the compiled derive, so it shows the values a run uses, not a refusal
     let (_dir, file) = LoneSource::lone(WRAPPED);
-    let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
     let settings = CompileCache::shared().settings();
     let overrides = RequestOverrides { param_texts: vec![("Top.w.n".to_string(), "6".to_string()), ("Top.w.md".to_string(), "Slow".to_string())], ..SessionOpening::flags("op", Some("Top")) };
     let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
@@ -665,7 +665,7 @@ fn describing_a_request_that_sets_no_param_builds_nothing() {
         Err(Failure::Backend("the settings were asked for".into()))
     };
     let (_dir, file) = LoneSource::lone(WRAPPED);
-    let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
     let spec = project.request(None, &SessionOpening::flags("op", Some("Top"))).unwrap_or_else(|f| panic!("{f}"));
     let (top, metadata) = Session::describe(&project, &spec, &settings).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(top, "Top");
@@ -673,7 +673,7 @@ fn describing_a_request_that_sets_no_param_builds_nothing() {
     assert_eq!(value(&metadata, "Top.w.i.n"), Some(piperine_api::TableCell::Integer(4)), "the elaborated value");
     let underived = format!("{DEVICES}\nmodule Top() {{ level: f64 = 1.0; signal a: Electrical; let v1 = Vsource(a, gnd) {{ dc: 2.0 }}; let r1 = Resistor(a, gnd) {{ r: 1k }}; }}\n");
     let (_dir, file) = LoneSource::lone(&underived);
-    let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
     let overrides = RequestOverrides { params: vec![("Top.level".to_string(), 3.0)], ..SessionOpening::flags("op", Some("Top")) };
     let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
     let (_, metadata) = Session::describe(&project, &spec, &settings).unwrap_or_else(|f| panic!("{f}"));
