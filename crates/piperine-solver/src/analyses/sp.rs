@@ -139,7 +139,7 @@ pub struct SpSolver<'a> {
     solver: NewtonRaphsonSolver<AnalogReference, Complex<f64>>,
     ports: Vec<ResolvedPort>,
     sweep: AcSweepAnalysisOptions,
-    policy: piperine_analog_solver::tolerances::Policy,
+    pub(crate) policy: piperine_analog_solver::tolerances::Policy,
 }
 
 impl<'a> SpSolver<'a> {
