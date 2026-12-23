@@ -6,6 +6,11 @@
 //! gives the analysis — no stdlib device, no `IS_PORT` capability, no
 //! attribute in the source. The `.sp` driver itself adds the `z0` termination
 //! and the switchable excitation for the duration of the analysis.
+//! **Operating point.** The circuit is linearized about the operating point it
+//! has with every port terminated: the conductance `1/z0` of each port goes
+//! from its node to ground in the operating point too, so a bias current into
+//! a port's node flows through that port's termination, and a node only
+//! capacitors reach has a defined potential.
 //! **Per-frequency algorithm.** For every driven port `j` (all others left
 //! matched by their own `z0` termination):
 //! 1. Assemble `Y(jω)` from every device's `load_ac` stamp, plus a `1/z0`
@@ -26,7 +31,7 @@
 use piperine_analog_solver::netlist::{AnalogReference, AnalogVariable, NodeIdentifier};
 use crate::analyses::AnalysisContext;
 use crate::analyses::ac::AcSweepAnalysisOptions;
-use crate::analyses::dc::DcSolver;
+use crate::analyses::dc::{DcSolver, PortTermination};
 use crate::circuit::instance::CircuitInstance;
 use piperine_analog_solver::error::{AnalogError, SolverDomain};
 use piperine_analog_solver::math::circular_array::CircularArrayBuffer2;
@@ -67,6 +72,13 @@ pub struct SpOptions {
 struct ResolvedPort {
     spec: SpPort,
     reference: AnalogReference,
+}
+
+impl ResolvedPort {
+    /// The port's termination at the operating point: `1/z0` from its node to ground.
+    fn termination(&self) -> PortTermination {
+        PortTermination { node: self.reference.clone(), conductance: 1.0 / self.spec.reference_impedance }
+    }
 }
 
 // ── driver ───────────────────────────────────────────────────────────────
@@ -128,8 +140,8 @@ pub struct SpSolver<'a> {
 }
 
 impl<'a> SpSolver<'a> {
-    /// Builds the solver: solves the DC operating point, resolves every
-    /// port's node to a netlist reference, and validates the port list: at least one port, every `z0 > 0`, no duplicate `num`, and
+    /// Builds the solver: resolves every port's node to a netlist reference,
+    /// solves the DC operating point with every port terminated, and validates the port list: at least one port, every `z0 > 0`, no duplicate `num`, and
     /// no port sitting on ground (a zero-length port — a `z0` termination
     /// to ground of a node that already *is* ground is degenerate).
     pub fn new(
@@ -146,9 +158,10 @@ impl<'a> SpSolver<'a> {
 
         Self::validate_ports(&options.ports)?;
 
-        let dc_point = DcSolver::new(circuit, context.clone())?.solve()?;
-
         let resolved = Self::resolve_ports(circuit, &options.ports)?;
+
+        let terminations = resolved.iter().map(ResolvedPort::termination).collect();
+        let dc_point = DcSolver::terminated(circuit, context.clone(), terminations)?.solve()?;
 
         let size = circuit.netlist().max_index().map(|i| i + 1).unwrap_or(0);
         let mut system = SpSystem {
@@ -389,6 +402,26 @@ mod tests {
         assert!(diff < 1e-9, "reciprocity: S12={:?} S21={:?} diff={diff}", s[[0, 1]], s[[1, 0]]);
         assert!(s[[0, 0]].norm() <= 1.0 + 1e-9, "passive: |S11| = {}", s[[0, 0]].norm());
         assert!(s[[1, 1]].norm() <= 1.0 + 1e-9, "passive: |S22| = {}", s[[1, 1]].norm());
+    }
+
+    // ── The operating point ─────────────────────────────────────────────
+
+    #[test]
+    fn port_terminations_enter_the_operating_point() {
+        // 1 mA into `a`, whose only path to ground at DC is its port's 50 ohm: v(a) = 1e-3 · 50.
+        let mut b = CircuitBuilder::new("biased");
+        let a = b.node("a");
+        let gnd = b.ground();
+        AnalysisDevices::current_source(&mut b, "i1", &gnd, &a, 1.0e-3);
+        AnalysisDevices::capacitor(&mut b, "c1", &a, &gnd, 1.0e-9);
+        let mut circuit = b.build().unwrap();
+        let options = SpOptions {
+            ports: vec![SpPort { number: 1, node: NodeIdentifier::Anonymous(0), reference_impedance: 50.0 }],
+            sweep: AcSweepAnalysisOptions { start_frequency: 1e6, stop_frequency: 1e6, steps: 1, logarithmic: false },
+        };
+        let solver = SpSolver::new(&mut circuit, options, AnalysisContext::default()).unwrap();
+        let potential = solver.system.dc_point.get_node(&NodeIdentifier::Anonymous(0)).expect("the port's node is solved");
+        assert!((potential - 0.05).abs() < 1e-9, "v(a) = {potential}, expected 0.05");
     }
 
     // ── SP-04: shunt-C low-pass roll-off ────────────────────────────────

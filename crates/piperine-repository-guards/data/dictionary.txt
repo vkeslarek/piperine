@@ -3056,6 +3056,9 @@ tenths
 term
 terminal
 terminals
+terminated
+termination
+terminations
 terms
 test
 tested
