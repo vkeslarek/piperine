@@ -1,9 +1,11 @@
-//! What the batches stand on: a session refuses a request that asks a batch, by the key that asks it.
+//! What the batches stand on: a session refuses a request that asks a batch, by the key that asks it, and
+//! each fixture of the batch tests runs alone and gives the numbers those tests start from.
 
 use std::path::Path;
 
-use piperine_api::{Combine, CompiledDesign, Failure, Method, MonteCarlo, Objective, Optimize, Project, RequestOverrides, RunSpec, Sweep};
+use piperine_api::{Combine, CompiledDesign, Failure, Method, MonteCarlo, Objective, Optimize, Project, RequestOverrides, RunSpec, Session, Sweep, Table, TableCell, Verdict};
 use piperine_parity::compile_cache::CompileCache;
+use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::sinks::Ignore;
 
 /// The requests this module shares.
@@ -15,6 +17,41 @@ impl ContractRun {
         let mut changed = spec.clone();
         change(&mut changed);
         changed
+    }
+
+    /// The session of `overrides` on the fixture `name`, each of `values` a param and its text.
+    fn session(name: &str, overrides: &RequestOverrides, values: &[(&str, &str)]) -> Result<Session, Failure> {
+        let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures").join(name);
+        let param_texts = values.iter().map(|(path, text)| (path.to_string(), text.to_string())).collect();
+        let project = Project::file(&file)?;
+        let spec = project.request(None, &RequestOverrides { param_texts, ..overrides.clone() })?;
+        Session::open(&project, &spec, &CompileCache::shared().settings())
+    }
+
+    /// The table and the verdict of that session's run.
+    fn judged(name: &str, overrides: &RequestOverrides, values: &[(&str, &str)]) -> Result<(Table, Verdict), Failure> {
+        let mut verdict = Verdict::new();
+        let table = ContractRun::session(name, overrides, values)?.run(&mut verdict)?;
+        Ok((table, verdict))
+    }
+
+    /// A transient to 2 us, past the instant every fixture judges itself at.
+    fn transient() -> RequestOverrides {
+        RequestOverrides { analysis: Some("transient".into()), stop: Some(2e-6), ..RequestOverrides::default() }
+    }
+
+    /// The last row's value of the column that ends with `column`.
+    fn last(table: &Table, column: &str) -> f64 {
+        let at = table.columns.iter().position(|name| name.ends_with(column)).unwrap_or_else(|| panic!("no `{column}` in {:?}", table.columns));
+        match table.rows.last().map(|row| &row[at]) {
+            Some(TableCell::Real(value)) => *value,
+            other => panic!("a real in `{column}`, found {other:?}"),
+        }
+    }
+
+    /// The last margin of the target `name`.
+    fn margin(verdict: &Verdict, name: &str) -> f64 {
+        verdict.targets().iter().find(|(target, _)| target == name).map_or_else(|| panic!("no target `{name}` in {:?}", verdict.targets()), |(_, margin)| *margin)
     }
 }
 
@@ -46,5 +83,56 @@ fn smo01_a_session_refuses_a_request_with_a_batch() {
         }
         let mut point = design.session(&batch.point()).unwrap_or_else(|f| panic!("{key}: {f}"));
         point.run(&mut Ignore).unwrap_or_else(|f| panic!("{key}: {f}"));
+    }
+}
+
+#[test]
+fn fixtures_run_alone() {
+    let transient = ContractRun::transient();
+    let printed = RequestOverrides { print: vec!["out".into()], ..transient.clone() };
+
+    let (table, verdict) = ContractRun::judged("batch_divider.msl", &printed, &[]).unwrap_or_else(|f| panic!("{f}"));
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("batch_divider", "v(out)", Coordinate::Time(2e-6)), 0.5, ContractRun::last(&table, "Divider.out"));
+    assert_eq!(verdict.requires(), [("vout_window".to_string(), true)]);
+
+    // arithmetic of the model, not a solved value: one part in 1e12 is the rounding of its few operations
+    let (_, verdict) = ContractRun::judged("batch_size_rc.msl", &transient, &[]).unwrap_or_else(|f| panic!("{f}"));
+    assert!((ContractRun::margin(&verdict, "bw_margin") - (2e4 * std::f64::consts::TAU * 2e3 * 2e-10 - 1.0)).abs() < 1e-12, "{:?}", verdict.targets());
+    assert!((ContractRun::margin(&verdict, "area_margin") - 0.8).abs() < 1e-12, "{:?}", verdict.targets());
+    assert_eq!(ContractRun::margin(&verdict, "spare_margin"), -1.0);
+
+    let (_, verdict) = ContractRun::judged("batch_stall.msl", &transient, &[]).unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!(verdict.targets(), [("push".to_string(), -1.0)]);
+    for gain in ["1.0", "0.0"] {
+        let stalled = ContractRun::judged("batch_stall.msl", &transient, &[("gain", gain)]);
+        assert!(matches!(stalled, Err(Failure::Solver { .. })), "gain = {gain}: {:?}", stalled.map(|_| "a run"));
+    }
+
+    let (_, verdict) = ContractRun::judged("batch_gap.msl", &transient, &[]).unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!(verdict.targets().len(), 1, "{:?}", verdict.targets());
+    let refused = ContractRun::session("batch_gap.msl", &transient, &[("x", "0.5")]);
+    assert!(matches!(refused, Err(Failure::Host { code: "E0802", .. })), "{:?}", refused.map(|_| "a session"));
+
+    for (vth, passes) in [("0.5", true), ("0.52", false)] {
+        let (_, verdict) = ContractRun::judged("batch_centre.msl", &transient, &[("vth", vth)]).unwrap_or_else(|f| panic!("{f}"));
+        assert_eq!(verdict.requires(), [("trip_window".to_string(), passes)], "vth = {vth}");
+    }
+}
+
+#[test]
+fn the_fixtures_of_a_family_and_of_a_structure_run_alone() {
+    let response = RequestOverrides { analysis: Some("ac".into()), from: Some(1e3), to: Some(1e4), per_decade: Some(1), print: vec!["out".into()], ..RequestOverrides::default() };
+    let (table, _) = ContractRun::judged("batch_family.msl", &response, &[]).unwrap_or_else(|f| panic!("{f}"));
+    let at = table.columns.iter().position(|name| name == "mag(Rc.out)").unwrap_or_else(|| panic!("{:?}", table.columns));
+    assert!(matches!(&table.rows[0][at], TableCell::Real(magnitude) if *magnitude > 0.99), "{:?}", table.rows[0]);
+
+    let rest = RequestOverrides { analysis: Some("op".into()), print: vec!["out".into()], ..RequestOverrides::default() };
+    for (text, sections) in [("2", 2.0), ("3", 3.0), ("4", 4.0)] {
+        let mut session = ContractRun::session("batch_ladder.msl", &rest, &[("sections", text)]).unwrap_or_else(|f| panic!("{text}: {f}"));
+        let structural = session.metadata().params.iter().any(|param| param.path == "Ladder.sections" && param.structural);
+        assert!(structural, "`sections` chooses the structure");
+        let table = session.run(&mut Ignore).unwrap_or_else(|f| panic!("{text}: {f}"));
+        let point = Point::new("batch_ladder", "v(out)", Coordinate::OperatingPoint);
+        ToleranceContract::DC_VOLTAGE.assert(&point, 1.0 / (sections + 1.0), ContractRun::last(&table, "value"));
     }
 }
