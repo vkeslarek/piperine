@@ -49,20 +49,30 @@ impl LastInstantBench {
     /// An RC low-pass, 1 kOhm and 1 nF, charging from 0 toward 1 V.
     const RC: &'static str = "module Top() {\n signal a: Electrical;\n signal out: Electrical;\n let v1 = Step(a, gnd);\n let r1 = Resistor(a, out) { r: 1k };\n let c1 = Capacitor(out, gnd);\n}\n";
 
+    /// A mixed design: a source over 1 kOhm, beside a flag the clock raises at 0.5 us.
+    const MIXED: &'static str = "module Top() {\n signal out: Electrical;\n signal armed: Bit = false;\n let clock = Arm(armed);\n let v1 = Source(out, gnd) { dc: 1.0 };\n let r1 = Resistor(out, gnd) { r: 1k };\n}\n";
+
     /// A session over `top` with the request of `analysis`.
     fn open(top: &str, analysis: &str, extra: RequestOverrides) -> Session {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, format!("{PARTS}{top}")).expect("write");
         let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
-        let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some(analysis.into()), print: vec!["out".into()], ..extra };
+        let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some(analysis.into()), ..extra };
+        let overrides = if overrides.print.is_empty() { RequestOverrides { print: vec!["out".into()], ..overrides } } else { overrides };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"))
     }
 
     /// A transient of `top` to 1 us, run to its stop, with its table.
     fn finished(top: &str) -> (Session, Table) {
-        let mut session = LastInstantBench::open(top, "transient", RequestOverrides { stop: Some(1e-6), max_step: Some(1e-8), ..RequestOverrides::default() });
+        LastInstantBench::finished_printing(top, &["out"])
+    }
+
+    /// [`LastInstantBench::finished`] with the run's `print`.
+    fn finished_printing(top: &str, print: &[&str]) -> (Session, Table) {
+        let print = print.iter().map(|entry| entry.to_string()).collect();
+        let mut session = LastInstantBench::open(top, "transient", RequestOverrides { stop: Some(1e-6), max_step: Some(1e-8), print, ..RequestOverrides::default() });
         let table = session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
         (session, table)
     }
@@ -74,7 +84,7 @@ struct LastInstantOutput;
 impl LastInstantOutput {
     /// The analysis at the instant of `session`.
     fn here(session: &mut Session, analysis: RequestAnalysis) -> Table {
-        session.analyze_here(analysis, &mut Ignore).unwrap_or_else(|f| panic!("{f}"))
+        session.analyze_here(analysis, &[], &mut Ignore).unwrap_or_else(|f| panic!("{f}"))
     }
 
     /// The `ac` request at 1 kHz alone.
@@ -177,7 +187,7 @@ fn a_continuation_after_it_is_byte_equal() {
     LastInstantOutput::here(&mut analyzed, RequestAnalysis::Dc { sweep: "r1.r".into(), from: 2e3, to: 4e3, step: 1e3 });
     LastInstantOutput::here(&mut analyzed, LastInstantOutput::ac());
     LastInstantOutput::here(&mut analyzed, LastInstantOutput::noise());
-    let refused = analyzed.analyze_here(RequestAnalysis::Dc { sweep: "r1.r".into(), from: 1e3, to: -1e3, step: -1e3 }, &mut Ignore);
+    let refused = analyzed.analyze_here(RequestAnalysis::Dc { sweep: "r1.r".into(), from: 1e3, to: -1e3, step: -1e3 }, &[], &mut Ignore);
     assert!(refused.is_err(), "a resistance of 0 fails the `where` of `r`: {refused:?}");
     assert_eq!(run_on(&mut analyzed), run_on(&mut plain));
 }
@@ -187,17 +197,48 @@ fn another_analysis_or_state_is_refused() {
     // HIII-12 AC 55: `P0010` names the analysis, `P0012` the state
     let transient = RequestOverrides { stop: Some(1e-6), ..RequestOverrides::default() };
     let mut session = LastInstantBench::open(LastInstantBench::RC, "transient", transient);
-    let (code, text) = LastInstantOutput::refusal(session.analyze_here(RequestAnalysis::Op, &mut Ignore));
+    let (code, text) = LastInstantOutput::refusal(session.analyze_here(RequestAnalysis::Op, &[], &mut Ignore));
     assert_eq!(code, "P0012", "{text}");
     session.run_until(&[], Some(5e-7), &mut Ignore).unwrap_or_else(|f| panic!("{f}"));
-    let (code, text) = LastInstantOutput::refusal(session.analyze_here(RequestAnalysis::Op, &mut Ignore));
+    let (code, text) = LastInstantOutput::refusal(session.analyze_here(RequestAnalysis::Op, &[], &mut Ignore));
     assert!(code == "P0012" && text.contains("suspended"), "{code}: {text}");
     session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
     let tf = RequestAnalysis::Tf { input: "v1".into(), output: "out".into() };
-    let (code, text) = LastInstantOutput::refusal(session.analyze_here(tf, &mut Ignore));
+    let (code, text) = LastInstantOutput::refusal(session.analyze_here(tf, &[], &mut Ignore));
     assert!(code == "P0010" && text.contains("`tf`"), "{code}: {text}");
     let mut op = LastInstantBench::open(LastInstantBench::RC, "op", RequestOverrides::default());
     op.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
-    let (code, text) = LastInstantOutput::refusal(op.analyze_here(RequestAnalysis::Op, &mut Ignore));
+    let (code, text) = LastInstantOutput::refusal(op.analyze_here(RequestAnalysis::Op, &[], &mut Ignore));
     assert_eq!(code, "P0012", "{text}");
+}
+
+#[test]
+fn a_mixed_design_runs_each_analysis_with_the_entries_it_can_give() {
+    // with no `print` of its own an analysis takes the entries of the run's `print` it can give: the discrete net `armed`
+    // is in `op` and `dc`, and left out of `ac` and `noise`
+    let (mut session, transient) = LastInstantBench::finished_printing(LastInstantBench::MIXED, &["out", "armed"]);
+    let op = LastInstantOutput::here(&mut session, RequestAnalysis::Op);
+    assert_eq!(op.rows.len(), 2);
+    assert_eq!(op.rows[1][1], TableCell::Bool(true));
+    let ac = LastInstantOutput::here(&mut session, LastInstantOutput::ac());
+    assert_eq!(ac.columns, ["freq", "mag(Top.out)", "phase(Top.out)"]);
+    ToleranceContract::AC_MAGNITUDE.assert(&Point::new("mixed", "mag(out)", Coordinate::Frequency(1e3)), 1.0, LastInstantOutput::real(&ac, 0, 1));
+    assert_eq!(LastInstantOutput::here(&mut session, LastInstantOutput::noise()).columns, ["freq", "onoise"]);
+    assert_eq!(format!("{:?}", session.table()), format!("{transient:?}"));
+}
+
+#[test]
+fn a_print_of_its_own_is_given_or_refused_by_name() {
+    // the entries of the request's own `print` are its columns, printed by the run or not; one the analysis cannot give is
+    // refused as the analysis run alone refuses it
+    let (mut session, _) = LastInstantBench::finished_printing(LastInstantBench::MIXED, &["armed"]);
+    let print = |entries: &[&str]| entries.iter().map(|entry| entry.to_string()).collect::<Vec<_>>();
+    let ac = session.analyze_here(LastInstantOutput::ac(), &print(&["out"]), &mut Ignore).unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!(ac.columns, ["freq", "mag(Top.out)", "phase(Top.out)"]);
+    let (code, text) = LastInstantOutput::refusal(session.analyze_here(LastInstantOutput::ac(), &print(&["out", "armed"]), &mut Ignore));
+    assert!(code == "E0801" && text.contains("`Top.armed`"), "{code}: {text}");
+    let (code, text) = LastInstantOutput::refusal(session.analyze_here(LastInstantOutput::noise(), &print(&["out"]), &mut Ignore));
+    assert!(code == "P0010" && text.contains("`out`"), "{code}: {text}");
+    let (code, text) = LastInstantOutput::refusal(session.analyze_here(RequestAnalysis::Op, &print(&["nothing"]), &mut Ignore));
+    assert!(code == "E0801" && text.contains("`nothing`"), "{code}: {text}");
 }

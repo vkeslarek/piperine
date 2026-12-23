@@ -665,9 +665,8 @@ impl Session {
             RequestAnalysis::Noise { .. } => {
                 for entry in &spec.print {
                     let columns = Probe::resolve_all(ir, top, entry)?;
-                    if columns.iter().any(|probe| !matches!(probe, Probe::OperatingPointVariable { .. })) {
-                        let message = format!("`{entry}` is named by `print`, but a `noise` run prints its densities and operating-point variables only: name what to measure as `output`");
-                        return Err(Failure::Host { code: "P0010", message });
+                    if let Some(refusal) = columns.iter().find_map(|probe| probe.outside_noise(entry)) {
+                        return Err(refusal);
                     }
                 }
                 Ok((None, Vec::new()))

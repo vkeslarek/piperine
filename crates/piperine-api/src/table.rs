@@ -297,9 +297,8 @@ impl Table {
                 held.push(Table::operating_point_cell(probe, variable)?);
                 continue;
             }
-            if let Probe::Net { path, .. } | Probe::Param { path, .. } | Probe::Shaped { path, .. } | Probe::Empty { path } = probe {
-                let message = format!("`{path}` is a discrete net or a param: an `ac` run prints nodes and flows, which have a phasor");
-                return Err(Failure::Host { code: "E0801", message });
+            if let Some(refusal) = probe.without_phasor() {
+                return Err(refusal);
             }
             columns.push(format!("mag({})", probe.label()));
             columns.push(format!("phase({})", probe.label()));

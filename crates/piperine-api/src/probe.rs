@@ -396,6 +396,24 @@ impl Probe {
         matches!(self, Probe::Node { .. } | Probe::Flow { .. } | Probe::Term { .. } | Probe::OperatingPointVariable { value_type: ValueType::F64, shape: None, .. })
     }
 
+    /// Why an `ac` run prints no column of this probe: a discrete net or a param has no phasor (`E0801`); `None` for
+    /// anything it prints.
+    pub(crate) fn without_phasor(&self) -> Option<Failure> {
+        let (Probe::Net { path, .. } | Probe::Param { path, .. } | Probe::Shaped { path, .. } | Probe::Empty { path }) = self else { return None };
+        let message = format!("`{path}` is a discrete net or a param: an `ac` run prints nodes and flows, which have a phasor");
+        Some(Failure::Host { code: "E0801", message })
+    }
+
+    /// Why a `noise` run prints no column of this probe, which `entry` of `print` names: it prints its densities and
+    /// operating-point variables only (`P0010`); `None` for an operating-point variable.
+    pub(crate) fn outside_noise(&self, entry: &str) -> Option<Failure> {
+        if matches!(self, Probe::OperatingPointVariable { .. }) {
+            return None;
+        }
+        let message = format!("`{entry}` is named by `print`, but a `noise` run prints its densities and operating-point variables only: name what to measure as `output`");
+        Some(Failure::Host { code: "P0010", message })
+    }
+
     /// The column's name: the full path, `i(<full instance path>)` for a flow.
     pub fn label(&self) -> String {
         match self {

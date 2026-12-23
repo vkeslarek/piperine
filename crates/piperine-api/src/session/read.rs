@@ -42,18 +42,19 @@ impl Session {
             let message = format!("`{path}` does not name one value: read each element by its own path");
             return Err(Failure::Host { code: "E0801", message });
         };
-        if let Probe::OperatingPointVariable { instance, name, .. } = &probe
-            && !self.prints_variable(instance, name)
-        {
-            let message = format!("`{path}` is a `let` the run does not print, so its value is not computed: add it to `print`");
-            return Err(Failure::Host { code: "E0801", message });
-        }
+        self.require_computed(path, &probe)?;
         Ok(probe)
     }
 
-    /// Whether the run prints the operating-point variable `name` of `instance`.
-    fn prints_variable(&self, instance: &str, name: &str) -> bool {
-        self.probes.iter().any(|probe| matches!(probe, Probe::OperatingPointVariable { instance: i, name: n, .. } if i == instance && n == name))
+    /// `E0801` when `probe`, which `path` names, is a `let` the run does not print: the design was built to compute the
+    /// ones it prints and no other (§21 rule 6).
+    pub(crate) fn require_computed(&self, path: &str, probe: &Probe) -> Result<(), Failure> {
+        let Probe::OperatingPointVariable { instance, name, .. } = probe else { return Ok(()) };
+        if self.probes.iter().any(|printed| matches!(printed, Probe::OperatingPointVariable { instance: i, name: n, .. } if i == instance && n == name)) {
+            return Ok(());
+        }
+        let message = format!("`{path}` is a `let` the run does not print, so its value is not computed: add it to the run's `print`");
+        Err(Failure::Host { code: "E0801", message })
     }
 
     /// The value of `probe` at the instant of `transient`.
