@@ -10,6 +10,7 @@ pub(super) mod environment;
 mod exits;
 pub(super) mod expressions;
 pub(super) mod files;
+pub(super) mod link;
 mod imported;
 mod intrinsics;
 mod iterators;

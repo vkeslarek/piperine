@@ -36,6 +36,8 @@ pub mod leaf {
     pub const F32: u32 = 10;
     /// A 64-bit floating-point leaf.
     pub const F64: u32 = 11;
+    /// UTF-8 text: one byte per element, `count` the capacity, zero-padded; a reader stops at the first zero (ABI §1.6).
+    pub const TEXT: u32 = 12;
 }
 
 /// The status a call returns (ABI Annex A, concept 13).

@@ -105,7 +105,7 @@ pub struct Watch {
 impl Watch {
     /// The interest of a sink that reads this watch and no trace.
     pub fn interest(&self) -> SinkInterest {
-        SinkInterest::Selected { nets: self.nets.clone(), streams: self.streams.clone(), traces: false }
+        SinkInterest::Selected { nets: self.nets.clone(), streams: self.streams.clone(), traces: false, commits: false }
     }
 }
 

@@ -2,10 +2,7 @@
 //! runs is the one whose trait arguments, types and constants, fit those the bound gives the trait (§3.7.6, §3.7.8, §3.8.10),
 //! in a param the elaborator folds and in an analog body the IR calls.
 
-use std::cell::RefCell;
-use std::rc::Rc;
-
-use piperine_api::{ApiProject, ApiRecordField, Failure, RequestOverrides, Session, Table, TableCell};
+use piperine_api::{Project, RecordField, Failure, RequestOverrides, Session, Table, TableCell};
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::{Ignore, Kept};
@@ -38,12 +35,12 @@ impl BoundDispatchDesign {
         let directory = tempfile::tempdir().expect("tmp");
         let file = directory.path().join("dispatch.msl");
         std::fs::write(&file, design).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let stop = (analysis == "transient").then_some(1e-6);
         let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some(analysis.into()), stop, print: vec!["a".into(), "b".into()], ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
-        session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"))
+        session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"))
     }
 
     /// The design of `impl A<u8> for W<2>` giving 2.0 and `impl A<u8> for W<3>` giving 3.0, `g` and `h` calling `f` through
@@ -85,11 +82,11 @@ impl BoundDispatchDesign {
         let directory = tempfile::tempdir().expect("tmp");
         let file = directory.path().join("dispatch.msl");
         std::fs::write(&file, design).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let stop = (analysis == "transient").then_some(2e-6);
         let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some(analysis.into()), stop, ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
-        let outcome = Session::open(&project, &spec, &CompileCache::shared().settings()).and_then(|mut session| session.run(Rc::new(RefCell::new(Ignore))));
+        let outcome = Session::open(&project, &spec, &CompileCache::shared().settings()).and_then(|mut session| session.run(&mut Ignore));
         outcome.err().unwrap_or_else(|| panic!("the run of\n{design}\nmust fail"))
     }
 
@@ -98,16 +95,16 @@ impl BoundDispatchDesign {
         let directory = tempfile::tempdir().expect("tmp");
         let file = directory.path().join("dispatch.msl");
         std::fs::write(&file, design).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("transient".into()), stop: Some(2e-6), ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
-        let kept = Rc::new(RefCell::new(Kept(Vec::new())));
-        session.run(kept.clone()).unwrap_or_else(|f| panic!("{f}"));
-        let records = kept.borrow().0.clone();
+        let mut kept = Kept(Vec::new());
+        session.run(&mut kept).unwrap_or_else(|f| panic!("{f}"));
+        let records = kept.0;
         let [record] = records.as_slice() else { panic!("one record, found {records:?}") };
         record.fields.iter().map(|(name, field)| match field {
-            ApiRecordField::Real(value) => (name.clone(), *value),
+            RecordField::Real(value) => (name.clone(), *value),
             other => panic!("a real `{name}`, found {other:?}"),
         }).collect()
     }
@@ -709,7 +706,7 @@ fn a_derive_beside_a_written_impl_is_refused_in_a_value_and_a_body() {
             let directory = tempfile::tempdir().expect("tmp");
             let file = directory.path().join("dispatch.msl");
             std::fs::write(&file, &design).expect("write");
-            let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+            let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
             let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), print: vec!["a".into(), "b".into()], ..RequestOverrides::default() };
             let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
             let Err(Failure::Diagnostics { found, .. }) = Session::open(&project, &spec, &CompileCache::shared().settings()) else { panic!("`{a_sum}` / `{b_sum}` with `{first}{second}` was not refused") };

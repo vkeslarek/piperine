@@ -2,17 +2,16 @@
 //! named, is executed and judged by its `checks` records: a `PASS` or `FAIL` line each, the
 //! failing records under a `FAIL`, then a line per target margin (which never fails a run), no
 //! table and no other record, then the count line. A run that called `fatal` is
-//! `FAIL <name> (fatal at <t>: <msg>)`.
+//! `FAIL <name> (fatal at <t>: <msg>)`. A run with a batch key is judged by `BatchCommand`.
 
-use std::cell::RefCell;
 use std::io::Write;
 use std::path::PathBuf;
-use std::rc::Rc;
 
-use piperine_api::{TableCell, Failure, ApiProject, RenderNumber, RunSpec, Session, ApiVerdict};
+use piperine_api::{Batch, TableCell, Failure, Project, RenderNumber, RunSpec, Session, Verdict};
 use piperine_transpile::Settings;
 
 use crate::cli::Out;
+use crate::commands::batch::BatchCommand;
 use crate::commands::run::RunCommand;
 use crate::commands::{Locate, Select};
 use crate::exit::CliExit;
@@ -43,6 +42,17 @@ impl TestCommand {
         let settings = Settings::from_environment().map_err(|e| Failure::Backend(e.to_string()));
         let (mut passed, mut failed) = (0usize, 0usize);
         for spec in &specs {
+            let spec = &Self::without_outputs(spec);
+            // a run whose batch keys or settings are at fault is reported below, as a run that did not run
+            if let (Ok(Some(batch)), Ok(settings)) = (Batch::of(spec), &settings) {
+                let command = BatchCommand { project: &project, spec, batch: &batch, settings, base: project.directory(), judge: true };
+                if command.run(out, err) == CliExit::Done {
+                    passed += 1;
+                } else {
+                    failed += 1;
+                }
+                continue;
+            }
             let verdict = settings.as_ref().map_err(|e| Failure::Backend(e.to_string())).and_then(|settings| Self::judge(&project, spec, settings, err));
             let text = match verdict {
                 Ok(verdict) => {
@@ -95,18 +105,23 @@ impl TestCommand {
         out.flush()
     }
 
-    /// One run executed and judged. The run's own output keys do not apply: no file is written,
-    /// and the stream filter is cleared so that every check reaches the verdict.
-    fn judge(project: &ApiProject, spec: &RunSpec, settings: &Settings, err: &mut dyn Write) -> Result<ApiVerdict, Failure> {
+    /// `spec` as it is judged: its own output keys do not apply, so no file is written, and the stream filter is cleared
+    /// so that every check reaches the verdict.
+    fn without_outputs(spec: &RunSpec) -> RunSpec {
         let mut spec = spec.clone();
         spec.csv = None;
         spec.records = None;
         spec.plot = None;
         spec.streams = Vec::new();
-        let mut session = Session::open_announced(project, &spec, settings, &mut |top| RunCommand::announce(err, &spec.name, top))?;
-        let verdict = Rc::new(RefCell::new(ApiVerdict::new()));
-        let ran = session.run(verdict.clone());
-        let verdict = verdict.borrow().clone();
+        spec
+    }
+
+    /// One run executed and judged.
+    fn judge(project: &Project, spec: &RunSpec, settings: &Settings, err: &mut dyn Write) -> Result<Verdict, Failure> {
+        Batch::of(spec)?;
+        let mut session = Session::open_announced(project, spec, settings, &mut |top| RunCommand::announce(err, &spec.name, top))?;
+        let mut verdict = Verdict::new();
+        let ran = session.run(&mut verdict);
         // a `fatal` ends the run with a verdict of its own; any other failure is a run that did not run
         if verdict.fatal().is_none() {
             ran?;

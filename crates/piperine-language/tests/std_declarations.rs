@@ -99,14 +99,15 @@ fn a_stage_on_a_trait_declares_in_std_and_only_there() {
 fn an_extern_intrinsic_module_places_when_it_is_a_core_module() {
     // T100 found the declaration parsing and placing it refused (`P0001`). T107 declares `ddt`, `delay`, `limit`, `noise`,
     // `cross` and `at` so (§8.5.17): a core module places, its arguments bound to its ports; an intrinsic module the
-    // simulator gives no body (`Probe` here, no language item) stays `P0001` "`extern` module".
+    // simulator gives no body (`Probe` here, no language item) stays `P0001`, which names its ABI string since mcu-cosim T3
+    // worded the row by it: "`extern "intrinsic" module`".
     let core = StdCrate::declaring("pub use crate::core::*;\npub use crate::core::structure::*;\n", &format!("{TOP}analog for Top {{ let x = ddt(1.0, abstol: 1u); }}")).with_namespace("core", StandardLibrary::file("std/core.msl").expect("the embedded core")).with_traits();
     assert_eq!(core.findings(), Vec::<(String, String)>::new());
     let declared = StdCrate::declaring(&format!("{NATURE}pub extern \"intrinsic\" module Probe(p: E) {{}}"), "module Top(a: E) {}").with_core();
     assert_eq!(declared.codes(), Vec::<String>::new(), "{:?}", declared.findings());
     let placed = StdCrate::declaring(&format!("{NATURE}pub extern \"intrinsic\" module Probe(p: E) {{}}"), "module Top(a: E) { let probe = Probe(a); }").with_core();
     assert_eq!(placed.codes(), ["P0001"]);
-    assert!(placed.findings()[0].1.contains("`extern` module"), "{:?}", placed.findings());
+    assert!(placed.findings()[0].1.contains("`extern \"intrinsic\" module`"), "{:?}", placed.findings());
     let plain = StdCrate::declaring(&format!("{NATURE}pub module Probe(p: E) {{}}"), "module Top(a: E) { let probe = Probe(a); }").with_core();
     assert_eq!(plain.codes(), Vec::<String>::new(), "the same module without `extern` places");
 }

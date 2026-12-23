@@ -5,10 +5,7 @@
 //! test wrote, cited at each assertion.
 #![cfg(unix)]
 
-use std::cell::RefCell;
-use std::rc::Rc;
-
-use piperine_api::{CellShape, TableCell, Failure, ApiRecordField, RequestOverrides, ParamValue, ApiProject, Record, Session};
+use piperine_api::{CellShape, TableCell, Failure, RecordField, RequestOverrides, ParamValue, Project, Record, Session};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Kept;
 
@@ -28,7 +25,7 @@ impl Host {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, DESIGN).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("transient".into()), stop: Some(2e-7), max_step: Some(1e-8), ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
@@ -46,10 +43,10 @@ impl Host {
     }
 
     /// The `seen` record of the run.
-    fn seen(&mut self) -> Vec<(String, ApiRecordField)> {
-        let kept = Rc::new(RefCell::new(Kept::default()));
-        self.session.run(kept.clone()).unwrap_or_else(|f| panic!("{f}"));
-        let records = kept.borrow().0.clone();
+    fn seen(&mut self) -> Vec<(String, RecordField)> {
+        let mut kept = Kept::default();
+        self.session.run(&mut kept).unwrap_or_else(|f| panic!("{f}"));
+        let records = kept.0;
         let seen: Vec<&Record> = records.iter().filter(|r| r.stream == "seen").collect();
         assert_eq!(seen.len(), 1, "one rising edge: {records:?}");
         seen[0].fields.clone()
@@ -61,7 +58,7 @@ struct Seen;
 
 impl Seen {
     /// The field `name` of `fields`; the test fails naming it when there is none.
-    fn of<'a>(fields: &'a [(String, ApiRecordField)], name: &str) -> &'a ApiRecordField {
+    fn of<'a>(fields: &'a [(String, RecordField)], name: &str) -> &'a RecordField {
         &fields.iter().find(|(n, _)| n == name).unwrap_or_else(|| panic!("no field {name} in {fields:?}")).1
     }
 }
@@ -90,12 +87,12 @@ fn a_host_sets_a_composite_param_by_leaf_and_checks_its_where() {
     assert_eq!(host.refused("Top.t.1", 2.0).0, "E0802", "a bool leaf holds 0 or 1");
     // the run reads what was written: g.a = 7, num[2] = 0.5, t.1 = true, g.on = true, the rest the defaults
     let seen = host.seen();
-    assert_eq!(Seen::of(&seen, "a"), &ApiRecordField::Integer(7));
-    assert_eq!(Seen::of(&seen, "n"), &ApiRecordField::Real(0.5));
-    assert_eq!(Seen::of(&seen, "t1"), &ApiRecordField::Bool(true));
-    assert_eq!(Seen::of(&seen, "armed"), &ApiRecordField::Bool(true));
-    assert_eq!(Seen::of(&seen, "b"), &ApiRecordField::Real(0.5), "g.b is the default");
-    assert_eq!(Seen::of(&seen, "t0"), &ApiRecordField::Integer(4), "t.0 is the default");
+    assert_eq!(Seen::of(&seen, "a"), &RecordField::Integer(7));
+    assert_eq!(Seen::of(&seen, "n"), &RecordField::Real(0.5));
+    assert_eq!(Seen::of(&seen, "t1"), &RecordField::Bool(true));
+    assert_eq!(Seen::of(&seen, "armed"), &RecordField::Bool(true));
+    assert_eq!(Seen::of(&seen, "b"), &RecordField::Real(0.5), "g.b is the default");
+    assert_eq!(Seen::of(&seen, "t0"), &RecordField::Integer(4), "t.0 is the default");
 }
 
 #[test]
@@ -125,7 +122,7 @@ impl Carried {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, CARRIED).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides {
             top: Some("Top".into()),
             analysis: Some("transient".into()),
@@ -143,7 +140,7 @@ impl Carried {
 
     /// The last row of the run's table: each printed signal's final value.
     fn last(&mut self) -> (Vec<String>, Vec<TableCell>) {
-        let table = self.session.run(Rc::new(RefCell::new(Kept::default()))).unwrap_or_else(|f| panic!("{f}"));
+        let table = self.session.run(&mut Kept::default()).unwrap_or_else(|f| panic!("{f}"));
         (table.columns.clone(), table.rows.last().expect("a row").clone())
     }
 }
@@ -228,7 +225,7 @@ impl Printed {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, text).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides {
             top: Some("Top".into()),
             analysis: Some("op".into()),
@@ -241,8 +238,8 @@ impl Printed {
 
     /// The `signal` and `value` rows of the operating point, a composite value as its leaves.
     fn rows(mut session: Session) -> Vec<(String, TableCell)> {
-        let kept = Rc::new(RefCell::new(Kept::default()));
-        let table = session.run(kept).unwrap_or_else(|f| panic!("{f}"));
+        let mut kept = Kept::default();
+        let table = session.run(&mut kept).unwrap_or_else(|f| panic!("{f}"));
         table.rows.into_iter().map(|row| (match &row[0] {
             TableCell::Text(name) => name.clone(),
             other => panic!("a signal name: {other:?}"),

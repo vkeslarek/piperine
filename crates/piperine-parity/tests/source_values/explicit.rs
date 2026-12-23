@@ -11,7 +11,7 @@ use piperine_parity::source::run;
 
 use std::path::Path;
 
-use piperine_api::{ApiRecordField, Record};
+use piperine_api::{RecordField, Record};
 use piperine_parity::project::ParityProject;
 use mixed_design::Seen;
 use run::SourceRun;
@@ -42,8 +42,8 @@ fn a_binary_carrier_of_any_shape_is_read_as_its_value_everywhere() {
     let seen: Vec<Record> = RUN.records_of("binary_read.msl", "CountsBench").into_iter().filter(|record| record.stream == "seen").collect();
     assert!(!seen.is_empty(), "the reaction runs at the rising edges");
     for record in seen {
-        let values: Vec<ApiRecordField> = record.fields.iter().map(|(_, field)| field.clone()).collect();
-        assert_eq!(values, [ApiRecordField::Integer(5), ApiRecordField::Integer(10), ApiRecordField::Integer(9), ApiRecordField::Integer(7), ApiRecordField::Integer(6), ApiRecordField::Integer(8)], "n, twice(n), g.hi, spread(g), a[1], third(a) in a reaction");
+        let values: Vec<RecordField> = record.fields.iter().map(|(_, field)| field.clone()).collect();
+        assert_eq!(values, [RecordField::Integer(5), RecordField::Integer(10), RecordField::Integer(9), RecordField::Integer(7), RecordField::Integer(6), RecordField::Integer(8)], "n, twice(n), g.hi, spread(g), a[1], third(a) in a reaction");
     }
 }
 
@@ -71,7 +71,7 @@ fn maybe_is_an_ordinary_field_of_a_record() {
     let records: Vec<Record> = RUN.records_of("maybe_field.msl", "Bench").into_iter().filter(|record| record.stream == "s").collect();
     assert!(!records.is_empty(), "the reaction emits at the rising edges");
     for record in records {
-        assert_eq!(record.fields, [("maybe".to_string(), ApiRecordField::Bool(true)), ("x".to_string(), ApiRecordField::Real(1.5))], "the record is exactly its two fields");
+        assert_eq!(record.fields, [("maybe".to_string(), RecordField::Bool(true)), ("x".to_string(), RecordField::Real(1.5))], "the record is exactly its two fields");
     }
 }
 
@@ -87,7 +87,7 @@ impl ExplicitRecords {
     /// The integer fields of `record`, in order.
     fn integers(record: &Record) -> Vec<i128> {
         record.fields.iter().map(|(name, field)| match field {
-            ApiRecordField::Integer(value) => i128::from(*value),
+            RecordField::Integer(value) => i128::from(*value),
             other => panic!("{name} is an integer: {other:?}"),
         }).collect()
     }
@@ -108,7 +108,7 @@ impl ExplicitRecords {
     }
 
     /// The fields every record of the stream `name` carries (the probes read values that do not change).
-    fn constant_fields(records: &[Record], name: &str) -> Vec<(String, ApiRecordField)> {
+    fn constant_fields(records: &[Record], name: &str) -> Vec<(String, RecordField)> {
         let all: Vec<&Record> = records.iter().filter(|r| r.stream == name).collect();
         assert_eq!(all.len(), 4, "one `{name}` record per rising edge: {all:?}");
         assert!(all.iter().all(|r| r.fields == all[0].fields), "the probe reads values that do not change: {all:?}");
@@ -116,7 +116,7 @@ impl ExplicitRecords {
     }
 
     /// The fields of one record, named.
-    fn fields(list: &[(&str, ApiRecordField)]) -> Vec<(String, ApiRecordField)> {
+    fn fields(list: &[(&str, RecordField)]) -> Vec<(String, RecordField)> {
         list.iter().map(|(name, field)| ((*name).to_string(), field.clone())).collect()
     }
 }
@@ -154,7 +154,7 @@ fn a_written_initial_value_is_the_value_at_the_start() {
     let probes = ExplicitRecords::stream("WrittenBench", "written");
     assert!(!probes.is_empty(), "the probe runs at the rising edges");
     for record in probes {
-        assert_eq!(record.fields, [("value".to_string(), ApiRecordField::Integer(7))], "the carrier holds its written value");
+        assert_eq!(record.fields, [("value".to_string(), RecordField::Integer(7))], "the carrier holds its written value");
     }
 }
 
@@ -189,7 +189,7 @@ fn the_first_commit_is_a_change() {
     let written = ExplicitRecords::stream("WrittenBench", "changed");
     assert_eq!(written.len(), 1, "one change, at the start: {written:?}");
     assert_eq!(written[0].time, 0.0, "at (0, 0)");
-    assert_eq!(written[0].fields[1].1, ApiRecordField::Integer(7), "the value committed");
+    assert_eq!(written[0].fields[1].1, RecordField::Integer(7), "the value committed");
     let defaulted = ExplicitRecords::stream("DefaultBench", "optional_changed");
     assert_eq!(defaulted.len(), 1, "one change, at the start: {defaulted:?}");
     assert_eq!(defaulted[0].time, 0.0, "at (0, 0)");
@@ -228,7 +228,7 @@ fn an_unbound_option_param_is_none() {
     let given = ExplicitRecords::stream("ParamBench", "param");
     assert!(!given.is_empty(), "the reaction runs at the rising edges");
     for record in given {
-        assert_eq!(record.fields, [("given".to_string(), ApiRecordField::Bool(false))], "an unbound `Option` param is `None`");
+        assert_eq!(record.fields, [("given".to_string(), RecordField::Bool(false))], "an unbound `Option` param is `None`");
     }
 }
 
@@ -239,8 +239,8 @@ fn a_change_is_a_different_value() {
     // for the initial 1, after the first edge for 2, and after the third for 3
     let changes = ExplicitRecords::edge_stream("Bench", "changed");
     assert_eq!(ExplicitRecords::nanoseconds(&changes), [0.0, 0.5, 2.5], "the instants of the changes: {changes:?}");
-    let values: Vec<ApiRecordField> = changes.iter().map(|record| record.fields.iter().find(|(name, _)| name == "value").map(|(_, field)| field.clone()).expect("a value field")).collect();
-    assert_eq!(values, [ApiRecordField::Integer(1), ApiRecordField::Integer(2), ApiRecordField::Integer(3)], "the value each change committed");
+    let values: Vec<RecordField> = changes.iter().map(|record| record.fields.iter().find(|(name, _)| name == "value").map(|(_, field)| field.clone()).expect("a value field")).collect();
+    assert_eq!(values, [RecordField::Integer(1), RecordField::Integer(2), RecordField::Integer(3)], "the value each change committed");
 }
 
 #[test]
@@ -367,7 +367,7 @@ fn a_math_function_of_a_value_is_a_value() {
     // §3.3, §1.5 (replaces a_math_function_of_an_unknown_value_is_unknown and known_or_with_an_unknown_default_gives_that_default):
     // `sqrt` of 4.0 is 2.0, `abs` of -9.0 is 9.0, `exp(0.0)` is 1.0 and `ln(4.0) * 0.0` is 0.0
     let records = ExplicitRecords::plain_records("MathBench");
-    assert_eq!(ExplicitRecords::constant_fields(&records, "math"), ExplicitRecords::fields(&[("root", ApiRecordField::Real(2.0)), ("abs", ApiRecordField::Real(9.0)), ("exp", ApiRecordField::Real(1.0)), ("ln", ApiRecordField::Real(0.0))]));
+    assert_eq!(ExplicitRecords::constant_fields(&records, "math"), ExplicitRecords::fields(&[("root", RecordField::Real(2.0)), ("abs", RecordField::Real(9.0)), ("exp", RecordField::Real(1.0)), ("ln", RecordField::Real(0.0))]));
 }
 
 #[test]
@@ -376,9 +376,9 @@ fn short_circuit_operands_decide_as_bools() {
     // (`f && 10 / 0 > 1` is false, `t || 10 / 0 > 1` is true), one that does not gives the right operand's value; a block that
     // emits runs only then
     let records = ExplicitRecords::plain_records("ShortBench");
-    assert_eq!(ExplicitRecords::constant_fields(&records, "and"), ExplicitRecords::fields(&[("skipped", ApiRecordField::Bool(false)), ("run", ApiRecordField::Bool(true))]));
-    assert_eq!(ExplicitRecords::constant_fields(&records, "or"), ExplicitRecords::fields(&[("skipped", ApiRecordField::Bool(true)), ("run", ApiRecordField::Bool(false))]));
-    assert_eq!(ExplicitRecords::constant_fields(&records, "emits"), ExplicitRecords::fields(&[("skipped", ApiRecordField::Bool(false)), ("run", ApiRecordField::Bool(false))]));
+    assert_eq!(ExplicitRecords::constant_fields(&records, "and"), ExplicitRecords::fields(&[("skipped", RecordField::Bool(false)), ("run", RecordField::Bool(true))]));
+    assert_eq!(ExplicitRecords::constant_fields(&records, "or"), ExplicitRecords::fields(&[("skipped", RecordField::Bool(true)), ("run", RecordField::Bool(false))]));
+    assert_eq!(ExplicitRecords::constant_fields(&records, "emits"), ExplicitRecords::fields(&[("skipped", RecordField::Bool(false)), ("run", RecordField::Bool(false))]));
     let ran = records.iter().filter(|r| r.stream == "ran").count();
     assert_eq!(ran, 4, "the one emitting right operand that runs, once per rising edge");
 }
@@ -391,8 +391,8 @@ fn an_emit_under_a_guard_is_a_plain_record() {
     let records = ExplicitRecords::plain_records("RecordBench");
     let count = |name: &str| records.iter().filter(|r| r.stream == name).count();
     assert_eq!((count("taken"), count("skipped"), count("plain")), (4, 0, 4));
-    assert_eq!(ExplicitRecords::constant_fields(&records, "taken"), ExplicitRecords::fields(&[("v", ApiRecordField::Integer(6)), ("k", ApiRecordField::Integer(3))]));
-    let verdict = piperine_api::ApiVerdict::judge(&records);
+    assert_eq!(ExplicitRecords::constant_fields(&records, "taken"), ExplicitRecords::fields(&[("v", RecordField::Integer(6)), ("k", RecordField::Integer(3))]));
+    let verdict = piperine_api::Verdict::judge(&records);
     assert!(verdict.passed());
     assert_eq!((verdict.checks(), verdict.failed().len()), (4, 0));
 }
@@ -409,5 +409,5 @@ fn an_emitting_function_runs_in_a_value_position_of_a_reaction() {
     assert_eq!(NetChanges::transient(&seen, "CallsBench.chosen"), vec![(NS / 2, CarrierBytes::byte(7))]);
     assert_eq!(records.iter().filter(|r| r.stream == "heard").count(), 8);
     assert_eq!(records.iter().filter(|r| r.stream == "pinged").count(), 4);
-    assert_eq!(ExplicitRecords::constant_fields(&records, "both"), ExplicitRecords::fields(&[("r", ApiRecordField::Bool(true))]));
+    assert_eq!(ExplicitRecords::constant_fields(&records, "both"), ExplicitRecords::fields(&[("r", RecordField::Bool(true))]));
 }

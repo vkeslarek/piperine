@@ -2,7 +2,7 @@
 
 use std::io::{self, Write};
 
-use crate::record::{ApiRecordField, Record};
+use crate::record::{RecordField, Record};
 use crate::table::TableCell;
 
 /// A record laid out for a file a script reads.
@@ -20,13 +20,13 @@ impl JsonRecord {
                 write!(out, ",")?;
             }
             let value = match field {
-                ApiRecordField::Real(v) => JsonRecord::real(*v),
-                ApiRecordField::Bool(v) => v.to_string(),
-                ApiRecordField::Integer(v) => v.to_string(),
-                ApiRecordField::Float(v) => JsonRecord::float(v),
-                ApiRecordField::Wide(v) => v.text(),
-                ApiRecordField::Text(v) | ApiRecordField::Variant(v) => JsonRecord::string(v),
-                ApiRecordField::Composite(v) => v.json(&JsonRecord::scalar, &JsonRecord::string),
+                RecordField::Real(v) => JsonRecord::real(*v),
+                RecordField::Bool(v) => v.to_string(),
+                RecordField::Integer(v) => v.to_string(),
+                RecordField::Float(v) => JsonRecord::float(v),
+                RecordField::Wide(v) => v.text(),
+                RecordField::Text(v) | RecordField::Variant(v) => JsonRecord::string(v),
+                RecordField::Composite(v) => v.json(&JsonRecord::scalar, &JsonRecord::string),
             };
             write!(out, "{}:{value}", JsonRecord::string(name))?;
         }
@@ -119,12 +119,12 @@ mod tests {
             instance: "Step.mon".into(),
             stream: "trip".into(),
             fields: vec![
-                ("v".into(), ApiRecordField::Real(0.5)),
-                ("ok".into(), ApiRecordField::Bool(true)),
-                ("n".into(), ApiRecordField::Integer(-7)),
-                ("big".into(), ApiRecordField::Integer(u64::MAX as i128)),
-                ("kind".into(), ApiRecordField::Text("require".into())),
-                ("absent".into(), ApiRecordField::Composite(Box::new(CompositeCell::Option(None)))),
+                ("v".into(), RecordField::Real(0.5)),
+                ("ok".into(), RecordField::Bool(true)),
+                ("n".into(), RecordField::Integer(-7)),
+                ("big".into(), RecordField::Integer(u64::MAX as i128)),
+                ("kind".into(), RecordField::Text("require".into())),
+                ("absent".into(), RecordField::Composite(Box::new(CompositeCell::Option(None)))),
             ],
             iteration: None,
             analysis: None,
@@ -137,7 +137,7 @@ mod tests {
         let bare = Record { time: 0.0, instance: "T".into(), stream: "s".into(), fields: vec![], iteration: None, analysis: None };
         assert_eq!(RecordedLine::line(&bare), "{\"time\":0.0,\"instance\":\"T\",\"stream\":\"s\",\"fields\":{}}\n");
         // string escaping: a quote, a backslash, a line break and a control character
-        let text = Record { time: 0.0, instance: "T".into(), stream: "s".into(), fields: vec![("m".into(), ApiRecordField::Text("a\"b\\c\nd\u{1}".into()))], iteration: None, analysis: None };
+        let text = Record { time: 0.0, instance: "T".into(), stream: "s".into(), fields: vec![("m".into(), RecordField::Text("a\"b\\c\nd\u{1}".into()))], iteration: None, analysis: None };
         assert_eq!(RecordedLine::line(&text), "{\"time\":0.0,\"instance\":\"T\",\"stream\":\"s\",\"fields\":{\"m\":\"a\\\"b\\\\c\\nd\\u0001\"}}\n");
         // a real reads back as the same f64: the shortest form is exact
         for v in [0.1, 6.931075e-7, 1.0 / 3.0, 1e300, -2.5e-300, f64::MIN_POSITIVE] {
@@ -147,7 +147,7 @@ mod tests {
             assert_eq!(number.parse::<f64>().expect("a number"), v, "{text}");
         }
         // a value JSON has no number for is a string, never a bare `NaN`
-        let nan = Record { time: 0.0, instance: "T".into(), stream: "s".into(), fields: vec![("x".into(), ApiRecordField::Real(f64::NAN)), ("y".into(), ApiRecordField::Real(f64::NEG_INFINITY))], iteration: None, analysis: None };
+        let nan = Record { time: 0.0, instance: "T".into(), stream: "s".into(), fields: vec![("x".into(), RecordField::Real(f64::NAN)), ("y".into(), RecordField::Real(f64::NEG_INFINITY))], iteration: None, analysis: None };
         assert!(RecordedLine::line(&nan).contains("\"x\":\"NaN\",\"y\":\"-inf\""), "{}", RecordedLine::line(&nan));
     }
 }

@@ -1,4 +1,4 @@
-//! `ApiProject` over packages on disk: discovery
+//! `Project` over packages on disk: discovery
 //! upward, the runs of the package's own manifest, and the crate graph of a run, rooted at a
 //! bench crate `bench` over the package and its direct dependencies, at the package's crate, or
 //! at a lone file. Every package is written by the test into a temporary directory.
@@ -6,7 +6,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use piperine_api::{RequestAnalysis, Failure, RequestOverrides, ApiProject};
+use piperine_api::{RequestAnalysis, Failure, RequestOverrides, Project};
 
 /// A resistor, as `examples/rc/src/lib.msl` writes it.
 const RESISTOR: &str = "/// Ideal resistor.\npub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\n";
@@ -39,8 +39,8 @@ impl PackageOnDisk {
         rc
     }
 
-    fn open(dir: &Path) -> ApiProject {
-        ApiProject::at(dir).unwrap_or_else(|f| panic!("{f}"))
+    fn open(dir: &Path) -> Project {
+        Project::at(dir).unwrap_or_else(|f| panic!("{f}"))
     }
 }
 
@@ -60,14 +60,14 @@ fn discover_takes_the_nearest_manifest_upward() {
     let outer = tmp.path().join("outer");
     PackageOnDisk::package(&outer, "outer", RESISTOR, "");
     fs::create_dir_all(outer.join("benches/deep")).expect("mkdir");
-    let found = ApiProject::discover(&outer.join("benches/deep")).unwrap_or_else(|f| panic!("{f}"));
+    let found = Project::discover(&outer.join("benches/deep")).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(found.directory(), outer.canonicalize().expect("canonical"));
     assert_eq!(found.name(), "outer");
     // an inner package wins over the outer one
     let inner = outer.join("inner");
     PackageOnDisk::package(&inner, "inner", RESISTOR, "");
     fs::create_dir_all(inner.join("x")).expect("mkdir");
-    let found = ApiProject::discover(&inner.join("x")).unwrap_or_else(|f| panic!("{f}"));
+    let found = Project::discover(&inner.join("x")).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!((found.name(), found.directory()), ("inner", inner.canonicalize().expect("canonical").as_path()));
 }
 
@@ -124,7 +124,7 @@ fn a_lone_file_with_no_manifest_is_a_crate_alone() {
     let tmp = tempfile::tempdir().expect("tmp");
     let file = tmp.path().join("divider.msl");
     PackageOnDisk::write(&file, &format!("{RESISTOR}\nmodule Divider() {{\n    signal a: Electrical;\n    let r1 = Resistor(a, gnd) {{ r: 1k }};\n}}\n"));
-    let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(project.name(), "divider");
     let spec = project.request(None, &OperatingPointRequest::op()).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!((spec.name.as_str(), &spec.analysis), ("divider", &RequestAnalysis::Op));
@@ -139,7 +139,7 @@ fn a_file_under_a_package_is_its_bench() {
     // CLI-02 AC 10
     let tmp = tempfile::tempdir().expect("tmp");
     let rc = PackageOnDisk::rc_with_parts(tmp.path(), "");
-    let project = ApiProject::file(&rc.join("benches/top.msl")).unwrap_or_else(|f| panic!("{f}"));
+    let project = Project::file(&rc.join("benches/top.msl")).unwrap_or_else(|f| panic!("{f}"));
     let spec = project.request(None, &OperatingPointRequest::op()).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(spec.name, "top", "a lone file's run is named by its stem");
     let design = project.design(&spec).unwrap_or_else(|f| panic!("{f}"));
@@ -155,7 +155,7 @@ fn a_file_under_src_is_refused_with_p0010() {
     let tmp = tempfile::tempdir().expect("tmp");
     let rc = PackageOnDisk::rc_with_parts(tmp.path(), "");
     PackageOnDisk::write(&rc.join("src/a.msl"), "module A() {}\n");
-    let refused = ApiProject::file(&rc.join("src/a.msl")).expect_err("a file of the crate is no bench");
+    let refused = Project::file(&rc.join("src/a.msl")).expect_err("a file of the crate is no bench");
     match &refused {
         Failure::Host { code, message } => {
             assert_eq!(*code, "P0010");
@@ -197,7 +197,7 @@ fn the_only_run_is_run_without_a_name() {
     }
 }
 
-/// What a failed `ApiProject::check` reports.
+/// What a failed `Project::check` reports.
 struct CheckFailure;
 
 impl CheckFailure {

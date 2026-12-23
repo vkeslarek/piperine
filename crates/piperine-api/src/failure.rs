@@ -2,12 +2,16 @@
 //! report it (design "Error Handling Strategy"). A failure is data: the library prints nothing.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use piperine_ir::Ir;
 use piperine_language::msl::Diagnostic;
 use piperine_language::pom::{Design, DesignDiagnostic};
 use piperine_language::types::PatternFault;
 use piperine_project::PackageError;
+use piperine_solver::prelude::AnalogError;
+
+use crate::host_value::HostValue;
 
 mod report;
 
@@ -67,6 +71,25 @@ pub enum Failure {
         /// Underlying input or output error.
         error: std::io::Error,
     },
+    /// The `CancelToken` of the request was cancelled: the run or the batch stopped between two steps or two points. Nothing
+    /// failed, so it has no code.
+    Cancelled,
+    /// The design of some points of a batch did not build: every point that sets these structural values fails with it.
+    Structure {
+        /// The structural values the design was built for, as a host writes them (`sections = 3`).
+        values: String,
+        /// Why it did not build.
+        cause: Arc<Failure>,
+    },
+    /// An optimization ended with no candidate that meets every constraint.
+    Infeasible {
+        /// The constraint the best candidate misses by the most.
+        constraint: String,
+        /// Its margin there, below 0.
+        margin: f64,
+        /// The best candidate: each varied param by its full path, with its value.
+        values: Vec<(String, f64)>,
+    },
 }
 
 impl Failure {
@@ -90,6 +113,38 @@ impl Failure {
             Failure::Backend(_) => "backend",
             Failure::Solver { .. } => "solver",
             Failure::Io { .. } => "io",
+            Failure::Cancelled => "cancelled",
+            Failure::Structure { cause, .. } => cause.stage(),
+            Failure::Infeasible { .. } => "optimize",
+        }
+    }
+
+    /// This failure again, for a second reader: a batch hands the failure of a point to its sink and keeps it in its report. The
+    /// variant and the text are the same; an error of the system or under a solver's error is kept as its text.
+    pub(crate) fn duplicate(&self) -> Failure {
+        match self {
+            Failure::Package(errors) => Failure::Package(errors.clone()),
+            Failure::Diagnostics { stage, design, found } => Failure::Diagnostics { stage: *stage, design: design.clone(), found: found.clone() },
+            Failure::Request { diagnostic, file, text } => Failure::Request { diagnostic: diagnostic.clone(), file: file.clone(), text: text.clone() },
+            Failure::NoRun { asked, runs } => Failure::NoRun { asked: asked.clone(), runs: runs.clone() },
+            Failure::Host { code, message } => Failure::Host { code: *code, message: message.clone() },
+            Failure::Backend(message) => Failure::Backend(message.clone()),
+            Failure::Solver { analysis, error } => Failure::Solver { analysis: *analysis, error: Failure::duplicate_fault(error) },
+            Failure::Io { path, error } => Failure::Io { path: path.clone(), error: std::io::Error::new(error.kind(), error.to_string()) },
+            Failure::Cancelled => Failure::Cancelled,
+            Failure::Structure { values, cause } => Failure::Structure { values: values.clone(), cause: Arc::clone(cause) },
+            Failure::Infeasible { constraint, margin, values } => Failure::Infeasible { constraint: constraint.clone(), margin: *margin, values: values.clone() },
+        }
+    }
+
+    /// The solver's `error` again, its cause as text.
+    fn duplicate_fault(error: &AnalogError) -> AnalogError {
+        match error {
+            AnalogError::Run(run) => AnalogError::Run(run.clone()),
+            AnalogError::Simple { domain, detail } => AnalogError::Simple { domain: *domain, detail: detail.clone() },
+            AnalogError::Unsettled { domain, tick, drives } => AnalogError::Unsettled { domain: *domain, tick: *tick, drives: drives.clone() },
+            AnalogError::Cancelled { time } => AnalogError::Cancelled { time: *time },
+            AnalogError::WithCause { domain, detail, cause } => AnalogError::WithCause { domain: *domain, detail: detail.clone(), cause: cause.to_string().into() },
         }
     }
 }
@@ -176,9 +231,12 @@ impl Failure {
     /// model panic under known control is `E0105` naming the operation, the instance and the time;
     /// a panic whose message starts with a spec code keeps that code (design D19). `time` is the
     /// simulated time the run had reached, when the analysis has one; a digital fault gives its
-    /// own tick. A loop that did not settle is `E0511` naming its drives by their holders (`ir` knows them). Any other
-    /// error is the solver's, as it was.
+    /// own tick. A loop that did not settle is `E0511` naming its drives by their holders (`ir` knows them). A run its
+    /// `CancelToken` stopped is `Failure::Cancelled`. Any other error is the solver's, as it was.
     pub fn from_fault(analysis: &'static str, error: piperine_solver::prelude::AnalogError, time: Option<f64>, ir: &Ir) -> Failure {
+        if matches!(error, piperine_solver::prelude::AnalogError::Cancelled { .. }) {
+            return Failure::Cancelled;
+        }
         if let Some(unsettled) = LoopDrives::of(ir).failure(&error) {
             return unsettled;
         }
@@ -214,6 +272,12 @@ impl std::fmt::Display for Failure {
             Failure::Backend(message) => f.write_str(message),
             Failure::Solver { analysis, error } => write!(f, "the {analysis} analysis failed: {error}"),
             Failure::Io { path, error } => write!(f, "{}: {error}", path.display()),
+            Failure::Cancelled => f.write_str("the run was cancelled"),
+            Failure::Structure { values, cause } => write!(f, "the design for {values} did not build: {cause}"),
+            Failure::Infeasible { constraint, margin, values } => {
+                let at: Vec<String> = values.iter().map(|(param, value)| format!("{param} = {}", HostValue::Real(*value).shown())).collect();
+                write!(f, "no candidate meets every constraint: `{constraint}` is {} at the best one ({})", HostValue::Real(*margin).shown(), at.join(", "))
+            }
         }
     }
 }

@@ -1,12 +1,12 @@
 //! The record sinks of the host-library tests: one that keeps nothing and one that keeps every record, so a
 //! test that reads a table does not declare a sink of its own.
 
-use piperine_api::{Record, RecordSink};
+use piperine_api::{Record, RunSink};
 
 /// A sink that keeps nothing: a run read through its table.
 pub struct Ignore;
 
-impl RecordSink for Ignore {
+impl RunSink for Ignore {
     fn record(&mut self, _: &Record) {}
 }
 
@@ -14,7 +14,7 @@ impl RecordSink for Ignore {
 #[derive(Default)]
 pub struct Kept(pub Vec<Record>);
 
-impl RecordSink for Kept {
+impl RunSink for Kept {
     fn record(&mut self, record: &Record) {
         self.0.push(record.clone());
     }

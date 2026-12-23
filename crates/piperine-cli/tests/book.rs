@@ -422,8 +422,8 @@ fn every_cli_listing_of_the_book_is_what_the_binary_prints() {
     // selects the lines the page shows, so a line it leaves out is held all the same
     let all: Vec<&Checked> = HeldListings::checked().iter().collect();
     let commands = HeldListings::hold(&all);
-    // the Book shows 61 listings of the binary (four of them stand beside the Python and Rust run examples of PYH-15.2, in the chapters that teach each thing); the buck's moved to `book_buck` (MD-77), so exactly 60 are held here
-    assert_eq!(commands.len(), 60, "the Book shows {} listings: {commands:?}", commands.len());
+    // the Book shows 64 listings of the binary (three are the sweep, the Monte Carlo run and the sizing of chapter 11; four of them stand beside the Python and Rust run examples of PYH-15.2, in the chapters that teach each thing); the buck's moved to `book_buck` (MD-77), so exactly 63 are held here
+    assert_eq!(commands.len(), 63, "the Book shows {} listings: {commands:?}", commands.len());
     let html = BookHtml::content();
     let (from, to) = BookHtml::span_of(&html, "cli");
     assert!(all.iter().any(|c| c.at >= from && c.at < to) && all.iter().any(|c| c.at < from), "listings of chapter `cli` and of the other chapters are held");

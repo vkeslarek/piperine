@@ -1,0 +1,44 @@
+[package]
+name = "batches"
+version = "0.1.0"
+
+[run.family]
+bench = "benches/family.msl"
+top = "Rc"
+analysis = "ac"
+from = 1e3
+to = 1e6
+per_decade = 1
+print = ["out"]
+sweeps = [{ param = "r1.r", values = [1e3, 2e3, 4e3] }]
+
+[run.family_alone]
+bench = "benches/family.msl"
+top = "Rc"
+analysis = "ac"
+from = 1e3
+to = 1e6
+per_decade = 1
+print = ["out"]
+
+[run.yield]
+bench = "benches/divider.msl"
+top = "Divider"
+analysis = "transient"
+stop = 2e-6
+mc = { draws = 64, seed = 7 }
+vary = [{ param = "Resistor::r", dist = "normal", rel = 0.01, per = "instance" }]
+
+[run.size_rc]
+bench = "benches/size_rc.msl"
+top = "SizeRc"
+analysis = "transient"
+stop = 2e-6
+optimize = { vary = ["r", "c"], objectives = ["bw_margin"], constraints = ["area_margin"], combine = "worst", method = "nelder-mead", max_iterations = 400 }
+
+[run.swept_divider]
+bench = "benches/divider.msl"
+top = "Divider"
+analysis = "transient"
+stop = 2e-6
+sweeps = [{ param = "r1.r", values = [1e3, 2e3] }]

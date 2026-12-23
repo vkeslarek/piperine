@@ -114,7 +114,7 @@ impl Session {
         Session::not_before(at, &action)?;
         let target = ParamTarget::resolve(self.ir(), self.ir().top().path(), path)?;
         let param = target.param.clone();
-        param.refuse_structural(self.ir())?;
+        param.refuse_structural(self.ir(), self.design.compiled().external_structure())?;
         self.ready_for(at, &action)?;
         if target.leaf.is_none() {
             self.params.refuse_unfit(&param.instance, &param.param, value)?;
@@ -126,7 +126,7 @@ impl Session {
                 return Err(Failure::Host { code: "E0806", message: format!("{action} is scheduled at {at:e} s: a leaf of a composite param is set before the run (at = 0)") });
             }
             let circuit = self.circuit.as_mut().ok_or_else(Session::ran)?;
-            return Session::set_leaf(&mut self.params, &self.compiled, circuit, &param, leaf, &LeafInput::Number(value));
+            return Session::set_leaf(&mut self.params, self.design.compiled(), circuit, &param, leaf, &LeafInput::Number(value));
         }
         if at > 0.0 {
             // the values a timed set derives depend on every other set due before it, whatever the
@@ -134,7 +134,7 @@ impl Session {
             // and the call is refused when any of it is
             self.timed_sets.push(TimedSet { path: param, value, at });
             let circuit = self.circuit.as_ref().ok_or_else(Session::ran)?;
-            let derive = &self.compiled;
+            let derive = self.design.compiled();
             let checked = Session::timed_changes(&self.params, derive, circuit, &self.timed_sets);
             if let Err(refused) = checked {
                 self.timed_sets.pop();
@@ -142,7 +142,7 @@ impl Session {
             }
             return Ok(());
         }
-        let derive = &self.compiled;
+        let derive = self.design.compiled();
         let circuit = self.circuit.as_mut().ok_or_else(Session::ran)?;
         Session::set_param(&mut self.params, derive, circuit, &param, value)
     }
@@ -155,10 +155,10 @@ impl Session {
     pub fn set_text(&mut self, path: &str, text: &str) -> Result<(), Failure> {
         let action = format!("the set of `{path}`");
         let param = ParamPath::resolve(self.ir(), self.ir().top().path(), path)?;
-        param.refuse_structural(self.ir())?;
+        param.refuse_structural(self.ir(), self.design.compiled().external_structure())?;
         self.ready_for(0.0, &action)?;
-        let ir = self.ir.clone();
-        let derive = &self.compiled;
+        let ir = self.design.ir().clone();
+        let derive = self.design.compiled();
         let circuit = self.circuit.as_mut().ok_or_else(Session::ran)?;
         Session::set_text_param(&mut self.params, derive, circuit, &ir, &param, text)
     }

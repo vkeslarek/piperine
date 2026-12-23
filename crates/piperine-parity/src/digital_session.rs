@@ -1,10 +1,8 @@
 //! One digital bench case opened and run through the host library: the part the timed bench target and the heap target share.
 
-use std::cell::RefCell;
-use std::rc::Rc;
 use std::time::Instant;
 
-use piperine_api::{ApiProject, RecordSink, RequestOverrides, Session, Table, TableCell};
+use piperine_api::{Project, RunSink, RequestOverrides, Session, Table, TableCell};
 use piperine_plan::FusionModeRequest;
 use piperine_transpile::Settings;
 
@@ -25,7 +23,7 @@ pub struct BenchSession {
 impl BenchSession {
     /// What the session says of its fusion: the decision, and the plan's domains and left-out instances.
     pub fn fusion_report(&self) -> &piperine_api::fusion::FusionRunReport {
-        self.session.fusion_report()
+        &self.session.outcome().fusion
     }
 
     /// Compiles a case for `cycles` clock cycles as compiled Rust, a digital-only transient that prints its probe once, at the end.
@@ -59,7 +57,7 @@ impl BenchSession {
         let directory = tempfile::tempdir().expect("a temporary directory");
         let file = directory.path().join("bench.msl");
         std::fs::write(&file, &case.source).expect("the case's source is written");
-        let project = ApiProject::file(&file).unwrap_or_else(|failure| panic!("{}: {failure}", case.name));
+        let project = Project::file(&file).unwrap_or_else(|failure| panic!("{}: {failure}", case.name));
         let stop = cycles as f64 * 10e-9 + 2.5e-9;
         let overrides = RequestOverrides { analysis: Some("transient".into()), top: Some(case.top.into()), stop: Some(stop), print_step: Some(stop), print: vec![case.probe.into()], ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|failure| panic!("{}: {failure}", case.name));
@@ -86,7 +84,7 @@ impl BenchSession {
         let directory = tempfile::tempdir().expect("a temporary directory");
         let file = directory.path().join("bench.msl");
         std::fs::write(&file, &case.source).expect("the case's source is written");
-        let project = ApiProject::file(&file).unwrap_or_else(|failure| panic!("{}: {failure}", case.name));
+        let project = Project::file(&file).unwrap_or_else(|failure| panic!("{}: {failure}", case.name));
         // the stop is a quarter period past the last rising edge's fall, so `cycles` rising edges land
         let stop = cycles as f64 * 10e-9 + 2.5e-9;
         let overrides = RequestOverrides {
@@ -118,11 +116,11 @@ impl BenchSession {
     /// Runs the transient, every record dropped (the bench times the engine, not the host), returning the table and
     /// how long the run and its phases took.
     pub fn run(&mut self) -> (Table, BenchRunTime) {
-        let sink = Rc::new(RefCell::new(DroppedRecords));
+        let mut sink = DroppedRecords;
         let started = Instant::now();
-        let table = self.session.run(sink).unwrap_or_else(|failure| panic!("{}: {failure}", self.case_name));
+        let table = self.session.run(&mut sink).unwrap_or_else(|failure| panic!("{}: {failure}", self.case_name));
         let whole = started.elapsed().as_secs_f64();
-        let timing = self.session.run_timing().unwrap_or_else(|| panic!("{}: a transient run observes its steps", self.case_name));
+        let timing = self.session.outcome().timing.unwrap_or_else(|| panic!("{}: a transient run observes its steps", self.case_name));
         let time = BenchRunTime { whole, setup: timing.setup().as_secs_f64(), steps: timing.steps().as_secs_f64(), teardown: timing.teardown().as_secs_f64() };
         (table, time)
     }
@@ -155,6 +153,6 @@ pub struct BenchRunTime {
 /// A sink that drops every record.
 struct DroppedRecords;
 
-impl RecordSink for DroppedRecords {
+impl RunSink for DroppedRecords {
     fn record(&mut self, _: &piperine_api::Record) {}
 }

@@ -1,4 +1,4 @@
-//! Scope: the refusal owner of the front end. `P0001` is worded in one
+//! Scope: the refusal owner of the front end, and the refusal of `extern "osdi"` by name. `P0001` is worded in one
 //! place, `Refusal::diagnostic`; the helpers are structs with methods.
 
 use std::path::{Path, PathBuf};
@@ -371,4 +371,23 @@ fn ref10_ac4_task_breakdown_enumerate_outcome_rows_no_sub() {
         ledger.rows.iter().filter(|row| row.sub_family == RefusalLedger::UNNAMED).map(|row| (row.family.as_str(), row.variant.as_str(), row.outcome.clone(), row.phase.as_str())).collect();
     let expected: Vec<(&str, &str, String, &str)> = UnnamedRows::EXPECTED.iter().map(|(family, variant, outcome, task, phase)| (*family, *variant, UnnamedRows::outcome_cell(outcome, task), *phase)).collect();
     assert_eq!(unnamed, expected, "the eighteen rows no sub-family pattern names, each with its outcome, its task and the phase of that task");
+}
+
+/// An `extern "osdi"` module is refused by name, `P0001` naming `extern "osdi" module`, while an
+/// `extern "cosim"` module is not refused at all; the row's owner is `foreign-models`, as its ledger row records (GAPS L33).
+#[test]
+fn extern_osdi_module_is_refused_by_name() {
+    let refused = Refusal::of(ValueForm::ExternModule).with_detail("\"osdi\"").diagnostic(Span::new(0, 1));
+    assert_eq!(refused.message, "`extern \"osdi\" module` is not supported yet", "the row words the form with its ABI string");
+    let ledger = RefusalLedger::read();
+    let row = ledger.rows.iter().find(|row| row.family == "Value" && row.variant == "ExternModule").expect("the ledger has the row");
+    assert_eq!(row.outcome, "re-owned (foreign-models)", "the owner of the row is `foreign-models`");
+    let source = "#[link(\"x.osdi\", model = \"x\")]\nextern \"osdi\" module X(a: Electrical) { }\n#[link(\"lib/libc.so\")]\nextern \"cosim\" module C(out b: Bit<u8> = 0) { }\nmodule Top() { signal s: Electrical; signal b: Bit<u8>; let x = X(s); let c = C(b); }\n";
+    let design = piperine_language::pom::Design::builder().source("top.msl", source).build();
+    let found = piperine_language::types::Types::check(&design, "Top").expect_err("the `\"osdi\"` module is refused");
+    let refusals: Vec<(&str, &str)> = found.iter().filter(|d| Refusal::is_refusal(&d.diagnostic)).map(|d| (&source[d.diagnostic.span().range()], d.diagnostic.message.as_str())).collect();
+    assert_eq!(refusals.len(), 1, "one refusal, of the `\"osdi\"` module alone: {refusals:?}");
+    assert_eq!(refusals[0].1, "`extern \"osdi\" module` is not supported yet");
+    assert!(refusals[0].0.contains("extern \"osdi\" module X"), "at the `\"osdi\"` module: {}", refusals[0].0);
+    assert_eq!(found.len(), 1, "nothing else is reported: {found:?}");
 }

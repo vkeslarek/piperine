@@ -361,7 +361,7 @@ impl SpecifiedConstants {
                 "leaf",
                 vec![
                     ("BOOL", leaf::BOOL), ("U8", leaf::U8), ("U16", leaf::U16), ("U32", leaf::U32), ("U64", leaf::U64), ("I8", leaf::I8),
-                    ("I16", leaf::I16), ("I32", leaf::I32), ("I64", leaf::I64), ("F32", leaf::F32), ("F64", leaf::F64),
+                    ("I16", leaf::I16), ("I32", leaf::I32), ("I64", leaf::I64), ("F32", leaf::F32), ("F64", leaf::F64), ("TEXT", leaf::TEXT),
                 ],
             ),
             Self::group("status", vec![("OK", status::OK), ("FAULT", status::FAULT), ("RESHAPE", status::RESHAPE), ("FINISH", status::FINISH)]),

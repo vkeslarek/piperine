@@ -4,10 +4,8 @@
 //! from `docs/spec/part_viii_host.md` §23.1, cited at each assertion.
 #![cfg(unix)]
 
-use std::cell::RefCell;
-use std::rc::Rc;
-
-use piperine_api::{TableCell, Failure, ApiRecordField, RequestOverrides, ParamPath, ParamValue, ApiProject, Record, Session, Table};
+use piperine_api::{TableCell, Failure, RecordField, RequestOverrides, ParamPath, ParamValue, Project, Record, Session, Table};
+use piperine_transpile::ExternalStructure;
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Kept;
 
@@ -23,7 +21,7 @@ impl ActionSession {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, DESIGN).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some(analysis.into()), ..extra };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"))
@@ -34,9 +32,9 @@ impl ActionSession {
     }
 
     fn run(session: &mut Session) -> Result<(Table, Vec<Record>), Failure> {
-        let kept = Rc::new(RefCell::new(Kept::default()));
-        let table = session.run(kept.clone())?;
-        let records = kept.borrow().0.clone();
+        let mut kept = Kept::default();
+        let table = session.run(&mut kept)?;
+        let records = kept.0;
         Ok((table, records))
     }
 
@@ -67,7 +65,7 @@ impl ActionOutput {
         records.iter().filter(|r| r.stream == "edge").collect()
     }
 
-    fn field<'a>(record: &'a Record, name: &str) -> &'a ApiRecordField {
+    fn field<'a>(record: &'a Record, name: &str) -> &'a RecordField {
         &record.fields.iter().find(|(n, _)| n == name).unwrap_or_else(|| panic!("no field {name} in {record:?}")).1
     }
 
@@ -109,10 +107,10 @@ fn a_drive_later_fires_a_reaction_at_its_time() {
     let edges = ActionOutput::edges(&records);
     assert_eq!(edges.len(), 1, "{records:?}");
     assert!((edges[0].time - 1e-6).abs() < 1e-12, "{:?}", edges[0]);
-    assert_eq!(ActionOutput::field(edges[0], "level"), &ApiRecordField::Integer(7));
+    assert_eq!(ActionOutput::field(edges[0], "level"), &RecordField::Integer(7));
     // the record reads `count` before its non-blocking assignment lands (the Book's Blinky prints
     // `count=0` at its first edge)
-    assert_eq!(ActionOutput::field(edges[0], "count"), &ApiRecordField::Integer(0));
+    assert_eq!(ActionOutput::field(edges[0], "count"), &RecordField::Integer(0));
 }
 
 #[test]
@@ -222,12 +220,12 @@ fn a_timed_set_of_a_structural_param_is_e0803() {
     let marked = serde_json::to_string(s.ir()).expect("serialize").replace("\"structural\":false", "\"structural\":true");
     let ir: piperine_ir::Ir = serde_json::from_str(&marked).expect("deserialize");
     let r = ParamPath::resolve(&ir, ir.top().path(), "r1.r").expect("resolves");
-    match r.refuse_structural(&ir).expect_err("structural") {
+    match r.refuse_structural(&ir, &ExternalStructure::NONE).expect_err("structural") {
         Failure::Host { code: "E0803", message } => assert!(message.contains("Top.r1.r"), "{message}"),
         other => panic!("E0803, found {other}"),
     }
     let plain = ParamPath::resolve(s.ir(), s.ir().top().path(), "r1.r").expect("resolves");
-    plain.refuse_structural(s.ir()).expect("a param the elaborator leaves unmarked is not refused");
+    plain.refuse_structural(s.ir(), &ExternalStructure::NONE).expect("a param the elaborator leaves unmarked is not refused");
 }
 
 #[test]

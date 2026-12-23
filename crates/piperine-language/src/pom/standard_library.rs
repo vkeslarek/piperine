@@ -13,7 +13,7 @@ use crate::msl::parser::{ParseResult, SourceParser};
 use crate::msl::{Lexer, Span};
 
 /// The embedded files as `(path, text)`; the first is the root of `std`.
-pub(crate) const EMBEDDED: [(&str, &str); 48] = [
+pub(crate) const EMBEDDED: [(&str, &str); 49] = [
     ("std/lib.msl", include_str!("../../std/lib.msl")),
     ("std/constants.msl", include_str!("../../std/constants.msl")),
     ("std/carriers.msl", include_str!("../../std/carriers.msl")),
@@ -62,6 +62,7 @@ pub(crate) const EMBEDDED: [(&str, &str); 48] = [
     ("std/spice/bsim/mod.msl", include_str!("../../std/spice/bsim/mod.msl")),
     ("std/spice/soi/mod.msl", include_str!("../../std/spice/soi/mod.msl")),
     ("std/spice/hisim/mod.msl", include_str!("../../std/spice/hisim/mod.msl")),
+    ("std/mcu.msl", include_str!("../../std/mcu.msl")),
 ];
 
 /// The embedded standard library as a host or a test reads it: a design that builds its own `std` from some of these

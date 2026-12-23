@@ -1,10 +1,7 @@
 //! `unwrap` of an `Option` from source through `Session`, in a design with no digital form: a `Some`
 //! gives its payload, a `None` fails the run `E0105` naming the instance and the time, for a param and for a local.
 
-use std::cell::RefCell;
-use std::rc::Rc;
-
-use piperine_api::{ApiProject, Failure, RequestOverrides, Session, Table, TableCell};
+use piperine_api::{Project, Failure, RequestOverrides, Session, Table, TableCell};
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
@@ -28,11 +25,11 @@ impl UnwrapDesign {
         let directory = tempfile::tempdir().expect("tmp");
         let file = directory.path().join("unwrap.msl");
         std::fs::write(&file, design).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), print: vec!["a".into()], ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings())?;
-        session.run(Rc::new(RefCell::new(Ignore)))
+        session.run(&mut Ignore)
     }
 
     /// The text of the `E0105` failure of `design`, with the instance and the time checked.

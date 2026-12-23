@@ -123,7 +123,8 @@ pub enum ValueForm {
     ExpressionTypeCheckerGaveNoValueType,
     /// `extern` function
     ExternFunction,
-    /// `extern` module
+    /// an `extern` module whose ABI string does not run: `extern "osdi" module` (owner `foreign-models`, GAPS L33), and an
+    /// `extern "intrinsic"` module of `std` that is no core module
     ExternModule,
     /// field access
     FieldAccess,
@@ -692,7 +693,7 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::ExpressionStatement), text: "expression statement", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ExpressionTypeCheckerGaveNoValueType), text: "an expression the type checker gave no value type", owner: RefusalOwner::Gap("L86") },
         RefusalRow { form: RefusedForm::Value(ValueForm::ExternFunction), text: "`extern` function", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::ExternModule), text: "`extern` module", owner: RefusalOwner::Unswept },
+        RefusalRow { form: RefusedForm::Value(ValueForm::ExternModule), text: "`extern {} module`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::FieldAccess), text: "field access", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::FieldAccessThatIsNotItemOf), text: "a field access that is not an item of a placed module", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::FieldOfChildOfChild), text: "a field of a child of a child", owner: RefusalOwner::Unswept },
@@ -1312,7 +1313,7 @@ impl DigitalForm {
     const ROWS: &[RefusalRow] = &[
         RefusalRow { form: RefusedForm::Digital(DigitalForm::ArgumentAtArrayPortOfNodesThat), text: "an argument at an array port of nodes that is no array of nodes", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Digital(DigitalForm::ArrayOfNodesOrPartOfNested), text: "an array of nodes, or a part of a nested one, as a node argument: name an element", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Digital(DigitalForm::ArrayOfResolvedCarriers), text: "an array of resolved carriers", owner: RefusalOwner::Unswept },
+        RefusalRow { form: RefusedForm::Digital(DigitalForm::ArrayOfResolvedCarriers), text: "an array of resolved carriers", owner: RefusalOwner::Gap("L110") },
         RefusalRow { form: RefusedForm::Digital(DigitalForm::ArrayOfWhoseLengthIsNotConstant), text: "an array of {} whose length is not a constant yet", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Digital(DigitalForm::CarrierWhoseValueTypeHasNoValue), text: "a carrier whose value type has no value in the IR", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Digital(DigitalForm::CommitOrDefinitionOfWholeArrayOf), text: "a commit or a definition of a whole array of carriers, or of a part of one: name an element", owner: RefusalOwner::Unswept },

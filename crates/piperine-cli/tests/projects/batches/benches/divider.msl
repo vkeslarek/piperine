@@ -1,0 +1,17 @@
+use batches::{Resistor, Vsource};
+
+/// A divider of two equal resistors on 1 V: `out` is 0.5 V, and 1 % resistors move it past the 5 mV window in some draws.
+module Divider() {
+    signal vin: Electrical;
+    signal out: Electrical;
+    let v1 = Vsource(vin, gnd) { dc: 1.0 };
+    let r1 = Resistor(vin, out) { r: 1e3 };
+    let r2 = Resistor(out, gnd) { r: 1e3 };
+}
+
+digital for Divider {
+    on at(1u) {
+        target("vout_margin", 0.005 - (v(out) - 0.5).abs());
+        require("vout_window", (v(out) - 0.5).abs() < 0.005);
+    }
+}

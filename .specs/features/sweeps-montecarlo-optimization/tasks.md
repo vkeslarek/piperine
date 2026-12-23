@@ -671,6 +671,7 @@ T58 -> T59
 
 - [ ] C19 (SMO-02, Sweeps over several axes AC 9): `batch_engine::smo02_ac9_a_failed_point_is_handed_over_and_the_batch_goes_on` passes (`api-host`)
 - [ ] C20 (SMO-03, Sweeps over several axes AC 10): `batch_engine::smo03_ac10_a_value_axis_builds_nothing` passes (`api-host`)
+- [ ] A point holds nothing of its design apart from its session: the session is made, run and dropped inside `BatchPoint::run`, so two points of a design whose firmware keeps mutable `static`s never overlap on one thread (design, "How a batch runs", the ruling on a firmware)
 - [ ] The point's request is `spec.point()`, with the point's structural values added by `with_values` and the batch's token in `options.cancel`
 - [ ] A value its `where` refuses ends the point with that `E0802` and no run
 - [ ] `PointOutcome::shown` gives the `PointResult` (table and outcome, moved out) or a clone of the failure
@@ -698,6 +699,7 @@ T58 -> T59
 - [ ] C63 (SMO-03, edge case 6): `batch_engine::smo03_edge_structural_points_give_the_same_table_with_one_job_and_four` passes (`api-host`)
 - [ ] A point with no structural value, or with the base's own values, gets the base and builds nothing
 - [ ] `CompiledDesign::variant` is called once per distinct key, on the calling thread
+- [ ] A variant's `CompiledDesign::shares_state_between_sessions()` is left readable for the runner (T24): the cache returns the design, not a part of it
 - [ ] `batch_engine::smo03_a_structure_that_does_not_build_fails_its_points_only`: `sections = 2, -1, 3` on `batch_ladder` gives points 0 and 2 with a table and point 1 with `Failure::Structure` whose `values` has `sections = -1`
 
 **Tests**: integration: `crates/piperine-api/tests/host/batch_engine.rs`
@@ -719,8 +721,10 @@ T58 -> T59
 
 - [ ] C9 (SMO-19, The host core AC 9): `batch_engine::smo19_ac9_a_cancelled_batch_delivers_its_finished_points_first` passes (`api-host`)
 - [ ] C32 (SMO-07, Monte Carlo AC 10): `batch_engine::smo07_ac10_points_reach_the_sink_in_index_order` passes (`api-host`)
-- [ ] Design, "How a batch runs", steps 1 to 5, exactly; `jobs()` is `options.jobs`, else `std::thread::available_parallelism()`, else 1 (U1 (a)); `jobs == Some(0)` is `P0010`
+- [ ] Design, "How a batch runs", steps 1 to 5, exactly; `jobs()` is `options.jobs`; else 1 when the design's `shares_state_between_sessions()` is true (a firmware's mutable `static`s are shared by all sessions of a process; ruling of 2026-12-23, for the user's review); else `std::thread::available_parallelism()`, else 1 (U1 (a)); `jobs == Some(0)` is `P0010`
 - [ ] With `jobs == 1` no thread is started
+- [ ] When `jobs` was not given, a point of a variant that shares state is sent only when no other point runs, and no other is sent until it is back
+- [ ] The rule of the count is one method of the runner that takes the shared state as a `bool`, and a unit test in `runner.rs` holds it, `a_design_that_shares_state_runs_one_point_at_a_time`: `None` and `true` give 1; `Some(4)` and `true` give 4; `None` and `false` give `available_parallelism`. Until the `mcu-cosim` merge no design of the branch shares state (`extern "cosim"` is `P0001`); from that merge on, `batch_engine::a_firmware_batch_runs_on_one_thread_unless_told` sweeps a design with a firmware whose `static` counts the sessions inside it at once: at most 1 without `jobs`
 - [ ] A worker's panic is caught at the join and returned as `Failure::Backend` naming the point's index
 - [ ] After a cancel the running points finish or stop at their next step, the outcomes in order are delivered, and the result is `Failure::Cancelled`
 - [ ] `batch_engine::smo07_a_slow_first_point_holds_back_the_window`: with `jobs = 2` and a sink that records the largest index seen when point 0 arrives, that index is 0, and no point above `delivered + 4` was started (read from a counter the test's sink and a `transient` fixture's record callback share)
@@ -919,7 +923,7 @@ T58 -> T59
 
 **Done when**:
 
-- [ ] Reflection 1, expansion 2, contraction 0.5, shrink 0.5; the first simplex is the start plus one vertex per coordinate moved by 0.05, inward when that leaves `[0, 1]` of a bounded coordinate; candidates are clipped before they are judged; it stops when every vertex is within 1e-6 of the best in every coordinate or at `max_iterations`; a converged search restarts from its best vertex and ends when a restart finds no better rank
+- [ ] Reflection 1, expansion 2, contraction 0.5, shrink 0.5; the first simplex is the start plus one vertex per coordinate moved by 0.05, inward when that leaves `[0, 1]` of a bounded coordinate; candidates are clipped before they are judged; it stops when every vertex is within 1e-6 of the best in every coordinate or at `max_iterations`; a simplex that came together is followed by a poll (design, "The poll") and a new simplex from its best vertex, and the search ends when neither finds a better rank
 - [ ] The first simplex and a shrink are handed to `judge` as one list
 - [ ] Unit tests in the file: ranks order as `(0, 0.0) < (1, -5.0) < (1, -0.1) < (2, -3.0) < (2, 0.5)`; on the bowl `(2, -((x - 0.3)^2 + (y - 0.6)^2))` from `(0.9, 0.1)`, both bounded, the end is `Converged` with both coordinates within 1e-5 of (0.3, 0.6); on the same bowl with class 1 for `x + y > 0.5` (score `0.5 - x - y`) the end is within 1e-4 of (0.1, 0.4); with `max_iterations = 3` the end is `MaxIterations`
 - [ ] The constrained optimum (0.1, 0.4) is the projection of (0.3, 0.6) on `x + y = 0.5`; run `reference/nelder_mead.py`'s search on it first and report if it does not reach 1e-4
@@ -1251,7 +1255,7 @@ T58 -> T59
 
 - [ ] C50 (SMO-14, Optimization AC 12): `batches::smo14_ac12_size_rc_reaches_its_closed_form_optimum` passes (`parity-host`)
 - [ ] C51 (SMO-15, Yield optimization AC 1): `batches::smo15_ac1_centring_raises_the_yield_to_its_closed_form` passes (`parity-host`)
-- [ ] C50: `Optimize { vary: [r, c], objectives: [bw_margin], constraints: [area_margin], .. }` from the fixture's defaults; `best` agrees with (1e4, 1e-9) under `ToleranceContract::OPTIMUM` (`reference/nelder_mead.py` ends 4e-5 away after 266 candidates)
+- [ ] C50: `Optimize { vary: [r, c], objectives: [bw_margin], constraints: [area_margin], .. }` from the fixture's defaults; `best` agrees with (1e4, 1e-9) under `ToleranceContract::OPTIMUM` (`reference/nelder_mead.py` ends 4e-5 away after 306 candidates)
 - [ ] C51: `Optimize { vary: [vth], objective: Yield, .. }` with `MonteCarlo { draws: 400, seed: 11, vary: [cmp.offset normal sigma 0.01] }`; yield at the best candidate >= yield at `vth = 0.49`, and within `STATISTICAL_STANDARD_ERRORS * sqrt(p * (1 - p) / 400)` of `p = 0.8663855974622838` (`reference/nelder_mead.py` gives 0.8575 at `vth = 0.5023`, from 0.6875)
 - [ ] If U3 is answered (b), `OPTIMUM` is replaced by the class the user names
 
@@ -1678,7 +1682,7 @@ Proof: run api-host | test batch_optimize::smo10_ac3_no_candidate_leaves_the_box
 **C42** - On `batch_gap` from `x = 0.39`: every candidate with `x` strictly between 0.4 and 0.6 reaches the sink with an `E0802` failure, at least one does, and `candidates` equals the number of points that carry a table. (SMO-10, Optimization AC 4)
 Proof: run api-host | test batch_optimize::smo10_ac4_a_candidate_failing_where_is_never_simulated ... ok
 
-**C43** - The report of `batch_size_rc` has `best` for `Top.r` and `Top.c`, `margins` for `bw_margin` then `area_margin`, `candidates` equal to the points that ran, and `Converged`; with `max_iterations = 3` it has `MaxIterations`. (SMO-11, Optimization AC 5)
+**C43** - The report of `batch_size_rc` has `best` for `SizeRc.r` and `SizeRc.c`, `margins` for `bw_margin` then `area_margin`, `candidates` equal to the points that ran, and `Converged`; with `max_iterations = 3` it has `MaxIterations`. (SMO-11, Optimization AC 5)
 Proof: run api-host | test batch_optimize::smo11_ac5_the_report_gives_best_margins_candidates_and_stop ... ok
 
 **C44** - `objectives = ["speed"]` on `batch_size_rc` fails with `E0801` naming `speed` after exactly one point. (SMO-11, Optimization AC 6)
@@ -1696,7 +1700,7 @@ Proof: run api-host | test batch_optimize::smo12_ac9_no_feasible_candidate_names
 **C48** - Maximizing `push` on `batch_stall` (`push` is `gain`, runs fail at `gain >= 0`): at least one candidate carries a `Failure::Solver`, the batch ends with a report, and its best `gain` is below 0. (SMO-12, Optimization AC 10)
 Proof: run api-host | test batch_optimize::smo12_ac10_a_candidate_whose_run_fails_ranks_below_one_that_ran ... ok
 
-**C49** - `piperine run size_rc` prints as many lines starting `candidate ` as the report's `candidates` plus the candidates not simulated, the first for index 0 with `Top.r = 2000`, then a line `best:` and a line `stopped: converged after`. (SMO-13, Optimization AC 11)
+**C49** - `piperine run size_rc` prints as many lines starting `candidate ` as the report's `candidates` plus the candidates not simulated, the first for index 0 with `SizeRc.r = 2000`, then a line `best:` and a line `stopped: converged after`. (SMO-13, Optimization AC 11)
 Proof: run cli-commands | test batches::smo13_ac11_one_line_per_candidate ... ok
 
 **C50** - The best `r` and `c` of `batch_size_rc` agree with 1e4 and 1e-9 under `ToleranceContract::OPTIMUM`. (SMO-14, Optimization AC 12)

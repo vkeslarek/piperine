@@ -4,10 +4,7 @@
 //! the run gives the values the function computes.
 #![cfg(unix)]
 
-use std::cell::RefCell;
-use std::rc::Rc;
-
-use piperine_api::{ApiProject, ApiRecordField, RequestOverrides, Session};
+use piperine_api::{Project, RecordField, RequestOverrides, Session};
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Kept;
 
@@ -25,18 +22,18 @@ impl RampDesign {
         let directory = tempfile::tempdir().expect("tmp");
         let file = directory.path().join("ramp.msl");
         std::fs::write(&file, &source).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{source}: {f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{source}: {f}"));
         let overrides = RequestOverrides { analysis: Some("transient".into()), top: Some("Top".into()), stop: Some(1e-6), ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{source}: {f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{source}: {f}"));
-        let kept = Rc::new(RefCell::new(Kept(Vec::new())));
-        session.run(kept.clone()).unwrap_or_else(|f| panic!("{source}: {f}"));
-        let records = kept.borrow().0.clone();
+        let mut kept = Kept(Vec::new());
+        session.run(&mut kept).unwrap_or_else(|f| panic!("{source}: {f}"));
+        let records = kept.0;
         records
             .iter()
             .filter(|record| record.stream == stream)
             .map(|record| match record.fields.iter().find(|(name, _)| name == field) {
-                Some((_, ApiRecordField::Real(value))) => (record.time, *value),
+                Some((_, RecordField::Real(value))) => (record.time, *value),
                 other => panic!("{source}: a real `{field}`, found {other:?}"),
             })
             .collect()
@@ -78,15 +75,15 @@ impl DelayedRamp {
         let directory = tempfile::tempdir().expect("tmp");
         let file = directory.path().join("look_back.msl");
         std::fs::write(&file, &source).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{source}: {f}"));
+        let project = Project::file(&file).unwrap_or_else(|f| panic!("{source}: {f}"));
         let overrides = RequestOverrides { analysis: Some("transient".into()), top: Some("Top".into()), stop: Some(1.1e-3), max_step: Some(1e-5), params, ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{source}: {f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{source}: {f}"));
-        let kept = Rc::new(RefCell::new(Kept(Vec::new())));
-        session.run(kept.clone()).unwrap_or_else(|f| panic!("{source}: {f}"));
-        let records = kept.borrow().0.clone();
+        let mut kept = Kept(Vec::new());
+        session.run(&mut kept).unwrap_or_else(|f| panic!("{source}: {f}"));
+        let records = kept.0;
         let reads: Vec<f64> = records.iter().filter(|record| record.stream == "read").filter_map(|record| match record.fields.iter().find(|(name, _)| name == "b") {
-            Some((_, ApiRecordField::Real(value))) => Some(*value),
+            Some((_, RecordField::Real(value))) => Some(*value),
             _ => None,
         }).collect();
         assert_eq!(reads.len(), 1, "{top}: {reads:?}");

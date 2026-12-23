@@ -7,12 +7,10 @@
 //! The bounds are never moved to fit a run.
 #![cfg(unix)]
 
-use std::cell::RefCell;
 use std::path::Path;
-use std::rc::Rc;
 use std::sync::OnceLock;
 
-use piperine_api::{TableCell, RequestOverrides, ApiProject, Session, Table};
+use piperine_api::{TableCell, RequestOverrides, Project, Session, Table};
 use piperine_solver::protocol::{InstantCause, StepEnd};
 use piperine_transpile::Settings;
 use piperine_parity::sinks::Ignore;
@@ -50,7 +48,7 @@ impl Run {
     fn with_max_step(max_step: f64) -> Run {
         let buck = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/buck");
         let cache = tempfile::tempdir().expect("tmp");
-        let project = ApiProject::at(&buck).unwrap_or_else(|f| panic!("{f}"));
+        let project = Project::at(&buck).unwrap_or_else(|f| panic!("{f}"));
         let overrides = RequestOverrides {
             stop: Some(100e-6),
             max_step: Some(max_step),
@@ -60,10 +58,10 @@ impl Run {
         };
         let spec = project.request(Some("startup"), &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &Settings::new(None, cache.path().to_path_buf())).unwrap_or_else(|f| panic!("{f}"));
-        let table = session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"));
-        let steps = session.statistics().expect("a transient leaves its statistics").steps();
+        let table = session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
+        let steps = session.outcome().statistics.as_ref().expect("a transient leaves its statistics").steps();
         let landings = StepEnd::ALL.iter().filter(|end| matches!(end, StepEnd::Landing(_))).map(|end| steps.ended(*end)).sum();
-        let analog = session.statistics().expect("a transient leaves its statistics").analog().clone();
+        let analog = session.outcome().statistics.as_ref().expect("a transient leaves its statistics").analog().clone();
         let summary = format!(
             "{} rejected by truncation, {} by Newton, {} retaken toward a crossing, {} ended on the controller's proposal, {} at max_step, {} jump steps",
             analog.rejected_truncation, analog.rejected_newton, steps.retaken(), steps.ended(StepEnd::Proposal), steps.ended(StepEnd::MaxStep), analog.jump_steps

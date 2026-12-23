@@ -12,6 +12,8 @@ use crate::plan::{BodyPlan, PlanMode, PlanSource};
 /// variants is the order of design.md §8.1: an instance is left out for the first that holds.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FusionExclusion {
+    /// Its body is external: a foreign device runs it, and its code is not the design's to fuse (Part III §8.5.11).
+    External,
     /// Its body has a node, a branch, an `analog` block, a `cross` event, or digital code that reads a continuous pin.
     AnalogPart,
     /// A commit or a definition with `after`.
@@ -48,6 +50,7 @@ impl FusionExclusion {
     /// The reason the fusion report prints for an instance left out for this exclusion.
     pub fn text(&self) -> String {
         match self {
+            FusionExclusion::External => "an external device".to_string(),
             FusionExclusion::AnalogPart => "an analog part".to_string(),
             FusionExclusion::DelayedCommit => "a definition with `after`, or a commit with a nonzero `after`".to_string(),
             FusionExclusion::ReadsHorizon => "reads `HORIZON`".to_string(),
@@ -157,7 +160,7 @@ impl FusionCandidates {
     /// `None` for a body with nothing to run). The exclusion of a body is found once and holds for each of its
     /// instances.
     pub fn of(ir: &Ir, plans: &[Option<BodyPlan>]) -> FusionCandidates {
-        let by_body: Vec<Option<InstanceStanding>> = ir.bodies().map(|body| plans.get(body.id().index()).and_then(Option::as_ref).map(|plan| Self::standing_of(body, plan))).collect();
+        let by_body: Vec<Option<InstanceStanding>> = ir.bodies().map(|body| Self::body_standing(body, plans.get(body.id().index()).and_then(Option::as_ref))).collect();
         let array_nets = Self::array_nets(ir);
         let standings = ir
             .instances()
@@ -189,6 +192,15 @@ impl FusionCandidates {
     /// unit's port of that net would be the whole array.
     fn binds_an_array_net(instance: InstanceHandle<'_>, array_nets: &BTreeSet<IrNetId>) -> bool {
         (0..instance.body().carriers().len()).filter_map(|c| instance.net(c)).any(|net| array_nets.contains(&net.id()))
+    }
+
+    /// The standing of every instance of `body`, planned as `plan`: an external body is left out whether or not it has a
+    /// plan; `None` for any other body with no plan.
+    fn body_standing(body: Body<'_>, plan: Option<&BodyPlan>) -> Option<InstanceStanding> {
+        if body.external().is_some() {
+            return Some(InstanceStanding::Left(FusionExclusion::External));
+        }
+        plan.map(|plan| Self::standing_of(body, plan))
     }
 
     /// The standing of an instance of body `body`, planned as `plan`.

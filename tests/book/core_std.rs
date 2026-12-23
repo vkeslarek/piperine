@@ -7,7 +7,7 @@
 
 use crate::support;
 
-use piperine::{ApiRecordField, RequestOverrides};
+use piperine::{RecordField, RequestOverrides};
 use support::chapter::Chapter;
 use support::faulty::Faulty;
 use support::model::Model;
@@ -160,9 +160,9 @@ fn the_register_with_a_setup_check_runs() {
         let ran = chapter.wrapped("reg.msl", "", "core-std#8", &after).run(Commands::transient(3e-6, None)).unwrap_or_else(|failure| panic!("{:?}", Refusal::of(Err(failure), "core-std#8")));
         let checks = ran.stream("checks");
         assert_eq!(checks.len(), 1, "the check runs at the one rising edge: {text}");
-        assert_eq!(Fields::of(checks[0], "name"), &ApiRecordField::Text("setup".to_string()));
+        assert_eq!(Fields::of(checks[0], "name"), &RecordField::Text("setup".to_string()));
         let age = 1e-6 - changed_at;
-        assert_eq!(Fields::of(checks[0], "pass"), &ApiRecordField::Bool(age >= ts), "`d` was stable {age:e} s before the edge: {text}");
+        assert_eq!(Fields::of(checks[0], "pass"), &RecordField::Bool(age >= ts), "`d` was stable {age:e} s before the edge: {text}");
     }
 }
 
@@ -175,12 +175,12 @@ fn the_probe_writes_a_check_and_a_log_record() {
     let ran = chapter.wrapped("probe.msl", "", "core-std#9", after).run(Commands::transient(3e-6, None)).unwrap_or_else(|failure| panic!("{failure}"));
     let checks = ran.stream("checks");
     assert_eq!(checks.len(), 1);
-    assert_eq!(Fields::of(checks[0], "name"), &ApiRecordField::Text("ok_at_edge".to_string()));
-    assert_eq!(Fields::of(checks[0], "pass"), &ApiRecordField::Bool(true));
+    assert_eq!(Fields::of(checks[0], "name"), &RecordField::Text("ok_at_edge".to_string()));
+    assert_eq!(Fields::of(checks[0], "pass"), &RecordField::Bool(true));
     let logs = ran.stream("log");
     assert_eq!(logs.len(), 1);
-    assert_eq!(Fields::of(logs[0], "msg"), &ApiRecordField::Text("edge".to_string()));
-    assert_eq!(Fields::of(logs[0], "severity"), &ApiRecordField::Variant("Info".to_string()), "Severity::Info is read by its name (CV-22)");
+    assert_eq!(Fields::of(logs[0], "msg"), &RecordField::Text("edge".to_string()));
+    assert_eq!(Fields::of(logs[0], "severity"), &RecordField::Variant("Info".to_string()), "Severity::Info is read by its name (CV-22)");
 }
 
 #[test]
@@ -210,11 +210,11 @@ fn the_watchdog_ends_the_run_at_the_fourth_edge_with_the_button_held() {
     let stuck = ran.stream("stuck");
     assert_eq!(stuck.len(), 1);
     Printed::holds("3.500000e-6", stuck[0].time, "the fourth rising edge of a 1 MHz clock");
-    assert_eq!(Fields::of(stuck[0], "edges"), &ApiRecordField::Integer(3), "the count");
+    assert_eq!(Fields::of(stuck[0], "edges"), &RecordField::Integer(3), "the count");
     let fatal = ran.stream("sim");
     assert_eq!(fatal.len(), 1, "one `sim` record");
-    assert_eq!(Fields::of(fatal[0], "failed"), &ApiRecordField::Bool(true), "fatal marks the end as failed");
-    assert_eq!(Fields::of(fatal[0], "msg"), &ApiRecordField::Text("busy was never released".to_string()));
+    assert_eq!(Fields::of(fatal[0], "failed"), &RecordField::Bool(true), "fatal marks the end as failed");
+    assert_eq!(Fields::of(fatal[0], "msg"), &RecordField::Text("busy was never released".to_string()));
     Printed::holds("3.500000e-6", ran.real(ran.table.rows.len() - 1, "time"), "the run ends at that instant");
 }
 
@@ -299,7 +299,7 @@ fn the_library_declares_the_noise_sources_and_the_monitors_only_report() {
     let ran = Model::written("never.msl", source).run(Commands::transient(3e-6, None)).unwrap_or_else(|failure| panic!("{failure}"));
     let checks = ran.stream("checks");
     assert_eq!(checks.len(), 1);
-    assert_eq!(Fields::of(checks[0], "pass"), &ApiRecordField::Bool(false), "the property failed and the monitor reports it");
+    assert_eq!(Fields::of(checks[0], "pass"), &RecordField::Bool(false), "the property failed and the monitor reports it");
 }
 
 #[test]

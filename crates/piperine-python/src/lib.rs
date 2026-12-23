@@ -6,12 +6,15 @@
 //! - `failure`: the typed failure mapping and the Python exception factory.
 //! - `project`: opening a package or a lone file and checking it.
 //! - `request`: the Python keyword overrides to the Rust request.
+//! - `design`: a design built once that opens sessions, and the token that cancels a run.
 //! - `session`: opening a selected run over the host's settings.
+//! - `batch`: a sweep, a Monte Carlo run and an optimization over one compiled design, and their reports.
+//! - `signal_wait`: the wait of the calling thread on a running analysis, which `KeyboardInterrupt` cancels.
 //! - `record`: the collector and the Python mirror of one delivered record.
 //! - `table`: the typed result table as columns of cells.
 //! - `value`: one typed cell or record field as its Python value.
 //! - `verdict`: the Rust verdict of a completed run.
-//! - `analyses`: the nine analyses and the noise report of a session.
+//! - `analyses`: the noise report and the Fourier tables of a session.
 //! - `metadata`: the params, ports and record streams of a session's design.
 //! - `source`: the node sources a session schedules.
 //!
@@ -32,9 +35,21 @@ mod project;
 #[cfg(feature = "python")]
 mod request;
 
+/// The native compiled design and the cancel token.
+#[cfg(feature = "python")]
+mod design;
+
 /// The native session mirror.
 #[cfg(feature = "python")]
 mod session;
+
+/// The wait that reads signals while an analysis runs.
+#[cfg(feature = "python")]
+mod signal_wait;
+
+/// The native batch calls and their reports.
+#[cfg(feature = "python")]
+mod batch;
 
 /// The record collector and the native record mirror.
 #[cfg(feature = "python")]
@@ -75,7 +90,13 @@ mod binding {
         module.add("__version__", env!("CARGO_PKG_VERSION"))?;
         crate::project::NativeProject::register(module)?;
         crate::project::NativeChecked::register(module)?;
+        crate::design::NativeCompiledDesign::register(module)?;
+        crate::design::NativeCancelToken::register(module)?;
         crate::session::NativeSession::register(module)?;
+        crate::batch::NativePointResult::register(module)?;
+        crate::batch::NativeDraw::register(module)?;
+        crate::batch::NativeMonteCarloReport::register(module)?;
+        crate::batch::NativeOptimizeReport::register(module)?;
         crate::record::NativeRecord::register(module)?;
         crate::metadata::NativeMetadata::register(module)?;
         crate::metadata::NativeParamInfo::register(module)?;
@@ -84,6 +105,7 @@ mod binding {
         crate::metadata::NativeAliasInfo::register(module)?;
         crate::source::NativeNodeSource::register(module)?;
         crate::analyses::NativeNoiseReport::register(module)?;
+        crate::analyses::NativeFourier::register(module)?;
         crate::table::NativeTable::register(module)?;
         crate::verdict::NativeVerdict::register(module)?;
         Ok(())

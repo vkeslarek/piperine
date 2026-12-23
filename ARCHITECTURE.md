@@ -64,6 +64,8 @@ A digital-only domain of a design may run as one device instead of one device pe
 | `piperine-ir-fixtures` | Test-only: hand-built IR bodies the IR's consumers share. |
 | `piperine-language` | The front end: `msl/`, `pom/`, `types/`, `elaboration/` and the embedded `std/`. |
 | `piperine-language-fixtures` | Test-only: source texts, designs and readers for the language tests. |
+| `piperine-mcu` | The generic MCU: a Rust firmware against `embedded-hal` run in lockstep with a transient; links `piperine-abi` alone, as generated device code does. |
+| `piperine-mcu-fixtures` | Test-only: the cosim device libraries the loader and records tests open as files, each built once per process. |
 | `piperine-numbers` | Numbers of any width, also embedded as runtime source; a leaf crate. |
 | `piperine-numbers-fixtures` | Test-only: the exact oracle and the operand generator of the number tests. |
 | `piperine-parity` | Test-only: ngspice parity of the MSL twins and the harness the integration targets share. |

@@ -4,31 +4,30 @@
 //! The Rust session lives on its own worker thread: every call sends one owned command and waits
 //! with the GIL released, so other Python threads run while a native build or simulation works.
 //! One operation is in flight per session; a second call sees the busy state before a command is
-//! sent. No Python callback enters a solver iteration, and a native call cannot be interrupted
-//! before it returns: cancellation remains with `host-iii`.
+//! sent. No Python callback enters a solver iteration. A run ends inside its analysis when its `cancel` token is cancelled,
+//! by another thread or by a signal whose handler raises while the calling thread waits (`KeyboardInterrupt`).
 
-use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::rc::Rc;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::{self, JoinHandle};
 
-use piperine_api::noise::NoiseReport;
 use piperine_api::{
-    ApiProject, ApiVerdict, Failure, Metadata, NodeSource, ParamValue, Record, RunSpec, Session,
-    SessionBuilt, Settings, Table, TransientStatistics,
+    CancelToken, CompiledDesign, Project, Verdict, Failure, Metadata, NodeSource, ParamValue, Record, RunOutcome, RunSpec, Session,
+    Settings, Table, TransientStatistics,
 };
 use pyo3::exceptions::PyTypeError;
 use pyo3::prelude::*;
 use pyo3::types::{PyBool, PyDict, PyFloat, PyInt};
 
-use crate::analyses::NativeNoiseReport;
+use crate::analyses::{FourierSections, NativeFourier, NativeNoiseReport};
+use crate::design::NativeCompiledDesign;
 use crate::failure::{FailureMap, MappedFailure};
 use crate::metadata::NativeMetadata;
 use crate::record::{NativeRecord, NativeRecords, RecordCollector};
 use crate::request::KeywordOverrides;
+use crate::signal_wait::SignalWait;
 use crate::source::NativeNodeSource;
 use crate::table::NativeTable;
 use crate::verdict::NativeVerdict;
@@ -38,20 +37,25 @@ enum Command {
     /// Open the selected request on the project.
     Open {
         /// The project the worker opens the session from.
-        project: Arc<ApiProject>,
+        project: Arc<Project>,
         /// The validated request.
         spec: RunSpec,
         /// The runtime settings.
         settings: Settings,
     },
+    /// Open the request on a design already built.
+    OpenDesign {
+        /// The design the session is bound to.
+        design: CompiledDesign,
+        /// The validated request.
+        spec: RunSpec,
+    },
     /// Run the selected analysis once.
     Run,
     /// Read the design's metadata.
     Metadata,
-    /// Read the step counts of a completed transient.
-    Statistics,
-    /// Read the report of a completed noise run.
-    NoiseReport,
+    /// Reads what the run gave beside its table.
+    Outcome,
     /// Give a top node port a source.
     Source {
         /// The node port.
@@ -134,26 +138,39 @@ enum Answer {
     },
     /// The design's metadata.
     Metadata(Result<Metadata, MappedFailure>),
-    /// The step counts of a completed transient, when the run was one.
-    Statistics(Result<Option<StatisticsSnapshot>, MappedFailure>),
-    /// The noise report, when the run took one.
-    NoiseReport(Result<Option<NoiseReport>, MappedFailure>),
+    /// What the run gave beside its table.
+    Outcome(Result<RunOutcome, MappedFailure>),
     /// An action's result.
     Action(Result<(), MappedFailure>),
     /// The worker released the session.
     Closed,
 }
 
+/// Counts by name.
+pub(crate) type NamedCounts = HashMap<&'static str, u64>;
+
+/// The sections of an outcome as the facade reads them: the noise report, the Fourier tables in print order, and the
+/// protocol's and the analog side's counts.
+pub(crate) type OutcomeSections = (Option<NativeNoiseReport>, Vec<FourierSections>, Option<(NamedCounts, NamedCounts)>);
+
 /// The counts of one transient as owned numbers, by name: the protocol's count of its steps and the
 /// analog side's count of its attempts.
-struct StatisticsSnapshot {
+pub(crate) struct StatisticsSnapshot {
     /// The protocol's counts: accepted steps, instants run, steps retaken, zero-width solves.
-    steps: HashMap<&'static str, u64>,
+    steps: NamedCounts,
     /// The analog side's counts: iterations, accepted and rejected attempts and their causes, jump steps.
-    analog: HashMap<&'static str, u64>,
+    analog: NamedCounts,
 }
 
 impl StatisticsSnapshot {
+    /// The sections of `outcome`, of a session's run or of a point of a batch: its noise report, its Fourier tables
+    /// and the counts of its transient as `(protocol counts, analog counts)`.
+    pub(crate) fn sections(outcome: &RunOutcome) -> OutcomeSections {
+        let counts = outcome.statistics.as_ref().map(StatisticsSnapshot::of).map(|snapshot| (snapshot.steps, snapshot.analog));
+        let fourier = outcome.fourier.iter().map(NativeFourier::sections).collect();
+        (outcome.noise.clone().map(|report| NativeNoiseReport { report }), fourier, counts)
+    }
+
     /// The counts of `statistics`.
     fn of(statistics: &TransientStatistics) -> StatisticsSnapshot {
         let steps = statistics.steps();
@@ -214,13 +231,11 @@ impl SessionThread {
     /// The answer to one command.
     fn handle(&mut self, command: Command) -> Answer {
         match command {
-            Command::Open { project, spec, settings } => Answer::Opened(self.open(&project, &spec, &settings)),
+            Command::Open { project, spec, settings } => Answer::Opened(self.keep(Session::open(&project, &spec, &settings))),
+            Command::OpenDesign { design, spec } => Answer::Opened(self.keep(design.session(&spec))),
             Command::Run => self.run(),
             Command::Metadata => Answer::Metadata(self.session.as_ref().map_or_else(|| Err(SessionThread::closed()), |session| Ok(session.metadata()))),
-            Command::Statistics => Answer::Statistics(self.session.as_ref().map_or_else(|| Err(SessionThread::closed()), |session| Ok(session.statistics().map(StatisticsSnapshot::of)))),
-            Command::NoiseReport => Answer::NoiseReport(
-                self.session.as_ref().map_or_else(|| Err(SessionThread::closed()), |session| Ok(session.noise_report().cloned())),
-            ),
+            Command::Outcome => Answer::Outcome(self.session.as_ref().map_or_else(|| Err(SessionThread::closed()), |session| Ok(session.outcome().clone()))),
             Command::Source { port, source } => Answer::Action(self.session.as_mut().map_or_else(|| Err(SessionThread::closed()), |session| session.source(&port, source).map_err(|failure| MappedFailure::of(&failure)))),
             Command::SourceAt { port, value, at } => Answer::Action(self.session.as_mut().map_or_else(|| Err(SessionThread::closed()), |session| session.source_at(&port, value, at).map_err(|failure| MappedFailure::of(&failure)))),
             Command::Drive { port, value, at } => Answer::Action(self.session.as_mut().map_or_else(|| Err(SessionThread::closed()), |session| session.drive(&port, value, at).map_err(|failure| MappedFailure::of(&failure)))),
@@ -238,13 +253,10 @@ impl SessionThread {
         }
     }
 
-    /// Opens the session on the worker and keeps its names and build provenance.
-    fn open(&mut self, project: &ApiProject, spec: &RunSpec, settings: &Settings) -> Result<OpenedSession, MappedFailure> {
-        let session = Session::open(project, spec, settings).map_err(|failure| MappedFailure::of(&failure))?;
-        let (built_kind, built_source) = match session.built() {
-            SessionBuilt::Compiled { source } => ("compiled".to_string(), Some(source)),
-            SessionBuilt::Cached { source } => ("cached".to_string(), Some(source)),
-        };
+    /// Keeps the session opened on the worker, and gives its names and build provenance.
+    fn keep(&mut self, opened: Result<Session, Failure>) -> Result<OpenedSession, MappedFailure> {
+        let session = opened.map_err(|failure| MappedFailure::of(&failure))?;
+        let (built_kind, built_source) = NativeCompiledDesign::provenance(session.built());
         let opened = OpenedSession { top: session.top().to_string(), built_kind, built_source };
         self.session = Some(session);
         Ok(opened)
@@ -255,9 +267,9 @@ impl SessionThread {
         let Some(session) = self.session.as_mut() else {
             return Answer::Run { outcome: Err(SessionThread::closed()), records: Vec::new() };
         };
-        let collector = Rc::new(RefCell::new(RecordCollector::new()));
-        let outcome = session.run(collector.clone()).map_err(|failure| MappedFailure::of(&failure));
-        let records = collector.borrow().records().to_vec();
+        let mut collector = RecordCollector::new();
+        let outcome = session.run(&mut collector).map_err(|failure| MappedFailure::of(&failure));
+        let records = collector.records().to_vec();
         Answer::Run { outcome, records }
     }
 
@@ -276,7 +288,7 @@ struct SessionState {
     /// The records the run delivered, in order; kept after `close`.
     records: Vec<Record>,
     /// The verdict of the completed run; `None` before one and after a failed one.
-    verdict: Option<ApiVerdict>,
+    verdict: Option<Verdict>,
 }
 
 impl Drop for SessionState {
@@ -305,6 +317,8 @@ pub(crate) struct NativeSession {
     built_kind: String,
     /// The generated Rust source, when there is one; kept after `close`.
     built_source: Option<PathBuf>,
+    /// The token of the request, which stops the run: the caller's `cancel`, else one of the session's own.
+    token: CancelToken,
 }
 
 impl NativeSession {
@@ -314,19 +328,31 @@ impl NativeSession {
     }
 
     /// Opens the run `run` (or the sole or named package run) with `keywords` over the request.
-    pub(crate) fn open(py: Python<'_>, project: Arc<ApiProject>, run: Option<String>, keywords: &Bound<'_, PyDict>) -> PyResult<NativeSession> {
-        let keyword = KeywordOverrides::read(py, keywords)?;
-        let spec = project.request(run.as_deref(), &keyword.overrides).map_err(|failure| FailureMap::keyword(py, &failure))?;
+    pub(crate) fn open(py: Python<'_>, project: Arc<Project>, run: Option<String>, keywords: &Bound<'_, PyDict>) -> PyResult<NativeSession> {
+        let mut spec = KeywordOverrides::read(py, keywords)?.requested(py, &project, run.as_deref())?;
         let settings = Settings::from_environment().map_err(|error| FailureMap::raised(py, &Failure::Backend(error.to_string())))?;
+        let token = spec.options.cancel.get_or_insert_with(CancelToken::new).clone();
+        NativeSession::opened(py, Command::Open { project, spec, settings }, token)
+    }
+
+    /// Opens a session of `spec` on the design `design`, built already.
+    pub(crate) fn on_design(py: Python<'_>, design: CompiledDesign, mut spec: RunSpec) -> PyResult<NativeSession> {
+        let token = spec.options.cancel.get_or_insert_with(CancelToken::new).clone();
+        NativeSession::opened(py, Command::OpenDesign { design, spec }, token)
+    }
+
+    /// The session the command `opening` opens on a worker of its own, `token` the one its request holds.
+    fn opened(py: Python<'_>, opening: Command, token: CancelToken) -> PyResult<NativeSession> {
         let (commands, receiver) = mpsc::channel();
         let join = SessionThread::start(receiver).map_err(|error| FailureMap::state(py, &format!("could not start the session worker: {error}")))?;
-        let answer = NativeSession::wait(py, commands.clone(), Command::Open { project, spec, settings })?;
+        let answer = NativeSession::wait(py, commands.clone(), opening)?;
         match answer {
             Answer::Opened(Ok(opened)) => Ok(NativeSession {
                 state: Mutex::new(SessionState { commands: Some(commands), join: Some(join), records: Vec::new(), verdict: None }),
                 top: opened.top,
                 built_kind: opened.built_kind,
                 built_source: opened.built_source,
+                token,
             }),
             Answer::Opened(Err(mapped)) => {
                 drop(commands);
@@ -351,12 +377,20 @@ impl NativeSession {
         answer.map_err(|()| FailureMap::state(py, "the session worker stopped"))
     }
 
+    /// Sends the run and waits for its answer, reading the pending signals: an exception of one cancels the token, and is
+    /// returned with the answer the run gave once it stopped.
+    fn wait_for_run(&self, py: Python<'_>, commands: Sender<Request>) -> PyResult<(Answer, PyResult<()>)> {
+        let stopped = || FailureMap::state(py, "the session worker stopped");
+        let (sender, mut receiver) = mpsc::channel();
+        commands.send(Request { command: Command::Run, answer: sender }).map_err(|_| stopped())?;
+        let mut wait = SignalWait::new(self.token.clone());
+        let answer = wait.receive(py, &mut receiver).ok_or_else(stopped)?;
+        Ok((answer, wait.finish()))
+    }
+
     /// The Python exception of a mapped failure.
     fn mapped(py: Python<'_>, mapped: MappedFailure) -> PyErr {
-        match FailureMap::create(py, &mapped) {
-            Ok(exception) => PyErr::from_value(exception.into_bound(py)),
-            Err(error) => error,
-        }
+        FailureMap::mapped(py, &mapped)
     }
 
     /// The state, or the busy refusal of a second call in flight.
@@ -446,14 +480,16 @@ impl NativeSession {
     fn run(&self, py: Python<'_>) -> PyResult<NativeTable> {
         let mut state = self.locked(py)?;
         let commands = NativeSession::commands(&state, py)?;
-        match NativeSession::wait(py, commands, Command::Run)? {
+        let (answer, interrupted) = self.wait_for_run(py, commands)?;
+        match answer {
             Answer::Run { outcome, records } => {
                 if !records.is_empty() {
                     state.records = records;
                 }
+                interrupted?;
                 match outcome {
                     Ok(table) => {
-                        state.verdict = Some(ApiVerdict::judge(&state.records));
+                        state.verdict = Some(Verdict::judge(&state.records));
                         Ok(NativeTable { table })
                     }
                     Err(mapped) => Err(NativeSession::mapped(py, mapped)),
@@ -475,29 +511,17 @@ impl NativeSession {
         }
     }
 
-    /// How the steps of this session's transient were spent, as `(protocol counts, analog counts)`
-    /// by name; `None` before the run and for any other analysis.
+    /// What the run gives beside its table: the report of a noise run, the Fourier tables of a run with the key
+    /// `fourier`, and how the steps of a transient were spent as `(protocol counts, analog counts)` by name. Before the run
+    /// and for any other analysis the report and the counts are `None` and there is no table.
     #[getter]
-    fn statistics(&self, py: Python<'_>) -> PyResult<Option<(HashMap<&'static str, u64>, HashMap<&'static str, u64>)>> {
+    fn outcome(&self, py: Python<'_>) -> PyResult<OutcomeSections> {
         let state = self.locked(py)?;
         let commands = NativeSession::commands(&state, py)?;
-        match NativeSession::wait(py, commands, Command::Statistics)? {
-            Answer::Statistics(Ok(snapshot)) => Ok(snapshot.map(|snapshot| (snapshot.steps, snapshot.analog))),
-            Answer::Statistics(Err(mapped)) => Err(NativeSession::mapped(py, mapped)),
-            _ => Err(FailureMap::state(py, "the session worker gave no statistics reply")),
-        }
-    }
-
-    /// The report of the noise run this session took: its rows, totals and groups; `None` before
-    /// the run and for any other analysis.
-    #[getter]
-    fn noise_report(&self, py: Python<'_>) -> PyResult<Option<NativeNoiseReport>> {
-        let state = self.locked(py)?;
-        let commands = NativeSession::commands(&state, py)?;
-        match NativeSession::wait(py, commands, Command::NoiseReport)? {
-            Answer::NoiseReport(Ok(report)) => Ok(report.map(|report| NativeNoiseReport { report })),
-            Answer::NoiseReport(Err(mapped)) => Err(NativeSession::mapped(py, mapped)),
-            _ => Err(FailureMap::state(py, "the session worker gave no noise report reply")),
+        match NativeSession::wait(py, commands, Command::Outcome)? {
+            Answer::Outcome(Ok(outcome)) => Ok(StatisticsSnapshot::sections(&outcome)),
+            Answer::Outcome(Err(mapped)) => Err(NativeSession::mapped(py, mapped)),
+            _ => Err(FailureMap::state(py, "the session worker gave no outcome reply")),
         }
     }
 

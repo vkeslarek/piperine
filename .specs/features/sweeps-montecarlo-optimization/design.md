@@ -46,6 +46,7 @@ The owner of each step:
 | Draws, report, yield | `MonteCarlo` | `piperine-api` | `src/batch/monte_carlo.rs` (new) |
 | A param's box | `WhereBox` | `piperine-api` | `src/batch/bounds.rs` (new) |
 | The simplex search | `SimplexSearch` | `piperine-api` | `src/batch/search.rs` (new) |
+| The directions of its polls | `PollDirections` | `piperine-api` | `src/batch/directions.rs` (new) |
 | Candidates, ranks, report | `Optimize` | `piperine-api` | `src/batch/optimize.rs` (new) |
 | The command line's batch run and its lines | `BatchCommand`, `BatchLines` | `piperine-cli` | `src/commands/batch.rs`, `src/render/batch.rs` (new) |
 | The Python methods | `PyBatch` | `piperine-python` | `src/batch.rs`, `python/piperine/batch.py` (new) |
@@ -250,7 +251,13 @@ impl MonteCarloReport {
     pub fn table(&self) -> Table;      // `draw`, each varied param, each target, each require (a flag); an absent cell where a draw failed
     pub fn passed(&self) -> bool;      // every draw ran, with no failing require and no fatal (SMO-08 AC 16)
 }
-pub struct OptimizeReport { pub best: Vec<(String, f64)>, pub margins: Vec<(String, f64)>, pub candidates: u32, pub stopped: OptimizeStop }
+pub struct OptimizeReport { pub best: Vec<(String, f64)>, pub margins: Vec<(String, f64)>, pub at_bounds: Vec<String>, pub candidates: u32, pub stopped: OptimizeStop }
+impl Optimize {
+    /// The bound on a search of `params` params whose request gives none, 200 for each: the one place the default is written.
+    pub fn default_iterations(params: usize) -> u32;
+    /// The candidate with the largest yield of `monte_carlo`; a Monte Carlo run for each candidate, all with its seed.
+    pub fn run_yield(&self, monte_carlo: &MonteCarlo, design: &CompiledDesign, spec: &RunSpec, options: &BatchOptions, sink: &mut dyn BatchSink) -> Result<OptimizeReport, Failure>;
+}
 pub enum OptimizeStop { Converged, MaxIterations }
 
 pub enum Batch {
@@ -261,7 +268,8 @@ pub enum Batch {
     YieldOptimize { optimize: Optimize, monte_carlo: MonteCarlo },
 }
 pub enum BatchReport { Sweep(Table), MonteCarlo(MonteCarloReport), SweptMonteCarlo(Vec<SweptReport>), Optimize(OptimizeReport) }
-pub struct SweptReport { pub values: Vec<(String, HostValue)>, pub report: MonteCarloReport }
+pub struct SweptReport { pub values: Vec<(String, HostValue)>, pub report: Result<MonteCarloReport, Failure> }   // a point that fails does not stop the sweep
+impl SweptReport { pub fn passed(&self) -> bool; }   // the point has a report and it passed; a swept run passes when every point does
 impl Batch {
     /// The batch `spec` asks, `None` for a request with no batch key; `P0010` for keys that do not go together.
     pub fn of(spec: &RunSpec) -> Result<Option<Batch>, Failure>;
@@ -270,8 +278,8 @@ impl Batch {
 
 pub struct RunSpec { /* ... */ pub sweep: Option<Sweep>, pub monte_carlo: Option<MonteCarlo>, pub optimize: Option<Optimize>, pub jobs: Option<usize> }
 impl RunSpec {
-    /// This request with `values` added to its params (a real as a number, any other as its text), validated again.
-    pub fn with_values(&self, values: &[(String, HostValue)]) -> Result<RunSpec, Failure>;
+    /// This request with `values` added to its params (a real as a number, any other as its text), validated again. `design` says which param each path names: a value takes the place of all the request gave the same param, however it wrote the path; a leaf of a composite param is written after its whole.
+    pub fn with_values(&self, design: &CompiledDesign, values: &[(String, HostValue)]) -> Result<RunSpec, Failure>;
     /// This request without its batch keys: what one point runs.
     pub fn point(&self) -> RunSpec;
 }
@@ -308,7 +316,7 @@ impl DesignCache {
 pub(crate) struct BatchRunner<'a> { design: &'a CompiledDesign, spec: &'a RunSpec, options: &'a BatchOptions }
 impl<'a> BatchRunner<'a> {
     pub(crate) fn new(design: &'a CompiledDesign, spec: &'a RunSpec, options: &'a BatchOptions) -> BatchRunner<'a>;
-    /// `options.jobs`, else the machine's `available_parallelism`, else 1.
+    /// `options.jobs`; else 1 when `design.shares_state_between_sessions()`; else the machine's `available_parallelism`, else 1.
     pub(crate) fn jobs(&self) -> usize;
     /// Runs every point and hands each outcome to `deliver` in index order; `Failure::Cancelled` when the token is cancelled.
     pub(crate) fn run(&self, points: &mut dyn Iterator<Item = BatchPoint>, deliver: &mut dyn FnMut(PointOutcome)) -> Result<(), Failure>;
@@ -322,6 +330,8 @@ impl<'a> BatchRunner<'a> {
 3. The coordinator keeps the outcomes that arrived ahead of their turn and calls `deliver` in index order. It sends point `k` only while `k < delivered + 2 * jobs`: **at most `2 * jobs` finished points wait**, and at most `jobs` sessions exist.
 4. Between two sends the coordinator reads the token. When it is cancelled it sends no more, waits for the running points, delivers what is in order, and returns `Failure::Cancelled`. The token is also in each point's `RequestOptions`, so a transient inside a point stops at its next accepted step, and that point is not delivered.
 5. With `jobs == 1` no thread is started: the coordinator runs each point itself.
+
+**A design with a firmware runs one point at a time (ruling of the orchestrator, 2026-12-23; for the user's review).** The mutable `static`s of a firmware an `extern "cosim"` device runs are shared by every session of the process, so two points at once would read and write each other's state. A batch over a design that places such a device therefore runs on one thread unless the request names a thread count (`jobs`): a count given is used as it is, and the host that names it answers for the firmware. The design says it: `CompiledDesign::shares_state_between_sessions()`. The structures of one batch may differ in this, so the count is read from the base design and every variant the cache builds: when a variant places such a device and `jobs` was not given, its points run one at a time too. One thread alone does not reset the `static`s between two points: a firmware that needs a fresh start sets them in its entry.
 
 **What a point is, exactly.** `BatchPoint::run` calls `design.session(&point_spec)`, where the point's request is `spec.point()` with the point's structural values added by `with_values`; then `Session::set_value` for every other value, in order; then `Session::run(&mut verdict)`. A value its param's `where` refuses stops there with `E0802`: the point is **not simulated**. This is the only place a value of a batch is written, so SMO-02 AC 8, SMO-07 AC 12 and SMO-10 AC 4 are one rule.
 
@@ -384,7 +394,7 @@ impl DrawGenerator {
     pub(crate) fn hash(label: &str) -> u64;
     /// mix(mix(mix(seed + 0x9E3779B97F4A7C15) ^ draw) ^ hash(label))
     pub(crate) fn word(&self, draw: u32, label: &str) -> u64;
-    /// ((word >> 11) + 0.5) * 2^-53: in (0, 1), never 0 and never 1.
+    /// ((word >> 11) + 0.5) * 2^-53, the smaller of it and the largest f64 below 1 (the last middle rounds to 1): in (0, 1), never 0 and never 1.
     pub(crate) fn unit(&self, draw: u32, label: &str) -> f64;
     /// The standard normal deviate of `unit`: Wichura's AS241 (PPND16), coefficients and order of operations as `reference/draws.py`.
     pub(crate) fn deviate(&self, draw: u32, label: &str) -> f64;
@@ -432,7 +442,7 @@ impl WhereBox {
 #[derive(PartialEq, PartialOrd)]
 pub(crate) struct CandidateRank { pub class: u8, pub score: f64 }     // compared by class, then score; larger is better
 pub(crate) struct SearchEnd { pub best: Vec<f64>, pub rank: CandidateRank, pub stopped: OptimizeStop }
-pub(crate) struct SimplexSearch { pub bounded: Vec<bool>, pub max_iterations: u32 }
+pub(crate) struct SimplexSearch { pub limits: Vec<WhereBox>, pub max_iterations: u32 }
 impl SimplexSearch {
     /// From `start`, in normalized coordinates; `judge` ranks a list of candidates, in order.
     pub(crate) fn run(&self, start: &[f64], judge: &mut dyn FnMut(&[Vec<f64>]) -> Result<Vec<CandidateRank>, Failure>) -> Result<SearchEnd, Failure>;
@@ -441,8 +451,21 @@ impl SimplexSearch {
 
 - **The order of candidates** (the approved "constraint handling by penalty", made free of a weight): class 0, not simulated or its run failed; class 1, simulated and infeasible, scored by minus the sum of the constraint shortfalls plus one per failing `require` and one for a `fatal`; class 2, feasible, scored by the objectives combined (the smallest, or the sum). Any feasible candidate beats any infeasible one. Nelder-Mead only compares, so the order is all it needs.
 - **Coordinates.** A param with both bounds: `(x - lo) / (hi - lo)`, clipped to `[0, 1]` before it is judged. Otherwise `x / |x0|` (`x` itself when `x0` is 0), clipped at its one bound when it has one.
-- **The search**: reflection 1, expansion 2, contraction 0.5, shrink 0.5; the first simplex is the start and one vertex per coordinate moved by 0.05 (inward when that leaves the box). It stops when every vertex is within `1e-6` of the best in every coordinate, or at `max_iterations` iterations in all. A search that converged starts again from its best vertex and ends when a restart finds nothing better; this is what frees a simplex that flattened against a constraint.
-- **The oracle** is `reference/nelder_mead.py`, the same search in Python on the two problems the tests run: `size_rc` ends at `r = 10000.40`, `c = 9.9996e-10` (4e-5 from the optimum) after 266 candidates; the yield search ends with a yield of 0.8575 against a closed form of 0.8664 (0.5 standard errors).
+- **The search**: reflection 1, expansion 2, contraction 0.5, shrink 0.5; the first simplex is the start and one vertex per coordinate moved by 0.05 (inward when that leaves the box). It stops when every vertex is within `1e-6` of the best in every coordinate, or at `max_iterations` iterations in all. A simplex that came together is not believed: a poll of the best, then a new simplex from it, must both find nothing better.
+- **The poll** (the idea of mesh adaptive direct search): at five falling sizes, a quarter of the box (a quarter of the first step, 0.0125, where there is no box) and then each a quarter of the last, the best is moved up and down along the axes, then up and down along an orthogonal basis turned a new way: the axes reflected through the next point of the Halton sequence, which one search never takes twice. Candidates are clipped to the bounds, and each ring is one list. At the first ring with a better candidate a simplex of that size opens from the best of them, and the poll starts over. A poll that finds nothing costs at most 20 candidates for each varied param (10 for a single one, which has its axis alone). `max_iterations` bounds the whole search: the iterations of every simplex and one for each candidate of a poll; one it cuts short is `MaxIterations`, and `Converged` is said only when the poll and the new simplex both ran whole.
+- **Why the poll turns.** The optimum of a sizing lies on the edge of a constraint, and there a step along one param alone breaks the constraint or loses margin while a step along the edge gains. `size_rc` from 5 by 5 starts, log-spaced over the box, 400 iterations each (within 1 % of the best `bw_margin`, 0.2566):
+
+  | Search | From the defaults | From `r = 1e5`, `c = 2e-10` | Starts that reach it | `Converged` elsewhere | Candidates, mean / most |
+  | --- | --- | --- | --- | --- | --- |
+  | simplex, restarted | 0.2566, 266 | -0.9975, 263 | 18 of 25 | 7 | 302 / 426 |
+  | and a poll along the axes | 0.2566, 286 | -0.9975, 278 | 18 of 25 | 7 | 321 / 446 |
+  | turned poll, no new simplex | 0.2566, 189 | 0.2566, 323 | 25 of 25 | 0 | 254 / 323 |
+  | **turned poll, then a new simplex** | 0.2566, 306 | 0.2566, 440 | 25 of 25 | 0 | 372 / 440 |
+  | penalty of weight 10 first | 0.2566, 405 | 0.2566, 406 | 25 of 25 | 0 | 439 / 554 |
+
+  The third is the cheapest here, and is not taken: over 720 random problems of 2 to 4 params (a product under a budget, a ball, a half-space, a curved valley) it said `Converged` away from the optimum 36 times, 15 of them in 60 on the ball in 3 params, and the one taken 3 times. The penalty needs a weight in the unit of the author's margins: on the 360 of those problems it was tried on it reached 353 optima, and 336 or 330 with the same margins scaled by 1e-3 or 1e3.
+- **A local optimum stays possible.** The search compares candidates and sees no slope, and its directions are dense only in the limit, so `Converged` is strong evidence and no proof. `OptimizeReport::at_bounds` names each param whose best value lies on a bound of its `where`, so a reader sees that the bound decides the answer; another start is the check.
+- **The oracle** is `reference/nelder_mead.py`, the same search in Python on the two problems the tests run: `size_rc` ends at `r = 10000.40`, `c = 9.9996e-10` (4e-5 from the optimum) after 306 candidates; the yield search ends with a yield of 0.8575 against a closed form of 0.8664 (0.5 standard errors).
 - `Optimize::run` checks the request (`P0010`: `method = "gradient"` first, by name; no `vary`, no objective, a param twice, a param that is not `f64`), reads the boxes and the start from the base design, and gives the search a `judge` that turns each candidate into a `BatchPoint` and runs the list through `BatchRunner` (the first simplex and a shrink run in parallel). A name of `objectives` or `constraints` the first candidate that ran does not write is `E0801`. With `Objective::Yield`, the rank of a candidate is `(2, yield_share)` of `MonteCarlo::run` on `spec.with_values(candidate)`.
 - With no feasible candidate at the end: `Failure::Infeasible`, naming the constraint with the most negative margin at the best candidate.
 
@@ -472,12 +495,14 @@ optimize = { vary = ["r", "c"], objectives = ["bw_margin"], constraints = ["area
 | Key | Type | Default | Flag |
 | --- | --- | --- | --- |
 | `sweeps` | array of tables: `param` and (`from`, `to`, `step`) or `values` or (`from`, `to`, `points`, `scale = "log"`) | none | `--sweeps <path>=<from>:<to>:<step>` or `--sweeps <path>=<v1>,<v2>,..`, repeatable; a flag list replaces the key |
-| `mc` | table: `draws` (whole, at least 1), `seed` (whole, default 0), `constraints` (array of strings, default none) | none | `--mc draws=<n>,seed=<s>` |
+| `mc` | table: `draws` (whole, at least 1), `seed` (whole, default 0), `constraints` (array of strings, default none) | none | `--mc draws=<n>,seed=<s>`: sets the entries it names, keeping the table's others |
 | `vary` | array of tables: `param`, `dist` (`normal` or `uniform`), one of `rel`, `sigma`, or `lo` with `hi`; `per` (`instance` or `global`, only with `Module::param`, default `instance`) | none | `--vary <param>=<dist>,<key>=<value>,..`, repeatable; a flag list replaces the key |
 | `optimize` | table: `vary`, `objectives`, `constraints`, `combine` (`worst` or `sum`), `method` (`nelder-mead` or `gradient`), `objective` (`targets` or `yield`), `max_iterations` (default 200 per varied param) | none | none (U2) |
-| `jobs` | whole, at least 1 | one per core (U1) | `--jobs <n>` |
+| `jobs` | whole, at least 1 | one per core (U1); 1 for a design that places an `extern "cosim"` device | `--jobs <n>` |
 
 - **One rule for a table flag**: the entries of the table as `key=value`, separated by commas. `--sweeps` keeps the spelling the spec approved.
+- **A flag replaces its key**, except for a table-valued key with named entries (`mc`): there the flag sets the entries it names and keeps the table's others, `constraints` among them, so that no flag changes a yield in silence. A flag list (`sweeps`, `vary`) replaces the key.
+- `mc` without `vary` is judged after the flags are merged, so `--vary` can complete a table's `mc`.
 - `BatchKeys` (`src/request/batch_keys.rs`) reads the five keys from the run table (with spans) and from the flag texts (without), and types them into `Sweep`, `MonteCarlo`, `Optimize`. Every fault is a `P0010` at the key, as the other keys'.
 - The five keys are read for every analysis (they are not in `ANALYSIS_KEYS`).
 - `Batch::of` refuses the combinations: `optimize` with `sweeps`; `optimize` with `mc` unless `objective = "yield"`; `objective = "yield"` without `mc`; `mc` without `vary` and `vary` without `mc`; a `plot`, a `csv` or a `records` file with `mc` or `optimize` (they have no single table of the analysis: refused by name, not dropped). A sweep's table takes `csv` and `plot` as any table does.
@@ -500,10 +525,10 @@ draw  Top.r1.r  Top.r2.r  vout_margin  vout_window
 yield: 86.3 % (863 of 1000 draws)
 $ piperine run size_rc
 run size_rc: transient, top SizeRc, optimize 2 params
-candidate 0: Top.r = 2000, Top.c = 2e-10 | bw_margin = -0.9497, area_margin = 0.8 | feasible
+candidate 0: SizeRc.r = 2000, SizeRc.c = 2e-10 | bw_margin = -9.497345e-1, area_margin = 8.000000e-1 | feasible
 ...
-best: Top.r = 10000.4, Top.c = 9.9996e-10 | bw_margin = 0.25664, area_margin = 3.6e-11
-stopped: converged after 266 candidates
+best: SizeRc.r = 10000.4, SizeRc.c = 9.9996e-10 | bw_margin = 2.566371e-1, area_margin = 3.600000e-11
+stopped: converged after 306 candidates
 ```
 
 - A point that did not run prints one line where its rows would be: `point 2 (Top.r1.r = 4000): E0802: ...`.
@@ -648,7 +673,7 @@ No grammar changes and no error code is added: the feature raises `E0801`, `E080
 | Each structure's library stays loaded for the life of the process | `crates/piperine-transpile/src/load.rs:39` (`&'static RawLibrary`) | a sweep over thousands of structures grows the process and the cache directory (`~/.cache/piperine`, bounded by `PIPERINE_CACHE_LIMIT`) | the count is printed before the first build; the tests set `PIPERINE_CACHE_DIR` under `/var/tmp` |
 | `BodyParam::check`'s form changes in `spec-closure` phase 8b | `crates/piperine-ir/src/model/body.rs:150` | `WhereBox` reads no bound and a bounded search becomes unbounded | T31 is written against the tree of the day; a `where` it cannot read gives no bound, and the `set` still refuses every bad candidate, so a wrong box costs candidates, never a wrong result |
 | `Module::param` matches instances by body name; a generic or aliased module has a derived body name | `VaryTargets::of` | an entry matches no instance, or too few | T28 matches the module's declared name through the IR's own reading of an instance's module, tests a generic and an alias, and refuses (`E0801`) an entry that matches nothing |
-| Nelder-Mead stalls on a constraint boundary | `SimplexSearch` | a wrong optimum reported as converged | the restart from the best vertex; `reference/nelder_mead.py` shows 4e-5 on `size_rc`; SMO-14 holds it to 1 % |
+| Nelder-Mead stalls on a constraint boundary | `SimplexSearch` | a wrong optimum reported as converged | the poll along turned directions, then a new simplex; `reference/nelder_mead.py` shows 4e-5 on `size_rc` from its defaults, held to 1 % by SMO-14, and the optimum from each of 25 starts |
 | `rustc` runs of several structures and `jobs` simulations at once | `DesignCache`, `BatchRunner` | memory of a build on top of `jobs` sessions (the laptop has 24 GB) | builds are serial and on the coordinator; while a build runs, the workers only finish what they hold |
 | Tests written without a compiler in the parallel batch | every lane of phase 2 | names that do not match across lanes | the contract of phase 1 lands first with every signature of this file; the build lane (T50) owns the fixes |
 | The fixtures are MSL written before the lanes | T19 | a fixture that does not elaborate blocks five lanes' tests | the fixtures land in phase 1, a build lane: T19 runs each alone and pins its values before any lane opens |

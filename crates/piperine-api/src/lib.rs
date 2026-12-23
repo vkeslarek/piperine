@@ -10,11 +10,19 @@
 //! - [`plot`]: the geometry of a plot, as numbers.
 //! - [`session`]: a run request from source to a bound circuit of the compiled design, and its run.
 //! - [`fusion`]: whether a run is fused, why not, and what a session says of its fusion plan.
+//! - [`outcome`]: what a run gives beside its table, in one value.
 //! - [`statistics`]: how a transient's steps were spent.
 //! - [`compile_timing`]: how long each stage of an open took: load, check, elaborate, plan, print, build, library, bind.
 //! - [`run_timing`]: how long a transient's setup, steps and teardown took.
 //! - [`table`]: the result of an analysis as columns of typed cells.
-//! - [`record`]: an `emit` record, its decoding, and where a session hands it.
+//! - [`fourier`]: the harmonics and the distortion of one signal over its last period.
+//! - [`record`]: an `emit` record and its decoding.
+//! - `external_records`: the records of an extern device, read by its descriptor and stamped where their commits come due.
+//! - [`run_sink`]: what a host lends a run to observe it.
+//! - [`batch`]: sweeps, Monte Carlo runs and optimizations over one compiled design.
+//! - [`compiled_design`]: a design built once that opens many sessions.
+//! - [`cancel`]: how another thread asks a run or a batch to stop.
+//! - [`host_value`]: a value a host gives a param or a port, of any kind.
 //! - [`verdict`]: pass or fail of a run, from its `checks` records.
 //! - [`request`]: a run request, read from a run table or from flags, validated.
 //! - [`settings`]: the compiler settings a host reads from its environment.
@@ -28,20 +36,27 @@
 //! - [`metadata`], [`noise`], [`recorder`], [`prelude`]: what a design declares, what a noise run names, the rows of a transient
 //!   as it runs, and the names a host imports.
 //!
-//! Data path: `ApiProject` → `RunSpec` → `Session` → `Table`, whose failures are a `Failure`.
+//! Data path: `Project` → `RunSpec` → `CompiledDesign` → `Session` → `Table`, whose failures are a `Failure`.
 
 #![deny(missing_docs)]
 
+pub mod batch;
+pub mod cancel;
+pub mod compiled_design;
 pub mod composite;
 mod csv_table;
+mod external_records;
 pub mod failure;
+pub mod fourier;
 pub mod fusion;
 mod held;
+pub mod host_value;
 mod pins;
 pub mod prelude;
 pub mod metadata;
 pub mod noise;
 pub mod number_cell;
+pub mod outcome;
 mod parameters;
 pub mod leaf_input;
 mod json_record;
@@ -56,6 +71,7 @@ mod record_file;
 mod render_number;
 pub mod request;
 pub mod compile_timing;
+pub mod run_sink;
 pub mod run_timing;
 pub mod session;
 pub mod settings;
@@ -65,19 +81,29 @@ pub mod table;
 mod table_file;
 pub mod verdict;
 
+pub use batch::{
+    Batch, BatchOptions, BatchReport, BatchSink, CheckVerdict, Combine, Distribution, DrawOutcome, DrawResult, DrawScope, Method, MonteCarlo, MonteCarloReport, Objective,
+    Optimize, OptimizeReport, OptimizeStop, PointResult, Spread, Sweep, SweepAxis, SweptReport, Unwatched, Vary,
+};
+pub use cancel::CancelToken;
+pub use compiled_design::CompiledDesign;
 pub use composite::{CellShape, CompositeCell, VariantShape};
 pub use csv_table::CsvTable;
 pub use json_record::JsonRecord;
 pub use render_number::RenderNumber;
 pub use failure::Failure;
-pub use held::ApiHeld;
+pub use fourier::{Fourier, FourierTable, Harmonic};
+pub use held::Held;
+pub use host_value::HostValue;
+pub use outcome::RunOutcome;
 pub use piperine_language::types::LogicPattern;
-pub use metadata::{DeclaredAlias, AliasInfo, Metadata, ParamInfo, ParamSource, PortInfo, StreamInfo};
+pub use metadata::{DeclaredAlias, AliasInfo, Metadata, OperatingPointVariableInfo, ParamInfo, ParamSource, PortInfo, StreamInfo};
 pub use plot::Plot;
 pub use probe::{Column, Probe};
-pub use project::{Checked, ApiProject};
-pub use record::{ApiRecordField, Record, RecordSink, Streams};
-pub use request::{RequestAnalysis, RequestGrid, RequestOverrides, RunSpec};
+pub use project::{Checked, Project};
+pub use record::{RecordField, Record, Streams};
+pub use run_sink::{RunSink, Unobserved};
+pub use request::{FourierRequest, RequestAnalysis, RequestGrid, RequestOverrides, RunSpec};
 pub use compile_timing::{CompileStage, CompileTiming};
 pub use run_timing::RunTiming;
 pub use session::{SessionBuilt, ParamPath, ParamTarget, Session};
@@ -92,4 +118,4 @@ pub use piperine_solver::protocol::SideAnalysisKind;
 pub use piperine_ir::TypeFieldsForm;
 pub use number_cell::{FloatCell, FloatFormat, NumberCell, WideCell};
 pub use table::{TableCell, Table};
-pub use verdict::ApiVerdict;
+pub use verdict::Verdict;
