@@ -283,7 +283,7 @@ fn e0430_a_comparison_is_a_bool_and_the_crossing_is_the_event() {
     // where the voltage is already above
     let faulty = Faulty::elaborating("mixed~54ec481d", "module Top() { signal vin: Electrical; }\ndigital for Top { on v(vin) > 0.1 { } }\n", "Top");
     assert_eq!(faulty.first("E0430").message, "the head of `on` has type `bool`: it must be an `Event`; a `bool` alone is not an event (§12.1.10)");
-    let fixed = format!("{SOURCE}module Top() {{ signal vin: Electrical; let s = Vdc(vin) {{ dc: 0.5 }}; }}\ndigital for Top {{ on above(v(vin) - 0.1) {{ emit(\"t\", t: now()); }} }}\n");
+    let fixed = format!("{SOURCE}module Top() {{ signal over: Tracked; signal vin: Electrical; let s = Vdc(vin) {{ dc: 0.5 }}; }}\nanalog for Top {{ potential(over) +> v(vin) - 0.1; }}\ndigital for Top {{ on above(potential(over)) {{ emit(\"t\", t: now()); }} }}\n");
     let ran = Model::written("above.msl", &fixed).run(Commands::transient("Top", 3e-5, None)).unwrap_or_else(|failure| panic!("`above` is an event: {failure}"));
     assert_eq!(ran.stream("t").len(), 1, "one crossing, at time 0");
 }

@@ -67,3 +67,8 @@ are comments, but for the self-describing `ddt(q, tol)` that T497 moves to a nat
   `guarded_limits` holds the three forms to the same operating point. The signal is explicit, so it costs no unknown.
 - A `limit` in an unrolled loop under a `ddx` reads the branch and scales the result: an element of an array of signals is an unknown of
   its own, and a `ddx` against another potential holds it constant.
+
+**T495, the Book's listings.** 31 blocks in the chapters `welcome`, `modules`, `analog`, `mixed`, `simulation`, `packages`, `core-std`,
+`cli`, `cheatsheet`, `pom`, `solver` and `compiler` write their charges, fluxes and crossings as signals. No printed number moves. One printed
+line changes its path: `benches/delayed.msl` watches `vout` from a child `mon`, so the record is of `Delayed.mon` (a signal of the top
+would be a column of the default table). The prose that names an operator over a value (`ddt(x)`, `cross(e)`) is T485's.

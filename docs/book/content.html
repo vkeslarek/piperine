@@ -76,11 +76,13 @@ analog for Resistor {
 
 /// Ideal capacitor.
 pub module Capacitor(p: Electrical, n: Electrical) {
+    signal q: Charge;
     c: f64 where c > 0.0;
 }
 
 analog for Capacitor {
-    i(p, n) +> ddt(c * v(p, n));
+    charge(q) +> c * v(p, n);
+    i(p, n) +> ddt(charge(q));
 }
 
 /// A constant voltage from `p` to `n`.
@@ -98,11 +100,16 @@ analog for Vsource {
 
 /// Writes a record when `a` rises through `level`.
 module Monitor(a: Electrical) {
+    signal over: Tracked;
     level: f64 = 0.5;
 }
 
+analog for Monitor {
+    potential(over) +> v(a) - level;
+}
+
 digital for Monitor {
-    on cross(v(a) - level) {
+    on cross(potential(over)) {
         emit("trip", v: v(a));
         require("crossed_upward", v(a) >= level);
     }
@@ -185,9 +192,10 @@ time         Step.vin    Step.vout
 
 <p>The monitor is seven lines, and it is the most important idea of this chapter:</p>
 
-<pre data-lang="msl">module Monitor(a: Electrical) { level: f64 = 0.5; }
+<pre data-lang="msl">module Monitor(a: Electrical) { level: f64 = 0.5; signal over: Tracked; }
+analog for Monitor { potential(over) +> v(a) - level; }
 digital for Monitor {
-    on cross(v(a) - level) {
+    on cross(potential(over)) {
         emit("trip", v: v(a));
         require("crossed_upward", v(a) >= level);
     }
@@ -267,27 +275,32 @@ module StepSource(p: Electrical) {
 digital for StepSource { on at(t0) { fired <- true; } }
 analog for StepSource { v(p) +> if fired { v1 } else { 0.0 }; }
 
+/// Writes a record when `a` has made 63.2 % of a step of 1 V.
+module TimeConstant(a: Electrical) { signal over: Tracked; }
+analog for TimeConstant { potential(over) +> v(a) - (1.0 - 1.0 / EULER_NUMBER); }
+digital for TimeConstant {
+    on cross(potential(over)) {
+        emit("tau", t: now(), vout: v(a));
+    }
+}
+
 module Delayed() {
     signal vin: Electrical;
     signal vout: Electrical;
     let src = StepSource(vin) { v1: 1.0, t0: 1u };
     let r1 = Resistor(vin, vout) { r: 1k };
     let c1 = Capacitor(vout, gnd) { c: 1n };
-}
-digital for Delayed {
-    on cross(v(vout) - (1.0 - 1.0 / EULER_NUMBER)) {
-        emit("tau", t: now(), vout: v(vout));
-    }
+    let mon = TimeConstant(vout);
 }</pre>
 
 <p><code>StepSource</code> is a mixed-signal module, and a tiny one. It has a piece of digital state, <code>signal fired: Bit = false</code>: a one-bit register that starts low. Its reaction, <code>on at(t0) { fired &lt;- true; }</code>, means "when time reaches <code>t0</code>, set <code>fired</code>". The arrow <code>&lt;-</code> is a <strong>commit</strong>. Its <code>analog</code> block reads that bit directly: <code>v(p) +&gt; …</code> with one node means "from <code>p</code> to ground", and <code>fired</code> is a <code>bool</code>, so the <code>if</code> takes one branch or the other.</p>
 
-<p>The bench has a reaction of its own this time, on a crossing again, and <code>EULER_NUMBER</code> is the constant <em>e</em>: the record is written when <code>vout</code> rises through 63.2&nbsp;% of the step. A bench outside the manifest runs by its file name, with flags in place of the run table's keys:</p>
+<p>The bench has a monitor of its own this time, on a crossing again, and <code>EULER_NUMBER</code> is the constant <em>e</em>: the record is written when <code>vout</code> rises through 63.2&nbsp;% of the step. A bench outside the manifest runs by its file name, with flags in place of the run table's keys:</p>
 
 <pre data-lang="sh">piperine run benches/delayed.msl --analysis transient --stop 5e-6 --print-step 1e-6</pre>
 
 <pre data-lang="text" data-cli-output="piperine run benches/delayed.msl --analysis transient --stop 5e-6 --print-step 1e-6" data-cli-project="rc">run delayed: transient, top Delayed
-@1.999933e-6 Delayed tau t=1.999933e-6 vout=6.321206e-1
+@1.999933e-6 Delayed.mon tau t=1.999933e-6 vout=6.321206e-1
 
 time         Delayed.vin  Delayed.vout
 0.000000e0   0.000000e0   0.000000e0
@@ -2376,8 +2389,8 @@ digital<T> for Slice<T> {
 <pre data-lang="msl">module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
 analog for Resistor { i(p, n) +> v(p, n) / r; }
 
-module Capacitor(p: Electrical, n: Electrical) { c: f64 where c > 0.0; }
-analog for Capacitor { i(p, n) +> ddt(c * v(p, n)); }
+module Capacitor(p: Electrical, n: Electrical) { c: f64 where c > 0.0; signal q: Charge; }
+analog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(charge(q)); }
 
 /// A constant voltage on `p`, referred to ground.
 module Vdc(p: Electrical) { dc: f64 = 1.0; }
@@ -2428,9 +2441,13 @@ module LadderTop() {
 
 <p>Because the taps are <code>pub</code>, the top can watch them. Swap the DC source for the <code>Step</code> of chapter 1 and add a block that reports when each tap passes half of the step:</p>
 
-<pre data-lang="msl">digital for LadderTop {
+<pre data-lang="msl">// in LadderTop: signal over: [Tracked; 4];
+analog for LadderTop {
+    for k in 0..4 { potential(over[k]) +> v(lad.tap[k]) - 0.5; }
+}
+digital for LadderTop {
     for k in 1..4 {
-        on cross(v(lad.tap[k]) - 0.5) { emit("half", stage: k, t: now()); }
+        on cross(potential(over[k])) { emit("half", stage: k, t: now()); }
     }
 }</pre>
 
@@ -2547,7 +2564,7 @@ module ScIntegrator(vin: Electrical, vout: Electrical, in clk: Bit) {
 
 <p>Notice <code>ron: f64 = 100.0</code>, not <code>100</code>: an integer literal never becomes an <code>f64</code>, while an SI literal like <code>1G</code> always is one.</p>
 
-<p>A parent may also add its own behavior on a child's public node. A SAR ADC hangs a parasitic capacitor on the output node of its DAC this way: <code>analog for SarAdc { i(dac.core) +> ddt(cpar * v(dac.core)); }</code>.</p>
+<p>A parent may also add its own behavior on a child's public node. A SAR ADC hangs a parasitic capacitor on the output node of its DAC this way: <code>analog for SarAdc { charge(qpar) +> cpar * v(dac.core); i(dac.core) +> ddt(charge(qpar)); }</code>.</p>
 
 <h3>Templates: modules as values</h3>
 
@@ -2748,11 +2765,11 @@ analog for Resistor {
 
 <p>Contributions <em>add up</em>, which is why the arrow has a plus in it: two lines that contribute to the same branch are two elements in parallel. Leave out the second node and it is <code>gnd</code>.</p>
 
-<pre data-lang="msl">module Capacitor(p: Electrical, n: Electrical) { c: f64 where c > 0.0; }
-analog for Capacitor { i(p, n) +> ddt(c * v(p, n)); }      // i = dq/dt
+<pre data-lang="msl">module Capacitor(p: Electrical, n: Electrical) { c: f64 where c > 0.0; signal q: Charge; }
+analog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(charge(q)); }      // i = dq/dt
 
-module Inductor(p: Electrical, n: Electrical) { l: f64 where l > 0.0; }
-analog for Inductor  { v(p, n) +> ddt(l * i(p, n)); }      // v = dφ/dt</pre>
+module Inductor(p: Electrical, n: Electrical) { l: f64 where l > 0.0; signal phi: Flux; }
+analog for Inductor { flux(phi) +> l * i(p, n); v(p, n) +> ddt(flux(phi)); }     // v = dφ/dt</pre>
 
 <p>The two are mirror images. The capacitor contributes a current computed from its voltage. The inductor contributes a voltage computed from its own current: once a branch has a voltage contribution, <code>i(p, n)</code> reads the current the solver found for it.</p>
 
@@ -2789,6 +2806,7 @@ analog for Diode {
 module Clipper() {
     signal vin: Electrical;
     pub signal vout: Electrical;
+    signal over: Tracked;                    // what the monitor below watches
     let src = Vsin(vin, gnd) { amp: 2.0, f: 1k };
     let r1 = Resistor(vin, vout) { r: 1k };
     let d1 = Diode(vout, gnd);
@@ -2810,11 +2828,12 @@ module Clipper() {
 <p>To see the clipper work you want <code>vin</code> and <code>vout</code> over time. The event for that is <code>settle</code>. It fires once per <strong>time point</strong>, the times at which the solver has an accepted solution, after everything else at that time has finished. A reaction on <code>settle</code> reads the solution of that time point:</p>
 
 <!-- cli-file: clipper.msl -->
-<pre data-lang="msl">digital for Clipper {
+<pre data-lang="msl">analog for Clipper { potential(over) +> v(vout) - 0.6; }
+digital for Clipper {
     on settle() {
         emit("wave", t: now(), vin: v(vin), vout: v(vout));
     }
-    on cross(v(vout) - 0.6) {
+    on cross(potential(over)) {
         emit("clip", t: now(), vin: v(vin));
     }
 }</pre>
@@ -3073,10 +3092,14 @@ analog for Nullor {
 module Coupled(p1: Electrical, n1: Electrical, p2: Electrical, n2: Electrical) {
     l1: f64; l2: f64; k: f64 where k.abs() <= 1.0;
     let mu = k * (l1 * l2).sqrt();
+    signal phi1: Flux;
+    signal phi2: Flux;
 }
 analog for Coupled {
-    v(p1, n1) +> ddt(l1 * i(p1, n1) + mu * i(p2, n2));
-    v(p2, n2) +> ddt(l2 * i(p2, n2) + mu * i(p1, n1));
+    flux(phi1) +> l1 * i(p1, n1) + mu * i(p2, n2);
+    flux(phi2) +> l2 * i(p2, n2) + mu * i(p1, n1);
+    v(p1, n1) +> ddt(flux(phi1));
+    v(p2, n2) +> ddt(flux(phi2));
 }</pre>
 
 <h3>The operators</h3>
@@ -3154,7 +3177,7 @@ i(mid, b) +> -n;          // fully correlated</pre>
 
 <div class="callout try">
   <p class="callout-label">Try it</p>
-  <p>Give <code>d2</code> a different diode: <code>Diode(gnd, vout) { n: 2.0 }</code>. Which half of the output wave is clipped higher now, and at roughly what voltage? (The negative half: an ideality factor of 2 doubles the voltage for the same current, to about 1.3&nbsp;V.) Add a second crossing reaction on <code>above(-v(vout) - 1.2)</code> to confirm it with a record.</p>
+  <p>Give <code>d2</code> a different diode: <code>Diode(gnd, vout) { n: 2.0 }</code>. Which half of the output wave is clipped higher now, and at roughly what voltage? (The negative half: an ideality factor of 2 doubles the voltage for the same current, to about 1.3&nbsp;V.) Add a second signal, <code>potential(under) +> -v(vout) - 1.2;</code>, and a reaction on <code>above(potential(under))</code> to confirm it with a record.</p>
 </div>
 </section>
 
@@ -3693,10 +3716,14 @@ digital for MacPipe {
 <p>Turn a sine wave into pulses and count them. The analog-to-digital step is a comparator with <em>hysteresis</em>: it switches high above one threshold and low below a lower one, so a noisy input that lingers near the threshold cannot make it chatter. The library has it as <code>A2D</code>, and its whole source is four lines:</p>
 
 <!-- cli-file: cycles.msl -->
-<pre data-lang="msl">module A2D(a: Electrical, out d: Bit = false) { vth: f64 = 0.6; hyst: f64 = 50m; }
+<pre data-lang="msl">module A2D(a: Electrical, out d: Bit = false) { vth: f64 = 0.6; hyst: f64 = 50m; signal rising: Tracked; signal falling: Tracked; }
+analog for A2D {
+    potential(rising) +> v(a) - vth - hyst / 2.0;
+    potential(falling) +> vth - hyst / 2.0 - v(a);
+}
 digital for A2D {
-    on above(v(a) - vth - hyst / 2.0) { d <- true; }
-    on above(vth - hyst / 2.0 - v(a)) { d <- false; }
+    on above(potential(rising)) { d <- true; }
+    on above(potential(falling)) { d <- false; }
 }</pre>
 
 <p>Two reactions, each on a crossing: the first fires when <code>v(a)</code> rises through <code>vth + hyst/2</code>, the second when it falls through <code>vth − hyst/2</code>. Here is the complete design around it:</p>
@@ -3856,9 +3883,12 @@ flowchart LR
 <pre data-lang="msl">/// Comparator, right from the operating point: the event says which way it went.
 module Comparator(inp: Electrical, inn: Electrical, out q: Bit = false) {
     ttol: f64 = 1p;
-    let up = above(v(inp, inn), ttol);
-    let dn = above(-v(inp, inn), ttol);
+    signal over: Tracked;
+    signal under: Tracked;
+    let up = above(potential(over), ttol);
+    let dn = above(potential(under), ttol);
 }
+analog for Comparator { potential(over) +> v(inp, inn); potential(under) +> -v(inp, inn); }
 digital for Comparator { on up || dn { q <- up; } }</pre>
 
 <p><code>let up = above(…);</code> places one crossing detector and names it. In the head, <code>up || dn</code> fires on either; in the body, <code>up</code> read as a <code>bool</code> says whether it was the rising one. <code>ttol</code> is how precisely the solver must locate the crossing in time.</p>
@@ -3883,11 +3913,11 @@ analog for D2A { i(a) +> (v(a) - ramp * v(vdd)) / rout; }</pre>
 <pre data-lang="msl">module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
 analog for Resistor { i(p, n) +> v(p, n) / r; }
 
-module Capacitor(p: Electrical, n: Electrical) { c: f64 where c > 0.0; }
-analog for Capacitor { i(p, n) +> ddt(c * v(p, n)); }
+module Capacitor(p: Electrical, n: Electrical) { c: f64 where c > 0.0; signal q: Charge; }
+analog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(charge(q)); }
 
-module Inductor(p: Electrical, n: Electrical) { l: f64 where l > 0.0; }
-analog for Inductor { v(p, n) +> ddt(l * i(p, n)); }
+module Inductor(p: Electrical, n: Electrical) { l: f64 where l > 0.0; signal phi: Flux; }
+analog for Inductor { flux(phi) +> l * i(p, n); v(p, n) +> ddt(flux(phi)); }
 
 module Vdc(p: Electrical) { dc: f64 = 1.0; }
 analog for Vdc { v(p) +> dc; }
@@ -5211,11 +5241,13 @@ time         Buck.vout
 <pre data-lang="msl">module DeltaSigma1(vin: Electrical, in clk: Bit, out bit: Bit = false) {
     r: f64 = 100k; c: f64 = 1p; vref: f64 = 1.0;
     signal x: Electrical = 0.0;
+    signal q: Charge;
 }
 
 analog for DeltaSigma1 {
     let fb = if bit { vref } else { -vref };
-    i(x) +> ddt(c * v(x)) - (v(vin) - fb) / r;
+    charge(q) +> c * v(x);
+    i(x) +> ddt(charge(q)) - (v(vin) - fb) / r;
 }
 
 digital for DeltaSigma1 {
@@ -5240,12 +5272,13 @@ digital for DeltaSigma1 {
     signal vh: Electrical;
     signal vdac: Electrical;
     signal cmp: Bit;
+    signal qpar: Charge;
     let sh = SampleHold(vin, vh, start);
     let dac = Dac8(code, vdac);
     let comp = Comparator(vh, vdac, cmp);
     let logic = SarLogic(clk, start, cmp, code, done);
 }
-analog for SarAdc { i(dac.core) +> ddt(cpar * v(dac.core)); }    // the parent's own branch on a public node</pre>
+analog for SarAdc { charge(qpar) +> cpar * v(dac.core); i(dac.core) +> ddt(charge(qpar)); }    // the parent's own branch on a public node</pre>
 
 <div class="callout good">
   <p class="callout-label">Good to know</p>
@@ -5263,7 +5296,7 @@ analog for SarAdc { i(dac.core) +> ddt(cpar * v(dac.core)); }    // the parent's
   <thead><tr><th>Code</th><th>You wrote</th><th>Why, and the fix</th></tr></thead>
   <tbody>
   <tr><td>E0250</td><td><code>EdgeCounter(vin, count)</code> with <code>vin: Electrical</code></td><td>A node cannot go to a <code>Bit</code> port. Put an <code>A2D</code> in between.</td></tr>
-  <tr><td>E0430</td><td><code>on v(vin) > 0.1 { … }</code></td><td>A comparison is a <code>bool</code>, true for a whole stretch of time. The event is the crossing: <code>on above(v(vin) - 0.1) { … }</code></td></tr>
+  <tr><td>E0430</td><td><code>on v(vin) > 0.1 { … }</code></td><td>A comparison is a <code>bool</code>, true for a whole stretch of time. The event is the crossing: <code>on above(potential(over)) { … }</code>, with <code>potential(over) +> v(vin) - 0.1;</code> in <code>analog</code></td></tr>
   <tr><td>E0336</td><td><code>hit = v(vin) > 0.1;</code> in a module body</td><td>A definition is digital and cannot read a probe. Use a reaction on a crossing, as <code>A2D</code> does.</td></tr>
   <tr><td>E0316</td><td><code>EdgeCounter(v(vin) > 0.1, count)</code></td><td>The same mistake through a port: an <code>in</code> port takes a digital expression only.</td></tr>
   <tr><td>E0180</td><td><code>i(a, b) +&gt; v(a, b) / if flags { ron } else { roff };</code>, <code>flags</code> a <code>Bit&lt;Logic&gt;</code></td><td>A <code>Logic</code> is not a <code>bool</code>. Say how to read it: <code>flags.is_high()</code>.</td></tr>
@@ -5316,11 +5349,13 @@ analog for Resistor {
 
 /// Ideal capacitor.
 module Capacitor(p: Electrical, n: Electrical) {
+    signal q: Charge;
     c: f64 where c > 0.0;
 }
 
 analog for Capacitor {
-    i(p, n) +> ddt(c * v(p, n));
+    charge(q) +> c * v(p, n);
+    i(p, n) +> ddt(charge(q));
 }
 
 /// A constant voltage from `p` to `n`, and 1 V of small signal for an `ac` run.
@@ -5334,11 +5369,16 @@ analog for Vsource {
 
 /// Writes a record when `a` rises through `level`.
 module Monitor(a: Electrical) {
+    signal over: Tracked;
     level: f64 = 2.0;
 }
 
+analog for Monitor {
+    potential(over) +> v(a) - level;
+}
+
 digital for Monitor {
-    on cross(v(a) - level) {
+    on cross(potential(over)) {
         emit("half", v: v(a));
     }
 }
@@ -6553,8 +6593,8 @@ pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
 analog for Resistor { i(p, n) +> v(p, n) / r; }
 
 /// Ideal capacitor.
-pub module Capacitor(p: Electrical, n: Electrical) { c: f64 where c > 0.0; }
-analog for Capacitor { i(p, n) +> ddt(c * v(p, n)); }
+pub module Capacitor(p: Electrical, n: Electrical) { c: f64 where c > 0.0; signal q: Charge; }
+analog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(charge(q)); }
 
 /// A constant voltage on `p`, referred to ground.
 pub module Vdc(p: Electrical) { dc: f64 = 1.0; }
@@ -6896,10 +6936,12 @@ digital for Tour { on clk.rise() { emit("seen", t: now()); } }</pre>
     r: f64 = 1k;
     c: f64 = 1p;
     signal mid: Electrical;
+    signal q: Charge;
 }
 analog for Rc {
     i(p, mid) +> v(p, mid) / r;
-    i(mid, n) +> ddt(c * v(mid, n));
+    charge(q) +> c * v(mid, n);
+    i(mid, n) +> ddt(charge(q));
 }</pre>
 
 <h3><code>std::values</code> and <code>std::logic</code>: four-state logic, bit patterns and clocks</h3>
@@ -7544,11 +7586,13 @@ analog for Resistor {
 
 /// Ideal capacitor.
 pub module Capacitor(p: Electrical, n: Electrical) {
+    signal q: Charge;
     c: f64 where c > 0.0;
 }
 
 analog for Capacitor {
-    i(p, n) +> ddt(c * v(p, n));
+    charge(q) +> c * v(p, n);
+    i(p, n) +> ddt(charge(q));
 }
 
 /// A constant voltage from `p` to `n`.
@@ -7566,11 +7610,16 @@ analog for Vsource {
 
 /// Writes a record when `a` rises through `level`.
 module Monitor(a: Electrical) {
+    signal over: Tracked;
     level: f64 = 0.5;
 }
 
+analog for Monitor {
+    potential(over) +> v(a) - level;
+}
+
 digital for Monitor {
-    on cross(v(a) - level) {
+    on cross(potential(over)) {
         emit("trip", v: v(a));
         require("crossed_upward", v(a) >= level);
     }
@@ -7749,8 +7798,12 @@ time         Step.vin    Step.vout
 
 <p><code>emit</code> is the print function of MSL, and the command line is where its output lands. The monitor of the RC bench has one in its reaction:</p>
 
-<pre data-lang="msl">digital for Monitor {
-    on cross(v(a) - level) {
+<pre data-lang="msl">analog for Monitor {
+    potential(over) +> v(a) - level;
+}
+
+digital for Monitor {
+    on cross(potential(over)) {
         emit("trip", v: v(a));
         require("crossed_upward", v(a) >= level);
     }
@@ -7951,8 +8004,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 <pre data-lang="msl">pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
 analog for Resistor { i(p, n) +> v(p, n) / r; }
 
-pub module Capacitor(p: Electrical, n: Electrical) { c: f64 where c >= 0.0; }
-analog for Capacitor { i(p, n) +> ddt(c * v(p, n)); }
+pub module Capacitor(p: Electrical, n: Electrical) { c: f64 where c >= 0.0; signal q: Charge; }
+analog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(charge(q)); }
 
 pub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }
 analog for Vsource { v(p, n) +> dc; }
@@ -8017,8 +8070,8 @@ Lowpass.r2.r  6.250000e-4</pre>
 <pre data-lang="msl">pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
 analog for Resistor { i(p, n) +> v(p, n) / r; }
 
-pub module Capacitor(p: Electrical, n: Electrical) { c: f64 where c >= 0.0; }
-analog for Capacitor { i(p, n) +> ddt(c * v(p, n)); }
+pub module Capacitor(p: Electrical, n: Electrical) { c: f64 where c >= 0.0; signal q: Charge; }
+analog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(charge(q)); }
 
 module Pulse(p: Electrical) {
     amp: f64 = 1.0;
@@ -9566,7 +9619,8 @@ for k in 0..N { pub let rk = Resistor(a, mid) { r: 1k }; }   // generation</pre>
 <pre data-lang="msl">analog for M {
     i(a, b) +> v(a, b) / r;            // flow
     v(vout) +> gain * v(inp);           // potential
-    i(p, n) +> ddt(c * v(p, n));
+    charge(q) +> c * v(p, n);           // signal q: Charge;
+    i(p, n) +> ddt(charge(q));
     bound_step(1n);
 }</pre></div>
 
@@ -9584,20 +9638,24 @@ for k in 0..N { pub let rk = Resistor(a, mid) { r: 1k }; }   // generation</pre>
 }
 analog for M {
     v(o) +> held;                      // analog reads digital
+    potential(over) +> v(a) - vth;     // signal over: Tracked;
     if ctl { bound_step(1n); }
 }
 digital for M {
-    on above(v(a) - vth) { d <- true; }    // digital reads analog
+    on above(potential(over)) { d <- true; }    // digital reads analog
 }</pre></div>
 
 <div class="cheat-card"><h4>Debug prints</h4>
 <pre data-lang="msl">digital for M {
     on clk.rise() { emit("state", t: now(), q: q); }           // one row per edge
-    on cross(v(a) - vth) { emit("cross", t: now()); }           // a located instant
+    on cross(potential(over)) { emit("cross", t: now()); }      // a located instant
     on q.changed() { emit("changed", d: d, q: q); }          // a change, with its inputs
     on settle() { emit("wave", t: now(), va: v(a)); }            // one row per time point
 }
-analog for M { emit("newton", va: v(a)); }                      // every iteration: a trace</pre></div>
+analog for M {
+    potential(over) +> v(a) - vth;
+    emit("newton", va: v(a));                                   // every iteration: a trace
+}</pre></div>
 
 <div class="cheat-card"><h4>Templates</h4>
 <pre data-lang="msl">cell: C;                               // C: Fn(Cell)
@@ -9703,12 +9761,19 @@ module Front(vin: Electrical, in clk: Bit, out q: Bit = false) {
     hyst: f64 = 50m;
     signal above_th: Bit = false;        // state: a signal
     signal d: Bit;
+    signal over: Tracked;                // two values followed over time
+    signal under: Tracked;
     d = above_th;                        // structure: a combinational definition
 }
 
+analog for Front {
+    potential(over) +> v(vin) - vth - hyst / 2.0;
+    potential(under) +> vth - hyst / 2.0 - v(vin);
+}
+
 digital for Front {
-    on above(v(vin) - vth - hyst / 2.0) { above_th <- true; }    // an analog event
-    on above(vth - hyst / 2.0 - v(vin)) { above_th <- false; }
+    on above(potential(over)) { above_th <- true; }              // an analog event
+    on above(potential(under)) { above_th <- false; }
     on clk.rise() { q <- d; }                                    // a digital event
 }</pre>
 
@@ -9719,7 +9784,7 @@ let front = design.module("Front").unwrap();
 let ports: Vec<_> = front.ports().iter().map(|p| p.name().unwrap()).collect();
 assert_eq!(ports, ["vin", "clk", "q"]);
 assert_eq!(front.params().len(), 2);
-assert_eq!(front.signals().len(), 2);
+assert_eq!(front.signals().len(), 4);
 
 // A signal knows where it is declared.
 let d = front.signal("d").unwrap();
@@ -11845,8 +11910,8 @@ flowchart LR
 <pre data-lang="msl">module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
 analog for Resistor { i(p, n) +> v(p, n) / r; }
 
-module Capacitor(p: Electrical, n: Electrical) { c: f64 where c > 0.0; }
-analog for Capacitor { i(p, n) +> ddt(c * v(p, n)); }
+module Capacitor(p: Electrical, n: Electrical) { c: f64 where c > 0.0; signal q: Charge; }
+analog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(charge(q)); }
 
 /// A DC source that is also the small-signal stimulus of an AC analysis.
 module Source(p: Electrical, n: Electrical) { dc: f64 = 1.0; }
@@ -11936,8 +12001,8 @@ Filter.r1.r   0.000000e0</pre>
 <p><strong>Noise.</strong> <code>output</code> names the node the noise is read at and <code>input</code> a source to refer it to; <code>from</code> and <code>to</code> and the grid are the ones of AC. Each frequency has a row with the output density <code>onoise</code> in V/&radic;Hz, and <code>inoise</code>, the same density divided by the gain from the input, when <code>input</code> is given. The band totals follow the rows, in volts. Only the resistor of <code>hiss.msl</code> makes noise, so the density is its <code>4&nbsp;k&nbsp;T&nbsp;/&nbsp;r</code> shaped by the filter, and the input-referred density is flat.</p>
 
 <!-- cli-file: hiss.msl -->
-<pre data-lang="msl">module Capacitor(p: Electrical, n: Electrical) { c: f64 where c > 0.0; }
-analog for Capacitor { i(p, n) +> ddt(c * v(p, n)); }
+<pre data-lang="msl">module Capacitor(p: Electrical, n: Electrical) { c: f64 where c > 0.0; signal q: Charge; }
+analog for Capacitor { charge(q) +> c * v(p, n); i(p, n) +> ddt(charge(q)); }
 
 /// A resistor with its thermal noise: a white current source of density 4 k T / r.
 module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
@@ -12195,7 +12260,8 @@ module Divider() {
     let vcrit = nvt * (nvt / (2.0_f64.sqrt() * is)).ln();
     let vd    = limit(v(a, k), |new, old| pnjlim(new, old, nvt, vcrit), vcrit);
     let id    = is * ((vd / nvt).exp() - 1.0);
-    i(a, k) +> id + gmin() * vd + ddt(cj0 * vd);
+    charge(q) +> cj0 * vd;             // signal q: Charge;
+    i(a, k) +> id + gmin() * vd + ddt(charge(q));
 }</pre>
 
 <h3>Compared with ngspice</h3>

@@ -226,7 +226,7 @@ fn the_bounds_of_the_solver_have_the_defaults_and_the_keys_the_chapter_gives() {
     // "A transient that needs more attempts than max_steps fails naming the budget; raise it and the same run
     // succeeds."
     let chapter = Chapter::read();
-    let ring = "module Top() { signal n: Electrical; signal d: Bit = false; }\nanalog for Top { v(n) +> transition(if d { 1.0 } else { 0.0 }); }\ndigital for Top { on above(v(n) - 0.5) { d <- false; } on above(0.5 - v(n)) { d <- true; } }\n";
+    let ring = "module Top() { signal over: Tracked; signal under: Tracked; signal n: Electrical; signal d: Bit = false; }\nanalog for Top { v(n) +> transition(if d { 1.0 } else { 0.0 }); potential(under) +> 0.5 - v(n); potential(over) +> v(n) - 0.5; }\ndigital for Top { on above(potential(over)) { d <- false; } on above(potential(under)) { d <- true; } }\n";
     let rounds = |maxrounds: Option<u32>| format!("{:#}", Model::written("m.msl", ring).run(RequestOverrides { maxrounds, ..Faulty::operating_point_of("Top") }).err().expect("never settles"));
     assert!(rounds(None).contains("did not settle in 20 rounds"), "20 by default: {}", rounds(None));
     assert!(rounds(Some(7)).contains("did not settle in 7 rounds"), "the key sets it: {}", rounds(Some(7)));
@@ -261,7 +261,7 @@ struct Bistable;
 
 impl Bistable {
     /// The design, as one file.
-    const SOURCE: &'static str = "pub module Source(p: Electrical, n: Electrical) { dc: f64 = 0.0; }\nanalog for Source { v(p, n) +> dc + ac_stim(1.0); }\npub module Res(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Res { i(p, n) +> v(p, n) / r; }\npub module Cap(p: Electrical, n: Electrical) { c: f64 = 1u; }\nanalog for Cap { i(p, n) +> ddt(c * v(p, n)); }\npub module Cubic(p: Electrical, n: Electrical) {}\nanalog for Cubic { i(p, n) +> v(p, n) * v(p, n) * v(p, n) - 4.0 * v(p, n); }\nmodule Top() {\n    signal s: Electrical;\n    signal a: Electrical;\n    let v1 = Source(s, gnd);\n    let r1 = Res(s, a) { r: 1.0 };\n    let c1 = Cap(a, gnd);\n    let nl = Cubic(a, gnd);\n}\n";
+    const SOURCE: &'static str = "pub module Source(p: Electrical, n: Electrical) { dc: f64 = 0.0; }\nanalog for Source { v(p, n) +> dc + ac_stim(1.0); }\npub module Res(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Res { i(p, n) +> v(p, n) / r; }\npub module Cap(p: Electrical, n: Electrical) { signal q: Charge; c: f64 = 1u; }\nanalog for Cap { charge(q) +> c * v(p, n); i(p, n) +> ddt(charge(q)); }\npub module Cubic(p: Electrical, n: Electrical) {}\nanalog for Cubic { i(p, n) +> v(p, n) * v(p, n) * v(p, n) - 4.0 * v(p, n); }\nmodule Top() {\n    signal s: Electrical;\n    signal a: Electrical;\n    let v1 = Source(s, gnd);\n    let r1 = Res(s, a) { r: 1.0 };\n    let c1 = Cap(a, gnd);\n    let nl = Cubic(a, gnd);\n}\n";
 
     /// The run `analysis` with the node `a` seeded at `seed`, tight so a root is held to its digits.
     fn run(analysis: RequestOverrides, seed: f64) -> Ran {

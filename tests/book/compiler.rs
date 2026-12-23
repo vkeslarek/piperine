@@ -123,10 +123,10 @@ fn the_divider_puts_mid_at_7_5_volts_and_ngspice_prints_the_same() {
 
 #[test]
 fn the_diode_with_a_limited_junction_settles_where_the_junction_equation_says() {
-    // compiler#2 (run): `Diode`, `limit(..)`, `gmin()` and `ddt(cj0 * vd)`: fed from 5 V through 1k, its
+    // compiler#2 (run): `Diode`, `limit(..)`, `gmin()` and the `ddt` of the charge `cj0 * vd`: fed from 5 V through 1k, its
     // node settles where the current of the resistor is the junction's (is = 1e-14, n = 1, 300.15 K)
     let chapter = Chapter::read();
-    let before = "module Vdc(p: Electrical) { dc: f64 = 1.0; }\nanalog for Vdc { v(p) +> dc; }\nmodule R(p: Electrical, n: Electrical) { r: f64 = 1k; }\nanalog for R { i(p, n) +> v(p, n) / r; }\nmodule Diode(a: Electrical, k: Electrical) { n: f64 = 1.0; is: f64 = 1e-14; cj0: f64 = 0.0; }\n";
+    let before = "module Vdc(p: Electrical) { dc: f64 = 1.0; }\nanalog for Vdc { v(p) +> dc; }\nmodule R(p: Electrical, n: Electrical) { r: f64 = 1k; }\nanalog for R { i(p, n) +> v(p, n) / r; }\nmodule Diode(a: Electrical, k: Electrical) { n: f64 = 1.0; is: f64 = 1e-14; cj0: f64 = 0.0; signal q: Charge; }\n";
     let after = "module Top() { signal s: Electrical; signal a: Electrical; let v = Vdc(s) { dc: 5.0 }; let r = R(s, a); let d = Diode(a, gnd); }\n";
     let ran = chapter.wrapped("diode.msl", before, "compiler#2", after).run(Faulty::operating_point_of("Top")).unwrap_or_else(|failure| panic!("{failure}"));
     let a = ran.signal("Top.a");
