@@ -3323,6 +3323,8 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build
 **Commit**: `docs(specs): spice-models interface page, bsim4`
 
+**Written, untested (2026-12-22)**: `interface/bsim.md` (the BSIM4 sections between the `bsim4 sections` markers), `tools/bsim4/`; needs none
+
 #### T119: `Bsim4`: setup and temperature
 
 **What**: The params; `pParam` as body `let`s; the layout-dependent parasitics of `b4geo.c`; stress and well-proximity terms; the `where`s. Written from `bsim4/{b4set,b4temp,b4check,b4geo}.c`; the file's header names those files and carries the notice reference.
@@ -3343,6 +3345,8 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-bsim; Run stdlib
 **Commit**: `feat(std): spice Bsim4: setup and temperature`
 
+**Written, untested (2026-12-22)**: `std/spice/bsim/bsim4.msl` (params, setup, temperature, binning, `b4geo.c`, stress, well proximity, the `where`s), `std/spice/bsim/mod.msl`, `std/spice/NOTICE`, the smoke twins `crates/piperine-parity/tests/spice/bsim/smoke/`, `tests/parity/spice/bsim.rs`; the `where` of `dtox` moved into the one on `vbdr_max` (`interface/bsim.md` regenerated); needs F2
+
 #### T120: `Bsim4`: drain current
 
 **What**: Threshold, mobility for each `mobmod`, saturation, output resistance, `rdsmod`, impact ionization, the junctions with each `diomod`. Written from `bsim4/b4ld.c` (DC part); the file's header names those files and carries the notice reference.
@@ -3361,6 +3365,8 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Tests**: smoke twins in `crates/piperine-parity/tests/spice/bsim/`
 **Gate**: Build; Run parity-bsim; Run stdlib
 **Commit**: `feat(std): spice Bsim4: drain current`
+
+**Written, untested (2026-12-22)**: `std/spice/bsim/bsim4.msl` (limiting, the junctions of each `diomod` with trap-assisted tunnelling, threshold, mobility of `mobmod` 0 to 6, saturation, output resistance, `vtl`, substrate current, `rdsmod` 0 and 1; the gate, body and charge nodes short until T121 and T122); the smoke twins of T119 hold the drain current; needs F2
 
 #### T121: `Bsim4`: gate current, GIDL, the gate and body networks
 
@@ -3382,6 +3388,8 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-bsim; Run stdlib
 **Commit**: `feat(std): spice Bsim4: gate current, GIDL, the gate and body networks`
 
+**Written, untested (2026-12-22)**: `std/spice/bsim/bsim4.msl` (GIDL and GISL of `gidlmod` 0 and 1, the gate tunnelling of `igcmod` 1 and 2 and `igbmod` 1, the electrode and channel-reflected gate resistance of `rgatemod` 1 to 3, the body network of `rbodymod` 1 and 2; the per-finger currents scaled by `nf` as `b4ld.c` 2922-2965 does, the channel and substrate current of T120 included); needs F2
+
 #### T122: `Bsim4`: charge, NQS, noise, reported quantities
 
 **What**: Charges for each `capmod`; transient and AC NQS; thermal noise for each `tnoimod` with the correlated induced gate noise as one source on two paths; flicker for each `fnoimod`; gate-current shot noise; the reported quantities. Written from `bsim4/{b4ld,b4noi,b4ask,b4soachk}.c`; the file's header names those files and carries the notice reference.
@@ -3401,6 +3409,8 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Tests**: smoke twins in `crates/piperine-parity/tests/spice/bsim/`
 **Gate**: Build; Run parity-bsim; Run stdlib
 **Commit**: `feat(std): spice Bsim4: charge, NQS, noise, reported quantities`
+
+**Written, untested (2026-12-22)**: `std/spice/bsim/bsim4.msl` (the charges of `capmod` 0, 1 and 2 with `cvchargemod` and `xpart`, the overlap and junction charges, the transient NQS on the node `charge` and the AC NQS of `acnqsmod` as two lag nodes in the small-signal sweeps, the thermal noise of `tnoimod` 0, 1 and 2 with the correlated gate noise as one source on two paths, the flicker noise of `fnoimod` 0 and 1, the shot noise of the gate currents, the resistor noises, the reported quantities of `b4ask.c` as named lets, the SOA check of `b4soachk.c` and the `u0temp`/`vsattemp` refusals in an `on settle()` reaction; every current now scaled by `mult_i m`, every charge by `mult_q m`), `std/spice/NOTICE`, the smoke cells `nmos_small_signal`, `pmos_small_signal`, `nmos_noise` in `crates/piperine-parity/tests/spice/bsim/smoke/`; needs F2, SC1, SC2, SC3
 
 #### T123: Parity matrix: `Bsim4`
 
@@ -3422,6 +3432,8 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-bsim; Run gates
 **Commit**: `test(parity): spice Bsim4 matrix`
 
+**Written, untested (2026-12-22)**: `crates/piperine-parity/tests/spice/bsim/bsim4/` (178 cells generated from one table by `.specs/features/spice-models/tools/bsim4/matrix.py`: each selector at each value, the geometry grid, the gate current, the transient and AC NQS, stress and well proximity, a binned card, three temperatures and `tnom` 50 C, the 33 CMC QA tests of ngspice's `tests/bsim4` for each polarity and `dcSweep_lw1` at -50 C and 150 C, and coverage cells that move every other param off its default), `crates/piperine-parity/tests/parity/spice/bsim.rs`, `crates/piperine-parity/tests/spice/coverage.tsv` (rows `bsim/smoke` and `bsim/bsim4`, ceiling 0); needs SC1
+
 #### T124: `Bsim4V7`
 
 **What**: Version 4.7, as `Bsim4` with its differences. Written from `bsim4v7/*`; the file's header names those files and carries the notice reference.
@@ -3441,6 +3453,8 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-bsim; Run stdlib
 **Commit**: `feat(std): spice Bsim4V7`
 
+**Written, untested (2026-12-22)**: `crates/piperine-language/std/spice/bsim/bsim4_v7.msl` (written by `.specs/features/spice-models/tools/bsim4/versions.py` from `bsim4.msl` and the differences of `bsim4v7/` and `bsim4/`, each edit citing its lines), `bsim4.msl` (its helpers made `pub`, shared by the versions), `bsim/mod.msl`, `std/spice/NOTICE`, the smoke twins `v7_nmos_operating_point`, `v7_pmos_operating_point` in `crates/piperine-parity/tests/spice/bsim/smoke/`, `interface/bsim.md` (`icvds`, `icvgs`, `icvbs` are params of every version: the `ic` vector); needs F2, SC1, SC2, SC3
+
 #### T125: `Bsim4V6` and `Bsim4V5`
 
 **What**: Versions 4.6 and 4.5. Written from `bsim4v6/*`, `bsim4v5/*`; the file's header names those files and carries the notice reference.
@@ -3459,6 +3473,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Tests**: smoke twins in `crates/piperine-parity/tests/spice/bsim/`
 **Gate**: Build; Run parity-bsim; Run stdlib
 **Commit**: `feat(std): spice Bsim4V6 and Bsim4V5`
+**Written, untested (2026-12-22)**: `crates/piperine-language/std/spice/bsim/bsim4_v6.msl` and `bsim4_v5.msl` (written by `.specs/features/spice-models/tools/bsim4/versions.py` from `bsim4.msl` and the differences of `bsim4v6/` and `bsim4v5/` against the versions after them, each edit citing its lines; the params 4.6 added are fixed in 4.5 at the values that make the code of 4.6 that of 4.5.0), `bsim4.msl` and `bsim4_v7.msl` (the corrections the check of `b4check.c` makes to `njs`, `njd`, `mj*`, `ntnoi`, `tnoia`, `tnoib`, `rnoia`, `rnoib`, `tnoic`, `rnoic`, now read by the load and the noise), `bsim/mod.msl`, `std/spice/NOTICE`, the smoke twins `v6_*_operating_point` and `v5_*_operating_point` in `crates/piperine-parity/tests/spice/bsim/smoke/` (11 cells); needs F2, SC1, SC2, SC3
 
 #### T126: Parity matrix: the earlier BSIM4 versions
 
@@ -3479,6 +3494,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Tests**: the family's parity target
 **Gate**: Build; Run parity-bsim; Run gates
 **Commit**: `test(parity): spice the earlier BSIM4 versions matrix`
+**Written, untested (2026-12-22)**: `crates/piperine-parity/tests/spice/bsim/bsim4_v7/` (114 cells), `bsim4_v6/` (106), `bsim4_v5/` (98), generated by `.specs/features/spice-models/tools/bsim4/versions_matrix.py` from each module's params and the cells of `matrix.py` the version has (each selector at each value the version takes, the geometry grid, the gate current, the transient and AC NQS, stress and well proximity, a binned card, -40, 27 and 125 C and `tnom` 50 C, a DC sweep, a small-signal sweep and a noise run of each polarity, coverage cells moving every other param off its default; each card with `version=`), `crates/piperine-parity/tests/parity/spice/bsim.rs`, `crates/piperine-parity/tests/spice/coverage.tsv` (rows for `Bsim4V7`, `Bsim4V6`, `Bsim4V5`, ceiling 0); needs SC1
 
 #### T127: Book and close: phase 14
 
@@ -3503,6 +3519,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Tests**: `tests/book/spice_<chapter>.rs` (modules of the `book` target, declared in `tests/book/main.rs`; a row of `tests/book/inventory.tsv` per listing)
 **Gate**: Build; Run book; Run parity-bsim; Run gates; Run spec
 **Commit**: `docs(book): spice phase 14`
+**Not written (2026-12-22)**: the Book has no SPICE part yet (no earlier phase's Book task is written), every stated value of its listings needs a run, Appendix I is written by `appendix_i_is_fresh` with `PIPERINE_WRITE_APPENDIX_I=1` (a cargo run), and the close needs the phase's verification and merge; left whole for the phase close after the merge+build lane, with SC3; `GAPS.md` and `ROADMAP.md` unchanged
 
 ---
 

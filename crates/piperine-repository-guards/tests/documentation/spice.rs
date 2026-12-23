@@ -91,6 +91,32 @@ mod notice {
     }
 
     #[test]
+    fn a_model_file_under_a_bsim4_licence_carries_its_own_licence_line() {
+        let notice = NoticeText::listing(&["a.c"]);
+        for (path, line) in [("bsim/bsim4.msl", SpiceNoticeRules::HEADER_LICENCE_BSIM4), ("bsim/bsim4_v7.msl", SpiceNoticeRules::HEADER_LICENCE_BSIM4_TERMS)] {
+            let text = ModelText::clean("a.c").replace(SpiceNoticeRules::HEADER_LICENCE, line);
+            assert!(SpiceNoticeRules::violations(&[SpiceSource::new(path, &text)], &notice, NGSPICE_LICENCE).is_empty(), "{path}: {line}");
+        }
+    }
+
+    #[test]
+    fn a_licence_line_on_the_wrong_file_is_refused() {
+        let notice = NoticeText::listing(&["a.c"]);
+        for (path, line) in [
+            ("bsim/bsim4.msl", SpiceNoticeRules::HEADER_LICENCE),
+            ("bsim/bsim4.msl", SpiceNoticeRules::HEADER_LICENCE_BSIM4_TERMS),
+            ("bsim/bsim4_v5.msl", SpiceNoticeRules::HEADER_LICENCE_BSIM4),
+            ("passive/capacitor.msl", SpiceNoticeRules::HEADER_LICENCE_BSIM4),
+            ("diode/diode.msl", SpiceNoticeRules::HEADER_LICENCE_BSIM4_TERMS),
+        ] {
+            let text = ModelText::clean("a.c").replace(SpiceNoticeRules::HEADER_LICENCE, line);
+            let found = SpiceNoticeRules::violations(&[SpiceSource::new(path, &text)], &notice, NGSPICE_LICENCE);
+            assert_eq!(found.len(), 1, "{path}: {found:?}");
+            assert!(found[0].contains("licence line"), "{path}: {found:?}");
+        }
+    }
+
+    #[test]
     fn a_module_whose_description_does_not_name_its_source_and_the_notice_is_refused() {
         let notice = NoticeText::listing(&["a.c"]);
         let sentence = "/// From ngspice-47 `a.c`; see `std/spice/NOTICE`.\n";

@@ -384,7 +384,7 @@ mod gates {
     use std::collections::{BTreeMap, BTreeSet};
     use std::path::PathBuf;
 
-    use piperine_language::pom::{Declaration, Reflect};
+    use piperine_language::pom::{Declaration, Namespace, Reflect};
 
     use super::SpiceLibrary;
 
@@ -446,7 +446,7 @@ mod gates {
 
     impl SpiceGates {
         /// The names the rename table gives (design §3.2): a param may carry one though no ngspice table does.
-        const RENAMED: [&'static str; 13] = ["as_", "pub_", "icvds", "icvgs", "mj", "m_knee", "d_active", "ps_sat", "dtemp_model", "initial", "polarity", "interpolation", "step_control"];
+        const RENAMED: [&'static str; 14] = ["as_", "pub_", "icvds", "icvgs", "icvbs", "mj", "m_knee", "d_active", "ps_sat", "dtemp_model", "initial", "polarity", "interpolation", "step_control"];
 
         /// Word parts a name must not use: the abbreviations of ngspice's own letters and the usual shortenings.
         const ABBREVIATIONS: [&'static str; 24] = ["res", "cap", "ind", "dio", "bjt", "mos", "sw", "csw", "tra", "txl", "cpl", "ltra", "urc", "tmp", "num", "val", "cfg", "cnt", "idx", "vol", "cur", "src", "dst", "ctrl"];
@@ -545,21 +545,30 @@ mod gates {
     struct DeliveredLibrary;
 
     impl DeliveredLibrary {
-        /// The modules of each family namespace of `std::spice`.
+        /// The modules of each family namespace of `std::spice`, those of its submodules included (`bsim::bsim4`).
         fn families() -> BTreeMap<String, Vec<DeliveredModule>> {
             let design = SpiceLibrary::design();
             let mut families = BTreeMap::new();
             for family in SpiceLibrary::root(&design).submodules() {
                 let name = family.name().expect("a family has a name").to_string();
-                let modules = family.items().into_iter().filter_map(Declaration::as_module).map(|module| DeliveredModule {
-                    name: module.name().expect("a module has a name").to_string(),
-                    documented: module.docs().iter().any(|doc| !doc.inner),
-                    external: module.is_extern() || module.is_intrinsic(),
-                    params: module.params().into_iter().map(|param| DeliveredParam { name: param.name().expect("a param has a name").to_string(), documented: param.docs().iter().any(|doc| !doc.inner) }).collect(),
-                });
-                families.insert(name, modules.collect());
+                let mut modules = Vec::new();
+                Self::collect(family, &mut modules);
+                families.insert(name, modules);
             }
             families
+        }
+
+        /// Adds the modules declared in `namespace` and in every namespace inside it to `modules`, in source order.
+        fn collect(namespace: Namespace<'_>, modules: &mut Vec<DeliveredModule>) {
+            modules.extend(namespace.items().into_iter().filter_map(Declaration::as_module).map(|module| DeliveredModule {
+                name: module.name().expect("a module has a name").to_string(),
+                documented: module.docs().iter().any(|doc| !doc.inner),
+                external: module.is_extern() || module.is_intrinsic(),
+                params: module.params().into_iter().map(|param| DeliveredParam { name: param.name().expect("a param has a name").to_string(), documented: param.docs().iter().any(|doc| !doc.inner) }).collect(),
+            }));
+            for inner in namespace.submodules() {
+                Self::collect(inner, modules);
+            }
         }
     }
 

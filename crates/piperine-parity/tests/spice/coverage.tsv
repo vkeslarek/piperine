@@ -19,6 +19,11 @@ bipolar/currents	Bjt	39
 bipolar/vbic	Vbic,VbicSelfHeating	0
 bipolar/hicum2	Hicum2,Hicum2SelfHeating	0
 mosfet/gate_charging		0
+bsim/smoke		0
+bsim/bsim4	Bsim4	0
+bsim/bsim4_v7	Bsim4V7	0
+bsim/bsim4_v6	Bsim4V6	0
+bsim/bsim4_v5	Bsim4V5	0
 bsim/bsim3	Bsim3	0
 bsim/bsim3_v1	Bsim3V1	0
 bsim/bsim3_v0	Bsim3V0	0
