@@ -67,6 +67,11 @@ impl<D, A> ProtocolParts<D, A> {
         self.finished.is_some()
     }
 
+    /// How the steps so far ended.
+    pub(crate) fn statistics(&self) -> &StepStatistics {
+        &self.statistics
+    }
+
     /// The run is over: the checkpoint of a suspended step ends and the settle commits held are dropped (§15 S6). Gives
     /// what its steps came to.
     pub(crate) fn close(self, discrete: &mut impl DigitalSide<Mark = D>) -> StepStatistics {

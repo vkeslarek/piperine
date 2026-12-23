@@ -3,6 +3,9 @@
 use piperine_analog_solver::crossing::{CrossDirection, Prediction};
 use piperine_analog_solver::device::SolveEnvironment;
 use piperine_analog_solver::math::integration::{TrBdf2, TrBdf2Phase};
+use piperine_analog_solver::math::newton_raphson::NewtonRaphsonSolver;
+use piperine_analog_solver::netlist::AnalogReference;
+use crate::circuit::result::SolverStats;
 use crate::protocol::ProposalBound;
 use crate::prelude::TransientStep;
 
@@ -115,6 +118,28 @@ impl TimeLoop {
     /// The attempts rejected, by either cause.
     pub(super) fn steps_rejected(&self) -> usize {
         self.rejected_truncation + self.rejected_newton
+    }
+
+    /// The analog side's counts so far: this loop's steps and the iterations and times of `solver`.
+    pub(super) fn counts(&self, solver: &NewtonRaphsonSolver<AnalogReference, f64>) -> SolverStats {
+        SolverStats {
+            newton_iterations: solver.total_iterations(),
+            converged: true,
+            steps_accepted: self.steps_accepted,
+            steps_rejected: self.steps_rejected(),
+            rejected_truncation: self.rejected_truncation,
+            rejected_newton: self.rejected_newton,
+            jump_steps: self.jump_steps,
+            jump_retakes: self.jump_retakes,
+            steps_at_max_step: self.steps_at_max_step,
+            min_time_step_floor_hits: self.min_time_step_floor_hits,
+            floor_accepts: self.floor_accepts,
+            min_time_step: if self.min_time_step_seen.is_finite() { self.min_time_step_seen } else { 0.0 },
+            max_time_step: self.max_time_step_seen,
+            assembly_time_nanoseconds: solver.assembly_time_nanoseconds(),
+            solve_time_nanoseconds: solver.solve_time_nanoseconds(),
+            ..SolverStats::default()
+        }
     }
 
     /// The loop at `start_time` with its first step `dt`, nothing accepted yet.

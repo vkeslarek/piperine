@@ -382,6 +382,41 @@ fn a_continued_run_commits_no_initial_value() {
 }
 
 #[test]
+fn a_stop_moved_twice_is_the_last_one_given() {
+    let mut live = Live::of(Live::clocked(HALF), TransientAnalysisOptions::new(2.5e-4, 1.0e-5));
+    Live::run_to(&mut live, None, &Rc::default());
+    for stop in [2.0 * STOP, STOP] {
+        live.extend(stop, None).expect("nothing ran since the last stop");
+        assert_eq!(live.stop().seconds(), stop);
+    }
+    let pause = Live::run_to(&mut live, Some(5.0e-4), &Rc::default());
+    assert_eq!((pause.reason, pause.at.tick), (LiveReason::Stop, 500_000_000_000));
+    live.extend(2.0 * STOP, None).expect_err("the run has left the old stop and not got to the new one");
+    let end = Live::run_to(&mut live, None, &Rc::default());
+    assert_eq!((end.reason, end.at.tick), (LiveReason::End, 1_000_000_000_000));
+}
+
+#[test]
+fn a_paused_run_gives_its_counts_and_a_refusal_is_no_failure() {
+    let mut live = Live::of(Live::clocked(HALF), Live::options());
+    assert!(live.statistics().is_none(), "no step was taken");
+    Live::run_to(&mut live, Some(2.5e-4), &Rc::default());
+    let (steps, analog) = live.statistics().expect("the run has steps");
+    assert!(steps.accepted() > 0);
+    assert_eq!(steps.accepted(), analog.steps_accepted as u64);
+    live.advance(&Until { waits: Vec::new(), stop: Some(1.0e-4) }, NoHands::lend()).expect_err("the stop has passed");
+    assert_eq!(live.failure(), None);
+    Live::run_to(&mut live, None, &Rc::default());
+    let (whole, analog) = live.statistics().expect("the run has steps");
+    let result = live.finish().expect("the run ends");
+    assert_eq!((&whole, analog.newton_iterations), (result.statistics(), result.stats.newton_iterations), "they are those of the result");
+
+    let mut live = Live::of(Live::clocked(0.0), Live::options());
+    live.advance(&Until::default(), NoHands::lend()).expect_err("the instant does not end");
+    assert!(live.failure().is_some_and(|failure| failure.contains("E0501")));
+}
+
+#[test]
 fn a_continued_run_crosses_an_epoch() {
     // 2^52 ticks of 1 fs are 4.5 s: the first stop lies past them, and the edges are at whole seconds
     let tape = Rc::new(RefCell::new(Vec::new()));

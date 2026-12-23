@@ -326,21 +326,7 @@ impl<'a> TransientSolver<'a> {
     /// accumulated by the Newton solver and the time loop.
     fn finish_run(&self, st: &TimeLoop, steps: Vec<TransientStep>) -> TransientAnalysisResult {
         let mut result = TransientAnalysisResult::new(steps);
-        result.stats.newton_iterations = self.solver.total_iterations();
-        result.stats.converged = true;
-        result.stats.steps_accepted = st.steps_accepted;
-        result.stats.steps_rejected = st.steps_rejected();
-        result.stats.rejected_truncation = st.rejected_truncation;
-        result.stats.rejected_newton = st.rejected_newton;
-        result.stats.jump_steps = st.jump_steps;
-        result.stats.jump_retakes = st.jump_retakes;
-        result.stats.steps_at_max_step = st.steps_at_max_step;
-        result.stats.min_time_step_floor_hits = st.min_time_step_floor_hits;
-        result.stats.floor_accepts = st.floor_accepts;
-        result.stats.min_time_step = if st.min_time_step_seen.is_finite() { st.min_time_step_seen } else { 0.0 };
-        result.stats.max_time_step = st.max_time_step_seen;
-        result.stats.assembly_time_nanoseconds = self.solver.assembly_time_nanoseconds();
-        result.stats.solve_time_nanoseconds = self.solver.solve_time_nanoseconds();
+        result.stats = st.counts(&self.solver);
         result
     }
 

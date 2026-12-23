@@ -248,6 +248,8 @@ pub struct LiveTransient {
     pub(crate) parts: Option<RunParts>,
     /// The failure that ended the run, for good.
     failure: Option<String>,
+    /// The tick of the last stop the run got to and moved on from: while it is there, its stop can move again.
+    pub(super) left_stop: Option<Tick>,
 }
 
 impl LiveTransient {
@@ -259,7 +261,7 @@ impl LiveTransient {
         }
         TransientSolver::new(&mut circuit, options.clone(), context.clone())?;
         let written_step = options.writes_max_time_step().then_some(options.max_time_step);
-        Ok(LiveTransient { circuit, options, context, policy, given: Vec::new(), written_step, parts: None, failure: None })
+        Ok(LiveTransient { circuit, options, context, policy, given: Vec::new(), written_step, parts: None, failure: None, left_stop: None })
     }
 
     /// Runs until one of the waits of `until` fires, its stop, the stop of the run or its finish. The first call begins
