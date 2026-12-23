@@ -3,5 +3,6 @@ V1 d 0 DC 2.0
 V2 g 0 DC 0.0
 Z1 d g 0 mm l=1u w=20u ts=60 td=80
 .model mm nmf level=2 tvto=1e-3 tlambda=1000 teta0=2000 teta1=10 tmu=290 xtm0=1.2 mu1=0.5 mu2=0.8 xtm1=0.5 xtm2=0.8 ks=0.05 vsg=0.5 rd=31 rs=31 rg=10 rdi=3 rsi=3 rtc1=3e-3 rtc2=1e-5
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
 .dc v2 -1.5 0.3 0.05
 .end

@@ -3,5 +3,6 @@ Z1 0 g 0 mesmod l=1u w=20u
 VGS drive 0 DC 0
 VIG drive g DC 0
 .model mesmod nmf level=2 rd=31 rs=31 rg=10
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
 .dc vgs -3 0.4 0.05
 .end

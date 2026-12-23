@@ -3,5 +3,6 @@ j1 2 1 0 MODJ
 VD 2 0 25
 VG 1 0 0
 .model MODJ NJF LEVEL=1 VTO=-3.5 BETA=4.1E-4 LAMBDA=0.002 RD=200
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
 .dc VD 0 25 1
 .end
