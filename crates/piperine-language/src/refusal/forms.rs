@@ -71,28 +71,20 @@ pub enum ValueForm {
     ClosureParameterThatIsNotName,
     /// a closure with another number of parameters than the row gives it
     ClosureWithAnotherNumberOfParametersThan,
-    /// commit `<-`
-    Commit,
     /// comparison of values that are neither `f64`, `bool` nor an integer
     ComparisonOfValuesThatAreNeitherFloatBoolNorInteger,
     /// a `const` without a value in {}
     ConstWithoutValueIn,
     /// `continue`
     Continue,
-    /// contribution
-    Contribution,
     /// a deferred `let` of a type with no zero in the IR
     DeferredLetOfTypeWithNoZero,
     /// a deferred `let` whose pattern is not a name
     DeferredLetWhosePatternIsNotName,
-    /// empty statement
-    EmptyStatement,
     /// an enum of one variant, whose tag has no level,
     EnumOfOneVariantWhoseTagHas,
     /// an enum whose tag has more than 64 levels, which no device lays out
     EnumWhoseTagHasMoreThan64Levels,
-    /// expression statement
-    ExpressionStatement,
     /// a cast to an integer width written as a const expression, in a const
     CastToWidthWrittenAsExpression,
     /// `sum` at run time of a type whose `+` is a written `impl Add`
@@ -147,12 +139,8 @@ pub enum ValueForm {
     /// `Iterator<T>` written as a type in a model
     /// a length or a bound that is not an integer constant
     LengthOrBoundThatIsNotInteger,
-    /// `let ... else`
-    LetElse,
     /// a `let` pattern that is not a name
     LetPatternThatIsNotName,
-    /// `let` statement
-    LetStatement,
     /// `{}` literal
     Literal,
     /// literal
@@ -185,40 +173,6 @@ pub enum ValueForm {
     NodeOfChildReadAsValue,
     /// a node or a port read as a value
     NodeOrPortReadAsValue,
-    /// operator `+`
-    OperatorAdd,
-    /// operator `&`
-    OperatorBitAnd,
-    /// operator `|`
-    OperatorBitOr,
-    /// operator `^`
-    OperatorBitXor,
-    /// operator `/`
-    OperatorDivide,
-    /// operator `==`
-    OperatorEqual,
-    /// operator `>`
-    OperatorGreater,
-    /// operator `>=`
-    OperatorGreaterOrEqual,
-    /// operator `<`
-    OperatorLess,
-    /// operator `<=`
-    OperatorLessOrEqual,
-    /// operator `&&`
-    OperatorLogicalAnd,
-    /// operator `||`
-    OperatorLogicalOr,
-    /// operator `*`
-    OperatorMultiply,
-    /// operator `!=`
-    OperatorNotEqual,
-    /// operator `<<`
-    OperatorShiftLeft,
-    /// operator `>>`
-    OperatorShiftRight,
-    /// operator `-`
-    OperatorSubtract,
     /// `?` outside a function that returns an `Option`
     OutsideFunctionThatReturnsOption,
     /// param block on a call
@@ -246,8 +200,6 @@ pub enum ValueForm {
     ReturnOutsideFunctionThatReturnsEarly,
     /// `self` parameter
     SelfParameter,
-    /// `signal` statement
-    SignalStatement,
     /// a `simparam` name that is not a text literal
     SimparamNameThatIsNotTextLiteral,
     /// this statement
@@ -343,17 +295,13 @@ impl ValueForm {
         ValueForm::Closure,
         ValueForm::ClosureParameterThatIsNotName,
         ValueForm::ClosureWithAnotherNumberOfParametersThan,
-        ValueForm::Commit,
         ValueForm::ComparisonOfValuesThatAreNeitherFloatBoolNorInteger,
         ValueForm::ConstWithoutValueIn,
         ValueForm::Continue,
-        ValueForm::Contribution,
         ValueForm::DeferredLetOfTypeWithNoZero,
         ValueForm::DeferredLetWhosePatternIsNotName,
-        ValueForm::EmptyStatement,
         ValueForm::EnumOfOneVariantWhoseTagHas,
         ValueForm::EnumWhoseTagHasMoreThan64Levels,
-        ValueForm::ExpressionStatement,
         ValueForm::CastToWidthWrittenAsExpression,
         ValueForm::SumThroughWrittenAdd,
         ValueForm::ExternFunction,
@@ -380,9 +328,7 @@ impl ValueForm {
         ValueForm::IsEmptyOfRangeWithMissingBound,
         ValueForm::IteratorConsumerWithOtherArgumentsThanRow,
         ValueForm::LengthOrBoundThatIsNotInteger,
-        ValueForm::LetElse,
         ValueForm::LetPatternThatIsNotName,
-        ValueForm::LetStatement,
         ValueForm::Literal,
         ValueForm::LiteralExpression,
         ValueForm::Loop,
@@ -399,23 +345,6 @@ impl ValueForm {
         ValueForm::NameWithNoValueHere,
         ValueForm::NodeOfChildReadAsValue,
         ValueForm::NodeOrPortReadAsValue,
-        ValueForm::OperatorAdd,
-        ValueForm::OperatorBitAnd,
-        ValueForm::OperatorBitOr,
-        ValueForm::OperatorBitXor,
-        ValueForm::OperatorDivide,
-        ValueForm::OperatorEqual,
-        ValueForm::OperatorGreater,
-        ValueForm::OperatorGreaterOrEqual,
-        ValueForm::OperatorLess,
-        ValueForm::OperatorLessOrEqual,
-        ValueForm::OperatorLogicalAnd,
-        ValueForm::OperatorLogicalOr,
-        ValueForm::OperatorMultiply,
-        ValueForm::OperatorNotEqual,
-        ValueForm::OperatorShiftLeft,
-        ValueForm::OperatorShiftRight,
-        ValueForm::OperatorSubtract,
         ValueForm::OutsideFunctionThatReturnsOption,
         ValueForm::ParamBlockOnCall,
         ValueForm::ParenthesizedExpression,
@@ -429,7 +358,6 @@ impl ValueForm {
         ValueForm::Return,
         ValueForm::ReturnOutsideFunctionThatReturnsEarly,
         ValueForm::SelfParameter,
-        ValueForm::SignalStatement,
         ValueForm::SimparamNameThatIsNotTextLiteral,
         ValueForm::Statement,
         ValueForm::StructExpression,
@@ -495,17 +423,13 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::Closure), text: "closure", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ClosureParameterThatIsNotName), text: "a closure parameter that is not a name", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ClosureWithAnotherNumberOfParametersThan), text: "a closure with another number of parameters than the row gives it", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::Commit), text: "commit `<-`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ComparisonOfValuesThatAreNeitherFloatBoolNorInteger), text: "comparison of values that are neither `f64`, `bool` nor an integer", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ConstWithoutValueIn), text: "a `const` without a value in {}", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::Continue), text: "`continue`", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::Contribution), text: "contribution", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::DeferredLetOfTypeWithNoZero), text: "a deferred `let` of a type with no zero in the IR", owner: RefusalOwner::Task("T298") },
         RefusalRow { form: RefusedForm::Value(ValueForm::DeferredLetWhosePatternIsNotName), text: "a deferred `let` whose pattern is not a name", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::EmptyStatement), text: "empty statement", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::EnumOfOneVariantWhoseTagHas), text: "an enum of one variant, whose tag has no level,", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::EnumWhoseTagHasMoreThan64Levels), text: "an enum whose tag has more than 64 levels, which no device lays out", owner: RefusalOwner::Gap("L110") },
-        RefusalRow { form: RefusedForm::Value(ValueForm::ExpressionStatement), text: "expression statement", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::CastToWidthWrittenAsExpression), text: "a cast to an integer width written as a const expression", owner: RefusalOwner::Gap("L115") },
         RefusalRow { form: RefusedForm::Value(ValueForm::SumThroughWrittenAdd), text: "`sum` at run time of a type whose `+` is a written `impl`", owner: RefusalOwner::Gap("L114") },
         RefusalRow { form: RefusedForm::Value(ValueForm::ExternFunction), text: "`extern` function", owner: RefusalOwner::Unswept },
@@ -532,9 +456,7 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::IsEmptyOfRangeWithMissingBound), text: "`is_empty` of a range with a missing bound", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::IteratorConsumerWithOtherArgumentsThanRow), text: "an iterator consumer with other arguments than the row takes", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::LengthOrBoundThatIsNotInteger), text: "a length or a bound that is not an integer constant", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::LetElse), text: "`let ... else`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::LetPatternThatIsNotName), text: "a `let` pattern that is not a name", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::LetStatement), text: "`let` statement", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::Literal), text: "`{}` literal", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::LiteralExpression), text: "literal", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::Loop), text: "`loop`", owner: RefusalOwner::Unswept },
@@ -551,23 +473,6 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::NameWithNoValueHere), text: "a name with no value here", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::NodeOfChildReadAsValue), text: "a node of a child read as a value", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::NodeOrPortReadAsValue), text: "a node or a port read as a value", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::OperatorAdd), text: "operator `+`", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::OperatorBitAnd), text: "operator `&`", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::OperatorBitOr), text: "operator `|`", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::OperatorBitXor), text: "operator `^`", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::OperatorDivide), text: "operator `/`", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::OperatorEqual), text: "operator `==`", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::OperatorGreater), text: "operator `>`", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::OperatorGreaterOrEqual), text: "operator `>=`", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::OperatorLess), text: "operator `<`", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::OperatorLessOrEqual), text: "operator `<=`", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::OperatorLogicalAnd), text: "operator `&&`", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::OperatorLogicalOr), text: "operator `||`", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::OperatorMultiply), text: "operator `*`", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::OperatorNotEqual), text: "operator `!=`", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::OperatorShiftLeft), text: "operator `<<`", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::OperatorShiftRight), text: "operator `>>`", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::OperatorSubtract), text: "operator `-`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::OutsideFunctionThatReturnsOption), text: "`?` outside a function that returns an `Option`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ParamBlockOnCall), text: "param block on a call", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ParenthesizedExpression), text: "parenthesized expression", owner: RefusalOwner::Unswept },
@@ -581,7 +486,6 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::Return), text: "`return`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ReturnOutsideFunctionThatReturnsEarly), text: "a `return` outside a function that returns early", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::SelfParameter), text: "`self` parameter", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::SignalStatement), text: "`signal` statement", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::SimparamNameThatIsNotTextLiteral), text: "a `simparam` name that is not a text literal", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::Statement), text: "this statement", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::StructExpression), text: "struct expression", owner: RefusalOwner::Unswept },
@@ -842,123 +746,5 @@ impl StructureForm {
 impl From<StructureForm> for RefusedForm {
     fn from(form: StructureForm) -> RefusedForm {
         RefusedForm::Structure(form)
-    }
-}
-
-/// The item forms the front end refuses.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ItemForm {
-    /// behavior block
-    BehaviorBlock,
-    /// `const` item
-    ConstItem,
-    /// definition `=`
-    Definition,
-    /// `enum` item
-    EnumItem,
-    /// `enum` variant
-    EnumVariant,
-    /// field
-    Field,
-    /// `fn` item
-    FnItem,
-    /// function parameter
-    FunctionParameter,
-    /// generation `for`/`if`
-    GenerationForIf,
-    /// generic parameter
-    GenericParameter,
-    /// `impl` item
-    ImplItem,
-    /// malformed item
-    MalformedItem,
-    /// `mod` item
-    ModItem,
-    /// module-body `let`
-    ModuleBodyLet,
-    /// `module` item
-    ModuleItem,
-    /// module param
-    ModuleParam,
-    /// module port
-    ModulePort,
-    /// `nature` item
-    NatureItem,
-    /// `on` reaction
-    OnReaction,
-    /// `signal` item
-    SignalItem,
-    /// `struct` item
-    StructItem,
-    /// `trait` item
-    TraitItem,
-    /// `use` item
-    UseItem,
-}
-
-impl ItemForm {
-    /// Every form of the family, in declaration order.
-    pub const ALL: &[ItemForm] = &[
-        ItemForm::BehaviorBlock,
-        ItemForm::ConstItem,
-        ItemForm::Definition,
-        ItemForm::EnumItem,
-        ItemForm::EnumVariant,
-        ItemForm::Field,
-        ItemForm::FnItem,
-        ItemForm::FunctionParameter,
-        ItemForm::GenerationForIf,
-        ItemForm::GenericParameter,
-        ItemForm::ImplItem,
-        ItemForm::MalformedItem,
-        ItemForm::ModItem,
-        ItemForm::ModuleBodyLet,
-        ItemForm::ModuleItem,
-        ItemForm::ModuleParam,
-        ItemForm::ModulePort,
-        ItemForm::NatureItem,
-        ItemForm::OnReaction,
-        ItemForm::SignalItem,
-        ItemForm::StructItem,
-        ItemForm::TraitItem,
-        ItemForm::UseItem,
-    ];
-
-    /// The rows of the family, one per form in declaration order.
-    const ROWS: &[RefusalRow] = &[
-        RefusalRow { form: RefusedForm::Item(ItemForm::BehaviorBlock), text: "behavior block", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Item(ItemForm::ConstItem), text: "`const` item", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Item(ItemForm::Definition), text: "definition `=`", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Item(ItemForm::EnumItem), text: "`enum` item", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Item(ItemForm::EnumVariant), text: "`enum` variant", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Item(ItemForm::Field), text: "field", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Item(ItemForm::FnItem), text: "`fn` item", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Item(ItemForm::FunctionParameter), text: "function parameter", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Item(ItemForm::GenerationForIf), text: "generation `for`/`if`", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Item(ItemForm::GenericParameter), text: "generic parameter", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Item(ItemForm::ImplItem), text: "`impl` item", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Item(ItemForm::MalformedItem), text: "malformed item", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Item(ItemForm::ModItem), text: "`mod` item", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Item(ItemForm::ModuleBodyLet), text: "module-body `let`", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Item(ItemForm::ModuleItem), text: "`module` item", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Item(ItemForm::ModuleParam), text: "module param", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Item(ItemForm::ModulePort), text: "module port", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Item(ItemForm::NatureItem), text: "`nature` item", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Item(ItemForm::OnReaction), text: "`on` reaction", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Item(ItemForm::SignalItem), text: "`signal` item", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Item(ItemForm::StructItem), text: "`struct` item", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Item(ItemForm::TraitItem), text: "`trait` item", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Item(ItemForm::UseItem), text: "`use` item", owner: RefusalOwner::Unswept },
-    ];
-
-    /// The row of the form: its words and its owner.
-    pub fn row(self) -> &'static RefusalRow {
-        &Self::ROWS[self as usize]
-    }
-}
-
-impl From<ItemForm> for RefusedForm {
-    fn from(form: ItemForm) -> RefusedForm {
-        RefusedForm::Item(form)
     }
 }

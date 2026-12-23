@@ -9,7 +9,6 @@ spec-closure	C143	run lang-elab-values names no test evaluation::eval01_ac1_eval
 spec-closure	C317	run lang-elab-values names no test value_forms::ref04_ac1_row_value_family_names_form_spec_makes
 spec-closure	C318	run lang-refusals names no test ref04_ac2_keep_exactly_four_rows_family_externfunction_externmodule
 spec-closure	C319	run lang-elab-analog names no test analog_forms::ref05_ac1_row_analog_family_names_form_spec_makes
-spec-closure	C323	run lang-msl names no test errors::ref09_ac1_item_stands_where_grammar_does_not_place
 spec-closure	C324	run lang-refusals names no test ref10_ac1_hold_refusal_forms_rs_no_row_refusalowner
 spec-closure	C325	run lang-refusals names no test ref10_ac2_pin_guard_count_owner_rows_stay_four
 spec-closure	C326	run lang-refusals names no test ref10_ac3_phase_empties_row_table_same_commits_delete

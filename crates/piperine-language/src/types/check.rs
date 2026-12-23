@@ -357,7 +357,7 @@ impl<'d> Checker<'d> {
         self.state.modules.restore(modules);
     }
 
-    /// Check one declaration of the worklist, once: a module, a function, a constant or an `impl`; anything else is refused.
+    /// Check one declaration of the worklist, once: a module, a function, a constant, a type, an alias or an `impl`; nothing else is reached.
     fn declaration(&mut self, decl: DeclarationId) {
         if !self.worklist.checked.insert(decl) {
             return;
@@ -377,7 +377,8 @@ impl<'d> Checker<'d> {
             // template written through it, with the arguments given there (§8.6.6, §8.6.9)
             DeclarationKind::Alias(_) if self.judges_declarations => self.modules().alias_declaration(decl),
             DeclarationKind::Alias(_) => {}
-            other => self.refuse_declaration(decl, RefusedForm::item(other)),
+            // no name reads any other declaration as a value, and the parser refuses an item where the grammar does not place it
+            other => self.unreachable_declaration(decl, RefusedForm::declaration_name(other)),
         }
         self.expressions().report_uncalled_closures();
         self.expressions().close_literals(literals);
@@ -432,11 +433,11 @@ impl<'d> Checker<'d> {
         parameters
     }
 
-    /// `P0001` at the declaration `decl`, naming `form`.
-    fn refuse_declaration(&mut self, decl: DeclarationId, form: RefusedForm) {
+    /// `P0004` at the declaration `decl`, a `form` nothing reaches.
+    fn unreachable_declaration(&mut self, decl: DeclarationId, form: &str) {
         let data = self.state.design.declaration_data(decl);
         let (file, span) = (data.file, data.span);
-        self.refuse(file, span, form);
+        self.broken_invariant(file, span, &format!("the check reached a {form}, which is no value"));
     }
 
     /// The file the expression `expr` is written in.

@@ -459,6 +459,49 @@ fn module_forms_report_e0302_and_e0303() {
 }
 
 #[test]
+fn ref09_ac1_item_stands_where_grammar_does_not_place() {
+    // REF-09 AC 1: an item where the grammar does not place it is a parse error, `E0383` for an alias and `E0303` for a module;
+    // `E0121` is the code of a carrier or a reaction in a `fn` body, `E0404` in another block.
+    let cases = [
+        // an alias and a module in a module body, a block and a function
+        ("module M() { alias R = Resistor; }", "E0383"),
+        ("analog for M { alias R = Resistor; }", "E0383"),
+        ("fn f() { alias R = Resistor; }", "E0383"),
+        ("module M() { module N() { } }", "E0303"),
+        ("analog for M { module N() { } }", "E0303"),
+        ("fn f() { module N() { } }", "E0303"),
+        // a carrier and a reaction outside their blocks
+        ("fn f() { signal s: Bit; }", "E0121"),
+        ("fn f() { on e { } }", "E0121"),
+        ("analog for M { on e { } }", "E0404"),
+        // what only a file holds, in a block and a module body
+        ("fn f() { nature N; }", "E0900"),
+        ("module M() { nature N; }", "E0900"),
+        ("fn f() { analog for M { } }", "E0900"),
+        ("module M() { digital for N { } }", "E0900"),
+        // the parts of an item among the items of a file
+        ("signal s: Bit;", "E0900"),
+        ("let x = 1;", "E0900"),
+        ("on e { }", "E0900"),
+        ("param r: f64;", "E0900"),
+        // an `impl` and a `trait` hold functions and constants alone
+        ("impl S { struct T { } }", "E0900"),
+        ("trait Tr { enum E { A } }", "E0900"),
+    ];
+    for (source, code) in cases {
+        let found = ParsedFaults::faults(source);
+        assert!(found.first().is_some_and(|fault| fault.0 == code), "{source}: {code}, got {found:?}");
+    }
+    // the value items stand in a block of every kind
+    for block in ["fn f() { ITEM }", "analog for M { ITEM }", "digital for M { on e { ITEM } }"] {
+        for item in ["const N: u8 = 1;", "fn g() -> u8 { 1 }", "struct S { a: u8 }", "enum E { A, B }", "trait Tr { fn t(self) -> u8; }", "impl S { fn h(self) -> u8 { 1 } }", "use a::b;"] {
+            let source = block.replacen("ITEM", item, 1);
+            assert!(ParsedFaults::faults(&source).is_empty(), "{source}: {:?}", ParsedFaults::faults(&source));
+        }
+    }
+}
+
+#[test]
 fn let_mut_in_a_module_body_is_e0903() {
     // VS-02 AC 2 (A.1, B.3.6): `mut` is a reserved word wherever it stands, a module body
     // included; the module-body rule `E0331` no longer exists.
