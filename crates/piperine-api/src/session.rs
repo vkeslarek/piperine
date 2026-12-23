@@ -632,8 +632,8 @@ impl Session {
                 Ok((Some(Transfer { input: transfer_input, output: NodeIdentifier::Anonymous(node.id().index()) }), Vec::new()))
             }
             RequestAnalysis::Sensitivity { with_respect_to: wrt } => {
-                if let Some(path) = probes.iter().find_map(|probe| match probe { Probe::Net { path, .. } | Probe::Shaped { path, .. } | Probe::Param { path, .. } | Probe::Empty { path } => Some(path.clone()), Probe::Term { instance, .. } => Some(format!("i({instance})")), Probe::OperatingPointVariable { path, .. } => Some(path.clone()), _ => None }) {
-                    let message = format!("`{path}` is a discrete net, a param, a flow term or an operating-point variable: a `sens` run differentiates nodes and flows, not a discrete value");
+                if let Some(path) = probes.iter().find_map(|probe| match probe { Probe::Net { path, .. } | Probe::Shaped { path, .. } | Probe::Param { path, .. } | Probe::Empty { path } => Some(path.clone()), Probe::OperatingPointVariable { path, .. } => Some(path.clone()), _ => None }) {
+                    let message = format!("`{path}` is a discrete net, a param or an operating-point variable: a `sens` run differentiates nodes and flows, not a discrete value");
                     return Err(Failure::Host { code: "P0010", message });
                 }
                 let params = wrt.iter().map(|entry| ParamPath::resolve(ir, top, entry)).collect::<Result<Vec<_>, Failure>>()?;
@@ -649,6 +649,18 @@ impl Session {
                     }
                 }
                 Ok((None, params))
+            }
+            // a `noise` run prints its densities and operating-point variables: any other entry of `print` has no column
+            // there, and is refused rather than dropped
+            RequestAnalysis::Noise { .. } => {
+                for entry in &spec.print {
+                    let columns = Probe::resolve_all(ir, top, entry)?;
+                    if columns.iter().any(|probe| !matches!(probe, Probe::OperatingPointVariable { .. })) {
+                        let message = format!("`{entry}` is named by `print`, but a `noise` run prints its densities and operating-point variables only: name what to measure as `output`");
+                        return Err(Failure::Host { code: "P0010", message });
+                    }
+                }
+                Ok((None, Vec::new()))
             }
             _ => Ok((None, Vec::new())),
         }

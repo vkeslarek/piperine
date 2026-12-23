@@ -7,7 +7,7 @@ mod scattering;
 use piperine_abi::raw::leaf;
 use piperine_ir::ValueType;
 use piperine_plan::CarrierLayout;
-use piperine_solver::prelude::{AcAnalysisResult, DcAnalysisResult, CircuitNet, PoleZeroResult, SensitivityResult, TransferFunctionAnalysisResult, TransientAnalysisResult};
+use piperine_solver::prelude::{AcAnalysisResult, DcAnalysisResult, FlowTerm, PoleZeroResult, SensitivityResult, TransferFunctionAnalysisResult, TransientAnalysisResult};
 
 use crate::composite::CompositeCell;
 use crate::number_cell::{FloatCell, NumberCell, WideCell};
@@ -186,30 +186,32 @@ impl Table {
     }
 
     /// The operating point: columns `signal` and `value`, one row per probe in order. `net`
-    /// gives the bytes of a discrete net by its path.
-    pub fn operating_point(probes: &[Probe], result: &DcAnalysisResult, net: &dyn Fn(&str) -> Option<Vec<u8>>, term: &dyn Fn(&str, &str) -> Option<f64>, variable: &dyn Fn(&str, &str) -> Option<Vec<u8>>) -> Result<Table, Failure> {
+    /// gives the bytes of a discrete net by its path; `flows` and `term` are those of [`Table::point`].
+    pub fn operating_point(probes: &[Probe], result: &DcAnalysisResult, flows: &[Vec<FlowTerm>], net: &dyn Fn(&str) -> Option<Vec<u8>>, term: &dyn Fn(&str, &str) -> Option<f64>, variable: &dyn Fn(&str, &str) -> Option<Vec<u8>>) -> Result<Table, Failure> {
         let rows = probes
             .iter()
-            .zip(Table::point(probes, result, net, term, variable)?)
+            .zip(Table::point(probes, result, flows, net, term, variable)?)
             .map(|(probe, value)| vec![TableCell::Text(probe.label()), value])
             .collect();
         Ok(Table { columns: vec!["signal".into(), "value".into()], rows })
     }
 
-    /// The value of every probe at one operating point, in order; `term` gives the value of a
-    /// flow term of an instance at the solution just taken, and `variable` the bytes of an operating-point variable of
+    /// The value of every probe at one operating point, in order. The current of a branch that is no potential branch is the sum
+    /// of the terms `flows` gives at its probe's place, each read by `term` as what it adds to the branch at the solution just
+    /// taken (a charge term adds nothing at an operating point, where the time derivative is zero), and `variable` the bytes of an operating-point variable of
     /// an instance at it.
-    pub fn point(probes: &[Probe], result: &DcAnalysisResult, net: &dyn Fn(&str) -> Option<Vec<u8>>, term: &dyn Fn(&str, &str) -> Option<f64>, variable: &dyn Fn(&str, &str) -> Option<Vec<u8>>) -> Result<Vec<TableCell>, Failure> {
+    pub fn point(probes: &[Probe], result: &DcAnalysisResult, flows: &[Vec<FlowTerm>], net: &dyn Fn(&str) -> Option<Vec<u8>>, term: &dyn Fn(&str, &str) -> Option<f64>, variable: &dyn Fn(&str, &str) -> Option<Vec<u8>>) -> Result<Vec<TableCell>, Failure> {
         probes
             .iter()
-            .map(|probe| {
+            .enumerate()
+            .map(|(at, probe)| {
                 let value = match probe {
                     Probe::Node { id, .. } => result.get_node(id).map(TableCell::Real),
                     Probe::Flow { branch, .. } => result.get_branch(branch.clone()).map(TableCell::Real),
                     Probe::Net { path, value_type: ty } => net(path).map(|bytes| TableCell::decode(ty, &bytes)).transpose()?,
                     Probe::Param { path, value_type: ty } => net(path).map(|bytes| TableCell::decode_param(ty, &bytes)).transpose()?,
                     Probe::Shaped { path, shape, leaf, .. } => net(path).map(|bytes| Probe::shown(shape, leaf.as_deref(), &bytes)).transpose()?,
-                    Probe::Term { instance, term: name } => term(instance, name).map(TableCell::Real),
+                    Probe::Term { .. } => Table::terms_of(probe, flows, at)?.iter().map(|asked| term(&asked.instance, &asked.term)).sum::<Option<f64>>().map(TableCell::Real),
                     Probe::Empty { .. } => Some(Probe::empty_array()),
                     Probe::OperatingPointVariable { path, instance, name, value_type, shape } => variable(instance, name).map(|bytes| ObservablePath::cell(path, value_type, shape.as_ref(), &bytes)).transpose()?,
                 };
@@ -242,18 +244,18 @@ impl Table {
     }
 
     /// The sensitivities: the column `param` (the full path), then `d(<label>)` per probe; one row
-    /// per `wrt` entry in order. `outputs[i]` is the net the solver differentiated for
-    /// `probes[i]`, the key its result holds the derivative under. A derivative the result lacks is
+    /// per `wrt` entry in order. `outputs[i]` is the key the result holds the derivative of
+    /// `probes[i]` under: the label of the net the solver differentiated, or of a flow term's instance. A derivative the result lacks is
     /// a `Failure`, never a zero.
-    pub fn sensitivities(probes: &[Probe], outputs: &[CircuitNet], wrt: &[ParamPath], result: &SensitivityResult) -> Result<Table, Failure> {
+    pub fn sensitivities(probes: &[Probe], outputs: &[String], wrt: &[ParamPath], result: &SensitivityResult) -> Result<Table, Failure> {
         let mut columns = vec!["param".to_string()];
         columns.extend(probes.iter().map(|probe| format!("d({})", probe.label())));
         let rows = wrt
             .iter()
             .map(|param| {
                 let mut row = vec![TableCell::Text(param.label())];
-                for (probe, net) in probes.iter().zip(outputs) {
-                    let derivative = result.get(net.label(), &param.instance, &param.param);
+                for (probe, output) in probes.iter().zip(outputs) {
+                    let derivative = result.get(output, &param.instance, &param.param);
                     let missing = || Failure::Backend(format!("the sensitivity holds no derivative of `{}` by `{}`", probe.label(), param.label()));
                     row.push(TableCell::Real(derivative.ok_or_else(missing)?));
                 }
@@ -281,9 +283,10 @@ impl Table {
 
     /// An AC sweep: the column `freq`, then `mag(<path>)` and `phase(<path>)` per probe, the
     /// phase in degrees; one row per frequency. An operating-point variable is the column `<path>`, its value at the
-    /// operating point the sweep is linearized at (§21 rule 6), the same in every row, which `variable` gives. A
-    /// discrete net has no phasor: `E0801`.
-    pub fn frequency(probes: &[Probe], result: &AcAnalysisResult, variable: &dyn Fn(&str, &str) -> Option<Vec<u8>>) -> Result<Table, Failure> {
+    /// operating point the sweep is linearized at (§21 rule 6), the same in every row, which `variable` gives. The current
+    /// of a branch that is no potential branch is the sum of the terms `flows` gives at its probe's place, which the sweep
+    /// was asked for (`AcSolver::with_terms`). A discrete net has no phasor: `E0801`.
+    pub fn frequency(probes: &[Probe], result: &AcAnalysisResult, flows: &[Vec<FlowTerm>], variable: &dyn Fn(&str, &str) -> Option<Vec<u8>>) -> Result<Table, Failure> {
         let mut columns = vec!["freq".to_string()];
         let mut held = Vec::new();
         for probe in probes {
@@ -296,10 +299,6 @@ impl Table {
                 let message = format!("`{path}` is a discrete net or a param: an `ac` run prints nodes and flows, which have a phasor");
                 return Err(Failure::Host { code: "E0801", message });
             }
-            if let Probe::Term { instance, .. } = probe {
-                let message = format!("`i({instance})` is a flow term: an `ac` run prints the flow of a potential branch");
-                return Err(Failure::Host { code: "E0801", message });
-            }
             columns.push(format!("mag({})", probe.label()));
             columns.push(format!("phase({})", probe.label()));
         }
@@ -308,15 +307,16 @@ impl Table {
             .map(|step| {
                 let mut row = vec![TableCell::Real(step.frequency)];
                 let mut held = held.iter();
-                for probe in probes {
+                for (at, probe) in probes.iter().enumerate() {
                     if let Probe::OperatingPointVariable { .. } = probe {
                         row.push(held.next().cloned().ok_or_else(|| Failure::Backend(format!("no value was read for `{}`", probe.label())))?);
                         continue;
                     }
                     let phasor = match probe {
-                        Probe::Node { id, .. } => step.get_node(id),
-                        Probe::Flow { branch, .. } => step.get_branch(branch.clone()),
-                        Probe::Net { .. } | Probe::Param { .. } | Probe::Shaped { .. } | Probe::Term { .. } | Probe::Empty { .. } | Probe::OperatingPointVariable { .. } => None,
+                        Probe::Node { id, .. } => step.get_node(id).copied(),
+                        Probe::Flow { branch, .. } => step.get_branch(branch.clone()).copied(),
+                        Probe::Term { .. } => Table::terms_of(probe, flows, at)?.iter().map(|term| step.term_phasor(term)).sum(),
+                        Probe::Net { .. } | Probe::Param { .. } | Probe::Shaped { .. } | Probe::Empty { .. } | Probe::OperatingPointVariable { .. } => None,
                     };
                     let phasor = phasor.ok_or_else(|| Failure::Backend(format!("the step at {} Hz holds no value for `{}`", step.frequency, probe.label())))?;
                     row.push(TableCell::Real(phasor.norm()));
@@ -383,18 +383,20 @@ impl Table {
     /// A transient: the column `time`, then one column per probe; one row per step the result
     /// keeps, in time order.
     pub fn transient(probes: &[Probe], result: &TransientAnalysisResult) -> Result<Table, Failure> {
-        Table::transient_with(probes, result, &[])
+        Table::transient_with(probes, result, &[], &[])
     }
 
-    /// [`Table::transient`], a param no net holds read from `held` at each step's time.
-    pub fn transient_with(probes: &[Probe], result: &TransientAnalysisResult, held: &[Held]) -> Result<Table, Failure> {
+    /// [`Table::transient`], a param no net holds read from `held` at each step's time, and the current of a branch that is no
+    /// potential branch as the sum of the terms `flows` gives at its probe's place, which the run recorded
+    /// (`PssAnalysisOptions::record_terms`).
+    pub fn transient_with(probes: &[Probe], result: &TransientAnalysisResult, held: &[Held], flows: &[Vec<FlowTerm>]) -> Result<Table, Failure> {
         let mut columns = vec!["time".to_string()];
         columns.extend(probes.iter().map(Probe::label));
         let rows = result
             .iter()
             .map(|step| {
                 let mut row = vec![TableCell::Real(step.time())];
-                for probe in probes {
+                for (at, probe) in probes.iter().enumerate() {
                     let value = match probe {
                         Probe::Node { id, .. } => step.get_node(id).map(TableCell::Real),
                         Probe::Flow { branch, .. } => step.get_branch(branch.clone()).map(TableCell::Real),
@@ -408,7 +410,7 @@ impl Table {
                             Some(bytes) => Some(TableCell::decode_param(ty, bytes)?),
                             None => held.iter().find(|h| h.path == *path).map(|h| h.cell_at(step.time())),
                         },
-                        Probe::Term { instance, .. } => return Err(Failure::Host { code: "E0801", message: format!("`i({instance})` is a flow term: a transient prints the flow of a potential branch") }),
+                        Probe::Term { .. } => Table::terms_of(probe, flows, at)?.iter().map(|term| step.term_value(term)).sum::<Option<f64>>().map(TableCell::Real),
                         Probe::Empty { .. } => Some(Probe::empty_array()),
                         Probe::OperatingPointVariable { path, instance, name, value_type, shape } => {
                             step.operating_point_variable(instance, name).map(|bytes| ObservablePath::cell(path, value_type, shape.as_ref(), bytes)).transpose()?
@@ -421,6 +423,12 @@ impl Table {
             })
             .collect::<Result<Vec<_>, Failure>>()?;
         Ok(Table { columns, rows })
+    }
+
+    /// The terms `flows` holds for the flow term `probe` at the place `at`. None is a refusal, never a sum of nothing.
+    fn terms_of<'f>(probe: &Probe, flows: &'f [Vec<FlowTerm>], at: usize) -> Result<&'f [FlowTerm], Failure> {
+        let missing = || Failure::Host { code: "E0801", message: format!("`{}` is a flow term and this result records no flow for it", probe.label()) };
+        flows.get(at).map(Vec::as_slice).filter(|terms| !terms.is_empty()).ok_or_else(missing)
     }
 
     /// The table on a print grid: one row per multiple `k*step` of `step`
@@ -630,7 +638,7 @@ mod tests {
             Probe::Node { path: "Top.out".into(), id: NodeIdentifier::Anonymous(2) },
             Probe::Node { path: "Top.mid".into(), id: NodeIdentifier::Anonymous(3) },
         ];
-        let outputs = [CircuitNet::node(1, "v(n2)"), CircuitNet::node(2, "v(n3)")];
+        let outputs = ["v(n2)".to_string(), "v(n3)".to_string()];
         let wrt = [ParamPath { instance: "Top.r2".into(), param: "r".into() }, ParamPath { instance: "Top.r1".into(), param: "r".into() }];
         let mut d = std::collections::HashMap::new();
         for (net, param, value) in [("v(n2)", "Top.r2.r", 6.25e-4), ("v(n2)", "Top.r1.r", -1.875e-3), ("v(n3)", "Top.r2.r", 1.0), ("v(n3)", "Top.r1.r", 2.0)] {
