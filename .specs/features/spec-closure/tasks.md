@@ -10735,9 +10735,9 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C109 (ELAB-02 AC 2): `commits::elab02_ac2_mem_addr_usize_7_written_addr_signal` passes (`lang-elab-digital`)
+- [ ] C109 (ELAB-02 AC 2): `commits::elab02_ac2_memory_address_usize_7_written_address_signal` passes (`lang-elab-digital`)
 - [ ] C110 (ELAB-02 AC 3): `commits::elab02_ac3_index_dispatched_commit_read_out_range_run` passes (`lang-elab-digital`)
-- [ ] C111 (ELAB-02 AC 4): `commits::elab02_ac4_guarded_commit_d_0_ys_0_acc` passes (`lang-elab-digital`)
+- [ ] C111 (ELAB-02 AC 4): `commits::elab02_ac4_guarded_commit_d_0_outputs_0_accumulator` passes (`lang-elab-digital`)
 - [ ] C112 (ELAB-02 AC 5): `commits::elab02_ac5_commit_s_selector_not_const_drive_checks` passes (`lang-elab-digital`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_digital/commits.rs`
@@ -11060,7 +11060,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C418 (ELAB-12 AC 3): `closure_environment::elab12_ac3_closure_captured_param_host_sets_recompute_environment` passes (`api-params`)
+- [ ] C418 (ELAB-12 AC 3): `closure_environment::elab12_ac3_closure_captured_param_host_sets_computes_environment_again` passes (`api-params`)
 
 **Tests**: integration: `crates/piperine-api/tests/params/closure_environment.rs`
 **Gate**: Build; Run api-params
@@ -15969,13 +15969,13 @@ Proof: run lang-elab-values | test closures::elab01_ac4_call_chain_through_envir
 Proof: run lang-elab-values | test elaboration_values::elab02_ac1_elaboration_value_chosen_run_time_called_read ... ok
 
 **C109** - WHEN `mem[addr as usize] <- 7;` is written with `addr` a signal THEN the system SHALL commit to the element the index selects. (ELAB-02, AC 2)
-Proof: run lang-elab-digital | test commits::elab02_ac2_mem_addr_usize_7_written_addr_signal ... ok
+Proof: run lang-elab-digital | test commits::elab02_ac2_memory_address_usize_7_written_address_signal ... ok
 
 **C110** - IF the index of a dispatched commit or read is out of range in the run THEN the run SHALL fail with `E0105`, a literal index (`xs[7] <- 7;`) included. (ELAB-02, AC 3)
 Proof: run lang-elab-digital | test commits::elab02_ac3_index_dispatched_commit_read_out_range_run ... ok
 
 **C111** - WHEN a guarded commit `if D > 0 { ys[0] <- acc; }` is elaborated at `D = 0` THEN the system SHALL accept it. (ELAB-02, AC 4)
-Proof: run lang-elab-digital | test commits::elab02_ac4_guarded_commit_d_0_ys_0_acc ... ok
+Proof: run lang-elab-digital | test commits::elab02_ac4_guarded_commit_d_0_outputs_0_accumulator ... ok
 
 **C112** - WHEN a commit's selector is not `const` THEN the drive checks `E0220`, `E0221` and `E0222` SHALL count it as a commit of every leaf of its set. (ELAB-02, AC 5)
 Proof: run lang-elab-digital | test commits::elab02_ac5_commit_s_selector_not_const_drive_checks ... ok
@@ -16898,7 +16898,7 @@ Proof: run lang-elab-analog | test closure_params::elab12_ac1_module_calls_param
 Proof: run lang-elab-analog | test closure_params::elab12_ac2_ddx_f_v_a_v_a_closure_param ... ok
 
 **C418** - WHEN the closure captured a param of the placer and the host `set`s that param THEN the system SHALL recompute the environment, the captured param SHALL stay settable (`structural false`), and the leaf SHALL stay fixed. (ELAB-12, AC 3)
-Proof: run api-params | test closure_environment::elab12_ac3_closure_captured_param_host_sets_recompute_environment ... ok
+Proof: run api-params | test closure_environment::elab12_ac3_closure_captured_param_host_sets_computes_environment_again ... ok
 
 **C419** - IF the closure bound to a param probes a node it captured, reads a carrier it captured, or reads `now()` or `temperature()` THEN the system SHALL report `E0321`, or `E0323` for an `analysis`-stage read. (ELAB-12, AC 4)
 Proof: run lang-types-analog | test closure_params::elab12_ac4_bound_closure_probes_captured_node_reads_now ... ok
