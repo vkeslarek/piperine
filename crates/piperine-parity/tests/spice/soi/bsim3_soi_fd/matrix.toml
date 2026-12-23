@@ -721,9 +721,11 @@ quantities = ["i(vd1)", "i(vd2)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "ngspice's tests/bsim3soifd/RampVg2.cir: the body potential @m1[vbs] its print line reads"
+condition = "ngspice's tests/bsim3soifd/RampVg2.cir: the body potential @m1[vbs] its print line reads, over one pulse of the gate; ngspice-47 leaves the floating body's own unknown at 0 V in every mode and evaluates at Vbs0eff (b3soifdld.c 1090), and so does the module"
 analysis = "tran"
-reason = "the floating body is a signal inside the device module; the walker reads a reported value (`@m1[name=device.name]`, SPM-17) at an operating point only, and RampVg2 is a transient, so the drain voltage of the case ramp_vg2 is compared instead (the case reported_quantities compares reported values at an operating point)"
+case = "ramp_vg2_body"
+quantities = ["@m1[vbs=device.vbs]"]
+contract = "TRAN_VOLTAGE"
 
 [[cell]]
 condition = "ngspice's tests/bsim3soifd/ring51.cir: the supply sweep"
