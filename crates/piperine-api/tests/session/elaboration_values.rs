@@ -143,3 +143,18 @@ fn a_filtered_sequence_is_numbered_by_one_walk() {
     let wanted = [("other", 22.0), ("both", 26.0), ("first", 360.0), ("known", 8.0), ("blocks", 2227550.0), ("zipped", 26.0)];
     assert_eq!(ValueDesign::emitted(design), wanted.map(|(name, value)| (name.to_string(), value)));
 }
+
+#[test]
+fn a_const_iterator_is_read_in_the_run() {
+    // T885 (H.7 rule 1): `ODD` is 1, 3, 5, 7 and `n` is 4. Mapped: 4 * 16 = 64. Numbered: 0 + 3 + 10 + 21 = 34. The `for` adds 1 + 3 + 5 +
+    // 7 = 16, and 4 more. Passed to a function and zipped with 10, 20: 1 * 10 + 3 * 20 = 70. `NONE` has no element: n = 4 stays
+    let design = "const ODD: Iterator<u32> = (0u32..8).filter(|x| x % 2 == 1);\nconst NONE: Iterator<u32> = (0u32..8).filter(|x| x > 9);\n\
+                  fn zipped(i: Iterator<u32>) -> u32 { i.zip([10u32, 20]).fold(0u32, |a, (x, y)| a + x * y) }\n\
+                  module Top() { signal n: Bit<u32> = 4; signal o: [Bit<u32>; 5] = [0; 5]; }\n\
+                  digital for Top {\n\
+                  on at(1u) { o[0] <- ODD.map(|x| x * n).sum(); o[1] <- ODD.enumerate().fold(n - 4, |a, (k, x)| a + (k as u32) * x);\n\
+                  let t = n; for x in ODD { t += x; } o[2] <- t; o[3] <- zipped(if n > 3 { ODD } else { NONE }); o[4] <- NONE.fold(n, |a, x| a + x); }\n\
+                  on at(1500n) { emit(\"r\", mapped: o[0] as f64, numbered: o[1] as f64, looped: o[2] as f64, zipped: o[3] as f64, none: o[4] as f64); }\n}\n";
+    let wanted = [("mapped", 64.0), ("numbered", 34.0), ("looped", 20.0), ("zipped", 70.0), ("none", 4.0)];
+    assert_eq!(ValueDesign::emitted(design), wanted.map(|(name, value)| (name.to_string(), value)));
+}

@@ -203,4 +203,5 @@ rows are in the ledger and in spec.md's tables, marked PARA REVISÃO.
 - T884: `zip` of a filtered sequence was `P0001` before T882, which searched for each element from the start; each side is walked once,
   as H.7 rule 4 says. An iterator held as a value whose chain numbers filtered elements (`enumerate` or `zip` after a `filter`) gathers
   them where it is made: the closures before that point run there, once each, not when a consumer asks.
+- T885: a `const` of type `Iterator<T>` read in run code was `E0180` (a composite with no constant form); its elements are constants.
 - T883 (not written): a bundle bound by a `let`, returned or chosen is still `E0264`, against §7 rule 9.

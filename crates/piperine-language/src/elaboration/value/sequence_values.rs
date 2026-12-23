@@ -10,12 +10,13 @@
 //!   `(true, element)`, or `(false, zero)` where a `filter` left the element out. `at` captures by value the sources, evaluated once
 //!   where the iterator is made, and what the closures of its adaptors read. A closure runs when a position is asked (H.7 rule 4);
 //!   the ones before an `enumerate` or a `zip` of filtered elements run once where the iterator is made, which gathers what passes
-//!   (`filtered_sequences.rs`): no closure has an effect, so when one runs shows nowhere but in how often it does.
+//!   (`filtered_sequences.rs`); the closures of a `const` ran when it was folded, and its elements are constants: no closure has an effect, so when one runs shows nowhere but in how often it does.
 
 use super::iterators::{LoopBody, SequenceReading};
 use super::ValueLowering;
-use piperine_ir::{BinaryOp, Expression, ExpressionId as LoweredExpr, IrOrigin, Place, Statement, StatementId as LoweredStmt, UnaryOp, ValueType};
+use piperine_ir::{BinaryOp, BuildFunctionSpec, Expression, ExpressionId as LoweredExpr, IrOrigin, Local, Place, Statement, StatementId as LoweredStmt, UnaryOp, ValueType};
 
+use crate::elaboration::constants::ConstTree;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::msl::Span;
 use crate::pom::{BodyExpressionId, BodyExpressionKind, DeclarationId, DeclarationKind, PomResolution};
@@ -176,6 +177,31 @@ impl ValueLowering<'_, '_, '_> {
         scope.analog.nesting -= 1;
         let function = self.emit(Expression::Closure { params: vec![position], body: body? }, function_type.clone(), origin.clone());
         Some(vec![prepared.length, function])
+    }
+
+    /// The iterator of type `ty` a `const` folded to `elements`: its length, and a function of the design that reads the constants
+    /// by position. `None` for a type that is no iterator's, or an element with no constant form at its type.
+    pub(super) fn constant_iterator(&mut self, elements: &[ConstTree], ty: &ValueType, origin: &IrOrigin) -> Option<LoweredExpr> {
+        let (function_type, given) = Self::function_of_positions(ty)?;
+        let ValueType::Tuple(parts) = given else { return None };
+        let element = parts.last()?;
+        let body = if elements.is_empty() {
+            self.zero(given, origin.clone())?
+        } else {
+            let held = elements.iter().map(|part| self.tree_expression(part, element, origin)).collect::<Option<Vec<_>>>()?;
+            let array = self.emit(Expression::Array(held), ValueType::Array(Box::new(element.clone()), elements.len() as u64), origin.clone());
+            let index = self.emit(Expression::Local(0), ValueType::UnsignedInteger(64), origin.clone());
+            let read = self.emit(Expression::Index { expression: array, index }, element.clone(), origin.clone());
+            let present = self.emit(Expression::Bool(true), ValueType::Bool, origin.clone());
+            self.emit(Expression::Tuple(vec![present, read]), given.clone(), origin.clone())
+        };
+        let id = self.state.functions.variants.reserve_synthetic(given.clone());
+        let position = Local { name: "position".to_string(), value_type: ValueType::UnsignedInteger(64), mutable: false };
+        let name = format!("constant_iterator$fn{}", id.index());
+        self.state.functions.variants.fill_synthetic(id, BuildFunctionSpec { name, origin: origin.clone(), params: vec![position.clone()], return_type: given.clone(), locals: vec![position], body });
+        let function = self.emit(Expression::FunctionRef(id), function_type.clone(), origin.clone());
+        let length = self.count_of(elements.len() as u64, origin);
+        Some(self.emit(Expression::Tuple(vec![length, function]), ty.clone(), origin.clone()))
     }
 
     /// The type of the function of the iterator type `ty`, and the type of what that function gives.

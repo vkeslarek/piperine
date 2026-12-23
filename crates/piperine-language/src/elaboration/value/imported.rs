@@ -63,6 +63,8 @@ impl ValueLowering<'_, '_, '_> {
             (ConstTree::Scalar(TypeConstant::Wide(id)), _) => Some(self.emit(Expression::Wide(*id), ty.clone(), origin.clone())),
             (ConstTree::Scalar(TypeConstant::Aggregate(_)), _) => None,
             (ConstTree::Composite { kind: CompositeKind::Range { .. }, .. }, _) => self.tree_expression(&Self::range_tree(tree)?, ty, origin),
+            // an iterator folds to its elements
+            (ConstTree::Composite { kind: CompositeKind::Array, parts }, ValueType::Tuple(_)) => self.constant_iterator(parts, ty, origin),
             (ConstTree::Composite { kind, parts }, _) => {
                 let kind = &self.folded_kind(kind, parts)?;
                 let wanted = match (kind, ty) {
