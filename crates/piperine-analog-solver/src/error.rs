@@ -172,10 +172,10 @@ pub enum AnalogError {
         drives: Vec<String>,
     },
 
-    /// The host's cancel flag was set: the transient ended after the accepted step at `time`. Nothing failed.
-    #[error("Transient: cancelled at t = {time:e} s")]
+    /// The host's cancel flag was set and the analysis ended between two solves. Nothing failed.
+    #[error("cancelled at t = {time:e} s")]
     Cancelled {
-        /// The time of the last accepted step, seconds.
+        /// The time of the last accepted step of a transient, seconds; 0 for any other analysis.
         time: f64,
     },
 

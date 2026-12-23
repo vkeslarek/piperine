@@ -327,6 +327,7 @@ impl<'a> DcSolver<'a> {
             self.homotopy_strategy = outcome.strategy;
             return Ok(outcome.solution);
         }
+        self.system.context.refuse_cancelled(0.0)?;
         let policy = self.policy.clone();
         let tolerances = self.system.context.tolerances.clone();
         self.solver.solve_with_strategy(&mut self.system, self.plan.newton(), &tolerances, &policy)
@@ -393,6 +394,7 @@ impl<'a> DcSolver<'a> {
 
 impl HomotopyDriver for DcSolver<'_> {
     fn newton(&mut self) -> crate::circuit::result::Result<ndarray::Array1<f64>> {
+        self.system.context.refuse_cancelled(0.0)?;
         self.newton_calls += 1;
         let policy = self.policy.clone();
         let tolerances = self.system.context.tolerances.clone();

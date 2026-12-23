@@ -260,6 +260,7 @@ impl<'a> AcSolver<'a> {
         let mut data = Vec::new();
 
         for &f_hz in frequencies.iter() {
+            self.system.context.refuse_cancelled(0.0)?;
             self.system.frequency = f_hz;
 
             let max_iter = self.policy.max_iter;

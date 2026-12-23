@@ -199,6 +199,11 @@ impl<'a> TransientSolver<'a> {
         self.plan = plan;
     }
 
+    /// The flag that stops this run: the options' own, or else the context's.
+    fn cancel_flag(&self) -> Option<std::sync::Arc<std::sync::atomic::AtomicBool>> {
+        self.options.cancel.clone().or_else(|| self.system.context.cancel.clone())
+    }
+
     /// Validate the `ProbeSelection` against the assembled circuit at setup
     /// time. Each `(instance path, observable name)` request must
     /// name an instance that exists and a term or `VAR` watch of its shape —
@@ -670,7 +675,7 @@ impl TransientSolver<'_> {
         let nets = hooks.nets(&self.system.circuit.abi);
         let TransientRun { run, settled } = analog;
         let options = ProtocolOptions { max_rounds: self.system.context.max_rounds, ..ProtocolOptions::new(run.sample_point) };
-        let cancel = self.options.cancel.clone();
+        let cancel = self.cancel_flag();
         let protocol = Protocol::new(side, TransientSide { tran: self, run, settled }, options);
         let mut protocol = hooks.install(protocol, nets.as_deref().unwrap_or(&[]));
         if let Some(flag) = cancel {
