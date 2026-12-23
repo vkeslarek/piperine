@@ -56,9 +56,20 @@ impl Bench {
         Self::built(fixture, path, overrides, &Self::settings(fixture))
     }
 
+    /// The design of the virtual files `sources` (each a name and its text, the first the root) as the compiled design,
+    /// reported under the name `fixture` and built into the cache [`load_file`](Self::load_file) builds into.
+    pub fn load_sources(fixture: &str, sources: Vec<(String, String)>) -> Bench {
+        let design = sources.into_iter().fold(Design::builder(), |builder, (name, text)| builder.source(name, text)).build();
+        Self::bound(fixture, &design, &StructuralOverrides::none(), &Self::settings(fixture))
+    }
+
     /// The twin text at `path` elaborated under `overrides`, compiled with `settings` and bound.
     fn built(fixture: &str, path: impl Into<PathBuf>, overrides: &StructuralOverrides, settings: &Settings) -> Bench {
-        let design = Design::builder().root_file(path).build();
+        Self::bound(fixture, &Design::builder().root_file(path).build(), overrides, settings)
+    }
+
+    /// `design` elaborated under `overrides`, compiled with `settings` and bound.
+    fn bound(fixture: &str, design: &Design, overrides: &StructuralOverrides, settings: &Settings) -> Bench {
         if !design.diagnostics().is_empty() {
             Self::fail(fixture, "parse", design.diagnostics());
         }
@@ -66,10 +77,10 @@ impl Bench {
         let [top] = tops.as_slice() else {
             panic!("{fixture}: stage `parse`: expected one module without a port, found {tops:?}");
         };
-        if let Err(found) = Types::check(&design, top) {
+        if let Err(found) = Types::check(design, top) {
             Self::fail(fixture, "typeck", &found);
         }
-        let ir = Elaborator::new(&design).run_with(top, overrides).unwrap_or_else(|found| Self::fail(fixture, "elaborate", &found));
+        let ir = Elaborator::new(design).run_with(top, overrides).unwrap_or_else(|found| Self::fail(fixture, "elaborate", &found));
         let transpiler = Transpiler::new(Arc::new(ir.clone())).unwrap_or_else(|error| panic!("{fixture}: stage `transpile`: {error}"));
         let compiled = transpiler.compile(settings).unwrap_or_else(|error| panic!("{fixture}: stage `compile`: {error}"));
         let circuit = compiled.circuit().unwrap_or_else(|error| panic!("{fixture}: stage `bind`: {error}"));

@@ -1,30 +1,22 @@
 //! Scope: the parity of the lines of `std::spice::line` with ngspice-47 (design §6.2): the matrix of each device
 //! walked against the real oracle, every cell compared under its contract.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
-use piperine_parity::ngspice::Ngspice;
 use piperine_parity::project::ParityProject;
 use piperine_parity::spice::twin_trace::TwinTrace;
-use piperine_parity::spice::walker::MatrixWalker;
 
+use super::family_matrix::FamilyMatrix;
 use super::function_grid::FunctionGrid;
 
 /// The matrices of the lines: `tests/spice/line/<device>`.
 struct LineMatrix;
 
 impl LineMatrix {
-    /// The directory of the matrix of `device`.
-    fn directory(device: &str) -> PathBuf {
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spice/line").join(device)
-    }
-
     /// Walks the matrix of `device` against ngspice-47 and returns the number of cells and of comparisons.
     fn walk(device: &str) -> (usize, usize) {
-        let walker = MatrixWalker::new(&Self::directory(device), Ngspice::from_environment()).expect("the matrix is complete");
-        let walked = walker.walk().unwrap_or_else(|failure| panic!("{failure}"));
-        (walked.len(), walked.iter().map(|cell| cell.comparisons).sum())
+        FamilyMatrix::totals(FamilyMatrix::walk("line", device))
     }
 }
 

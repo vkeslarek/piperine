@@ -4,9 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
-use piperine_parity::ngspice::Ngspice;
-use piperine_parity::spice::walker::MatrixWalker;
-
+use super::family_matrix::FamilyMatrix;
 use super::host_operating_point::ExceededLimit;
 
 /// The matrices of the silicon-on-insulator transistors: `tests/spice/soi/<matrix>`.
@@ -18,11 +16,6 @@ impl SoiMatrix {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spice/soi").join(name)
     }
 
-    /// The walker of the matrix `name` against ngspice-47.
-    fn walker(name: &str) -> MatrixWalker {
-        MatrixWalker::new(&Self::directory(name), Ngspice::from_environment()).expect("the matrix is complete")
-    }
-
     /// Walks the matrix `name` and returns the number of cells and of comparisons.
     pub(super) fn walk(name: &str) -> (usize, usize) {
         Self::walk_without(name, &[])
@@ -31,14 +24,13 @@ impl SoiMatrix {
     /// Walks the matrix `name` but for the ring oscillators `split`, whose runs are tests of their own ([`ring`](Self::ring)),
     /// and returns the number of cells and of comparisons.
     fn walk_without(name: &str, split: &[&str]) -> (usize, usize) {
-        let walked = Self::walker(name).walk_without(split).unwrap_or_else(|failure| panic!("{failure}"));
-        (walked.len(), walked.iter().map(|cell| cell.comparisons).sum())
+        FamilyMatrix::totals(FamilyMatrix::walk("soi", name).without(split).unwrap_or_else(|refusal| panic!("{refusal}")))
     }
 
     /// Walks the one ring oscillator `case` of the matrix `name`, the heaviest of its cells, and returns the number of
     /// comparisons.
     fn ring(name: &str, case: &str) -> usize {
-        Self::walker(name).walk_case(case).unwrap_or_else(|failure| panic!("{failure}")).iter().map(|cell| cell.comparisons).sum()
+        FamilyMatrix::totals(FamilyMatrix::walk("soi", name).only(case).unwrap_or_else(|refusal| panic!("{refusal}"))).1
     }
 }
 

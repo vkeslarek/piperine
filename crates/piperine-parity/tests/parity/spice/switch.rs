@@ -6,9 +6,9 @@ use std::path::{Path, PathBuf};
 
 use piperine_parity::bench::Bench;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
-use piperine_parity::ngspice::Ngspice;
-use piperine_parity::spice::walker::MatrixWalker;
 use piperine_solver::prelude::{AcSweepAnalysisOptions, AnalysisContext, NodeIdentifier, NoiseAnalysisOptions};
+
+use super::family_matrix::FamilyMatrix;
 
 /// The matrices of the switches: `tests/spice/switch/<matrix>`.
 struct SwitchMatrix;
@@ -21,9 +21,7 @@ impl SwitchMatrix {
 
     /// Walks the matrix `matrix` against ngspice-47 and returns the number of cells and of comparisons.
     fn walk(matrix: &str) -> (usize, usize) {
-        let walker = MatrixWalker::new(&Self::directory(matrix), Ngspice::from_environment()).expect("the matrix is complete");
-        let walked = walker.walk().unwrap_or_else(|failure| panic!("{failure}"));
-        (walked.len(), walked.iter().map(|cell| cell.comparisons).sum())
+        FamilyMatrix::totals(FamilyMatrix::walk("switch", matrix))
     }
 }
 

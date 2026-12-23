@@ -9,11 +9,11 @@ use piperine_api::{ApiProject, ApiRecordField, Record, RequestOverrides, Session
 use piperine_parity::bench::Bench;
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
-use piperine_parity::ngspice::Ngspice;
 use piperine_parity::sinks::Kept;
 use piperine_parity::source::run::SourceRun;
-use piperine_parity::spice::walker::MatrixWalker;
 use piperine_solver::prelude::{AcSweepAnalysisOptions, AnalysisContext};
+
+use super::family_matrix::FamilyMatrix;
 
 /// The matrices of the bipolar transistors: `tests/spice/bipolar/<matrix>`.
 pub(super) struct BipolarMatrix;
@@ -26,9 +26,7 @@ impl BipolarMatrix {
 
     /// Walks the matrix `name` against ngspice-47 and returns the number of cells and of comparisons.
     pub(super) fn walk(name: &str) -> (usize, usize) {
-        let walker = MatrixWalker::new(&Self::directory(name), Ngspice::from_environment()).expect("the matrix is complete");
-        let walked = walker.walk().unwrap_or_else(|failure| panic!("{failure}"));
-        (walked.len(), walked.iter().map(|cell| cell.comparisons).sum())
+        FamilyMatrix::totals(FamilyMatrix::walk("bipolar", name))
     }
 }
 

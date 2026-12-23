@@ -1,8 +1,8 @@
 //! Walks one part of a matrix of the SPICE models against ngspice in a process of its own, and reports every cell:
 //! `walk_matrix <family/matrix> <part>/<parts> [<case> ...] [-<case> ...]`. The named cases are the only ones walked,
 //! or, with none named, every case but those written with a `-`; of them this process takes each `parts`-th from the
-//! `part`-th on, counted from 1. A cell that fails does not end the walk, as it does in the matrix's own test; the exit
-//! status is a failure when one did.
+//! `part`-th on, counted from 1. A cell that fails does not end the walk; the exit status is a failure when one did. The
+//! lines are those of `CaseReport`, which the matrix's own test reads: it runs this program for each of its parts.
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
@@ -10,6 +10,8 @@ use std::process::ExitCode;
 use std::time::Instant;
 
 use piperine_parity::ngspice::Ngspice;
+use piperine_parity::spice::case_report::CaseReport;
+use piperine_parity::spice::matrix::Matrix;
 use piperine_parity::spice::walker::MatrixWalker;
 
 /// The part of a matrix one process walks.
@@ -42,9 +44,10 @@ impl MatrixPart {
         Ok(MatrixPart { matrix: matrix.clone(), part, parts, named, left_out })
     }
 
-    /// The cases of `walker`'s matrix this process walks. A name no case has is refused, so a renamed case is not lost.
-    fn cases(&self, walker: &MatrixWalker) -> Result<Vec<String>, String> {
-        let every = walker.cases();
+    /// The cases of the matrix in `directory` this process walks. A name no case has is refused, so a renamed case is not lost.
+    fn cases(&self, directory: &Path) -> Result<Vec<String>, String> {
+        let matrix = Matrix::read(directory).map_err(|refusal| refusal.to_string())?;
+        let every = matrix.cases();
         if let Some(unknown) = self.named.iter().chain(&self.left_out).find(|name| !every.contains(&name.as_str())) {
             return Err(format!("no cell of {} has the case `{unknown}`", self.matrix));
         }
@@ -52,16 +55,16 @@ impl MatrixPart {
         Ok(every.into_iter().filter(taken).skip(self.part - 1).step_by(self.parts).map(String::from).collect())
     }
 
-    /// The most memory this process has held, as Linux states it; empty elsewhere.
-    fn peak_memory() -> String {
+    /// The most memory this process has held, as Linux states it [KiB]; 0 elsewhere.
+    fn peak_kibibytes() -> u64 {
         let status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
-        status.lines().find_map(|line| line.strip_prefix("VmHWM:")).map(|size| size.trim().to_string()).unwrap_or_default()
+        status.lines().find_map(|line| line.strip_prefix("VmHWM:")).and_then(|size| size.split_whitespace().next()?.parse().ok()).unwrap_or(0)
     }
 
-    /// What the cells of `case` came to: the number of comparisons, or the text of the failure.
-    fn outcome(walker: &MatrixWalker, case: &str) -> Result<usize, String> {
+    /// What the cells of `case` came to: the number of cells and of comparisons, or the text of the failure.
+    fn outcome(walker: &MatrixWalker, case: &str) -> Result<(usize, usize), String> {
         match catch_unwind(AssertUnwindSafe(|| walker.walk_case(case))) {
-            Ok(walked) => walked.map(|cells| cells.iter().map(|cell| cell.comparisons).sum()),
+            Ok(walked) => walked.map(|cells| (cells.len(), cells.iter().map(|cell| cell.comparisons).sum())),
             Err(payload) => Err(payload
                 .downcast_ref::<String>()
                 .cloned()
@@ -70,23 +73,28 @@ impl MatrixPart {
         }
     }
 
-    /// Walks the part, a line for each case, and returns the number of cases that failed.
+    /// The report of `case`, walked now.
+    fn report(walker: &MatrixWalker, case: String) -> CaseReport {
+        let started = Instant::now();
+        let outcome = Self::outcome(walker, &case);
+        let seconds = started.elapsed().as_secs_f64();
+        let ((cells, comparisons), failure) = match outcome {
+            Ok(walked) => (walked, None),
+            Err(failure) => ((0, 0), Some(failure)),
+        };
+        CaseReport { case, cells, comparisons, seconds, peak_kibibytes: Self::peak_kibibytes(), failure }
+    }
+
+    /// Walks the part, a report for each case, and returns the number of cases that failed.
     fn walk(&self) -> Result<usize, String> {
         let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spice").join(&self.matrix);
         let walker = MatrixWalker::new(&directory, Ngspice::from_environment())?;
         let mut failed = 0;
-        for case in self.cases(&walker)? {
-            let started = Instant::now();
-            let outcome = Self::outcome(&walker, &case);
-            let spent = started.elapsed().as_secs_f64();
-            let peak = Self::peak_memory();
-            match outcome {
-                Ok(comparisons) => println!("PASS {}/{case}: {comparisons} comparisons, {spent:.1} s, peak {peak}", self.matrix),
-                Err(failure) => {
-                    failed += 1;
-                    println!("FAIL {}/{case}: {spent:.1} s, peak {peak}\n{failure}", self.matrix);
-                }
-            }
+        for case in self.cases(&directory)? {
+            println!("{}", CaseReport::started(&case));
+            let report = Self::report(&walker, case);
+            println!("{}", report.lines());
+            failed += usize::from(report.failure.is_some());
         }
         Ok(failed)
     }
