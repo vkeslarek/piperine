@@ -8966,7 +8966,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [x] `control::q1c_gives_31_for_g_of_10_at_n_7` passes on today's tree (`lang-elab-values`), recorded
+- [ ] `control::q1c_gives_31_for_g_of_10_at_n_7` passes on today's tree (`lang-elab-values`), recorded
 
 **Tests**: integration: `crates/piperine-language/tests/elab_values/control.rs`
 **Gate**: Build; Run lang-elab-values
@@ -9380,7 +9380,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [x] C108 (ELAB-02 AC 1): `elaboration_values::elab02_ac1_elaboration_value_chosen_run_time_called_read` passes (`lang-elab-values`)
+- [ ] C108 (ELAB-02 AC 1): `elaboration_values::elab02_ac1_elaboration_value_chosen_run_time_called_read` passes (`lang-elab-values`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_values/elaboration_values.rs`
 **Gate**: Build; Run lang-elab-values
@@ -9399,7 +9399,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [x] `control::q1c_gives_31_for_g_of_10_at_n_7` passes (`lang-elab-values`)
+- [ ] `control::q1c_gives_31_for_g_of_10_at_n_7` passes (`lang-elab-values`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_values/control.rs`
 **Gate**: Build; Run lang-elab-values
@@ -9418,7 +9418,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [x] C148 (EVAL-01 AC 6): `options::eval01_ac6_represent_option_ir_ordinary_enum_tag_payload` passes (`lang-elab-values`)
+- [ ] C148 (EVAL-01 AC 6): `options::eval01_ac6_represent_option_ir_ordinary_enum_tag_payload` passes (`lang-elab-values`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_values/options.rs`
 **Gate**: Build; Run lang-elab-values
