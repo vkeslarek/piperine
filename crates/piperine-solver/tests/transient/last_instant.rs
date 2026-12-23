@@ -80,6 +80,34 @@ fn a_sweep_starts_from_the_discrete_state() {
 }
 
 #[test]
+fn a_sweep_point_starts_from_the_one_before() {
+    // §16.1 rule 5: v1 through 2 Ohm into i = v^3 - v, so v1 = 2 v^3 - v, with one equilibrium at 1 V, v = 1, and three
+    // at 0 V, v = 0 and v = +-1/sqrt(2). The run ends at v1 = -1 V, v = -1: the first point starts there and takes the
+    // lower branch at 0 V; after the point at 1 V, the point at 0 V takes the upper one
+    let mut b = CircuitBuilder::new("bistable");
+    let gnd = b.ground();
+    let (top, mid) = (b.node("top"), b.node("mid"));
+    CircuitBuilding::add_voltage_source(&mut b, "v1", -1.0, &top, &gnd);
+    CircuitBuilding::add_resistor(&mut b, "r1", 2.0, &top, &mid);
+    b.device(FixtureModules::all().cubic, "cube", &[("k", ParamValue::Real(1.0))], &[BindPort::Node(mid.clone()), BindPort::Node(gnd.clone())]);
+    CircuitBuilding::add_resistor(&mut b, "negative", -1.0, &mid, &gnd);
+    let mut run = InstantBench::over(b.build().expect("build"), 1.0e-6, AnalysisContext::default());
+    run.advance(None);
+    assert!((run.voltage("mid") + 1.0).abs() < 1.0e-6, "the run ends on the lower branch: {}", run.voltage("mid"));
+    let before = run.bytes();
+    let branch = std::f64::consts::FRAC_1_SQRT_2;
+    // the last sweep is the first again: nothing of the one between is left to start from
+    for (points, want) in [(vec![0.0], vec![-branch]), (vec![1.0, 0.0], vec![1.0, branch]), (vec![0.0], vec![-branch])] {
+        let log = HandLog::default();
+        run.analyze(&InstantAnalysis::Dc { path: "v1".into(), param: "dc".into(), points }, &log).expect("a sweep");
+        let got: Vec<f64> = log.points.borrow().iter().map(|point| point.unknown(&mid)).collect();
+        assert_eq!(got.len(), want.len());
+        assert!(got.iter().zip(&want).all(|(got, want)| (got - want).abs() < 1.0e-6), "{got:?} against {want:?}");
+        assert!(run.bytes() == before);
+    }
+}
+
+#[test]
 fn a_point_of_a_sweep_writes_several_params() {
     // v(c) = vref whatever the resistor, and the diode's branch reads the second write: with r2 = 1 MOhm it takes
     // less current than with the 1 kOhm it is built with
@@ -487,7 +515,7 @@ struct RunBytes {
     /// The assembly whole: slots, evaluations, limits, histories, watches, stage. Its text writes every `f64` so that
     /// two different ones differ.
     assembly: String,
-    /// The host's writes, and those the next analysis commits.
+    /// The host's writes, those the next analysis commits, and where the next point of a sweep starts.
     writes: String,
     /// The values the converter is bound with.
     given: String,
@@ -631,7 +659,7 @@ impl InstantBench {
         let bound = circuit.bound();
         RunBytes {
             assembly: format!("{:?}", bound.analog),
-            writes: format!("{:?} {:?}", bound.host_writes, bound.host_changes),
+            writes: format!("{:?} {:?} {:?}", bound.host_writes, bound.host_changes, bound.sweep_solution),
             given: format!("{:?}", circuit.given("dac")),
             at: format!("{:?}", self.live.at()),
             solution: (0..).map_while(|index| view.unknown(index)).map(f64::to_bits).collect(),

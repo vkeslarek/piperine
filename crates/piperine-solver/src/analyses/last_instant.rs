@@ -191,7 +191,8 @@ struct InstantRun<'r> {
 }
 
 impl InstantRun<'_> {
-    /// One more instant, solved from the transient's solution. `more_points` says another point of a sweep follows, so
+    /// One more instant, solved from the transient's solution, or from the point before when a sweep has one (§16.1
+    /// rule 5). `more_points` says another point of a sweep follows, so
     /// the settle commits this one holds land at it (§15 S6).
     fn operating_point(&mut self, more_points: bool) -> Result<DcAnalysisResult> {
         let mut dc = DcSolver::at_instant(self.circuit, self.context.clone(), self.point, self.observer)?.followed_by_another_point(more_points);
@@ -253,6 +254,8 @@ struct RunAside {
     host_writes: Vec<(DigitalNetId, Vec<u8>)>,
     /// The host's writes the next analysis would commit: they are not this one's.
     host_changes: Vec<(DigitalNetId, Vec<u8>)>,
+    /// Where the next point of a sweep would start: not the first point of this one.
+    sweep_solution: Option<Vec<f64>>,
     /// What the instances are bound from, whose values a sweep writes; `None` for an analysis that writes none.
     recipe: Option<Recipe>,
 }
@@ -270,6 +273,7 @@ impl RunAside {
             assembly: bound.analog.set_aside(),
             host_writes: bound.host_writes.clone(),
             host_changes: std::mem::take(&mut bound.host_changes),
+            sweep_solution: bound.sweep_solution.take(),
             recipe,
         })
     }
@@ -310,12 +314,13 @@ impl RunAside {
 
     /// Puts the state of `run` back.
     fn put_back(self, run: &mut LiveTransient) {
-        let RunAside { mut parts, engine, assembly, host_writes, host_changes, recipe } = self;
+        let RunAside { mut parts, engine, assembly, host_writes, host_changes, sweep_solution, recipe } = self;
         parts.digital.engine_mut().put_back(engine);
         let bound = &mut run.circuit.abi;
         bound.analog.put_back(assembly);
         bound.host_writes = host_writes;
         bound.host_changes = host_changes;
+        bound.sweep_solution = sweep_solution;
         if let Some(recipe) = recipe {
             run.circuit.recipe = recipe;
         }
