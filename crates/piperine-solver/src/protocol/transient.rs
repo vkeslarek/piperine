@@ -71,7 +71,7 @@ pub enum Ended {
 }
 
 /// The owner's protocol over a discrete and an analog side.
-pub struct Protocol<D: DigitalSide, A: AnalogSide> {
+pub struct Protocol<'s, D: DigitalSide, A: AnalogSide> {
     pub(super) discrete: D,
     pub(super) analog: A,
     pub(super) options: ProtocolOptions,
@@ -85,7 +85,7 @@ pub struct Protocol<D: DigitalSide, A: AnalogSide> {
     /// time handed to it is `(tick - epoch)` ticks long, so it stays small however long the run.
     pub(super) epoch: Tick,
     pub(super) in_transient: bool,
-    pub(super) delivery: SinkDelivery,
+    pub(super) delivery: SinkDelivery<'s>,
     /// The time a `FINISH` ended the run at, if one did.
     pub(super) finished: Option<f64>,
     /// The operating point has started the discrete side.
@@ -151,9 +151,9 @@ struct TransientCheckpoint<D, A> {
     sink: usize,
 }
 
-impl<D: DigitalSide, A: AnalogSide> Protocol<D, A> {
+impl<'s, D: DigitalSide, A: AnalogSide> Protocol<'s, D, A> {
     /// Starts a protocol at time zero with the given sides and resolution.
-    pub fn new(discrete: D, analog: A, options: ProtocolOptions) -> Protocol<D, A> {
+    pub fn new(discrete: D, analog: A, options: ProtocolOptions) -> Protocol<'s, D, A> {
         Protocol {
             discrete,
             analog,
@@ -175,7 +175,7 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<D, A> {
 
     /// Hands every accepted step of a transient to `observer`, after the sink has the
     /// observations up to its time.
-    pub fn with_step_observer(mut self, observer: Box<dyn StepObserver>) -> Protocol<D, A> {
+    pub fn with_step_observer(mut self, observer: Box<dyn StepObserver>) -> Protocol<'s, D, A> {
         self.observer = Some(observer);
         self
     }
@@ -187,7 +187,7 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<D, A> {
     }
 
     /// Sends every observation to `sink` from now on.
-    pub fn with_sink(mut self, sink: Box<dyn Sink>) -> Protocol<D, A> {
+    pub fn with_sink(mut self, sink: Box<dyn Sink + 's>) -> Protocol<'s, D, A> {
         self.discrete.watch(&sink.interest());
         self.delivery.set_sink(sink);
         self
@@ -442,7 +442,7 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<D, A> {
     }
 }
 
-impl<D: DigitalSide, A: AnalogSide> Protocol<D, A> {
+impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
     /// The tick the run ends on: the tick nearest the stop, by rule T2 of §15, as every time the host gives is
     /// scheduled. Every step ends on the tick grid, so the instant run at a step's end is that tick's own.
     fn stop_tick(&self, stop: f64) -> Result<Tick> {

@@ -176,7 +176,7 @@ impl<'a> AcSolver<'a> {
     pub(crate) fn observed_by(
         circuit: &'a mut CircuitInstance,
         context: AnalysisContext,
-        host: crate::analyses::adapters::HostHooks,
+        host: crate::analyses::adapters::HostHooks<'a>,
     ) -> crate::circuit::result::Result<Self> {
         AnalysisContext::initialize_global();
         circuit.setup_all(&context)?;

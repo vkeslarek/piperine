@@ -3,6 +3,7 @@
 //! the analyses, initializing the process globals once on `build` (MD-06).
 
 use crate::analyses::AnalysisContext;
+use crate::analyses::adapters::HostHooks;
 use piperine_analog_solver::tolerances::Policy;
 use crate::analyses::{ac, dc, noise, tf, transient};
 
@@ -10,15 +11,18 @@ use crate::analyses::{ac, dc, noise, tf, transient};
 
 /// The host entry point: owns the circuit + run configuration, initializes
 /// the process globals once (MD-06), and hands out the five analyses.
-pub struct Solver {
+pub struct Solver<'s> {
     circuit: crate::circuit::instance::CircuitInstance,
     context: AnalysisContext,
     policy: Policy,
     tran_opts: transient::TransientAnalysisOptions,
-    host: crate::analyses::adapters::HostHooks,
+    /// The host's waiters and step observer; its sink is `sink`.
+    host: crate::analyses::adapters::HostHooks<'static>,
+    /// The host's sink, which may borrow from the host: each analysis borrows it in turn.
+    sink: Option<std::cell::RefCell<Box<dyn crate::protocol::Sink + 's>>>,
 }
 
-impl Solver {
+impl<'s> Solver<'s> {
     /// Owns a circuit with default analysis context, policy, and transient options.
     pub fn new(circuit: crate::circuit::instance::CircuitInstance) -> Self {
         Self {
@@ -27,6 +31,7 @@ impl Solver {
             policy: Policy::default(),
             tran_opts: transient::TransientAnalysisOptions::new(1e-3, 1e-6),
             host: Default::default(),
+            sink: None,
         }
     }
 
@@ -51,8 +56,8 @@ impl Solver {
     /// Sends every observation of the analyses of a circuit of devices to
     /// `sink` (ABI §4.2, §6.6): changes, commits, fired crossings, records and
     /// traces, in instant order, each with its path, analysis kind and time.
-    pub fn with_sink(mut self, sink: Box<dyn crate::protocol::Sink>) -> Self {
-        self.host.sink = Some(std::rc::Rc::new(std::cell::RefCell::new(sink)));
+    pub fn with_sink(mut self, sink: Box<dyn crate::protocol::Sink + 's>) -> Self {
+        self.sink = Some(std::cell::RefCell::new(sink));
         self
     }
 
@@ -84,7 +89,7 @@ impl Solver {
     pub fn dc(&mut self) -> crate::circuit::result::Result<dc::DcSolver<'_>> {
         let mut solver = self.circuit.dc(self.context.clone())?;
         solver.policy = self.policy.clone();
-        solver.host = self.host.clone();
+        solver.host = HostHooks::lend(&self.host, &self.sink);
         Ok(solver)
     }
 
@@ -92,20 +97,22 @@ impl Solver {
     pub fn tran(&mut self) -> crate::circuit::result::Result<transient::TransientSolver<'_>> {
         let mut solver = self.circuit.transient(self.tran_opts.clone(), self.context.clone())?;
         solver.policy = self.policy.clone();
-        solver.host = self.host.clone();
+        solver.host = HostHooks::lend(&self.host, &self.sink);
         Ok(solver)
     }
 
     /// Prepares an AC analysis with this solver's policy and host hooks.
     pub fn ac(&mut self) -> crate::circuit::result::Result<ac::AcSolver<'_>> {
-        let mut solver = ac::AcSolver::observed_by(&mut self.circuit, self.context.clone(), self.host.clone())?;
+        let host = HostHooks::lend(&self.host, &self.sink);
+        let mut solver = ac::AcSolver::observed_by(&mut self.circuit, self.context.clone(), host)?;
         solver.policy = self.policy.clone();
         Ok(solver)
     }
 
     /// Prepares a noise analysis with the requested options and host hooks.
     pub fn noise(&mut self, opts: noise::NoiseAnalysisOptions) -> crate::circuit::result::Result<noise::NoiseSolver<'_>> {
-        noise::NoiseSolver::observed_by(&mut self.circuit, opts, self.context.clone(), self.host.clone())
+        let host = HostHooks::lend(&self.host, &self.sink);
+        noise::NoiseSolver::observed_by(&mut self.circuit, opts, self.context.clone(), host)
     }
 
     /// Prepares a transfer function analysis with the requested options.
