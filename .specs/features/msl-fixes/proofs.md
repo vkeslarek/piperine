@@ -78,7 +78,7 @@
 | C69 | `run scat / test map_and_and_then_bind_the_payload ... ok` | pass |
 | C70 | `run scat / test or_takes_the_first_some ... ok` | pass |
 | C71 | `run scat / test then_and_then_some_follow_the_bool ... ok` | pass |
-| C72 | `run evalues / test values::expect_with_a_message_elaboration_cannot_read_is_p0001 ... ok` | pass |
+| C72 | `run evalues / test values::a_str_the_run_chooses_is_read_by_panic_expect_and_a_comparison ... ok` | pass |
 | C73 | `run tcomp / test compound::a_method_missing_from_bool_and_option_is_e0161 ... ok` | pass |
 | C74 | `run scat / test db10_and_db20_run ... ok` | pass |
 | C75 | `run scat / test catalogue::db10_and_db20_type_check_from_the_standard_library ... ok` | pass |

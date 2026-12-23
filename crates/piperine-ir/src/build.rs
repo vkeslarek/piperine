@@ -11,7 +11,7 @@ use crate::real::IrReal;
 use crate::dependencies::DependenciesMemo;
 use crate::model::reading::carrier_uses::CarrierUsesMemo;
 use crate::ids::{AggregateId, WideId, BodyId, ExpressionId, FunctionId, InstanceId, NatureId, IrNetId, NodeId, StatementId, IrTypeId};
-use crate::model::{ObservableNames, UnlistedObservable, UnlistedPlacement, ParamOrigin, AggregateData, WideData, CarrierWindow, EmptyArray, NodeAlias, NodeArray, 
+use crate::model::{ObservableIndex, UnlistedObservable, UnlistedPlacement, ParamOrigin, AggregateData, WideData, CarrierWindow, EmptyArray, NodeAlias, NodeArray, 
     BodyData, BodyNode, Branch, Carrier, Child, ChildValue, ConvolutionSite, TypeConstant, DelaySite, LastAcceptedSite, Derivative, Drive, Event, NoiseSource, Observable, SessionParameter, TraceSite, PartialDerivative, WholeDerivative, Expression, ExpressionData, FunctionData, GenericInstance, Hoisted, InstanceData, Inflow, Ir, Merge, Reach, FrozenParam,
     Local, IrNatureData, NetData, NodeData, NodeRef, IrOrigin, BodyParam, IrQuantity, DigitalReaction, ReprForm, IrResolution, AnalogSite, Statement, Stream, Terminal, TypeData, ValueType,
 };
@@ -176,6 +176,8 @@ pub struct IrBuilder {
     tangents: BTreeMap<FunctionId, FunctionId>,
     /// The function that gives the zero tangent of each enum that holds a value of itself.
     zero_tangents: BTreeMap<IrTypeId, FunctionId>,
+    /// Where each name stands among the named `let`s of each body that lists one.
+    observable_indexes: BTreeMap<BodyId, ObservableIndex>,
 }
 
 impl IrBuilder {
@@ -471,14 +473,16 @@ impl IrBuilder {
     /// the new expression, the last binding; an `analog` `let` named as a param, a port, a signal, an array or a body `let`
     /// of the module is not listed (D-14). Returns whether the name is listed.
     pub fn observable(&mut self, body: BodyId, observable: Observable) -> Result<bool, BuildError> {
-        let data = self.body_data(body)?;
-        let mut reserved: Vec<&str> = data.params.iter().map(|param| param.name.as_str()).collect();
-        reserved.extend(data.nodes.iter().map(|node| node.name.as_str()));
-        reserved.extend(data.carriers.iter().map(|carrier| carrier.name.as_str()));
-        reserved.extend(data.node_arrays.iter().map(|array| array.name.as_str()));
-        reserved.extend(data.empty_arrays.iter().map(|array| array.name.as_str()));
-        let mut names = ObservableNames { reserved, listed: &mut data.observables };
-        Ok(names.list(observable))
+        let count = self.bodies.len();
+        let data = self.bodies.get_mut(body.index()).ok_or(BuildError::BodyOutOfRange { body, count })?;
+        let index = self.observable_indexes.entry(body).or_default();
+        index.reserve(data);
+        Ok(index.list(&mut data.observables, observable))
+    }
+
+    /// How many listed named `let`s the listings of [`observable`](Self::observable) read, over every body: the work they did.
+    pub fn observable_entries_read(&self) -> usize {
+        self.observable_indexes.values().map(ObservableIndex::entries_read).sum()
     }
 
     /// Records that the named `let` `name` of `body` is not listed as an operating-point variable, because its value makes `placement`.

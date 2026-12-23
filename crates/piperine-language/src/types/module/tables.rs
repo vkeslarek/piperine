@@ -1,9 +1,11 @@
 //! The state of module bodies: the `let`s, placements, template reads and `emit` sites being checked.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
 use crate::pom::{DeclarationId, BodyExpressionId};
 
+use super::handles::OwnedNodes;
 use super::record::Records;
 
 /// What checking module bodies (§8) is in the middle of: the `let`s being typed, the placements being connected, the
@@ -34,6 +36,9 @@ pub(in crate::types) struct ModuleTables {
     pub(super) chosen_nodes: BTreeSet<BodyExpressionId>,
     /// The `if`s and `match`es whose result is a node, judged once the whole design is typed (`judge_node_choices`).
     pub(super) node_choices: Vec<BodyExpressionId>,
+    /// The expressions and statements of each declaration, indexed at the first function whose handle uses are checked
+    /// (`handles.rs`).
+    pub(super) owned_nodes: Option<Rc<OwnedNodes>>,
     /// Whether a bundle `struct` is being named as the type of a handle (`references.rs`), where it is no refusal.
     pub(super) naming_bundle: bool,
     /// The `emit` sites seen so far.

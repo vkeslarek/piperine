@@ -18,7 +18,7 @@ pub struct TopDesign {
 impl TopDesign {
     /// The origin every placed item carries: line 1 of `top.msl`.
     fn at() -> IrOrigin {
-        IrOrigin { file: "top.msl".to_string(), line: 1, column: 1 }
+        IrOrigin { file: "top.msl".into(), line: 1, column: 1 }
     }
 
     /// An empty design under its `Top` instance.

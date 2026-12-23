@@ -121,7 +121,7 @@ impl NamedValues {
 impl ValueLowering<'_, '_, '_> {
     /// The value `lower` lowers as a root of its own: in a block that binds the body `let`s it reads and the temporaries its
     /// inlined calls declare.
-    pub(in crate::elaboration) fn lower_rooted(&mut self, scope: &mut ElaboratorScope, lower: impl FnOnce(&mut Self, &mut ElaboratorScope) -> Option<LoweredExpr>) -> Option<LoweredExpr> {
+    pub(in crate::elaboration) fn lower_from_root(&mut self, scope: &mut ElaboratorScope, lower: impl FnOnce(&mut Self, &mut ElaboratorScope) -> Option<LoweredExpr>) -> Option<LoweredExpr> {
         let outer = std::mem::take(&mut scope.values.named);
         scope.values.named.open_root(scope.values.locals.len());
         let lowered = self.lower_opened_block(scope, lower);

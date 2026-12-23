@@ -22,7 +22,7 @@ struct Design;
 
 impl Design {
     fn origin(file: &str, line: u32, column: u32) -> IrOrigin {
-        IrOrigin { file: file.to_string(), line, column }
+        IrOrigin { file: file.into(), line, column }
     }
 
     /// `body` placed as the design, its nodes on nodes of their own and its carriers on nets of

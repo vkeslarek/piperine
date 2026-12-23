@@ -6,13 +6,48 @@
 //! The type of a handle is the type of the carrier: `CheckedType::Node` for a continuous nature, `CheckedType::Carrier` for a
 //! discrete one. [`Types::handle`](crate::types::Types::handle) says which parameters are handles.
 
+use std::collections::BTreeMap;
+use std::rc::Rc;
+
 use crate::evaluation::StructureUse;
 use crate::msl::Span;
-use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, PomResolution, BodyStatementKind};
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyStatementId, Design, PomResolution, BodyStatementKind};
 
 use super::ModuleTyping;
 use crate::types::GenericBound;
 use crate::types::CheckedType;
+
+/// The expressions and statements of each declaration, in the order of the design's arenas, found by one walk of them: the
+/// uses of a function's handles are read from its own, not from every node of the design.
+#[derive(Debug, Default)]
+pub(in crate::types) struct OwnedNodes {
+    expressions: BTreeMap<DeclarationId, Vec<BodyExpressionId>>,
+    statements: BTreeMap<DeclarationId, Vec<BodyStatementId>>,
+}
+
+impl OwnedNodes {
+    /// The nodes of `design` by owner.
+    fn of(design: &Design) -> Self {
+        let mut owned = OwnedNodes::default();
+        for expression in (0..design.expression_count() as u32).map(BodyExpressionId) {
+            owned.expressions.entry(design.expression_node(expression).owner).or_default().push(expression);
+        }
+        for statement in (0..design.statement_count() as u32).map(BodyStatementId) {
+            owned.statements.entry(design.statement_node(statement).owner).or_default().push(statement);
+        }
+        owned
+    }
+
+    /// The expressions `owner` holds.
+    fn expressions(&self, owner: DeclarationId) -> &[BodyExpressionId] {
+        self.expressions.get(&owner).map_or(&[], Vec::as_slice)
+    }
+
+    /// The statements `owner` holds.
+    fn statements(&self, owner: DeclarationId) -> &[BodyStatementId] {
+        self.statements.get(&owner).map_or(&[], Vec::as_slice)
+    }
+}
 
 impl ModuleTyping<'_, '_> {
     /// What a read of a handle of type `ty` is: the value of a discrete carrier, the node itself.
@@ -160,12 +195,10 @@ impl ModuleTyping<'_, '_> {
         let file = self.state.design.declaration_data(function).file;
         let mut found: Vec<(Span, BodyExpressionId, &'static str)> = Vec::new();
         let mut written: Vec<BodyExpressionId> = Vec::new();
-        for index in 0..self.state.design.expression_count() as u32 {
-            let expr = BodyExpressionId(index);
+        let design = self.state.design;
+        let owned = Rc::clone(self.state.modules.owned_nodes.get_or_insert_with(|| Rc::new(OwnedNodes::of(design))));
+        for expr in owned.expressions(function).iter().copied() {
             let node = self.state.design.expression_node(expr);
-            if node.owner != function {
-                continue;
-            }
             match &node.kind {
                 BodyExpressionKind::Struct { fields, .. } => found.extend(fields.iter().filter(|field| self.handle_held(field.value).is_some()).map(|field| (field.span, field.value, "stored in a struct field"))),
                 BodyExpressionKind::Tuple(items) => found.extend(items.iter().filter(|item| self.handle_held(**item).is_some()).map(|item| (self.state.design.expression_node(*item).span, *item, "stored in a tuple element"))),
@@ -182,11 +215,8 @@ impl ModuleTyping<'_, '_> {
                 _ => {}
             }
         }
-        for index in 0..self.state.design.statement_count() as u32 {
-            let node = self.state.design.statement_node(crate::pom::BodyStatementId(index));
-            if node.owner != function {
-                continue;
-            }
+        for statement in owned.statements(function).iter().copied() {
+            let node = self.state.design.statement_node(statement);
             match &node.kind {
                 // a bundle is named, never held: its reference is no `let`'s (§7 rule 9)
                 BodyStatementKind::Let { initial_value: Some(init), .. } if self.handle_held(*init).is_some_and(|held| self.holds_bundle(held)) => found.push((self.state.design.expression_node(*init).span, *init, "stored in a `let`")),
@@ -407,5 +437,31 @@ impl ModuleTyping<'_, '_> {
             })
             .flat_map(|expr| self.conditions_of(&self.state.design.expression_node(expr).kind))
             .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::OwnedNodes;
+    use crate::pom::{BodyExpressionId, DeclarationId, DeclarationKind, Design};
+
+    #[test]
+    fn a_function_reads_only_the_expressions_it_holds() {
+        // the handle uses of a function are read from this list: `x`, and `x`, `1.0` and their sum, whatever else the design holds
+        let design = Design::builder().source("top.msl", "fn one_node(x: f64) -> f64 { x }\nfn three_nodes(x: f64) -> f64 { x + 1.0 }\n").build();
+        let owned = OwnedNodes::of(&design);
+        let function = |name: &str| {
+            (0..design.declaration_count() as u32)
+                .map(DeclarationId)
+                .find(|decl| matches!(design.declaration_data(*decl).kind, DeclarationKind::Fn(_)) && design.declaration_data(*decl).name.as_ref().is_some_and(|n| n.text == name))
+                .expect("the function")
+        };
+        assert_eq!(owned.expressions(function("one_node")).len(), 1);
+        assert_eq!(owned.expressions(function("three_nodes")).len(), 3);
+        // every expression of the design stands in one list, that of its owner, in the order of the arena
+        let all: usize = (0..design.declaration_count() as u32).map(|index| owned.expressions(DeclarationId(index)).len()).sum();
+        assert_eq!(all, design.expression_count());
+        let ids: Vec<BodyExpressionId> = owned.expressions(function("three_nodes")).to_vec();
+        assert!(ids.windows(2).all(|pair| pair[0].0 < pair[1].0), "{ids:?}");
     }
 }

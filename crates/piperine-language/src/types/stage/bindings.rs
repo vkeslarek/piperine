@@ -140,9 +140,16 @@ impl BindingValues {
         };
         self.placed.insert(module);
         let fields = design.fields_through_alias(design.alias_named_by(head), &written);
+        // the value of each param the placement writes, the first of a param written twice
+        let mut written_for: BTreeMap<DeclarationId, BodyExpressionId> = BTreeMap::new();
+        for field in &fields {
+            if let PomResolution::Declaration(param) = field.resolution {
+                written_for.entry(param).or_insert(field.value);
+            }
+        }
         for param in design.declaration_data(module).children.iter().copied().filter(|child| matches!(design.declaration_data(*child).kind, DeclarationKind::Param(_))) {
-            match fields.iter().find(|field| field.resolution == PomResolution::Declaration(param)) {
-                Some(field) => self.given.entry(param).or_default().push(field.value),
+            match written_for.get(&param) {
+                Some(value) => self.given.entry(param).or_default().push(*value),
                 None => {
                     self.left_out.insert(param);
                 }
@@ -258,5 +265,31 @@ impl BindingValues {
             }
             BodyPatternKind::Wild | BodyPatternKind::Rest | BodyPatternKind::Literal(_) | BodyPatternKind::Path(_) | BodyPatternKind::Range { .. } => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::BindingValues;
+    use crate::pom::{DeclarationId, DeclarationKind, Design};
+
+    #[test]
+    fn params_of_one_name_each_take_the_values_given_to_their_own_module() {
+        // two modules with a param `k`: each holds what its own placements write, and a param written twice in one placement
+        // holds the first value
+        const SOURCE: &str = "module First(p: Electrical) { k: f64 = 0.0; }\nmodule Second(p: Electrical) { k: f64 = 0.0; }\n\
+            module Top() { signal s: Electrical; let a = First(s) { k: 1.0 }; let b = Second(s) { k: 2.0 }; let c = First(s) { k: 3.0, k: 4.0 }; }\n";
+        let design = Design::builder().source("top.msl", SOURCE).build();
+        let bindings = BindingValues::new(&design);
+        let given = |module: &str| {
+            let module = (0..design.declaration_count() as u32)
+                .map(DeclarationId)
+                .find(|decl| matches!(design.declaration_data(*decl).kind, DeclarationKind::Module(_)) && design.declaration_data(*decl).name.as_ref().is_some_and(|n| n.text == module))
+                .expect("the module");
+            let param = design.declaration_data(module).children.iter().copied().find(|child| matches!(design.declaration_data(*child).kind, DeclarationKind::Param(_))).expect("the param `k`");
+            bindings.given_to(param).iter().map(|value| { let span = design.expression_node(*value).span; &SOURCE[span.start..span.end] }).collect::<Vec<_>>()
+        };
+        assert_eq!(given("First"), ["1.0", "3.0"]);
+        assert_eq!(given("Second"), ["2.0"]);
     }
 }

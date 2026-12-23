@@ -827,7 +827,7 @@ impl Differentiation<'_> {
     /// Writes `statement` and its tangent statement to the statement list being written.
     fn statement(&mut self, statement: StatementId) -> Result<(), NotDifferentiable> {
         let Some(data) = self.builder.statement_kind(statement).cloned() else { return Ok(()) };
-        let origin = data.operands().first().map_or(IrOrigin { file: String::new(), line: 0, column: 0 }, |e| self.origin_of(*e));
+        let origin = data.operands().first().map_or(IrOrigin { file: "".into(), line: 0, column: 0 }, |e| self.origin_of(*e));
         match data {
             Statement::Let { local, initial_value } => self.bind_local(local, initial_value, &origin),
             Statement::Assign { place, operator, value } => self.assign(&place, operator, value, &origin),

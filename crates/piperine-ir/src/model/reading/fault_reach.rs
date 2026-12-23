@@ -7,53 +7,7 @@ use std::collections::BTreeSet;
 use super::Body;
 use crate::build::IrBuilder;
 use crate::ids::{ExpressionId, FunctionId, StatementId};
-use crate::model::{BinaryOp, Expression, Ir, Statement, ValueMethod, ValueType};
-
-impl Expression {
-    /// Whether computing this form can fault the run, the faults of its operands, of its statements and of a function it
-    /// calls aside. `own` is the form's type and `left` the type of the left operand of a binary operator.
-    pub fn can_fault_itself(&self, own: &ValueType, left: Option<&ValueType>) -> bool {
-        match self {
-            // the panics the run raises: `panic`, `unwrap` and `expect`, an index out of range, a table read outside its
-            // table (`E0705`), a loop past the iteration bound (§1 rule 11)
-            Expression::Panic { .. }
-            | Expression::Unwrap { .. }
-            | Expression::Index { .. }
-            | Expression::CarrierElement { .. }
-            | Expression::ElementPrevious { .. }
-            | Expression::ElementChanged { .. }
-            | Expression::Table { .. }
-            | Expression::TableSlope { .. }
-            | Expression::TableDerivative { .. }
-            | Expression::Loop { .. }
-            | Expression::While { .. }
-            | Expression::ForRange { .. }
-            // a function held as a value: which one runs is known in the run alone
-            | Expression::CallValue { .. } => true,
-            // a field read of a variant is right only under the test of its variant
-            Expression::VariantField { .. } => true,
-            // a division or a remainder by zero and a shift by a negative amount; a float does none of them
-            Expression::Binary { operator, .. } => Self::operator_can_fault(*operator, left.unwrap_or(own)),
-            Expression::Method { method, .. } => !Self::method_cannot_fault(*method),
-            _ => false,
-        }
-    }
-
-    /// Whether `operator` over a value of type `left` can fault.
-    fn operator_can_fault(operator: BinaryOp, left: &ValueType) -> bool {
-        matches!(operator, BinaryOp::Div | BinaryOp::Rem | BinaryOp::Shl | BinaryOp::Shr) && !left.is_float()
-    }
-
-    /// Whether a method raises no fault for any receiver: a real's, or an integer's that wraps or saturates. `clamp`
-    /// (crossed bounds), `rem_euclid` and `div_euclid` (by zero), `pow` and an integer's `abs` are taken to fault, as is any
-    /// method not named here.
-    fn method_cannot_fault(method: ValueMethod) -> bool {
-        matches!(
-            method,
-            ValueMethod::Min | ValueMethod::Max | ValueMethod::Floor | ValueMethod::Ceil | ValueMethod::Round | ValueMethod::Trunc | ValueMethod::Fract | ValueMethod::Signum | ValueMethod::Sin | ValueMethod::Cos | ValueMethod::Tan | ValueMethod::Asin | ValueMethod::Acos | ValueMethod::Atan | ValueMethod::Sinh | ValueMethod::Cosh | ValueMethod::Tanh | ValueMethod::Powf | ValueMethod::Powi | ValueMethod::Hypot | ValueMethod::IsNan | ValueMethod::IsFinite | ValueMethod::IsInfinite | ValueMethod::SaturatingAdd | ValueMethod::SaturatingSub | ValueMethod::SaturatingMul | ValueMethod::AddOverflows | ValueMethod::SubOverflows | ValueMethod::MulOverflows | ValueMethod::AbsDiff | ValueMethod::WrappingAdd | ValueMethod::WrappingSub | ValueMethod::WrappingMul | ValueMethod::LeadingZeros | ValueMethod::TrailingZeros | ValueMethod::CountOnes | ValueMethod::RotateLeft | ValueMethod::RotateRight | ValueMethod::Copysign | ValueMethod::MulAdd | ValueMethod::ToDegrees | ValueMethod::ToRadians | ValueMethod::Cbrt | ValueMethod::ExpM1 | ValueMethod::Ln1p | ValueMethod::FiniteOrZero
-        )
-    }
-}
+use crate::model::{Expression, Ir, Statement, ValueType};
 
 /// Where the search reads the nodes: a finished design, or one still being built. A node that is not there is `None`, and code
 /// that reaches it is taken to fault.
@@ -118,6 +72,8 @@ struct FaultSearch<'a, N: FaultNodes> {
     nodes: &'a N,
     /// The expressions an earlier search found to raise no fault.
     known: &'a BTreeSet<ExpressionId>,
+    /// Whether what is searched is a statement that stands where the source wrote it, not code to be moved.
+    whole: bool,
     /// The statements found and not yet read.
     statements: Vec<StatementId>,
     /// The expressions found and not yet read.
@@ -165,7 +121,10 @@ impl<N: FaultNodes> FaultSearch<'_, N> {
             Expression::Binary { left, .. } => self.nodes.type_at(*left),
             _ => None,
         };
-        if kind.can_fault_itself(own, left) {
+        // the field of a variant is read under the test of its variant (a pattern makes both). A statement searched whole holds the
+        // test: taking the read to fault would keep every `match` over an `Option` in the function a Newton iteration runs
+        let tested = self.whole && matches!(kind, Expression::VariantField { .. });
+        if !tested && kind.can_fault_itself(own, left) {
             return true;
         }
         match kind {
@@ -215,7 +174,7 @@ impl Ir {
         if matches!(self.statement(statement), Statement::BoundStep { .. }) {
             return false;
         }
-        FaultSearch { nodes: self, known: &BTreeSet::new(), statements: vec![statement], expressions: Vec::new(), seen: BTreeSet::new() }.found()
+        FaultSearch { nodes: self, known: &BTreeSet::new(), whole: true, statements: vec![statement], expressions: Vec::new(), seen: BTreeSet::new() }.found()
     }
 }
 
@@ -233,7 +192,7 @@ impl IrBuilder {
 
     /// Whether the search that starts from `statements` and `expressions` finds a fault.
     fn fault_from(&self, free: &mut FaultFree, statements: Vec<StatementId>, expressions: Vec<ExpressionId>) -> bool {
-        let mut search = FaultSearch { nodes: self, known: &free.known, statements, expressions, seen: BTreeSet::new() };
+        let mut search = FaultSearch { nodes: self, known: &free.known, whole: false, statements, expressions, seen: BTreeSet::new() };
         if search.found() {
             return true;
         }

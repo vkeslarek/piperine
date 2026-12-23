@@ -86,7 +86,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// replaced by the derivative it is; `None` after a diagnostic.
     pub(in crate::elaboration) fn lower_differentiated_root(&mut self, scope: &mut ElaboratorScope, lower: impl FnOnce(&mut crate::elaboration::value::ValueLowering<'_, '_, '_>, &mut ElaboratorScope) -> Option<LoweredExpr>) -> Option<LoweredExpr> {
         let outer = std::mem::take(&mut self.state.analog.undifferentiated);
-        let lowered = self.values().lower_rooted(scope, lower);
+        let lowered = self.values().lower_from_root(scope, lower);
         let calls = std::mem::replace(&mut self.state.analog.undifferentiated, outer);
         let lowered = lowered?;
         if calls.is_empty() {
@@ -100,7 +100,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// tangent of what a closure captured. `None` after a diagnostic.
     pub(in crate::elaboration) fn lower_closure_root(&mut self, scope: &mut ElaboratorScope, span: Span, parameters: &[u32], lower: impl FnOnce(&mut crate::elaboration::value::ValueLowering<'_, '_, '_>, &mut ElaboratorScope) -> Option<LoweredExpr>) -> Option<LoweredExpr> {
         let outer = std::mem::take(&mut self.state.analog.undifferentiated);
-        let lowered = self.values().lower_rooted(scope, lower);
+        let lowered = self.values().lower_from_root(scope, lower);
         let calls = std::mem::replace(&mut self.state.analog.undifferentiated, outer);
         let lowered = lowered?;
         if calls.is_empty() {
