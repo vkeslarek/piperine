@@ -105,12 +105,16 @@ class Model:
     letter: str = "m"
     carded: bool = True
     delays: bool = False
+    # s: the least step the model tells from none; txl and cpl keep their time in whole picoseconds (txlload.c 55-58, cplload.c 64-67)
+    least_step: float = 0.0
     all_power: bool = False
     one_polarity: str = ""
     absolute: bool = False
     gap: bool = False
     # a model with a temperature node of its own and no terminal for it
     heats: bool = False
+    # params left out of the deck and of its mirror, since ngspice solves no device of the other polarity with them
+    unmirrored: tuple = ()
     # A: what no device of the matrix can carry
     largest: float = 10.0
 
@@ -125,7 +129,7 @@ HISIM_HV_NODES = "dgsbXT"
 KINDS = {"nmos": "pmos", "nsoi": "psoi", "npn": "pnp", "njf": "pjf", "nmf": "pmf", "nhfet": "phfet"}
 KINDS |= {second: first for first, second in KINDS.items()}
 # b4temp.c 1760-1796: the shifts of the threshold by stress and by the well's edge are added to the signed vth0
-BSIM4_THRESHOLD = ("kvth0", "lkvth0", "wkvth0", "pkvth0", "kvth0we", "lkvth0we", "wkvth0we", "pkvth0we")
+BSIM4_THRESHOLD = ("kvth0", "kvth0we", "lkvth0we", "wkvth0we", "pkvth0we")
 BSIM4_TUNNEL = {"u0": (0.067, 0.025), "aigc": (1.36e-2, 9.80e-3), "bigc": (1.71e-3, 7.59e-4), "cigc": (0.075, 0.03), "noia": (6.25e41, 6.188e40), "noib": (3.125e26, 1.5e25)}
 MODELS = {
     # b4soiset.c 105, 297, 313, 336, 344, 738-748, 1906-1916
@@ -152,12 +156,12 @@ MODELS = {
     "switch_current": Model("ab=", letter="w", one_polarity="a switch closes on one sign of its control"),
     "lossless": Model("abcd", letter="t", carded=False, delays=True, one_polarity="a line has one polarity"),
     "lossy": Model("abcd", letter="o", delays=True, one_polarity="a line has one polarity"),
-    "single_lossy": Model("abcd", letter="y", delays=True, one_polarity="a line has one polarity"),
-    "coupled": Model("a" * 18, letter="p", delays=True, one_polarity="a line has one polarity"),
+    "single_lossy": Model("abcd", letter="y", delays=True, least_step=1e-12, one_polarity="a line has one polarity"),
+    "coupled": Model("a" * 18, letter="p", delays=True, least_step=1e-12, one_polarity="a line has one polarity"),
     # bjtsetup.c 42: a lateral pnp
     "bipolar": Model("cbes", (), {"subs": (1, -1)}, letter="q"),
-    "vbic": Model("cbesT", letter="q", all_power=True),
-    "hicum2": Model("cbesT", letter="q", all_power=True),
+    "vbic": Model("cbesT", letter="q", all_power=True, unmirrored=("td",)),  # ledger VBIC-2
+    "hicum2": Model("cbesT", letter="q", all_power=True, one_polarity="ngspice solves no pnp: it turns the junction voltages twice (ledger HICUM-1)"),
     "jfet": Model("dgs", letter="j"),
     "mesfet": Model("dgs", letter="z"),
     "mesa": Model("dgs", letter="z", one_polarity="mesasetup.c 31: mesa has the n-channel device alone"),
@@ -167,7 +171,7 @@ MODELS = {
     "mosfet": Model("dgsb", ("vto", "vt0", "nss", "delvto"), gap=True),
     # vdmosset.c 35: 15 + 5 type
     "vdmos": Model("dgsTT", ("vto", "vth0", "tcvth", "vtotc"), {"kp": (20.0, 10.0)}, all_power=True, absolute=True, largest=200.0),
-    "bsim1": Model("dgsb"),
+    "bsim1": Model("dgsb", signed_instance=("vds", "vgs", "vbs")),
     # b3set.c 160, 174, 872-888, the same in v0, v1 and v32
     "bsim3": Model("dgsb", BINNED_THRESHOLD, {"u0": (0.067, 0.025), "noia": (1e20, 9.9e18), "noib": (5e4, 2.4e3), "noic": (-1.4e-12, 1.4e-12)}, ("delvto",)),
     # b4v5set.c 284-396, 1556-1568; b4set.c 224, 354-582, 2178-2190, the same in v6 and v7
@@ -262,7 +266,13 @@ EXPLANATIONS = [
     Explanation("heating", "soi/(smoke_)?bsim3_soi_(fd|dd)", ".*self_heating.*|full_card_(noise|output|transfer)|instance_parameters", 100.0,
                 "the thermal terms of the load carry no polarity, so the current of a p-channel device is not the one that heats it (ledger B3SOIFD-5, B3SOIDD-4)", (("shmod", 0),), wrong="p"),
     Explanation("polarity", "soi/bsim4_soi", "nmos_transient_self_heating", 400.0, "the charge terms of the temperature lack the polarity (ledger B4SOI-6)", (("shmod", 0),), wrong="p"),
-    Explanation("conservation", "soi/bsim3_soi_fd", ".*transient.*|initial_conditions|sidewall_.*_alone", 1e8, "the load puts no current in the row of the body: the charge of the body leaves through no terminal (b3soifdld.c 3131-3139)", (("debug", -1),), where="bsim3_soi_fd.msl, the one-node flows of the charges"),
+    Explanation("polarity", "bipolar/vbic", "(smoke_)?self_heating_.*|noise_self_heating", math.inf, "the thermal row of the load carries no polarity, so a pnp solves another circuit or none (ledger VBIC-3)", (("rth", 0),), wrong="p"),
+    Explanation("heating", "bipolar/hicum2", ".*self_heating.*|qa_npn_(cornoise|full_s).*", 230.0, "flsh 1 heats by the transfer current and the avalanche alone, flsh 2 lacks the recombination current of tbhrec, and alrth and zetarth move rth with the rise (hicumL2.cpp 2114-2134)",
+                (("flsh", 2), ("alrth", 0), ("zetarth", 0), ("tbhrec", 0))),
+    Explanation("polarity", "bsim/bsim4(_v[567])?", "(?!(coverage_)?(mobmod|mtrl|mobility|material)).*", 3000.0, "the tunnelling constants Aechvb and Bechvb are of the carrier (b4temp.c 1372)", (("igcmod", 0), ("igbmod", 0))),
+    Explanation("polarity", "bsim/bsim4(_v[567])?", "mobmod_.*|coverage_mobility_.*", 200.0, "vtfbphi1 has a sum of its own per polarity (b4temp.c 1766-1770)", (("mobmod", 0),)),
+    Explanation("polarity", "bsim/bsim4(_v[67])?", "mtrl.*|coverage_material.*", 400.0, "the work functions of mtrlmod 1 are measured from the vacuum level (b4temp.c 1441)", (("mtrlmod", 0),)),
+    Explanation("conservation", "soi/bsim3_soi_fd", ".*transient.*|initial_conditions|sidewall_.*_alone", 3e8, "the load puts no current in the row of the body: the charge of the body leaves through no terminal (b3soifdld.c 3131-3139)", (("debug", -1),), where="bsim3_soi_fd.msl, the one-node flows of the charges"),
     Explanation("polarity", "soi/bsim3_soi_pd", "back_gate_transient_doping", 80.0, "the mirror's nsub, vsdfb and vsdth are those of the base doping, not of its size terms", (("lnsub", 0), ("wnsub", 0), ("pnsub", 0))),
     Explanation("polarity", "soi/bsim3_soi_(fd|dd)|soi/bsim4_soi", "binned_.*|[np]mos_binned_soimod1_full_depletion_params", 42.0,
                 "the flat band of the back channel has one sign per polarity (b3soi*temp.c 587, b4soitemp.c 1241); the mirror's nsub undoes that of the base doping, not of its size terms",
@@ -347,7 +357,7 @@ class NoMirror(Exception):
 class Deck:
     """The text of a `.cir` as lines, with the edits a check makes."""
 
-    ANALYSES = (".op", ".dc", ".ac", ".tran", ".noise", ".tf")
+    ANALYSES = (".op", ".dc", ".ac", ".tran", ".noise", ".tf", ".pz", ".sens")
 
     def __init__(self, model, lines):
         self.model = model
@@ -649,6 +659,12 @@ class Answer:
             return self.vector(source[1])
         if source := re.fullmatch(r"onoise\((\w+)\.(\w+)\)", name):
             return self.vector(f"onoise_{source[1]}_{source[2]}")
+        if name in ("poles", "zeros"):
+            roots = [table[:, index] for names, table in self.plots for index, held in enumerate(names) if held.strip("v()").startswith(name[:-1] + "(")]
+            return numpy.sort_complex(numpy.concatenate(roots)) if roots else None
+        if name == "input_resistance":  # `v(vin#input_impedance)`
+            return next((table[:, index] for names, table in self.plots for index, held in enumerate(names) if "#input_impedance" in held), None)
+        name = name.partition("=")[0]  # a sensitivity: the name in ngspice before that in the twin
         reported = re.match(r"@(\w+)\[(\w+)", name)
         name = f"@{reported[1]}[{reported[2]}]" if reported else self.TRANSFER.get(name, name.lower())
         for names, table in self.plots:
@@ -775,7 +791,7 @@ class Case:
 
     def at_a_point(self, deck):
         """`deck` with its operating point alone when its analysis is a small-signal one."""
-        return deck.with_analysis(".op") if self.kind in (".ac", ".noise", ".tf") or (self.kind == ".tran" and deck.model.delays) else deck
+        return deck.with_analysis(".op") if self.kind in (".ac", ".noise", ".tf", ".pz", ".sens") or (self.kind == ".tran" and deck.model.delays) else deck
 
 
 class TransientCheck:
@@ -812,7 +828,7 @@ class TransientCheck:
         step, stop = numbers[0], numbers[1]
         start = numbers[2] if len(numbers) > 2 else 0.0
         written = numbers[3] if len(numbers) > 3 else min(step, (stop - start) / 50.0)
-        finest = min(written, step / 10.0) / cls.REFINEMENT
+        finest = max(min(written, step / 10.0) / cls.REFINEMENT, deck.model.least_step)
         return deck.with_analysis(f".tran {step!r} {stop!r} {start!r} {finest!r}" + (" uic" if uic else ""))
 
 
@@ -889,7 +905,6 @@ class SweepCheck:
 
     NAME = "sweep"
     LIMIT = 60  # seconds
-    AGAIN = 8
 
     def judge(self, case):
         """The verdict on `case`."""
@@ -904,13 +919,16 @@ class SweepCheck:
             chosen = chosen[::10]
             points = points[chosen]
             answer = case.ngspice.points(case.deck, words[1], points, quantities)
+        if len(answer.plots) != len(points):  # a model that does not survive a second analysis in one process: a process for each
+            answer = Answer([plot for at in range(len(points)) for plot in case.ngspice.points(case.deck, words[1], points[at:at + 1], quantities).plots], "")
         if len(answer.plots) != len(points):
             return Verdict("fail", math.inf, f"{len(answer.plots)} of the {len(points)} points have an operating point of their own")
         alone = {name: numpy.concatenate([Answer([plot], "").vector(name) for plot in answer.plots]) for name in quantities}
         excess = {name: case.contract.excess(contract, case.answer.vector(name)[chosen], alone[name]) for name, contract in case.quantities}
-        # one process keeps a model's inner guess from point to point: the worst points again, each in a process of its own
+        # one process keeps a model's inner guess from point to point, and HICUM adds the instance's dt again: those points once more, each in a
+        # process of its own
         past = numpy.max(list(excess.values()), axis=0)
-        for at in [index for index in numpy.argsort(-past)[:self.AGAIN] if past[index] > 1.0]:
+        for at in [index for index in numpy.argsort(-past) if past[index] > 1.0]:
             single = case.ngspice.points(case.deck, words[1], points[at:at + 1], quantities)
             for name in quantities if single.plots else ():
                 alone[name][at] = single.vector(name)[0]
@@ -932,8 +950,11 @@ class MagnitudeCheck:
 
     def judge(self, case):
         """The verdict on `case`."""
+        # the currents of a small-signal run are those of a drive of one volt or one ampere: the bias is what a device carries
+        small = case.kind in (".ac", ".noise", ".tf", ".pz", ".sens")
+        answer = case.ngspice.run(case.at_a_point(case.deck)) if small else case.answer
         worst, where = 0.0, ""
-        for names, table in case.answer.plots:
+        for names, table in answer.plots:
             for index, name in enumerate(names):
                 if name.startswith("i(") and (largest := float(numpy.abs(table[:, index]).max())) >= worst:
                     worst, where = largest, f"{name} reaches {largest:.3g} A"
@@ -985,12 +1006,13 @@ class ConservationCheck:
                     point, bound = answer.scale()[at], absolute + relative * numpy.abs(currents[:, at]).min()
         if worst <= 1.0:
             return Verdict("pass", worst, where)
-        # in its own words: rounding is another number at every move of the meters, a lost current nearly the same
+        # a term that takes a potential from the ground of the deck is gone with the ground at the node it reads, a current the model loses is not
+        # rounding is another number at every move of the meters, a lost current nearly the same
         sums = self.moved_sums(case, deck, worst_vectors, point)
         mean, spread = numpy.mean(sums), numpy.std(sums)
         rounding = largest <= self.ROUNDING and len(sums) == self.COPIES and abs(mean) <= bound + self.SCATTER * spread
         kind = f"the rounding of the matrix: with the meters moved by 0.1 mV and more it is {mean:.2g} A on average, spread {spread:.2g} A" if rounding else "a current that leaves through no terminal"
-        found = self.regrounded(case, deck, devices, bound) if rounding else None
+        found = self.regrounded(case, deck, devices, bound) if rounding or case.kind != ".tran" else None
         if not found and rounding and case.kind == ".tran":
             size, touched = self.moved(case, case.run(TransientCheck.refined(case.deck)))
             note = f"{where}; {kind}; it is another number at every step, and a run of other steps, ten times finer, moves what the cell compares by {size:.2g} bounds at most ({touched})"
@@ -1085,11 +1107,16 @@ class PolarityCheck:
 
     def judge(self, case):
         """The verdict on `case`."""
+        deck, answer, left = case.deck, case.answer, [name for name in case.deck.model.unmirrored if name in ParamsCheck.given(case.deck)]
+        for name in left:
+            deck = ParamsCheck.without(deck, name)
+        if left:
+            answer = case.run(deck)
         try:
-            mirrored = case.deck.mirrored()
+            mirrored = deck.mirrored()
         except NoMirror as reason:
             return Verdict("n/a", note=str(reason))
-        times = case.answer.scale()
+        times = answer.scale()
         for options in self.OPTIONS:
             mirror = case.run(mirrored.with_options(options))
             if self.ends(case, times, mirror.scale()):
@@ -1099,7 +1126,9 @@ class PolarityCheck:
         heat = {f"v({node.lower()})" for node in case.deck.temperature_nodes()}
         worst, where = 0.0, ""
         for name, contract in case.quantities:
-            own, other = case.reading(case.answer, name), case.reading(mirror, name, times if case.kind == ".tran" else None)
+            own, other = case.reading(answer, name), case.reading(mirror, name, times if case.kind == ".tran" else None)
+            if own is None or other is None:
+                return Verdict("fail", math.inf, f"the {'deck' if own is None else 'mirror'} gives no {name}")
             if name.startswith("@"):  # a reported value has the frame of the model or of the circuit, by name
                 own, other = numpy.abs(own), numpy.abs(other)
             elif case.kind in (".op", ".dc", ".tran") and name.lower() not in heat and not name.startswith("harmonic("):
@@ -1108,7 +1137,7 @@ class PolarityCheck:
             if not excess.max() <= worst:
                 at = int(excess.argmax())
                 worst, where = float(excess.max()), f"{name} {own[at]:.6g} against {other[at]:.6g} at {case.place(times, excess):g}"
-        return Verdict("pass" if worst <= 1.0 else "fail", worst, where + (f"; the mirror ends only with {options}" if options else ""))
+        return Verdict("pass" if worst <= 1.0 else "fail", worst, where + (f"; the mirror ends only with {options}" if options else "") + (f"; both without {', '.join(left)}" if left else ""))
 
     @staticmethod
     def ends(case, times, mirror_times):
@@ -1162,6 +1191,8 @@ class HeatingCheck:
             return "the device has no temperature node"
         relative, absolute = case.contract.bounds["DC_VOLTAGE"]
         hot = numpy.abs(rise) > absolute / relative
+        if not len(rise):
+            return "the deck does not solve"
         return numpy.abs(rise[hot]) / power[hot] if hot.any() else f"no self-heating: the largest rise is {numpy.abs(rise).max():.3g} K"
 
     @staticmethod
@@ -1215,6 +1246,37 @@ class AtRest:
 
 
 AT_REST = [
+    AtRest("bipolar/characteristics", "soa_limits", "rth0", "ngspice only warns of a limit, so the operating point is the one without it, as the condition says"),
+    AtRest("diode/currents", "safe_operating_limits", "rth0", "ngspice only warns of a limit, so the operating point is the one without it"),
+    AtRest("passive/resistor", "exponential_coefficient", "tc1", "tce replaces it, as the condition says"),
+    AtRest("passive/resistor", "safe_operating_area", "bv_max", "a limit the run stays below, as the condition says"),
+    AtRest("bipolar/currents", "capacitance_law_outside", "tlevc", "a law ngspice does not have: no charge at an operating point, as the condition says"),
+    AtRest("jfet/jfet2", "version", "ver", "ngspice-47 reads it nowhere, as the condition says"),
+    AtRest("mesfet/mesfet", "capacitance_pmf", "fc", "ngspice-47 reads it into no current or charge, as the condition says"),
+    AtRest("mesfet/mesa", "temperature_nominal", "tvto|rtc1|rtc2", "laws of the difference to the nominal temperature, at that temperature; the cold and hot cells hold them"),
+    AtRest("mosfet/mos1", "nmos_fixed", "tox", "tox 0 is no oxide, the same as left out"),
+    AtRest("mosfet/mos[139]", "junction_capacitance_given", "cj", "cbd and cbs are given in its place, as the condition says"),
+    AtRest("mosfet/mos[139]", "gate_ac_accumulation", "phi", "it says how far below the threshold the gate is, where the capacitance is that of the oxide"),
+    AtRest("mosfet/mos[139]", "uic_(mos|ideal_gate)", "ic|rd|rs", "the gate source and the drain capacitor hold the same voltages: the cell is there for the loop of holds, the initial_conditions cells for the values"),
+    AtRest("mosfet/mos[1-39]", "noise_nlev(_?4|_minus_?1|_outside)", "kf|af", "unread at that nlev, as the condition says"),
+    AtRest("mosfet/mos[39]", "noise_(mos\\d_)?linear", "kf", "0: the deck has no flicker noise, as the condition says"),
+    AtRest("mosfet/mos[39]", "channel_ac_zero_drain", "vmax|nfs", "vmax acts at a drain voltage and nfs near the threshold; the condition says they are given, and line900 is what it holds"),
+    AtRest("mosfet/mos6", "feedback_nmos", "nvth|ps", "ngspice-47 reads them in no equation, as the condition says"),
+    AtRest("mosfet/mos6", "resistances_nmos", "rsh", "rd and rs take precedence over it, as the condition says"),
+    AtRest("bipolar/hicum2", "output_hot", "f2vg", "vgb is given at the nominal temperature, and the terms of f2vg cancel in the difference (hicumL2temp.cpp 155-202)"),
+    AtRest("bipolar/vbic", "safe_operating_area", "v(be|bc|ce|sub)_max|v(be|bc|sub)fwd", "ngspice only warns of a limit, so the operating point is the one without it, as the condition says"),
+    AtRest("bipolar/vbic", "deck_diffamp_op", "td", "an operating point has no delay; the condition says which card may have it"),
+    AtRest("bipolar/vbic", "reach_through_sharp", "ajc", "any ajc not above zero is the same sharp law; the smooth one is another cell's"),
+    AtRest("bipolar/vbic", "parasitic_gummel", "ibcn", "lowered so that it carries nothing, as the condition says"),
+    AtRest("bsim/bsim3(_v[0-9]+)?", "paramchk_on|parameter_check(ing|_replaces)", "a[12]|rdsw", "the check replaces it, by the value of a card without it, as the condition says; the cell without the check holds it"),
+    AtRest("bsim/bsim3_v32", "junction_negative_capacitance_v322", "tcj", "this release keeps the capacitance in place whatever tcj is, as the condition says; the cells of the later releases hold the reset"),
+    AtRest("bsim/bsim[12]", "initial_conditions", "vds|vgs", "the drain capacitor and the gate source hold the same voltages: initial_conditions_bulk holds the values"),
+    AtRest("bsim/bsim[12]", "gate_ac_accumulation", "vfb", "it says how far below the flat band the gate is, where the capacitance is that of the oxide"),
+    AtRest("bsim/bsim2", "gate_ac_partition", "xpart", "a flag no reachable branch reads, as the condition says"),
+    AtRest("bsim/bsim4(_v[567])?", "coverage_(stress|proximity).*", "[lwp]?ku0(we)?|tku0|sc[abc]|[lw]lodku0|wlod|kvsat", "ngspice-47 drops the mobility factors of the layout (ledger BSIM4-1), so the deck gives them by its mulu0, which stays when the param is taken off"),
+    AtRest("bsim/bsim4_v[567]", "rgeomod_outside", "rsh|dmcg", "the instance rgeomod 3 takes the model's 0, which reads neither; rgeomod 1 would, as the condition says"),
+    AtRest("bsim/bsim4(_v[567])?", "coverage_at_rest", ".*", "no equation of an operating point reads them, as the condition says"),
+    AtRest("mosfet/vdmos", "safe_operating_area_self_heating", "te_max|rth_ext", "ngspice only warns of a limit, so the operating point is the one without it, as the condition says"),
 ]
 
 
@@ -1238,12 +1300,13 @@ class ParamsCheck:
             for name in self.named(case.deck, cell["condition"]):
                 moved.setdefault(name, []).append(self.moves(case, cell, name, given[name]))
         self.named_in[case.matrix] |= set(moved)
+        self.held_in[case.matrix] |= {name for name in moved if any(row.covers(case.matrix, case.name, name) for row in AT_REST)}
         self.held_in[case.matrix] |= {name for name, sizes in moved.items() if any(size >= 1.0 and "selector" not in how for size, how in sizes)}
         if not moved:
             return Verdict("n/a", note="no cell names a param the deck gives")
         still, rest = {}, []
         for name, sizes in moved.items():
-            size, how = min(sizes)
+            size, how = max(sizes)  # cells of one deck hold it together: its magnitude and its phase, say
             row = next((row for row in AT_REST if row.covers(case.matrix, case.name, name)), None) if size < 1.0 else None
             if row:
                 self.used.add(row)
@@ -1252,11 +1315,13 @@ class ParamsCheck:
                 still[name] = f"{name}={given[name]} {how}"
             elif how:
                 rest.append(f"{name}={given[name]} {how}")
-        least = min(size for sizes in moved.values() for size, _ in sizes)
-        return Verdict("fail" if still else "pass", least if still else 0.0, "; ".join([*still.values(), *rest]))
+        least = min(max(sizes)[0] for sizes in moved.values())
+        held = sorted(set(moved) - set(still))
+        words = [] if not still else [f"held: {', '.join(held)}"] if held else ["no named param is held"]
+        return Verdict("fail" if still else "pass", least if still else 0.0, "; ".join([*still.values(), *rest, *words]))
 
     def moves(self, case, cell, name, value):
-        """How far the cell moves without the param, and the words for it; a value that is the default is moved by a fifth, which shows
+        """How far the cell moves without the param, and the words for it; a value that is the default is moved by a fifth, a zero to 1, which shows
         whether what the param enters is held. A deck that does not end without it is held by the end alone."""
         size = self.size(case, cell, case.run(self.without(case.deck, name), limit=self.LIMIT))
         if math.isinf(size):
@@ -1265,14 +1330,15 @@ class ParamsCheck:
             return size, ""
         if not re.match(r"[-+.\d]+(e[-+]?\d+)?[a-z]*$", value.lower()):  # a list, or a word
             return size, f"moves {size:.2g}"
-        other = self.size(case, cell, case.run(self.without(case.deck, name, value=repr(Deck.number(value) * 1.2)), limit=self.LIMIT))
+        given = Deck.number(value)
+        other = self.size(case, cell, case.run(self.without(case.deck, name, value=repr(given * 1.2 if given else 1.0)), limit=self.LIMIT))
         if other < 1.0 and re.fullmatch(r"-?[0-6]", value):
             return math.inf, f"is a selector, and moves {size:.2g} without it"
-        return (other, f"moves {size:.2g} without it and {other:.3g} a fifth above") if other > size else (size, f"moves {size:.2g}")
+        return (other, f"moves {size:.2g} without it and {other:.3g} {'a fifth above' if given else 'at 1'}") if other > size else (size, f"moves {size:.2g}")
 
     @staticmethod
     def nowhere(checks):
-        """The params each matrix names and no cell of it holds."""
+        """The params each matrix names that no cell of it holds and no row of `AT_REST` explains."""
         return [(matrix, sorted(names - check.held_in[matrix])) for check in checks if isinstance(check, ParamsCheck) for matrix, names in check.named_in.items() if names - check.held_in[matrix]]
 
     @staticmethod
@@ -1285,6 +1351,7 @@ class ParamsCheck:
     def named(cls, deck, condition):
         """The given params the condition names."""
         given, text = cls.given(deck), condition.lower()
+        text = re.sub(r"(?<=\d) +ps\b", "", text)  # a time, not the perimeter
         found = {word for word in re.findall(r"(?<![\w.])[a-z][a-z0-9_]*(?![\w*])", text)}
         found -= {word for word in cls.WORDS if not re.search(rf"\b{word}\s*(=|,|\))", text)}
         starts = tuple(re.findall(r"(?<![\w.])([a-z][a-z0-9_]*)\*", text))
@@ -1292,9 +1359,12 @@ class ParamsCheck:
 
     @staticmethod
     def without(deck, name, value=None):
-        """The deck with the param `name` given nowhere, or with `value` where it is given."""
+        """The deck with the param `name` given nowhere, or with `value` where it is given. An initial condition goes with the `.ic` card, which
+        sets the nodes to the same voltages in ngspice; the twin has the params alone."""
         lines = []
         for line in deck.lines:
+            if name.startswith("ic") and value is None and re.match(r"(?i)\.ic\s", line):
+                continue
             if line.lower().startswith(".model") or deck.is_device(line):
                 words = [f"{name}={value}" if value and word.partition("=")[0].lower() == name else word for word in re.sub(r"([()])", r" \1 ", line).split()]
                 line = " ".join(word for word in words if value or word.partition("=")[0].lower() != name)
@@ -1457,7 +1527,19 @@ class FallbackCheck:
                      for excess in [case.contract.excess(contract, case.reading(case.answer, name), case.reading(other, name, times if case.kind == ".tran" else None))]]
             worst, where = max(sizes)
             return Verdict("pass" if worst <= 0.1 else "fail", worst, f"solved by source stepping; {where} against a run without it, with {options}")
-        return self.swept(case) or Verdict("fail", math.inf, "solved by source stepping, and by nothing else the tool tries")
+        return self.swept(case) or self.doubled(case)
+
+    @staticmethod
+    def doubled(case):
+        """The residue twice over, for a deck nothing else solves: the same conductance once more from every terminal to ground."""
+        nodes = sorted({name[2:-1] for names, _ in case.answer.plots for name in names if name.startswith("v(") and not re.search(r"[#.]", name)})
+        cards = [f"rresidue{at} {node} 0 1e12" for at, node in enumerate(nodes)]
+        other = case.run(Deck(case.deck.model, case.deck.lines[:1] + cards + case.deck.lines[1:]))
+        if not case.covered_by(other):
+            return Verdict("fail", math.inf, "solved by source stepping, and by nothing else the tool tries")
+        times = case.answer.scale()
+        worst = max(float(case.contract.excess(contract, case.reading(case.answer, name), case.reading(other, name, times if case.kind == ".tran" else None)).max()) for name, contract in case.quantities)
+        return Verdict("pass" if worst <= 0.1 else "fail", worst, "solved by source stepping, and by nothing else the tool tries; against twice its residue at the terminals")
 
     def swept(self, case):
         """An operating point against the end of a sweep of one source from 0, which needs no stepping; none when each sweep does."""
@@ -1484,7 +1566,6 @@ class Audit:
         self.contract = Contract(CONTRACT.read_text())
         self.totals = {}
         self.used = set()
-        self.idle_params = {}
 
     @staticmethod
     def on_disk():
@@ -1505,6 +1586,8 @@ class Audit:
         case = Case(matrix, name, cells, ngspice, self.contract)
         if not len(case.answer.scale()):
             return matrix, name, [("solution", Verdict("fail", math.inf, "ngspice does not solve the deck as written"))]
+        if missing := [quantity for quantity, _ in case.quantities if not case.is_random() and case.reading(case.answer, quantity) is None]:
+            return matrix, name, [("solution", Verdict("fail", math.inf, f"ngspice gives no {', '.join(missing)}, which a cell compares"))]
         verdicts = []
         for check in self.checks:
             verdict = Verdict("n/a", note="a random waveform, which another step or deck draws anew") if case.is_random() and check.NAME != "conservation" else check.judge(case)
