@@ -1,0 +1,17 @@
+//! Twin of `pmos_substrate_current.cir`: pmos, the substrate current (coisub 1) with sub1, sub2, svgs, svbs, svbsl, svds, slg, sub1l, sub2l and their size dependences moved, and pzadd0 = 0.01 (the potential of the impact ionization, hsmhveval.c 4299-4315, 4387, 4556): id-vds at vgs = 5 V, drain and bulk currents; the binned coefficients of svbs set as on the binned card.
+mod devices;
+use devices::*;
+use std::spice::hisim::HisimHv1;
+use std::spice::mosfet::MosfetPolarity;
+
+module PmosSubstrateCurrent() {
+    signal b: Electrical;
+    signal d: Electrical;
+    signal g: Electrical;
+    signal s: Electrical;
+    let vd = Source { dc: 0.0 }(d, gnd);
+    let vg = Source { dc: -5.0 }(g, gnd);
+    let vs = Source { dc: 0.0 }(s, gnd);
+    let vb = Source { dc: 0.0 }(b, gnd);
+    let m1 = HisimHv1 { polarity: MosfetPolarity::Pmos, l: 5e-06, w: 5e-05, coisub: 1, coovlps: Some(0), tox: 7e-09, rdslp1: 0.0, nover: 1e+17, novers: Some(0.0), xqy2: 2.0, rs: Some(0.0), rd: 0.0, nsubc: 3e+17, lp: 1.5e-08, mueph1: Some(9000.0), muesr1: 600000000000000.0, bb: Some(1.0), sub1: 11.0, sub2: 27.5, svgs: 0.88, svbs: 0.55, svbsl: 0.1, svds: 0.88, slg: 3.3e-08, sub1l: 0.00275, sub2l: 2.2e-06, fn1: 0.0, svgsl: 5e-05, svgslp: 1.1, svgswp: 1.1, svgsw: 5.0, svbslp: 1.1, slgl: 1e-06, slglp: 1.1, sub1lp: 1.1, npext: 5e+17, clm1: 0.05, qme2: 1.0, glksd2: 1000.0, glksd3: -1000.0, pzadd0: 0.01, lsvbs: 0.25, wsvbs: 2.5, psvbs: 12.5 }(d, g, s, b);
+}

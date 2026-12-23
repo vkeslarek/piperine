@@ -7516,7 +7516,7 @@ bsim3soi_pd	instance	psbcp	psbcp	real
 bsim3soi_pd	instance	agbcp	agbcp	real	
 bsim3soi_pd	instance	aebcp	aebcp	real	
 bsim3soi_pd	instance	vbsusr	vbsusr	real	
-bsim3soi_pd	instance	tnodeout	tnodeout	flag	
+bsim3soi_pd	instance	tnodeout		flag	thermal-flag
 bsim3soi_pd	model	capmod	capmod	integer	
 bsim3soi_pd	model	mobmod	mobmod	integer	
 bsim3soi_pd	model	noimod	noimod	integer	
@@ -7590,7 +7590,7 @@ bsim3soi_pd	model	pdiblc2	pdiblc2	real
 bsim3soi_pd	model	pdiblcb	pdiblcb	real	
 bsim3soi_pd	model	pvag	pvag	real	
 bsim3soi_pd	model	shmod	shmod	integer	
-bsim3soi_pd	model	ddmod	ddmod	integer	
+bsim3soi_pd	model	ddmod		integer	table-only
 bsim3soi_pd	model	tbox	tbox	real	
 bsim3soi_pd	model	tsi	tsi	real	
 bsim3soi_pd	model	xj	xj	real	
@@ -8018,7 +8018,7 @@ bsimsoi	instance	agbcp2	agbcp2	real
 bsimsoi	instance	agbcpd	agbcpd	real	
 bsimsoi	instance	aebcp	aebcp	real	
 bsimsoi	instance	vbsusr	vbsusr	real	
-bsimsoi	instance	tnodeout	tnodeout	flag	
+bsimsoi	instance	tnodeout		flag	thermal-flag
 bsimsoi	instance	rgatemod	rgatemod	integer	
 bsimsoi	instance	rbodymod	rbodymod	integer	
 bsimsoi	model	mtrlmod	mtrlmod	integer	
@@ -9617,7 +9617,7 @@ hisim2	model	vgbr_max	vgbr_max	real
 hisim2	model	vbsr_max	vbsr_max	real	
 hisim2	model	vbdr_max	vbdr_max	real	
 hisimhv1	instance	coselfheat	coselfheat	integer	
-hisimhv1	instance	cosubnode	cosubnode	integer	
+hisimhv1	instance	cosubnode		integer	node-switch
 hisimhv1	instance	l	l	real	
 hisimhv1	instance	w	w	real	
 hisimhv1	instance	ad	ad	real	
@@ -9678,7 +9678,7 @@ hisimhv1	model	coign	coign	integer
 hisimhv1	model	codfm	codfm	integer	
 hisimhv1	model	coqovsm	coqovsm	integer	
 hisimhv1	model	coselfheat	coselfheat	integer	
-hisimhv1	model	cosubnode	cosubnode	integer	
+hisimhv1	model	cosubnode		integer	node-switch
 hisimhv1	model	cosym	cosym	integer	
 hisimhv1	model	cotemp	cotemp	integer	
 hisimhv1	model	coldrift	coldrift	integer	
@@ -10263,7 +10263,7 @@ hisimhv1	model	vgbr_max	vgbr_max	real
 hisimhv1	model	vbsr_max	vbsr_max	real	
 hisimhv1	model	vbdr_max	vbdr_max	real	
 hisimhv2	instance	coselfheat	coselfheat	integer	
-hisimhv2	instance	cosubnode	cosubnode	integer	
+hisimhv2	instance	cosubnode		integer	node-switch
 hisimhv2	instance	l	l	real	
 hisimhv2	instance	w	w	real	
 hisimhv2	instance	ad	ad	real	
@@ -10324,7 +10324,7 @@ hisimhv2	model	coign	coign	integer
 hisimhv2	model	codfm	codfm	integer	
 hisimhv2	model	coqovsm	coqovsm	integer	
 hisimhv2	model	coselfheat	coselfheat	integer	
-hisimhv2	model	cosubnode	cosubnode	integer	
+hisimhv2	model	cosubnode		integer	node-switch
 hisimhv2	model	cosym	cosym	integer	
 hisimhv2	model	cotemp	cotemp	integer	
 hisimhv2	model	coldrift	coldrift	integer	

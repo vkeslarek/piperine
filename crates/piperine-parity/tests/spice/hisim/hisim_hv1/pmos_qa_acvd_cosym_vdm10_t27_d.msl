@@ -1,0 +1,17 @@
+//! Twin of `pmos_qa_acvd_cosym_vdm10_t27_d.cir`: pmos, tests/hisimhv1 acVd_cosym: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = 0.0, V(d) = -10.0, V(g) = -5.0, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 50 um, L = 20 um; cosym = 1, rd = 0.01.
+mod devices;
+use devices::*;
+use std::spice::hisim::HisimHv1;
+use std::spice::mosfet::MosfetPolarity;
+
+module PmosQaAcvdCosymVdm10T27D() {
+    signal b: Electrical;
+    signal d: Electrical;
+    signal g: Electrical;
+    signal s: Electrical;
+    let vd = Source { dc: -10.0, ac: 1.0 }(d, gnd);
+    let vg = Source { dc: -5.0 }(g, gnd);
+    let vs = Source { dc: 0.0 }(s, gnd);
+    let vb = Source { dc: 0.0 }(b, gnd);
+    let m1 = HisimHv1 { polarity: MosfetPolarity::Pmos, l: 2e-05, w: 5e-05, coovlps: Some(0), cosym: 1, tox: 7e-09, rdslp1: 0.0, nover: 1e+17, novers: Some(0.0), xqy2: 2.0, rs: Some(0.0), rd: 0.01, nsubc: 3e+17, lp: 1.5e-08, mueph1: Some(9000.0), muesr1: 600000000000000.0, bb: Some(1.0), fn1: 0.0, npext: 5e+17, clm1: 0.05, qme2: 1.0, glksd2: 1000.0, glksd3: -1000.0 }(d, g, s, b);
+}

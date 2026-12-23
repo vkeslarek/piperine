@@ -1,0 +1,16 @@
+//! Twin of `nmos_qa_dcsw_rdrbb_vg2_t27.cir`: nmos, tests/hisimhv2 dcSw_rdrbb: I(d) over V(d) from 1.0 to 20.000000001 V at V(b) = -5.0, V(g) = 2.0, V(s) = 0.0, 27 C; W = 20 um, L = 2 um; rdrbb = 1.5, no card (every other parameter at its default).
+mod devices;
+use devices::*;
+use std::spice::hisim::HisimHv2;
+
+module NmosQaDcswRdrbbVg2T27() {
+    signal b: Electrical;
+    signal d: Electrical;
+    signal g: Electrical;
+    signal s: Electrical;
+    let vd = Source { dc: 0.0 }(d, gnd);
+    let vg = Source { dc: 2.0 }(g, gnd);
+    let vs = Source { dc: 0.0 }(s, gnd);
+    let vb = Source { dc: -5.0 }(b, gnd);
+    let m1 = HisimHv2 { w: 2e-05, rdrbb: 1.5 }(d, g, s, b);
+}

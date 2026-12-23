@@ -1,0 +1,51 @@
+//! Twin of `inverter.cir`: an SOI CMOS inverter of the nsoi and psoi cards, bodies floating, back gates grounded, driven by a pulse through 1 kOhm: its transient.
+mod devices;
+use devices::*;
+use std::spice::passive::Capacitor;
+use std::spice::soi::{Soi3, Soi3Polarity};
+use std::spice::source::{VoltageSource, pulse};
+
+/// The card of the twin (`.model PS`).
+alias Ps = Soi3 {
+    polarity: Soi3Polarity::Psoi,
+    tof: 1e-08,
+    tob: 4e-07,
+    tb: 2e-07,
+    nsub: Some(1e+17),
+    u0: Some(200.0),
+    vto: Some(-0.6),
+    theta: 0.05,
+    lambda: Some(2e-08),
+    rd: Some(10.0),
+    rs: Some(10.0),
+    js: 1e-10,
+};
+
+/// The card of the twin (`.model NS`).
+alias Ns = Soi3 {
+    polarity: Soi3Polarity::Nsoi,
+    tof: 1e-08,
+    tob: 4e-07,
+    tb: 2e-07,
+    nsub: Some(1e+17),
+    u0: Some(500.0),
+    vto: Some(0.6),
+    theta: 0.05,
+    lambda: Some(2e-08),
+    rd: Some(10.0),
+    rs: Some(10.0),
+    js: 1e-10,
+};
+
+module Inverter() {
+    signal dd: Electrical;
+    signal drive: Electrical;
+    signal nin: Electrical;
+    signal nout: Electrical;
+    let vdd = Source { dc: 3.0 }(dd, gnd);
+    let vin = VoltageSource(drive, gnd) { dc: Some(0.0), waveform: pulse { v1: 0.0, v2: 3.0, td: 1e-10, tr: 5e-10, tf: 5e-10, pw: Some(1e-09), per: Some(1.0) } };
+    let rin = Resistor { r: 1000.0 }(drive, nin);
+    let mp = Ps { l: Some(1e-06), w: Some(2e-05) }(nout, nin, dd, gnd);
+    let mn = Ns { l: Some(1e-06), w: Some(1e-05) }(nout, nin, gnd, gnd);
+    let cl = Capacitor { c: 5e-14 }(nout, gnd);
+}

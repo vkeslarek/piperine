@@ -169,6 +169,8 @@ The forms of the language and of the core the models need and `main` does not ha
 | **SC25** | The order of the interpolation of a delayed value: `delay(x, td, ..)` read between two accepted points by a linear, a quadratic, or ngspice's mixed rule (quadratic unless the three points are not smooth), chosen by the model | §14.6 interpolates by the simulator's rule, and no argument names the order; `LossyTransmissionLine`'s `interpolation` (ngspice's `lininterp`, `quadinterp`, `mixedinterp`; `ltraload.c`, `LTRAquadInterp`, `LTRAlinInterp`) is written in the form spec-closure T732 (sub-phase 6i) defines, `delay`'s fourth param `#[stage(const)] order: Option<DelayInterpolation>`, the `std::core` enum `DelayInterpolation { Linear, Quadratic, Mixed }`, left out `Linear`; `LineInterpolation::order` gives `Some` of the flag's order. Until T732 lands the module is refused where it is written (fix round 1, finding 14; fix round 2, finding 35) | `LossyTransmissionLine`'s LC and RLC cases (T92), the cells of `interpolation` (T93) | T92 | none (a form of the language) |
 | **SC26** | A `convolve` kernel whose first integral is unbounded at lag 0: `K(τ) = sqrt(4 cbyr τ / π)`, `K(0) = 0` but `K'(0)` infinite | §14.14 asks `K(0) = 0` and `K'(0) = 0` of `second_integral`; the weights §14.14.6 takes from `K` at the lags stay finite (the present sample's `K(h)/h = 2 sqrt(cbyr / (π h))`), and they are `ltramisc.c` 486-490's, but the precondition does not admit the kernel. No restructuring avoids it: `Y(s) = sqrt(cbyr s)` written as the derivative of a convolution with `sqrt(cbyr / (π t))` has an infinite `steady`, which §14.14.11 fails | `LossyTransmissionLine`'s RC case (T92): the `h1'` convolutions | T92 | an amendment of §14.14's precondition: `K` continuous with `K(0) = 0`, `K'` integrable at 0, and `steady = K'(∞)` (here 0); the result read as the integral of `K'(τ) x'(t - τ)`, which the weights of §14.14.6 already compute. Spec-closure T733 (sub-phase 6i) implements it |
 | **SC27** (handed over to spec-closure 6i by the coordinator, 2026-12-22) | A general `Complex` type in `std` with the operator traits of `std/traits.msl` (`Add`, `Sub`, `Mul`, `Div`, `Neg`) and the functions of small complex matrices (product, inverse, square root, exponential) | `std` has no complex type: the spec's convention is the pair `(f64, f64)` read as `(real, imaginary)` (§14.14 `response`, §22.2.14), and Part VII lists what `std` holds, so a public type is a spec amendment; MSL has no restricted visibility (`pub(crate)` is `E0900`), so a type shared between two files of `std::spice::line` is public | the setup of a coupled loss of `CoupledTransmissionLines` (T91, ruling (d)): `Z^-1 sqrt(ZY)`, `exp(-sqrt(ZY) l)` at the samples of the fit | T91 | none: the type and its functions are private items of `std/spice/line/coupled.msl` until 6i lands, then they move to the general type |
+| **SC28** (owned by spec-closure phase 6i) | A module tells the operating-point analysis from a point of a DC sweep, as ngspice does: the predicate `is_operating_point()`, a sibling of `is_static()` (§14.4). It is true in the operating-point analysis, the final load whose values the host reports included (ngspice `analysis/dcop.c` 87 and 113, `MODEINITSMSIG`), and in the operating point that starts a transient, AC or noise analysis; it is false at every point of a DC sweep (`dctrcurv.c` sets no `MODEINITSMSIG`) | no form tells `.op` from a `.dc` point: both are an equilibrium solve of `Analysis::Dc`, where `is_static()` is true and `analysis(..)` answers alike, and the walker's operating point is `circuit.dc(..).solve()` | the reported values of an operating point with `vbsusr` given: `Bsim4Soi` (ledger B4SOI-4: `.op` reports `@m1[ids]` 5.3656e-5 at vbs 0.1, `.dc` at the same bias 7.3229e-5 at the solved 0.3830) and `Bsim3SoiPd` (ledger B3SOIPD-4, measured: `.op` reports `@m1[ids]` 3.249311e-3 at vbs 0.5, `.dc` 3.601670e-3 at the solved 0.6502); the reported charges of `Hisim2` (ledger HSM-7, written by lane h2b) | T135 | none (a form of the language) |
+| **SC29** (joins SM-24, the SC22 row of `sm-b`, under one rule; owned by spec-closure phase 6i) | A parent reads a named `let` of a placed instance's `analog` block by the path the host reads it by (SM-24): `inst.analog.<name>`, in an expression of the body, in the placer's own `analog` block and in the value input of another placement; a module may place itself under a generation `if` over a structural param that ends the recursion (the `vbsusr` copy); with it, a placement that exists only under a generation `if` is read from a value input (the const-`if` rule of the body extended to that read), and an inlined placement keeps the paths of its reported quantities | the named `let`s of an `analog` block are local to it (§10 rule 7) and read only by the host (§11 rule 6); `pub` stands only on a body item (§8.2.8, grammar `module_item`), and the charges cannot be body `let`s, because their chain has assigned locals (E0183), `limit` sites and a `ddx` (B.2.1 row 20) | the `vbsusr` charges of the first transient point and the values an operating point reports at `vbsusr`, read from a second placement of the private device with its body at vs + vbsusr: `Bsim4Soi` (B4SOI-3, B4SOI-4) and `Bsim3SoiPd` (B3SOIPD-4, B3SOIPD-5) | T130 | none (a form of the language) |
 
 **Needs from `front-end-scaling`** (performance of the front end and of the generated code; its phase 7, `compact-model-scale`, on `feature/front-end-scaling`, T43 to T55 of its tasks.md):
 
@@ -224,8 +226,8 @@ Phases 0 and 9 are delivered. The rest runs in the order of the lanes above; a t
 | 12 | BSIM3 | T100–T108 | 9 | **F2**; SC1, SC2, SC3 |
 | 13 | VBIC and HICUM | T109–T117 | 9 | **F2**; SC1, SC2, SC3, SC5 |
 | 14 | BSIM4 | T118–T127 | 10 | **F2**; SC1, SC2, SC3 |
-| 15 | Silicon-on-insulator | T128–T136 | 9 | **F2**; SC1, SC2, SC3 |
-| 16 | HiSIM | T137–T144 | 8 | **F2**; SC1, SC2, SC3, SC5 |
+| 15 | Silicon-on-insulator | T128–T136 | 9 | **F2**; SC1, SC2, SC3, SC28, SC29 |
+| 16 | HiSIM | T137–T144 | 8 | **F2**; SC1, SC2, SC3, SC5, SC28 |
 | 17 | Close | T145–T148 | 4 | every phase |
 
 **155 task numbers.** Delivered: 24 (phases 0 and 9). Handed to `spec-closure`: 3 (T149 to T151). **To execute: 128** (phases 1 to 8: 68; phase 10: 6; phases 11 to 16: 50; phase 17: 4), of which 35 are marked Opus and 93 are Sonnet's.
@@ -3543,6 +3545,8 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build
 **Commit**: `docs(specs): spice-models interface page, soi`
 
+**Written, untested (2026-12-22)**: `interface/soi.md` (generated by `tools/interface.py soi`); needs none (document); the terminal variants are decision 8 of the page.
+
 #### T129: `Soi3`
 
 **What**: STAG: front and back gate, the body, the thermal network of up to five stages. Written from `soi3/*`; the file's header names those files and carries the notice reference.
@@ -3562,12 +3566,14 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-soi; Run stdlib
 **Commit**: `feat(std): spice Soi3`
 
+**Written, untested (2026-12-22)**: `std/spice/soi/soi3.msl` (`Soi3Device` and the variants `Soi3`, `Soi3Body`, `Soi3BodySelfHeating` written by `tools/variants.py`), `std/spice/soi/{mod,terminals}.msl`, smoke twins `crates/piperine-parity/tests/spice/soi/smoke_soi3/`; needs F2, SC1, SC2, SC3, SC5 (the `mexp` smoothing iterates).
+
 #### T130: `Bsim3SoiPd`
 
 **What**: Partially depleted BSIM3SOI with body, gate current and self-heating; its terminal variants. Written from `bsim3soi_pd/*`; the file's header names those files and carries the notice reference.
 **Where**: `crates/piperine-language/std/spice/soi/bsim3_soi_pd.msl`
 **Depends on**: T129
-**Needs**: F2 (`front-end-scaling` phase 7 merged, its gates `PASS`); SC1 (its noise sources); SC3 (their values compared with ngspice's). The task starts when these rows are on `main` (`## Needs from spec-closure`); nothing half-written is committed, and nothing is written around a missing form.
+**Needs**: F2 (`front-end-scaling` phase 7 merged, its gates `PASS`); SC1 (its noise sources); SC3 (their values compared with ngspice's); SC28 (the values an operating point reports with `vbsusr` given: `is_operating_point()`); SC29 (the evaluation at `vbsusr`, the placement `vbsusr_load` whose charges the first transient point integrates from and whose values the operating point reports, read as `vbsusr_load.analog.<name>` from the placer's `analog` block). The task starts when these rows are on `main` (`## Needs from spec-closure`); nothing half-written is committed, and nothing is written around a missing form.
 **Requirement**: SPM-08 to SPM-12, SPM-15 to SPM-26
 **Executor**: Opus
 
@@ -3580,6 +3586,8 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Tests**: smoke twins in `crates/piperine-parity/tests/spice/soi/`
 **Gate**: Build; Run parity-soi; Run stdlib
 **Commit**: `feat(std): spice Bsim3SoiPd`
+
+**Written, untested (2026-12-22)**: `std/spice/soi/bsim3_soi_pd.msl` (`Bsim3SoiPdDevice` and the six terminal-list modules by `tools/variants.py`), smoke twins `crates/piperine-parity/tests/spice/soi/smoke_bsim3_soi_pd/`, the evaluation at `vbsusr` (`vbsusr_load`); needs F2, SC1, SC2, SC3, SC28, SC29.
 
 #### T131: `Bsim3SoiFd` and `Bsim3SoiDd`
 
@@ -3599,6 +3607,8 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Tests**: smoke twins in `crates/piperine-parity/tests/spice/soi/`
 **Gate**: Build; Run parity-soi; Run stdlib
 **Commit**: `feat(std): spice Bsim3SoiFd and Bsim3SoiDd`
+
+**Written, untested (2026-12-22)**: `std/spice/soi/bsim3_soi_fd.msl`, `std/spice/soi/bsim3_soi_dd.msl` (each a `...Device` module and its six terminal-list modules by `tools/variants.py`), smoke twins `crates/piperine-parity/tests/spice/soi/smoke_bsim3_soi_{fd,dd}/`; needs F2, SC1, SC2, SC3.
 
 #### T132: Parity matrix: `Soi3` and the BSIM3SOI models
 
@@ -3620,6 +3630,8 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-soi; Run gates
 **Commit**: `test(parity): spice Soi3 and the BSIM3SOI models matrix`
 
+**Written, untested (2026-12-22)**: matrices `crates/piperine-parity/tests/spice/soi/{soi3,bsim3_soi_pd,bsim3_soi_fd,bsim3_soi_dd}/` (81, 129, 98 and 110 twins, the walker's floors), walker `crates/piperine-parity/tests/parity/spice/soi.rs`, `coverage.tsv` rows of the four modules and their smoke twins; needs SC1, SC2, SC3, SC5, F2.
+
 #### T133: `Bsim4Soi`: setup, temperature, currents
 
 **What**: BSIMSOI 4 for each `soimod`: currents, body currents, gate current. Written from `bsimsoi/{b4soiset,b4soitemp,b4soild}.c`; the file's header names those files and carries the notice reference.
@@ -3638,6 +3650,8 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Tests**: smoke twins in `crates/piperine-parity/tests/spice/soi/`
 **Gate**: Build; Run parity-soi; Run stdlib
 **Commit**: `feat(std): spice Bsim4Soi: setup, temperature, currents`
+
+**Written, untested (2026-12-22)**: `std/spice/soi/bsim4_soi.msl` (`Bsim4SoiDevice`: params, setup, temperature, the DC load), smoke twins `crates/piperine-parity/tests/spice/soi/smoke_bsim4_soi/`; needs F2, SC1, SC2, SC3.
 
 #### T134: `Bsim4Soi`: charge, networks, noise, self-heating
 
@@ -3658,12 +3672,14 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-soi; Run stdlib
 **Commit**: `feat(std): spice Bsim4Soi: charge, networks, noise, self-heating`
 
+**Written, untested (2026-12-22)**: `std/spice/soi/bsim4_soi.msl` (charges, gate and body networks, noise, self-heating; the six terminal-list modules by `tools/variants.py`), AC and noise cells in `crates/piperine-parity/tests/spice/soi/smoke_bsim4_soi/`; needs F2, SC1, SC2, SC3, SC13.
+
 #### T135: Parity matrix: `Bsim4Soi`
 
 **What**: Fill the parity matrix of `Bsim4Soi` (design §6.2): the MOS rows; each `soimod`; body contact; self-heating; ngspice's `tests/bsimsoi` decks. Each cell a `.cir`/`.msl` twin and a row of `matrix.toml`, compared under an existing `ToleranceContract`, the compiled design against ngspice-47. A cell that fails is a defect to fix in the model, or a deviation written to the ledger with the ngspice source lines and reported to the user in the phase report (informed, not asked); no contract is edited.
 **Where**: `crates/piperine-parity/tests/spice/soi/`, `crates/piperine-parity/tests/parity/spice/soi.rs`
 **Depends on**: T134
-**Needs**: SC1 (the noise cells, and the library's `Resistor` in its twins). The task starts when these rows are on `main` (`## Needs from spec-closure`); nothing half-written is committed, and nothing is written around a missing form.
+**Needs**: SC1 (the noise cells, and the library's `Resistor` in its twins); SC28 (the values an operating point reports with `vbsusr` given: `is_operating_point()`); SC29 (the evaluation at `vbsusr`, the placement `vbsusr_load` whose charges the first transient point integrates from and whose values the operating point reports, read as `vbsusr_load.analog.<name>` from the placer's `analog` block). The task starts when these rows are on `main` (`## Needs from spec-closure`); nothing half-written is committed, and nothing is written around a missing form.
 **Requirement**: SPM-27 to SPM-36
 **Executor**: Sonnet
 
@@ -3677,6 +3693,8 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Tests**: the family's parity target
 **Gate**: Build; Run parity-soi; Run gates
 **Commit**: `test(parity): spice Bsim4Soi matrix`
+
+**Written, untested (2026-12-22)**: matrix `crates/piperine-parity/tests/spice/soi/bsim4_soi/` (599 twins, 7 refused cells with their reasons), its test in `crates/piperine-parity/tests/parity/spice/soi.rs`, `coverage.tsv` row (ceiling 0); needs SC1, SC2, SC3, SC5, SC28, SC29, F2.
 
 #### T136: Book and close: phase 15
 
@@ -3702,6 +3720,8 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run book; Run parity-soi; Run gates; Run spec
 **Commit**: `docs(book): spice phase 15`
 
+**Not written (2026-12-22)**: the phase close. Its listings are run listings whose stated values come from the built models (SC3), and it closes on the phase's build, parity runs, verification and merge; it is written after the merge+build lane, with the phase 15 models as they pass.
+
 ---
 
 ### Phase 16: HiSIM
@@ -3724,6 +3744,8 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build
 **Commit**: `docs(specs): spice-models interface page, hisim`
 
+**Written, untested (2026-12-22)**: `interface/hisim.md` (generated by `tools/interface.py hisim`); needs none (document); the terminal variants are decision 8 of the page.
+
 #### T138: `Hisim2`: setup, temperature, currents
 
 **What**: The surface-potential solution as ngspice computes it, the drain, substrate and gate currents, the junctions. Written from `hisim2/{hsm2set,hsm2temp,hsm2eval,hsm2ld}.c`; the file's header names those files and carries the notice reference.
@@ -3743,12 +3765,14 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-hisim; Run stdlib
 **Commit**: `feat(std): spice Hisim2: setup, temperature, currents`
 
+**Written, untested (2026-12-22)**: `std/spice/hisim/hisim2.msl` (`Hisim2`: params, setup, temperature, the surface potentials and the currents), smoke twins `crates/piperine-parity/tests/spice/hisim/smoke_hisim2/`; needs F2, SC5 (the iterations), SC2, SC3 (the reported currents' conductances).
+
 #### T139: `Hisim2`: charge, NQS, noise
 
 **What**: Charges, NQS, the noise sources including induced gate noise. Written from `hisim2/{hsm2eval,hsm2noi,hsm2ask}.c`; the file's header names those files and carries the notice reference.
 **Where**: `crates/piperine-language/std/spice/hisim/hisim2.msl`
 **Depends on**: T138
-**Needs**: F2 (`front-end-scaling` phase 7 merged, its gates `PASS`); SC1 (its noise sources); SC2 (the reported conductances and capacitances); SC3 (their values compared with ngspice's); SC5 (the reported quantities through the iteration). The task starts when these rows are on `main` (`## Needs from spec-closure`); nothing half-written is committed, and nothing is written around a missing form.
+**Needs**: F2 (`front-end-scaling` phase 7 merged, its gates `PASS`); SC1 (its noise sources); SC2 (the reported conductances and capacitances); SC3 (their values compared with ngspice's); SC5 (the reported quantities through the iteration); SC28 (the reported charges at the operating point and not at a point of a DC sweep). The task starts when these rows are on `main` (`## Needs from spec-closure`); nothing half-written is committed, and nothing is written around a missing form.
 **Requirement**: SPM-08 to SPM-12, SPM-15 to SPM-26
 **Executor**: Opus
 
@@ -3762,12 +3786,14 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-hisim; Run stdlib
 **Commit**: `feat(std): spice Hisim2: charge, NQS, noise`
 
+**Written, untested (2026-12-22)**: `std/spice/hisim/hisim2.msl` (the charges, NQS, the noise, the depletion mode `codep` 1, the reported charges and capacitances), smoke twins `crates/piperine-parity/tests/spice/hisim/smoke_hisim2/` (7 cells more); needs F2, SC1, SC2, SC3, SC5, SC28.
+
 #### T140: Parity matrix: `Hisim2`
 
 **What**: Fill the parity matrix of `Hisim2` (design §6.2): the MOS rows; the geometry grid; the selectors; ngspice's `tests/hisim` decks. Each cell a `.cir`/`.msl` twin and a row of `matrix.toml`, compared under an existing `ToleranceContract`, the compiled design against ngspice-47. A cell that fails is a defect to fix in the model, or a deviation written to the ledger with the ngspice source lines and reported to the user in the phase report (informed, not asked); no contract is edited.
 **Where**: `crates/piperine-parity/tests/spice/hisim/`, `crates/piperine-parity/tests/parity/spice/hisim.rs`
 **Depends on**: T139
-**Needs**: SC1 (the noise cells, and the library's `Resistor` in its twins). The task starts when these rows are on `main` (`## Needs from spec-closure`); nothing half-written is committed, and nothing is written around a missing form.
+**Needs**: SC1 (the noise cells, and the library's `Resistor` in its twins); SC28 (the reported charges read at the points of a DC sweep). The task starts when these rows are on `main` (`## Needs from spec-closure`); nothing half-written is committed, and nothing is written around a missing form.
 **Requirement**: SPM-27 to SPM-36
 **Executor**: Sonnet
 
@@ -3781,6 +3807,8 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Tests**: the family's parity target
 **Gate**: Build; Run parity-hisim; Run gates
 **Commit**: `test(parity): spice Hisim2 matrix`
+
+**Written, untested (2026-12-22)**: matrix `crates/piperine-parity/tests/spice/hisim/hisim2/` (861 twins, 4 refused cells with their reasons), its test in `crates/piperine-parity/tests/parity/spice/hisim.rs`, `coverage.tsv` row (ceiling 0); needs SC1, SC2, SC3, SC5, SC28, F2.
 
 #### T141: `HisimHv1`
 
@@ -3801,6 +3829,8 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-hisim; Run stdlib
 **Commit**: `feat(std): spice HisimHv1`
 
+**Written, untested (2026-12-22)**: `std/spice/hisim/hisim_hv1.msl` (`HisimHv1Device` and the four terminal-list modules by `tools/variants.py`), smoke twins `crates/piperine-parity/tests/spice/hisim/smoke_hisim_hv1/`; needs F2, SC1, SC2, SC3, SC5.
+
 #### T142: `HisimHv2`
 
 **What**: Version 2, as `HisimHv1` with its differences. Written from `hisimhv2/*`; the file's header names those files and carries the notice reference.
@@ -3819,6 +3849,8 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Tests**: smoke twins in `crates/piperine-parity/tests/spice/hisim/`
 **Gate**: Build; Run parity-hisim; Run stdlib
 **Commit**: `feat(std): spice HisimHv2`
+
+**Written, untested (2026-12-22)**: `std/spice/hisim/hisim_hv2.msl` (`HisimHv2Device`, the depletion mode, and the four terminal-list modules by `tools/variants.py`), smoke twins `crates/piperine-parity/tests/spice/hisim/smoke_hisim_hv2/`; needs F2, SC1, SC2, SC3, SC5.
 
 #### T143: Parity matrix: `HisimHv1`, `HisimHv2`
 
@@ -3839,6 +3871,8 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Tests**: the family's parity target
 **Gate**: Build; Run parity-hisim; Run gates
 **Commit**: `test(parity): spice HisimHv1, HisimHv2 matrix`
+
+**Written, untested (2026-12-22)**: matrices `crates/piperine-parity/tests/spice/hisim/{hisim_hv1,hisim_hv2}/` (749 and 811 twins, 3 refused cells each with their reasons), the walker `crates/piperine-parity/tests/parity/spice/hisim.rs` (with the smoke matrices of the family), `coverage.tsv` rows (ceiling 0); needs SC1, SC2, SC3, SC5, F2.
 
 #### T144: Book and close: phase 16
 
@@ -3863,6 +3897,8 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Tests**: `tests/book/spice_<chapter>.rs` (modules of the `book` target, declared in `tests/book/main.rs`; a row of `tests/book/inventory.tsv` per listing)
 **Gate**: Build; Run book; Run parity-hisim; Run gates; Run spec
 **Commit**: `docs(book): spice phase 16`
+
+**Not written (2026-12-22)**: the phase close. Its listings are run listings whose stated values come from the built models (SC3), and it closes on the phase's build, parity runs, verification and merge; it is written after the merge+build lane, with the phase 16 models as they pass.
 
 ---
 

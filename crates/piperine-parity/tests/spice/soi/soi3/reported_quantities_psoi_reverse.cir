@@ -1,0 +1,22 @@
+* three parallel psoi with their bodies floating (the psoi card of the same oxides and doping, u0 200, vto -0.6, m 3) in reverse mode at 75 °C, the drain 1 V above the source and the gate at -1.5 V: the values ngspice reports of the instance (soi3ask.c)
+VD d 0 DC 1.0
+VG g 0 DC -1.5
+VS s 0 DC 0.0
+VGB gb 0 DC 0.0
+M1 d g s gb m1_b m1_t PS l=1e-06 w=1e-05 m=3.0
+.model PS psoi level=60
++ tof=1e-08
++ tob=4e-07
++ tb=2e-07
++ nsub=1e+17
++ u0=200.0
++ vto=-0.6
++ theta=0.05
++ lambda=2e-08
++ rd=10.0
++ rs=10.0
++ js=1e-10
+.options temp=75
+.options reltol=1e-6 abstol=1e-15 vntol=1e-9 itl1=5000 itl2=500
+.op
+.end

@@ -1,0 +1,16 @@
+//! Twin of `nmos_stress_doping.cir`: nmos, the STI stress of the pocket doping (nsubpsti1, nsubpsti2, nsubpsti3 with their l, w, p coefficients, saref, sbref, sa, sb, sd, nf = 2), no drain resistance (corsrd 0), L = 1 um (xldld = 1e-7): id-vgs from -1 V to 3 V at vds = 0.1 V.
+mod devices;
+use devices::*;
+use std::spice::hisim::HisimHv1;
+
+module NmosStressDoping() {
+    signal b: Electrical;
+    signal d: Electrical;
+    signal g: Electrical;
+    signal s: Electrical;
+    let vd = Source { dc: 0.1 }(d, gnd);
+    let vg = Source { dc: 0.0 }(g, gnd);
+    let vs = Source { dc: 0.0 }(s, gnd);
+    let vb = Source { dc: 0.0 }(b, gnd);
+    let m1 = HisimHv1 { l: 1e-06, w: 5e-05, sa: 1e-06, sb: 2e-06, sd: 1e-06, nf: 2.0, corsrd: 0, coovlps: Some(0), tox: 7e-09, rdslp1: 0.0, nover: 1e+17, novers: Some(0.0), saref: 2e-05, sbref: 4e-05, xqy2: 2.0, rs: Some(0.0), rd: 0.01, nsubc: 3e+17, lp: 1.5e-08, mueph1: Some(20000.0), muesr1: 600000000000000.0, bb: Some(2.0), fn1: 0.0, nsubpsti1: 0.0002, nsubpsti2: 0.3, nsubpsti3: 1.2, npext: 5e+17, clm1: 0.05, qme2: 1.0, glksd2: 1000.0, glksd3: -1000.0, xldld: 1e-07, lnsubpsti1: 2e-05, wnsubpsti1: 0.001, pnsubpsti1: 0.001, lnsubpsti2: 0.3, wnsubpsti2: 15.0, pnsubpsti2: 15.0, lnsubpsti3: 0.5, wnsubpsti3: 25.0, pnsubpsti3: 25.0 }(d, g, s, b);
+}

@@ -1,0 +1,18 @@
+//! Twin of `pmos_self_heating_power_room.cir`: pmos, the power fraction powrat and the thermal resistance rth0 with their l, w, p coefficients, prattemp1, prattemp2, rthtemp1, rthtemp2 under self-heating (cordrift 0): id-vds at vgs = 10 V.
+mod devices;
+use devices::*;
+use std::spice::hisim::HisimHv2SelfHeating;
+use std::spice::mosfet::MosfetPolarity;
+
+module PmosSelfHeatingPowerRoom() {
+    signal b: Electrical;
+    signal d: Electrical;
+    signal g: Electrical;
+    signal s: Electrical;
+    signal t: Thermal;
+    let vd = Source { dc: 0.0 }(d, gnd);
+    let vg = Source { dc: -10.0 }(g, gnd);
+    let vs = Source { dc: 0.0 }(s, gnd);
+    let vb = Source { dc: 0.0 }(b, gnd);
+    let m1 = HisimHv2SelfHeating { polarity: MosfetPolarity::Pmos, l: 5e-06, w: 5e-05, coovlps: Some(0), coselfheat: 1, cordrift: 0, nover: 1e+17, novers: Some(0.0), rs: Some(0.0), rd: 0.01, vfbc: Some(-1.0), nsubc: Some(3e+17), lp: Some(1.5e-08), nsubp: Some(1e+18), scp1: 1.0, sc1: 1.0, mueph1: Some(9000.0), muesr1: Some(600000000000000.0), bb: Some(1.0), fn1: 0.0, nsti: 1e+17, qme2: 1.0, powrat: 0.5, dlyov: Some(0.0), rthtemp1: 0.001, rthtemp2: 1e-06, prattemp1: 0.001, prattemp2: 1e-06, rdrvmax: 10000000.0, rdrqover: 0.0, lpowrat: 0.5, wpowrat: 5.0, ppowrat: 25.0, lrth0: 0.2, wrth0: 2.0, prth0: 10.0 }(d, g, s, b, t);
+}

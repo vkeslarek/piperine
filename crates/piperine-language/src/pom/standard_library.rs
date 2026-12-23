@@ -13,7 +13,7 @@ use crate::msl::parser::{ParseResult, SourceParser};
 use crate::msl::{Lexer, Span};
 
 /// The embedded files as `(path, text)`; the first is the root of `std`.
-pub(crate) const EMBEDDED: [(&str, &str); 81] = [
+pub(crate) const EMBEDDED: [(&str, &str); 90] = [
     ("std/lib.msl", include_str!("../../std/lib.msl")),
     ("std/constants.msl", include_str!("../../std/constants.msl")),
     ("std/carriers.msl", include_str!("../../std/carriers.msl")),
@@ -94,7 +94,16 @@ pub(crate) const EMBEDDED: [(&str, &str); 81] = [
     ("std/spice/bsim/bsim4_v6.msl", include_str!("../../std/spice/bsim/bsim4_v6.msl")),
     ("std/spice/bsim/bsim4_v5.msl", include_str!("../../std/spice/bsim/bsim4_v5.msl")),
     ("std/spice/soi/mod.msl", include_str!("../../std/spice/soi/mod.msl")),
+    ("std/spice/soi/terminals.msl", include_str!("../../std/spice/soi/terminals.msl")),
+    ("std/spice/soi/soi3.msl", include_str!("../../std/spice/soi/soi3.msl")),
+    ("std/spice/soi/bsim3_soi_pd.msl", include_str!("../../std/spice/soi/bsim3_soi_pd.msl")),
+    ("std/spice/soi/bsim3_soi_fd.msl", include_str!("../../std/spice/soi/bsim3_soi_fd.msl")),
+    ("std/spice/soi/bsim3_soi_dd.msl", include_str!("../../std/spice/soi/bsim3_soi_dd.msl")),
+    ("std/spice/soi/bsim4_soi.msl", include_str!("../../std/spice/soi/bsim4_soi.msl")),
     ("std/spice/hisim/mod.msl", include_str!("../../std/spice/hisim/mod.msl")),
+    ("std/spice/hisim/hisim2.msl", include_str!("../../std/spice/hisim/hisim2.msl")),
+    ("std/spice/hisim/hisim_hv1.msl", include_str!("../../std/spice/hisim/hisim_hv1.msl")),
+    ("std/spice/hisim/hisim_hv2.msl", include_str!("../../std/spice/hisim/hisim_hv2.msl")),
 ];
 
 /// The embedded standard library as a host or a test reads it: a design that builds its own `std` from some of these

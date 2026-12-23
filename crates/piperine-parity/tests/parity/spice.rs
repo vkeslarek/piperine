@@ -7,12 +7,14 @@ mod controlled;
 mod diode;
 mod function_grid;
 mod gates;
+mod hisim;
 mod jfet;
 mod line;
 mod mesfet;
 mod mosfet;
 mod passive;
 mod scaffold;
+mod soi;
 mod source;
 mod switch;
 
