@@ -3,13 +3,16 @@
 
 use piperine_abi::layout::{HIGH, LOW};
 use piperine_device_fixtures::binding::{Placed, PlanBinding};
-use piperine_device_fixtures::digital::{CallCounts, Counter, DataFlipFlop, Inverter, MultiRecorder, PulseGenerator, Setter, SettleRecorder, Timer};
+use piperine_device_fixtures::digital::{BitFaulty, CallCounts, Counter, DataFlipFlop, Inverter, MultiRecorder, PulseGenerator, Setter, SettleRecorder, Timer};
 use piperine_digital_solver::advance::DigitalAdvance;
 use piperine_digital_solver::engine::{EngineDigital, EngineHorizon, EngineMode};
 use piperine_digital_solver::host_watch::{EngineHostStop, HostWatch, WatchCondition};
 use piperine_digital_solver::landing::{DigitalLandingCause, TimePointRule};
 use piperine_digital_solver::limits::DigitalLimits;
+use piperine_digital_solver::error::DigitalError;
+use piperine_digital_solver::net::{DigitalNetId, DigitalNetSpec};
 use piperine_digital_solver::observe::ObserveObservation;
+use piperine_digital_solver::plan::DigitalPlan;
 use piperine_digital_solver::tick::{DigitalTick, TickResolution};
 
 use super::engine_binding::EngineBinding;
@@ -145,7 +148,7 @@ impl ResumedRun {
             let at = e.0.next_due().expect("the clock runs");
             stops += e.instant(at.0).len();
         }
-        let values = (0..e.0.plan().nets.len()).map(|net| e.0.read(piperine_digital_solver::net::DigitalNetId(net as u32)).to_vec()).collect();
+        let values = (0..e.0.plan().nets.len()).map(|net| e.0.read(DigitalNetId(net as u32)).to_vec()).collect();
         (stops, e.0.drain_observations(), values)
     }
 }
@@ -191,6 +194,19 @@ impl WatchedAdvance {
             nets.iter_mut().filter(|net| net.name == out).for_each(|net| net.analog_reads = true);
         });
         WatchedEngine::started(EngineDigital::new(plan.expect("binds"), DigitalLimits::default(), TimePointRule::default()))
+    }
+
+    /// A design whose instant at tick 5 fires `up` at microstep 0 and fails at microstep 1, where the setter's commit
+    /// reaches a function that faults.
+    fn failing() -> WatchedEngine {
+        let mut engine = EngineBinding::engine(vec![("set", Setter::handle(), vec![("up", "up"), ("out", "m")]), ("bad", BitFaulty::handle(), vec![("a", "m"), ("y", "y")])]);
+        engine.start().unwrap();
+        // the function fails on 0 and on 1
+        engine.host_commit(EngineBinding::net(&engine, "m"), 0, &[2], DigitalTick(0)).unwrap();
+        EngineBinding::instant(&mut engine, DigitalTick(0));
+        let mut e = WatchedEngine(engine);
+        e.fire("up", 5);
+        e
     }
 
     /// The landing at `tick` for `cause`.
@@ -243,4 +259,44 @@ fn a_watch_hides_no_time_point_and_makes_none() {
     e.watch(&[("a", WatchCondition::Change)], None);
     e.fire("up", 10);
     assert_eq!(e.0.advance(DigitalTick(20)).unwrap(), DigitalAdvance::Reached, "a watch does not bring the declared rule");
+}
+
+#[test]
+fn a_failure_after_a_watch_fired_lands_for_the_watch() {
+    let unwatched = WatchedAdvance::failing().0.advance(DigitalTick(9)).expect_err("the instant fails");
+    assert!(matches!(unwatched, DigitalError::Fault { code: 7, .. }), "{unwatched}");
+
+    let mut e = WatchedAdvance::failing();
+    e.watch(&[("up", WatchCondition::Change)], None);
+    assert_eq!(e.0.advance(DigitalTick(9)).unwrap(), WatchedAdvance::landing(5, DigitalLandingCause::HostWaiter), "the host is told of the watch first");
+    assert_eq!(e.part(5, EngineMode::default()), Some(EngineHostStop { fired: vec![0], microstep: 0 }), "the landing was untouched");
+    let failed = e.0.run_instant(DigitalTick(5), &[], EngineHorizon::uniform(DigitalTick(i64::MAX)), EngineMode::default()).expect_err("resumed, the instant fails");
+    assert_eq!(failed, unwatched, "as the unwatched one does");
+}
+
+#[test]
+fn a_whole_array_is_watched() {
+    // a net nothing tracks is watched the same way: the elements keep their own stamps
+    for quiet in [false, true] {
+        let lines = DigitalNetSpec { quiet, ..DigitalNetSpec::array("lines", 1, 1, 4) };
+        let plan = DigitalPlan::bind(vec![lines], Vec::new(), TickResolution::default()).expect("binds");
+        let mut e = WatchedEngine(EngineDigital::new(plan, DigitalLimits::default(), TimePointRule::default()));
+        e.0.start().unwrap();
+        let lines = DigitalNetId(0);
+        let watches = [
+            (None, WatchCondition::Change),
+            (None, WatchCondition::Equals(vec![0, 0, 1, 0])),
+            (Some(2), WatchCondition::Change),
+            (Some(1), WatchCondition::Rise),
+        ];
+        let watches = watches.into_iter().enumerate().map(|(wait, (element, condition))| (wait as u32, HostWatch { place: (lines, element), condition }));
+        e.0.watch_host(watches.collect(), None);
+        assert_eq!(e.instant(0), [(0, vec![0, 2])], "the initial value is a change of every element, and no edge (quiet: {quiet})");
+        e.0.host_commit_element(lines, 2, 0, &HIGH, DigitalTick(5)).unwrap();
+        assert_eq!(e.instant(5), [(0, vec![0, 1, 2])], "one element changes the array (quiet: {quiet})");
+        e.0.host_commit_element(lines, 1, 0, &HIGH, DigitalTick(6)).unwrap();
+        assert_eq!(e.instant(6), [(0, vec![0, 3])], "and only the watches it concerns fire (quiet: {quiet})");
+        e.0.host_commit_element(lines, 1, 0, &HIGH, DigitalTick(7)).unwrap();
+        assert_eq!(e.instant(7), [], "the bytes it holds are no change (quiet: {quiet})");
+    }
 }

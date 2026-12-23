@@ -1,13 +1,17 @@
 //! A force of the host's over a net of the engine: its writers, a rewind, an element, a cycle (feature `host-iii`).
 
 use piperine_abi::layout::{HIGH, LOW};
-use piperine_device_fixtures::digital::{And2, CallCounts, Counter, DataFlipFlop, DriveDisjunction, Inverter};
+use piperine_device_fixtures::digital::{And2, CallCounts, Counter, DataFlipFlop, DriveDisjunction, Inverter, Setter};
 use piperine_digital_solver::engine::{EngineDigital, EngineHorizon, EngineMode};
 use piperine_digital_solver::error::DigitalError;
+use piperine_digital_solver::landing::TimePointRule;
+use piperine_digital_solver::limits::DigitalLimits;
 use piperine_digital_solver::net::{DigitalNetId, DigitalNetSpec};
 use piperine_digital_solver::observe::ObserveObservation;
+use piperine_digital_solver::pin_tables::PinTables;
+use piperine_digital_solver::plan::{DigitalBinding, DigitalInstancePlan, DigitalPlan};
 use piperine_digital_solver::store::Store;
-use piperine_digital_solver::tick::DigitalTick;
+use piperine_digital_solver::tick::{DigitalTick, TickResolution};
 
 use super::engine_binding::EngineBinding;
 
@@ -288,4 +292,102 @@ fn a_force_the_engine_cannot_hold_is_refused() {
         assert!(refused.contains(reason), "{refused}");
     }
     assert_eq!(e.0.next_due(), None, "nothing is queued");
+}
+
+/// An array net `lines` of four elements: a setter on the event `go` drives element 1, and an inverter reads it into `y`.
+struct ForcedLines;
+
+impl ForcedLines {
+    /// The engine, started, its instant 0 run and its observations drained.
+    fn started() -> ForcedEngine {
+        let nets = vec![DigitalNetSpec::array("lines", 1, 1, 4), DigitalNetSpec::event("go"), DigitalNetSpec::discrete("y", 1, 1)];
+        let line = DigitalBinding::ArrayElement { net: DigitalNetId(0), element: 1 };
+        let setter = DigitalInstancePlan {
+            path: "set".into(),
+            handle: Setter::handle(),
+            pins: PinTables { continuous: Vec::new(), discrete: vec![line], event: vec![DigitalBinding::Net(DigitalNetId(1))] },
+        };
+        let inverter = DigitalInstancePlan {
+            path: "inv".into(),
+            handle: Inverter::handle(),
+            pins: PinTables { continuous: Vec::new(), discrete: vec![line, DigitalBinding::Net(DigitalNetId(2))], event: Vec::new() },
+        };
+        let plan = DigitalPlan::bind(nets, vec![setter, inverter], TickResolution::default()).expect("binds");
+        ForcedEngine::started(EngineDigital::new(plan, DigitalLimits::default(), TimePointRule::default()))
+    }
+}
+
+#[test]
+fn an_element_is_forced_through_the_engine() {
+    // HIII-01 on one element of an array net: its driver goes under the force, its reader reads it, its neighbours move
+    let mut e = ForcedLines::started();
+    let (lines, go) = (EngineBinding::net(&e.0, "lines"), EngineBinding::net(&e.0, "go"));
+    for (element, reason) in [(None, "one element at a time"), (Some(4), "no such element")] {
+        let refused = e.0.host_force(lines, element, &HIGH, DigitalTick(5)).expect_err(reason).to_string();
+        assert!(refused.contains(reason), "{refused}");
+    }
+    e.0.host_force(lines, Some(1), &LOW, DigitalTick(5)).unwrap();
+    EngineBinding::instant(&mut e.0, DigitalTick(5));
+    e.0.fire(go, DigitalTick(6)).unwrap();
+    e.0.host_commit_element(lines, 2, 0, &HIGH, DigitalTick(6)).unwrap();
+    EngineBinding::instant(&mut e.0, DigitalTick(6));
+    let elements = |e: &ForcedEngine| [0, 1, 2, 3].map(|element| e.0.read_element(lines, element)[0]);
+    assert_eq!((elements(&e), e.value("y")), ([0, 0, 1, 0], &HIGH[..]), "the driven element holds, its neighbour does not");
+
+    assert!(e.0.host_release(lines, Some(2), DigitalTick(7)).is_err(), "the neighbour is not forced");
+    e.0.host_release(lines, Some(1), DigitalTick(7)).unwrap();
+    EngineBinding::instant(&mut e.0, DigitalTick(7));
+    assert_eq!((elements(&e), e.value("y")), ([0, 1, 1, 0], &LOW[..]), "released, it is what its driver gave");
+    let expected = [
+        ObserveObservation::Force { net: "lines[1]".into(), at: (DigitalTick(5), 0), bytes: LOW.to_vec() },
+        ForcedEngine::change("lines[1]", &HIGH, 7),
+        ObserveObservation::Release { net: "lines[1]".into(), at: (DigitalTick(7), 0) },
+    ];
+    assert_eq!(e.seen("lines[1]"), expected);
+}
+
+/// A setter whose event suspends the instant it fires in: its commit and what the host does meet at microstep 1.
+struct MetCommits;
+
+impl MetCommits {
+    /// The setter, its event `up` due at tick 5 and waited for by the host.
+    fn due() -> ForcedEngine {
+        let mut e = ForcedEngine::started(EngineBinding::engine(vec![("set", Setter::handle(), vec![("up", "up"), ("out", "out")])]));
+        let up = EngineBinding::net(&e.0, "up");
+        e.0.wait(up);
+        e.0.fire(up, DigitalTick(5)).unwrap();
+        e
+    }
+
+    /// Runs the instant until it suspends, after microstep 0, the setter's commit of high to `out` pending.
+    fn suspend(e: &mut ForcedEngine) {
+        assert_eq!(EngineBinding::instant(&mut e.0, DigitalTick(5)).host_events.len(), 1);
+    }
+}
+
+#[test]
+fn a_host_commit_in_a_suspended_instant_follows_the_reactions() {
+    // both commits are due at (5, 1); the host made its own after the microstep the reaction ran in, so it is the later
+    let mut e = MetCommits::due();
+    MetCommits::suspend(&mut e);
+    e.commit("out", 0, &LOW, 5);
+    assert_eq!(e.value("out"), LOW, "the host's commit wins");
+    assert_eq!(e.seen("out"), [], "and the net changes once at most: here not at all");
+
+    // under a force the two meet in the same order, and the release gives the later
+    let mut e = MetCommits::due();
+    e.0.host_force(EngineBinding::net(&e.0, "out"), None, &[7], DigitalTick(5)).unwrap();
+    MetCommits::suspend(&mut e);
+    e.commit("out", 0, &[3], 5);
+    assert_eq!(e.value("out"), [7], "neither moves the forced net");
+    e.release("out", 6);
+    assert_eq!(e.value("out"), [3], "the host's commit lies over the reaction's");
+
+    // a force made there follows the reaction's commit too, which lies under it
+    let mut e = MetCommits::due();
+    MetCommits::suspend(&mut e);
+    e.force("out", &LOW, 5);
+    assert_eq!(e.value("out"), LOW);
+    e.release("out", 6);
+    assert_eq!(e.value("out"), HIGH, "the reaction's value was under the force");
 }
