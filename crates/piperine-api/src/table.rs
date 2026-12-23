@@ -2,6 +2,7 @@
 //! value little-endian at its field's offset and nothing else (`CarrierLayout`, contract D3).
 
 mod harmonics;
+mod rows;
 mod scattering;
 
 use piperine_abi::raw::leaf;
@@ -17,6 +18,8 @@ use crate::probe::Probe;
 use crate::held::Held;
 use crate::session::ParamPath;
 use crate::session::observables::ObservablePath;
+
+pub use rows::TableRows;
 
 /// One value of a table.
 #[derive(Debug, Clone, PartialEq)]
@@ -48,8 +51,8 @@ pub enum TableCell {
 pub struct Table {
     /// Column names in row order.
     pub columns: Vec<String>,
-    /// Rows of cells in column order.
-    pub rows: Vec<Vec<TableCell>>,
+    /// Rows of cells in column order; a clone of the table shares them (`TableRows`).
+    pub rows: TableRows,
 }
 
 impl TableCell {
@@ -182,7 +185,7 @@ impl Table {
                     .collect::<Result<Vec<_>, Failure>>()
             })
             .collect::<Result<Vec<_>, Failure>>()?;
-        Ok(Table { columns, rows })
+        Ok(Table { columns, rows: rows.into() })
     }
 
     /// The operating point: columns `signal` and `value`, one row per probe in order. `net`
@@ -264,7 +267,7 @@ impl Table {
                 Ok(row)
             })
             .collect::<Result<Vec<_>, Failure>>()?;
-        Ok(Table { columns, rows })
+        Ok(Table { columns, rows: rows.into() })
     }
 
     /// A DC sweep: the column `swept` (the param's full path), then one column per probe; one
@@ -326,7 +329,7 @@ impl Table {
                 Ok(row)
             })
             .collect::<Result<Vec<_>, Failure>>()?;
-        Ok(Table { columns, rows })
+        Ok(Table { columns, rows: rows.into() })
     }
 
     /// The cell of the operating-point variable `probe` at the solution `variable` reads it from.
@@ -423,7 +426,7 @@ impl Table {
                 Ok(row)
             })
             .collect::<Result<Vec<_>, Failure>>()?;
-        Ok(Table { columns, rows })
+        Ok(Table { columns, rows: rows.into() })
     }
 
     /// The terms `flows` holds for the flow term `probe` at the place `at`. None is a refusal, never a sum of nothing.
@@ -476,7 +479,7 @@ impl Table {
             }
             rows.push(row);
         }
-        Ok(Table { columns: self.columns.clone(), rows })
+        Ok(Table { columns: self.columns.clone(), rows: rows.into() })
     }
 }
 
@@ -553,7 +556,7 @@ mod tests {
             rows: vec![
                 vec![TableCell::Real(0.0), TableCell::Real(1.0), TableCell::Bool(false)],
                 vec![TableCell::Real(1.0), TableCell::Real(3.0), TableCell::Bool(true)],
-            ],
+            ].into(),
         };
         let grid = table.on_grid(0.5, 0.0, 1.0).expect("grid");
         assert_eq!(grid.rows[1], vec![TableCell::Real(0.5), TableCell::Real(2.0), TableCell::Bool(false)]);
@@ -575,16 +578,16 @@ mod tests {
         // part VIII, the absent cell: the `value` leaf of a `None` is `TableCell::Absent`, never an empty text, and the
         // leaves are those of every row; a row with no cell for a column, or a plain cell in a composite column, is
         // a `Failure` the host does not fill in
-        let table = Table { columns: vec!["time".into(), "o".into()], rows: vec![vec![TableCell::Real(0.0), SampleTable::option(None)], vec![TableCell::Real(1.0), SampleTable::option(Some(7))]] };
+        let table = Table { columns: vec!["time".into(), "o".into()], rows: vec![vec![TableCell::Real(0.0), SampleTable::option(None)], vec![TableCell::Real(1.0), SampleTable::option(Some(7))]].into() };
         let expanded = table.expanded(true).expect("every row is readable");
         assert_eq!(expanded.columns, ["time", "o.some", "o.value"]);
         assert_eq!(expanded.rows[0], [TableCell::Real(0.0), TableCell::Bool(false), TableCell::Absent], "no payload in a `None`");
         assert_eq!(expanded.rows[1], [TableCell::Real(1.0), TableCell::Bool(true), TableCell::Integer(7)]);
 
-        let short = Table { columns: table.columns.clone(), rows: vec![vec![TableCell::Real(0.0), SampleTable::option(None)], vec![TableCell::Real(1.0)]] };
+        let short = Table { columns: table.columns.clone(), rows: vec![vec![TableCell::Real(0.0), SampleTable::option(None)], vec![TableCell::Real(1.0)]].into() };
         let refused = short.expanded(true).expect_err("a row with no cell for a column");
         assert!(refused.to_string().contains("row 1 has no cell for column `o`"), "{refused}");
-        let plain = Table { columns: table.columns.clone(), rows: vec![vec![TableCell::Real(0.0), SampleTable::option(Some(1))], vec![TableCell::Real(1.0), TableCell::Integer(2)]] };
+        let plain = Table { columns: table.columns.clone(), rows: vec![vec![TableCell::Real(0.0), SampleTable::option(Some(1))], vec![TableCell::Real(1.0), TableCell::Integer(2)]].into() };
         let refused = plain.expanded(true).expect_err("a plain cell in a composite column");
         assert!(refused.to_string().contains("plain value"), "{refused}");
     }
@@ -593,7 +596,7 @@ mod tests {
     fn a_real_column_that_stops_being_real_cannot_be_interpolated() {
         // a print grid between two rows needs two reals in a real column; a next row that holds another kind of cell
         // is a `Failure`, never the held low value
-        let table = Table { columns: vec!["time".into(), "v".into()], rows: vec![vec![TableCell::Real(0.0), TableCell::Real(1.0)], vec![TableCell::Real(1.0), TableCell::Integer(2)]] };
+        let table = Table { columns: vec!["time".into(), "v".into()], rows: vec![vec![TableCell::Real(0.0), TableCell::Real(1.0)], vec![TableCell::Real(1.0), TableCell::Integer(2)]].into() };
         let refused = table.on_grid(0.5, 0.0, 1.0).expect_err("0.5 lies between a real and an integer");
         assert!(refused.to_string().contains("column `v`") && refused.to_string().contains("cannot be interpolated"), "{refused}");
     }

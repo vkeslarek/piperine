@@ -530,7 +530,7 @@ impl Session {
             RequestAnalysis::Transient { .. } => std::iter::once("time".to_string()).chain(probes.iter().map(Probe::label)).collect(),
             _ => Vec::new(),
         };
-        let rows = Table { columns, rows: Vec::new() };
+        let rows = Table { columns, rows: Default::default() };
         Ok(Session { circuit: Some(circuit), stage: RunStage::Ready, design: design.clone(), spec: spec.clone(), probes, swept, streams, rows, context, transfer, noise, with_respect_to, actions: Vec::new(), timed_sets: Vec::new(), timed_sent: Vec::new(), forceable_nodes: Vec::new(), force_marks: Vec::new(), sources: NodeSources::default(), params: table, outcome: RunOutcome::opened(fusion), compile_timing, table_rows: None })
     }
 
@@ -901,7 +901,7 @@ impl Session {
 
     /// The request's analysis on the bound circuit, its result as a table; `sink` is lent for this call, and the records of the
     /// run reach it as the solver delivers them. It is `run_until` with no wait and no stop: a suspended transient goes on to its
-    /// stop, and the table is the whole run's, which the session keeps too (`Session::table`). A run its `CancelToken` stopped is
+    /// stop, and the table is the whole run's, whose rows the session holds too without a copy (`Session::table`). A run its `CancelToken` stopped is
     /// `Failure::Cancelled`, and a transient is then suspended. A second run is `P0012` until `continue_to` moves the stop. A
     /// request with a batch key is refused (`P0010`): `Batch::run` runs it.
     pub fn run(&mut self, sink: &mut dyn RunSink) -> Result<Table, Failure> {

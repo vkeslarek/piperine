@@ -188,7 +188,7 @@ impl Recorder {
         // every net column is seeded by the first step, and no other column reads `held`
         let held = vec![TableCell::Real(0.0); columns.len()];
         let changes = PendingChanges::new(columns.len());
-        let table = Table { columns: std::iter::once("time".to_string()).chain(labels).collect(), rows: Vec::new() };
+        let table = Table { columns: std::iter::once("time".to_string()).chain(labels).collect(), rows: Default::default() };
         Recorder {
             columns,
             table,
@@ -1149,7 +1149,7 @@ mod tests {
         assert_eq!(recorder.close().expect("the second stop"), Some(3));
         recorder.hand_settled(&mut sink);
         let mut whole = Vec::new();
-        let table = Table { columns: vec!["time".into(), "v".into()], rows: sink.0 };
+        let table = Table { columns: vec!["time".into(), "v".into()], rows: sink.0.into() };
         crate::csv_table::CsvTable::write(&table, &mut whole).expect("a vector takes writes");
         assert_eq!(std::fs::read(&path).expect("the file"), whole);
     }

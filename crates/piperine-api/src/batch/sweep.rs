@@ -60,7 +60,7 @@ struct SweepTable {
 impl SweepTable {
     /// A table with the axis columns `labels` and no row.
     fn new(labels: &[String]) -> SweepTable {
-        SweepTable { labels: labels.to_vec(), columns: None, rows: Table { columns: labels.to_vec(), rows: Vec::new() } }
+        SweepTable { labels: labels.to_vec(), columns: None, rows: Table { columns: labels.to_vec(), rows: Default::default() } }
     }
 
     /// Adds the rows of `point`, the table of the point that sets `values`, each after those values. `P0010` naming both
@@ -109,7 +109,7 @@ mod tests {
         fn table(columns: &[&str]) -> Table {
             Table {
                 columns: columns.iter().map(|name| name.to_string()).collect(),
-                rows: vec![columns.iter().map(|_| TableCell::Real(1.0)).collect()],
+                rows: std::iter::once(columns.iter().map(|_| TableCell::Real(1.0)).collect()).collect(),
             }
         }
 

@@ -406,6 +406,23 @@ fn a_continued_run_keeps_its_queue_and_state() {
 }
 
 #[test]
+fn a_run_shares_its_rows_and_a_continuation_leaves_them() {
+    // HIII-10 AC 38: the table a run returned and the session's hold one storage; the rows of the continuation go to another
+    let mut session = Pieces::mixed(1e-6);
+    let mut records = Kept::default();
+    let first = Pieces::run(&mut session, &mut records);
+    assert!(!first.rows.is_empty());
+    assert!(std::ptr::eq(first.rows.as_ptr(), session.table().rows.as_ptr()), "a run in one piece holds its rows once");
+    let kept = first.rows.to_vec();
+    session.continue_to(2e-6).unwrap_or_else(|f| panic!("{f}"));
+    let continued = Pieces::run(&mut session, &mut records);
+    assert_eq!(first.rows, kept, "the table already returned is as it was");
+    assert!(continued.rows.len() > kept.len());
+    assert_eq!(continued.rows[..kept.len()], kept[..]);
+    assert!(std::ptr::eq(continued.rows.as_ptr(), session.table().rows.as_ptr()), "the longer table is held once too");
+}
+
+#[test]
 fn a_continued_run_is_not_static() {
     // HIII-10 AC 40: the source gives 0 V where `is_static()` holds and 1 V elsewhere, so `out` goes on toward 1 V from
     // where it was: 1 - (1 - out(1 us)) exp(-(t - 1 us) / RC)

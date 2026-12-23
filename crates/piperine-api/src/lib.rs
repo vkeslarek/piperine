@@ -123,5 +123,5 @@ pub use piperine_solver::prelude::{CrossDirection, ParamValue};
 pub use piperine_solver::protocol::SideAnalysisKind;
 pub use piperine_ir::TypeFieldsForm;
 pub use number_cell::{FloatCell, FloatFormat, NumberCell, WideCell};
-pub use table::{TableCell, Table};
+pub use table::{TableCell, TableRows, Table};
 pub use verdict::Verdict;

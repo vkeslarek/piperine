@@ -411,7 +411,7 @@ mod tests {
         // x = 70, y = 20, w = 800 - 70 - 20 = 710, h = 480 - 20 - 50 = 410 (right edge 780,
         // bottom edge 430). Time 0..4 s maps onto x 70..780, v 0..8 onto y 430..20.
         let r = |t: f64, v: f64| vec![TableCell::Real(t), TableCell::Real(v)];
-        let table = Table { columns: vec!["time".into(), "v".into()], rows: vec![r(0.0, 0.0), r(1.0, 2.0), r(2.0, 4.0), r(3.0, 6.0), r(4.0, 8.0)] };
+        let table = Table { columns: vec!["time".into(), "v".into()], rows: vec![r(0.0, 0.0), r(1.0, 2.0), r(2.0, 4.0), r(3.0, 6.0), r(4.0, 8.0)].into() };
         let plot = Plot::of(&table, &PlotInput::transient()).expect("a plot");
         assert_eq!((plot.width, plot.height), (800.0, 480.0));
         let panel = &plot.panels[0];
@@ -486,7 +486,7 @@ mod tests {
         // at y = 20 (bottom 285), the second at y = 20 + 265 + 40 = 325 (bottom 590)
         let row = |f: f64, m: f64, p: f64| vec![TableCell::Real(f), TableCell::Real(m), TableCell::Real(p)];
         let corner = std::f64::consts::FRAC_1_SQRT_2;
-        let table = Table { columns: vec!["freq".into(), "mag(AcRc.out)".into(), "phase(AcRc.out)".into()], rows: vec![row(1e3, 1.0, 0.0), row(1e5, corner, -45.0), row(1e7, 0.01, -90.0)] };
+        let table = Table { columns: vec!["freq".into(), "mag(AcRc.out)".into(), "phase(AcRc.out)".into()], rows: vec![row(1e3, 1.0, 0.0), row(1e5, corner, -45.0), row(1e7, 0.01, -90.0)].into() };
         let ac = RequestAnalysis::Ac { from: 1e3, to: 1e7, grid: RequestGrid::PerDecade(1) };
         let plot = Plot::of(&table, &ac).expect("a plot");
         assert_eq!((plot.width, plot.height), (800.0, 640.0));
@@ -514,7 +514,7 @@ mod tests {
         assert_eq!(plot.panels[1].vertical_axis.title, "phase (degrees)");
         assert!(PlotCloseness::near(plot.panels[1].series[0].runs[0][1].1, 457.5));
         // a zero magnitude has no decibels: the path breaks there
-        let broken = Table { columns: table.columns.clone(), rows: vec![row(1e3, 1.0, 0.0), row(1e5, 0.0, -45.0), row(1e7, 1.0, -90.0)] };
+        let broken = Table { columns: table.columns.clone(), rows: vec![row(1e3, 1.0, 0.0), row(1e5, 0.0, -45.0), row(1e7, 1.0, -90.0)].into() };
         let plot = Plot::of(&broken, &ac).expect("a plot");
         assert_eq!(plot.panels[0].series[0].runs.len(), 2);
         // a linear grid has a linear axis
@@ -525,7 +525,7 @@ mod tests {
     #[test]
     fn an_operating_point_has_nothing_to_plot() {
         // CLI-22 AC 8: P0010 saying so
-        let table = Table { columns: vec!["signal".into(), "value".into()], rows: vec![vec![TableCell::Text("a".into()), TableCell::Real(1.0)]] };
+        let table = Table { columns: vec!["signal".into(), "value".into()], rows: vec![vec![TableCell::Text("a".into()), TableCell::Real(1.0)]].into() };
         match Plot::of(&table, &RequestAnalysis::Op) {
             Err(Failure::Host { code: "P0010", message }) => assert!(message.contains("nothing to plot"), "{message}"),
             other => panic!("expected P0010, found {other:?}"),
@@ -536,7 +536,7 @@ mod tests {
     fn a_non_finite_value_breaks_the_run() {
         // CLI-22 AC 9: v is 0, NaN, 2, 3: two runs, the first of one point, the second of two
         let r = |t: f64, v: TableCell| vec![TableCell::Real(t), v];
-        let table = Table { columns: vec!["time".into(), "v".into()], rows: vec![r(0.0, TableCell::Real(0.0)), r(1.0, TableCell::Real(f64::NAN)), r(2.0, TableCell::Real(2.0)), r(3.0, TableCell::Real(3.0))] };
+        let table = Table { columns: vec!["time".into(), "v".into()], rows: vec![r(0.0, TableCell::Real(0.0)), r(1.0, TableCell::Real(f64::NAN)), r(2.0, TableCell::Real(2.0)), r(3.0, TableCell::Real(3.0))].into() };
         let plot = Plot::of(&table, &PlotInput::transient()).expect("a plot");
         let lengths: Vec<usize> = plot.panels[0].series[0].runs.iter().map(Vec::len).collect();
         assert_eq!(lengths, [1, 2]);
