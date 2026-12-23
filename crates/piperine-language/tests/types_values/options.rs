@@ -87,3 +87,16 @@ fn no_checker_source_names_option() {
     let found = CheckerSources::read().lines_naming_option();
     assert!(found.is_empty(), "the checker names `Option`:\n{}", found.join("\n"));
 }
+
+#[test]
+fn a_comparison_of_an_option_of_a_function_is_refused_by_name() {
+    // H.8 rules 6 and 7: a function pointer has `Debug` only, so `Option<fn>` has neither `PartialEq` nor `PartialOrd`; the
+    // checker says so where the operator is written, and no generated type is asked for what it cannot have
+    for (operator, wanted) in [("==", "`PartialEq`"), ("<", "`PartialOrd`")] {
+        let items = "fn inc(x: u8) -> u8 { x + 1 }";
+        let body = format!("let a = Some(inc); let b = Some(inc); let c = a {operator} b;");
+        let (source, found) = CheckedSource::standard_body_diagnostics(items, &body);
+        let messages = CheckedSource::messages(&found);
+        assert!(messages.len() == 1 && messages[0].0 == "E0180" && messages[0].1.contains(wanted) && messages[0].1.contains("Option<fn(u8) -> u8>"), "{source}: {messages:?}");
+    }
+}
