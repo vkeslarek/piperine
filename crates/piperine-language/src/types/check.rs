@@ -272,6 +272,7 @@ impl<'d> Checker<'d> {
         PositionJudge::new(&mut self).judge();
         InstanceLimit::new(&mut self).judge_recorded();
         self.generic_lists_of_types();
+        self.expressions().judge_constant_values();
         let mut warnings = std::mem::take(&mut self.state.diagnostics.warnings);
         Self::in_source_order(&mut warnings);
         (self.sorted_diagnostics(), warnings)
@@ -309,14 +310,14 @@ impl<'d> Checker<'d> {
         self.state.result
     }
 
-    /// The generic parameter list of every struct, enum and trait names each parameter once (§3.8.1). These items are no
-    /// seed of the check, which reads a generic type where it is used, so their lists are judged here.
+    /// The generic parameter list of every struct, enum and trait keeps the rules of §3.8, used or not. A use of one reads the
+    /// list where it is written, and the check of its declaration does not, so their lists are judged here.
     fn generic_lists_of_types(&mut self) {
         for index in 0..self.state.design.declaration_count() {
             let decl = DeclarationId(index as u32);
             let data = self.state.design.declaration_data(decl);
             if data.generics_span.is_some() && matches!(data.kind, DeclarationKind::Struct(_) | DeclarationKind::Enum(_) | DeclarationKind::Trait(_)) {
-                self.generics().generic_names_are_distinct(decl);
+                self.generics().generic_signature(decl);
             }
         }
     }

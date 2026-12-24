@@ -864,3 +864,30 @@ fn a_length_over_an_item_of_an_instance_is_a_constant_or_says_why_not() {
     let of_the_run = codes("let g = G(); let a = [1.0; {g.read}];");
     assert!(of_the_run.contains(&"E0188".to_string()), "{of_the_run:?}");
 }
+
+#[test]
+fn a_fault_of_a_declaration_nothing_uses_is_reported() {
+    // §3.8.3, §3.8.4: the generic list of a type keeps its rules used or not; §3.9.5, §3.9.7: a `const` is evaluated at elaboration,
+    // read or not, so one that panics is `E0104` and one that depends on itself `E0188`, once for its chain
+    for (items, code) in [
+        ("struct P<const N: f64> { }", "E0187"),
+        ("struct P<T = u8, U> { a: T, b: U }", "E0187"),
+        ("enum P<T = u8, U> { A(T), B(U) }", "E0187"),
+        ("const Z: u8 = 0;\nconst N: u8 = 1u8 / Z;", "E0104"),
+        ("const XS: [u8; 2] = [1, 2];\nconst BAD: u8 = XS[2];", "E0104"),
+        ("const A: usize = B + 1;\nconst B: usize = A + 1;", "E0188"),
+    ] {
+        let found = GenericSources::standard_found(&format!("{items}\nmodule Top() {{ }}"));
+        assert_eq!(GenericSources::codes_of(&found), [code], "{items}: {found:?}");
+    }
+    let sound = "struct P<T, U = u8> { a: T, b: U }\nconst XS: [u8; 2] = [1, 2];\nconst LAST: u8 = XS[1];\nmodule Top() { }";
+    assert_eq!(GenericSources::codes_of(&GenericSources::standard_found(sound)), Vec::<String>::new());
+}
+
+#[test]
+fn a_method_no_bound_gives_says_so_once() {
+    // §3 rule 9: the message names the parameter and what its bounds are, with one reason
+    let found = GenericSources::model_errors("fn f<T>(x: T) -> f64 { x.nothing() }\nmodule Top() { }");
+    assert_eq!(GenericSources::codes_of(&found), ["E0161"], "{found:?}");
+    assert_eq!(found[0].diagnostic.message, "no method `nothing` on `T`: `T` has no bound that gives it (§3 rule 9)");
+}

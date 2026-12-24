@@ -960,14 +960,14 @@ impl GenericsSolver<'_, '_> {
         let given: Vec<String> = self.bounds_of(param).iter().map(|bound| self.bound_name(bound)).collect();
         let parameter = CheckedType::Param(param).name(self.state.design);
         let hint = if crate::msl::diagnostic::RemovedNames::is_copy_method(name) {
-            "every value is copied; delete the name".to_string()
+            "; every value is copied; delete the name".to_string()
         } else if let Some(bound) = self.bound_giving(name) {
-            format!("`{name}` comes from `{bound}`: add `{parameter}: {bound}`")
+            format!("; `{name}` comes from `{bound}`: add `{parameter}: {bound}`")
         } else {
-            "no bound of the parameter gives it".to_string()
+            String::new()
         };
-        let bounds = if given.is_empty() { "no bound".to_string() } else { format!("the bounds {}", given.join(" + ")) };
-        let message = format!("no method `{name}` on `{parameter}`: {bounds} of `{parameter}` give none called `{name}` (§3 rule 9); {hint}");
+        let reason = if given.is_empty() { format!("`{parameter}` has no bound that gives it") } else { format!("the bounds {} of `{parameter}` do not give it", given.join(" + ")) };
+        let message = format!("no method `{name}` on `{parameter}`: {reason} (§3 rule 9){hint}");
         self.coded(file, "E0161", method_span, message, "a method no bound gives");
         for arg in args {
             self.expressions().infer(arg.value);
