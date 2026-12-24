@@ -115,6 +115,8 @@ fn a_high_impedance_source_reads_low_by_its_settling_error() {
     //
     // With 100 nF at the pin the pin gives its charge: the capacitor takes 10p / (100n + 10p) of the 1.65 V, and the divider
     // gives back under 1 part in 5000 of that in 1 us: 0.5 * (100000 / 100010) * 4095 = 2047.30, the code 2047.
+    //
+    // The leak of the input, 1 TOhm, takes 50k / 1T = 5e-8 of either: under 0.0002 of a code.
     let bench = ConverterBench::of(
         "use std::mcu::McuAdcInput;
 module Top() {
@@ -339,4 +341,28 @@ fn the_dac_is_a_level_behind_its_resistance() {
     }
     assert!(rows.iter().any(|(time, _)| *time < 11e-6) && rows.iter().any(|(time, _)| *time > 16e-6), "the run covers both writes");
     assert_eq!(PrintedLines::of(&records), ["max=255 back=1606 over=the DAC code 300 is out of the range 0..=255"]);
+}
+
+#[test]
+fn a_channel_nothing_is_wired_to_reads_ground() {
+    // the leak of the input is all that holds its node: 0 V, the code 0
+    let bench = ConverterBench::of(
+        "use std::mcu::McuAdcInput;
+module Top() {
+    signal rail: Electrical;
+    signal alone: Electrical;
+    signal sample: Bit<u8> = 0;
+    signal convert: Bit<u32> = 0;
+    signal done: Bit<u32>;
+    signal code: Bit<u32>;
+    let supply = Supply(rail) { volts: 3.3 };
+    let channel = McuAdcInput(sample, convert, done, code, alone, rail, gnd);
+}
+digital for Top {
+    on at(1u) { sample <- 1; }
+    on at(2u) { sample <- 0; convert <- 1; }
+}",
+    );
+    let (table, _) = bench.run(3e-6, &["done", "code"]);
+    assert_eq!((table.last("done"), table.last("code")), (1, 0));
 }
