@@ -53,3 +53,8 @@ criterion "the I2C pull-up test fails the driver at 100 kOhm" needs a mechanism 
 `unscheduled`, `unstuffed`, `wakes`, `withdraw` (`crc`, `ide`, `lsb`, `rxd` and `txd` are glossary terms of CAN and SPI).
 
 The list comes from a script over the lane's diff against `data/dictionary.txt` and `data/glossary.tsv`, not from the guard.
+
+## Type-checked
+
+Clean, no warnings: `cargo check -p piperine-mcu -p piperine-mcu-fixtures --tests`, `-p piperine-api --test session`,
+`-p piperine-mcu-fixtures --examples`. Not built: `piperine-mcu` with other feature sets.
