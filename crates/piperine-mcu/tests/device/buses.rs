@@ -1,16 +1,19 @@
 //! I2C, SPI and CAN, bit by bit.
 
+use std::cell::RefCell;
 use std::fmt::Write;
+use std::rc::Rc;
 
 use piperine_embedded::bus::{BitOrder, I2cConfig, I2cPins, SpiConfig, SpiPins};
-use piperine_embedded::chip::{ProvidesI2c, ProvidesSpi};
-use piperine_embedded::configuration::Hertz;
+use piperine_embedded::chip::{Chip, ProvidesGpio, ProvidesI2c, ProvidesSpi};
+use piperine_embedded::configuration::{Hertz, Level};
 use piperine_embedded::description::{ChipDescription, PinId};
 use piperine_embedded::hal::delay::DelayNs;
 use piperine_embedded::hal::i2c::{I2c, Operation};
-use piperine_embedded::hal::spi::{MODE_0, MODE_1, MODE_2, MODE_3, SpiBus};
+use piperine_embedded::hal::spi::{MODE_0, MODE_1, MODE_2, MODE_3, Operation as SpiOperation, SpiBus, SpiDevice};
 use piperine_mcu::drivers::i2c::SimulatedI2c;
 use piperine_mcu::drivers::spi::SimulatedSpi;
+use piperine_mcu::drivers::spi_device::SimulatedSpiDevice;
 use piperine_mcu::firmware::SimulatedFirmware;
 use piperine_mcu::shape::McuShape;
 use piperine_mcu::simulated::Simulated;
@@ -369,4 +372,44 @@ fn a_bus_that_cannot_be_made_names_value_and_resolution() {
     for part in ["SPI controller of bus 0", "600000000 Hz", "1e-9 s"] {
         assert!(text.contains(part), "`{part}` is missing from: {text}");
     }
+}
+
+/// The chip select pad of the device bench.
+const SELECT: u64 = 5;
+
+/// Writes `9F`, reads a byte and writes `11` in one transaction, at 10 µs.
+struct FailingDevice;
+
+impl SimulatedFirmware for FailingDevice {
+    const DESCRIPTION: &'static ChipDescription = &CHIP;
+
+    fn run(mut chip: Simulated) -> ! {
+        let bus = Rc::new(RefCell::new(FourWire::controller(&mut chip, &SpiConfig::default())));
+        let select = chip.output(PinId(SELECT as u8), Level::High).expect("pad 5 is an output");
+        let mut device = SimulatedSpiDevice::new(bus, select, chip.delay());
+        chip.delay_us(10);
+        let mut read = [0u8; 1];
+        let result = device.transaction(&mut [SpiOperation::Write(&[0x9F]), SpiOperation::Read(&mut read), SpiOperation::Write(&[0x11])]);
+        writeln!(chip.console(), "{result:?}").expect("a line cannot fail");
+        loop {
+            chip.delay_ms(1);
+        }
+    }
+}
+
+#[test]
+fn a_device_transaction_deselects_also_after_a_failure() {
+    // MISO never decides, so the read fails at its first sample, the instant of its first leading edge, which the
+    // lookahead of 100 ticks has not let the controller commit: the clock rises 8 times, for the write alone, and never for
+    // the read or the operation after it. The select goes high, low and high.
+    let mut bench = Bench::of::<FailingDevice>();
+    bench.start(true).expect("the transient starts");
+    bench.set_level("top.mcu", MISO, 2, 1);
+    bench.run_until(100_000).expect("the firmware runs");
+    let rises = bench.drive("top.mcu", SCK).iter().filter(|(_, code)| *code == 1).count();
+    assert_eq!(rises, 8, "no clock after the operation that failed");
+    let select: Vec<u8> = bench.drive("top.mcu", SELECT).into_iter().map(|(_, code)| code).collect();
+    assert_eq!(select, [1, 0, 1], "high at the start, low for the transaction, high after it failed");
+    let lines: Vec<String> = bench.lines("top.mcu").into_iter().map(|(_, text)| text).collect();
+    assert_eq!(lines, ["Err(Other)"]);
 }
