@@ -412,8 +412,11 @@ impl DigitalLowering<'_, '_, '_> {
         Some(self.inlined_block(out, value, origin.clone()))
     }
 
-    /// The block that runs `statements` and gives `value`, `()` when there is none.
+    /// The block that runs `statements` and gives `value`, `()` when there is none; `value` itself when it runs none.
     pub(in crate::elaboration) fn inlined_block(&mut self, statements: Vec<LoweredStmt>, value: Option<LoweredExpr>, origin: IrOrigin) -> LoweredExpr {
+        if statements.is_empty() && let Some(value) = value {
+            return value;
+        }
         let value_type = value.map_or(ValueType::Unit, |value| self.type_of(value));
         self.emit(Expression::Block { statements, value }, value_type, origin)
     }

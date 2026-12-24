@@ -892,7 +892,7 @@ impl ExpressionTyping<'_, '_> {
         let frame = self.state.values.flow.leave_body(enclosing);
         self.state.values.context = outer;
         self.state.values.places.leave_closure();
-        let found = self.settle_frame(file, node.span, found?, frame);
+        let found = self.settle_frame((*body, file, node.span), found?, frame);
         self.settle_open_annotation(file, *ret, result, &found);
         self.record_closure(expr);
         let captures = self.state.values.closures.get(&expr).is_some_and(|info| !info.captures.is_empty());
@@ -910,28 +910,33 @@ impl ExpressionTyping<'_, '_> {
         }
     }
 
-    /// The result type of a closure whose body gave `body`, settled from its exit `frame` (`settle_result`), with each `?` the
-    /// body met while the result was inferred given the `impl` it calls for that result.
-    pub(in crate::types) fn settle_frame(&mut self, file: crate::pom::FileId, span: crate::msl::Span, body: CheckedType, frame: Option<super::flow::ExitFrame>) -> CheckedType {
+    /// The result type of the closure written at `closure`, its body, file and span, whose body gave `found`, settled from its exit
+    /// `frame` (`settle_result`), with each `?` the body met while the result was inferred given the `impl` it calls for that result.
+    pub(in crate::types) fn settle_frame(&mut self, closure: (BodyExpressionId, FileId, Span), found: CheckedType, frame: Option<super::flow::ExitFrame>) -> CheckedType {
         let (returned, deferred) = frame.map_or((None, Vec::new()), |frame| (frame.returned, frame.deferred));
-        let found = self.settle_result(file, span, body, returned);
+        let found = self.settle_result(closure, found, returned);
         for pending in deferred {
             self.record_try(&pending, Some(&found));
         }
         found
     }
 
-    /// The result type of a closure whose result was inferred: its body's, or, when the body
-    /// never completes, the type of its first `return`; a `return` of another type than the body's
-    /// is a mismatch.
-    pub(in crate::types) fn settle_result(&mut self, file: crate::pom::FileId, span: crate::msl::Span, body: CheckedType, returned: Option<CheckedType>) -> CheckedType {
+    /// The result type of a closure whose result was inferred: its body's, `found`, or, when a `return` gave one, the type of the first
+    /// `return`, which the value of the body takes as every other `return` does: a literal of either is of the type of the other
+    /// (§1.4.4), and another type is a mismatch. A body that never completes gives none of its own (§1.5.16).
+    fn settle_result(&mut self, (body, file, span): (BodyExpressionId, FileId, Span), found: CheckedType, returned: Option<CheckedType>) -> CheckedType {
         match returned {
-            Some(returned) if body == CheckedType::Never => returned,
-            Some(returned) if body != returned => {
-                self.mismatch(file, span, &returned, &body);
-                returned
+            Some(returned) if found == CheckedType::Never => self.resolved(&returned),
+            Some(returned) => {
+                let returned = self.resolved(&returned);
+                if self.generics().compatible(body, &found, &returned) {
+                    self.settle_checked(body, Some(found), &returned);
+                } else {
+                    self.mismatch(file, span, &returned, &found);
+                }
+                self.resolved(&returned)
             }
-            _ => body,
+            None => found,
         }
     }
 }

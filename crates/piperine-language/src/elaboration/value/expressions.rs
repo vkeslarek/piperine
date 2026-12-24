@@ -193,6 +193,10 @@ impl ValueLowering<'_, '_, '_> {
         if self.reads_an_unsettled_operand(scope, expr) {
             return self.lower_after_operands(scope, expr);
         }
+        let leaving = self.operands_that_may_end_a_call(scope, expr);
+        if !leaving.is_empty() {
+            return self.lower_unless_an_operand_ends(scope, expr, &leaving);
+        }
         let node = self.state.design.expression_node(expr).clone();
         let file = self.state.design.declaration_data(node.owner).file;
         let origin = self.expression_origin(expr);

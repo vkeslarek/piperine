@@ -123,6 +123,32 @@ fn return_and_question_mark_type_check() {
 }
 
 #[test]
+fn every_return_of_a_closure_takes_the_type_the_first_gives() {
+    // §1.8.11, §1.4.4: with no result written, the `return`s and the value of the body are of one type, and a literal takes it
+    for closure in [
+        "|x: f64| { if x > 1.0 { return 7.0; } x }",
+        "|x: f64| { if x > 1.0 { return x; } 7.0 }",
+        "|x: f64| { if x > 1.0 { return 7.0; } if x > 0.5 { return x; } 1.0 }",
+        "|x: f64| { if x > 1.0 { return Some(7.0); } Some(x) }",
+        "|x: f64| { if x > 1.0 { return; } let y = x; }",
+        "|x: f64| { if x > 1.0 { return; } return; }",
+    ] {
+        CheckedSource::assert_clean(&CheckedSource::source("", &format!("let g = {closure}; let y = g(2.0);")));
+    }
+    for (closure, expected) in [
+        // a `return` after the first, whatever the body gives, and one with no value
+        ("|x: f64| { if x > 1.0 { return x; } if x > 0.5 { return true; } x }", "expected `f64`"),
+        ("|x: f64| { if x > 1.0 { return x; } if x > 0.5 { return; } x }", "expected `f64`"),
+        ("|x: f64| { if x > 1.0 { return; } x }", "expected `()`"),
+        ("|x: f64| { if x > 1.0 { return true; } x }", "expected `bool`"),
+        // an integer literal never becomes a float (§1 rule 7)
+        ("|x: f64| { if x > 1.0 { return x; } 7 }", "expected `f64`"),
+    ] {
+        CheckedSource::assert_refused(&CheckedSource::source("", &format!("let g = {closure}; let y = g(2.0);")), "E0180", expected);
+    }
+}
+
+#[test]
 fn an_exit_is_an_operand_of_any_form() {
     // §1.5.16: a `return`, a `break` and a `continue` fit any type their position asks for, so a form one of whose operands is one
     // never gives a value and fits any type itself

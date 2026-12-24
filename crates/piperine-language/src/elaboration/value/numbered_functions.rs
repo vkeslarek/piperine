@@ -411,7 +411,13 @@ impl ValueLowering<'_, '_, '_> {
         };
         let mut held = Vec::new();
         for argument in written.iter().copied() {
-            if scope.values.held.contains_key(&argument) || !self.is_evaluated_once(scope, argument) {
+            // one that ran already and is read from its local, or that is read as it is written, runs no more
+            let ran = match scope.values.held.get(&argument) {
+                Some(HeldOperand::Value(value)) => matches!(self.state.builder.expression_kind(*value), Some(Expression::Local(_))),
+                Some(_) => true,
+                None => false,
+            };
+            if ran || !self.is_evaluated_once(scope, argument) {
                 continue;
             }
             let value = self.lower_before_its_lift(scope, argument)?;
