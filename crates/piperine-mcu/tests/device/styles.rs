@@ -19,7 +19,8 @@ use piperine_embedded::hal::delay::DelayNs;
 use piperine_embedded::hal::spi::{Operation, SpiBus};
 use piperine_embedded::hal_async::digital::Wait;
 use piperine_embedded::interrupt::{InterruptSource, InterruptTable};
-use piperine_embedded::{hal, hal_async, io, io_async, io_async_06};
+use piperine_embedded::hal_nb::spi::FullDuplex;
+use piperine_embedded::{hal, hal_async, io, io_async, io_async_06, nb};
 use piperine_mcu::clock::FirmwareClock;
 use piperine_mcu::drivers::i2c::SimulatedI2c;
 use piperine_mcu::drivers::spi::SimulatedSpi;
@@ -817,4 +818,45 @@ fn a_task_that_waits_for_a_bus_gets_its_turn() {
         }
     }
     assert_eq!(selected, None, "the last transaction ended");
+}
+
+/// Sends a word by polled calls and reads the one that comes back.
+struct PolledWord;
+
+impl SimulatedFirmware for PolledWord {
+    const DESCRIPTION: &'static ChipDescription = &CHIP;
+
+    fn run(mut chip: Simulated) -> ! {
+        let diary = Diary::of(&chip);
+        let mut spi = LoopedDrivers::spi(&mut chip);
+        assert_eq!(FullDuplex::<u8>::read(&mut spi), Err(nb::Error::Other(hal::spi::ErrorKind::Other)), "no word was written");
+        let before = diary.clock.now().0;
+        assert_eq!(FullDuplex::write(&mut spi, 0x96_u8), Ok(()));
+        assert_eq!(diary.clock.now().0, before + 10, "a poll that starts a word");
+        assert_eq!(FullDuplex::write(&mut spi, 0x01_u8), Err(nb::Error::WouldBlock));
+        assert_eq!(diary.clock.now().0, before + 20, "a poll that would block");
+        let mut polls = 0;
+        let word: u8 = loop {
+            polls += 1;
+            match FullDuplex::read(&mut spi) {
+                Ok(word) => break word,
+                Err(nb::Error::WouldBlock) => {}
+                Err(nb::Error::Other(error)) => panic!("the word comes back: {error:?}"),
+            }
+        };
+        assert_eq!(word, 0x96);
+        assert_eq!(diary.clock.now().0, before + 20 + 10 * polls, "each poll costs one call");
+        // eight bits at 10 MHz are 800 ticks, and the bus is idle at most a period later
+        assert!((78..=89).contains(&polls), "{polls} polls");
+        assert_eq!(FullDuplex::<u8>::read(&mut spi), Err(nb::Error::Other(hal::spi::ErrorKind::Other)), "a word is given once");
+        diary.note("done");
+        diary.close(&mut chip)
+    }
+}
+
+#[test]
+fn a_polled_call_would_block_and_costs_a_poll() {
+    // the assertions are the firmware's own: a false one fails the run with its message
+    let lines = Diary::texts(&LoopedDrivers::run::<PolledWord>(100_000));
+    assert!(matches!(lines.as_slice(), [line] if line.starts_with("done at ")), "{lines:?}");
 }

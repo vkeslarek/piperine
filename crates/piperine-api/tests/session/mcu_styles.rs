@@ -1,7 +1,7 @@
 //! Interrupts, critical sections, polled calls, futures and resets through `Session`: a firmware on the generic chip in an
 //! electrical bench. Each library of the styles chooses its case by the pads 8 and 9 at its start: both low is the echo.
 
-use piperine_api::{Project, Record, RequestOverrides, Session};
+use piperine_api::{Project, Record, RecordField, RequestOverrides, Session};
 use piperine_mcu_fixtures::fixture_library::McuFixtureLibrary;
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Kept;
@@ -14,11 +14,12 @@ struct StylesBench {
 
 impl StylesBench {
     /// `library` on the generic chip of 18 pads at 3.3 V. Pads 8 and 9 are at the levels `case` gives; pad 10 is a square
-    /// wave that rises at 2.5 ms and falls at 5 ms. The watchdog of the lockstep is 0.5 s.
+    /// wave that rises at 2.5 ms and falls at 5 ms. A terminal of 1 Mbaud sends 0x55, 0xA3, 0xFF and 0x01 to pad 5, one each
+    /// 40 µs from 40 µs on, and records what pad 4 sends. The watchdog of the lockstep is 0.5 s.
     fn of(library: &str, case: [bool; 2]) -> StylesBench {
         let rail = |high: bool| if high { "vdd" } else { "gnd" };
         let source = format!(
-            "use std::mcu::{{Mcu, McuIo}};\n\
+            "use std::mcu::{{Mcu, McuIo}};\nuse std::bus::UartEnd;\n\
              module Resistor(p: Electrical, n: Electrical) {{ r: f64; }}\n\
              analog for Resistor {{ i(p, n) +> v(p, n) / r; }}\n\
              module Supply(p: Electrical) {{ volts: f64; }}\n\
@@ -26,12 +27,17 @@ impl StylesBench {
              module Square(p: Electrical) {{ half: f64; high: f64; signal up: Bit = false; }}\n\
              digital for Square {{ on every(half, half) {{ up <- !up; }} }}\n\
              analog for Square {{ v(p) +> if up {{ high }} else {{ 0.0 }}; }}\n\
+             module Bytes(out byte: Bit<u8> = 0) {{ signal sent: Bit<u8> = 0; }}\n\
+             digital for Bytes {{ on every(40u, 40u) {{ sent <- if sent < 4 {{ sent + 1 }} else {{ 4 }}; \
+             byte <- match sent {{ 0 => 0x55, 1 => 0xA3, 2 => 0xFF, 3 => 0x01, _ => byte }}; }} }}\n\
              #[link(\"{}\")]\nextern \"cosim\" module Firmware(io: McuIo) {{ watchdog: f64 = 0.5; }}\n\
              module Top() {{\n    signal gpio: [Electrical; 18];\n    signal adc: [Electrical; 4];\n    signal dac: [Electrical; 2];\n    \
              signal vdd: Electrical;\n    let supply = Supply(vdd) {{ volts: 3.3 }};\n    \
              let mcu = Mcu(gpio, adc, dac, vdd, vdd, gnd) {{ firmware: Firmware }};\n    \
              let first = Resistor({}, gpio[8]) {{ r: 1k }};\n    let second = Resistor({}, gpio[9]) {{ r: 1k }};\n    \
-             let square = Square(gpio[10]) {{ half: 2.5m, high: 3.3 }};\n}}\n",
+             let square = Square(gpio[10]) {{ half: 2.5m, high: 3.3 }};\n    \
+             signal host: Bit<u8>;\n    let bytes = Bytes(host);\n    let line = Resistor(vdd, gpio[5]) {{ r: 1k }};\n    \
+             let terminal = UartEnd(gpio[4], gpio[5], vdd, gnd, host) {{ baud: 1M }};\n}}\n",
             McuFixtureLibrary::path(library).display(),
             rail(case[0]),
             rail(case[1]),
@@ -87,4 +93,16 @@ fn an_awaited_edge_wakes_at_its_crossing() {
     let lines: Vec<f64> = records.iter().filter(|record| record.stream == "serial").filter_map(|record| record.time).collect();
     let [at] = lines.as_slice() else { panic!("one line: {records:?}") };
     assert!((2.501e-3..2.502e-3).contains(at), "the line is written at {at:e} s");
+}
+
+#[test]
+fn one_echo_in_three_styles_gives_the_same_bytes() {
+    // a frame of ten bits lasts 10 µs, so each byte is back 20 µs and a few calls after it is sent, before the next: the four
+    // bytes of the terminal, in order, each with its stop bit
+    for library in [McuFixtureLibrary::ECHO_INTERRUPT, McuFixtureLibrary::ECHO_POLLED, McuFixtureLibrary::ECHO_ASYNC] {
+        let records = StylesBench::of(library, [false, false]).run(250e-6).unwrap_or_else(|report| panic!("{library}: {report}"));
+        let received: Vec<Vec<(String, RecordField)>> = records.into_iter().filter(|record| record.stream == "rx").map(|record| record.fields).collect();
+        let expected = [0x55, 0xA3, 0xFF, 0x01].map(|byte| vec![("byte".to_string(), RecordField::Integer(byte)), ("framed".to_string(), RecordField::Bool(true))]);
+        assert_eq!(received, expected, "{library}");
+    }
 }
