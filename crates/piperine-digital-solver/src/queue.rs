@@ -70,6 +70,12 @@ impl Pending {
         Pending { bytes: spares.copy(&self.bytes), ..*self }
     }
 
+    /// Its place among the commits that apply at one instant, of which the last wins a byte (§12.1.2, ABI §9.2): the
+    /// instant it was made, the reaction that made it, the statement, the call.
+    pub(crate) fn application_order(&self) -> (Instant, u64, u32, u32) {
+        (self.made, self.writer.source_order(), self.statement, self.call)
+    }
+
     /// Whether both commits come from the same writer and statement for the same net element.
     fn same_statement(&self, other: &Pending) -> bool {
         self.writer == other.writer && self.statement == other.statement && self.net == other.net && self.element == other.element
@@ -430,7 +436,7 @@ impl Queue {
         let Ok(position) = self.find(at) else { return };
         let mut list = self.by_due.remove(position);
         let slots = &self.slots;
-        let key = |(order, slot): &(u64, u32)| slots[*slot as usize].as_ref().map(|p| (p.made, p.writer.source_order(), p.statement, p.call, *order));
+        let key = |(order, slot): &(u64, u32)| slots[*slot as usize].as_ref().map(|p| (p.application_order(), *order));
         list.entries.sort_unstable_by_key(key);
         let journaling = self.journal.is_open();
         let mut taken = std::mem::take(&mut self.taken);
