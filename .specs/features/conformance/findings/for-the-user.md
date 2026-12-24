@@ -10,8 +10,8 @@ number of the question on the amendments page the user already has, where the pr
 | 1 | 3 | §1.4.7 lets a `let` name a node chosen by the run; the row `E0133` of Part I refuses it | refuses, `E0133` | accept: a read makes no structure |
 | 2 | 33 | §3.2.18 gives `E0161` to a method by the dot with no candidate left; the row `E0180` covers an argument that does not unify | `E0180` | see the page |
 | 3 | 29 | §8.1.2 and §9 rule 4: a param read by an initial value alone is not structural; B.2.1 row 10 fixes that value at the stage `param` | a `dc` sweep of it is refused, `E0803` | keep the rule and repair the compiler |
-| 4 | 53 | §14.2.3: "the result of any other instance are constant", against "No form yields a silent 0" of the same rule and §8.3.16 | the tangent passes through the instance | keep the compiler, amend the sentence |
-| 5 | 56 | the tables of D.5 and F.2 make `ac` and `noise` at a transient's last instant singular; Part V §16.4 rule 2 solves no point there | gives a solution | the tables follow §16.4 rule 2, and the two tests with them |
+| 4 | 53 | §14.2.3: "the result of any other instance are constant", against "No form yields a silent 0" of the same rule and §8.3.16 | the tangent passes through the instance | keep the compiler, amend the sentence ; decided 2026-12-24 by delegation. The red check `14.2.3 instance` is not of this question: it is finding 94 |
+| 5 | 56 | the tables of D.5 and F.2 make `ac` and `noise` at a transient's last instant singular; Part V §16.4 rule 2 solves no point there | gives a solution | the tables follow §16.4 rule 2, and the two tests with them ; decided 2026-12-24 by delegation, as proposed |
 
 ## Changes what a model or a host sees
 

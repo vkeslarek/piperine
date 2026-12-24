@@ -4,7 +4,7 @@ One entry per finding of the lanes and of the build. A finding is one of four ki
 contradicts the rule), a **later form** (another feature owns it, with its row in `GAPS.md`), or a **text** (the specification contradicts itself or is silent;
 these are in `for-the-user.md`, and none is in `GAPS.md`).
 
-The numbers are those of the fix queue, 1 to 85. "Seen at" names the lane's file of this folder that holds the program, the rule and both behaviours, or the case
+The numbers are those of the fix queue, 1 to 94. "Seen at" names the lane's file of this folder that holds the program, the rule and both behaviours, or the case
 or test that does. "Repaired by" is a commit; "join" means it is in the tree this file was written on (`conformance/join` with `all-join` 90b7ab6aa), and the case or
 test named beside it is what shows the repair. The state of every row is of 2026-12-24.
 
@@ -88,10 +88,19 @@ Each has an owner and none is repaired in the join. T61 to T63 hold these; no ta
 | 57 | C.2.1 | low: a design of 4096 elements ends in `rustc` under a limit of 4 GB; to be measured | transpile | T62 | the coordinator |
 | 80 | C.2 | a missing proof and no defect: `sp` has no byte golden | (tests) | T63 | written, 0f8b7cbea, in `all-join` |
 | 81 | §21, A.4 rule 2 | the metadata names every `let` of the top as the top, and does not list the doc comment of an `analog` `let` | api | T63 | given to `all-join-host-round` |
-| 82 | none | a panic of the compiler while it copies what a closure captures; on `sc-fix-round` bac1ad416 | elaboration | T62 | given to `sc-bundle-literals-2` |
-| 83 | §3.8.7 | `w.zz()` through a bound that fixes the parameter is accepted; `E0181` is due | types | T61 | given to `sc-bundle-literals-2` |
+| 82 | none | a panic of the compiler while it copies what a closure captures; on `sc-fix-round` bac1ad416 | elaboration | T62 | repaired, `sc-bundle-literals-2` 8dedc5655 |
+| 83 | §3.8.7 | `w.zz()` through a bound that fixes the parameter is accepted; `E0181` is due | types | T61 | repaired, `sc-bundle-literals-2` 8dedc5655 |
 | 84 | §8.4 | `ones::<{ c.n }>()` over an `f64` or `bool` item of a template: `P0004` where a refusal is due | types | T61 | given to `sc-t58-types` |
-| 85 | §7 rule 10 | **silent**: the default of a bundle field loses to the port's in an array of bundles, 3 for 9 | elaboration | T62 | given to `sc-field-defaults`; the text is question 61 of the amendments page |
+| 85 | §7 rule 10 | **silent**: the default of a bundle field loses to the port's in an array of bundles, 3 for 9 | elaboration | T62 | written, `sc-field-defaults` 684b299b2, one corrected test not run; the text is question 61 of the amendments page |
+| 86 | none | speed: `check` of `scale/compact.msl` takes 74 s of CPU time | types | T61 | given to `sc-check-speed` |
+| 87 | §14 | **silent**, for callers of the solver crate alone: a temperature the host sets before the first analysis is lost | solver | T62 | written, `sm-merge` 0ec401728 |
+| 88 | §23.1 | a sweep of one leaf of a composite param (`Top.m.p.1`) is `E0801` | api | T63 | given to `all-join-host-round` |
+| 89 | §14.2.3, §11 rule 12 | a `ddx` through a closure that wraps itself is `E0459`; a loop does not end at v = 0 | elaboration | T62 | given to `sc-behavior-reds` |
+| 90 | §7 rule 8 | perhaps **silent**: an `out` array field of a bundle literal that is given a whole array is not handed over | elaboration | T62 | given to `sc-bundle-literals-2` |
+| 91 | §3.8, §7 | the arguments of a named bundle are not compared through an `Fn` bound | types | T61 | given to `sc-bundle-literals-2` |
+| 92 | §3.8 | a width over a generation index at a connection is `E0251` | types | T61 | given to `sc-bundle-literals-2` |
+| 93 | §7 rule 8 | `Via(Pipe { q: row[0] })` is `E0188` | types | T61 | given to `sc-bundle-literals-2`, perhaps closed there |
+| 94 | §14.2.3 | **silent**: `v(a) +> ddx(v(held.w) + v(g), v(g))`, where the instance gives `v(w) +> 2.0 * v(p)`, is 1, as the rule says of a signal of an instance; it is 3 when another statement of the block has a `ddx` through an explicit node (`v(e) +> 2.0 * v(g); v(f) +> ddx(v(e), v(g));`). It is the red of `behavior/section_14.msl`, check `14.2.3 instance` | elaboration (`analog/signal_values.rs`) | T62 | the coordinator, to be given |
 
 ## 4. Forms a later feature owns
 
@@ -116,8 +125,8 @@ The pass on 90b7ab6aa is also the cold run of T59: the whole target from an empt
 2 344 s of CPU time, 1.5 GB in the largest process, 1.8 GB of cache. The warm run after it gives the same failures in 12 min 54 s, 795 s of it user time. The Verilator records made anew (5.032) are byte-equal to the committed ones, and the twins
 `diode_iv` and `tran_rc` pass with their headers.
 
-That run built 198 designs. The guard counts 117, the 109 run cases and the 8 of expressions; the other 81 are those of the gallery tests, the twins, `unsettled` and
-the planted cases, which it does not count. Whether "at most 120 new designs" (CONF-19 AC 2) speaks of the 81 is open: for the review.
+That run built 198 designs: the 109 run cases, the 8 of expressions, and 81 of the gallery tests, the twins, `unsettled` and the planted cases. CONF-19 AC 2 is amended to
+200 over all of them (PARA REVISÃO there), and `SuiteDesigns` counts each design where it is compiled.
 
 Every case or test that failed on one of them, with its entry:
 
@@ -126,9 +135,9 @@ Every case or test that failed on one of them, with its entry:
 | `values_1/1.4-node-named-by-let.msl` | text 1, red until the answer |
 | `values_2/s32_no_candidate_by_dot.msl` | text 2, red until the answer |
 | `carriers/dc_sweep_keeps_an_initial_value.msl` | text 3, red until the answer |
-| `behavior/section_14.msl`, check `14.2.3 instance` | text 4, red until the answer |
-| `gallery_d::d5_ac_and_noise_at_a_transients_last_instant_are_singular` | text 5, red until the answer |
-| `gallery_f::loop_every_analysis_without_holds_is_singular_at_the_filter` | text 5, red until the answer |
+| `behavior/section_14.msl`, check `14.2.3 instance` | 94, a defect; text 4 (question 53) is held by the new check `14.2.3 result` |
+| `gallery_d::d5_ac_and_noise_at_a_transients_last_instant_are_singular` | text 5, decided (question 56): §16.4 rule 2 holds; now `…_have_a_response` |
+| `gallery_f::loop_every_analysis_without_holds_is_singular_at_the_filter` | text 5, decided (question 56); the last instant is now `loop_small_signal_at_a_transients_last_instant_has_a_solution` |
 | `structure/item_of_a_taken_arm_accept.msl`, `item_of_an_untaken_arm_refused.msl`, `placement_name_in_a_pattern_refused.msl`, `delay_max_presence_from_a_probe_refused.msl` | 15 |
 | `values_1/1.6-or-patterns-bind.msl` | 56 |
 | `values_1/2-arrays.msl` | 8 |

@@ -300,10 +300,26 @@ pub struct LedgerShare {
     pub gaps: usize,
 }
 
+impl LedgerShare {
+    /// The row of the table in `GAPS.md` §9: the part, its items, its items by class and those behind a gap.
+    pub fn table_row(&self) -> String {
+        format!("| `{}` | {} | {} | {} |", self.part, self.items(), self.by_class(), self.gaps)
+    }
+
+    /// How many items the part has.
+    fn items(&self) -> usize {
+        self.classes.values().sum()
+    }
+
+    /// The items of each class, as text.
+    fn by_class(&self) -> String {
+        self.classes.iter().map(|(class, count)| format!("{count} {class}")).collect::<Vec<_>>().join(", ")
+    }
+}
+
 impl fmt::Display for LedgerShare {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let classes: Vec<String> = self.classes.iter().map(|(class, count)| format!("{count} {class}")).collect();
-        write!(formatter, "{}: {} items ({}), {} behind a gap", self.part, self.classes.values().sum::<usize>(), classes.join(", "), self.gaps)
+        write!(formatter, "{}: {} items ({}), {} behind a gap", self.part, self.items(), self.by_class(), self.gaps)
     }
 }
 
