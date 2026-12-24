@@ -2,7 +2,6 @@
 //! it, against the type of the port, and an array of carriers or nodes written in place for a field.
 
 use super::ModuleTyping;
-use crate::types::carrier::nature_identity::NatureIdentity;
 use crate::msl::ast::Direction;
 use crate::pom::{BodyExpressionId, BodyExpressionKind, StructClass};
 use crate::types::generics::inference::Inference;
@@ -31,7 +30,7 @@ impl ModuleTyping<'_, '_> {
         }
         let arguments = signature.parameters().iter().zip(&bundle.arguments).map(|(parameter, given)| head.found().get(parameter.declaration).unwrap_or(given).clone()).collect();
         let written = CheckedType::Struct(Nominal { declaration: bundle.declaration, arguments });
-        if !written.fits(expected) {
+        if !self.generics().types_meet_at_a_connection(literal, &written, expected) {
             let message = format!("a literal of `{}` is given where the bundle is `{}` (§7 rules 8 and 14)", written.name(design), expected.name(design));
             self.coded(file, "E0251", node.span, message, "bundle of another type");
             return false;
@@ -69,11 +68,7 @@ impl ModuleTyping<'_, '_> {
         let Some(named) = named else {
             return matches!(expected, CheckedType::Node(_)) && self.expressions().infer(value) == Some(CheckedType::AnyNode);
         };
-        let fits = match (expected, named) {
-            (CheckedType::Node(wanted), CheckedType::Node(found)) => NatureIdentity::compatible(self.state.design, *wanted, *found),
-            (wanted, found) => wanted == found,
-        };
-        if !fits {
+        if !self.reference_meets(value, named, expected) {
             return false;
         }
         self.expressions().infer(value);

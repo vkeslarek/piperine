@@ -224,17 +224,23 @@ impl<'d, 't> ConstEval<'d, 't> {
             return None;
         }
         self.types.value_type(expr)?;
-        self.types.folded_once(expr, |read| self.parameter_number(read), || {
-            let mut apart = ConstEval::new(self.design, self.types);
-            apart.set_limits(self.limits);
-            apart.depth = self.depth + 1;
-            apart.substitution = self.substitution.clone();
-            apart.given_levels = self.given_levels.clone();
-            apart.frame_params = self.frame_params.clone();
-            // a param wider than 64 bits is an entry of this evaluator
-            apart.wides = self.wides.clone();
-            apart.counted(expr)
-        })
+        self.types.folded_once(expr, |read| self.parameter_number(read), || self.apart()?.counted(expr))
+    }
+
+    /// An evaluator of its own under what this instance binds. `None` where this one is nested too deep for another.
+    fn apart(&self) -> Option<ConstEval<'d, 't>> {
+        if self.depth >= CALL_DEPTH {
+            return None;
+        }
+        let mut apart = ConstEval::new(self.design, self.types);
+        apart.set_limits(self.limits);
+        apart.depth = self.depth + 1;
+        apart.substitution = self.substitution.clone();
+        apart.given_levels = self.given_levels.clone();
+        apart.frame_params = self.frame_params.clone();
+        // a param wider than 64 bits is an entry of this evaluator
+        apart.wides = self.wides.clone();
+        Some(apart)
     }
 
     /// The integer the const parameter or the param `parameter` is here.
@@ -282,7 +288,21 @@ impl<'d, 't> ConstEval<'d, 't> {
     /// `ty` with the const terms it holds, an array length, an integer width or an argument of a generic type, folded over the const
     /// arguments of the substitution; `T::WIDTH` is the level count of the type `T` is given (§2).
     pub(super) fn folded_lengths(&self, ty: &CheckedType) -> CheckedType {
-        ty.reading_terms(&|term| self.number_of(term))
+        ty.replacing_terms(&|term| self.number_of(term).map(ConstTerm::Value).or_else(|| self.argument_here(term)))
+    }
+
+    /// The const term `term`, an argument of a generic type, as the `bool` or the negative number it is here (`Flag<{ n }>` over a param
+    /// `n: bool`), which count nothing. `None` for a term of another type and for one that has no value here.
+    fn argument_here(&self, term: &ConstTerm) -> Option<ConstTerm> {
+        let ConstTerm::Expression(expression) = term else { return None };
+        if !matches!(self.types.value_type(*expression)?, CheckedType::Bool | CheckedType::Integer(_)) {
+            return None;
+        }
+        match self.apart()?.value(*expression, &self.frame_params) {
+            Ok(TypeConstant::Bool(flag)) => Some(ConstTerm::Bool(flag)),
+            Ok(TypeConstant::Integer(number)) => Some(ConstTerm::Value(number)),
+            _ => None,
+        }
     }
 
     /// The integer the const term `term` is in the instance being lowered, `None` for a parameter nothing gives and for an
@@ -505,7 +525,7 @@ impl<'d, 't> ConstEval<'d, 't> {
             Some(lift) => {
                 let value = self.fold_written(expr, bindings)?;
                 // the `lift` of a generic impl reads the impl's parameters as the check recorded them for this argument
-                let outer = self.lift_substitution(&lift)?.map(|own| self.set_substitution(own));
+                let outer = self.lift_substitution(expr, &lift)?.map(|own| self.set_substitution(own));
                 let lifted = self.apply_function(expr, lift.item, vec![control::ControlArgument { value }]);
                 if let Some(outer) = outer {
                     self.set_substitution(outer);
@@ -516,11 +536,11 @@ impl<'d, 't> ConstEval<'d, 't> {
         }
     }
 
-    /// What the body of the `lift` of the instantiation `lift` reads the parameters of its generic `impl` as: the arguments the
+    /// What the body of the `lift` of the instantiation `lift`, made at `site`, reads the parameters of its generic `impl` as: the arguments the
     /// check recorded (`M = 32` of `impl<const M: usize> Lift<Int<M>> for L` given `7`). `None` for an `impl` with none.
-    fn lift_substitution(&mut self, lift: &crate::types::Instantiation) -> Result<Option<crate::types::Substitution>, ConstFault> {
+    fn lift_substitution(&mut self, site: BodyExpressionId, lift: &crate::types::Instantiation) -> Result<Option<crate::types::Substitution>, ConstFault> {
         let Some(owner) = self.design.declaration_data(lift.item).parent.filter(|owner| self.design.declaration_data(*owner).generics_span.is_some()) else { return Ok(None) };
-        self.substitution_here(owner, &lift.arguments).map(Some)
+        self.substitution_here(site, owner, &lift.arguments).map(Some)
     }
 
     /// What `expr` folds to as it is written, before any lift.
