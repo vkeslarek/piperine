@@ -7,7 +7,7 @@ use piperine_device_fixtures::mixed_design;
 use piperine_solver::device_authoring::{BindPort, ParamValue};
 use piperine_solver::prelude::{AnalogError, CircuitBuilder, CircuitInstance, Solver, TransientAnalysisOptions, TransientAnalysisResult};
 use piperine_solver::protocol::{StepObserver, StepView};
-use std::cell::Cell;
+use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -18,14 +18,14 @@ const STOP: f64 = 1.0e-3;
 /// An observer that counts its calls and sets the flag in the call numbered `at`.
 struct SetAt {
     flag: Arc<AtomicBool>,
-    calls: Rc<Cell<usize>>,
+    calls: Rc<RefCell<usize>>,
     at: usize,
 }
 
 impl StepObserver for SetAt {
     fn step(&mut self, _: &StepView<'_>) {
-        self.calls.set(self.calls.get() + 1);
-        if self.calls.get() == self.at {
+        *self.calls.borrow_mut() += 1;
+        if *self.calls.borrow() == self.at {
             self.flag.store(true, Ordering::Relaxed);
         }
     }
@@ -78,14 +78,14 @@ impl ClockedRc {
 #[test]
 fn smo19_a_flag_set_at_the_third_step_ends_the_run_there() {
     let flag = Arc::new(AtomicBool::new(false));
-    let calls = Rc::new(Cell::new(0));
+    let calls = Rc::new(RefCell::new(0));
     let observer = SetAt { flag: Arc::clone(&flag), calls: Rc::clone(&calls), at: 3 };
     let mut solver = Solver::new(ClockedRc::build())
         .with_tran_opts(ClockedRc::options().with_cancel(flag))
         .with_step_observer(Box::new(observer));
     let outcome = solver.tran().expect("tran").solve();
     assert!(matches!(outcome, Err(AnalogError::Cancelled { .. })), "the run is cancelled");
-    assert_eq!(calls.get(), 3);
+    assert_eq!(*calls.borrow(), 3);
 }
 
 #[test]
