@@ -1,0 +1,6 @@
+# The memory and the clock of the ESP32-WROOM-32E, the numbers of `description::ESP32_WROOM_32E`, for `piperine-mcu size`.
+# A test of this crate holds the two equal. A number the datasheet does not give has no line: there is none for the stack.
+name = ESP32-WROOM-32E
+flash_bytes = 4194304
+ram_bytes = 532480
+core_hertz = 240000000
