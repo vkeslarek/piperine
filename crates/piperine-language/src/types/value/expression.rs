@@ -483,10 +483,8 @@ impl ExpressionTyping<'_, '_> {
                             let fields = self.state.design.fields_through_alias(self.state.design.alias_named_by(expr), fields);
                             self.modules().template_value(expr, *module, &fields, None)
                         }
-            BodyExpressionKind::Struct { class: StructClass::Unclassified, .. } => {
-                self.coded(file, "E0186", node.span, "a struct expression names a struct or a variant, and this name is neither (§1.3.3)".to_string(), "not a struct");
-                None
-            }
+            // a name that is no struct: the diagnostic says what it is
+            BodyExpressionKind::Struct { path, fields, class: StructClass::Unclassified } => self.struct_expression(expr, *path, fields),
             // a `let` is read by the condition it is (§1.8.2), and a malformed expression has the parser's diagnostic
             BodyExpressionKind::Let { .. } | BodyExpressionKind::Error => {
                 self.broken_invariant(file, node.span, "an expression no rule types reached the checker");

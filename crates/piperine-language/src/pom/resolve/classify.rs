@@ -578,6 +578,88 @@ impl<'design> Classifier<'design> {
             BodyExpressionKind::Block(block) => self.block_template(block, templates, depth + 1),
             // one element of an array of templates of one module (§8.4.1, GAPS L88)
             BodyExpressionKind::Index { expression: array, .. } => self.array_template(*array, 1, templates, depth + 1),
+            // a template held by a field or a part goes wherever a value goes (§8.4.1)
+            BodyExpressionKind::Field { .. } => self.module_named_by(self.held_type(expr, depth)?),
+            _ => None,
+        }
+    }
+
+    /// The module the type `ty` names, through no array; `None` for any other type.
+    fn module_named_by(&self, ty: BodyTypeId) -> Option<DeclarationId> {
+        match (&self.design.type_node(ty).kind, self.design.type_resolution(ty)) {
+            (BodyTypeKind::Path(_), PomResolution::Declaration(named)) if matches!(self.design.declaration_data(named).kind, DeclarationKind::Module(_)) => Some(named),
+            _ => None,
+        }
+    }
+
+    /// The type written for what the place `expr` holds: that of a param, a constant or a parameter, of a field of a struct, of a part
+    /// of a tuple, of an element of an array, or the result of a function; a `let` holds what it is bound to. `None` when the text
+    /// writes none.
+    fn held_type(&self, expr: BodyExpressionId, depth: usize) -> Option<BodyTypeId> {
+        if depth > 64 {
+            return None;
+        }
+        match &self.design.expression_node(expr).kind {
+            BodyExpressionKind::Parenthesized(inner) => self.held_type(*inner, depth + 1),
+            BodyExpressionKind::Path(_) => {
+                let PomResolution::Declaration(named) = self.path_resolution(expr) else { return None };
+                self.design.declared_type(named).or_else(|| match self.bound_source(named)? {
+                    (source, 0) => self.held_type(source, depth + 1),
+                    (sequence, _) => self.element_type(self.held_type(sequence, depth + 1)?),
+                })
+            }
+            BodyExpressionKind::Call { callee, .. } => match self.path_resolution(*callee) {
+                PomResolution::Declaration(function) => match &self.design.declaration_data(function).kind {
+                    DeclarationKind::Fn(data) => data.return_type,
+                    _ => None,
+                },
+                _ => None,
+            },
+            BodyExpressionKind::Index { expression, .. } => self.element_type(self.held_type(*expression, depth + 1)?),
+            BodyExpressionKind::Field { expression, name, .. } => self.part_type(*expression, &name.text, depth + 1),
+            _ => None,
+        }
+    }
+
+    /// The type of the elements of the array type `ty`; `None` for any other type.
+    fn element_type(&self, ty: BodyTypeId) -> Option<BodyTypeId> {
+        match self.design.type_node(ty).kind {
+            BodyTypeKind::Array { element, .. } => Some(element),
+            _ => None,
+        }
+    }
+
+    /// The type written for the part `name` of what `whole` holds: a part of a tuple by its position, a field of a struct by its name.
+    fn part_type(&self, whole: BodyExpressionId, name: &str, depth: usize) -> Option<BodyTypeId> {
+        let held = self.held_type(whole, depth);
+        if let Some(BodyTypeKind::Tuple(parts)) = held.map(|ty| &self.design.type_node(ty).kind) {
+            return parts.get(name.parse::<usize>().ok()?).copied();
+        }
+        let structure = match held.map(|ty| self.design.type_resolution(ty)) {
+            Some(PomResolution::Declaration(named)) => named,
+            _ => self.struct_written(whole, depth)?,
+        };
+        self.design.declared_type(self.child_named(structure, name, |kind| matches!(kind, DeclarationKind::Field(_)))?)
+    }
+
+    /// The struct whose value `expr` writes in place, itself or through the `let` it names; `None` for any other expression.
+    fn struct_written(&self, expr: BodyExpressionId, depth: usize) -> Option<DeclarationId> {
+        if depth > 64 {
+            return None;
+        }
+        match &self.design.expression_node(expr).kind {
+            BodyExpressionKind::Parenthesized(inner) => self.struct_written(*inner, depth + 1),
+            BodyExpressionKind::Struct { path, .. } => match self.design.path_node(*path).segments.last()?.resolution {
+                PomResolution::Declaration(named) => Some(named),
+                _ => None,
+            },
+            BodyExpressionKind::Path(_) => match self.path_resolution(expr) {
+                PomResolution::Declaration(named) => match self.bound_source(named)? {
+                    (source, 0) => self.struct_written(source, depth + 1),
+                    _ => None,
+                },
+                _ => None,
+            },
             _ => None,
         }
     }
@@ -728,7 +810,7 @@ impl<'design> Classifier<'design> {
             },
             // `(if c { R { .. } } else { R { .. } })(connections)`, `(match ..)(..)`, `({ .. })(..)`: a choice of templates of one module
             // written as the head (§8.4.6), placed through no declaration; any other expression is a value called by its type
-            BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } | BodyExpressionKind::Block(_) | BodyExpressionKind::Index { .. } => match self.template_module(callee, templates, 0) {
+            BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } | BodyExpressionKind::Block(_) | BodyExpressionKind::Index { .. } | BodyExpressionKind::Field { .. } => match self.template_module(callee, templates, 0) {
                 Some(m) => (CallClass::Instance { module: Some(m), via: None }, Some(m)),
                 None => (CallClass::Function, None),
             },
