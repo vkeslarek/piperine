@@ -1,6 +1,7 @@
 //! The standard library as shipped and the specification's appendices as the library holds them: the excerpts and galleries of the spec read through the front end, and the embedded library read through the POM. Each former target is a module of this one.
 
 
+mod checked_whole;
 mod excerpts;
 mod explicit_nodes;
 mod fixed_point;
