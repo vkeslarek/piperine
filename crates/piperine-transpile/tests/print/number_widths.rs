@@ -34,8 +34,8 @@ impl EmbeddedPaths {
 #[test]
 fn every_design_gets_the_whole_runtime() {
     // the round 4 ruling (R4-2): one rule, the whole runtime for every design, so no printed form names a part the design was not
-    // given; the root first, then the files of `runtime`, `runtime/numbers.rs`, every library file, `runtime/widths.rs` and
-    // `runtime/fused.rs`, and a root that re-exports the types the printer spells (`IndexPosition`, the saturated read of a wide
+    // given; the root first, then the files of `runtime`, `runtime/numbers.rs`, every library file, `runtime/widths.rs`,
+    // `runtime/float_width.rs` (a float of another width with its tangent) and `runtime/fused.rs`, and a root that re-exports the types the printer spells (`IndexPosition`, the saturated read of a wide
     // index, since T716)
     let files = Runtime::files();
     let paths = EmbeddedPaths::paths(files.clone());
@@ -44,8 +44,8 @@ fn every_design_gets_the_whole_runtime() {
         ["runtime.rs", "runtime/real.rs", "runtime/integer.rs", "runtime/pin.rs", "runtime/control.rs", "runtime/commits.rs", "runtime/array.rs", "runtime/table.rs", "runtime/prepared.rs"],
         "the root, then the files of `runtime`"
     );
-    assert_eq!(paths.len(), 9 + 1 + NUMBER_FILES.len() + 2, "{paths:?}");
-    assert!(paths.contains(&"runtime/numbers.rs") && paths.contains(&"runtime/widths.rs") && paths.contains(&"runtime/fused.rs"), "{paths:?}");
+    assert_eq!(paths.len(), 9 + 1 + NUMBER_FILES.len() + 3, "{paths:?}");
+    assert!(paths.contains(&"runtime/numbers.rs") && paths.contains(&"runtime/widths.rs") && paths.contains(&"runtime/float_width.rs") && paths.contains(&"runtime/fused.rs"), "{paths:?}");
     for (path, text) in NUMBER_FILES {
         assert!(files.iter().any(|(file, body)| *file == path && *body == text), "{path} is embedded verbatim");
     }
@@ -66,6 +66,7 @@ fn every_design_gets_the_whole_runtime() {
 /// The root of the probe's runtime: the files that need no ABI crate, and the numeric library.
 const PROBE_ROOT: &str = "\
 pub mod control;
+pub mod float_width;
 pub mod integer;
 pub mod pin;
 pub mod real;
@@ -80,6 +81,8 @@ pub use pin::{Carried, LevelWords};
 pub use integer::{Integer, UnsignedInteger};
 #[allow(unused_imports)]
 pub use real::{RealDual, RuntimeReal};
+#[allow(unused_imports)]
+pub use float_width::{FloatFunction, FloatOperation, PlainFloat, WidthDual, WidthReal};
 #[allow(unused_imports)]
 pub use numbers::half::Float16;
 #[allow(unused_imports)]
@@ -330,8 +333,13 @@ impl Library {
     /// The printed text of every function, and the `main` that runs the calls.
     fn program(self) -> (Vec<String>, String, Vec<String>) {
         let ir: Ir = Alone::finish(self.builder);
-        let texts = ir.functions().map(|f| ExpressionPrinter::function(&ir, f.id()).unwrap_or_else(|e| panic!("{e}"))).collect();
-        (texts, format!("fn main() {{\n{}\n}}", self.main.join("\n")), self.expected)
+        let texts: Vec<String> = ir.functions().map(|f| ExpressionPrinter::function(&ir, f.id()).unwrap_or_else(|e| panic!("{e}"))).collect();
+        let mut main = format!("fn main() {{\n{}\n}}", self.main.join("\n"));
+        // a function over a float is generic in the real its derivatives are carried by: called here with none, `f64`
+        for name in texts.iter().filter_map(|text| text.split_once("<R: RuntimeReal>")?.0.rsplit("fn ").next()) {
+            main = main.replace(&format!("({name}("), &format!("({name}::<f64>("));
+        }
+        (texts, main, self.expected)
     }
 
     /// Builds and runs the program, comparing every printed line with the oracle's.

@@ -6,6 +6,8 @@
 //! `-last_accepted<k>_input_`: the solver adds the value the second wrote at the last accepted solution, and the first
 //! makes the pin equal to it. No function of its own and no partial: the contribution is a constant of the solve.
 
+use piperine_plan::PlanSource;
+
 use crate::TranspileError;
 use crate::print::analog::inputs::InputBindings;
 use crate::print::{AnalogPrinter, Text};
@@ -30,7 +32,7 @@ impl<'p, 'a> LastAcceptedPrinter<'p, 'a> {
     /// The `let` of each site's input, in site order, and what it reads.
     pub fn states(&self) -> Result<InputBindings, TranspileError> {
         let mut states = InputBindings::default();
-        for (k, site) in self.printer.body.last_accepted().iter().enumerate() {
+        for (k, site) in self.printer.body.last_accepted().iter().enumerate().filter(|(k, _)| self.printer.is_solved(PlanSource::LastAccepted(*k as u32))) {
             states.bind(self.printer, &Self::input_name(k as u32), &[], site.input)?;
         }
         Ok(states)

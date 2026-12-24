@@ -1,0 +1,8 @@
+//! items: 14/3a
+//! expect: refuse E0187 at 6:17
+
+module Top(p: Electrical) {}
+analog for Top {
+    let y = ddt(2.0 * v(p));
+    i(p) +> y;
+}

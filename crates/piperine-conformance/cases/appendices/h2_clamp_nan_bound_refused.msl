@@ -1,0 +1,7 @@
+//! items: H.2/4
+//! expect: refuse E0104 at 6:14
+
+const Z: f64 = 0.0;
+module Top() {
+    k: f64 = 1.0.clamp(Z / Z, 2.0);
+}

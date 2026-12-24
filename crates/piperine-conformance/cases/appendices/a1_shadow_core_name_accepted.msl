@@ -1,0 +1,8 @@
+//! items: A.1/8, A.1/6, note A.6/1
+//! expect: accept
+
+const inf: f64 = 1.0;
+const settle: u8 = 2;
+const alias: u8 = 3;
+const analog: u8 = 4;
+module Top() { }

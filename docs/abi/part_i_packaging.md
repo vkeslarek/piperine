@@ -116,8 +116,8 @@ parameter in `discrete_pins` of the *default shape*. Its bytes MUST have the siz
 short form**; for an array parameter the bytes have one of two sizes. The short form is the size of one
 element: every element starts with those bytes. **The long form** is the size of one element times
 `element_count`: element *e* starts with the bytes from `e · size` to `(e + 1) · size`, in the order of the
-elements. Any other size is refused at `create`, and the refusal names the parameter and the sizes it would
-accept. A parameter's identity is its name
+elements. Any other size is refused by the caller before `create`, and the refusal names the parameter and the
+sizes it would accept. A parameter's identity is its name
 (3.3); `create` takes an index because both parties hold the default shape, where each name has one
 index, and no string need be compared per call.
 

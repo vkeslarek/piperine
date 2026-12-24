@@ -1,0 +1,11 @@
+//! items: 22.7/7
+//! expect: refuse E0180 at 5:5
+
+fn plain(x: Option<u8>) -> u8 {
+    x?
+}
+
+module Top() {
+    signal y: Bit<u8>;
+    y = plain(Some(1u8));
+}

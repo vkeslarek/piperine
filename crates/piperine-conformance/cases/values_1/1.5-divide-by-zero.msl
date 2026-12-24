@@ -1,0 +1,8 @@
+//! items: 1.5.19
+//! expect: refuse E0104 at 4:17
+
+const BAD: u8 = 1u8 / 0u8;
+
+module Top() {
+    signal one: Bit<u8> = BAD;
+}

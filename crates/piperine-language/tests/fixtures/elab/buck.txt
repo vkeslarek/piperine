@@ -34,8 +34,8 @@ body A2D
   hoisted above#[0].init#[0]: init
   hoisted above#[1]: above
   hoisted above#[1].init#[0]: init
-  observable "rising" Signal = rising
-  observable "falling" Signal = falling
+  observable "rising" Signal Tracked = rising
+  observable "falling" Signal Tracked = falling
   local falling: f64
   local rising: f64
   event E0 cross ((probe(a, gnd) - vth) - (hyst / 2.0))
@@ -114,7 +114,7 @@ body Capacitor
   node mid: Electrical signal
   branch b0 (p, mid) flow
   branch b1 (mid, n) flow
-  observable "q" Signal = q
+  observable "q" Signal Charge = q
   local q: f64
   analog
     let q = (c * probe(mid, n))
@@ -232,7 +232,7 @@ body Inductor
   node p: Electrical port
   node n: Electrical port
   branch b0 (p, n) potential
-  observable "phi" Signal = phi
+  observable "phi" Signal Flux = phi
   local phi: f64
   analog
     let phi = (l * flow(b0))
@@ -374,7 +374,7 @@ body PowerSwitch
   carrier gate.dt: f64 signal init 0.0
   branch b0 (d, s) flow
   hoisted gate: transition
-  observable "q" Signal = q
+  observable "q" Signal Charge = q
   observable "gch" Analog = gch
   unlisted "gate" module "transition"
   local gch: f64

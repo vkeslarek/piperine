@@ -404,6 +404,42 @@ impl OrderRestore {
 }
 
 #[test]
+fn each_bound_that_names_a_pin_without_a_real_is_refused_by_its_field() {
+    // V7(b): pin 1 is a boolean, pin 0 the real parameter `r`. The two other bounds of a term are cases of the test above and of
+    // `convolution`; here are the two that are left and the two tolerances of a crossing.
+    let of_term = |pin: u32| -> [(&'static str, SpecifiedShape); 2] {
+        [
+            ("maximum_delay", Cases::changed(|s| s.terms[0].maximum_delay = pin)),
+            ("compaction_relative_tolerance", Cases::changed(|s| s.terms[0].compaction_relative_tolerance = pin)),
+        ]
+    };
+    for (field, shape) in of_term(1) {
+        let refusal = shape.refusal().unwrap_or_else(|| panic!("{field} is not refused"));
+        assert_eq!((refusal.rule, refusal.table, refusal.name.as_str(), refusal.origin.as_str()), (Rule::ValueNotAsRequired, "terms", "i", "t.msl:7:1"), "{refusal}");
+        assert!(refusal.to_string().contains(&format!("{field} names pin flag")), "{refusal}");
+    }
+    let crossing = |field: &str, pin: u32| {
+        SpecifiedShape::valid().tables_changed(|shape| {
+            let mut crossing = *shape.crossings.get(0).expect("the shape has a crossing");
+            match field {
+                "time_tolerance" => crossing.time_tolerance = pin,
+                _ => crossing.value_tolerance = pin,
+            }
+            shape.crossings = Leaked::list(vec![crossing]);
+        })
+    };
+    for field in ["time_tolerance", "value_tolerance"] {
+        let refusal = crossing(field, 1).unwrap_or_else(|| panic!("{field} is not refused"));
+        assert_eq!((refusal.rule, refusal.table, refusal.name.as_str(), refusal.origin.as_str()), (Rule::ValueNotAsRequired, "crossings", "cross", "t.msl:13:1"), "{refusal}");
+        assert!(refusal.to_string().contains(&format!("{field} names pin flag")), "{refusal}");
+        assert_eq!(crossing(field, 0), None, "{field} names a real");
+    }
+    for (field, shape) in of_term(0) {
+        assert_ne!(shape.refusal().map(|refusal| refusal.rule), Some(Rule::ValueNotAsRequired), "{field} names a real");
+    }
+}
+
+#[test]
 fn a_session_net_linked_from_the_wrong_table_is_refused() {
     for kind in [linkage_kind::TEMPERATURE, linkage_kind::ANALYSIS_DC, linkage_kind::SESSION_PARAMETER, linkage_kind::PARAMETER] {
         let mut shape = SpecifiedShape::valid();
@@ -483,13 +519,21 @@ impl AccessUse {
         let mut shape = SpecifiedShape::valid();
         shape.terms[0].operator = term_operator::DELAY;
         let read = RawRead { aspect: self.aspect, index: 0, element: 0 };
-        let write = RawWrite { aspect: self.aspect, index: 0 };
+        // discrete pin 0 is a parameter, which nothing writes (ABI §5.2): the write of a discrete pin is of the flag
+        let write = RawWrite { aspect: self.aspect, index: u32::from(self.aspect == aspect::DISCRETE_PIN_VALUE) };
         let pins = matches!(self.aspect, aspect::DISCRETE_PIN_VALUE | aspect::EVENT_PIN_FIRED);
         let firing = Rows::write(aspect::EVENT_PIN_FIRED, 0);
         if Self::is_kernel_aspect(self.aspect) {
             self.with_kernel_functions(&mut shape);
         }
+        if self.aspect == aspect::TERM_OUTPUT {
+            (shape.terms[0].positive, shape.terms[0].negative) = (GROUND, GROUND);
+        }
         match (self.user, self.mode) {
+            // an output is read under condition 6: of a term that names no pin, for what no solve needs
+            (AccessUser::AnalogFunction, AccessMode::Read) if self.aspect == aspect::TERM_OUTPUT => {
+                shape.functions.push(Rows::function("cell", "t.msl:20:1", vec![read], vec![Rows::write(aspect::OPERATING_POINT_VARIABLE_VALUE, 0)], vec![]))
+            }
             // the lag is read under condition 4: by the function that writes the term's kernel value
             (AccessUser::AnalogFunction, AccessMode::Read) if self.aspect == aspect::TERM_KERNEL_LAG => {
                 shape.functions.push(Rows::function("cell", "t.msl:20:1", vec![read], vec![Rows::write(aspect::TERM_KERNEL_VALUE, 0)], vec![]))
@@ -565,8 +609,8 @@ impl Columns {
 #[test]
 fn every_cell_outside_the_access_table_of_the_specification_is_refused() {
     let specification = SpecificationTables::read();
-    assert_eq!(specification.access_rows.len(), 15, "the table of 7.3 has fifteen rows");
-    assert_eq!(AccessTable::ROWS.len(), 15);
+    assert_eq!(specification.access_rows.len(), 16, "the table of 7.3 has sixteen rows");
+    assert_eq!(AccessTable::ROWS.len(), 16);
     let mut tried = 0;
     let mut refused = 0;
     for row in &specification.access_rows {
@@ -590,7 +634,52 @@ fn every_cell_outside_the_access_table_of_the_specification_is_refused() {
     }
     assert!(tried >= 100 && refused > 50, "the cells were tried: {tried}, of which {refused} refused");
     let named: usize = specification.access_rows.iter().map(|row| row.aspect_names.len()).sum();
-    assert_eq!(named, 28, "every aspect is in a row of the table");
+    assert_eq!(named, 29, "every aspect is in a row of the table");
+}
+
+#[test]
+fn an_output_is_read_of_a_term_that_names_no_pin_for_what_no_solve_needs() {
+    // the shape with a delay term between `ends`, whose output one function reads to write `writes`
+    let shape = |ends: (u32, u32), operator: u32, writes: Vec<RawWrite>| {
+        let mut shape = SpecifiedShape::valid();
+        (shape.terms[0].positive, shape.terms[0].negative) = ends;
+        shape.terms[0].operator = operator;
+        shape.functions.push(Rows::function("reader", "t.msl:20:1", vec![RawRead { aspect: aspect::TERM_OUTPUT, index: 0, element: 0 }], writes, vec![]));
+        shape
+    };
+    let (ground, variable) = ((GROUND, GROUND), || vec![Rows::write(aspect::OPERATING_POINT_VARIABLE_VALUE, 0)]);
+    assert!(shape(ground, term_operator::DELAY, variable()).refusal().is_none());
+    let refused = [
+        ("a term that names a pin", shape((0, GROUND), term_operator::DELAY, variable())),
+        ("a term that keeps no history", shape(ground, term_operator::DIRECT, variable())),
+        ("a step bound", shape(ground, term_operator::DELAY, vec![Rows::write(aspect::STEP_BOUND, 0)])),
+        ("nothing written", shape(ground, term_operator::DELAY, vec![])),
+    ];
+    for (what, shape) in refused {
+        let refusal = shape.refusal().unwrap_or_else(|| panic!("{what} is accepted"));
+        assert!(refusal.rule == Rule::AccessNotAllowed && refusal.to_string().contains("condition 6"), "{what}: {refusal}");
+    }
+}
+
+#[test]
+fn a_write_or_a_commit_site_on_a_parameter_is_refused() {
+    // ABI §5.2, chapter 10 V8: only the host writes a parameter; the same write and the same site on the flag are valid
+    let written = |index: u32| {
+        let mut shape = SpecifiedShape::valid();
+        shape.functions.push(Rows::function("d", "t.msl:21:1", vec![], vec![Rows::write(aspect::DISCRETE_PIN_VALUE, index)], vec![]));
+        shape.refusal()
+    };
+    let committed = |index: u32| {
+        let site = RawCommitSite { target: Rows::write(aspect::DISCRETE_PIN_VALUE, index), offset: 0, length: 1, flags: 0, minimum_delay: 0.0 };
+        Cases::changed(|s| s.reactions[0].commit_sites = Leaked::list(vec![site])).refusal()
+    };
+    assert_eq!((written(1), committed(1)), (None, None), "the flag is a private pin");
+    let refused = [(written(0), "functions", "d", "t.msl:21:1"), (committed(0), "reactions", "react", "t.msl:10:1")];
+    for (refusal, table, name, origin) in refused {
+        let refusal = refusal.unwrap_or_else(|| panic!("{name} targets the parameter r"));
+        assert_eq!((refusal.rule, refusal.table, refusal.name.as_str(), refusal.origin.as_str()), (Rule::AccessNotAllowed, table, name, origin), "{refusal}");
+        assert!(refusal.to_string().contains("the parameter r, which only the host writes"), "{refusal}");
+    }
 }
 
 #[test]

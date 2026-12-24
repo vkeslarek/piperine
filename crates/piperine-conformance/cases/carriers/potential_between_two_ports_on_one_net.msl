@@ -1,0 +1,15 @@
+//! items: note 6/3
+//! expect: fail op E0503
+
+module Short(a: Electrical, b: Electrical) { }
+analog for Short {
+    v(a, b) +> 1.0;
+}
+
+module Top() {
+    signal x: Electrical;
+    let s = Short(x, x);
+}
+analog for Top {
+    i(x) +> v(x) / 1k;
+}

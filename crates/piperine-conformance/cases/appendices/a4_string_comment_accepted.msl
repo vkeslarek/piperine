@@ -1,0 +1,5 @@
+//! items: A.9/6
+//! expect: accept
+
+const S: str = "// not a comment /* either */";
+module Top() { }

@@ -329,11 +329,12 @@ fn the_array_iterator_and_range_rows_type_check() {
     for (name, ty) in expected {
         assert_eq!(CheckedSource::binding_or_parameter_type(&src, name), ty, "{name}");
     }
-    // H.7 rule 3: `rev` is refused after `filter`, by the missing impl (it was pinned `E0161`, which the rule does not say); `sum` needs `Add` and `Zero` of the element (re-pinned by T192: it was `E0180` "an
+    // H.7 rule 3: `rev` is refused after `filter`, by the missing impl: `E0161`, the code of a method no impl gives (re-pinned from
+    // `E0180` when question 23 amended the rule); `sum` needs `Add` and `Zero` of the element (re-pinned by T192: it was `E0180` "an
     // integer or a float element type", the rule of a row typed by its contract, and is the unsatisfied bound of `impl<T: Add +
     // Zero> Iterator<T>`, `E0187`, like every bound; `total` is annotated `u8` because `A` of `fold` is read from `init` and the type
     // expected, a literal `init` being `i32` where nothing expects another type, H.7)
-    CheckedSource::assert_refused(&CheckedSource::source("", "let r = [1u8, 2].iter().filter(|x| x > 1).rev();"), "E0180", "no `impl Reversible<u8>`");
+    CheckedSource::assert_refused(&CheckedSource::source("", "let r = [1u8, 2].iter().filter(|x| x > 1).rev();"), "E0161", "no `impl Reversible<u8>`");
     CheckedSource::assert_refused(&CheckedSource::source("", "let s = [true, false].iter().sum();"), "E0187", "`Add`");
     // H.6 rule 3: a float range or a range without a bound is no iterator
     // a float range has no `Ord`, and with the rule of the ten rows above (a range with no integer bound is no iterator, H.6 rule 3) it
@@ -515,4 +516,15 @@ fn two_sites_giving_a_field_two_composite_types_is_e0605() {
     let found = Types::check(&CheckedSource::standard_design_of(src), "Top").err().unwrap_or_default();
     assert_eq!(found.iter().map(|d| d.diagnostic.code.to_string()).collect::<Vec<_>>(), ["E0605"], "{:?}", found.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
     assert!(found[0].diagnostic.message.contains("`v`"), "{}", found[0].diagnostic.message);
+}
+
+#[test]
+fn a_pattern_that_names_a_float_constant_says_which_name_is_the_constant() {
+    // §1.6.2 (question 78): `inf` is a constant of the prelude, so `let inf = 3.0;` binds nothing. The message was "expected `f64`, found `f64`"
+    for source in [CheckedSource::source("", "let inf = 3.0;"), CheckedSource::source("fn f(x: f64) -> f64 { match x { inf => 1.0, _ => 0.0 } }", "let y = f(1.0);"), CheckedSource::source("const LIMIT: f32 = 2.0;", "let LIMIT = true;")] {
+        // over the whole library, whose prelude has `inf`
+        let found = CheckedSource::standard_outcome(&source);
+        let [(code, message)] = found.as_slice() else { panic!("one diagnostic of {source}: {found:?}") };
+        assert!(code == "E0180" && message.contains("names a constant in scope, so it is that constant and no new name"), "{source}: {code} {message}");
+    }
 }

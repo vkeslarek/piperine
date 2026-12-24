@@ -1,0 +1,9 @@
+//! items: 8.4.5
+//! expect: refuse E0187 at 9:46
+
+trait Mosfet { }
+module Plain(a: Electrical) { }
+module Holder<C: Mosfet + Fn(Electrical)>(a: Electrical) {
+    cell: C;
+}
+module Top() { signal n: Electrical; let h = Holder(n) { cell: Plain { } }; }

@@ -1,0 +1,4 @@
+//! items: 22/3
+//! expect: refuse E0457 at 4:20
+// §22 rule 3: `gnd` is not an item and no item or binding of a value takes the name.
+module Top() { let gnd = 1.0; }

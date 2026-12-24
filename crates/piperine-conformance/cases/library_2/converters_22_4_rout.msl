@@ -1,0 +1,9 @@
+//! items: note 22.4.1/1
+//! expect: refuse E0180 at 8:40
+
+module Top() {
+    signal d: Bit = false;
+    signal a: Electrical;
+    signal vdd: Electrical;
+    let drive = D2A(d, a, vdd) { rout: 100 };
+}

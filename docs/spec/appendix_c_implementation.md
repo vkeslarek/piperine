@@ -169,3 +169,22 @@ A result at elaboration must equal the result of the same expression in a run, b
 1. **`powi`**: the specification gives its result within one unit in the last place (H.2 rule 6), and the precision of the routine is unspecified, so two builds of the platform library may differ.
 2. **A cached device library reused under another `libm`**: the cache of C.2 is keyed by the hash of the generated source, the runtime, the ABI and the compiler, not by the system's math library, so a library built under one `libm` and loaded under another gives the run the other's last bit, while a const context computed now gives this one's.
 3. **The compiler folding a literal argument**: `rustc` may compute `x.sin()` of a literal at compile time with its own routine, which can differ from the platform's.
+
+### C.2.5 The second opinion of each area
+
+There is one implementation of every function and of every rule, so a test that compares the implementation with itself shows nothing. Each area has a second opinion: a program that was written by others, a calculation that shares no code with the one it judges, or a second path through the implementation. Each row names one test in which the two meet.
+
+| Area | Second opinion | One test of it |
+| --- | --- | --- |
+| operating points and `dc` sweeps | ngspice, run live on a twin deck | `dc::diode_iv`, target `parity` of `piperine-parity` |
+| transients | ngspice, run live on a twin deck | `tran::tran_rc`, target `parity` of `piperine-parity` |
+| `ac` | ngspice, run live on a twin deck | `ac::ac_rc`, target `parity` of `piperine-parity` |
+| `noise` | ngspice, run live on a twin deck | `noise::noise_diode`, target `parity` of `piperine-parity` |
+| the device models of `std::spice` | ngspice, over a matrix of cards and biases | `spice::bsim::the_bsim3_transistor_matches_ngspice_in_every_cell_of_its_matrix`, target `parity` of `piperine-parity` |
+| derivatives of a compiled device | the finite differences of the values it gives | `tables::the_table_diode_passes_the_partials_verifier`, target `source_io` of `piperine-parity` |
+| digital designs | Verilator, by the recorded results of a Verilog twin | `oracle_digital::uart_equals_its_record`, target `conformance` of `piperine-conformance` |
+| designs that are analog and digital | XSPICE, the digital part of ngspice, run live on a twin deck | `oracle_mixed::delta_sigma_agrees_with_xspice`, target `conformance` of `piperine-conformance` |
+| values, operators and methods | elaboration against the run, over drawn expressions | `expressions::elaboration_equals_the_run`, target `conformance` of `piperine-conformance` |
+| `f128` and `f16` | exact rational arithmetic | `quad::f128_arithmetic_and_square_root_are_correctly_rounded`, target `floats` of `piperine-numbers` |
+| fused digital logic | the event-driven run of the same design | `differential::every_design_runs_the_same_fused_and_unfused`, target `fusion` of `piperine-parity` |
+| the rest: rules of order, of time and of refusal | a closed form, or the outcome the rule states | `cases::execution_hold`, target `conformance` of `piperine-conformance` |

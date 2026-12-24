@@ -1,0 +1,26 @@
+// The harness of `Dff` (section E.1), placed after the specification's own text: the inputs of `flip_flop.v`, at the same instants.
+module Stimulus(out clk: Bit = false, out rst_n: Bit = true, out d: Bit<u8> = 5) {}
+digital for Stimulus {
+    on at(10n) { clk <- true; }
+    on at(12n) { clk <- false; }
+    on at(15n) { rst_n <- false; }
+    on at(30n) { clk <- true; }
+    on at(32n) { clk <- false; }
+    on at(35n) { d <- 7; rst_n <- true; }
+    on at(50n) { clk <- true; }
+    on at(52n) { clk <- false; }
+    on at(70n) { rst_n <- false; clk <- true; }
+    on at(72n) { clk <- false; }
+    on at(75n) { rst_n <- true; }
+    on at(90n) { d <- 200; clk <- true; }
+    on at(92n) { clk <- false; }
+    on at(95n) { d <- 1; }
+}
+module Twin() {
+    signal clk: Bit;
+    signal rst_n: Bit;
+    signal d: Bit<u8>;
+    signal q: Bit<u8>;
+    let stimulus = Stimulus(clk, rst_n, d);
+    let flop = Dff::<u8>(clk, rst_n, d, q) { reset: 9 };
+}

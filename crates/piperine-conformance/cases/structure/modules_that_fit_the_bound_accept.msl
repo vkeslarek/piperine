@@ -1,0 +1,14 @@
+//! items: 8.4.5
+//! expect: accept
+
+trait Mosfet { }
+module Plain(x: Electrical) { }
+module Marked(y: Electrical) { }
+impl Mosfet for Marked { }
+module Holder<C: Fn(Electrical), N: Mosfet + Fn(Electrical)>(a: Electrical) {
+    cell: C;
+    other: N;
+    let c = cell(a);
+    let o = other(a);
+}
+module Top() { signal n: Electrical; let h = Holder(n) { cell: Plain { }, other: Marked { } }; }

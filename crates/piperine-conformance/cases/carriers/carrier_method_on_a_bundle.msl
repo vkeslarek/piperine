@@ -1,0 +1,11 @@
+//! items: 7/12
+//! expect: refuse E0211 at 10:10
+
+struct Link { out valid: Bit = false, in ready: Bit = false }
+
+module Top() {
+    signal s: Link;
+}
+digital for Top {
+    on s.changed() { }
+}

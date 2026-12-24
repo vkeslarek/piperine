@@ -28,6 +28,7 @@ mod observables;
 mod operators;
 mod streams;
 mod tag_width;
+mod observation_reach;
 mod observed_mirrors;
 mod types;
 mod value;
@@ -36,6 +37,7 @@ pub use analog::{ConvolutionSite, HistoryInterpolation, DelaySite, LastAcceptedS
 pub use body::{BodyData, BodyNode, Branch, BranchKind, Child, ChildValue, ExternalAbi, ExternalBody, FrozenParam, Inflow, LiveDefault, LiveStart, Local, Merge, NodeRole, BodyParam, Reach, ReachedItem, StartItem, Terminal};
 pub use digital::{Carrier, CarrierRole, CarrierWindow, CommitTarget, Drive, EmitField, ElementNames, EmptyArray, Event, EventSource, NodeArray, DigitalReaction, Stream, StreamField};
 pub(crate) use observables::ObservableIndex;
+pub use observation_reach::ObservableFaults;
 pub use observables::{Observable, ObservableScope, UnlistedObservable, UnlistedPlacement};
 pub use operators::{Hoisted, HoistedParam, OperatorHandle};
 pub use function::{FunctionData, GenericInstance};

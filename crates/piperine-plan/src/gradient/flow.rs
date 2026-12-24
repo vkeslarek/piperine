@@ -1,5 +1,5 @@
 //! [`ReadFlow`]: which reads of a body a value follows, and in which of four ways. Only the first way has a derivative that
-//! is carried; the others are kept apart because each has its own answer: a value lost in another float is refused by name, one
+//! is carried; the others are kept apart because each has its own answer: a value lost in the levels of a float is refused by name, one
 //! that ends in an integer or a logic value and one that only selects are a true 0.
 
 use super::ParamWay;
@@ -64,12 +64,19 @@ impl std::hash::Hash for SourceBits {
     }
 }
 
+impl SourceBits {
+    /// The reads in both sets.
+    pub(super) fn common(&self, other: &SourceBits) -> SourceBits {
+        SourceBits { words: self.words.iter().zip(&other.words).map(|(one, two)| one & two).collect() }
+    }
+}
+
 /// What a value of a type can carry of a derivative.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum CarriedKind {
     /// It holds an `f64`: a tangent passes.
     Real,
-    /// It holds a float of another width and no `f64`: the value moves and its tangent is lost.
+    /// It holds a float of another width and no `f64`: a tangent passes, and the value moves in steps, which a difference reads.
     OtherFloat,
     /// It holds no float: its derivative is 0.
     Discrete,
@@ -78,13 +85,13 @@ pub(super) enum CarriedKind {
 /// The reads a value follows. One read may be in more than one of the sets.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub(super) struct ReadFlow {
-    /// The reads whose tangent reaches the value: every step from the read to here is an `f64`.
+    /// The reads whose tangent reaches the value: every step from the read to here is a float (§14.2.3).
     pub(super) carried: SourceBits,
-    /// The reads that reach the value through a float of another width, through the levels of one or by the value they had
-    /// before: they move it, and nothing carries how much.
+    /// The reads that reach the value through the levels of a float or by the value they had before: they move it, and nothing carries how
+    /// much.
     pub(super) lost: SourceBits,
-    /// Those of `lost` that a cast to a float of another width took: the value moves with them in steps, so not even a difference of the
-    /// code says by how much.
+    /// Those of `carried` and `lost` that reach the value through a float of another width: the value moves with them in steps, so no
+    /// difference of the code says by how much, and only a tangent does.
     pub(super) rounded: SourceBits,
     /// The reads that reach it through an integer or a logic value.
     pub(super) discrete: SourceBits,
@@ -136,7 +143,7 @@ impl ReadFlow {
         match kind {
             CarriedKind::Real => {}
             CarriedKind::OtherFloat => {
-                self.lost.join(&std::mem::take(&mut self.carried));
+                self.rounded.join(&self.carried);
                 self.rounded.join(&self.lost);
             }
             CarriedKind::Discrete => {
@@ -146,6 +153,13 @@ impl ReadFlow {
             }
         }
         self
+    }
+
+    /// The value as an argument of code that is not known, which may do anything with it: no tangent passes, and a difference may read steps.
+    pub(super) fn given_to_unknown_code(self) -> ReadFlow {
+        let mut value = self.held_as(CarriedKind::OtherFloat);
+        value.lost.join(&std::mem::take(&mut value.carried));
+        value
     }
 
     /// The levels of the value read as a value of `kind`: the bits of a float are no function a tangent follows, and an integer

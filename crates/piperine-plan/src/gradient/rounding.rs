@@ -1,16 +1,17 @@
-//! [`RoundedCast`]: where the code of a body rounds a real it reads to an `f16`, an `f32` or an `f128` on the way to what it writes. No
-//! derivative passes there: a difference of the code reads the rounding in place of the slope, and a tangent stops at the cast. A run is
-//! told of each, and loses the derivative by name where what is read moves (LRM §23.3, designs D58 and D59).
+//! [`RoundedCast`]: where the code of a body rounds a real it reads to an `f16`, an `f32` or an `f128` on the way to what it writes,
+//! and the run takes the derivative of that from a difference of the code. A tangent passes such a cast (LRM §14.2.3), and a difference
+//! reads the rounding in place of the slope. A run is told of each, and loses the derivative by name where what is read moves (LRM §23.3,
+//! design D58).
 
 use std::collections::BTreeSet;
 
 use piperine_ir::{Body, ExpressionId, Statement};
 
-use super::body::{BodyFlow, MovingRead, RoundedValue};
+use super::body::{BodyFlow, MovingRead, RoundedAnalog, RoundedValue};
 use super::flow::SourceBits;
 use super::walk::{FlowWalk, SourceTable};
 use crate::digital::ReactionMode;
-use crate::plan::{BodyPlan, PlanMode, PlanSource};
+use crate::plan::{BodyPlan, PlanMode, PlanSource, PlanTarget};
 
 /// Where in a shape a cast rounds a read.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -62,17 +63,18 @@ impl RoundedCast {
         FlowWalk::of_expression(parent, expression).rounded.contains(index)
     }
 
-    /// Every such read of `body`, whose shape is `plan`'s, each place once. The params an analog function rounds are not here: a request
+    /// Every such read of `body`, whose shape is `plan`'s, each place once. A read an analog function declares a partial against is none:
+    /// its tangent passes the cast. The params an analog function rounds are not here: a request
     /// for one is refused by [`BodyPlan::differentiated`].
     pub fn of(body: Body<'_>, plan: &BodyPlan) -> Vec<RoundedCast> {
         let flow = BodyFlow::of(body);
         let words = ReadWords { body, sources: flow.sources };
         let mut casts: Vec<RoundedCast> = flow.rounded.iter().flat_map(|(write, reads)| words.digital(*write, reads, plan)).collect();
         let pins = AnalogPins::of(plan);
-        for (written, reads) in flow.rounded_in_analog(body) {
-            for (place, read) in words.analog(reads, &pins) {
+        for value in flow.rounded_in_analog(body) {
+            for (place, read) in words.analog(&value, &pins) {
                 if !casts.iter().any(|cast| cast.place == place) {
-                    casts.push(RoundedCast { place, read, written: written.clone() });
+                    casts.push(RoundedCast { place, read, written: value.written.clone() });
                 }
             }
         }
@@ -108,10 +110,12 @@ impl ImmediateCommit {
     }
 }
 
-/// The discrete pins the analog functions of a shape read a carrier from.
+/// The reads of the analog functions of a shape.
 struct AnalogPins {
-    /// Each read with the row of its pin.
+    /// Each read of a carrier with the row of its pin.
     reads: BTreeSet<(PlanSource, u32)>,
+    /// Each write of a function with each read the function declares a partial against.
+    declared: Vec<(PlanTarget, PlanSource)>,
 }
 
 impl AnalogPins {
@@ -120,7 +124,16 @@ impl AnalogPins {
         let is_analog = |mode: PlanMode| matches!(mode, PlanMode::Limit(_) | PlanMode::Terms | PlanMode::Cross(_) | PlanMode::ConvolutionKernel(_));
         let functions = plan.functions().iter().zip(plan.shape().functions.iter()).filter(|(function, _)| is_analog(function.mode));
         let reads = functions.flat_map(|(function, shape)| function.reads.iter().copied().zip(shape.reads.iter().map(|read| read.index)));
-        AnalogPins { reads: reads.filter(|(source, _)| ReadWords::is_carrier(*source)).collect() }
+        let declared = plan.functions().iter().filter(|function| is_analog(function.mode)).flat_map(|function| {
+            let against: BTreeSet<PlanSource> = function.read_partials.iter().map(|partial| function.reads[partial.read]).collect();
+            function.writes.iter().flat_map(move |write| against.clone().into_iter().map(move |read| (*write, read)))
+        });
+        AnalogPins { reads: reads.filter(|(source, _)| ReadWords::is_carrier(*source)).collect(), declared: declared.collect() }
+    }
+
+    /// Whether the run takes the derivative of `target` by `source` from a tangent, which passes a cast.
+    fn follows(&self, target: Option<PlanTarget>, source: PlanSource) -> bool {
+        target.is_some_and(|target| self.declared.contains(&(target, source)))
     }
 }
 
@@ -188,14 +201,15 @@ impl ReadWords<'_> {
         reads.map(|(position, source)| RoundedCast { place: call.place(position), read: self.words(*source), written: written.clone() }).collect()
     }
 
-    /// The places of the reads `rounded` on their way to a value of an analog function, but the params, each with its words.
-    fn analog(self, rounded: &SourceBits, pins: &AnalogPins) -> Vec<(CastPlace, String)> {
-        let follows = |source: PlanSource| self.number(source).is_some_and(|number| rounded.contains(number));
+    /// The places of the reads rounded on their way to `value` that no tangent follows, but the params, each with its words.
+    fn analog(self, value: &RoundedAnalog, pins: &AnalogPins) -> Vec<(CastPlace, String)> {
+        let follows = |source: PlanSource| self.number(source).is_some_and(|number| value.rounded.contains(number)) && !pins.follows(value.target, source);
         let mut places: Vec<(CastPlace, String)> = pins.reads.iter().filter(|(source, _)| follows(*source)).map(|(source, pin)| (CastPlace::Pin(*pin), self.words(*source))).collect();
-        if rounded.contains(self.sources.index(MovingRead::Time)) {
+        if follows(PlanSource::Time) {
             places.push((CastPlace::Time, self.words(PlanSource::Time)));
         }
-        if rounded.holds_from(self.sources.node(0)) {
+        // the Jacobian holds the tangent by an unknown
+        if value.not_carried.holds_from(self.sources.node(0)) {
             places.push((CastPlace::Probes, self.words(PlanSource::Node(0))));
         }
         places

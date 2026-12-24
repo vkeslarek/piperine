@@ -759,6 +759,9 @@ three hold:
    reads only literals, params and what is constant during an analysis (§14.4.1, `analysis(kind)` among them) turns it off. The
    history, the kernel, the gain and the response of a `convolve` in such an arm are not computed in that analysis either,
    which nothing in it can tell (PARA REVISAO).
+   Neither has a `ddt` that only what the host observes reads: its rate is worked out after the step from the accepted history. The
+   same holds of a `delay`, a `convolve` and a `last_accepted`: one only the host reads adds no unknown to the solve. So what a run
+   prints moves none of its time points.
 2. **The solver lands exactly on every instant that can touch it.** A **scheduled time** is
    the time of an `at`, of a commit with `after`, or of a host action. A reaction *counts*
    at a scheduled time `t` when its event fires at `(t, 0)` on the discrete state settled
@@ -841,6 +844,9 @@ A digital clock that nothing analog depends on costs the solver nothing.
 > smallest tolerance of them. Node potentials and branch flows are not measured on their own: they are tested
 > for convergence (§17.1), and a circuit with no `ddt` state has no truncation error to
 > limit the step.
+
+> **Amendment.** (question 43, decided 2026-12-24 by delegation) A `ddt` only the host reads had a state that was tested like any
+> other, so printing it shortened the steps of the run. It is worked out from the accepted history now. *(PARA REVISÃO)*
 
 > **Resolution ("a derivative of a derivative").** A `ddt` **integrates** when its argument
 > depends, through the equations, on the value of that `ddt` (a capacitor, an inductor, an

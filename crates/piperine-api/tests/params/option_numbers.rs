@@ -301,13 +301,13 @@ fn an_option_takes_the_numbers_its_value_type_takes() {
         for (param, value) in [plain, optional].iter().flat_map(|param| refused.iter().map(move |value| (*param, *value))) {
             let mut session = sources.session(&spec).unwrap_or_else(|f| panic!("{f}"));
             let set = session.set(param, HostValue::Real(value), At::Start).and_then(|()| session.run(&mut Ignore).map(drop));
-            assert!(set.is_err(), "set {param} = {value}");
+            Refusal::of(set, "E0802");
             let numbers = RequestOverrides { params: vec![(param.into(), value)], print: vec!["a".into()], ..RequestOverrides::default() };
             let request = sources.session(&sources.request(numbers)).and_then(|mut session| session.run(&mut Ignore));
-            assert!(request.is_err(), "the request {param} = {value}");
+            Refusal::of(request, "E0802");
             let swept = RequestOverrides { analysis: Some("dc".into()), sweep: Some(param.into()), from: Some(value), to: Some(value), step: Some(1.0), print: vec!["a".into()], ..RequestOverrides::default() };
             let sweep = sources.session(&sources.request(swept)).and_then(|mut session| session.run(&mut Ignore));
-            assert!(sweep.is_err(), "the dc sweep {param} = {value}");
+            Refusal::of(sweep, "E0802");
         }
     }
 }

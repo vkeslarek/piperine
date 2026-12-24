@@ -1,0 +1,5 @@
+//! items: 3.2.12
+//! expect: refuse E0145 at 5:41
+
+module Top() { signal s: Bit<u8> = 0; }
+digital for Top { on init() { emit("s", s + 1); } }

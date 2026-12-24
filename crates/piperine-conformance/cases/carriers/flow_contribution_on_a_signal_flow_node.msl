@@ -1,0 +1,15 @@
+//! items: note 6/2
+//! expect: refuse E0413 at 14:5
+
+module Source(a: VSignal) { }
+analog for Source {
+    v(a) +> 1.0;
+}
+
+module Top() {
+    signal n: VSignal;
+    let s = Source(n);
+}
+analog for Top {
+    i(n) +> 1m;
+}

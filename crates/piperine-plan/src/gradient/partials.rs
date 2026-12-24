@@ -103,8 +103,8 @@ impl<'a> GradientPartials<'a> {
         if self.reads.params.is_empty() {
             return None;
         }
-        let rounded = self.flow.rounded_in_analog(self.body).into_iter().map(|(name, reads)| (name, reads, "a cast to `f16`, `f32` or `f128`"));
-        let targets = Self::targets(self.body).into_iter().filter_map(|(name, target)| Some((name, &self.flow.value(target)?.lost)));
+        let rounded = self.flow.rounded_in_analog(self.body).into_iter().map(|value| (value.written, value.not_carried, "a cast to `f16`, `f32` or `f128`"));
+        let targets = Self::targets(self.body).into_iter().filter_map(|(name, target)| Some((name, self.flow.value(target)?.lost.clone())));
         let other = targets.map(|(name, reads)| (name, reads, "the bits of a float or the value before its last change (`prev()`)"));
         rounded.chain(other).find_map(|(name, reads, way)| {
             let param = self.reads.params.iter().find(|param| reads.contains(self.flow.sources.index(MovingRead::Param(**param))))?;

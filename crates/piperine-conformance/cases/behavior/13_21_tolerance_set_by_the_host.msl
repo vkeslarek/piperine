@@ -1,0 +1,14 @@
+//! items: 13/21
+//! expect: fail transient top=Top stop=2n max_step=1n set:watch.tol=-1.0 E0510
+
+// The host binds -1 to the param the `ttol` reads: the value is judged in the run.
+module Watch(a: Electrical) { tol: f64 = 1.0p; signal n: Bit<u8> = 0; }
+digital for Watch {
+    on cross(a, ttol: tol) { n <- n + 1; }
+}
+
+module Top() {
+    signal x: Electrical;
+    let watch = Watch(x);
+}
+analog for Top { v(x) +> now() * 1.0e9 - 0.5; }

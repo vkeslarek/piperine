@@ -536,7 +536,7 @@ fn the_outcome_of_the_chapter_holds_its_fourier_tables() {
     // signal: harmonics, with the mean at index 0, and thd, hd2 and hd3 in percent.": the outcome of the `outcome` listing's
     // request, empty before the run, and the same table computed from the run's rows by `Fourier::of`
     let chapter = Chapter::read();
-    let model = Model::written("pulse.msl", &format!("{}\n", chapter.text("cli#42")));
+    let model = Model::written("pulse.msl", &format!("{}\n", chapter.text("cli#48")));
     let request = |harmonics| RequestOverrides {
         analysis: Some("pss".to_string()),
         period: Some(4e-6),

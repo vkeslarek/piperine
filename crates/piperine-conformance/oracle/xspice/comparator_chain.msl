@@ -1,0 +1,26 @@
+// The twin of `comparator_chain.cir`, placed after the flip-flop of section E.1: the library's comparator with no hysteresis on a sine, its level taken at
+// each rising edge, and the library's converter into 5 pF.
+module Sine(p: Electrical) {}
+analog for Sine { v(p) +> 0.45 + 0.4 * (f64::TAU * 37M * now()).sin(); }
+module Rail(p: Electrical) {}
+analog for Rail { v(p) +> 1.8; }
+module Capacitor(p: Electrical, n: Electrical) { c: f64 = 1.0; }
+analog for Capacitor { i(p, n) +> c * ddt(p, n); }
+module Oscillator(out clk: Bit = false) {}
+digital for Oscillator { on clk.changed() { clk <- !clk after 5n; } }
+module Twin() {
+    signal input: Electrical;
+    signal vdd: Electrical;
+    signal output: Electrical;
+    signal rst_n: Bit = true;
+    signal d: Bit;
+    signal clk: Bit;
+    signal q: Bit;
+    let sine = Sine(input);
+    let rail = Rail(vdd);
+    let comparator = A2D(input, d) { vth: 0.5, hyst: 0.0 };
+    let oscillator = Oscillator(clk);
+    let flop = Dff::<bool>(clk, rst_n, d, q) { reset: false };
+    let converter = D2A(q, output, vdd) { rout: 100.0, tr: 20p };
+    let load = Capacitor(output, gnd) { c: 5p };
+}

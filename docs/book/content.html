@@ -2765,7 +2765,7 @@ analog for Resistor { i(p, n) +> v(p, n) / r; }      // one copy</pre>
   <tr><td>E0340</td><td><code>for k in 0..count { … }</code> with <code>count</code> a signal</td><td>Generation runs at elaboration, so its range is a constant expression: a param or a const generic.</td></tr>
   <tr><td>E0330</td><td>a param <code>c</code> and <code>let c = Capacitor(…)</code></td><td>One name, declared twice in one module. Rename the instance: <code>c1</code>.</td></tr>
   <tr><td>E0401</td><td><code>analog for RcSection { … }</code> in another file</td><td>A module and all its behavior blocks live in the same file.</td></tr>
-  <tr><td>E0304</td><td><code>Ladder::&lt;0&gt;(vin, vout)</code></td><td>The module's <code>where N &gt;= 1</code> is false. Ask for at least one section.</td></tr>
+  <tr><td>E0317</td><td><code>Ladder::&lt;0&gt;(vin, vout)</code></td><td>The module's <code>where N &gt;= 1</code> is false. Ask for at least one section.</td></tr>
   </tbody></table></div>
 </div>
 
@@ -7097,6 +7097,178 @@ version = "1.4.0"
 source = "git+https://example.com/acme/pdk.git?tag=v1.4.0"
 commit = "3f1c9a0e5b7d2c4e8a6f1b0d9c3e7a5f2b8d4c61"</pre>
 
+<h3>Dependencies from the command line</h3>
+
+<p>You can write <code>[dependencies]</code> by hand, as above. The command line does it too, and it checks what it writes: <code>piperine add</code> refuses a directory that holds no package (E0172), and leaves the manifest as it was. Four commands keep the dependencies of a package: <code>add</code>, <code>remove</code>, <code>tree</code> and <code>update</code>.</p>
+
+<p>To see them work, make a second package beside <code>lowpass</code> that uses its filter: two low-pass sections in a row. The package is called <code>tuner</code>:</p>
+
+<!-- cli-file: tuner/Piperine.toml -->
+<pre data-lang="toml">[package]
+name = "tuner"
+version = "0.1.0"
+
+[run.op]
+analysis = "op"</pre>
+
+<!-- cli-file: tuner/src/lib.msl -->
+<pre data-lang="msl">use lowpass::filter::LowPass;
+use lowpass::parts::Vdc;
+
+/// Two low-pass sections in a row.
+pub module Tuner() {
+    signal vin: Electrical;
+    signal mid: Electrical;
+    pub signal vout: Electrical;
+    let src = Vdc(vin) { dc: 1.0 };
+    let first = LowPass(vin, mid) { fc: 10k };
+    let second = LowPass(mid, vout) { fc: 1k };
+}</pre>
+
+<p>The source names <code>lowpass</code>, and the manifest does not know that name yet. Add it, from inside <code>tuner</code>, by the directory of the package:</p>
+
+<pre data-lang="sh">piperine add --path ../lowpass</pre>
+<pre data-lang="text" data-cli-output="piperine add --path ../lowpass" data-cli-project="tuner" data-cli-session="tuner" data-cli-beside="lowpass">added lowpass (path ../lowpass)</pre>
+
+<p>The command read the manifest of <code>../lowpass</code>, took the package's own name as the key, and wrote one line. The manifest is now:</p>
+
+<pre data-lang="toml" data-cli-output="piperine add --path ../lowpass" data-cli-project="tuner" data-cli-session="tuner" data-cli-written="Piperine.toml">[package]
+name = "tuner"
+version = "0.1.0"
+
+[run.op]
+analysis = "op"
+
+[dependencies]
+lowpass = { path = "../lowpass" }</pre>
+
+<p>Your own lines stay as you wrote them: the command adds its line, under a <code>[dependencies]</code> table it makes when there is none, and touches nothing else. The key it writes is the name of the package. A key of your own, <code>piperine add filters --path ../lowpass</code>, is a rename, and the line it writes says so with <code>package = "lowpass"</code>. The design runs:</p>
+
+<pre data-lang="sh">piperine run</pre>
+<pre data-lang="text" data-cli-output="piperine run" data-cli-project="tuner" data-cli-session="tuner">run op: op, top Tuner
+
+signal      value
+Tuner.vin   1.000000e0
+Tuner.mid   1.000000e0
+Tuner.vout  1.000000e0</pre>
+
+<h4>A package from a repository</h4>
+
+<p>A git dependency is added by its URL, with <code>--branch</code>, <code>--tag</code> or <code>--rev</code> when you want something else than the default branch. Somebody publishes a small package of amplifiers, <code>amps</code>:</p>
+
+<!-- cli-file: amps/Piperine.toml -->
+<pre data-lang="toml">[package]
+name = "amps"
+version = "1.0.0"</pre>
+
+<!-- cli-file: amps/src/lib.msl -->
+<pre data-lang="msl">/// Unity-gain buffer.
+pub module Buffer(a: Electrical, y: Electrical) {}
+analog for Buffer { v(y) +> v(a); }</pre>
+
+<pre data-lang="sh">piperine add --git https://example.com/acme/amps.git --branch main</pre>
+<pre data-lang="text" data-cli-output="piperine add --git https://example.com/acme/amps.git --branch main" data-cli-project="tuner" data-cli-session="tuner" data-cli-repository="amps">added amps (git https://example.com/acme/amps.git branch main)</pre>
+
+<p>This time the command did three things. It fetched the repository, to see that it is there and that its root holds a package. It wrote the line in the manifest. And it wrote the lockfile, with the commit that <code>main</code> names today:</p>
+
+<pre data-lang="toml" data-cli-output="piperine add --git https://example.com/acme/amps.git --branch main" data-cli-project="tuner" data-cli-session="tuner" data-cli-written="Piperine.lock">version = 1
+
+[[package]]
+name = "amps"
+version = "1.0.0"
+source = "git+https://example.com/acme/amps.git?branch=main"
+commit = "b30f97ce81d7dd4224c5e8a1c9f035da743ca92b"</pre>
+
+<p>The path dependency is not in the lockfile: its place on disk pins it. The fetched repository is kept inside the project, under <code>target/deps</code>, one directory for each repository with one checkout for each commit in use. Nothing is kept anywhere else, so <code>piperine clean</code>, which removes <code>target</code>, removes the fetched packages too, and the next command that needs them fetches them again.</p>
+
+<p><code>piperine tree</code> shows what the package depends on, each dependency with its version and where it comes from:</p>
+
+<pre data-lang="sh">piperine tree</pre>
+<pre data-lang="text" data-cli-output="piperine tree" data-cli-project="tuner" data-cli-session="tuner">tuner v0.1.0
+  lowpass v0.1.0 (path ../lowpass)
+  amps v1.0.0 (git https://example.com/acme/amps.git b30f97ce81d7dd4224c5e8a1c9f035da743ca92b)</pre>
+
+<p>A dependency's own dependencies are listed under it, two spaces deeper. A package reached a second time is printed with <code>(*)</code> and not expanded again, and a rename is printed as <code>key: package</code>.</p>
+
+<h4>Builds that do not move: <code>--locked</code> and <code>--offline</code></h4>
+
+<p>A branch moves. Say the authors of <code>amps</code> add an inverter and push it to <code>main</code>:</p>
+
+<!-- cli-file: amps/src/lib.msl -->
+<pre data-lang="msl">/// Inverting buffer.
+pub module Inverter(a: Electrical, y: Electrical) {}
+analog for Inverter { v(y) +> -v(a); }</pre>
+
+<p>Your package does not follow. The lockfile names a commit, and every command keeps using that commit for as long as the manifest asks for the same URL and the same branch. This is the point of a lockfile: what you simulated yesterday is what you simulate today. Moving forward is something you ask for, with <code>piperine update</code>. Two flags say how much a command may change, and every command that reads the dependencies takes them:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Flag</th><th>Promise</th><th>When it cannot be kept</th></tr></thead>
+<tbody>
+<tr><td><code>--locked</code></td><td>The lockfile is not written. The run uses exactly the commits it names.</td><td>E0176: the lockfile is missing an entry, or the command would change one.</td></tr>
+<tr><td><code>--offline</code></td><td>Nothing is fetched. The run uses what is under <code>target/deps</code>.</td><td>E0172: a commit that is needed is not there.</td></tr>
+</tbody></table></div>
+
+<p>An update exists to write the lockfile, so under <code>--locked</code> it is refused outright:</p>
+
+<pre data-lang="sh">piperine update --locked</pre>
+<pre data-lang="text" data-cli-output="piperine update --locked" data-cli-project="tuner" data-cli-session="tuner" data-cli-repository="amps" data-cli-stream="stderr">E0176
+
+  × `--locked` forbids an update
+   ╭─[Piperine.lock:1:1]
+ 1 │ version = 1
+   · ▲
+   · ╰── to be kept as it is
+ 2 │ 
+   ╰────
+
+error: the package failed with 1 error(s): E0176</pre>
+
+<p>The command stops with status 1 and writes nothing. The same code answers <code>piperine add --locked</code>, and any command that meets a dependency the lockfile does not hold. Without the flag, the update moves the lockfile and says what moved, one line for each package:</p>
+
+<pre data-lang="sh">piperine update</pre>
+<pre data-lang="text" data-cli-output="piperine update" data-cli-project="tuner" data-cli-session="tuner">updated amps b30f97ce81d7dd4224c5e8a1c9f035da743ca92b -&gt; 6d231d3369c08538835df991fcaf529bef97a3ee</pre>
+
+<p><code>piperine update amps</code> resolves that one package and leaves the others where they are. An update that finds nothing new prints nothing. Now the build of a machine that must not surprise you, a nightly job or a release, takes both flags:</p>
+
+<pre data-lang="sh">piperine check --locked --offline</pre>
+<pre data-lang="text" data-cli-output="piperine check --locked --offline" data-cli-project="tuner" data-cli-session="tuner">ok: tuner (4 crates, 1 runs)</pre>
+
+<p>It passes, because the update has just fetched the new commit. Remove the fetched packages and ask again without a network:</p>
+
+<pre data-lang="sh">piperine clean
+piperine check --offline</pre>
+<pre data-lang="text" data-cli-output="piperine check --offline" data-cli-project="tuner" data-cli-session="tuner" data-cli-before="piperine clean" data-cli-stream="stderr">E0172
+
+  × dependency `amps` is not cached at commit `6d231d3369c08538835df991fcaf529bef97a3ee` and `--offline` forbids fetching it
+    ╭─[Piperine.toml:10:1]
+  9 │ lowpass = { path = "../lowpass" }
+ 10 │ amps = { git = "https://example.com/acme/amps.git", branch = "main" }
+    · ──┬─
+    ·   ╰── not cached
+    ╰────
+
+error: the package failed with 1 error(s): E0172</pre>
+
+<p>The message names the dependency and the commit that is missing. One command without <code>--offline</code> fetches it again.</p>
+
+<h4>Taking a dependency out</h4>
+
+<p>The buffers were not needed after all:</p>
+
+<pre data-lang="sh">piperine remove amps</pre>
+<pre data-lang="text" data-cli-output="piperine remove amps" data-cli-project="tuner" data-cli-session="tuner">removed amps</pre>
+<pre data-lang="toml" data-cli-output="piperine remove amps" data-cli-project="tuner" data-cli-session="tuner" data-cli-written="Piperine.toml">[package]
+name = "tuner"
+version = "0.1.0"
+
+[run.op]
+analysis = "op"
+
+[dependencies]
+lowpass = { path = "../lowpass" }</pre>
+
+<p>The line is gone, and so is the entry of <code>amps</code> in the lockfile. The command takes the key as the manifest has it, and a name that is no dependency is refused (P0010) with the list of those the package has.</p>
+
 <h3>No search paths, no textual include, no macros</h3>
 
 <p>A crate reaches another crate only through a dependency named in its manifest. No implementation may find one through a search path, a registry or an environment variable. There is no <code>-I</code> and no package registry. There is no textual <code>include</code> of source either: code is shared through <code>mod</code> and <code>use</code>, and there is no form with <code>!</code>: a text file is read by the function <code>include_str</code>.</p>
@@ -7859,10 +8031,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 <tr><td><code>piperine fmt</code></td><td>Formats the sources, keeping every comment.</td></tr>
 <tr><td><code>piperine clean</code></td><td>Removes what the tool wrote.</td></tr>
 <tr><td><code>piperine info [name]</code></td><td>Describes a run's design: its params, ports, record streams, aliases and operating-point variables.</td></tr>
+<tr><td><code>piperine add</code>, <code>remove</code>, <code>tree</code>, <code>update</code></td><td>Keep the dependencies of the package (chapter 12).</td></tr>
+<tr><td><code>piperine repl [name]</code></td><td>Opens a shell on one run: set a param, run, read a value, go on.</td></tr>
 <tr><td><code>piperine py init</code></td><td>Prepares the project for Python programs and tests.</td></tr>
+<tr><td><code>piperine abi-check &lt;library&gt;</code></td><td>Holds a device library to the rules of the device ABI, as chapter 19 shows.</td></tr>
+<tr><td><code>piperine &lt;name&gt;</code></td><td>Any other name runs the program <code>piperine-&lt;name&gt;</code> of your <code>PATH</code>: a command of your own.</td></tr>
 </tbody></table></div>
 
 <p><code>piperine --help</code> lists them, and <code>piperine --version</code> prints the version.</p>
+
+<p>There is also <code>piperine --list</code>, which lists them too, and after them the commands of your own.</p>
 
 <h3>A project, its benches and its runs</h3>
 
@@ -7989,6 +8167,8 @@ streams    = ["trip", "checks"]   # keep only these record streams
 params     = { "r1.r" = 2000.0 }  # set before the analysis
 csv        = "out/step.csv"       # the table, as a file
 plot       = "out/step.svg"       # the table, as a picture; not for op
+raw        = "out/step.raw"       # the table, as a raw file for ngspice
+raw_format = "ascii"              # binary | ascii; needs raw
 records    = "out/step.jsonl"     # the records, as a file
 all_checks = true                 # print the passing checks too
 reltol     = 1e-3                 # the solver's options, for every analysis:
@@ -8035,7 +8215,9 @@ z0         = 50.0                 # sp: the reference impedance, one or one per 
 <tr><td><code>streams</code></td><td><code>--stream</code>, repeatable</td><td>all</td><td>The record streams to keep.</td></tr>
 <tr><td><code>params</code></td><td><code>--param path=value</code>, repeatable</td><td>all</td><td>Params to set before the analysis.</td></tr>
 <tr><td><code>csv</code></td><td><code>--csv</code></td><td>all</td><td>Write the table to this file.</td></tr>
-<tr><td><code>plot</code></td><td><code>--plot</code></td><td><code>dc</code>, <code>ac</code>, <code>transient</code></td><td>Write the result as an SVG picture.</td></tr>
+<tr><td><code>plot</code></td><td><code>--plot</code></td><td><code>dc</code>, <code>ac</code>, <code>transient</code></td><td>Write the result as a picture: a path that ends in <code>.svg</code> or <code>.png</code>, or <code>-</code> for a plot drawn in text on the terminal.</td></tr>
+<tr><td><code>raw</code></td><td><code>--raw</code></td><td><code>op</code>, <code>dc</code>, <code>ac</code>, <code>noise</code>, <code>transient</code>, <code>pss</code></td><td>Write the table to this file as an ngspice raw file.</td></tr>
+<tr><td><code>raw_format</code></td><td><code>--raw-format</code></td><td>with <code>raw</code></td><td>The form of the raw file: <code>binary</code>, the default, or <code>ascii</code>.</td></tr>
 <tr><td><code>records</code></td><td><code>--records</code></td><td>all</td><td>Write the records to this file.</td></tr>
 <tr><td><code>all_checks</code></td><td><code>--all-checks</code></td><td>all</td><td>Print the passing <code>checks</code> records too. A failing check always prints.</td></tr>
 <tr><td><code>reltol</code></td><td><code>--reltol</code></td><td>all</td><td>The relative tolerance of the solver, 1e-3 by default.</td></tr>
@@ -8262,7 +8444,11 @@ time         Step.vin    Step.vout
 <ul>
 <li><strong><code>--csv file</code></strong> writes the table as CSV: a header row with the column names, cells separated by commas, numbers written as on the terminal. In place of the table the command prints <code>wrote &lt;file&gt; (&lt;n&gt; rows)</code>.</li>
 <li><strong><code>--plot file.svg</code></strong> writes one SVG picture and prints <code>wrote &lt;file&gt;</code> after the table. The horizontal axis is the time, the swept param or the frequency. Every printed real signal is a curve on one shared axis, with a legend; every digital signal is a step trace in a lane of its own below. An <code>ac</code> run gets two panels, magnitude in dB over phase in degrees, with a logarithmic frequency axis when the grid is <code>per_decade</code>. A curve breaks where the value is absent. An operating point has nothing to plot.</li>
-<li><strong>Paths.</strong> A relative <code>csv</code> or <code>records</code> path is taken from the project directory, or from the directory you are in for a lone file. An existing file is replaced.</li>
+<li><strong><code>--plot file.png</code></strong> writes the same picture as a PNG image of 800 by 480 pixels. The ending of the name chooses the form, and a name that ends in neither <code>.svg</code> nor <code>.png</code> is refused (P0010).</li>
+<li><strong><code>--plot -</code></strong> writes no file: it draws the curves in text, after the table. It is shown below.</li>
+<li><strong><code>--raw file</code></strong> writes the table as a raw file, the form ngspice and the wave viewers made for it read, and prints <code>wrote &lt;file&gt;</code> after the table. It has a section of its own below.</li>
+<li><strong><code>--raw -</code></strong> writes the raw file to standard output, so it can be piped, and standard output holds nothing else: the header, the records and the table of the run go to standard error. <code>--csv -</code> and <code>--records -</code> do the same with the CSV table and the JSON Lines records. <code>-</code> means standard output for these three and for <code>--plot</code>, so one run cannot give it to two of them (P0010).</li>
+<li><strong>Paths.</strong> A relative <code>csv</code>, <code>plot</code>, <code>raw</code> or <code>records</code> path is taken from the project directory, or from the directory you are in for a lone file. An existing file is replaced.</li>
 </ul>
 
 <p>Here is the step response of the RC project as a picture:</p>
@@ -8289,15 +8475,15 @@ wrote step.svg</pre>
 <line class="tick x" x1="70.00" y1="430.00" x2="70.00" y2="436.00" stroke="#444444"/>
 <text class="tick-label x" x="70.00" y="448.00" text-anchor="middle">0</text>
 <line class="tick x" x1="212.00" y1="430.00" x2="212.00" y2="436.00" stroke="#444444"/>
-<text class="tick-label x" x="212.00" y="448.00" text-anchor="middle">0.000001</text>
+<text class="tick-label x" x="212.00" y="448.00" text-anchor="middle">1e-6</text>
 <line class="tick x" x1="354.00" y1="430.00" x2="354.00" y2="436.00" stroke="#444444"/>
-<text class="tick-label x" x="354.00" y="448.00" text-anchor="middle">0.000002</text>
+<text class="tick-label x" x="354.00" y="448.00" text-anchor="middle">2e-6</text>
 <line class="tick x" x1="496.00" y1="430.00" x2="496.00" y2="436.00" stroke="#444444"/>
-<text class="tick-label x" x="496.00" y="448.00" text-anchor="middle">0.000003</text>
+<text class="tick-label x" x="496.00" y="448.00" text-anchor="middle">3e-6</text>
 <line class="tick x" x1="638.00" y1="430.00" x2="638.00" y2="436.00" stroke="#444444"/>
-<text class="tick-label x" x="638.00" y="448.00" text-anchor="middle">0.000004</text>
+<text class="tick-label x" x="638.00" y="448.00" text-anchor="middle">4e-6</text>
 <line class="tick x" x1="780.00" y1="430.00" x2="780.00" y2="436.00" stroke="#444444"/>
-<text class="tick-label x" x="780.00" y="448.00" text-anchor="middle">0.000005</text>
+<text class="tick-label x" x="780.00" y="448.00" text-anchor="middle">5e-6</text>
 <line class="tick y" x1="64.00" y1="430.00" x2="70.00" y2="430.00" stroke="#444444"/>
 <text class="tick-label y" x="61.00" y="434.00" text-anchor="end">0</text>
 <line class="tick y" x1="64.00" y1="348.00" x2="70.00" y2="348.00" stroke="#444444"/>
@@ -8320,6 +8506,51 @@ wrote step.svg</pre>
 <text class="legend-label" x="644.00" y="50.00">Step.vout</text>
 </svg>
 </figure>
+
+<p>When you only want to see the shape, and not keep a file, ask for the plot on the terminal:</p>
+
+<pre data-lang="sh">piperine run step --plot -</pre>
+
+<pre data-lang="text" data-cli-output="piperine run step --plot -" data-cli-project="rc" data-cli-lines="11-38">run step: transient, top Step
+@6.931071e-7 Step.mon trip v=5.000000e-1
+
+time         Step.vin    Step.vout
+0.000000e0   1.000000e0  0.000000e0
+1.000000e-6  1.000000e0  6.320928e-1
+2.000000e-6  1.000000e0  8.646682e-1
+3.000000e-6  1.000000e0  9.502193e-1
+4.000000e-6  1.000000e0  9.816886e-1
+5.000000e-6  1.000000e0  9.932653e-1
+value
+1 +------------------------------------------------------------------------------------------------+
+  |*******************************************************************+++++++++++++++++++++++++++++|
+  |                                                     ++++++++++++++                             |
+  |                                           ++++++++++                                           |
+  |                                     ++++++                                                     |
+  |                                 ++++                                                           |
+  |                             ++++                                                               |
+  |                         ++++                                                                   |
+  |                     ++++                                                                       |
+  |                   ++                                                                           |
+  |                 ++                                                                             |
+  |                +                                                                               |
+  |              ++                                                                                |
+  |             +                                                                                  |
+  |           ++                                                                                   |
+  |          +                                                                                     |
+  |         +                                                                                      |
+  |       ++                                                                                       |
+  |      +                                                                                         |
+  |    ++                                                                                          |
+  |   +                                                                                            |
+  | ++                                                                                             |
+  |+                                                                                               |
+0 +------------------------------------------------------------------------------------------------+
+   0                                             time                                           5e-6
+* Step.vin
++ Step.vout</pre>
+
+<p>The table comes first, as always, and the page shows only what follows it. Each signal has a mark of its own, named under the frame: <code>*</code> is <code>Step.vin</code> and <code>+</code> is <code>Step.vout</code>. Where two curves cross one cell, the one printed later is on top, which is why the flat <code>Step.vin</code> ends where <code>Step.vout</code> reaches it. The text plot reads the same rows as the picture, joined by straight lines.</p>
 
 <p>A program writes the file itself. The three tabs save the table of <code>step</code> as <code>step.csv</code>:</p>
 
@@ -8368,6 +8599,73 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 <pre data-lang="text" data-host-output="csv">time,Step.vin,Step.vout
 6 rows</pre>
+
+<h3>A raw file for ngspice</h3>
+
+<p>A <strong>raw file</strong> is the file ngspice writes its results to: a short header that names each column, then the numbers. Many tools read it, ngspice itself and the wave viewers made for SPICE among them. <code>--raw file</code>, or the key <code>raw</code>, writes the table of a run in that form, so the result of a Piperine run opens in the tools you already have. The file is binary by default, which is small and exact. <code>--raw-format ascii</code> writes the same content as text you can read:</p>
+
+<pre data-lang="sh">piperine run step --raw step.raw --raw-format ascii</pre>
+
+<pre data-lang="text" data-cli-output="piperine run step --raw step.raw --raw-format ascii" data-cli-project="rc" data-cli-written="step.raw" data-cli-varies="Date: " data-cli-lines="1-17">Title: run step: transient, top Step
+Date: Thu Dec 24 14:22:30 2026
+Plotname: Transient Analysis
+Flags: real
+No. Variables: 3
+No. Points: 6
+Variables:
+	0	time	time
+	1	v(Step.vin)	voltage
+	2	v(Step.vout)	voltage
+Values:
+ 0	0.000000000000000e+00
+	1.000000000000000e+00
+	0.000000000000000e+00
+ 1	1.000000000000000e-06
+	1.000000000000000e+00
+	6.320927765548511e-01
+ 2	2.000000000000000e-06
+	1.000000000000000e+00
+	8.646682440797741e-01
+ 3	3.000000000000000e-06
+	1.000000000000000e+00
+	9.502192862946566e-01
+ 4	4.000000000000000e-06
+	1.000000000000000e+00
+	9.816885590513306e-01
+ 5	5.000000000000000e-06
+	1.000000000000000e+00
+	9.932652657781494e-01</pre>
+
+<p>The page shows the header and the first two of the six points. The title is the first line the run prints, and the date is the moment the file was written. Then come the <strong>vectors</strong>, which is the raw file's word for columns, and here are the rules of their names:</p>
+
+<ul>
+<li>The first vector is the <strong>scale</strong>: <code>time</code> for a <code>transient</code> or <code>pss</code> run, <code>frequency</code> for <code>ac</code> and <code>noise</code>, the swept param under its own name for <code>dc</code>. An operating point has no scale, and its file holds one point.</li>
+<li>A voltage is named <code>v(&lt;path&gt;)</code>, with the full path of the signal as the table prints it: <code>v(Step.vout)</code>. Its type is <code>voltage</code>.</li>
+<li>A current keeps the name the table gives it, <code>i(Step.r1)</code>, with the type <code>current</code>.</li>
+<li>Any other printed value keeps its name and has no type. A <code>bool</code> is written as 0 or 1, and a <code>Logic&lt;N&gt;</code> value as the number its bits spell, or as not-a-number when a bit is <code>x</code> or <code>z</code>. A composite value is one vector per leaf.</li>
+<li>In an <code>ac</code> run each value is one complex number, where the table has two columns, magnitude and phase.</li>
+</ul>
+
+<p>Two limits come from the format, which holds every value as a 64-bit float. Such a float has 53 bits for the digits, so an integer wider than 53 bits is rounded to the nearest float: a 64-bit counter is exact in the table and in the CSV file, and may be off in its last digits in the raw file. And a signal that holds text cannot be written at all: the run is refused (P0010) and names the signal.</p>
+
+<p>Four analyses have no raw file: <code>tf</code>, <code>pz</code>, <code>sens</code> and <code>sp</code>. Their results are not columns over one scale, and <code>raw</code> on such a run is refused with P0010. <code>raw_format</code> without <code>raw</code> is refused too.</p>
+
+<p>Now load the file in ngspice. Start <code>ngspice</code> in the project directory and type two commands at its prompt:</p>
+
+<pre data-lang="text">load step.raw
+print v(step.vout)</pre>
+
+<p>ngspice answers the second one with the vector:</p>
+
+<pre data-lang="text" data-ngspice-output="load step.raw|print v(step.vout)" data-ngspice-file="step.raw">Index  v(step.vout)
+0  0.000000e+00
+1  6.320928e-01
+2  8.646682e-01
+3  9.502193e-01
+4  9.816886e-01
+5  9.932653e-01</pre>
+
+<p>These are the six values of the table above, read from the file. ngspice folds names to lower case, so you ask for <code>v(step.vout)</code>. From here everything ngspice does with a result of its own works: <code>plot</code>, <code>meas</code>, <code>fourier</code>, or a comparison with a vector of an ngspice run of the same circuit.</p>
 
 <h3>Params for one run</h3>
 
@@ -8688,6 +8986,77 @@ PASS step (1 checks)
 <p><strong><code>piperine fmt</code></strong> rewrites in place every <code>.msl</code> file under <code>src/</code> and <code>benches/</code> whose layout differs from the standard one, and prints <code>formatted &lt;path&gt;</code> for each; given file names, it formats those only. Every comment you wrote is kept, in its place. <code>piperine fmt --check</code> writes nothing, prints <code>would format &lt;path&gt;</code> for each file that differs and fails if there is one, which is the line for a CI job. A file that does not parse is reported and left untouched.</p>
 
 <p><strong><code>piperine clean</code></strong> removes the project's <code>target</code> directory and prints <code>removed target</code>, or <code>nothing to remove</code>. With <code>--cache</code> it also removes the cache of compiled designs, which is shared by all your projects. It removes nothing else.</p>
+
+<h3>A shell on a run: <code>piperine repl</code></h3>
+
+<p><code>piperine run</code> runs once and ends. <code>piperine repl</code> opens a run and waits for you: you set a param, run, read a value, move the stop and go on, all on one compiled design. The word is old: a <strong>REPL</strong> is a read, evaluate, print loop, a shell that answers one line at a time. At a terminal each line is asked for with the prompt <code>piperine&gt;</code>.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Line</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>open &lt;run&gt;</code></td><td>Opens a run of the manifest, in place of the one that is open. <code>piperine repl &lt;run&gt;</code> opens one at the start.</td></tr>
+<tr><td><code>set &lt;path&gt;=&lt;value&gt;</code></td><td>Sets a param, as <code>--param</code> does.</td></tr>
+<tr><td><code>run</code></td><td>Runs to the stop, printing the records and then the table.</td></tr>
+<tr><td><code>continue &lt;stop&gt;</code></td><td>Moves the stop of a finished transient and runs on from where it is. Only the new rows are printed.</td></tr>
+<tr><td><code>print &lt;path&gt;</code></td><td>The value of a signal at the instant the run is at.</td></tr>
+<tr><td><code>info</code></td><td>The tables of <code>piperine info</code> for the open run.</td></tr>
+<tr><td><code>quit</code></td><td>Ends the shell. The end of the input does the same.</td></tr>
+</tbody></table></div>
+
+<p>The lines can also come from a file, which makes a session you can repeat. Here is one on the RC project, in the file <code>session.txt</code>: it doubles the resistor, runs the 5&nbsp;µs of the run, reads the output, and then goes on to 10&nbsp;µs:</p>
+
+<pre data-lang="text">set r1.r=2e3
+run
+print vout
+continue 10e-6
+print vout
+quit</pre>
+
+<pre data-lang="sh">piperine repl step < session.txt</pre>
+
+<pre data-lang="text" data-cli-output="piperine repl step" data-cli-project="rc" data-cli-stdin="set r1.r=2e3|run|print vout|continue 10e-6|print vout|quit">run step: transient, top Step
+@1.386265e-6 Step.mon trip v=5.000000e-1
+time         Step.vin    Step.vout
+0.000000e0   1.000000e0  0.000000e0
+1.000000e-6  1.000000e0  3.934512e-1
+2.000000e-6  1.000000e0  6.321059e-1
+3.000000e-6  1.000000e0  7.768638e-1
+4.000000e-6  1.000000e0  8.646628e-1
+5.000000e-6  1.000000e0  9.179199e-1
+vout = 9.179199e-1
+time         Step.vin    Step.vout
+6.000000e-6  1.000000e0  9.502045e-1
+7.000000e-6  1.000000e0  9.697991e-1
+8.000000e-6  1.000000e0  9.816831e-1
+9.000000e-6  1.000000e0  9.888908e-1
+1.000000e-5  1.000000e0  9.932641e-1
+vout = 9.932641e-1</pre>
+
+<p>Read it line by line. The first line of the output is the answer to opening <code>step</code>. <code>set</code> prints nothing. <code>run</code> prints the record and the table: with 2&nbsp;kΩ the time constant is 2&nbsp;µs, so the output crosses 0.5&nbsp;V at 1.386&nbsp;µs, twice as late as before, and has reached 0.918&nbsp;V at the stop. <code>print vout</code> reads that last value. <code>continue 10e-6</code> does not start again: it prints only the five new rows, and the design was compiled once for the whole session.</p>
+
+<p>A line that fails is reported on the error output, and the shell goes on to the next line. The command exits with 1 when any line failed, and with 0 otherwise. A sweep, a Monte Carlo run or a search is not one session, so <code>open</code> refuses such a run and tells you to use <code>piperine run</code>.</p>
+
+<h3>Commands of your own</h3>
+
+<p>When <code>piperine</code> is given a name that is none of its commands, it looks in the directories of your <code>PATH</code> for a program called <code>piperine-&lt;name&gt;</code> and runs it. Everything you wrote after the name goes to the program as its arguments, and the exit code of the program is the exit code of the command. This is how a team adds a command without changing the tool: a script for its lint rules, its report, its release.</p>
+
+<p>The program is told where the project is. Inside a project, the variable <code>PIPERINE_ROOT</code> of its environment holds the directory of the nearest <code>Piperine.toml</code>, found as every command finds it. Outside a project the variable is not set. Here is a command that counts the source files of a project. It is a shell script, kept in the directory <code>tools</code> of the RC project:</p>
+
+<!-- cli-file: rc/tools/piperine-count -->
+<pre data-lang="sh">#!/bin/sh
+# piperine-count: how many .msl files the project has.
+count=$(ls "$PIPERINE_ROOT"/src/*.msl "$PIPERINE_ROOT"/benches/*.msl | wc -l)
+echo "$count .msl files in $(basename "$PIPERINE_ROOT")"</pre>
+
+<p>Make the file executable and put its directory in the <code>PATH</code>. Then it is a command:</p>
+
+<pre data-lang="sh">chmod +x tools/piperine-count
+PATH="$PWD/tools:$PATH"
+piperine count</pre>
+
+<pre data-lang="text" data-cli-output="piperine count" data-cli-project="rc" data-cli-path="tools">3 .msl files in rc</pre>
+
+<p>The command works from any directory of the project, because the tool found the project for it. <code>piperine --list</code> lists the commands of the tool and, after them, every <code>piperine-*</code> program of the <code>PATH</code>. A command of the tool always wins: a program named <code>piperine-run</code> is never reached. A name that is neither is a usage error, with exit code 2 and the list of the commands.</p>
 
 <h3>A bigger project: the buck converter</h3>
 
@@ -12234,6 +12603,119 @@ fn the_gradient_of_the_current_is_its_derivative() {
 <p>When a shape is refused, the refusal is a value with five parts: the rule, the table, the name of the entry, its origin and a detail. Give two ports the position 0, for example, and <code>freeze</code> refuses with the rule <code>LinkageRepeated</code> and the name of the second pin. An entry declared with an attribute carries the file, line and column of its declaration as its origin, so the refusal points into your source.</p>
 
 <p>Last, a technique for the cautious. A device written twice, once by hand and once with the attributes, must give the same shape, entry by entry, and for the same reads the same writes and partials, byte for byte. The attribute crate tests itself this way on six devices: a resistor, a capacitor, a diode, a flip-flop, a comparator and a converter from digital to analog. The same comparison works between any two implementations of one device, such as a compiled model and a hand-written device.</p>
+
+<h3>Checking a device library</h3>
+
+<p>The tests above look at your device from inside, in the language you wrote it in. The solver looks from outside: it has a file, the symbol <code>piperine_abi_1</code>, some shapes and four entry points. The command <code>piperine abi-check</code> takes the same view. It opens a library, makes instances of every device type in it, calls their entries at many points, and compares what comes back with the rules of the device ABI. It asks nothing about the language, so it is the test to run on a library that somebody else wrote.</p>
+
+<p>The library of this section is written in C. Its one device type, <code>comparing_resistor</code>, is a resistor with a third port that says whether its voltage is over a threshold. The source is the file <code>device.c</code> among the fixtures of the crate <code>piperine-abi-conformance</code>. A C compiler makes the library with <code>cc -std=c11 -shared -fPIC device.c -o libdevice.so -lm</code>, and <code>piperine abi-check libdevice.so</code> checks it. The first lines of the answer are these:</p>
+
+<pre data-lang="text" data-cli-output="piperine abi-check libdevice.so" data-cli-library="" data-cli-lines="1-14">checking libdevice.so
+§2.2 comparing_resistor: passed
+§2.3 comparing_resistor: passed
+§2.5 comparing_resistor `conductance`: passed
+§2.5 comparing_resistor `threshold`: passed
+§3.3 comparing_resistor: passed
+§8.1.4 comparing_resistor: not exercised: none of the 3 creations tried faults, and none left a message
+§8.1.1 comparing_resistor `current`: passed
+§8.1.1 comparing_resistor `margins`: not exercised: no operand of the 8 points tried makes the call fail
+§8.1.1 comparing_resistor `conductance_holds`: not exercised: no operand of the 8 points tried makes the call fail
+§8.1.2 comparing_resistor `current`: passed
+§8.1.2 comparing_resistor `margins`: passed
+§8.1.2 comparing_resistor `conductance_holds`: passed
+§8.1.3 comparing_resistor `current`: passed
+§8.1.3 comparing_resistor `margins`: passed
+§8.1.3 comparing_resistor `conductance_holds`: passed
+§8.1.4 comparing_resistor `current`: passed
+§8.1.4 comparing_resistor `margins`: not exercised: none of the 8 points tried makes the call fail, and no call left a message
+§8.1.4 comparing_resistor `conductance_holds`: not exercised: none of the 8 points tried makes the call fail, and no call left a message
+§8.4 comparing_resistor `current`: passed
+§8.4 comparing_resistor `margins`: passed
+§8.4 comparing_resistor `conductance_holds`: passed
+§8.1.1 comparing_resistor `compare`: not exercised: no operand of the 8 points tried makes the call fail
+§8.1.2 comparing_resistor `compare`: passed
+§8.1.3 comparing_resistor `compare`: passed
+§8.1.4 comparing_resistor `compare`: not exercised: none of the 8 points tried makes the call fail, and no call left a message
+§8.3 comparing_resistor: passed
+§8.5 comparing_resistor `compare`: passed
+§8.6 comparing_resistor `compare`: passed
+§12.2 comparing_resistor: passed
+§12.5 comparing_resistor: passed
+§12.6 comparing_resistor: passed
+§3.2 comparing_resistor: passed
+§8.2 comparing_resistor: passed
+§1.1 every device type: not exercised: a struct laid out otherwise is read as other values, so a wrong layout shows as another failure or as none
+§2.1 every device type: not exercised: the loader finds the symbol; that the library stays valid and unwritten until the process ends is not seen
+§11.3 every device type: not exercised: the loader refuses a library of another minor version or size before the kit has a device type
+§11.5 every device type: not exercised: the loader refuses a library of another revision before the kit has a device type
+§12.3 every device type: not exercised: a commit made after its call returned, or on another thread, reaches no queue the kit still holds
+§12.7 every device type: not exercised: state a library keeps shows only when a result depends on it, which sections 8.4, 8.5 and 12.2 judge
+§12.8 every device type: not exercised: a thread that still runs after `destroy` leaves nothing the kit reads
+26 passed, 0 failed, 0 not applicable, 14 not exercised</pre>
+
+<p>Each line is one check, in four parts: the section of the ABI, the device type, the function or the reaction when the check is about one, and the verdict. There are four verdicts.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Verdict</th><th>What it says</th></tr></thead>
+<tbody>
+<tr><td><code>passed</code></td><td>The rule was put to the test, and the device kept it.</td></tr>
+<tr><td><code>failed</code></td><td>The device broke the rule, in the way the rest of the line describes.</td></tr>
+<tr><td><code>not applicable</code></td><td>The rule is about something this device does not have.</td></tr>
+<tr><td><code>not exercised</code></td><td>The rule may be kept or broken: no call the command made could show which, and the line says why.</td></tr>
+</tbody></table></div>
+
+<p>The fourth verdict deserves attention, because it is not a pass. Section 8.1.1 is about how a call fails: it comes back with a status, and nothing else crosses the boundary. The function <code>current</code> has a value it refuses, so the check saw it fail and judged it. The function <code>margins</code> accepted every point tried, so there was no failure to look at. That is no fault of the device. It is a question you must answer in another way, with a test of your own.</p>
+
+<p>The last line of the answer, which the listing leaves out, counts the verdicts: <code>26 passed, 0 failed, 0 not applicable, 14 not exercised</code>. The exit code is 0 when some check passed and none failed, 1 when a check failed or the file is no device library, and 2 when the command line itself is wrong.</p>
+
+<p><strong>A broken device.</strong> The same source has a switch for each rule it can break. The switch <code>BREAK_PARTIAL</code> gives one partial of the current the wrong sign, the fault this chapter called the hardest to see. Compile with <code>-DBREAK_PARTIAL</code>, check again, and one line changes:</p>
+
+<pre data-lang="text" data-cli-output="piperine abi-check libdevice.so" data-cli-library="BREAK_PARTIAL" data-cli-exit="1" data-cli-lines="20">checking libdevice.so
+§2.2 comparing_resistor: passed
+§2.3 comparing_resistor: passed
+§2.5 comparing_resistor `conductance`: passed
+§2.5 comparing_resistor `threshold`: passed
+§3.3 comparing_resistor: passed
+§8.1.4 comparing_resistor: not exercised: none of the 3 creations tried faults, and none left a message
+§8.1.1 comparing_resistor `current`: passed
+§8.1.1 comparing_resistor `margins`: not exercised: no operand of the 8 points tried makes the call fail
+§8.1.1 comparing_resistor `conductance_holds`: not exercised: no operand of the 8 points tried makes the call fail
+§8.1.2 comparing_resistor `current`: passed
+§8.1.2 comparing_resistor `margins`: passed
+§8.1.2 comparing_resistor `conductance_holds`: passed
+§8.1.3 comparing_resistor `current`: passed
+§8.1.3 comparing_resistor `margins`: passed
+§8.1.3 comparing_resistor `conductance_holds`: passed
+§8.1.4 comparing_resistor `current`: passed
+§8.1.4 comparing_resistor `margins`: not exercised: none of the 8 points tried makes the call fail, and no call left a message
+§8.1.4 comparing_resistor `conductance_holds`: not exercised: none of the 8 points tried makes the call fail, and no call left a message
+§8.4 comparing_resistor `current`: failed: partial 1, of write 0 at byte 0 against read 1 at byte 0, is 9.52878439755182e-4 where the finite difference is -9.528784397406587e-4; the reads: ContinuousPinValue 0 = [94, e5, 02, 97, 50, a8, fd, bf] (-1.8535924815063014e0 as a real), ContinuousPinValue 1 = [ae, 5a, e7, 3d, f0, c3, f8, bf] (-1.5478365343202927e0 as a real), DiscretePinValue 0 = [8a, 16, 2f, de, 52, 39, 4f, 3f] (9.52878439755182e-4 as a real)
+§8.4 comparing_resistor `margins`: passed
+§8.4 comparing_resistor `conductance_holds`: passed
+§8.1.1 comparing_resistor `compare`: not exercised: no operand of the 8 points tried makes the call fail
+§8.1.2 comparing_resistor `compare`: passed
+§8.1.3 comparing_resistor `compare`: passed
+§8.1.4 comparing_resistor `compare`: not exercised: none of the 8 points tried makes the call fail, and no call left a message
+§8.3 comparing_resistor: passed
+§8.5 comparing_resistor `compare`: passed
+§8.6 comparing_resistor `compare`: passed
+§12.2 comparing_resistor: passed
+§12.5 comparing_resistor: passed
+§12.6 comparing_resistor: passed
+§3.2 comparing_resistor: passed
+§8.2 comparing_resistor: passed
+§1.1 every device type: not exercised: a struct laid out otherwise is read as other values, so a wrong layout shows as another failure or as none
+§2.1 every device type: not exercised: the loader finds the symbol; that the library stays valid and unwritten until the process ends is not seen
+§11.3 every device type: not exercised: the loader refuses a library of another minor version or size before the kit has a device type
+§11.5 every device type: not exercised: the loader refuses a library of another revision before the kit has a device type
+§12.3 every device type: not exercised: a commit made after its call returned, or on another thread, reaches no queue the kit still holds
+§12.7 every device type: not exercised: state a library keeps shows only when a result depends on it, which sections 8.4, 8.5 and 12.2 judge
+§12.8 every device type: not exercised: a thread that still runs after `destroy` leaves nothing the kit reads
+25 passed, 1 failed, 0 not applicable, 14 not exercised</pre>
+
+<p>Read it from the left. Section 8.4 is the one that says what <code>evaluate</code> owes the solver. Partial 1 is the derivative of the first result, the current, against the second read, the voltage at <code>n</code>. The device declares a positive slope. The command moved that voltage a little, called the function again, and measured the same size with a minus. The values of all the reads follow, as bytes and as numbers, so you can repeat the very call in a test of your own.</p>
+
+<p><strong>What a pass does not say.</strong> The command judges the calls it made, so a pass means that no broken rule was found at those points. It knows the rules of the interface and nothing of physics: a resistor that carries twice the current it should, with partials to match, passes every check. The last lines of every answer name seven sections that no call can show, each with its reason. And a device that ends the whole process takes the command down with it. The name of a check is written before the check starts, so the last line on the screen then tells you where it happened.</p>
 
 <h3>The pieces, in one place</h3>
 

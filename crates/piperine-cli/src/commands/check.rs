@@ -4,7 +4,7 @@
 use std::io::Write;
 use std::path::PathBuf;
 
-use piperine_api::Project;
+use piperine_api::{Project, Resolution};
 
 use crate::cli::Out;
 use crate::commands::{Locate, Warnings};
@@ -15,6 +15,8 @@ use crate::render::diagnostic::DiagnosticReport;
 pub struct CheckCommand {
     /// Package directory, or discover one upward from the current directory.
     pub project: Option<PathBuf>,
+    /// What `--locked` and `--offline` allow of the resolution.
+    pub resolution: Resolution,
     /// Single source file to check instead of the package.
     pub target: Option<PathBuf>,
     /// Treat every warning as an error.
@@ -26,8 +28,8 @@ impl CheckCommand {
     /// that share a source report the same diagnostic once.
     pub fn execute(&self, out: &Out, err: &mut dyn Write) -> CliExit {
         let project = match &self.target {
-            Some(file) => Project::file(file),
-            None => Locate::package(self.project.as_deref()),
+            Some(file) => Project::file_with(file, self.resolution),
+            None => Locate::package(self.project.as_deref(), self.resolution),
         };
         let checked = match project {
             Ok(mut project) => {

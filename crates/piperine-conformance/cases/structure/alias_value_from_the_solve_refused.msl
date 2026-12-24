@@ -1,0 +1,6 @@
+//! items: 8.6.4
+//! expect: refuse E0321 at 5:21
+
+module Cell(a: Electrical) { r: f64 = 1.0; }
+alias A = Cell { r: now() };
+module Top() { }

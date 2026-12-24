@@ -4,7 +4,8 @@
 //! plan of the circuit that runs, whose nets and unknowns the solver watches (`host_waits`).
 
 use piperine_ir::{ReservedStream, ValueType};
-use piperine_solver::prelude::{AnalogVariable, CircuitInstance, CrossDirection, GroundName, HostWait, NetId, NodeIdentifier};
+use piperine_plan::BodyPlan;
+use piperine_solver::prelude::{AnalogVariable, CircuitInstance, CrossDirection, CrossingSide, GroundName, HostWait, NetId, NodeIdentifier};
 use piperine_digital_solver::plan::DigitalPlan;
 
 use super::Session;
@@ -26,6 +27,20 @@ enum CarrierEvent {
     Equals(Vec<u8>),
 }
 
+/// A node whose potential is waited on.
+#[derive(PartialEq)]
+enum WaitedNode {
+    /// One a solve finds.
+    Solved(NodeIdentifier),
+    /// A signal whose value follows from others, read from its instance's own term.
+    Explicit {
+        /// The path of the instance.
+        instance: String,
+        /// The name of the term that gives the signal.
+        term: String,
+    },
+}
+
 /// A wait whose names were found in the design.
 enum FoundWait {
     /// An event of a carrier.
@@ -39,9 +54,9 @@ enum FoundWait {
     /// A crossing of the potential between two nodes, `None` for the ground.
     Cross {
         /// The positive side.
-        plus: Option<NodeIdentifier>,
+        plus: Option<WaitedNode>,
         /// The negative side.
-        minus: Option<NodeIdentifier>,
+        minus: Option<WaitedNode>,
         /// The level crossed.
         level: f64,
         /// The direction it is crossed in.
@@ -72,7 +87,7 @@ impl FoundWait {
             FoundWait::Simulation(paths) if paths.is_empty() => HostWait::RecordOrForce(Vec::new()),
             FoundWait::Simulation(paths) => HostWait::RecordOrForce(FoundWait::record_nets(plan, &paths)?),
             FoundWait::Time(time) => HostWait::Time(time),
-            FoundWait::Cross { plus, minus, level, direction } => HostWait::Cross { plus: FoundWait::unknown(circuit, plus)?, minus: FoundWait::unknown(circuit, minus)?, level, direction },
+            FoundWait::Cross { plus, minus, level, direction } => HostWait::Cross { plus: FoundWait::side(circuit, plus)?, minus: FoundWait::side(circuit, minus)?, level, direction },
         })
     }
 
@@ -85,11 +100,14 @@ impl FoundWait {
         Ok(nets)
     }
 
-    /// The unknown of `node` in `circuit`; `None` for the ground.
-    fn unknown(circuit: &CircuitInstance, node: Option<NodeIdentifier>) -> Result<Option<usize>, Failure> {
-        let Some(node) = node else { return Ok(None) };
-        let reference = circuit.netlist().reference_for(&AnalogVariable::Node(node)).and_then(|reference| reference.index());
-        reference.map(Some).ok_or_else(|| Failure::Backend("a node waited on is no unknown of the circuit".into()))
+    /// `node` as `circuit` holds it: an unknown, or the term of a signal that has none; `None` for the ground.
+    fn side(circuit: &CircuitInstance, node: Option<WaitedNode>) -> Result<Option<CrossingSide>, Failure> {
+        let side = match node {
+            None => return Ok(None),
+            Some(WaitedNode::Solved(node)) => circuit.netlist().reference_for(&AnalogVariable::Node(node)).and_then(|reference| reference.index()).map(CrossingSide::Unknown),
+            Some(WaitedNode::Explicit { instance, term }) => circuit.term_side(&instance, &term),
+        };
+        side.map(Some).ok_or_else(|| Failure::Backend("a node waited on is no unknown of the circuit and no term of it".into()))
     }
 }
 
@@ -191,20 +209,27 @@ impl WaitReading<'_> {
     }
 
     /// The node `path` of `probe`; `None` for `gnd` and for a node that is ground, `E0801` for a path that names no node.
-    fn node(&self, probe: &str, path: &str) -> Result<Option<NodeIdentifier>, Failure> {
+    fn node(&self, probe: &str, path: &str) -> Result<Option<WaitedNode>, Failure> {
         if GroundName::names(path) {
             return Ok(None);
         }
         let ir = self.session.ir();
         match Probe::resolve(ir, ir.top().path(), path).map_err(|refused| self.placed(refused))? {
-            Probe::Node { id, .. } => Ok((!id.is_ground()).then_some(id)),
-            found if found.is_explicit_node() => Err(self.refused("E0801", format!("`{path}` in `{probe}` has no unknown in the solver, its value follows from others: wait on a node"))),
+            Probe::Node { id, .. } => Ok((!id.is_ground()).then_some(WaitedNode::Solved(id))),
+            // the run evaluates the signals its `print` names: they are the ones it can watch
+            Probe::OperatingPointVariable { instance, name, is_signal: true, .. } if self.session.prints_a_signal() => Ok(Some(WaitedNode::Explicit { instance, term: BodyPlan::signal_term(&name) })),
+            found if found.is_explicit_node() => Err(self.refused("E0801", format!("`{path}` in `{probe}` has no unknown in the solver, its value follows from others: a run that waits on it prints it"))),
             _ => Err(self.refused("E0801", format!("`{path}` in `{probe}` names no node of the design"))),
         }
     }
 }
 
 impl Session {
+    /// Whether the run evaluates the signals that have no unknown: a probe of it reads a value of an instance.
+    fn prints_a_signal(&self) -> bool {
+        self.context.reads_variables
+    }
+
     /// Every wait found, or the refusal of the first that is not.
     fn found_waits(&self, waits: &[Wait]) -> Result<Vec<FoundWait>, Failure> {
         waits.iter().enumerate().map(|(index, wait)| WaitReading { session: self, index }.found(wait)).collect()

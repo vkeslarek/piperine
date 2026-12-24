@@ -1,0 +1,13 @@
+// The twin of `delta_sigma.cir`: the modulator of section D.5, whose text stands before this one, with 0.3 V at its input.
+module Input(p: Electrical) {}
+analog for Input { v(p) +> 0.3; }
+module Oscillator(out clk: Bit = false) {}
+digital for Oscillator { on clk.changed() { clk <- !clk after 5n; } }
+module Twin() {
+    signal vin: Electrical;
+    signal clk: Bit;
+    signal q: Bit;
+    let input = Input(vin);
+    let oscillator = Oscillator(clk);
+    let modulator = DeltaSigma1(vin, clk, q);
+}

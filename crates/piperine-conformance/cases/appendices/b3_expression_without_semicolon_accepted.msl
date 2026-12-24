@@ -1,0 +1,5 @@
+//! items: B.3.7/10#2
+//! expect: accept
+
+fn f(x: u8) -> u8 { let y = x; y }
+module Top() { }

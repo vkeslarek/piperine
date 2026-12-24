@@ -1,0 +1,6 @@
+//! items: 3.7.13
+//! expect: refuse E0180 at 5:25
+
+struct S { a: u8 }
+fn f(x: S, y: S) -> S { x & y }
+module Top() {}

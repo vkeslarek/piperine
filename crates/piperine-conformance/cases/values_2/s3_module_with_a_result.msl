@@ -1,0 +1,6 @@
+//! items: 3/4
+//! expect: accept
+
+module jitter(x: f64) -> f64 { noise(x) }
+module Top() { signal p: Electrical; }
+analog for Top { i(p, gnd) +> v(p, gnd) + jitter(1.0); }

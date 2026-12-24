@@ -2,6 +2,7 @@
 
 use std::sync::PoisonError;
 
+use piperine_analog_solver::device::VariableValue;
 use piperine_analog_solver::error::Result;
 use piperine_digital_solver::engine::EngineCheckpoint;
 
@@ -47,7 +48,7 @@ impl AnalogSide for TransientSide<'_, '_> {
     }
 
     fn only_observes(&self) -> bool {
-        self.tran.device_only_observes()
+        self.tran.device_only_observes() && !self.run.waits_on_a_term()
     }
 
     fn bounds_steps(&self) -> bool {
@@ -137,8 +138,8 @@ impl AnalogSide for TransientSide<'_, '_> {
         self.tran.device_restore(mark);
     }
 
-    fn watch_crossings(&mut self, watches: &[(u32, HostCrossing)]) {
-        self.tran.device_watch_crossings(&mut self.run, watches);
+    fn watch_crossings(&mut self, watches: &[(u32, HostCrossing)]) -> crate::circuit::result::Result<()> {
+        self.tran.device_watch_crossings(&mut self.run, watches)
     }
 
     fn drain_traces(&mut self, out: &mut Vec<SideObservation>) {
@@ -155,7 +156,7 @@ impl AnalogSide for TransientSide<'_, '_> {
         self.tran.device_solution()
     }
 
-    fn operating_point_variable(&self, instance: &str, name: &str) -> Option<&[u8]> {
+    fn operating_point_variable(&self, instance: &str, name: &str) -> Option<&VariableValue> {
         self.tran.device_variable(instance, name)
     }
 

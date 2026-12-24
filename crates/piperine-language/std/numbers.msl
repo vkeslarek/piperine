@@ -299,6 +299,11 @@ impl<const N: usize> Rem for UInt<N> {
     extern "intrinsic" fn rem(self, rhs: Self) -> Self;
 }
 
+/// `-a` on `UInt<N>` (H.10, §1.5.20): `0 - a` modulo `2^N`.
+impl<const N: usize> Neg for UInt<N> {
+    extern "intrinsic" fn neg(self) -> Self;
+}
+
 /// `==` and `!=` on `UInt<N>` (H.8 rule 2).
 impl<const N: usize> PartialEq for UInt<N> {
     extern "intrinsic" fn eq(self, other: Self) -> bool;

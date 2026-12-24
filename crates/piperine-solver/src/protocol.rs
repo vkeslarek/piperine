@@ -16,7 +16,7 @@ mod transient;
 
 pub use sides::{
     AcceptedSolution, AdvanceOutcome, AnalogSide, SideAnalysisKind, AttemptOutcome, DeliveredChange, DigitalSide, DigitalWaits, DigitalWatch,
-    DigitalWatchCondition, HostCrossing, HostPlace, HostStop, HostWork, ClosedCrossings, InstantDelivery, SideHorizon, InstantMode, SideLandingCause,
+    DigitalWatchCondition, CrossingSide, HostCrossing, HostPlace, HostStop, HostWork, ClosedCrossings, InstantDelivery, SideHorizon, InstantMode, SideLandingCause,
     SideObservation, SideObservations, ObservationKind, SideOrigin, InstantOutcome, ProposalBound, Restart, ShadowOutcome, Tick,
     AnalogCopySlot, EventNetId, NetId, SampleIndex,
 };

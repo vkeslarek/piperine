@@ -229,12 +229,15 @@ fn a_value_that_reads_a_requested_param_is_not_prepared() {
 }
 
 #[test]
-fn a_param_that_passes_through_a_narrower_float_is_refused_by_name() {
+fn a_param_that_passes_through_a_narrower_float_keeps_its_partial() {
+    // the conversion carries the derivative (question 1), so the tangent of the terms has it
     for float in ["f16", "f32", "f128"] {
         let design = ModulePlan::of(&format!("pub module M(p: Electrical) {{ r: f64 = 2.0; }}\nanalog for M {{ i(p) +> v(p) * ((r as {float}) as f64); }}"));
-        let refused = design.against("r").expect_err("the derivative is lost").to_string();
-        assert!(refused.starts_with("body M: no gradient: param `r` reaches the contributions of branch 0"), "{refused}");
-        assert!(BodyPlan::build(design.body()).is_ok(), "without a request the cast is no matter");
+        let plan = design.against("r").unwrap_or_else(|refused| panic!("{float}: {refused}"));
+        let terms = ModulePlan::function(&plan, PlanMode::Terms);
+        let against: Vec<PlanSource> = terms.read_partials.iter().map(|partial| terms.reads[partial.read]).collect();
+        assert_eq!(against, [PlanSource::Param(0)], "{float}");
+        assert!(RoundedCast::of(design.body(), &plan).is_empty(), "{float}");
     }
 }
 
@@ -257,7 +260,7 @@ impl RoundedModule {
 
     /// The casts of the module of `design`.
     fn casts_of(design: &ModulePlan) -> Vec<RoundedCast> {
-        let plan = design.against("r").expect("a cast that takes no derivative of `r` in `analog` is no refusal");
+        let plan = design.against("r").expect("a cast in digital code is no refusal");
         RoundedCast::of(design.body(), &plan)
     }
 }
@@ -281,16 +284,13 @@ fn a_cast_on_the_way_of_what_a_run_differences_is_told_by_its_reaction_and_its_r
 }
 
 #[test]
-fn a_cast_in_an_analog_block_is_told_by_what_it_reads_and_refuses_no_param_beside_it() {
-    // `r` divides beside the cast, so its own derivative stands: the run is told where another read is rounded, and refuses nothing
+fn a_cast_in_an_analog_block_is_told_to_no_run_where_a_tangent_passes_it() {
+    // the tangent by every read passes the cast (question 1); an element is read through a carrier a definition copies it to
     let signals = "signal level: Bit<f64> = 0.5; signal bank: [Bit<f64>; 2] = [0.0; 2];";
-    for (read, place) in [("v(p)", Some(CastPlace::Probes)), ("now()", Some(CastPlace::Time)), ("level", None), ("bank[1]", None)] {
+    for read in ["v(p)", "now()", "level", "bank[1]"] {
         let casts = RoundedModule::casts(&format!("{signals} }}\nanalog for M {{ i(p) +> v(p) * ((({read}) as f32) as f64) / r; }}"));
-        let [cast] = casts.as_slice() else { panic!("one cast of {read}: {casts:?}") };
-        assert!(place.map_or(matches!(cast.place, CastPlace::Pin(_)), |place| cast.place == place), "{read}: {cast:?}");
-        assert_eq!(cast.written, "the contributions of branch 0");
+        assert_eq!(casts, [], "{read}");
     }
-    assert!(RoundedModule::casts(&format!("{signals} }}\nanalog for M {{ i(p) +> v(p) * level / r; }}")).is_empty());
 }
 
 #[test]
@@ -360,11 +360,13 @@ struct Law { scale: fn(f64) -> f64, bias: f64 }
 }
 
 #[test]
-fn a_cast_behind_a_function_value_is_refused_in_a_contribution_and_told_in_a_commit() {
+fn a_cast_behind_a_function_value_keeps_the_partial_of_a_contribution_and_is_told_in_a_commit() {
     for (before, value) in HiddenCast::casts("r") {
         let design = HiddenCast::module(&format!("}}\nanalog for M {{ {before} i(p) +> v(p) * {value}; }}"));
-        let refused = design.against("r").expect_err(&value).to_string();
-        assert!(refused.starts_with("body M: no gradient: param `r` reaches the contributions of branch 0"), "{before} {value}: {refused}");
+        let plan = design.against("r").unwrap_or_else(|refused| panic!("{before} {value}: {refused}"));
+        let terms = ModulePlan::function(&plan, PlanMode::Terms);
+        let against: Vec<PlanSource> = terms.read_partials.iter().map(|partial| terms.reads[partial.read]).collect();
+        assert_eq!(against, [PlanSource::Param(0)], "{before} {value}");
         let casts = HiddenCast::of_a_commit(before, &value);
         assert!(casts.iter().any(|cast| cast.read == "param `r`" && cast.written == "the commit to `held`"), "{before} {value}: {casts:?}");
     }

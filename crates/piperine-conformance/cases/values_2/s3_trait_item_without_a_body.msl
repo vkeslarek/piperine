@@ -1,0 +1,7 @@
+//! items: 3/2
+//! expect: accept
+
+trait Named { fn name(self) -> u8; }
+struct S {}
+impl Named for S { fn name(self) -> u8 { 1 } }
+module Top() {}

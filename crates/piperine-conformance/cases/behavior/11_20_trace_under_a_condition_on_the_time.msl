@@ -1,0 +1,15 @@
+//! items: 11/20
+//! expect: run transient top=Top stop=3n max_step=1n
+//! checks: 11/20
+
+// A trace stands under any condition of the run, one that reads the time included.
+module Top() {
+    signal a: Electrical;
+}
+analog for Top {
+    v(a) +> 1.0;
+    if now() > 0.0 { emit("late"); }
+}
+digital for Top {
+    on at(2n) { require("11/20", v(a) == 1.0); }
+}

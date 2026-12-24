@@ -1,0 +1,16 @@
+//! items: 6/10
+//! expect: refuse E0187 at 15:20
+
+module Source(a: VSignal) { }
+analog for Source {
+    v(a) +> 1.0;
+}
+
+module Top(){
+    signal n: VSignal;
+    signal m: Electrical;
+    let s = Source(n);
+}
+analog for Top {
+    i(m) +> v(m) - flow(n);
+}

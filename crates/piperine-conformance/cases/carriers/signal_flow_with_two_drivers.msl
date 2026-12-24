@@ -1,0 +1,13 @@
+//! items: 6/2
+//! expect: refuse E0242 at 9:8
+
+module Source(a: VSignal) { }
+analog for Source {
+    v(a) +> 1.0;
+}
+
+module Top() {
+    signal n: VSignal;
+    let a = Source(n);
+    let b = Source(n);
+}

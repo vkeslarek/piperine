@@ -5,7 +5,7 @@
 
 use piperine_solver::prelude::CircuitInstance;
 
-use super::{JointParams, ParamPath, ParamTarget, Session};
+use super::{JointParams, ParamTarget, Session};
 use crate::compiled_design::CompiledDesign;
 use crate::failure::Failure;
 use crate::fusion::FusionDecision;
@@ -25,7 +25,7 @@ pub(crate) struct ParamTrial<'d> {
     /// The value of every param, the request's taken in.
     params: Params,
     /// The param the `dc` analysis of the request sweeps.
-    swept: Option<ParamPath>,
+    swept: Option<ParamTarget>,
 }
 
 impl<'d> ParamTrial<'d> {
@@ -34,7 +34,7 @@ impl<'d> ParamTrial<'d> {
     pub(crate) fn of(design: &'d CompiledDesign, spec: &RunSpec) -> Result<ParamTrial<'d>, Failure> {
         let request = design.resolved(spec)?;
         if let Some(swept) = &request.swept {
-            swept.refuse_structural(design.ir(), design.compiled().external_structure())?;
+            swept.param.refuse_structural(design.ir(), design.compiled().external_structure())?;
         }
         let fusion = FusionDecision::of(&spec.options, design.ir()).with_gradients(!spec.gradients.is_empty()).choice(&spec.options);
         let circuit = Session::circuit_of(design, &spec.options, fusion)?;
@@ -58,7 +58,8 @@ impl<'d> ParamTrial<'d> {
             HostValue::Real(_) => ParamTarget::resolve(ir, ir.top().path(), path)?,
             _ => ParamTarget::resolve_text(ir, ir.top().path(), path)?,
         };
-        if self.swept.as_ref() == Some(&target.param) {
+        // the value of a point is written over by a sweep of the same leaf, or of the whole param it is a part of
+        if self.swept.as_ref().is_some_and(|swept| swept.covers(&target) || target.covers(swept)) {
             let message = format!("`{path}` names `{}`, the param the `dc` analysis itself sweeps: the analysis would write over the value of the point", target.param.label());
             return Err(Failure::Host { code: "P0010", message });
         }

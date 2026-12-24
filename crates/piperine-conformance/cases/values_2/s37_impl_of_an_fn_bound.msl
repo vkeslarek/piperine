@@ -1,0 +1,6 @@
+//! items: 3.7.12
+//! expect: refuse E0187 at 5:1
+
+struct S {}
+impl Fn<(u8,), u8> for S {}
+module Top() {}

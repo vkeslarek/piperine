@@ -1,0 +1,10 @@
+//! items: 8/3
+//! expect: accept
+
+module Gain(x: f64) -> f64 {
+    k: f64 = 2.0;
+    k * x
+}
+module Top() {
+    let y = Gain(1.0);
+}

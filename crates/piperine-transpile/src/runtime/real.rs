@@ -6,6 +6,8 @@
 use core::ops::{Add, Div, Mul, Neg, Rem, Sub};
 
 use super::control::Panic;
+use super::float_width::{PlainFloat, WidthDual, WidthReal};
+use super::widths::Convert;
 use super::numbers::arithmetic::NativeFloats;
 
 /// `clamp` of a plain `f32` or `f64` (H.2): NaN stays NaN; crossed bounds, or a NaN bound, are the model's panic.
@@ -38,6 +40,17 @@ impl PlainClamp for f64 {
 pub trait RuntimeReal:
     'static + Copy + Default + PartialEq + PartialOrd + Add<Output = Self> + Sub<Output = Self> + Mul<Output = Self> + Div<Output = Self> + Rem<Output = Self> + Neg<Output = Self>
 {
+    /// A float of the width `T` in code over this real: `T` itself where it is `f64`, a value with its tangent in that width where it
+    /// is a dual number.
+    type In<T: PlainFloat>: WidthReal<T>;
+    /// A value of the width `T` with no dependence on any read.
+    fn held<T: PlainFloat>(value: T) -> Self::In<T>;
+    /// `self as T`, the value and its tangent each rounded to `T` (§14.2.3).
+    fn narrowed<T: PlainFloat>(self) -> Self::In<T>;
+    /// `value as f64`, with its tangent.
+    fn widened<T: PlainFloat>(value: Self::In<T>) -> Self;
+    /// `value as B` of a value of the width `A`, with its tangent.
+    fn between<A: PlainFloat, B: PlainFloat>(value: Self::In<A>) -> Self::In<B>;
     /// A value with no dependence on any read.
     fn constant(v: f64) -> Self;
     /// The value, its tangent dropped.
@@ -136,6 +149,24 @@ pub trait RuntimeReal:
 }
 
 impl RuntimeReal for f64 {
+    type In<T: PlainFloat> = T;
+
+    fn held<T: PlainFloat>(value: T) -> T {
+        value
+    }
+
+    fn narrowed<T: PlainFloat>(self) -> T {
+        Convert::float_to_float::<f64, T>(self)
+    }
+
+    fn widened<T: PlainFloat>(value: T) -> f64 {
+        Convert::float_to_float::<T, f64>(value)
+    }
+
+    fn between<A: PlainFloat, B: PlainFloat>(value: A) -> B {
+        Convert::float_to_float::<A, B>(value)
+    }
+
     fn constant(v: f64) -> f64 {
         v
     }
@@ -391,6 +422,24 @@ impl<const N: usize> RealDual<N> {
 }
 
 impl<const N: usize> RuntimeReal for RealDual<N> {
+    type In<T: PlainFloat> = WidthDual<T, N>;
+
+    fn held<T: PlainFloat>(value: T) -> WidthDual<T, N> {
+        WidthDual::constant(value)
+    }
+
+    fn narrowed<T: PlainFloat>(self) -> WidthDual<T, N> {
+        WidthDual { value: Convert::float_to_float::<f64, T>(self.value), derivatives: self.derivatives.map(Convert::float_to_float::<f64, T>) }
+    }
+
+    fn widened<T: PlainFloat>(value: WidthDual<T, N>) -> RealDual<N> {
+        RealDual { value: Convert::float_to_float::<T, f64>(value.value), derivatives: value.derivatives.map(Convert::float_to_float::<T, f64>) }
+    }
+
+    fn between<A: PlainFloat, B: PlainFloat>(value: WidthDual<A, N>) -> WidthDual<B, N> {
+        WidthDual { value: Convert::float_to_float::<A, B>(value.value), derivatives: value.derivatives.map(Convert::float_to_float::<A, B>) }
+    }
+
     fn constant(v: f64) -> RealDual<N> {
         RealDual { value: v, derivatives: [0.0; N] }
     }

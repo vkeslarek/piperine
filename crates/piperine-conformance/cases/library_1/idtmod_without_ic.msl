@@ -1,0 +1,4 @@
+//! items: 22.2.9/1
+//! expect: refuse E0141 at 4:24
+// §22.2.9 rule 1: `ic` is not trailing, so it is always written.
+module Top() { let y = idtmod(1.0, 1.0); }

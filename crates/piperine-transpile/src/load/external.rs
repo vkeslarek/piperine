@@ -35,13 +35,18 @@ impl ExternalLibrary {
     /// the checks of ABI §11.3 and §11.5.
     pub fn open(body: Body<'_>, cache: &Cache) -> Result<ExternalLibrary, TranspileError> {
         let external = Self::external(body)?;
-        let fail = |cause: String| Self::failure(body, external, cause);
-        let bytes = std::fs::read(&external.library).map_err(|error| fail(format!("the file cannot be read: {error}")))?;
-        let extension = external.library.extension().and_then(|extension| extension.to_str()).unwrap_or(std::env::consts::DLL_EXTENSION);
-        let copy = cache.external(&bytes, extension).map_err(|error| fail(format!("the file cannot be copied into the cache: {error}")))?;
-        let (export, _) = Loaded::export(copy.path()).map_err(&fail)?;
-        let library = Loaded::checked(export()).map_err(&fail)?;
-        Ok(ExternalLibrary { source: external.library.clone(), copy, library })
+        Self::at(&external.library, cache).map_err(|cause| Self::failure(body, external, cause))
+    }
+
+    /// Opens the library at `path` through a copy under `cache`: what `open` does once it knows the path, for a host that names a file and no module.
+    /// The cause, without a code, when the file cannot be read or copied, cannot be opened, has no `piperine_abi_1`, or fails the checks of ABI §11.3 and §11.5.
+    pub fn at(path: &Path, cache: &Cache) -> Result<ExternalLibrary, String> {
+        let bytes = std::fs::read(path).map_err(|error| format!("the file cannot be read: {error}"))?;
+        let extension = path.extension().and_then(|extension| extension.to_str()).unwrap_or(std::env::consts::DLL_EXTENSION);
+        let copy = cache.external(&bytes, extension).map_err(|error| format!("the file cannot be copied into the cache: {error}"))?;
+        let (export, _) = Loaded::export(copy.path())?;
+        let library = Loaded::checked(export())?;
+        Ok(ExternalLibrary { source: path.to_path_buf(), copy, library })
     }
 
     /// The device type of this library the external body `body` binds: the one its `model` names, else the library's
@@ -75,7 +80,7 @@ impl ExternalLibrary {
     }
 
     /// The device types of the library, in order.
-    fn device_types(&self) -> Vec<&'static RawDeviceType> {
+    pub fn device_types(&self) -> Vec<&'static RawDeviceType> {
         (0..self.library.device_types.len()).filter_map(|i| self.library.device_types.get(i)).collect()
     }
 

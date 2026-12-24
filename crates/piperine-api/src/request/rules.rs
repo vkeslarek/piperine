@@ -5,7 +5,7 @@ use piperine_language::msl::Span;
 use piperine_digital_solver::tick::TickResolution;
 use piperine_solver::prelude::TransientAnalysisOptions;
 
-use super::{ABSOLUTE_ZERO, ANALYSIS_KEYS, FourierRequest, RequestAnalysis, RequestGiven, RequestGrid, Keys, OPTION_NAMES, PointLimit, RequestOptions, RunSpec, RequestSource};
+use super::{ABSOLUTE_ZERO, ANALYSIS_KEYS, FourierRequest, OutputTarget, PlotTarget, PointLimit, RawFormat, RequestAnalysis, RequestGiven, RequestGrid, Keys, OPTION_NAMES, RequestOptions, RunSpec, RequestSource};
 use crate::failure::Failure;
 use crate::fourier::Fourier;
 
@@ -75,6 +75,9 @@ impl Keys {
         let reads = rules.reads(analysis)?;
         rules.refuse_foreign_keys(analysis, reads)?;
         rules.check_options()?;
+        rules.check_plot()?;
+        rules.check_standard_output()?;
+        let raw_format = rules.raw_format(analysis)?;
         let parsed = match analysis.value.as_str() {
             "op" => RequestAnalysis::Op,
             "dc" => rules.sweep()?,
@@ -100,6 +103,8 @@ impl Keys {
             csv: self.csv.as_ref().map(|g| g.value.clone()),
             records: self.records.as_ref().map(|g| g.value.clone()),
             plot: self.plot.as_ref().map(|g| g.value.clone()),
+            raw: self.raw.as_ref().map(|g| g.value.clone()),
+            raw_format,
             all_checks: self.all_checks.as_ref().is_some_and(|g| g.value),
             gradients: self.gradients.as_ref().map(|g| g.value.clone()).unwrap_or_default(),
             exclude_gradients: self.exclude_gradients.as_ref().map(|g| g.value.clone()).unwrap_or_default(),
@@ -243,6 +248,43 @@ impl Rules<'_> {
             return Err(self.fault(self.keys.at(key), message, &format!("not a key of `{}`", analysis.value)));
         }
         Ok(())
+    }
+
+    /// A `plot`, which the analysis was found to take, must name a format a plot is written in.
+    fn check_plot(&self) -> Result<(), Failure> {
+        let Some(plot) = &self.keys.plot else { return Ok(()) };
+        match PlotTarget::read(&plot.value) {
+            Ok(_) => Ok(()),
+            Err(why) => Err(self.fault(plot.at, format!("run `{}`: {why}", self.name), "not a plot's path")),
+        }
+    }
+
+    /// One key at most may be `-`: standard output holds one output.
+    fn check_standard_output(&self) -> Result<(), Failure> {
+        let keys = self.keys;
+        let mut dashed = [("raw", &keys.raw), ("csv", &keys.csv), ("records", &keys.records), ("plot", &keys.plot)]
+            .into_iter()
+            .filter_map(|(key, given)| given.as_ref().filter(|given| OutputTarget::read(&given.value) == OutputTarget::StandardOutput).map(|given| (key, given.at)));
+        let (Some((first, _)), Some((second, at))) = (dashed.next(), dashed.next()) else { return Ok(()) };
+        let message = format!("run `{}`: `{first}` and `{second}` cannot both be `-`: standard output holds one of them", self.name);
+        Err(self.fault(at, message, &format!("standard output is `{first}`'s")))
+    }
+
+    /// The form of the raw file of the run: `raw` belongs to the analyses whose result is a vector over a scale, and
+    /// `raw_format` to a run that gives `raw`.
+    fn raw_format(&self, analysis: &RequestGiven<String>) -> Result<RawFormat, Failure> {
+        let keys = self.keys;
+        if let Some(raw) = &keys.raw
+            && matches!(analysis.value.as_str(), "tf" | "pz" | "sens" | "sp")
+        {
+            let message = format!("run `{}`: `raw` is not read by a `{}` run: its result is no vector over a scale", self.name, analysis.value);
+            return Err(self.fault(raw.at, message, &format!("not a key of `{}`", analysis.value)));
+        }
+        let Some(given) = &keys.raw_format else { return Ok(RawFormat::default()) };
+        if keys.raw.is_none() {
+            return Err(self.fault(given.at, format!("run `{}`: `raw_format` needs `raw`", self.name), "no `raw`"));
+        }
+        RawFormat::read(&given.value).map_err(|why| self.fault(given.at, format!("run `{}`: {why}", self.name), "not a raw format"))
     }
 
     /// The bounds of the session options: tolerances above 0, a temperature above absolute zero,

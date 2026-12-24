@@ -1,0 +1,76 @@
+//! items: 2/1, 2/2, 2/5, 2/6, 2/8, 2/9, 2/10, 2/11, 2/7, 2/3, 2/4
+//! expect: run op
+//! checks: 2/1, 2/2 struct, 2/2 enum, 2/4 scalars, 2/4 floats, 2/4 option, 2/4 derived, 2/5, 2/6, 2/6 none, 2/7, 2/8, 2/9, 2/10, 2/11 logic, 2/11 none, 2/11 derived, 2/11, 2/3, 2/4
+
+#[derive(Repr, PartialEq)]
+struct Two { a: u2, b: bool }
+
+#[derive(Repr, PartialEq)]
+enum Tx { Idle, Start, Data { n: u3 }, Stop }
+
+#[derive(Repr, PartialEq)]
+enum Lone { Only }
+
+#[derive(Repr, PartialEq)]
+enum Sparse { Low = 1, High = 0 }
+
+#[derive(Repr, Default)]
+struct Zeroed { o: Option<u2>, l: Logic<4> }
+
+#[derive(Repr, PartialEq)]
+#[repr(u4)]
+enum Wide { A = 0, B = 9 }
+
+struct Flipped { up: bool }
+impl Repr for Flipped {
+    const WIDTH: u32 = 1;
+    fn encode(self) -> [bool; 1] { [!self.up] }
+    fn decode(levels: [bool; 1]) -> Option<Flipped> { Some(Flipped { up: !levels[0] }) }
+}
+
+module Top() {
+    signal one: Bit<u8> = 1;
+    signal x1: Bit<Logic<1>>;
+    signal x4: Bit<Logic<4>>;
+    signal no: Bit<Option<u2>>;
+    signal z: Bit<Zeroed>;
+}
+
+digital for Top {
+    on init() {
+        let k: u8 = one;
+        require("2/1", true.encode() == [true] && 6u4.encode() == [false, true, true, false]
+            && (-1i3).encode() == [true, true, true] && 1.0f32.encode()[31] == false && 1.0f32.encode()[23] == true
+            && Some(1u2).encode() == [true, true, false]);
+        require("2/2 struct", Two { a: 1, b: true }.encode() == [true, false, true]);
+        require("2/2 enum", Tx::Data { n: 3 }.encode() == [false, true, true, true, false]);
+        require("2/4 scalars", bool::decode(true.encode()) == Some(true) && u1::decode(1u1.encode()) == Some(1u1) && i9::decode((-5i9).encode()) == Some(-5i9) && u128::decode(u128::MAX.encode()) == Some(u128::MAX));
+        require("2/4 floats", f16::decode((1.5 as f16).encode()) == Some(1.5 as f16) && f32::decode(1.5f32.encode()) == Some(1.5f32) && f64::decode((-0.1).encode()) == Some(-0.1) && f128::decode((1.5 as f128).encode()) == Some(1.5 as f128));
+        let some2: Option<u2> = Some(2u2);
+        let none2: Option<u2> = None;
+        require("2/4 option", Option::<u2>::decode(some2.encode()) == Some(some2) && Option::<u2>::decode(none2.encode()) == Some(none2));
+        require("2/4 derived", Two::decode(Two { a: 3, b: false }.encode()) == Some(Two { a: 3, b: false }) && Tx::decode(Tx::Data { n: 5 }.encode()) == Some(Tx::Data { n: 5 }) && Tx::decode(Tx::Stop.encode()) == Some(Tx::Stop) && Wide::decode(Wide::B.encode()) == Some(Wide::B));
+        require("2/5", Tx::WIDTH == 5 && Lone::WIDTH == 0 && Sparse::WIDTH == 1 && Wide::WIDTH == 4
+            && Wide::B.encode() == [true, false, false, true] && Sparse::Low.encode() == [true] && Sparse::High.encode() == [false]);
+        require("2/6", Tx::Idle.encode() == [false, false, false, false, false]
+            && Tx::decode([false, false, true, true, true]) == Some(Tx::Idle));
+        let nothing: Option<u2> = None;
+        require("2/6 none", nothing.encode() == [false, false, false]);
+        let f = Flipped { up: k == 1 };
+        let same = match f { Flipped { up: true } => 1u8, _ => 0u8 };
+        require("2/7", f.up && same == 1);
+        require("2/8", u8::decode((200u8).encode()) == Some(200u8) && Two::decode(Two { a: 2, b: true }.encode()) == Some(Two { a: 2, b: true }));
+        require("2/9", Wide::decode([true, true, false, false]) == None);
+        require("2/10", f.encode() == [false] && Flipped::decode([false]).unwrap().up);
+        let d: Logic<1> = Default::default();
+        let d4: Logic<4> = Default::default();
+        require("2/11 logic", d4.encode() == [false, false, false, false, false, false, false, false] && x1.at(0) == LogicState::X && x4.at(3) == LogicState::X);
+        let dn: Option<u128> = Default::default();
+        require("2/11 none", no == None && no.encode() == [false, false, false] && dn == None);
+        let dz = Zeroed::default();
+        require("2/11 derived", dz.encode() == [false, false, false, false, false, false, false, false, false, false, false] && z.encode() == dz.encode());
+        require("2/11", d.encode() == [false, false] && d.at(0) == LogicState::X && nothing.encode() == [false, false, false]);
+        require("2/3", Two::WIDTH == 3);
+        require("2/4", Flipped::decode(f.encode()).unwrap().up == f.up);
+    }
+}

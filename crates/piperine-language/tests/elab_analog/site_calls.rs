@@ -1,8 +1,8 @@
 //! Where the call of a site stands in an `analog` block (Part IV §11 rule 12, §14 rules 3a and 5): one a loop of the run repeats is refused by
-//! name, `E0416` for a site the rule names and `P0001` for an `ac_stim` or a `bound_step`, which it does not (GAPS L123); one written
+//! name (`E0416`), but a `bound_step`, whose passes ask for one cap (§14.10.2); one written
 //! in a closure called through its value is `P0001` (GAPS L122), and a body `let` the closure or the loop reads is bound outside it.
 
-use piperine_ir::DependencyTarget;
+use piperine_ir::{DependencyTarget, Statement};
 use piperine_language_fixtures::elaboration::SourceElaboration;
 
 /// The designs of the tests: `M` over the node `a` a source holds.
@@ -11,6 +11,9 @@ struct SiteDesign;
 impl SiteDesign {
     /// A call of `convolve` on the node of `M`.
     const CONVOLVE: &'static str = "convolve(a, |t: f64| t, 1.0, |f: f64| (1.0, 0.0))";
+
+    /// Loops whose trip count is not known at elaboration, `CALL` standing for a call each pass makes.
+    const UNCOUNTED: [&'static str; 3] = ["while n < 2 { n = n + 1; CALL }", "loop { n = n + 1; if n < 3 { continue; } CALL break; }", "for k in 0..(v(a) as i32) { n = n + 1; CALL }"];
 
     /// `M` with the body `lets` and the `analog` block `block`, after the functions `items`.
     fn source(items: &str, lets: &str, block: &str) -> String {
@@ -33,15 +36,24 @@ fn a_site_in_the_condition_of_a_loop_of_the_run_is_refused_by_name() {
     }
     // in a function the condition calls
     SiteDesign::assert_refused(&SiteDesign::source("fn late(x: Electrical) -> f64 { delay(x, 1n) }", "", "let n = 0; while n < 2 && late(a) > 0.5 { n = n + 1; }"), "E0416", "delay");
-    SiteDesign::assert_refused(&SiteDesign::source("", "", "let n = 0; while n < 2 && ac_stim(1.0) < 0.5 { n = n + 1; }"), "P0001", "ac_stim");
+    SiteDesign::assert_refused(&SiteDesign::source("", "", "let n = 0; while n < 2 && ac_stim(1.0) < 0.5 { n = n + 1; }"), "E0416", "ac_stim");
 }
 
 #[test]
-fn a_stimulus_or_a_step_bound_in_a_loop_of_no_known_count_is_refused_by_name() {
-    for (call, form) in [("s = s + ac_stim(1.0);", "ac_stim"), ("bound_step(1n);", "bound_step")] {
-        for looped in ["while n < 2 { n = n + 1; CALL }", "loop { n = n + 1; if n < 3 { continue; } CALL break; }", "for k in 0..(v(a) as i32) { n = n + 1; CALL }"] {
-            let block = format!("let n = 0; let s = 0.0; {} i(o) +> s + v(o);", looped.replace("CALL", call));
-            SiteDesign::assert_refused(&SiteDesign::source("", "", &block), "P0001", form);
+fn a_stimulus_in_a_loop_of_no_known_count_is_refused_and_a_step_bound_there_is_one_cap() {
+    // §11 rule 12 names `ac_stim` (re-pinned from `P0001`, question 58) and not `bound_step`: the calls of the passes are one site after
+    // the loop, reached where a pass made one
+    for looped in SiteDesign::UNCOUNTED {
+        let block = |call: &str| SiteDesign::source("", "", &format!("let n = 0; let s = 0.0; {} i(o) +> s + v(o);", looped.replace("CALL", call)));
+        SiteDesign::assert_refused(&block("s = s + ac_stim(1.0);"), "E0416", "ac_stim");
+        for call in ["bound_step(1n);", "if n > 1 { bound_step(1n * (n as f64)); }"] {
+            let ir = SourceElaboration::ir(&block(call), "Top");
+            let body = ir.bodies().find(|body| body.name().starts_with('M')).expect("the body M");
+            let guards: Vec<bool> = body.analog().expect("a block").iter().filter_map(|statement| match ir.statement(*statement) {
+                Statement::BoundStep { when, .. } => Some(when.is_some()),
+                _ => None,
+            }).collect();
+            assert_eq!(guards, [true], "{looped}, {call}: {ir}");
         }
     }
 }

@@ -1,6 +1,7 @@
 //! The lockfile, `Piperine.lock`: the commit each git package resolved to. Read through the
 //! spanned TOML table and written by a plain string builder, so that the bytes are fixed.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 use std::path::Path;
 
@@ -8,6 +9,7 @@ use piperine_language::msl::{Diagnostic, Span};
 use toml::de::{DeTable, DeValue};
 
 use crate::error::PackageError;
+use crate::git::GitCheckout;
 use crate::manifest::{ProjectManifest, Version};
 
 /// The file name of a lockfile.
@@ -20,10 +22,35 @@ pub struct LockedPackage {
     pub name: String,
     /// The resolved package version.
     pub version: Version,
-    /// `git+<url>`, then `?branch=<b>`, `?tag=<t>` or `?rev=<r>` when one was given.
+    /// `git+<url>`, the URL as the manifest writes it, then `?branch=<b>`, `?tag=<t>` or `?rev=<r>` when one was given.
     pub source: String,
     /// 40 hexadecimal digits.
     pub commit: String,
+}
+
+impl LockedPackage {
+    /// What tells one entry from another: the name, and the source as identity (§3.6.10).
+    pub(crate) fn key(&self) -> (String, String) {
+        (self.name.clone(), GitCheckout::source_identity(&self.source))
+    }
+
+    /// Whether both entries record the same: one key at one version and commit, however its URL is spelled.
+    fn records_as(&self, other: &LockedPackage) -> bool {
+        self.key() == other.key() && self.version == other.version && self.commit == other.commit
+    }
+}
+
+/// One difference between two lockfiles: a package added, removed, or moved to another commit.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct LockChange {
+    /// The package's name.
+    pub name: String,
+    /// The package's source, as the lockfile writes it.
+    pub source: String,
+    /// The commit before; `None` for an entry that is new.
+    pub before: Option<String>,
+    /// The commit after; `None` for an entry that is gone.
+    pub after: Option<String>,
 }
 
 /// A lockfile as read, or as the resolver will write it.
@@ -101,6 +128,44 @@ impl Lockfile {
             }
         }
         Ok(Lockfile { packages })
+    }
+
+    /// The entries of `after` that `before` lacks or holds at another commit, and those of `before` that `after` lacks,
+    /// keyed by name and source identity. A change names the source as `after` writes it, else as `before` does.
+    pub fn changes(before: &Lockfile, after: &Lockfile) -> Vec<LockChange> {
+        let (old, new) = (before.entries(), after.entries());
+        let keys: BTreeSet<_> = old.keys().chain(new.keys()).collect();
+        keys.into_iter()
+            .filter_map(|key| {
+                let (before, after) = (old.get(key), new.get(key));
+                let (before_commit, after_commit) = (before.map(|p| p.commit.clone()), after.map(|p| p.commit.clone()));
+                let written = after.or(before)?;
+                (before_commit != after_commit).then(|| LockChange { name: written.name.clone(), source: written.source.clone(), before: before_commit, after: after_commit })
+            })
+            .collect()
+    }
+
+    /// What this lockfile says otherwise than `resolved`, the one a resolution would write in its place: each package
+    /// that differs, by name. `None` when both hold the same entries; the order, the comments, the line ends of the
+    /// text and the spelling of a URL say nothing.
+    pub(crate) fn staleness(&self, resolved: &Lockfile) -> Option<String> {
+        let wanted = resolved.entries();
+        let absent = self.packages.iter().filter(|p| !resolved.packages.iter().any(|other| p.records_as(other)));
+        let (altered, unwanted): (Vec<_>, Vec<_>) = absent.partition(|p| wanted.contains_key(&p.key()));
+        let unrecorded = resolved.packages.iter().filter(|p| !self.packages.iter().any(|other| p.records_as(other)));
+        let unwanted: BTreeSet<&str> = unwanted.into_iter().map(|p| p.name.as_str()).collect();
+        let differing: BTreeSet<&str> = altered.into_iter().chain(unrecorded).map(|p| p.name.as_str()).collect();
+        let reasons: Vec<String> = [("no dependency asks for", unwanted), ("it does not match what resolves for", differing)]
+            .into_iter()
+            .filter(|(_, names)| !names.is_empty())
+            .map(|(reason, names)| format!("{reason} {}", names.iter().map(|n| format!("`{n}`")).collect::<Vec<_>>().join(", ")))
+            .collect();
+        (!reasons.is_empty()).then(|| reasons.join(", and "))
+    }
+
+    /// Each entry under its key.
+    fn entries(&self) -> BTreeMap<(String, String), &LockedPackage> {
+        self.packages.iter().map(|p| (p.key(), p)).collect()
     }
 
     /// The file's text: `version = 1`, then each entry sorted by `name`, then `source`.

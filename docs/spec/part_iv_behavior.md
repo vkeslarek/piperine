@@ -151,9 +151,10 @@ conjunction of the conditions of the `if` and `match` arms that enclose it.
   takes potential contributions only, from exactly one module (§6).
 - **§11 rule 12** An `analog` block holds value statements (`let`, assignments to locals,
   `if`, `match`, `for`, calls, `bound_step` among them, §14.10), contributions and `emit` (§19). A loop that
-  contains a contribution, a placement or a site (a `ddt`, a `noise`, a `limit`, a `delay`, a `convolve`, a `last_accepted`)
+  contains a contribution, a placement or a site (a `ddt`, a `noise`, a `limit`, a `delay`, a `convolve`, a `last_accepted`, an `ac_stim`)
   **MUST** have a constant trip count (§8.3.4); it is unrolled, one copy per iteration, and each copy is a site of its own. So
-  **MUST** a loop whose `ddx` reads its own result through what the loop carries (§14.2.3).
+  **MUST** a loop whose `ddx` reads its own result through what the loop carries (§14.2.3). `bound_step` is not one of them: a loop of
+  any trip count may call it, and the cap is the smallest `dt` its passes ask for (§14.10.2).
   The index of an array of nodes folds in each copy (`E0188`): it reads the variables of the loop, params, constants and the
   `let`s of these that no statement assigns, `let other = 1 - end;` among them. *(PARA REVISÃO, pending user review)*
 - **§11 rule 13** `analog` reads a discrete carrier like any expression (§3.3.6): a carrier of
@@ -171,6 +172,8 @@ conjunction of the conditions of the `if` and `match` arms that enclose it.
 
 > **Resolution.** §11 rule 10 rejects a branch from a node to itself. §11 rule 12 requires a constant trip
 > count around a contribution, as §8.3.4 does around a placement.
+
+> **Amendment.** (question 58, decided 2026-12-24 by delegation) §11 rule 12: an `ac_stim` in a loop with no constant trip count is `E0416`, as any other site; a `bound_step` there is allowed, and the cap is the smallest step the passes ask for (§14.10.2). *(PARA REVISÃO)*
 
 > **Resolution.** §11 rule 13 applies §3.3.6 to the operands of the four solver-evaluated core
 > modules even when the placement is in a body `let`.
@@ -219,7 +222,7 @@ conjunction of the conditions of the `if` and `match` arms that enclose it.
 | `E0414` | a selector of a potential-capable branch depends on a probe (§11 rule 3) | elaboration |
 | `E0415` | potential and flow contributions to one branch both enabled, the selectors being params only (§11 rule 2) | elaboration |
 | `E0418` | potential and flow contributions to one branch enabled in one solve (§11 rule 2) | run |
-| `E0416` | a contribution, a placement (§8.3.4), a site (a `ddt`, a `noise`, a `limit`, a `delay`, a `convolve`, a `last_accepted`; §8.3.6), or a `ddx` that reads its own result through what the loop carries (§14.2.3), or a function value whose body belongs to the code that calls it (§14.2.1), inside a loop whose trip count is not a constant (§11 rule 12) | elaboration |
+| `E0416` | a contribution, a placement (§8.3.4), a site (a `ddt`, a `noise`, a `limit`, a `delay`, a `convolve`, a `last_accepted`, an `ac_stim`; §8.3.6), or a `ddx` that reads its own result through what the loop carries (§14.2.3), or a function value whose body belongs to the code that calls it (§14.2.1), inside a loop whose trip count is not a constant (§11 rule 12) | elaboration |
 | `E0417` | the right side of `+>` is not `f64` | elaboration |
 | §6 | a second potential driver of a signal-flow node (`E0242`) | elaboration |
 | §17.1 | a non-finite value in a solve (`E0507`) | run |
@@ -1110,7 +1113,8 @@ with `mag` and `phase` evaluated at the operating point.
   They are allowed everywhere but definitions, anonymous definitions and the argument of `at`.
 - **§14.4.3** All are plain values. All are constant during a solve, so any of them **MAY** appear in a
   selector (§11 rule 3).
-- **§14.4.6** This specification names one session parameter of `simparam`, `multiplicity` (§8.5.2);
+- **§14.4.6** This specification names two session parameters of `simparam`: `multiplicity` (§8.5.2) and `resolution`, the seconds of a
+  tick (§15 T1), which every host gives (§22.1.7);
   the other names are the host's (G.66). The result is an `Option<f64>` with no default argument: a model writes
   `simparam("x").unwrap_or(1.0)` or a `match`. `E0456` is retired with the default (user decision
   2026-11-23: "É, melhor voltar Option"). `tnom` is no session parameter: it is a per-instance model
@@ -1301,7 +1305,7 @@ a `fn` or a reaction body included, is a crossing the solver locates.
 **Dynamic semantics.** Per solve: the `bound_step` row of §16.2.
 
 - **§14.10.2** It is re-evaluated every step (§17.2.5). The cap is the smallest `dt` among the
-  calls executed at the accepted solution of the step. A call under an untaken branch caps nothing.
+  calls executed at the accepted solution of the step, each pass of a loop that calls it among them. A call under an untaken branch caps nothing.
 - **§14.10.3** It adds no time point and no jump (§17.2).
 
 > **Resolution.** §14.10.2 takes the cap from the accepted solution, not from intermediate

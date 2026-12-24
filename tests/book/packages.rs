@@ -89,19 +89,45 @@ fn the_crate_root_of_the_bigger_project_loads_its_files_and_reaches_its_dependen
 }
 
 #[test]
+fn the_tuner_runs_on_the_packages_the_commands_add() {
+    // packages#17 (run): the root of `tuner`, two sections of the filter of `lowpass`; packages#24 and packages#30
+    // (run): the root of `amps`, its buffer and the inverter its authors add later. The manifest is the one the
+    // commands of the chapter leave, with the two packages in directories of the test, since the repository of
+    // `amps` exists only in the session the command line's Book test runs. The top `Chain` is the test's own: the
+    // source of `lowpass` behind the buffer and the inverter of `amps`
+    let chapter = Chapter::read();
+    let dependencies = "[dependencies]\nlowpass = { path = \"deps/lowpass\" }\namps = { path = \"deps/amps\" }\n\n";
+    let chain = "\nuse amps::{Buffer, Inverter};\n\n/// The source behind the buffer and the inverter of `amps`.\npub module Chain() {\n    signal vin: Electrical;\n    signal same: Electrical;\n    pub signal turned: Electrical;\n    let src = Vdc(vin) { dc: 1.0 };\n    let buffer = Buffer(vin, same);\n    let inverter = Inverter(same, turned);\n}\n";
+    let model = Model::package(&Manifest::of("tuner", dependencies, "Tuner"))
+        .with_source("deps/lowpass/Piperine.toml", &format!("{}\n", chapter.text("packages#5")))
+        .with_source("deps/lowpass/src/parts.msl", &format!("{}\n", chapter.text("packages#2")))
+        .with_source("deps/lowpass/src/filter.msl", &format!("{}\n", chapter.text("packages#3")))
+        .with_source("deps/lowpass/src/lib.msl", &format!("{}\n", chapter.text("packages#4")))
+        .with_source("deps/amps/Piperine.toml", &format!("{}\n", chapter.text("packages#23")))
+        .with_source("deps/amps/src/lib.msl", &format!("{}\n\n{}\n", chapter.text("packages#24"), chapter.text("packages#30")))
+        .with_source("src/lib.msl", &format!("{}\n{chain}", chapter.text("packages#17")));
+    let tuner = model.run(RequestOverrides::default()).unwrap_or_else(|failure| panic!("{failure}"));
+    assert_eq!(tuner.signal("Tuner.vin"), 1.0, "the source's 1 V");
+    assert!((tuner.signal("Tuner.vout") - 1.0).abs() < 1e-9, "at DC two low-pass sections pass the input");
+    let chained = model.run(RequestOverrides { top: Some("Chain".to_string()), ..RequestOverrides::default() }).unwrap_or_else(|failure| panic!("{failure}"));
+    assert!((chained.signal("Chain.same") - 1.0).abs() < 1e-9, "the buffer repeats its input");
+    assert!((chained.signal("Chain.turned") + 1.0).abs() < 1e-9, "the inverter turns it");
+}
+
+#[test]
 fn a_local_namespace_and_a_dependency_of_one_name_make_the_use_ambiguous() {
-    // packages#17 (refused): `mod util;` and `use util::cells::Cell;`, with a dependency `util`: `E0163`, "the
+    // packages#43 (refused): `mod util;` and `use util::cells::Cell;`, with a dependency `util`: `E0163`, "the
     // local `util` or the dependency `util`?"; packages~39a5ce1d "E0163 mod util; and a dependency util, then
-    // use util::...": ambiguous first segment; packages#19 (fragment): `use crate::util::cells::Cell;` names
-    // the local namespace and the package runs; packages#18 (shown) renames the dependency, `utilx`, which
+    // use util::...": ambiguous first segment; packages#45 (fragment): `use crate::util::cells::Cell;` names
+    // the local namespace and the package runs; packages#44 (shown) renames the dependency, `utilx`, which
     // runs too
     let chapter = Chapter::read();
     let local = "pub mod cells;\n";
     let cells = "pub module Other(p: Electrical) {}\n";
     let top = "module Top() { let c = Cell(gnd); }\n";
-    let ambiguous = WithDependency::model(&format!("{}\n{top}", chapter.text("packages#17"))).with_source("src/util.msl", local).with_source("src/util/cells.msl", cells);
-    Refusal::expect(ambiguous.run(RequestOverrides::default()), "packages#17", "E0163", "`util` names both a dependency and an item of this namespace");
-    let local_one = WithDependency::model(&format!("mod util;\n{}\n{top}", chapter.text("packages#19"))).with_source("src/util.msl", "pub mod cells;\n").with_source("src/util/cells.msl", "pub module Cell(p: Electrical) {}\n");
+    let ambiguous = WithDependency::model(&format!("{}\n{top}", chapter.text("packages#43"))).with_source("src/util.msl", local).with_source("src/util/cells.msl", cells);
+    Refusal::expect(ambiguous.run(RequestOverrides::default()), "packages#43", "E0163", "`util` names both a dependency and an item of this namespace");
+    let local_one = WithDependency::model(&format!("mod util;\n{}\n{top}", chapter.text("packages#45"))).with_source("src/util.msl", "pub mod cells;\n").with_source("src/util/cells.msl", "pub module Cell(p: Electrical) {}\n");
     local_one.run(RequestOverrides::default()).unwrap_or_else(|failure| panic!("`crate::util` names the local namespace: {failure}"));
     let renamed = Model::package(&Manifest::of("adc", "[dependencies]\nutilx = { path = \"deps/util\", package = \"util\" }\n\n", "Top"))
         .with_source("deps/util/Piperine.toml", "[package]\nname = \"util\"\nversion = \"0.1.0\"\n")
@@ -153,7 +179,7 @@ fn a_crate_reaches_another_only_through_its_manifest() {
 
 #[test]
 fn the_include_str_table_runs() {
-    // packages#16 (run, L57 closed by params-and-io PI-09 and PI-10): `const IV: [(f64, f64); 64] =
+    // packages#42 (run, L57 closed by params-and-io PI-09 and PI-10): `const IV: [(f64, f64); 64] =
     // parse_table(include_str("diode_iv.tbl"));` and `ROM` of `parse_hex(include_str("boot.hex"))`, with the measured
     // diode's `table_model(v(a, k), IV, "3E")`, read from the files beside the source at elaboration: the package builds
     // and its operating point solves, the diode at 50 mV inside the table
@@ -162,7 +188,7 @@ fn the_include_str_table_runs() {
     let rom: String = (0..1024).map(|word| format!("{word:x}\n")).collect();
     let holder = "module Hold(p: Electrical) { volts: f64 = 0.0; }\nanalog for Hold { v(p, gnd) +> volts; }\n";
     let top = "module Top() { signal a: Electrical; signal k: Electrical; let h1 = Hold { volts: 0.05 }(a); let h2 = Hold(k); let m = MeasuredDiode(a, k); }";
-    let root = format!("{}\n{holder}{top}\n", chapter.text("packages#16"));
+    let root = format!("{}\n{holder}{top}\n", chapter.text("packages#42"));
     let model = Model::package(&Manifest::of("iv", "", "Top")).with_source("src/lib.msl", &root).with_source("src/diode_iv.tbl", &table).with_source("src/boot.hex", &rom);
     let ran = model.run(RequestOverrides::default()).unwrap_or_else(|failure| panic!("the measured diode runs from its files: {failure:#}"));
     assert!((ran.signal("Top.a") - 0.05).abs() < 1e-9, "the source holds the anode at 50 mV, inside the table");

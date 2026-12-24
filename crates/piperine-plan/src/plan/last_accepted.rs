@@ -3,18 +3,22 @@
 //! of its own writes the term: the terms function writes its value (`-x`) at every solve, and the solver keeps the value
 //! of the last accepted one.
 
+use piperine_abi::raw::GROUND;
 use piperine_abi::shape::specification::{ContinuousPinSpecification, Linkage, TermOperator};
 use piperine_ir::Body;
 
-use super::{BodyPlan, HistorySite, PlanPins, PlanShape, PlanTerm};
+use super::{BodyPlan, HistorySite, OutputSites, PlanPins, PlanShape, PlanSource, PlanTerm};
 
 impl BodyPlan {
-    /// One private output pin per last-accepted site, after the convolution output pins (ABI §6.1).
-    pub(crate) fn last_accepted_pins(s: &mut PlanShape, body: Body<'_>) -> Vec<u32> {
+    /// One private output pin per last-accepted site, after the convolution output pins (ABI §6.1); `GROUND` for one of `outputs`.
+    pub(crate) fn last_accepted_pins(s: &mut PlanShape, body: Body<'_>, outputs: &OutputSites) -> Vec<u32> {
         body.last_accepted()
             .iter()
             .enumerate()
             .map(|(k, site)| {
+                if outputs.holds(PlanSource::LastAccepted(k as u32)) {
+                    return GROUND;
+                }
                 let at = Self::origin_text(&site.origin);
                 s.continuous_pin(ContinuousPinSpecification::new(&format!("last_accepted{k}.value"), Linkage::private()).origin(&at))
             })
@@ -32,7 +36,7 @@ impl BodyPlan {
                 operator: TermOperator::LastAccepted,
                 planned: [PlanTerm::LastAcceptedOutput(k), PlanTerm::LastAcceptedHistory(k)],
             };
-            Self::history_terms(s, terms, pair, |term| term);
+            Self::history_terms(s, pins, terms, pair, |term| term);
         }
     }
 }

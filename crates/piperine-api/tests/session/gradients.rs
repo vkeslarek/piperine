@@ -122,6 +122,32 @@ digital for Top {
 }
 ";
 
+/// One divider twice, `Narrow` standing for a float: the second reads its lower resistance through it, and its output is followed through it.
+const CAST_DIVIDER: &str = "\
+module Vdc(p: Electrical) { dc: f64 = 3.0; }
+analog for Vdc { v(p) +> dc; }
+module Resistor(p: Electrical, n: Electrical) { r: f64 = 1.0e3; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+module Rounded(p: Electrical) { r: f64 = 1.0e3; }
+analog for Rounded { i(p) +> v(p) / ((r as Narrow) as f64); }
+module Follower(sense: Electrical, p: Electrical) {}
+analog for Follower { v(p) +> (v(sense) as Narrow) as f64; }
+module Top() {
+    load: f64 = 1234.5678;
+    signal top: Electrical;
+    signal plain: Electrical;
+    signal rough: Electrical;
+    signal cast: Electrical;
+    let source = Vdc(top);
+    let first = Resistor(top, plain);
+    let lower = Resistor(plain, gnd) { r: load };
+    let second = Resistor(top, rough);
+    let rounded = Rounded(rough) { r: load };
+    let follower = Follower(rough, cast);
+}
+digital for Top { on settle() { emit(\"seen\", plain: v(plain), cast: v(cast)); } }
+";
+
 /// A param derived through an `f16`, and one derived through an integer beside the param itself.
 const DERIVED_BY_CASTS: &str = "\
 module Vdc(p: Electrical) { dc: f64 = 1.0; beside: f64 = 0.0; }
@@ -162,6 +188,29 @@ module Top() {
     let source = Vdc(a) { dc: 1.5 };
 }
 analog for Top { v(square) +> 2.0 * v(a) * v(a); }
+";
+
+/// Signals that only the host reads, each over the past of a node of a filter that a ramp of `k` volts per second drives.
+const DEFINED_HISTORIES: &str = "\
+module Ramp(p: Electrical) { k: f64 = 1M; }
+analog for Ramp { v(p) +> k * now(); }
+module Top() {
+    signal s: Electrical;
+    signal a: Electrical;
+    signal rate: VSignal;
+    signal before: VSignal;
+    signal smooth: VSignal;
+    signal last: VSignal;
+    let source = Ramp(s);
+}
+analog for Top {
+    i(s, a) +> v(s, a) / 1k;
+    i(a) +> 1e-10 * ddt(a);
+    v(rate) +> ddt(a);
+    v(before) +> delay(a, 0.1u);
+    v(smooth) +> convolve(a, |lag| (lag - 0.05u).max(0.0), 1.0, |f| (1.0, 0.0));
+    v(last) +> last_accepted(a).unwrap_or(0.0);
+}
 ";
 
 /// An array of nets no run can list, with one element written from a value that has a derivative.
@@ -737,6 +786,22 @@ fn a_param_defaults_follow_has_the_derivative_through_them() {
 }
 
 #[test]
+fn a_gradient_through_a_cast_is_that_without_it_to_the_precision_of_the_cast() {
+    // v = 3 R(load) / (1k + R(load)): the lower resistor of the second divider reads its resistance, and the source that follows it the
+    // potential, through the cast. By hand dv/dload = 3 * 1k / (1k + load)^2 = 6.0087e-4 V/ohm at 1234.5678 ohm, which no `f32` holds
+    let (load, exact) = (1234.5678_f64, |load: f64| 3e3 / ((1e3 + load) * (1e3 + load)));
+    for (float, precision) in [("f32", 2.0_f64.powi(-24)), ("f128", 1e-12), ("f16", 2.0_f64.powi(-11))] {
+        let design = WrittenDesign::of(&CAST_DIVIDER.replace("Narrow", float));
+        let run = GradientRun::of(Session::open(&design.project, &design.point(&["load"], &[]), &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{float}: {f}")));
+        let [plain, cast] = run.entries() else { panic!("one entry of each field: {:?}", run.entries()) };
+        let slope = |entry: &GradientEntry| entry.value.clone().unwrap_or_else(|missing| panic!("{float} {}: {missing}", entry.field));
+        let (plain, cast) = (slope(plain), slope(cast));
+        assert!((plain / exact(load) - 1.0).abs() < 1e-9, "{float}: {plain:e} against {:e}", exact(load));
+        assert!((cast / plain - 1.0).abs() < 4.0 * precision, "{float}: {cast:e} against {plain:e}");
+    }
+}
+
+#[test]
 fn a_param_derived_through_a_narrower_float_is_refused_and_one_through_an_integer_adds_zero() {
     // at 2.0 the step of a difference is far under the spacing of an `f16`, 2^-9, so a difference alone would say 0; the code says the
     // cast. `v(b) = (whole as u8) + whole` at 2.5: the integer stands still, and the derivative is that of the other term, 1
@@ -777,6 +842,22 @@ fn a_printed_signal_with_no_unknown_has_its_derivative() {
     let point = open(&design.point(&["source.dc"], &[]));
     let row = point.table.rows.iter().find(|row| row[0] == TableCell::Text("Top.square".into())).unwrap_or_else(|| panic!("no row of the signal in {:?}", point.table));
     GradientRun::holds(6.0, GradientRun::real(&row[2]), "the operating point");
+}
+
+#[test]
+fn a_printed_past_only_the_host_reads_has_its_derivative() {
+    // every signal is linear in the slope `k` of the ramp, so in every row its derivative is its value over `k`
+    let design = WrittenDesign::of(DEFINED_HISTORIES);
+    let names = ["rate", "before", "smooth", "last"];
+    let request = RequestOverrides { analysis: Some("transient".into()), stop: Some(1e-6), print: Written::list(&names), gradients: Written::list(&["source.k"]), ..RequestOverrides::default() };
+    let run = GradientRun::of(Session::open(&design.project, &design.spec(request), &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}")));
+    for name in names {
+        let (values, slopes) = (run.column(&format!("Top.{name}")), run.column(&format!("d(Top.{name})/d(Top.source.k)")));
+        assert!(values.last().is_some_and(|value| *value > 0.5), "{name}: {:?}", values.last());
+        for (row, (value, slope)) in values.into_iter().zip(slopes).enumerate() {
+            GradientRun::holds(value / 1e6, slope, &format!("`{name}` in row {row}"));
+        }
+    }
 }
 
 #[test]

@@ -1,0 +1,8 @@
+//! items: 7/2
+//! expect: refuse E0261 at 4:15
+
+struct Link { valid: Bit }
+
+module Top() {
+    signal s: Link;
+}

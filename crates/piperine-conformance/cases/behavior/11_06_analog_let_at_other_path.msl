@@ -1,0 +1,14 @@
+//! items: 11/6
+//! expect: refuse E0161 at 13:15
+
+module Child() {}
+analog for Child {
+    let gain = 2.0;
+}
+module Top() {
+    signal a: Electrical;
+    let c = Child();
+}
+analog for Top {
+    v(a) +> c.gain;
+}

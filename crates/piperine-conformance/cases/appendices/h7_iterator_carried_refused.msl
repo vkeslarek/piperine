@@ -1,0 +1,6 @@
+//! items: H.7/1
+//! expect: refuse E0112 at 5:19
+
+module Top() {
+    signal q: Bit<Iterator<u8>>;
+}

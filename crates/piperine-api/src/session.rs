@@ -128,7 +128,7 @@ pub struct Session {
     spec: RunSpec,
     probes: Vec<Probe>,
     /// The param a `dc` run sweeps, resolved against the design.
-    swept: Option<ParamPath>,
+    swept: Option<ParamTarget>,
     /// The record streams of the design, filtered by the run's `streams`.
     pub(crate) streams: Arc<Streams>,
     /// The rows of a run whose recorder the session does not hold: none before the run, an analysis's table, what a transient
@@ -658,7 +658,7 @@ impl Session {
         let (decision, fusion) = Session::fusion_of(design, spec);
         let mut circuit = Session::circuit_of(design, &spec.options, decision.choice(&spec.options))?;
         if let Some(swept) = &request.swept {
-            swept.refuse_structural(ir, compiled.external_structure())?;
+            swept.param.refuse_structural(ir, compiled.external_structure())?;
         }
         let mut joint = JointParams::of(ir, compiled);
         joint.request(&request)?;
@@ -739,15 +739,15 @@ impl Session {
         Ok(())
     }
 
-    /// The param a `dc` run sweeps, resolved against the design; none for any other analysis.
-    fn swept_of(ir: &Ir, spec: &RunSpec) -> Result<Option<ParamPath>, Failure> {
+    /// The param, or the leaf of a composite one, a `dc` run sweeps, resolved against the design; none for any other analysis.
+    fn swept_of(ir: &Ir, spec: &RunSpec) -> Result<Option<ParamTarget>, Failure> {
         Ok(match &spec.analysis {
             RequestAnalysis::Dc { sweep, .. } => {
-                let path = ParamPath::resolve(ir, ir.top().path(), sweep)?;
+                let target = ParamTarget::resolve(ir, ir.top().path(), sweep)?;
                 // a sweep of a key param needs one elaboration per value, which a batch gives (`sweeps`): refused before
                 // anything compiles, and a param an extern descriptor marks once the descriptor is read
-                path.refuse_structural(ir, &ExternalStructure::NONE)?;
-                Some(path)
+                target.param.refuse_structural(ir, &ExternalStructure::NONE)?;
+                Some(target)
             }
             _ => None,
         })

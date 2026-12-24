@@ -17,7 +17,7 @@ use piperine_plan::{BodyPlan, FunctionPlan, PlanMode, PlanSource, PlanTarget};
 use crate::TranspileError;
 use crate::print::expression::ExpressionReads;
 use crate::print::frame::{FrameAccess, ReadAccess};
-use crate::print::{AnalogPrinter, Text, ExpressionPrinter};
+use crate::print::{AnalogPrinter, OutputPrinter, Text, ExpressionPrinter};
 
 /// Prints the discrete functions of one body from its plan.
 #[derive(Debug)]
@@ -77,6 +77,7 @@ impl<'a> DigitalPrinter<'a> {
             PlanMode::ConvolutionTolerances(k) => format!("convolution{k}_tolerances"),
             PlanMode::OperatingPoint => "operating_point".to_string(),
             PlanMode::Signals => "signals".to_string(),
+            PlanMode::Output(term) => OutputPrinter::function_name(term),
             PlanMode::Prepared => "prepared_values".to_string(),
             PlanMode::Limit(_) | PlanMode::Stimulus(_) | PlanMode::Terms | PlanMode::Check(_) => "terms".to_string(),
         }

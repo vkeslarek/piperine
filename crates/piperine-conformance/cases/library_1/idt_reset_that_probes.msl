@@ -1,0 +1,13 @@
+//! items: 22.2.8/2
+//! expect: refuse E0414 in analog.msl
+//! expect: refuse E0414 in analog.msl
+// §22.2.8 rule 2: a `reset` that probes selects the kind of the branch of the result by a probe (§11 rule 3); each arm of `idt` is refused.
+module Integrator(a: Electrical, y: Electrical) {}
+analog for Integrator {
+    v(y) +> idt(v(a), Some(0.0), Some(v(a) > 0.5));
+}
+module Top() {
+    signal a: Electrical;
+    signal y: Electrical;
+    let integrator = Integrator(a, y);
+}

@@ -528,3 +528,20 @@ fn a_row_shows_an_element_that_is_a_struct_an_option_or_a_real_as_it_was() {
     assert_eq!(EdgeRun::leaves(&rows, 5, "[1]"), real);
     assert!(EdgeRun::leaves(&rows, 5, "[0]").iter().all(|cell| *cell == TableCell::Real(0.5)), "{rows:?}");
 }
+
+/// Fields of a struct defined from one another, one after a delay, and a read of the whole value beside them.
+const DEPENDENT_FIELDS: &str = "#[derive(Repr)] struct Triple { a: u8, b: u8, c: u8 }\n\
+module Bench() { signal x: Bit<u8> = 3; signal st: Bit<Triple> = Triple { a: 0, b: 0, c: 40 }; signal sum: Bit<u8>;\n\
+st.b = st.a + 1; st.a = x; st.c = st.b + 10 after 2n; sum = st.a + st.b + st.c;\n\
+signal many: [Bit<Triple>; 2] = [Triple { a: 0, b: 0, c: 7 }; 2]; many[0].a = x; many[0].b = many[1].b + many[0].c; many[1].a = many[0].a; many[1].b = many[1].a * 2; }\n\
+digital for Bench { on at(5n) { x <- 9; } }\n";
+
+#[test]
+fn definitions_of_fields_that_read_one_another_give_the_value_of_the_chain() {
+    // §8.2.3: `x` is 3, then 9. `b = a + 1` follows at once, `c = b + 10` 2 ns later and starts at 40; `many[0].b` is `2x + 7`
+    let probes = ["Bench.st.a", "Bench.st.b", "Bench.st.c", "Bench.sum", "Bench.many[0].b", "Bench.many[1].b"];
+    let session = Run::session_over(DEPENDENT_FIELDS, "Bench", &probes).and_then(|mut session| session.run(&mut Ignore));
+    let table = session.unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!(table.rows[0][1..], [3, 4, 40, 47, 13, 6].map(TableCell::Integer), "at 0");
+    assert_eq!(Run::last(&table)[1..], [9, 10, 20, 39, 25, 18].map(TableCell::Integer), "at the end");
+}

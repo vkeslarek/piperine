@@ -1,0 +1,7 @@
+//! items: 10/1
+//! expect: refuse E0900 at 5:9
+
+module Short<N: Continuous>(a: N, b: N) {}
+analog<N: Continuous> for Short<N> {
+    potential(a, b) +> 0.0;
+}

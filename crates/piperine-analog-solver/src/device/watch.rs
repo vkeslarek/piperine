@@ -29,12 +29,31 @@ pub struct WatchAccepted {
 /// A warning the analog side raised at an accepted solution (§0.2): the host reads it as a record on `sim`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RunWarning {
-    /// The warning's code, `Wppnn`.
+    /// The warning's code, `Wppnn`, or `E0105` for a panic that fails the read of one value and not the run (§21 rule 6).
     pub code: &'static str,
     /// Path of the instance that raised it.
     pub instance: String,
     /// What happened.
     pub message: String,
+}
+
+/// What the host reads of an operating-point variable at an accepted solution (§21 rule 6).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum VariableValue {
+    /// The bytes its function wrote.
+    Bytes(Vec<u8>),
+    /// Its function panicked with this message: the variable has no value there, and the run goes on.
+    Panicked(String),
+}
+
+impl VariableValue {
+    /// The bytes; `None` for a variable whose function panicked.
+    pub fn bytes(&self) -> Option<&[u8]> {
+        match self {
+            VariableValue::Bytes(bytes) => Some(bytes),
+            VariableValue::Panicked(_) => None,
+        }
+    }
 }
 
 /// One `TRACE` record.
@@ -57,8 +76,8 @@ pub struct TraceRecord {
 pub(crate) struct Watched {
     /// Each crossing's value at the last accepted solution, by crossing index.
     pub crossings: Vec<Option<f64>>,
-    /// Each operating-point variable's bytes at the last accepted solution, by variable index.
-    pub variables: Vec<Option<Vec<u8>>>,
+    /// Each operating-point variable's value at the last accepted solution, by variable index.
+    pub variables: Vec<Option<VariableValue>>,
 }
 
 impl Watched {
@@ -100,15 +119,27 @@ impl<'a> Watches<'a> {
     pub fn accept(&self, index: usize, st: &mut InstanceState, slots: &SlotView<'_>, acc: &mut WatchAccepted, warnings: &mut Vec<RunWarning>) -> Result<(), AnalogError> {
         self.accept_crossings(index, st, slots, acc, warnings)?;
         self.accept_step_bounds(st, acc)?;
-        self.accept_variables(st);
+        self.accept_variables(st, warnings);
         Ok(())
     }
 
-    /// The operating-point variables take the bytes their functions wrote last.
-    pub fn accept_variables(&self, st: &mut InstanceState) {
+    /// The operating-point variables take the bytes their functions wrote last. One whose function panicked has no value, which is
+    /// a warning where it begins (§21 rule 6).
+    pub fn accept_variables(&self, st: &mut InstanceState, warnings: &mut Vec<RunWarning>) {
         for (variable, plan) in self.instance.variables.iter().enumerate() {
-            if let Some((fi, write)) = plan.value {
-                st.watched.variables[variable] = Some(st.functions[fi].out[write].clone());
+            let Some((fi, write)) = plan.value else { continue };
+            let function = &st.functions[fi];
+            let value = match &function.panicked {
+                Some(message) => VariableValue::Panicked(message.clone()),
+                None => VariableValue::Bytes(function.out[write].clone()),
+            };
+            let before = st.watched.variables[variable].replace(value);
+            if let (Some(message), false) = (&function.panicked, matches!(before, Some(VariableValue::Panicked(_)))) {
+                warnings.push(RunWarning {
+                    code: "E0105",
+                    instance: self.instance.path.clone(),
+                    message: format!("the `let` `{}` ({}) panicked when it was evaluated for the host, so it has no value: {message}", plan.name, plan.origin),
+                });
             }
         }
     }

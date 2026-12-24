@@ -7,6 +7,8 @@ edition.workspace = true
 git2 = "0.21.0"
 piperine-language = { path = "../piperine-language" }
 toml = "1.1.2"
+# The manifest as a document that keeps every byte an edit does not touch (`manifest_edit`).
+toml_edit = { version = "0.25.21", default-features = false, features = ["parse", "display"] }
 
 [dev-dependencies]
 tempfile.workspace = true

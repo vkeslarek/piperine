@@ -1,0 +1,7 @@
+//! items: 6/6
+//! expect: refuse E0210 at 6:28
+
+module Top() {
+    signal m: Electrical;
+    signal n: Electrical = v(m);
+}

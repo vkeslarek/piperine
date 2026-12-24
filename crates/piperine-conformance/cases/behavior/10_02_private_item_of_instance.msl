@@ -1,0 +1,15 @@
+//! items: 10/2
+//! expect: refuse E0343 at 13:23
+
+module Inner() {
+    signal hidden: Bit<u8> = 1;
+}
+module Top() {
+    let inner = Inner();
+    signal seen: Bit<u8> = 0;
+}
+digital for Top {
+    on init() {
+        seen <- inner.hidden;
+    }
+}

@@ -2,7 +2,7 @@
 
 use std::fmt::Write;
 
-use crate::model::{BodyData, BranchKind, HistoryInterpolation, CarrierRole, ChildValue, EventSource, Expression, ExpressionData, FunctionData, InstanceData, NodeRef, Projection, StartItem, Terminal, UnlistedPlacement};
+use crate::model::{BodyData, BranchKind, HistoryInterpolation, CarrierRole, ChildValue, EventSource, Expression, ExpressionData, FunctionData, InstanceData, NodeRef, ObservableScope, Projection, StartItem, Terminal, UnlistedPlacement};
 
 use super::{PrintPiece, IrPrinter, PrintScope};
 
@@ -117,7 +117,12 @@ impl<'a> IrPrinter<'a> {
         for observable in &body.observables {
             let at = self.at(&observable.origin);
             let value = self.render(scope, PrintPiece::Expression(observable.expression));
-            self.line(1, &format!("observable {:?} {:?} = {value}{at}", observable.host_name(), observable.scope));
+            let place = match observable.scope {
+                ObservableScope::Signal(nature) => format!("Signal {}", self.nature_name(nature.index())),
+                ObservableScope::Body => "Body".to_string(),
+                ObservableScope::Analog => "Analog".to_string(),
+            };
+            self.line(1, &format!("observable {:?} {place} = {value}{at}", observable.host_name()));
         }
     }
 

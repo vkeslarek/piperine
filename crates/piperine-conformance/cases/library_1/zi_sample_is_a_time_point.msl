@@ -1,0 +1,25 @@
+//! items: 22.2.12/6
+//! expect: run transient stop=10n max_step=7n
+//! checks: 22.2.12/6 first, 22.2.12/6 second, 22.2.12/6 points
+
+module Top() {
+    signal a: Electrical;
+    signal o: Electrical;
+    signal seen: Bit<u8> = 0;
+    // y[n] = x(n T): the sample reads the probe at its instant
+    let y = zi_nd::<1, 1>(v(a), 3n) { num: [1.0], den: [0.0] };
+}
+analog for Top {
+    v(a) +> now() * 1G;
+    v(o) +> y;
+}
+digital for Top {
+    // each sample is a time point, which no largest step of 7 ns would give; the change is read by the step after it
+    on settle() && (now() - 3n).abs() < 1f { seen <- seen + 1; }
+    on settle() && (now() - 6n).abs() < 1f { seen <- seen + 1; }
+    on at(4n) { require("22.2.12/6 first", (v(o) - 3.0).abs() < 1m); }
+    on at(8n) {
+        require("22.2.12/6 second", (v(o) - 6.0).abs() < 1m);
+        require("22.2.12/6 points", seen == 2);
+    }
+}

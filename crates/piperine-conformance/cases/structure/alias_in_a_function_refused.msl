@@ -1,0 +1,6 @@
+//! items: 8.6.1
+//! expect: refuse E0383 at 5:21
+
+module Cell(a: Electrical) { }
+fn helper() -> u8 { alias Inner = Cell; 1 }
+module Top() { }
