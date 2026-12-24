@@ -274,7 +274,8 @@ impl ParamPath {
     /// `E0803` when this param is structural ([`ParamPath::is_structural`]): its value is read once, when the body is
     /// elaborated or the extern instance created, so a write of it after the session opened (a `set` at any time, a sweep
     /// of it) would run with its old value; it is refused (§23.1 rule 7). Its value before the run is a request param, an
-    /// elaboration input. A param a read took at elaboration is refused as well ([`ParamPath::refuse_read_at_elaboration`]).
+    /// elaboration input. A param a read took at elaboration is refused as well ([`ParamPath::refuse_read_at_elaboration`]);
+    /// the message of one that is both names the reader too.
     pub fn refuse_structural(&self, ir: &Ir, external: &ExternalStructure) -> Result<(), Failure> {
         if !self.is_structural(ir, external) {
             return self.refuse_read_at_elaboration(ir);
@@ -283,7 +284,8 @@ impl ParamPath {
             true => "the descriptor of its extern module reads it when the instance is created",
             false => "its value selects the body at elaboration",
         };
-        Err(Failure::Host { code: "E0803", message: format!("`{}` is a structural param: {read}, so a write after the session opened would run the old value: give it as a request param (before `open`) or re-elaborate", self.label()) })
+        let reader = self.reader(ir).map(|reader| format!(" and it is read by `{reader}`, which took its value then")).unwrap_or_default();
+        Err(Failure::Host { code: "E0803", message: format!("`{}` is a structural param: {read}{reader}, so a write after the session opened would run the old value: give it as a request param (before `open`) or re-elaborate", self.label()) })
     }
 
     /// The params that move when this one does: the params of the children of its instance whose placement derives them from it

@@ -279,6 +279,16 @@ fn a_param_read_by_a_frozen_default_is_e0803_naming_the_reader() {
 }
 
 #[test]
+fn a_request_param_reaches_the_read_of_the_default_it_feeds() {
+    // LPD-11: `Top` feeds `u.g` into `x`, whose conductance is `u.g`, so `x` is at 1 V whatever `u.r` is: with `u.r = 4` of the run
+    // `Top` reads the `1/4` the child holds (it read the `1/2` of the default `r`, which put `x` at 2 V)
+    let overrides = RequestOverrides { params: vec![("u.r".into(), 4.0)], ..LiveSession::op(&["x", "Top.u.g"]) };
+    let table = LiveSession::run(&mut LiveSession::open(LiveDesigns::READ, overrides));
+    assert_eq!(LiveReading::signal(&table, "Top.u.g"), 0.25);
+    LiveReading::volts(LiveReading::signal(&table, "Top.x"), 1.0, "v(x)");
+}
+
+#[test]
 fn sens_refuses_a_param_a_default_reads() {
     // LPD-12 AC 5: the finite difference writes `r` alone, and `g` and `g2` hold defaults that read it
     let sens = RequestOverrides { with_respect_to: vec!["both.r".into()], analysis: Some("sens".into()), print: vec!["x".into()], ..RequestOverrides::default() };
