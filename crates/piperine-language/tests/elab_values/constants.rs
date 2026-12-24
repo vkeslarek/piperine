@@ -361,6 +361,32 @@ fn the_width_of_a_written_repr_is_the_value_of_its_constant() {
 }
 
 #[test]
+fn a_constant_of_a_written_repr_is_its_levels_wherever_a_pin_starts() {
+    // §2 rule 4: the Gray code of `C` is the levels 1 and 1, the word 3 (its discriminant is 2), and of `B` the word 1; so is the default
+    // of a param, the value a placement gives, a part of a tuple and an element of an array, and no carrier need hold the type
+    let source = "enum Gray { A, B, C }\n\
+                  impl Repr for Gray {\n\
+                      const WIDTH: u32 = 2;\n\
+                      fn encode(self) -> [bool; 2] { match self { Gray::A => [false, false], Gray::B => [true, false], Gray::C => [true, true] } }\n\
+                      fn decode(levels: [bool; 2]) -> Option<Gray> { if levels[0] { if levels[1] { Some(Gray::C) } else { Some(Gray::B) } } else if levels[1] { None } else { Some(Gray::A) } }\n\
+                  }\n\
+                  module Leaf() { g: Gray = Gray::C; t: (u4, [Gray; 2]) = (9, [Gray::B, Gray::C]); }\n\
+                  module Top() { let l = Leaf() { g: Gray::B }; }";
+    let ir = SourceElaboration::ir(source, "Top");
+    let leaf = ir.instance_at("Top.l").expect("the leaf");
+    let parts = |value: &TypeConstant| match value {
+        TypeConstant::Aggregate(id) => ir.aggregate(*id).parts.clone(),
+        other => panic!("a composite, found {other}"),
+    };
+    let word = |levels: i128| TypeConstant::Integer(levels);
+    assert_eq!(leaf.body().params()[0].default, Some(word(3)), "the default of the body");
+    assert_eq!(leaf.params()[0], word(1), "the value the placement gives");
+    let tuple = parts(&leaf.params()[1]);
+    assert_eq!(tuple[0], word(9));
+    assert_eq!(parts(&tuple[1]), vec![word(1), word(3)]);
+}
+
+#[test]
 fn a_written_operator_evaluates_each_operand_once() {
     // §1.5.18: the block that is the right operand runs once, so `n` is 1; in a sum of three it runs once at each level, so 1 + 1 = 2
     let items = "struct V { x: f64 }\nimpl Add for V { fn add(self, rhs: V) -> V { V { x: self.x + rhs.x } } }\n\

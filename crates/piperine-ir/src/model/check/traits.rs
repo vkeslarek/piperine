@@ -177,6 +177,11 @@ impl<'t> TraitReach<'t> {
                 if visiting.contains(&id.index()) {
                     return true;
                 }
+                // a value of a written `Repr` is carried, and a part of a carried value: its printed type has the equality every
+                // carried type has, whatever its source derives, so a `#[derive(Repr)]` over it holds its own
+                if which == CheckTrait::PartialEq && matches!(data.repr, ReprForm::HandWritten { .. }) {
+                    return true;
+                }
                 visiting.push(id.index());
                 let fields_do = data.kind.field_types().iter().all(|field| self.implements_visiting(field, which, visiting));
                 visiting.pop();

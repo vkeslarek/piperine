@@ -592,6 +592,26 @@ impl IrBuilder {
         self.functions[function.index()].instance = Some(instance);
     }
 
+    /// Every constant a pin of the design starts from: the defaults of the params of the bodies, the values the placements, the
+    /// operators and the instances give them, and the initial values of the carriers and the nets. The elaborator writes the
+    /// constants of a type whose `Repr` the author wrote in place, as the levels `encode` gives.
+    pub fn pin_constants(&mut self) -> Vec<&mut TypeConstant> {
+        let mut found: Vec<&mut TypeConstant> = Vec::new();
+        for body in &mut self.bodies {
+            found.extend(body.params.iter_mut().filter_map(|param| param.default.as_mut()));
+            found.extend(body.children.iter_mut().flat_map(|child| &mut child.params).map(|(_, value)| value));
+            found.extend(body.child_params.iter_mut().flatten().filter_map(|(_, value)| match value {
+                ChildValue::Const(value) => Some(value),
+                ChildValue::Expression(_) => None,
+            }));
+            found.extend(body.hoisted.iter_mut().flat_map(|operator| &mut operator.params).filter_map(|param| param.value.as_mut()));
+            found.extend(body.carriers.iter_mut().filter_map(|carrier| carrier.initial_value.as_mut()));
+        }
+        found.extend(self.instances.iter_mut().flat_map(|instance| &mut instance.params));
+        found.extend(self.nets.iter_mut().filter_map(|net| net.initial_value.as_mut()));
+        found
+    }
+
     /// Sets how `value_type` crosses the device ABI. Set after the type and its `encode` and `decode`
     /// functions exist: a hand-written `Repr` names functions that mention the type.
     pub fn set_repr(&mut self, value_type: IrTypeId, repr: ReprForm) {
