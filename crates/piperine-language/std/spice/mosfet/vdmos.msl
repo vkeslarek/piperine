@@ -756,25 +756,16 @@ pub module Vdmos(d: Electrical, g: Electrical, s: Electrical) {
 }
 
 analog for Vdmos {
-    // ngspice's AC load stamps the drain conductance of the operating point as a constant (`vdmosacld.c`), not the tangent
-    // of the quasi-saturation current (`vdmosload.c`): in the small-signal sweep the current of the drain resistance is that
-    // conductance, a `ddx` value, times the branch voltage; elsewhere, the sweep's operating point included, the large signal
-    let small_signal_sweep = (analysis(Analysis::Ac) || analysis(Analysis::Noise)) && !is_static();
-    let operating_drain_conductance = ddx(drain_conductance * v(d, drain), v(d, drain));
-    let drain_resistor_current = if small_signal_sweep {
-        operating_drain_conductance * v(d, drain)
-    } else {
-        drain_conductance * v(d, drain)
-    };
-
     // the series resistances: a node exists when its resistance is positive (`vdmosset.c`)
     if rg > 0.0 {
         i(g, gate) +> gate_conductance * v(g, gate);
     } else {
         v(g, gate) +> 0.0;
     }
+    // the sweep reads the slope of this current, the quasi-saturation included; `vdmosacld.c` 101-109 stamps its conductance alone
+    // (deviation VDMOS-3)
     if rd > 0.0 {
-        i(d, drain) +> drain_resistor_current + white_noise(4.0 * BOLTZMANN * noise_kelvin * drain_conductance, "rd");
+        i(d, drain) +> drain_conductance * v(d, drain) + white_noise(4.0 * BOLTZMANN * noise_kelvin * drain_conductance, "rd");
     } else {
         v(d, drain) +> 0.0;
     }
@@ -1269,25 +1260,16 @@ pub module VdmosSelfHeating(d: Electrical, g: Electrical, s: Electrical, tj: The
 }
 
 analog for VdmosSelfHeating {
-    // ngspice's AC load stamps the drain conductance of the operating point as a constant (`vdmosacld.c`), not the tangent
-    // of the quasi-saturation current (`vdmosload.c`): in the small-signal sweep the current of the drain resistance is that
-    // conductance, a `ddx` value, times the branch voltage; elsewhere, the sweep's operating point included, the large signal
-    let small_signal_sweep = (analysis(Analysis::Ac) || analysis(Analysis::Noise)) && !is_static();
-    let operating_drain_conductance = ddx(drain_conductance * v(d, drain), v(d, drain));
-    let drain_resistor_current = if small_signal_sweep {
-        operating_drain_conductance * v(d, drain)
-    } else {
-        drain_conductance * v(d, drain)
-    };
-
     // the series resistances: a node exists when its resistance is positive (`vdmosset.c`)
     if rg > 0.0 {
         i(g, gate) +> gate_conductance * v(g, gate);
     } else {
         v(g, gate) +> 0.0;
     }
+    // the sweep reads the slope of this current, the quasi-saturation included; `vdmosacld.c` 101-109 stamps its conductance alone
+    // (deviation VDMOS-3)
     if rd > 0.0 {
-        i(d, drain) +> drain_resistor_current + white_noise(4.0 * BOLTZMANN * noise_kelvin * drain_conductance, "rd");
+        i(d, drain) +> drain_conductance * v(d, drain) + white_noise(4.0 * BOLTZMANN * noise_kelvin * drain_conductance, "rd");
     } else {
         v(d, drain) +> 0.0;
     }
