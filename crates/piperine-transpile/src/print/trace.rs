@@ -9,13 +9,14 @@
 //! statement adds its record to it, and `terms` lays it out in the body's one watch (`TraceLog`). A
 //! trace changes no row, so the terms are what they would be without it.
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::BTreeSet;
 
-use piperine_ir::{Body, Expression, ExpressionId, Ir, Statement, StatementId};
+use piperine_ir::{Body, Statement, StatementId};
 
 use piperine_plan::{TraceColumn, TraceLog};
 
-use crate::print::{ExpressionPrinter, RecordPrinter};
+use crate::print::RecordPrinter;
+use crate::print::contribution::StatementTree;
 
 /// Finds and names the trace sites of one body.
 #[derive(Debug)]
@@ -26,32 +27,8 @@ impl TracePrinter {
     /// slice of `terms` keeps them whatever they read.
     pub fn holders(body: Body<'_>) -> BTreeSet<StatementId> {
         let ir = body.ir();
-        body.analog().unwrap_or(&[]).iter().copied().filter(|id| Self::holds(ir, *id)).collect()
-    }
-
-    /// Whether statement `root` is a trace or holds one in an expression.
-    fn holds(ir: &Ir, root: StatementId) -> bool {
-        let mut stmts = vec![root];
-        let mut seen: HashSet<ExpressionId> = HashSet::new();
-        while let Some(s) = stmts.pop() {
-            if matches!(ir.statement(s), Statement::Trace { .. }) {
-                return true;
-            }
-            let mut exprs = ir.statement(s).operands();
-            while let Some(e) = exprs.pop() {
-                if !seen.insert(e) {
-                    continue;
-                }
-                match ir.expression(e) {
-                    Expression::Block { statements: inner, value } => {
-                        stmts.extend(inner);
-                        exprs.extend(value);
-                    }
-                    other => ExpressionPrinter::children(ir, other, &mut exprs),
-                }
-            }
-        }
-        false
+        let trace = |statement| matches!(ir.statement(statement), Statement::Trace { .. });
+        body.analog().unwrap_or(&[]).iter().copied().filter(|id| StatementTree::holds(ir, *id, &trace)).collect()
     }
 
     /// The parameter of `terms_block` that takes the records of `body`.
