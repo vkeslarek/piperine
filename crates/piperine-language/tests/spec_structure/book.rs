@@ -372,7 +372,7 @@ fn the_cli_chapter_closes_the_fundamentals_before_the_cheat_sheet() {
 fn the_book_has_three_parts_and_the_second_starts_at_the_object_model() {
     // The Book is three parts, each opened by a `<div class="part">` that names it: Part 1, Fundamentals,
     // before the first chapter, Part 2, In depth, right before `pom`, and Part 3, The SPICE model library, right after
-    // `host` and before `bipolar`, its first chapter; `simulation` follows `mixed`
+    // `host` and before `spice`, its first chapter; `simulation` follows `mixed`
     // in Part 1, and the value language takes the chapters `language`, `types` and `generics`, the second to
     // the fourth, before `values` shows where a value meets hardware
     let html = BookHtml::content();
@@ -392,7 +392,7 @@ fn the_book_has_three_parts_and_the_second_starts_at_the_object_model() {
     assert!(first < at("welcome"), "Part 1 opens the Book");
     assert!(at("cheatsheet") < second && second < at("pom"), "Part 2 opens right before the object model");
     let third = html.find("<div class=\"part\" id=\"part-spice\"").expect("Part 3");
-    assert!(at("host") < third && third < at("bipolar"), "Part 3 opens after the host library, right before the bipolar transistors");
+    assert!(at("host") < third && third < at("spice"), "Part 3 opens after the host library, right before its opening chapter");
     let ids = BookHtml::chapter_ids(&html);
     assert_eq!(&ids[..5], ["welcome", "language", "types", "generics", "values"], "{ids:?}");
     let mixed = ids.iter().position(|c| c == "mixed").expect("a chapter `mixed`");
