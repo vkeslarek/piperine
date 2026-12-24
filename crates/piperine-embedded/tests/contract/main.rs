@@ -2,9 +2,7 @@
 //! implement every capability, every configuration has a default in real units, a chip is constant data whose refusals
 //! name what was asked, and what must not build does not (`refused_build`).
 
-#[path = "contract/refused_build.rs"]
 mod refused_build;
-#[path = "contract/second_chip.rs"]
 mod second_chip;
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -32,7 +30,7 @@ use piperine_embedded::{
 use second_chip::{IDLE, SecondChip, SecondPins};
 
 /// The source of the suite, whose documentation of `Jig` is the table of jumpers.
-const CONFORMANCE: &str = include_str!("../src/conformance.rs");
+const CONFORMANCE: &str = include_str!("../../src/conformance.rs");
 
 /// The generic chip, as a constant of a firmware's wiring.
 const GENERIC: ChipDescription = ChipDescription::GENERIC;
