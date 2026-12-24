@@ -6,6 +6,7 @@ use std::path::Path;
 
 use piperine_abi::raw::REVISION_BUILD;
 use piperine_api::{CancelToken, Failure, Project, Record, RequestOverrides, RunSink, Session, Advanced, At, HostValue};
+use piperine_mcu_fixtures::bench_designs::BenchDesigns;
 use piperine_mcu_fixtures::fixture_libraries::FixtureLibraries;
 use piperine_mcu_fixtures::fixture_library::McuFixtureLibrary;
 use piperine_parity::compile_cache::CompileCache;
@@ -18,29 +19,14 @@ struct CosimDesign {
 }
 
 impl CosimDesign {
-    /// The interface of the fixture device `mcu_io`, as a bundle.
-    const MCU_IO: &'static str = "\
-struct McuIo {
-    out drive: [Bit<u8>; 16] = [2; 16],
-    out pull: [Bit<u8>; 16] = [0; 16],
-    in level: [Bit<u8>; 16] = [0; 16],
-    out adc_request: [Bit<u32>; 4] = [0; 4],
-    in adc_reply: [Bit<u32>; 4] = [0; 4],
-    in adc_code: [Bit<u32>; 4] = [0; 4],
-    out dac_code: [Bit<u32>; 2] = [0; 2],
-    in adc_bits: Bit<u8> = 12,
-    in dac_bits: Bit<u8> = 8,
-}
-";
-
     /// An absolute path no file is at.
     const MISSING: &'static str = "/nonexistent/libnothing.so";
 
-    /// The design whose `Core` links `library` with the model `model`, placed once in `Top`. The module's declaration, its `#[link]` first, starts at line 12.
+    /// The design whose `Core` links `library` with the model `model`, placed once in `Top`. The module's declaration, its `#[link]` first, starts at line 20.
     fn linked_to(library: &Path, model: &str) -> CosimDesign {
         let source = format!(
             "{}#[link(\"{}\", model = \"{model}\")]\nextern \"cosim\" module Core(io: McuIo) {{ watchdog: f64 = 10.0; }}\nmodule Top() {{ signal io: McuIo; let core = Core(io); }}\n",
-            CosimDesign::MCU_IO,
+            BenchDesigns::INTERFACE,
             library.display()
         );
         let directory = tempfile::tempdir().expect("a directory for the design");
@@ -53,7 +39,7 @@ struct McuIo {
     fn firmware(library: &str, watchdog: f64) -> CosimDesign {
         let source = format!(
             "{}#[link(\"{}\")]\nextern \"cosim\" module Core(io: McuIo) {{ watchdog: f64 = {watchdog:?}; }}\nmodule Top() {{ signal io: McuIo; let core = Core(io); }}\n",
-            CosimDesign::MCU_IO,
+            BenchDesigns::INTERFACE,
             McuFixtureLibrary::path(library).display()
         );
         let directory = tempfile::tempdir().expect("a directory for the design");
@@ -143,7 +129,7 @@ fn open_failure_is_a_coded_failure_at_the_extern_line() {
     assert_eq!((code.as_str(), at.as_str()), ("E0372", "#[link(\"/nonexistent/libnothing.so\", model = \"mcu_io\")]"), "at the module, from its `#[link]`: {message}");
     assert!(message.starts_with("the extern module `Core` links /nonexistent/libnothing.so: "), "the module, then the resolved path: {message}");
     let report = failure.report();
-    assert!(report.starts_with("E0372") && report.contains("top.msl:12:1"), "rendered as a language diagnostic, at the module: {report}");
+    assert!(report.starts_with("E0372") && report.contains("top.msl:20:1"), "rendered as a language diagnostic, at the module: {report}");
     // a device whose ports differ from the module's: `E0373`, at the same line
     let library = McuFixtureLibrary::path(McuFixtureLibrary::DEVICES);
     let design = CosimDesign::linked_to(&library, "port_count_differs");

@@ -24,26 +24,26 @@ use piperine_mcu::tick::{CallKind, Tick};
 use crate::bench::{Bench, CHIP, Core};
 
 /// The calls of a firmware with no driver, on the clock alone: what the kernel does is seen with no driver between.
-struct KernelCalls;
+pub(crate) struct KernelCalls;
 
 impl KernelCalls {
     /// Pad `pin`.
-    fn pad(pin: u8) -> PadIndex {
+    pub(crate) fn pad(pin: u8) -> PadIndex {
         PadIndex::of(PinId(pin))
     }
 
     /// The level of pad `pin` in the microstep the core last ran in.
-    fn level(clock: &FirmwareClock, pin: u8) -> PadLevel {
+    pub(crate) fn level(clock: &FirmwareClock, pin: u8) -> PadLevel {
         clock.on_bus(|bus| bus.level(KernelCalls::pad(pin)))
     }
 
     /// Drives pad `pin` with `code` `after` ticks from now, at no cost.
-    fn drive(clock: &FirmwareClock, pin: u8, code: DriveCode, after: u64) {
+    pub(crate) fn drive(clock: &FirmwareClock, pin: u8, code: DriveCode, after: u64) {
         clock.on_bus(|bus| bus.drive(KernelCalls::pad(pin), code, bus.now().after(Tick(after))));
     }
 
     /// A read of pad `pin`: the level of this instant, then the cost of a read.
-    fn read(clock: &FirmwareClock, pin: u8) -> PadLevel {
+    pub(crate) fn read(clock: &FirmwareClock, pin: u8) -> PadLevel {
         let mut met = false;
         clock.block_until(Some(clock.now()), PadMask::NONE, &mut |_| std::mem::replace(&mut met, true));
         let level = KernelCalls::level(clock, pin);

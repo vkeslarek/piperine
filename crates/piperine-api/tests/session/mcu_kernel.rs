@@ -230,3 +230,13 @@ fn a_chip_that_differs_from_the_description_is_refused_by_name() {
         assert!(!report.contains("panicked"), "before the firmware runs: {report}");
     }
 }
+
+#[test]
+fn a_transaction_in_flight_at_the_stop_leaves_no_record_after_it() {
+    // The firmware is at most 1 ms ahead of the circuit, so at 0 it has printed all its lines, 10 µs apart, and the end of a
+    // transfer it holds for 150 µs. The stop at 105 µs is between the line of 100 µs and the next.
+    let run = KernelBench::steady(KernelCase::Transfer).run(105e-6, &["Top.vdd"]).unwrap_or_else(|f| panic!("the transient runs: {}", f.report()));
+    let expected: Vec<(i64, Vec<String>)> = (0..=10).map(|line| (line * 10_000_000_000, vec![format!("line {line}")])).collect();
+    assert_eq!(run.texts("serial"), expected);
+    assert_eq!(run.records.len(), expected.len(), "and no record of another stream: {:?}", run.records);
+}
