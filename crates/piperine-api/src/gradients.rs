@@ -266,7 +266,7 @@ mod tests {
 
         /// The table whose one row has `a` and `b` in the columns of the two.
         fn table(a: TableCell, b: TableCell) -> Table {
-            Table { columns: vec!["v".into(), "d(v)/d(Top.a)".into(), "d(v)/d(Top.b)".into()], rows: vec![vec![TableCell::Real(1.0), a, b]] }
+            Table { columns: vec!["v".into(), "d(v)/d(Top.a)".into(), "d(v)/d(Top.b)".into()], rows: vec![vec![TableCell::Real(1.0), a, b]].into() }
         }
     }
 

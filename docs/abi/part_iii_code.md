@@ -122,6 +122,12 @@ time and what it commits for the whole circuit. A read that moves and has no dec
 by the solver at the accepted values, or the run fails naming it; it is never taken as 0. A build for no
 gradient declares none of these, and its code, its values and its cache key are those without them.
 
+*A real rounded inside the code.* A difference reads a cast to a narrower float as a step: 0 for a small
+move, with no diagnostic. The solver sees an `F32` that a digital function or a reaction writes to a net,
+and refuses its derivative by name. It does not see an `f16` or an `f128`: a layout holds them as `U16` and
+`U64`, integers to the solver, and an integer has the derivative 0. An author whose code rounds a real that
+way knows that a gradient through it is 0, and says so to its users.
+
 **7.3 Who may use an aspect.** A read, a write or a commit target outside this table is refused (rule
 V8).
 

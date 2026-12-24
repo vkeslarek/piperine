@@ -463,6 +463,13 @@ diagnostic stands in the place of the number, and it is never 0.
   events that would change their order, as two commits due at one instant whose due times move
   differently; and a reaction whose commits change, in number, statement or a value that is not
   real, when its reads move with `p`.
+- **A crossing in the step after a jump** (`E0808`): the first step after a jump, and the first of a
+  run, is looked at as a whole, since no slope before it says how `e` bends. Where the step does not
+  resolve whether `e` touches its level, or `e` passes it and comes back inside the step, the
+  diagnostic says that it cannot be told (**PARA REVISAO**). A wave that turns and turns back between
+  two stages of one step leaves no trace in the values of the run, nor here.
+- Of a crossing that grazes or cannot be told, only the params that move something `e` reads lose the
+  derivative (**PARA REVISAO**).
 - A diagnostic replaces the number of every record and signal that depends on the named event,
   through whatever reads it, and of no other: the rest of the design keeps its numbers. The
   equations that a missing carrier or a missing event time reaches are those of its connected
@@ -473,11 +480,26 @@ diagnostic stands in the place of the number, and it is never 0.
 **What has no gradient yet.** Each is refused by name with `P0010`, and none is given as 0.
 
 - A reaction that carries `IRREVERSIBLE` (a firmware, ABI §8.5) and writes a real carrier that a
-  gradient would cross: it cannot be called again to be differenced.
+  gradient would cross: it cannot be called again to be differenced. The run goes on, and what the
+  reaction writes when a value it reads moves has no derivative, naming the instance (**PARA
+  REVISAO**).
 - A real carrier of type `f16`, `f32` or `f128` that a sensitivity reaches, and a moving read
-  that reaches a written value through a cast to one of them. A cast to an integer, a logic value
-  or a condition is a true 0. A build with gradients looks for these casts in the code before the
-  run, so one that nothing moves in that run is refused as well.
+  that reaches a written value through a cast to one of them: the cast rounds, and its derivative, 0
+  (§14.2.3), would stand for one that is not. What is written there loses its derivative by each
+  param that moves what is read, naming both, and by no other param: a cast nothing moves costs
+  nothing (**PARA REVISAO**). This holds in a reaction, a definition, a `resolve` and a delay; in an
+  `analog` block for a potential, a flow, the time, the lag of a kernel, a carrier, an element of an
+  array and `others()`; and for an operating-point variable. A carrier that holds a real beside a
+  float of another width moves as a whole. A param of `gradients` that reaches a contribution, a
+  crossing or the input of a site through such a cast, and a param derived from it through one, are
+  refused before the first solve. A cast to an integer, a logic value or a condition is a true 0.
+- `prev()` of a real carrier, or of one element of an array of them, in an `analog` block, once the
+  carrier has moved with the param; and a param of `gradients` that reaches an `analog` block by
+  its bits or by `prev()`.
+- A value that jumps or has a corner where the param is, in a reaction, a definition or an `analog`
+  block that is differenced: no one number is the derivative there.
+- A `limit` whose limiter proposes no value, when a param or a carrier moves its input.
+- A real that moves inside a variant of an `enum`.
 - A delay whose `td` moves with the unknowns of the circuit, or that is 0 and moves at a jump; and
   a param derived from the one asked that jumps, or has a corner, at the value it has.
 - A real field of a `trace`, which no reaction commits: the diagnostic stands in its place.
@@ -486,6 +508,11 @@ diagnostic stands in the place of the number, and it is never 0.
   derivative, and a force cuts what it holds from the params. A host source is changed by a `set`
   of its param, so that is refused too. A drive of a port is not: what the host gives is a
   constant, with derivative 0, at a time that does not move.
+
+**What the run cannot see.** A device written by hand against the ABI says nothing of its own casts. One
+that rounds a real to `f16` or `f128` inside its code has the derivative 0 there, with no diagnostic:
+the ABI holds these two as unsigned integers, which have none (ABI §7.2). An `f32` that such a device
+writes to a net is seen, by the type of the net.
 
 A run that suspends and goes on (W1) keeps its sensitivities: the pause changes them no more
 than it changes the values.

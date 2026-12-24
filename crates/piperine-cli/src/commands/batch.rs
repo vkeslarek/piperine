@@ -416,7 +416,7 @@ impl BatchPrinter {
         }
         if let (true, Some(gradients)) = (self.gradients, &point.outcome.gradients) {
             // a vector takes every write
-            let _ = GradientTable::write(gradients, &mut text);
+            let _ = GradientTable::write_lost(gradients, &point.table, &mut text).and_then(|()| GradientTable::write(gradients, &mut text));
         }
         // a vector takes every write; as `run` does, the blocks are printed whether the table goes to a file or not
         let _ = RunCommand::write_fourier(&point.outcome.fourier, &mut text);

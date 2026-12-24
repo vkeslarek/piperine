@@ -42,7 +42,7 @@ None blocks the work: each has a default the tasks follow.
 | R5 | `gradients` on a signal of `ac`, `noise`, `sp`, `tf`, `pz`, `sens` or `pss` is refused with `P0010` | they need second derivatives of the devices |
 | R6 | A run with `gradients` compiles another library and runs its domains unfused; its values are the same bytes | fused units would need tangents of their own |
 | R7 | `method = "gradient"` is a sequence of linear programs in a trust region, in the box the simplex search already uses | a quasi-Newton method does not fit `combine = "worst"`, which has corners |
-| R8 | An `IRREVERSIBLE` reaction (firmware) that writes a real carrier has no gradient: refused naming the instance | it cannot be called again to difference it |
+| R8 | An `IRREVERSIBLE` reaction (firmware) that writes a real carrier has no gradient: refused naming the instance. **PARA REVISAO**: what it writes loses its derivative during the run, by name, where a value it reads moves; the run is not refused (old wording kept) | it cannot be called again to difference it |
 | R9 | `ToleranceContract::GRADIENT` is relative 1e-4, absolute 0 | derived in design, "Oracles"; no existing constant fits a finite difference |
 
 ## Problem Statement
@@ -167,7 +167,7 @@ None blocks the work: each has a default the tasks follow.
 2. IF an event would appear, disappear or change its order with another when a param moves by a relative 1e-6 THEN the system SHALL give `E0808` naming the event in place of the gradient of every record that depends on it (GRD-10)
 3. IF a gradient is requested with respect to a param that has none, or that the session excludes THEN the system SHALL refuse with `E0809` naming the param and the reason of GRD-02 (GRD-10)
 4. WHEN some records depend on a named event and others do not THEN the system SHALL give numbers for the others (GRD-10)
-5. IF an `IRREVERSIBLE` reaction writes a real carrier that a gradient would cross THEN the system SHALL refuse with `P0010` naming the instance (GRD-10)
+5. IF an `IRREVERSIBLE` reaction reads a value that moves with a param THEN the system SHALL give `P0010` naming the instance in place of the derivative by that param of every record that depends on what the reaction writes, and SHALL go on (GRD-10). **PARA REVISAO**, approved by the coordinator. Old wording: IF an `IRREVERSIBLE` reaction writes a real carrier that a gradient would cross THEN the system SHALL refuse with `P0010` naming the instance
 
 **Independent Test**: a parabola that just passes a threshold gives `E0807` naming the crossing; a param feeding only a `match` gives `E0809`.
 

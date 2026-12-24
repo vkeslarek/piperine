@@ -537,7 +537,7 @@ T40 -> T41
 
 #### T17: The difference of a reaction
 
-**What**: `ReactionDifference` as design writes it: two more calls at `δ = 1e-6`, compared pair by pair, once more at `δ/100` when the lists differ, else the cause `CommitsChange`. Only reactions a tangent reaches. Records and `after` times included. An `IRREVERSIBLE` reaction is refused when its instance is bound.
+**What**: `ReactionDifference` as design writes it: two more calls at `δ = 1e-6`, compared pair by pair, once more at `δ/100` when the lists differ, else the cause `CommitsChange`. Only reactions a tangent reaches. Records and `after` times included. An `IRREVERSIBLE` reaction is not called again: what it writes from what moves is missing with `P0010` (PARA REVISAO; was: refused when its instance is bound).
 
 **Where**: `crates/piperine-digital-solver/src/tangent/reaction.rs`
 **Also touches**: `src/run.rs` (`call_reaction`), `tests/engine/tangents.rs`
@@ -1225,7 +1225,7 @@ Proof: run session | test gradients::a_param_with_no_gradient_is_e0809_with_its_
 **C27** - the other circuit's records are numbers (GRD-10, no gradient AC 4)
 Proof: run solver-transient | test gradients::a_missing_gradient_stays_in_its_block ... ok
 
-**C28** - `P0010` names the instance (GRD-10, no gradient AC 5)
+**C28** - `P0010` names the instance, in the place of what the reaction writes from what moves (GRD-10, no gradient AC 5; PARA REVISAO, was a refusal of the run)
 Proof: run digital | test tangents::an_irreversible_reaction_is_refused_by_name ... ok
 
 **C29** - rows, records and event times of 50 µs (GRD-11, AC 1)

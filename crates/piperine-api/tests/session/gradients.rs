@@ -88,6 +88,50 @@ digital for Top {
 }
 ";
 
+/// Narrow floats in every place: `averager` keeps an `f32` of its own and commits a share of `b` through one, `follower` reads in `analog` a
+/// struct that holds an `f16` beside its real, and `source` is of another circuit.
+const NARROW: &str = "\
+struct Pair { level: f64, weight: f16 }
+module Vdc(p: Electrical) { dc: f64 = 1.5; }
+analog for Vdc { v(p) +> dc; }
+module Follower(p: Electrical) {
+    level: f64 = 2.0;
+    signal pair: Bit<Pair> = Pair { level: 0.0, weight: 1.0 };
+}
+analog for Follower { v(p) +> pair.level * (pair.weight as f64); }
+digital for Follower { on at(1u) { pair <- Pair { level: level, weight: 1.0 }; } }
+module Averager(a: Electrical) {
+    signal sum: Bit<f32> = 0.0;
+    signal share: Bit<f64> = 0.0;
+}
+digital for Averager { on at(1u) { sum <- sum + 0.5; share <- ((v(a) as f32) * 0.25) as f64; } }
+module Top() {
+    signal a: Electrical;
+    signal b: Electrical;
+    signal c: Electrical;
+    let source = Vdc(a);
+    let apart = Vdc(b);
+    let averager = Averager(b);
+    let follower = Follower(c);
+}
+digital for Top { on at(2u) { emit(\"seen\", source: v(a), follower: v(c), share: averager.share); } }
+";
+
+/// A param derived through an `f16`, and one derived through an integer beside the param itself.
+const DERIVED_BY_CASTS: &str = "\
+module Vdc(p: Electrical) { dc: f64 = 1.0; beside: f64 = 0.0; }
+analog for Vdc { v(p) +> dc + beside; }
+module Top() {
+    load: f64 = 2.0;
+    whole: f64 = 2.5;
+    signal a: Electrical;
+    signal b: Electrical;
+    let rounded = Vdc(a) { dc: (load as f16) as f64 };
+    let counted = Vdc(b) { dc: (whole as u8) as f64, beside: whole };
+}
+digital for Top { on settle() { emit(\"seen\", counted: v(b)); } }
+";
+
 /// A design written to a directory of its own, and a request of it.
 struct WrittenDesign {
     /// The directory, removed when the test ends.
@@ -518,4 +562,48 @@ fn what_changes_a_param_or_holds_a_value_is_refused_in_a_run_with_gradients() {
     session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
     let mut plain = GradientRun::open("edge", RequestOverrides::default());
     plain.set("source.k", HostValue::Real(2e3), At::Time(1e-4)).unwrap_or_else(|f| panic!("{f}"));
+}
+
+#[test]
+fn a_cast_costs_the_derivative_only_of_the_param_that_moves_what_it_rounds() {
+    // the field `source` is `source.dc` itself, so d(source)/d(source.dc) = 1, and neither cast reads it: the two fields that go through one
+    // stand still, 0. By `apart.dc` the share has no derivative (the true one is 1/4), by `follower.level` the potential of the follower
+    // has none (the true one is the weight, 1); each param leaves the other fields their 0
+    let design = WrittenDesign::of(NARROW);
+    let params = ["source.dc", "apart.dc", "follower.level"];
+    let overrides = RequestOverrides { analysis: Some("transient".into()), stop: Some(3e-6), gradients: Written::list(&params), ..RequestOverrides::default() };
+    let spec = design.spec(overrides);
+    let run = GradientRun::of(Session::open(&design.project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}")));
+    let expected = [("source", [Some(1.0), Some(0.0), Some(0.0)]), ("follower", [Some(0.0), Some(0.0), None]), ("share", [Some(0.0), None, Some(0.0)])];
+    let of = |field: &str| run.entries().iter().filter(|entry| entry.field == field).collect::<Vec<_>>();
+    for (field, by_param) in expected {
+        let entries = of(field);
+        assert_eq!(entries.len(), params.len(), "{field}: {entries:?}");
+        for (entry, expected) in entries.into_iter().zip(by_param) {
+            match (expected, &entry.value) {
+                (Some(expected), _) => GradientRun::entry_holds(entry, expected),
+                (None, Err(missing)) => assert_eq!(missing.code(), "P0010", "{missing}"),
+                (None, Ok(found)) => panic!("{field} by {} is lost in a cast, found {found:e}", entry.param),
+            }
+        }
+    }
+    let reason = |field: &str, at: usize| of(field)[at].value.as_ref().err().map(NoGradient::to_string).unwrap_or_default();
+    assert!(reason("share", 1).contains("Top.averager") && reason("share", 1).contains("the commit to `share`"), "{}", reason("share", 1));
+    assert!(reason("follower", 2).contains("carrier `pair` of `Top.follower`"), "{}", reason("follower", 2));
+}
+
+#[test]
+fn a_param_derived_through_a_narrower_float_is_refused_and_one_through_an_integer_adds_zero() {
+    // at 2.0 the step of a difference is far under the spacing of an `f16`, 2^-9, so a difference alone would say 0; the code says the
+    // cast. `v(b) = (whole as u8) + whole` at 2.5: the integer stands still, and the derivative is that of the other term, 1
+    let design = WrittenDesign::of(DERIVED_BY_CASTS);
+    let open = |param: &str| {
+        let spec = design.point(&[param], &[]);
+        Session::open(&design.project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"))
+    };
+    let (code, message) = Written::coded(open("load").run(&mut Ignore));
+    assert_eq!(code, "P0010", "{message}");
+    assert!(message.contains("`Top.rounded.dc`") && message.contains("`Top.load`") && message.contains("`f16`"), "{message}");
+    let run = GradientRun::of(open("whole"));
+    GradientRun::entry_holds(&run.entries()[0], 1.0);
 }
