@@ -208,6 +208,7 @@ impl Library {
         // aggregates.msl:32  fn payload(t: Tx) -> u8 { if matches!(t, Tx::Data) { t.n as u8 } else { 255 } }
         let t = Library::expression(&mut b, Expression::Local(0), tx_t.clone(), 32);
         let test = Library::expression(&mut b, Expression::IsVariant { expression: t, variant: 1 }, boolean.clone(), 32);
+        let t = Library::expression(&mut b, Expression::Local(0), tx_t.clone(), 32);
         let n = Library::expression(&mut b, Expression::VariantField { expression: t, variant: 1, field: 0 }, ValueAliases::unsigned(3), 32);
         let widened = DigitalExpressionBuilder::new(&mut b, FILE, 32, 30).cast(n, u8t.clone(), u8t.clone());
         let none = DigitalExpressionBuilder::new(&mut b, FILE, 32, 40).integer(255, u8t.clone());
@@ -226,6 +227,7 @@ impl Library {
         Library::define(&mut b, "has", 41, vec![Library::local("o", option_real.clone(), false)], 1, boolean.clone(), body);
         let o = Library::expression(&mut b, Expression::Local(0), option_real.clone(), 42);
         let test = Library::expression(&mut b, Expression::IsVariant { expression: o, variant: 1 }, boolean.clone(), 42);
+        let o = Library::expression(&mut b, Expression::Local(0), option_real.clone(), 42);
         let held = Library::expression(&mut b, Expression::VariantField { expression: o, variant: 1, field: 0 }, ValueType::F64, 42);
         let zero = DigitalExpressionBuilder::new(&mut b, FILE, 42, 5).real(0.0);
         let body = DigitalExpressionBuilder::new(&mut b, FILE, 42, 5).if_(test, held, zero, ValueType::F64);
