@@ -40,6 +40,7 @@ mod block;
 mod dispatch;
 mod forward;
 mod functions;
+mod given_functions;
 mod held_functions;
 mod orders;
 mod need;
@@ -53,6 +54,7 @@ mod written_calls;
 
 pub use block::TangentCode;
 pub use signals::{DelayedValue, SignalValues};
+pub(crate) use given_functions::GivenFunctions;
 use shape::{Tangent, TangentShape};
 use statements::TangentFrame;
 
