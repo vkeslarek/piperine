@@ -295,16 +295,18 @@ struct Unit {
 /// The first unmatched line of each fence of Part VII that is ahead of `std`: none since the net library
 /// (`Driven`, the modules over `Resolve<Driven>`, `Bidir`, `TribufDelayed`) landed with `resolved-nets`. A fence
 /// enters this list when the specification states a form before the file can hold it, and leaves in the task that makes
-/// its text a text of its file; `the_ahead_lists_hold_only_what_still_differs` fails on a stale entry. The one entry is the
-/// write of `zi_nd` (§22.2.12), which `std` guards with `if D > 0`: the definition written there contradicts the `den: []` of its
-/// own rule 2, and the text waits for the user.
-const AHEAD_OF_STD: [&str; 1] = ["        ys[0] <- acc;"];
+/// its text a text of its file; `the_ahead_lists_hold_only_what_still_differs` fails on a stale entry. The entries are where the
+/// text written there contradicts a rule of the specification, `std` holds the corrected form and the text waits for the user:
+/// the write of `zi_nd` (§22.2.12), which `std` guards with `if D > 0` for the `den: []` of its own rule 2; the watches of `slew`
+/// (§22.2.10), infinite where a limit is left out, against §17.3; and the bounds of `Int<N>` (§22.1), whose `1` is no `i1` (§1.1.2).
+const AHEAD_OF_STD: [&str; 3] = ["        ys[0] <- acc;", "    potential(climb) +> dx - r;", "    pub const MIN: Self = 1 << (N - 1);"];
 
 /// The units of `std` (file, line, label) that have no fence: the earlier forms the specification rewrote or removed,
 /// which stay while something still reads them. Phase 4 of spec-closure puts three here: the `Option` enum and its impl and
 /// `PartialOrd`, whose text in Part VII is a fence marked `msl` until `std` holds the new form (phase 4c); each leaves with it.
-/// The one entry is the `digital` block of `zi_nd`, of the entry of `AHEAD_OF_STD`.
-const BEHIND_SPEC: [(&str, usize, &str); 1] = [("analog.msl", 396, "Digital block")];
+/// The entries are the items of the entries of `AHEAD_OF_STD`: the `digital` block of `zi_nd`, the `analog` block of `slew` and the
+/// constants of `Int<N>`.
+const BEHIND_SPEC: [(&str, usize, &str); 3] = [("analog.msl", 396, "Digital block"), ("analog.msl", 320, "Analog block"), ("numbers.msl", 594, "impl")];
 
 #[test]
 fn the_ahead_lists_hold_only_what_still_differs() {
