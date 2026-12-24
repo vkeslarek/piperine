@@ -21,6 +21,7 @@ use piperine_plan::{PlanMode, PlanSource, PlanTarget};
 
 use crate::print::frame::FrameAccess;
 use crate::TranspileError;
+use crate::print::analog::read_tangent::{ReadTangent, TangentCall};
 use crate::print::site::Guard;
 use crate::print::{AnalogPrinter, Text, ExpressionPrinter};
 
@@ -45,6 +46,10 @@ impl<'a> AnalogPrinter<'a> {
         }
         for (p, (w, slot)) in f.partials.iter().enumerate() {
             lines.push(format!("// partial {p}: d {} / d {}, 0 for a limit that did not run", self.write_name(f.writes[*w]), names[*slot]));
+            lines.push(FrameAccess::partial(p, "0.0"));
+        }
+        for (p, partial) in (f.partials.len()..).zip(&f.read_partials) {
+            lines.push(format!("// partial {p}: d {} / d {}, 0 for a limit that did not run", self.write_name(f.writes[partial.write]), names[partial.read]));
             lines.push(FrameAccess::partial(p, "0.0"));
         }
         lines.push("return Ok(());".to_string());
@@ -208,6 +213,8 @@ impl<'a> AnalogPrinter<'a> {
             body.push(format!("// partial {p}: d {} / d {}", writes[*w], names[*slot]));
             body.push(FrameAccess::partial(p, &format!("proposed_.derivatives[{slot}]")));
         }
+        let call = TangentCall { block: format!("{name}_limit_block"), trailing: Vec::new(), fallible: false, binding: format!("(tangent_{ignored})"), indexed: false };
+        body.extend(ReadTangent::new(self, f, &reads).lines(&call)?);
         body.push("Ok(())".to_string());
         t.indented(|t| {
             for l in &body {

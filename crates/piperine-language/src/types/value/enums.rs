@@ -243,7 +243,7 @@ impl ExpressionTyping<'_, '_> {
                 self.coded(file, "E0111", span, "this discriminant is outside `-2^127` to `2^128 - 1`, which no tag holds (§2 rule 5)".to_string(), "does not fit the tag");
                 None
             }
-            EvaluatedInteger::NotOne => {
+            EvaluatedInteger::NotOne | EvaluatedInteger::Truth(_) => {
                 self.discriminant_not_folded(file, expr);
                 None
             }

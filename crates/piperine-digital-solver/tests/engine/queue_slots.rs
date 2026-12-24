@@ -26,6 +26,7 @@ impl FlopEdges {
             made: (DigitalTick(edge), 0),
             call: flop,
             due: (DigitalTick(edge), 1),
+            tangent: None,
         }
     }
 

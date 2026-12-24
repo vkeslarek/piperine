@@ -4,15 +4,13 @@
 //! tag the BSIM chapter's test reads) is held row for row to the declarations and `///` texts of its module, and each
 //! table `data-differences` of an earlier release to rows of that release, so the Book cannot drift from the source.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 /// The Book's HTML and the tables of the reference chapter in it.
 struct ReferenceChapter;
 
 impl ReferenceChapter {
-    /// The fewest generated tables the chapter holds: one per module family member it prints.
-    const FEWEST_TABLES: usize = 60;
-
     /// The Book's HTML.
     fn book() -> String {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/book/content.html");
@@ -32,6 +30,25 @@ impl ReferenceChapter {
         }
         found
     }
+
+    /// Each table of a module's params (`data-generated` and `data-params`): the module's name and the words of the
+    /// paragraph above the table, which names every other module the table serves.
+    fn headings(html: &str) -> Vec<(String, BTreeSet<String>)> {
+        let mut found = Vec::new();
+        for attribute in ["data-generated", "data-params"] {
+            let opening = format!("<table {attribute}=\"");
+            let mut before = 0;
+            for (at, _) in html.match_indices(&opening) {
+                let (value, _) = html[at + opening.len()..].split_once('"').unwrap_or_else(|| panic!("a `{opening}` tag that does not close"));
+                let module = value.rsplit("::").next().unwrap_or(value).to_string();
+                let paragraph = html[before..at].rsplit_once("<p>").and_then(|(_, after)| after.split_once("</p>")).map_or("", |(paragraph, _)| paragraph);
+                let words = paragraph.replace("<code>", " ").replace("</code>", " ").split(|character: char| !(character.is_alphanumeric() || character == '_')).map(str::to_string).collect();
+                found.push((module, words));
+                before = at;
+            }
+        }
+        found
+    }
 }
 
 /// A module of `std::spice`, named as a table names it, and the rows its source makes.
@@ -43,6 +60,33 @@ impl LibraryModule {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("crates/piperine-language/std")
     }
 
+    /// Every `pub module` of `std::spice`, as `std::spice::<namespace>::<name>`, in order of its path.
+    fn all() -> Vec<String> {
+        let mut found = Vec::new();
+        for namespace in Self::entries(&Self::root().join("spice")).iter().filter(|entry| entry.is_dir()) {
+            let name = namespace.file_name().and_then(|name| name.to_str()).unwrap_or_else(|| panic!("{}: no name", namespace.display()));
+            for file in Self::entries(namespace).iter().filter(|file| file.extension().is_some_and(|extension| extension == "msl")) {
+                let text = std::fs::read_to_string(file).unwrap_or_else(|error| panic!("{}: {error}", file.display()));
+                let modules = text.lines().filter_map(|line| line.strip_prefix("pub module ")).filter_map(|rest| rest.split(['(', '<']).next());
+                found.extend(modules.map(|module| format!("std::spice::{name}::{module}")));
+            }
+        }
+        found.sort();
+        found
+    }
+
+    /// The paths of the directory `directory`, sorted.
+    fn entries(directory: &Path) -> Vec<PathBuf> {
+        let mut found: Vec<PathBuf> = std::fs::read_dir(directory).unwrap_or_else(|error| panic!("{}: {error}", directory.display())).filter_map(|entry| entry.ok().map(|entry| entry.path())).collect();
+        found.sort();
+        found
+    }
+
+    /// The names of the params of the module `path`, in order of declaration.
+    fn params(path: &str) -> BTreeSet<String> {
+        Self::rows(path).iter().filter_map(|row| row.strip_prefix("<tr><td><code>")?.split_once('<').map(|(name, _)| name.to_string())).collect()
+    }
+
     /// The text of the file under `std/spice/<namespace>/` that declares `pub module <name>`, and the line the
     /// declaration opens on. `path` is `std::spice::<namespace>::<name>`. Panics naming the path when no file declares it.
     fn source(path: &str) -> (String, usize) {
@@ -50,9 +94,7 @@ impl LibraryModule {
         assert!(parts.len() == 4 && parts[0] == "std" && parts[1] == "spice", "`{path}` is a module of a namespace of std::spice");
         let directory = Self::root().join("spice").join(parts[2]);
         let (with_ports, with_generics) = (format!("pub module {}(", parts[3]), format!("pub module {}<", parts[3]));
-        let mut files: Vec<PathBuf> = std::fs::read_dir(&directory).unwrap_or_else(|error| panic!("{}: {error}", directory.display())).filter_map(|entry| entry.ok().map(|entry| entry.path())).collect();
-        files.sort();
-        for file in files.iter().filter(|file| file.extension().is_some_and(|extension| extension == "msl")) {
+        for file in Self::entries(&directory).iter().filter(|file| file.extension().is_some_and(|extension| extension == "msl")) {
             let text = std::fs::read_to_string(file).unwrap_or_else(|error| panic!("{}: {error}", file.display()));
             let line = text.lines().position(|line| line.starts_with(&with_ports) || line.starts_with(&with_generics));
             if let Some(line) = line {
@@ -131,7 +173,6 @@ fn every_generated_table_equals_the_texts_of_the_library() {
     for (module, rows) in ReferenceChapter::tables(&html, "data-params") {
         tables.push((format!("std::spice::bsim::{module}"), rows));
     }
-    assert!(tables.len() >= ReferenceChapter::FEWEST_TABLES, "the chapter prints its tables: {}", tables.len());
     for (path, printed) in &tables {
         let made = LibraryModule::rows(path);
         assert!(!made.is_empty(), "`{path}` declares params");
@@ -140,6 +181,36 @@ fn every_generated_table_equals_the_texts_of_the_library() {
         }
         assert_eq!(printed.len(), made.len(), "one row per param of `{path}`");
     }
+}
+
+#[test]
+fn every_module_of_the_library_has_its_table() {
+    // (no flagged sentence of the chapter is held here)
+    // a module has a table when the table is its own, when the paragraph above a table names it (its params are then
+    // the table's, and the ones that paragraph names besides), or when it is an earlier release with a table of
+    // differences. A module with no param has nothing to tabulate.
+    let html = ReferenceChapter::book();
+    let headings = ReferenceChapter::headings(&html);
+    let own: BTreeSet<&str> = headings.iter().map(|(module, _)| module.as_str()).collect();
+    let releases: BTreeSet<String> = ReferenceChapter::tables(&html, "data-differences").into_iter().map(|(path, _)| path).collect();
+    let modules = LibraryModule::all();
+    let mut missing = Vec::new();
+    for path in &modules {
+        let name = path.rsplit("::").next().unwrap_or(path);
+        let params = LibraryModule::params(path);
+        if params.is_empty() || own.contains(name) || releases.contains(path) {
+            continue;
+        }
+        let Some((table, words)) = headings.iter().find(|(_, words)| words.contains(name)) else {
+            missing.push(path.clone());
+            continue;
+        };
+        let of_table = LibraryModule::params(modules.iter().find(|module| module.ends_with(&format!("::{table}"))).unwrap_or_else(|| panic!("the library has no `{table}`")));
+        let added: Vec<&String> = params.difference(&of_table).filter(|param| !words.contains(param.as_str())).collect();
+        let lost: Vec<&String> = of_table.difference(&params).collect();
+        assert!(added.is_empty() && lost.is_empty(), "`{path}` is named under the table of `{table}`, which lacks {added:?} and has {lost:?} it does not take");
+    }
+    assert!(missing.is_empty(), "modules with params and no table: {missing:?}");
 }
 
 #[test]

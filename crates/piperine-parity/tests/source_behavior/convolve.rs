@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::mixed_design::BuiltDesign;
 use piperine_parity::project::ParityProject;
-use piperine_solver::prelude::{AcSweepAnalysisOptions, AdjointOptions, AnalogVariable, AnalysisContext, NodeIdentifier, ParamValue, SensitivityAnalysisOptions};
+use piperine_solver::prelude::{AcSweepAnalysisOptions, AdjointOptions, AdjointParam, AnalogVariable, AnalysisContext, NodeIdentifier, ParamValue, SensitivityAnalysisOptions};
 
 /// The project of `tests/operators/convolve.msl`, and the runs the tests make of it.
 struct Convolved;
@@ -155,7 +155,7 @@ fn the_adjoint_through_a_convolution_names_the_instance_whose_steady_gain_it_ste
     let node = AnalogVariable::Node(Convolved::node(&running.ir, "GainBench", "o"));
     let output = running.circuit.nets().into_iter().find(|net| net.analog_variable().is_some_and(|variable| **variable == node)).expect("a net for v(o)");
     let label = output.label().to_string();
-    let options = AdjointOptions::new(output, vec![("GainBench.low".to_string(), "gain".to_string())]);
+    let options = AdjointOptions::new(output, vec![AdjointParam::alone("GainBench.low", "gain")]);
     let result = running.circuit.adjoint(options, AnalysisContext::default()).and_then(|solver| solver.solve()).unwrap_or_else(|error| panic!("the adjoint does not solve: {error}"));
     let actual = result.get(&label, "GainBench.low", "gain").expect("d v(o) / d gain");
     let at = Point::new("convolve gained low-pass, adjoint", "d v(o) / d gain", Coordinate::OperatingPoint);

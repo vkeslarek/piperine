@@ -301,12 +301,13 @@ fn min_max_clamp_and_floor_are_typed() {
     use piperine_language::types::CalleeMethod;
     assert_eq!(rows, [Some(CalleeMethod::Min), Some(CalleeMethod::Clamp), Some(CalleeMethod::Max), Some(CalleeMethod::Floor), Some(CalleeMethod::Min), Some(CalleeMethod::Clamp)]);
 
-    // `floor` is a row of `f64` only; an argument of another type is a mismatch.
+    // `floor` is a row of `f64` only; an argument of another type is one no candidate takes, `E0161` at the argument (§3.2.18;
+    // it was `E0180` until the decision of 2026-12-24)
     let (src, d) = CheckedSource::body_diagnostics("", "let d: u8 = 2; let a = d.floor();");
     assert_eq!(CheckedSource::codes(&d), ["E0161"]);
     assert_eq!(CheckedSource::snippet(&src, &d[0]), "floor");
     let (src, d) = CheckedSource::body_diagnostics("", "let d: u8 = 2; let b: u9 = 3; let a = d.min(b);");
-    assert_eq!(CheckedSource::codes(&d), ["E0180"]);
+    assert_eq!(CheckedSource::codes(&d), ["E0161"]);
     assert_eq!(CheckedSource::snippet(&src, &d[0]), "b");
 }
 
@@ -390,9 +391,10 @@ fn every_integer_method_row_types_with_its_signature() {
             assert_eq!(types.method(at), Some(*method), "{decl}.{call}");
         }
     }
-    // `pow` takes a `u32`: an `i32` exponent is a mismatch.
+    // `pow` takes a `u32`: no candidate takes an `i32` exponent, `E0161` at the argument (§3.2.18; it was `E0180` until the
+    // decision of 2026-12-24)
     let (src, d) = CheckedSource::body_diagnostics("", "let x: u8 = 2; let e: i32 = 3; let r = x.pow(e);");
-    assert_eq!(CheckedSource::codes(&d), ["E0180"]);
+    assert_eq!(CheckedSource::codes(&d), ["E0161"]);
     assert_eq!(CheckedSource::snippet(&src, &d[0]), "e");
 }
 

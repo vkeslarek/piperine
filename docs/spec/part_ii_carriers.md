@@ -115,8 +115,8 @@ impl<Q, N: Flow<Q>> Conservative for N {}
   cannot make two types equal, and no principle absorbs it, because it is a definition of which carriers connect.
 
 > **Resolution.** Rule 11: the design uses `N: Nature` for both generic probes and generic
-> state (`Short<N>`, `idt<S>`) and never restricts it. Every nature satisfies the bound, and
-> misuse surfaces when the generic is instantiated.
+> state (`Short<N>`, `idt<S>`) and never restricts it. Every nature satisfies the bound; a use
+> that needs more than it is `E0187` at the definition.
 
 > **Resolution.** Rule 13 adds the flow condition to rule 5. Without it, KCL at one node would sum flows of different
 > quantities. A nature with `Flow` and one without connect on the potential alone; the node is then conservative
@@ -156,6 +156,8 @@ impl<Q, N: Flow<Q>> Conservative for N {}
 | [§2](part_i_values.md#2-repr) | a `V` of `Discrete<V>` that does not implement `Repr` (`E0112`) | elaboration |
 | `E0203` | an `impl Resolve<X, V>` whose `V` is not the `V` of the nature's `Discrete<V>`, one for a continuous nature, or one whose `resolve` is not a pure function with one const parameter `N: usize` and the signature `fn([X; N]) -> V` | elaboration |
 | `E0204` | a `UNITS` of an impl of `Potential<Q>` or `Flow<Q>` that is not a string literal, an `ABSTOL` that is not positive, or either written twice | elaboration |
+
+> **Amendment.** (question 26, decided 2026-12-24 by delegation) §4: `E0204` is judged for every nature that a carrier of the design has; a nature no carrier has is not judged. *(PARA REVISÃO)*
 
 **Examples**
 
@@ -604,7 +606,8 @@ the flow of a branch.
   is the one `E0353` uses. An element of an array of nodes is a node, judged apart from the other elements: one may be explicit and
   the next keep its unknown. An explicit node has no error code of its own: the one-driver rule is rule 2
   (`E0242`, `E0413`). An explicit node is a value over time and is read by the host as any named node is, at the accepted
-  solution ([§21](part_vi_io.md#21-metadata)).
+  solution ([§21](part_vi_io.md#21-metadata)). What the host prints of it is worked out from that solution, its small-signal
+  quantities from the expression linearized there, and changes nothing the solver holds, solves, steps or records (PARA REVISAO).
 
 **Errors**
 

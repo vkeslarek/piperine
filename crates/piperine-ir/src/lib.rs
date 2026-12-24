@@ -8,6 +8,7 @@
 //! - `reading`: the `Copy` handles that read an `Ir`; `print`: the deterministic one-way printer;
 //! - `contributions`, `dependencies`, `differentiate`, `statements`, `written_locals`: what a body's `analog` block contributes,
 //!   depends on, differentiates to, commits and writes;
+//! - `compile_stack`: [`CompileStack`], the stack every stage of a compile works on, stated here because every stage reads this crate;
 //! - `typing`: the typing rules of the digital value forms; `reserved`: the two streams a host reads by meaning.
 //!
 //! Data path: `IrBuilder` → `Ir` (judged by `check`, refused as `Broken`; read through `Body` handles; printed by the `print` module).
@@ -15,6 +16,7 @@
 #![deny(missing_docs)]
 
 mod build;
+mod compile_stack;
 mod contributions;
 mod differentiate;
 mod ids;
@@ -27,6 +29,7 @@ mod statements;
 mod typing;
 
 pub use check::Broken;
+pub use compile_stack::CompileStack;
 pub use differentiate::{DelayedValue, Differentiation, NotDifferentiable, SignalValues, TangentCode, Variable};
 pub use contributions::{Condition, IrContribution};
 pub use dependencies::{BranchIndex, Dependencies, ParamIndex, SiteIndex, DependencyTarget};

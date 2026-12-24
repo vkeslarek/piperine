@@ -839,7 +839,8 @@ pub fn rate<N: Flow<Rate>>(a: N, b: Option<N>) -> f64 {
 ```
 
 1. `pos(y)` is the potential probe and `rate(y)` the flow probe of a `State` node: two functions bounded by its quantities (§14.1).
-2. A row written as `rate(y) +> residual` carries an equation tested against `abstol` 1 n (§17.1).
+2. A row written as `rate(y) +> residual` carries an equation of the node `y`, tested as that node's row (§17.1 rule 2),
+   1 u by default.
 3. A user state **SHOULD** be normalized to order one before it is placed on a `State` node (§4 rule 4).
 4. `State` is the default nature of `idt`, `idtmod`, `slew`, `zi_nd` and `laplace_*`.
 
@@ -1161,7 +1162,9 @@ Static semantics:
 3. A discrete carrier read in `reset` or `ic` passes through `level` (§3.3.5).
 4. `ic` and `x` are operands. They **MAY** probe and are differentiated (§8.3.1).
 5. An instance **MAY** read its own result in `x`: `let y = idt(f(y));` is `y' = f(y)` (§8.3.5).
-6. `S` selects the tolerances: the potential `abstol` of `S` for the state, its flow `abstol` for the row.
+6. `S` selects the tolerances: the potential `abstol` of `S` tests the state and its row (§17.1 rule 2).
+
+> **Amendment.** (question 50, decided 2026-12-24 by delegation) §22.2.1 rule 2 and §22.2.8 rule 6: the row of a state is the row of its node, so the potential `abstol` applies, not the flow `abstol`. *(PARA REVISÃO)*
 
 Dynamic semantics:
 
@@ -1426,7 +1429,9 @@ digital<N, D> for zi_nd<N, D> {
         for k in 1..N {
             xs[k] <- xs[k - 1];
         }
-        ys[0] <- acc;
+        if D > 0 {
+            ys[0] <- acc;
+        }
         for k in 1..D {
             ys[k] <- ys[k - 1];
         }
@@ -1471,6 +1476,8 @@ analog<N, D> for zi_nd<N, D> {
 | `zi_nd(x, period)` | `H(1)·x`: every `delay` is identity | `vout`, piecewise constant | `vout`, after the sample is applied | `H(exp(jω·period))·x` |
 
 In an analysis run at a transient's last instant rule 7 holds and rule 8 does not: §16.4 rule 2.
+
+> **Amendment.** (question 8, decided 2026-12-24 by delegation) §22.2.12: a filter with no pole, `den: []`, is legal: the printed definition writes `ys[0]` only when `D > 0`. *(PARA REVISÃO)*
 
 #### 22.2.13 `zi_np`, `zi_zd`, `zi_zp`
 
@@ -2382,7 +2389,9 @@ pub fn log(severity: Severity, msg: str) {
 2. `log` is callable wherever `emit` is: reactions and `analog` (§3).
 3. From `analog`, a `log` record is a trace. It is written at every evaluation, rejected iterations included (§19 rule 3).
 4. A message with values in it is a record: `emit("log", msg: "overrange", vin: v(inp));`. There is no format-string syntax.
-5. The simulator's own records go to the same stream (§19 rule 2).
+5. The simulator's own records go to the stream `sim`, not to `log` (§19 rule 2).
+
+> **Amendment.** (question 21, decided 2026-12-24 by delegation) §22.6.1 rule 5: the simulator writes `sim`. *(PARA REVISÃO)*
 
 #### 22.6.2 `finish`, `fatal`
 
@@ -4132,8 +4141,8 @@ impl<const N: usize> UInt<N> {
 
 /// The associated constants of the signed integers (H.1).
 impl<const N: usize> Int<N> {
-    pub const MIN: Self = 1 << (N - 1);
-    pub const MAX: Self = !(1 << (N - 1));
+    pub const MIN: Self = -1 << (N - 1);
+    pub const MAX: Self = !(-1 << (N - 1));
     pub const BITS: u32 = N as u32;
 }
 
@@ -4246,6 +4255,8 @@ impl<const N: usize> Repr for Float<N> {
 }
 ```
 
+> **Amendment.** (question 37, decided 2026-12-24 by delegation) H.1: `Int<N>::MIN` is `-1 << (N - 1)`, which holds at `N = 1`. *(PARA REVISÃO)*
+
 ### 22.13 The SPICE model library
 
 `std::spice` is the namespace of the models of ngspice-47 written as ordinary modules of the language. It is outside the prelude: no item of it is visible without its path (`use std::spice::passive::Resistor;`), because names such as `Diode` and `Resistor` are common in a design's own code, and the path says where a model comes from. Its files are read only when a design names `std::spice` (§22 rule 6). Appendix I is the catalogue of record: every namespace, constant, function and module with its ports and params, generated from the library's sources; a test fails when the two differ.
@@ -4274,6 +4285,8 @@ impl<const N: usize> Repr for Float<N> {
 13. **Notice.** The files that restate ngspice carry ngspice's notice (`std/spice/NOTICE`), and each module's description names the ngspice files it derives from.
 14. **An expression is a closure param over the control ports.** A device that takes an expression takes a param of closure type, `F: Fn(..) -> f64`, and calls it in its `analog` block with its own ports (§8.4). The behavioural sources are `BehavioralVoltageSource<const V: usize, F: Fn([Electrical; V], BehavioralEnvironment) -> f64>(p, n, controls)` and `BehavioralCurrentSource`, written `BehavioralVoltageSource(y, gnd, [a, b]) { value: |[a, b], _| 2.0 * v(a, b) }`; `BehavioralEnvironment { time, temper, hertz }` carries what ngspice's expression reads besides the controls, as an argument, because a closure may not read `now()` or `temperature()` (`E0323`). `temper` is the run's temperature in degrees Celsius, not the instance's. A device that reads a current owns a sensing branch, a short between two ports, and is a module of its own, `SensingBehavioralVoltageSource` and `SensingBehavioralCurrentSource` with `sense_p` and `sense_n` (rule 7: a port is never optional), whose closure takes `[Electrical; I], [Electrical; I]` and reads `i(sp, sn)`.
 15. **A waveform is a template param.** A thing with state and events is not a closure: the independent sources `VoltageSource` and `CurrentSource` take a template param `waveform: W` with `W: Waveform + Fn() -> f64`, defaulting to `no_waveform`, placed in the `analog` block. `Waveform` is a trait of `std::spice::source` with the constant `GIVEN: bool`, so the source knows whether to fall back to `dc`. The waveform is written `VoltageSource(a, gnd) { waveform: pulse { v1: 0.0, v2: 1.0, tr: 1n, tf: 1n } }`, and a source with no waveform is written `VoltageSource(a, gnd) { dc: Some(1.0) }`; `dc`, `acmag` and `acphase` are params as before.
+
+> **Amendment.** (question 11, decided 2026-12-24 by delegation) §22.13 rule 14: the closure that may not read `now()` or `temperature()` is one given as a param value, judged at the param stage: `now()` is `E0321` there and `temperature()` `E0323`. A closure of an `analog` block reads what its call site admits (Appendix B.2.1, row 24). *(PARA REVISÃO)*
 
 ### 22.14 Complex numbers
 

@@ -21,6 +21,7 @@ use crate::params::{Changed, Derive, Params};
 use crate::pins::{CheckedPins, PinPins};
 
 use crate::failure::Failure;
+use crate::gradients::GradientParams;
 use crate::host_value::HostValue;
 use crate::request::RequestAnalysis;
 use crate::run_control::{At, SessionCall};
@@ -145,8 +146,10 @@ impl Session {
     /// Before the run it binds the param before the analysis. At a later time it lands after the step to that time is
     /// accepted, so a node its behavior reads keeps its old value there. Where a transient is suspended, `At::Now` is the next
     /// microstep, and the params derived from this one follow it. `E0801` for a path that names no param, `E0803` for a
-    /// structural param (at any `at`: the body is elaborated), `E0802` for a value that is not of the param's type or that its
-    /// `where` refuses, `E0806` for a time already past or after the transient's stop, and for a leaf at a later time.
+    /// structural param (at any `at`: the body is elaborated) and, before the run, for one an initial value reads, `E0802` for a
+    /// value that is not of the param's type or that its `where` refuses, `E0806` for a time already past or after the transient's
+    /// stop, and for a leaf at a later time, `P0010` for a time after the start in a run with `gradients`: a param with two values in
+    /// one run has no single derivative.
     pub fn set(&mut self, path: &str, value: HostValue, at: At) -> Result<(), Failure> {
         self.admit(SessionCall::Set)?;
         let action = format!("the set of `{path}`");
@@ -158,6 +161,11 @@ impl Session {
         };
         target.param.refuse_structural(ir, self.design.compiled().external_structure())?;
         let time = self.action_time(at, &action)?;
+        if matches!(time, ActionTime::BeforeRun) {
+            target.param.refuse_before_the_start(ir)?;
+        } else {
+            self.gradients.refuse(&action, GradientParams::TWO_VALUES)?;
+        }
         Session::refuse_kind(self.ir(), &self.params, &target, &value)?;
         match (time, &target.leaf) {
             // a leaf of a composite param is written whole: a timed write of one leaf would need the schedule to hold the
@@ -349,7 +357,7 @@ impl Session {
     pub(crate) fn refuse_kind(ir: &piperine_ir::Ir, params: &Params, target: &ParamTarget, value: &HostValue) -> Result<(), Failure> {
         let (instance, param) = (&target.param.instance, &target.param.param);
         match value {
-            HostValue::Real(real) if target.leaf.is_none() => params.refuse_unfit(instance, param, *real),
+            HostValue::Real(real) if target.leaf.is_none() => target.param.refuse_unfit_number(ir, params, *real),
             HostValue::Pattern(pattern) => {
                 let declared = ir.instance_at(instance).and_then(|found| found.body().params().iter().find(|declared| &declared.name == param));
                 let logic = declared.and_then(|declared| CellShape::of(ir, &declared.value_type)).and_then(|shape| shape.logic_planes());

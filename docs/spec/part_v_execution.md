@@ -580,6 +580,8 @@ not executed.
 | a discrete carrier, a param | constant | constant | constant: its change is why the solve runs | constant: no response |
 | `emit` | at every evaluation | the same | the same | not run |
 
+> **Amendment.** (question 68, decided 2026-12-24 by delegation) §16.2: `bound_step` may read a `noise`, which is 0 outside a noise analysis, as any expression does. *(PARA REVISÃO)*
+
 1. `noise` reads its `psd` only where it is a source, because an operand is evaluated where
    it is read (§8.3.1). `k / freq().powf(exp)` is never evaluated at `freq() == 0`.
 2. In a periodic analysis (§16.3) the last column is taken at each point of the trajectory.
@@ -686,6 +688,8 @@ again, nothing is held, no `changed()` fires and `init()` does not.
 > | `transition`, `inertial` (§22.2.11, §22.5.8) | keep the value they have, and do not follow a change of their input |
 > | `zi_nd` (§22.2.12) | gives `H(1)·x`, the form of every solve that is no transient, and leaves its samples as they are |
 > | `CapIc` (§16) | a capacitor: open |
+
+> **Amendment.** (question 66, decided 2026-12-24 by delegation) §16.4: the row of `transition` and `inertial` holds with a rise or fall time, or a delay, above 0; a `transition` with no time to take follows its input. *(PARA REVISÃO)*
 
 **A `Transient` whose start time is later than zero, with no such last instant to start from,
 starts from an operating point at `(t_start, 0)`**: the operating point of §16 is solved at

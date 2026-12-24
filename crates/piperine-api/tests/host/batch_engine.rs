@@ -318,6 +318,12 @@ fn a_sweep_of_a_leaf_that_selects_the_structure_runs_each_structure() {
     for (place, (count, g)) in [(1.0, 1.0), (1.0, 4.0), (3.0, 1.0), (3.0, 4.0)].into_iter().enumerate() {
         LeafStructure::assert_rests(watch.ran(place), 1.0 / (1.0 + g * count));
     }
+    // one leaf named twice, by two paths, is one param
+    let twice = Sweep { axes: vec![EngineRun::reals("Top.m.p.0", &[1.0]), EngineRun::reals("m.p.0", &[2.0])] };
+    match twice.run(&run.design, &run.spec, &BatchOptions::default(), &mut Watch::default()) {
+        Err(Failure::Host { code: "P0010", message }) => assert!(message.contains("another axis names `Top.m.p.0`"), "{message}"),
+        other => panic!("P0010, found {other:?}"),
+    }
 }
 
 #[test]

@@ -68,6 +68,51 @@ fn a_generation_range_that_is_not_const_is_e0340() {
 }
 
 #[test]
+fn a_signal_whose_type_reads_the_index_of_its_loop_is_refused_naming_why() {
+    // §8.2.23: what a loop declares is an array, whose elements have one type; the index is named whether the type reads it in a width, a
+    // length, an argument of a struct or of a bundle, by its name, through a `let` or from a loop further out
+    let items = "#[derive(Repr)] struct Word<const N: usize> { bits: [bool; N] }\nstruct Lane<const N: usize> { in data: Bit<UInt<N>> = 0 }\n";
+    let top = |body: &str| format!("{items}module Top() {{ {body} }}\n");
+    for written in [
+        "for i in 1..3 { signal s: Bit<UInt<{ i }>> = 0; }",
+        "for i in 1..3 { signal s: [Bit; i] = [false; i]; }",
+        "for i in 1..3 { signal s: [E; i]; }",
+        "for i in 1..3 { signal s: Bit<Word<{ i }>> = Word { bits: [false; i] }; }",
+        "for i in 1..3 { signal s: Lane<{ i }>; }",
+        "for i in 1..3 { let n = i + 1; signal s: Bit<UInt<{ n }>> = 0; }",
+        "for i in 1..3 { for j in 0..2 { signal s: Bit<UInt<{ i }>> = 0; } }",
+    ] {
+        let found = GeneratedTypes::pairs(&top(written));
+        assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0188"], "{written}: {found:?}");
+        assert!(found[0].1.contains("the type of `s` reads `i`") && found[0].1.contains("an array, whose elements have one type"), "{written}: {found:?}");
+    }
+    // one type for every iteration: a number, a param of the module, and what another loop declared, read whole
+    for clean in [
+        "for i in 1..3 { signal s: Bit<u8> = i as u8; }",
+        "n: usize = 3; for i in 1..3 { signal s: [Bit<UInt<{ n }>>; n] = [0; n]; }",
+        "for i in 1..3 { let half = 4; signal s: [Bit; half] = [false; half]; }",
+        "for i in 0..2 { let width = i + 2; } for j in 0..2 { signal s: Bit<UInt<{ width[1] }>> = 0; }",
+    ] {
+        assert_eq!(GeneratedTypes::pairs(&top(clean)), vec![], "{clean}");
+    }
+}
+
+#[test]
+fn a_let_of_a_loop_is_read_before_the_loop_in_the_source() {
+    // §8.2: the items of a body appear in any order, a `let` inside a generation among them, which is an array outside its loop (§8.2.23)
+    for clean in [
+        "signal s: Bit<UInt<{ w[1] }>> = 0; for i in 0..2 { let w = i + 2; }",
+        "let t = w[1]; for i in 0..2 { let w = i + 2; }",
+        "signal s: Bit<UInt<{ w[1][0] }>> = 0; for i in 0..2 { for j in 0..2 { let w = i + j + 1; } }",
+    ] {
+        assert_eq!(GeneratedTypes::pairs(&format!("module Top() {{ {clean} }}\n")), vec![], "{clean}");
+    }
+    // a range that is refused is refused once, whoever reads it first
+    let found = GeneratedTypes::pairs("module Top() { signal count: Bit<u8> = 2; let t = w[1]; for i in 0..count { let w = i; } }\n");
+    assert_eq!(found.iter().filter(|(code, _)| code == "E0340").count(), 1, "{found:?}");
+}
+
+#[test]
 fn a_param_inside_generation_is_e0322() {
     // §8.1.20: params are declared at the top level of the body
     let src = format!("{PARTS}module Top() {{\n  signal a: E;\n  for k in 0..2 {{ extra: f64 = 1.0; let rk = Resistor(a, gnd) {{ r: 1k }}; }}\n}}\n");

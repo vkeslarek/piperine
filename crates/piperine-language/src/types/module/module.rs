@@ -16,6 +16,7 @@ use crate::types::analog::nature_rules::NatureRules;
 use crate::types::{Callee, Substitution, CheckedType};
 use crate::types::value::call::CallParameters;
 use crate::types::generics::bounds::BoundCheck;
+use crate::types::generics::constant_reads::ConstantReads;
 
 impl ModuleTyping<'_, '_> {
     /// Whether `ty` is what a port or a signal records as its carrier type: a carrier, or an array of carriers, of nodes, or of a
@@ -38,7 +39,7 @@ impl ModuleTyping<'_, '_> {
         }
         let span = self.state.design.type_node(port.value_type).span;
         self.carriers().port_direction(ty.as_ref(), port.direction, file, span);
-        let Some(default) = port.default else { return };
+        let Some(default) = port.default.filter(|default| !self.judged_over_its_bundle(decl, ty.as_ref(), *default)) else { return };
         match (&ty, port.direction) {
             // the initial value of a resolved port is the module's first drive of it, of the driven type (§5.2.3), and that of an
             // array of them the first drive of each element
@@ -201,6 +202,10 @@ impl ModuleTyping<'_, '_> {
         {
             return;
         }
+        // the type of a bundle is judged at its signal, once for all its fields (`bundle_item`)
+        if let Some(found) = ty.as_ref().filter(|_| self.state.design.leaf_owner(decl).is_none()) {
+            self.refuse_type_over_an_index(decl, signal.value_type, found);
+        }
         if let Some(carrier) = ty.clone().filter(|t| self.is_carrier_port_type(t)) {
             let held = self.generated_type(decl, carrier);
             self.state.result.carriers.insert(decl, held);
@@ -216,8 +221,35 @@ impl ModuleTyping<'_, '_> {
             let generated = !self.state.design.generation_loops(decl).is_empty();
             self.carriers().signal_where(decl, ty.as_ref(), generated, condition);
         }
-        if let (Some(ty), Some(init)) = (ty, signal.initial_value) {
+        if let (Some(ty), Some(init)) = (ty, signal.initial_value)
+            && !self.judged_over_its_bundle(decl, Some(&ty), init)
+        {
             self.signal_initial_value(decl, &ty, init);
+        }
+    }
+
+    /// Whether the initial value `init` of `decl` is that of a field of a bundle and reads a parameter of its `struct`
+    /// (`in a: Bit<T> = T::default()`, `in a: [Bit<u8>; N] = [1; N]`, §7 rule 10): it is then of the type the field writes whatever the
+    /// parameter is given, and is judged over the parameter. A length of it the arguments decide is compared where they have their values
+    /// (`carrier_arrays.rs`). What the default of the type `ty` of `decl` reads is reached from here.
+    fn judged_over_its_bundle(&mut self, decl: DeclarationId, ty: Option<&CheckedType>, init: BodyExpressionId) -> bool {
+        let Some(field) = self.state.design.field_of_leaf(decl) else { return false };
+        if !ConstantReads::of(self.state.design, init).reads_a_generic_parameter() {
+            return false;
+        }
+        if let Some(CheckedType::Carrier { value, .. }) = ty.map(CheckedType::innermost) {
+            self.reach_written_defaults(value);
+        }
+        self.field_initial_value(field);
+        true
+    }
+
+    /// The initial value the field `field` of a bundle writes, against the type the field writes, over the parameters of its `struct`.
+    pub(in crate::types) fn field_initial_value(&mut self, field: DeclarationId) {
+        let DeclarationKind::Field(written) = &self.state.design.declaration_data(field).kind else { return };
+        let (ty, Some(init)) = (written.value_type, written.initial_value) else { return };
+        if let Some(carrier) = self.carriers().port_type(ty) {
+            self.signal_initial_value(field, &carrier, init);
         }
     }
 
@@ -286,15 +318,20 @@ impl ModuleTyping<'_, '_> {
             && !self.state.modules.lets_open.contains_key(&binding)
             && let Some(item) = self.untyped_module_let(binding)
         {
+            self.type_headers_around(item);
             self.type_module_let(item);
         }
     }
 
-    /// The `let` item of a module body that binds `binding` and is not typed yet, outside generation (generation types its own).
+    /// The `let` item of a module body that binds `binding` and is not typed yet, one inside a generation included: the type of a signal of
+    /// the loop reads it before the `let`s are typed.
     pub(super) fn untyped_module_let(&self, binding: DeclarationId) -> Option<DeclarationId> {
         let item = self.state.design.declaration_data(binding).parent?;
         let DeclarationKind::Let(_) = self.state.design.declaration_data(item).kind else { return None };
-        let owner = self.state.design.declaration_data(item).parent?;
+        let mut owner = self.state.design.declaration_data(item).parent?;
+        while let DeclarationKind::Generation(_) = self.state.design.declaration_data(owner).kind {
+            owner = self.state.design.declaration_data(owner).parent?;
+        }
         (matches!(self.state.design.declaration_data(owner).kind, DeclarationKind::Module(_)) && !self.state.modules.lets_typed.contains(&item)).then_some(item)
     }
 
@@ -549,7 +586,7 @@ impl ModuleTyping<'_, '_> {
                 continue;
             };
             if self.state.design.is_bundle_owner(port_decl) {
-                self.connect_bundle(value, port_decl);
+                self.while_given(value, |this| this.connect_bundle(value, port_decl));
                 continue;
             }
             if kind.as_ref().is_some_and(|k| self.is_carrier_port_type(k)) {
@@ -559,7 +596,7 @@ impl ModuleTyping<'_, '_> {
             let kind = if is_core { kind } else { kind.and_then(|_| self.generics().port_type_given(written, Some(value))) };
             self.note_given_terms(value, kind.as_ref());
             match kind {
-                Some(carrier @ CheckedType::Carrier { .. }) => self.connect_carrier(value, dir, &carrier),
+                Some(carrier @ CheckedType::Carrier { .. }) => self.while_given(value, |this| this.connect_carrier(value, dir, &carrier)),
                 Some(array @ CheckedType::Array(..)) if array.is_carrier_element() => self.while_given(value, |this| this.connect_array(value, dir, &array)),
                 Some(expected @ CheckedType::Node(_)) => {
                     let Some(found) = self.expressions().infer(value) else { continue };
@@ -685,7 +722,7 @@ impl ModuleTyping<'_, '_> {
                 self.coded(file, "E0250", span, "`gnd` is connected to a port of a discrete nature (§6.1)".to_string(), "`gnd` at a discrete port");
             }
             (Some((decl, held @ CheckedType::Carrier { .. })), dir) => {
-                if held != port {
+                if !self.generics().carriers_meet(arg, held, port) {
                     let message = format!("a carrier of `{}` is connected to a port of `{}`", held.name(self.state.design), port.name(self.state.design));
                     self.coded(file, "E0251", span, message, "carrier of another type");
                 } else if dir == Some(crate::msl::ast::Direction::Out) {
@@ -795,7 +832,7 @@ impl ModuleTyping<'_, '_> {
             Some((decl, held)) if held.is_carrier_element() => {
                 if !self.same_shape(&held, port) {
                     self.shape_mismatch(file, span, &held, port);
-                } else if !self.same_elements(&held, port) {
+                } else if !self.generics().carriers_meet(arg, held.innermost(), port.innermost()) {
                     let message = format!("an array of `{}` is connected to a port of `{}`", held.name(self.state.design), port.name(self.state.design));
                     self.coded(file, "E0251", span, message, "array of another type");
                 } else if dir == Some(crate::msl::ast::Direction::Out) {
@@ -812,7 +849,7 @@ impl ModuleTyping<'_, '_> {
                     // an array of nodes written in place, `[a, b]`, connects element by element (§8.1.10)
                     if !self.same_shape(&found, port) {
                         self.shape_mismatch(file, span, &found, port);
-                    } else if !self.same_elements(&found, port) {
+                    } else if !self.generics().carriers_meet(arg, found.innermost(), port.innermost()) {
                         let message = format!("an array of `{}` is connected to a port of `{}`", found.name(self.state.design), port.name(self.state.design));
                         self.coded(file, "E0251", span, message, "array of another type");
                     }
@@ -842,11 +879,17 @@ impl ModuleTyping<'_, '_> {
         }
     }
 
-    /// Whether the innermost elements of two arrays of one shape are the same carrier or compatible nodes.
+    /// Whether `found`, the type of the carrier or the array the connection `at` names, is the type `port`: of the same levels, and its
+    /// innermost elements of the port's nature ([`GenericsSolver::carriers_meet`](crate::types::generics::GenericsSolver::carriers_meet)).
+    pub(super) fn reference_meets(&mut self, at: BodyExpressionId, found: &CheckedType, port: &CheckedType) -> bool {
+        self.same_shape(found, port) && self.generics().carriers_meet(at, found.innermost(), port.innermost())
+    }
+
+    /// Whether the innermost elements of two arrays of one shape may be the same carrier or are compatible nodes.
     pub(super) fn same_elements(&self, found: &CheckedType, port: &CheckedType) -> bool {
         match (found.innermost(), port.innermost()) {
             (CheckedType::Node(f), CheckedType::Node(p)) => crate::types::carrier::nature_identity::NatureIdentity::compatible(self.state.design, *p, *f),
-            (found, port) => found == port,
+            (found, port) => found.fits_by(port, &|term| term.is_known_in_a_body(self.state.design)),
         }
     }
 

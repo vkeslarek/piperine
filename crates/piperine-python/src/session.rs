@@ -30,6 +30,7 @@ use crate::analyses::{FourierSections, NativeFourier, NativeNoiseReport};
 use crate::control::{ControlArguments, ControlSections, StateSections, StopSections};
 use crate::design::NativeCompiledDesign;
 use crate::failure::{FailureMap, MappedFailure};
+use crate::gradients::{GradientSections, GradientSnapshot};
 use crate::metadata::NativeMetadata;
 use crate::record::{NativeRecord, NativeRecords};
 use crate::request::KeywordOverrides;
@@ -219,8 +220,8 @@ pub(crate) enum Answer {
 pub(crate) type NamedCounts = HashMap<&'static str, u64>;
 
 /// The sections of an outcome as the facade reads them: the noise report, the Fourier tables in print order, and the
-/// protocol's and the analog side's counts.
-pub(crate) type OutcomeSections = (Option<NativeNoiseReport>, Vec<FourierSections>, Option<(NamedCounts, NamedCounts)>);
+/// protocol's and the analog side's counts, and the gradients of a run that asked for them.
+pub(crate) type OutcomeSections = (Option<NativeNoiseReport>, Vec<FourierSections>, Option<(NamedCounts, NamedCounts)>, Option<GradientSections>);
 
 /// The counts of one transient as owned numbers, by name: the protocol's count of its steps and the
 /// analog side's count of its attempts.
@@ -232,12 +233,13 @@ pub(crate) struct StatisticsSnapshot {
 }
 
 impl StatisticsSnapshot {
-    /// The sections of `outcome`, of a session's run or of a point of a batch: its noise report, its Fourier tables
-    /// and the counts of its transient as `(protocol counts, analog counts)`.
+    /// The sections of `outcome`, of a session's run or of a point of a batch: its noise report, its Fourier tables,
+    /// the counts of its transient as `(protocol counts, analog counts)` and its gradients.
     pub(crate) fn sections(outcome: &RunOutcome) -> OutcomeSections {
         let counts = outcome.statistics.as_ref().map(StatisticsSnapshot::of).map(|snapshot| (snapshot.steps, snapshot.analog));
         let fourier = outcome.fourier.iter().map(NativeFourier::sections).collect();
-        (outcome.noise.clone().map(|report| NativeNoiseReport { report }), fourier, counts)
+        let gradients = outcome.gradients.as_ref().map(GradientSnapshot::sections);
+        (outcome.noise.clone().map(|report| NativeNoiseReport { report }), fourier, counts, gradients)
     }
 
     /// The counts of `statistics`.
@@ -658,8 +660,9 @@ impl NativeSession {
     }
 
     /// What the run gives beside its table: the report of a noise run, the Fourier tables of a run with the key
-    /// `fourier`, and how the steps of a transient were spent as `(protocol counts, analog counts)` by name. Before the run
-    /// and for any other analysis the report and the counts are `None` and there is no table.
+    /// `fourier`, how the steps of a transient were spent as `(protocol counts, analog counts)` by name, and the gradients of a
+    /// run with the key `gradients`. Before the run and for any other analysis the report and the counts are `None` and there
+    /// is no table; without the key the gradients are `None`.
     #[getter]
     fn outcome(&self, py: Python<'_>) -> PyResult<OutcomeSections> {
         let state = self.locked(py)?;
@@ -688,7 +691,8 @@ impl NativeSession {
 
     /// Sets the param `path` to `value` at `at`; a `str` is read as the param's type reads it.
     fn set(&self, py: Python<'_>, path: &str, value: &Bound<'_, PyAny>, at: &Bound<'_, PyAny>) -> PyResult<()> {
-        let value = ControlArguments::value(value, "set")?;
+        // `None` is the `none` of an `Option` param, the text the param's type reads
+        let value = if value.is_none() { HostValue::Text("None".to_string()) } else { ControlArguments::value(value, "set")? };
         let at = ControlArguments::at(at)?;
         self.action(py, Command::Set { path: path.to_string(), value, at })
     }

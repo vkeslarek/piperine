@@ -21,6 +21,7 @@ use crate::queue::Queue;
 use crate::run::DirtyOrder;
 use crate::settle::SettleCommits;
 use crate::store::Store;
+use crate::tangent::CarrierTangents;
 use crate::tick::DigitalTick;
 
 /// What `EngineDigital::set_aside` took, for `put_back`.
@@ -66,6 +67,8 @@ pub struct EngineAside {
     at_instant: bool,
     /// What the fused units' calls left for later microsteps.
     passes: FusedPasses,
+    /// The derivatives the nets hold: an analysis at an instant carries its own.
+    tangents: Option<CarrierTangents>,
 }
 
 impl EngineAside {
@@ -111,6 +114,7 @@ impl EngineDigital {
             due_commits: _,
             settled: _,
             reached: _,
+            tangents,
         } = self;
         EngineAside {
             store: EngineAside::exchange(store),
@@ -134,6 +138,7 @@ impl EngineDigital {
             continuation: *continuation,
             at_instant: std::mem::replace(at_instant, true),
             passes: std::mem::take(&mut plan.passes),
+            tangents: tangents.take(),
         }
     }
 
@@ -160,6 +165,7 @@ impl EngineDigital {
             continuation,
             at_instant,
             passes,
+            tangents,
         } = aside;
         self.store = store;
         self.queue = queue;
@@ -181,6 +187,7 @@ impl EngineDigital {
         self.continuation = continuation;
         self.at_instant = at_instant;
         self.plan.passes = passes;
+        self.tangents = tangents;
     }
 
     /// Whether the last instant entered is still to go on: it is suspended, or a commit is due at it.

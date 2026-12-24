@@ -4,6 +4,7 @@
 use piperine_ir::ValueType;
 use piperine_language::elaboration::Elaborator;
 use piperine_language::pom::Design;
+use piperine_language_fixtures::checked::CheckedSource;
 
 /// A `Top` with carriers of a `u8`, a `bool`, an option, a tuple and an array, the arguments of the calls below.
 struct ReferenceArguments;
@@ -33,11 +34,11 @@ impl ReferenceArguments {
     }
 
     /// The refusals, over `items`, of a commit of the `f64` `call` gives in a reaction of a `Top` with the params `x`, `z` and `y`, a `bool`:
-    /// the codes of the check, or each code of the elaboration with its message.
+    /// each code with its message.
     fn among_params(items: &str, call: &str) -> Vec<String> {
         let source = format!("{items}\nmodule Top() {{ x: f64 = 1.0; z: f64 = 2.0; y: bool = true; {} signal q: Bit<f64> = 0.0; }}\ndigital for Top {{ on clk.rise() {{ let local = 2.0f64; q <- {call}; }} }}\n", Self::SIGNALS);
         let design = Design::builder().source("top.msl", &source).build();
-        let mut found: Vec<String> = design.diagnostics().iter().map(|found| found.diagnostic.code.to_string()).collect();
+        let mut found: Vec<String> = design.diagnostics().iter().map(|found| format!("{} {}", found.diagnostic.code, found.diagnostic.message)).collect();
         if found.is_empty() {
             match Elaborator::new(&design).run("Top") {
                 Ok(ir) => assert!(ir.check().is_empty(), "{items} {call}: {:?}", ir.check()),
@@ -45,6 +46,12 @@ impl ReferenceArguments {
             }
         }
         found
+    }
+
+    /// Asserts that `call`, over `items`, is refused with `code` alone where [`Self::among_params`] writes it.
+    fn refused_among_params(items: &str, call: &str, code: &str) {
+        let found = Self::among_params(items, call);
+        assert!(matches!(found.as_slice(), [only] if only.split(' ').next() == Some(code)), "{items} {call}: {found:?}");
     }
 
     /// Asserts that `call`, over `items`, is refused with `code` alone.
@@ -163,7 +170,8 @@ fn a_value_is_no_carrier_of_an_open_type() {
     ReferenceArguments::refused(items, "f(3u8)", "E0180");
     ReferenceArguments::refused("fn f<T: Repr>(a: [Bit<T>; 2]) -> T { a[0] }", "f([b, 4])", "E0180");
     ReferenceArguments::refused("fn f<T: Repr, U: Repr>(a: Bit<(T, U)>) -> T { a.0 }", "f(b)", "E0180");
-    ReferenceArguments::refused("fn f<N: Discrete<u8>>(a: N) -> u8 { a }", "f(b + 1)", "E0180");
+    // a nature the bound writes: what is no carrier does not satisfy it (§5.3.12)
+    ReferenceArguments::refused("fn f<N: Discrete<u8>>(a: N) -> u8 { a }", "f(b + 1)", "E0187");
     // two carriers that hold different types give one `T`
     ReferenceArguments::refused("fn f<T: Repr>(a: Bit<T>, d: Bit<T>) -> T { a }", "f(b, w)", "E0180");
 }
@@ -319,7 +327,9 @@ fn a_parameter_bounded_by_shared_alone_has_the_other_drives() {
     }
     // a carrier of one drive has no other, and the bound says nothing of a history or of a value
     ReferenceArguments::refused("fn f<T: Repr, N: Shared<T>>(a: N) -> T { a.others() }", "f(b)", "E0187");
-    ReferenceArguments::refused("fn f<N: Shared<u8>>(a: N) -> u8 { a }", "true", "E0112");
+    // nothing calls the function, so the check of every item judges it
+    let handed_back = CheckedSource::standard_model_findings("fn f<N: Shared<u8>>(a: N) -> u8 { a }\nmodule Top() { }\n");
+    assert_eq!(handed_back.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0112"], "{handed_back:?}");
 }
 
 #[test]
@@ -333,10 +343,10 @@ fn a_param_name_is_a_reference_with_the_history_of_its_type() {
         assert_eq!(within(items, "f(x)"), Vec::<String>::new(), "{items}");
     }
     // a value is no param, a param holds the type it is declared with, and has no other trait of a nature
-    assert_eq!(within(plain, "f(x + 1.0)"), ["E0187"]);
-    assert_eq!(within(plain, "f(local)"), ["E0187"]);
-    assert_eq!(within("fn f<N: Changes<f64>>(a: N) -> f64 { 1.0 }", "f(y)"), ["E0187"]);
-    assert_eq!(within("fn f<N: Discrete<f64>>(a: N) -> f64 { a }", "f(x)"), ["E0187"]);
+    ReferenceArguments::refused_among_params(plain, "f(x + 1.0)", "E0187");
+    ReferenceArguments::refused_among_params(plain, "f(local)", "E0187");
+    ReferenceArguments::refused_among_params("fn f<N: Changes<f64>>(a: N) -> f64 { 1.0 }", "f(y)", "E0187");
+    ReferenceArguments::refused_among_params("fn f<N: Discrete<f64>>(a: N) -> f64 { a }", "f(x)", "E0187");
 }
 
 #[test]
@@ -349,8 +359,8 @@ fn an_array_written_in_place_of_param_names_is_an_array_of_references() {
     for (items, call) in [(first, "f([x, z])"), (first, "f([x; 2])"), (open, "f([x, z])"), (chosen, "f([x, z], b)")] {
         assert_eq!(ReferenceArguments::among_params(items, call), Vec::<String>::new(), "{items} {call}");
     }
-    assert_eq!(ReferenceArguments::among_params(first, "f([x, local])"), ["E0187"]);
-    assert_eq!(ReferenceArguments::among_params(first, "f([1.0, 2.0])"), ["E0187"]);
+    ReferenceArguments::refused_among_params(first, "f([x, local])", "E0187");
+    ReferenceArguments::refused_among_params(first, "f([1.0, 2.0])", "E0187");
 }
 
 #[test]
@@ -363,9 +373,9 @@ fn the_name_of_a_param_has_the_methods_of_an_impl_for_what_has_a_history() {
     }
     // a method of the value is reached after, and a value has no history
     assert_eq!(ReferenceArguments::among_params(past, "x.abs()"), Vec::<String>::new());
-    assert_eq!(ReferenceArguments::among_params(plain, "local.past()"), ["E0161"]);
-    assert_eq!(ReferenceArguments::among_params(plain, "Past::past(local)"), ["E0187"]);
-    assert_eq!(ReferenceArguments::among_params(plain, "y.past()"), ["E0161"]);
+    ReferenceArguments::refused_among_params(plain, "local.past()", "E0161");
+    ReferenceArguments::refused_among_params(plain, "Past::past(local)", "E0187");
+    ReferenceArguments::refused_among_params(plain, "y.past()", "E0161");
 }
 
 #[test]
@@ -394,11 +404,40 @@ fn a_field_of_a_bundle_literal_takes_an_array_of_carriers_written_in_place() {
         assert_eq!(ReferenceArguments::found(items, &format!("signal q: Bit<u8>; let k = {placed};")), [], "{items} {placed}");
     }
     let nodes = "struct P { a: [Electrical; 2] }\nmodule M(p: P) { }";
-    assert_eq!(ReferenceArguments::found(nodes, "signal s: Electrical; signal t: Electrical; let k = M(P { a: [s, t] });"), []);
+    assert_eq!(ReferenceArguments::found(nodes, "signal x: Electrical; signal y: Electrical; let k = M(P { a: [x, y] });"), []);
     // a value is no carrier, and neither is one of another type
     let alone = "struct P { in a: [Bit<u8>; 2] }\nmodule M(p: P) { }";
     ReferenceArguments::refused(alone, "M(P { a: [b, 3] })", "E0263");
     ReferenceArguments::refused(alone, "M(P { a: [w, w] })", "E0263");
+}
+
+#[test]
+fn a_whole_array_at_an_out_field_of_a_bundle_literal_is_handed_over() {
+    // §7 rule 8 with §8.1.11: the module placed drives every element, as at an array port
+    let items = "struct P { out a: [Bit<u8>; 2] = [0, 0] }\nmodule M(p: P) { }\nmodule In(in x: [Bit<u8>; 2]) { let k = M(P { a: x }); }";
+    assert_eq!(ReferenceArguments::found(items, "signal x: [Bit<u8>; 2]; let k = M(P { a: x });"), [], "the array needs no initial value of its own");
+    for (body, code) in [
+        ("signal x: [Bit<u8>; 2]; let k = M(P { a: x }); let l = M(P { a: x });", "E0220"),
+        ("signal x: [Bit<u8>; 2]; let k = M(P { a: x }); x[1] = b;", "E0220"),
+        ("signal x: [Bit<u8>; 2] = [0, 0]; let k = In(x);", "E0314"),
+    ] {
+        let found = ReferenceArguments::found(items, body);
+        assert!(!found.is_empty() && found.iter().all(|(found, _)| found == code), "{body}: {found:?}");
+    }
+}
+
+#[test]
+fn a_bundle_at_the_input_of_an_fn_bound_has_the_arguments_the_bound_writes() {
+    // §7 rule 14 with §8.4.5, of a named bundle, of an element of an array of them and of a literal
+    let items = |body: &str| format!("struct Q<T: Repr> {{ out a: Bit<Option<T>>, in b: Bit<Option<T>> }}\nmodule S(p: Q<u8>) {{ }}\nmodule W<K: Fn(Q<u8>)>(in e: Bit) {{ k: K; {body} }}");
+    let placed = "let placed = W::<_>(clk) { k: S { } };";
+    for body in ["signal q: Q<u8>; let s = k(q);", "signal q: [Q<u8>; 2]; let s = k(q[1]);", "signal q: Q<u8>; let s = k(Q { a: q.a, b: q.b });"] {
+        assert_eq!(ReferenceArguments::found(&items(body), placed), [], "{body}");
+    }
+    for (body, code) in [("signal q: Q<u16>; let s = k(q);", "E0251"), ("signal q: [Q<u16>; 2]; let s = k(q[1]);", "E0251"), ("signal q: Q<u8>; signal r: Bit<Option<u16>>; let s = k(Q { a: r, b: q.b });", "E0263")] {
+        let found = ReferenceArguments::found(&items(body), placed);
+        assert!(!found.is_empty() && found.iter().all(|(found, _)| found == code), "{body}: {found:?}");
+    }
 }
 
 #[test]

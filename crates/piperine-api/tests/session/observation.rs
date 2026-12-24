@@ -90,13 +90,15 @@ digital for Top {
 }
 ";
 
-/// Two potentials no node moves: `x` is 1 V all along, and `y` goes from −0.5 V to 0.5 V at 10 ns.
-const CROSSED_WITHOUT_A_NODE: &str = "module Top() { signal x: Tracked; signal y: Tracked; signal n: Bit<u8> = 0; }
-analog for Top { potential(x) +> 1.0; potential(y) +> n as f64 - 0.5; }
+/// Three potentials no node moves: `x` is 1 V all along, `y` goes from −0.5 V to 0.5 V at 10 ns, and `z`, of the time alone, passes
+/// zero at 23.45 ns.
+const CROSSED_WITHOUT_A_NODE: &str = "module Top() { signal x: Tracked; signal y: Tracked; signal z: Tracked; signal n: Bit<u8> = 0; }
+analog for Top { potential(x) +> 1.0; potential(y) +> n as f64 - 0.5; potential(z) +> 1e7 * now() - 0.2345; }
 digital for Top {
     on at(10n) { n <- 1; }
     on cross(x) { emit(\"constant\", t: now()); }
     on cross(y) { emit(\"carrier\", t: now()); }
+    on cross(z) { emit(\"time\", t: now()); }
 }
 ";
 
@@ -268,7 +270,7 @@ fn a_printed_let_makes_no_step_of_its_own() {
 
 #[test]
 fn a_printed_let_that_follows_the_time_has_the_rows_of_a_waveform() {
-    // Part V §17, the resolution T2 reads: `max_step` is the longest step of a run, so the value has a row at least each 2 ns
+    // Part V §15, T2: `max_step` is the longest step of a run, so the value has a row at least each 2 ns
     let [unprinted, printed] = [&[][..], &["cell.time"]].map(|print| Observation::stepped(COUNTED, print, &[], 2e-9).unwrap_or_else(|f| panic!("{f}")));
     assert_eq!(printed.records, unprinted.records, "printing `cell.time` moves a record");
     assert_eq!(unprinted.field("point", "t").len(), 2, "its steps are no time points");
@@ -316,6 +318,8 @@ fn a_crossing_no_node_moves_is_compiled_and_fires_where_its_carrier_takes_it() {
     // the solve at 10 ns reads the carrier before its change; the step after it, the shorter one of a jump, reads 0.5 V
     let crossed = run.field("carrier", "t");
     assert!(crossed.len() == 1 && crossed[0] > 10e-9 && crossed[0] < 12e-9, "{crossed:?}");
+    let timed = run.field("time", "t");
+    assert!(timed.len() == 1 && (timed[0] - 23.45e-9).abs() < 1e-12, "{timed:?}");
 }
 
 #[test]

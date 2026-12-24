@@ -6,8 +6,8 @@
 //! are the value laid out as a pin of its type holds it, decoded by that type: a scalar as `TableCell::decode` reads a
 //! carrier, a tuple, an array, a struct, an enum or an `Option` by its `CellShape`. A `let` of a nested block or of a type
 //! with no `Repr` is not listed, so its path names nothing (`E0801`, the fall-through of `Probe::resolve`). An explicit node
-//! (Part II §6 rule 19), which the solver holds no unknown for, is listed the same way, under the path of its signal: a run that names
-//! one is elaborated with an unknown for it (`StructuralOverrides::with_read_nodes`), so this is what a run that does not is told.
+//! (Part II §6 rule 19), which the solver holds no unknown for, is listed the same way, under the path of its signal: a run prints
+//! its value as it prints a `let`'s, and no unknown is made for it, so that a print changes nothing the solver computes.
 
 use piperine_ir::{InstanceHandle, Ir, Observable, ObservableScope, UnlistedPlacement, ValueType};
 use piperine_plan::BodyPlan;
@@ -38,7 +38,7 @@ impl ObservablePath {
     pub(crate) fn names_explicit_node(ir: &Ir, top: &str, entry: &str) -> bool {
         [entry.to_string(), format!("{top}.{entry}")].iter().any(|path| {
             let named = path.rmatch_indices('.').find_map(|(dot, _)| Some((ir.instance_at(&path[..dot])?, &path[dot + 1..])));
-            named.is_some_and(|(instance, name)| instance.body().observables().iter().any(|value| value.scope == ObservableScope::Signal && value.name == name))
+            named.is_some_and(|(instance, name)| instance.body().observables().iter().any(|value| value.signal_nature().is_some() && value.name == name))
         })
     }
 
@@ -77,8 +77,9 @@ impl ObservablePath {
         let value_type = ir.expression_type(body.observables()[k].expression).clone();
         let composite = matches!(value_type, ValueType::Tuple(_) | ValueType::Array(..) | ValueType::Struct(_) | ValueType::Enum(_));
         let shape = if composite { CellShape::of(ir, &value_type) } else { None };
-        let host_name = body.observables()[k].host_name();
-        Some(Ok(Probe::OperatingPointVariable { path: label, instance: instance.path().to_string(), name: host_name, value_type, shape }))
+        let is_signal = body.observables()[k].signal_nature().is_some();
+        let name = body.observables()[k].host_name();
+        Some(Ok(Probe::OperatingPointVariable { path: label, instance: instance.path().to_string(), name, value_type, shape, is_signal }))
     }
 
     /// The cell of the bytes the solver kept for the operating-point variable `label`, a value of `value_type`: a composite

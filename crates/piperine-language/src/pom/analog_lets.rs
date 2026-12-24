@@ -57,7 +57,7 @@ impl Design {
     }
 
     /// The statements of the behavior block `block` when it is an `analog` block.
-    fn analog_block_statements(&self, block: DeclarationId) -> Option<&[super::ids::BodyStatementId]> {
+    pub(crate) fn analog_block_statements(&self, block: DeclarationId) -> Option<&[super::ids::BodyStatementId]> {
         match &self.declaration_data(block).kind {
             DeclarationKind::Behavior(behavior) if behavior.kind == BehaviorKind::Analog => Some(&behavior.body),
             _ => None,
@@ -65,7 +65,7 @@ impl Design {
     }
 
     /// The binding of `statement` when it is a `let` of a single name.
-    fn single_name_let(&self, statement: super::ids::BodyStatementId) -> Option<DeclarationId> {
+    pub(crate) fn single_name_let(&self, statement: super::ids::BodyStatementId) -> Option<DeclarationId> {
         let BodyStatementKind::Let { pattern, .. } = &self.statement_node(statement).kind else { return None };
         match &self.pattern_node(*pattern).kind {
             BodyPatternKind::Identifier { binding, sub: None, .. } => Some(*binding),

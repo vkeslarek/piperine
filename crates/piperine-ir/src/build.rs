@@ -1,7 +1,7 @@
 //! `IrBuilder`: the only writer of an [`Ir`]. Ids are handed out in call order, which makes
 //! equal call sequences give equal IRs.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 mod error;
 pub(crate) mod fault_free;
@@ -10,6 +10,7 @@ pub use error::BuildError;
 
 use crate::real::IrReal;
 use crate::dependencies::DependenciesMemo;
+use crate::differentiate::GivenFunctions;
 use crate::model::reading::carrier_uses::CarrierUsesMemo;
 use crate::ids::{AggregateId, WideId, BodyId, ExpressionId, FunctionId, InstanceId, NatureId, IrNetId, NodeId, StatementId, IrTypeId};
 use crate::model::{ExternalBody, ObservableIndex, UnlistedObservable, UnlistedPlacement, ParamOrigin, AggregateData, WideData, CarrierWindow, ElementNames, EmptyArray, NodeAlias, NodeArray,
@@ -173,8 +174,9 @@ pub struct IrBuilder {
     texts: Vec<String>,
     /// The merges `merge_nodes` asked for, applied by `finish`.
     union: NodeUnion,
-    /// The tangent function of each function the differentiation made or is making.
-    tangents: BTreeMap<FunctionId, FunctionId>,
+    /// The tangent function of each function the differentiation made or is making, one for each set of functions the function is known
+    /// to be given.
+    tangents: BTreeMap<(FunctionId, GivenFunctions), FunctionId>,
     /// The function that gives the zero tangent of each enum that holds a value of itself.
     zero_tangents: BTreeMap<IrTypeId, FunctionId>,
     /// Where each name stands among the named `let`s of each body that lists one.
@@ -267,6 +269,7 @@ impl IrBuilder {
             node_arrays: Vec::new(),
             empty_arrays: Vec::new(),
             element_names: Vec::new(),
+            kept_initial_values: BTreeSet::new(),
             child_windows: Vec::new(),
             drives: Vec::new(),
             drive_locals: Vec::new(),
@@ -289,6 +292,7 @@ impl IrBuilder {
             merges: Vec::new(),
             reaches: Vec::new(),
             frozen_params: Vec::new(),
+            initial_params: Vec::new(),
             inflows: Vec::new(),
             child_params: Vec::new(),
             child_carriers: Vec::new(),
@@ -368,6 +372,12 @@ impl IrBuilder {
     /// Records how the elements of an array of carriers of `body` are named, when its element `k` is not `name[k]`.
     pub fn element_names(&mut self, body: BodyId, names: ElementNames) -> Result<(), BuildError> {
         self.body_data(body)?.element_names.push(names);
+        Ok(())
+    }
+
+    /// Records that the initial value of carrier `carrier` of `body` holds whoever drives it (`Body::keeps_initial_value`).
+    pub fn keep_initial_value(&mut self, body: BodyId, carrier: u32) -> Result<(), BuildError> {
+        self.body_data(body)?.kept_initial_values.insert(carrier);
         Ok(())
     }
 
@@ -475,6 +485,12 @@ impl IrBuilder {
     /// Records that a read of `body` took the value of a child's param at elaboration.
     pub fn frozen_param(&mut self, body: BodyId, frozen: FrozenParam) -> Result<(), BuildError> {
         self.body_data(body)?.frozen_params.push(frozen);
+        Ok(())
+    }
+
+    /// Records that an initial value of `body` took the value of its param `param` at elaboration.
+    pub fn initial_param(&mut self, body: BodyId, param: String) -> Result<(), BuildError> {
+        self.body_data(body)?.initial_params.push(param);
         Ok(())
     }
 
@@ -718,23 +734,43 @@ impl IrBuilder {
         self.function_data(id).map(|function| function.body)
     }
 
-    /// The tangent function of `function` the differentiation made or is making (`None` when none is made).
+    /// The tangent function of `function` the differentiation made or is making (`None` when none is made), for calls that are not known
+    /// to give it a function.
     pub fn tangent_function(&self, function: FunctionId) -> Option<FunctionId> {
-        self.tangents.get(&function).copied()
+        self.tangent_function_given(&(function, GivenFunctions::new()))
     }
 
-    /// Begins the tangent function of `function` before its body is written, so that a call of it inside its own body
-    /// (a recursive function, or two that call each other) has a function to target: it is `spec` with a placeholder
-    /// body, which [`IrBuilder::define_tangent`] replaces. Returns its id.
-    pub(crate) fn begin_tangent(&mut self, function: FunctionId, spec: BuildFunctionSpec) -> FunctionId {
+    /// The tangent function made for the calls that give the function of `call` the functions beside it.
+    pub(crate) fn tangent_function_given(&self, call: &(FunctionId, GivenFunctions)) -> Option<FunctionId> {
+        self.tangents.get(call).copied()
+    }
+
+    /// The name of the next tangent function of `function`, which is named `name`: each set of given functions has one of its own, and the
+    /// name of a function is the function's alone.
+    pub(crate) fn tangent_name(&self, function: FunctionId, name: &str) -> String {
+        match self.tangents.keys().filter(|(made, _)| *made == function).count() {
+            0 => format!("{name}$tangent"),
+            made => format!("{name}$tangent${made}"),
+        }
+    }
+
+    /// Begins the tangent function of the function of `call`, for the functions beside it, before its body is written, so
+    /// that a call of it inside its own body (a recursive function, or two that call each other) has a function to target:
+    /// it is `spec` with a placeholder body, which [`IrBuilder::define_tangent`] replaces. Returns its id.
+    pub(crate) fn begin_tangent(&mut self, call: (FunctionId, GivenFunctions), spec: BuildFunctionSpec) -> FunctionId {
         let reserved = self.function(spec);
-        self.tangents.insert(function, reserved);
+        self.tangents.insert(call, reserved);
         reserved
     }
 
     /// The function that gives the zero tangent of the enum `value` (`None` when none is made).
     pub(crate) fn zero_tangent(&self, value: IrTypeId) -> Option<FunctionId> {
         self.zero_tangents.get(&value).copied()
+    }
+
+    /// Whether `function` gives the zero tangent of an enum: every `f64` in what it returns is 0, whatever it is given.
+    pub(crate) fn gives_a_zero_tangent(&self, function: FunctionId) -> bool {
+        self.zero_tangents.values().any(|zero| *zero == function)
     }
 
     /// Begins the zero-tangent function of the enum `value` before its body is written, so that the body calls it on the
@@ -752,10 +788,10 @@ impl IrBuilder {
         data.body = body;
     }
 
-    /// Drops the tangent function of `function` whose making failed: the reservation is forgotten, and the design is
+    /// Drops the tangent function of `call` whose making failed: the reservation is forgotten, and the design is
     /// not built from a differentiation that failed.
-    pub(crate) fn abandon_tangent(&mut self, function: FunctionId) {
-        self.tangents.remove(&function);
+    pub(crate) fn abandon_tangent(&mut self, call: &(FunctionId, GivenFunctions)) {
+        self.tangents.remove(call);
     }
 
     /// Adds a statement to the IR and returns its id.

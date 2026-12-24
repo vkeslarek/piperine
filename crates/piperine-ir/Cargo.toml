@@ -6,6 +6,8 @@ description = "The Piperine IR: the elaborated design as an object model (arenas
 
 [dependencies]
 serde.workspace = true
+# the stack of a compile's stages (`compile_stack`)
+stacker = "0.1.25"
 
 [dev-dependencies]
 piperine-ir-fixtures = { path = "../piperine-ir-fixtures" }

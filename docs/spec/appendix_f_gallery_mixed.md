@@ -120,13 +120,15 @@ analog for SarAdc {
 | Instant | Trace |
 | --- | --- |
 | `start` rises at `(t_s, 0)` | A time point: the `SampleHold` reaction probes (§12.1.5, §17.2.2). It commits `held <- v(vin)`. |
-| `(t_s, 1)` | `held` applies and the first step after `t_s` reads it: a jump (§15.2). `vh` is the potential of a source with no state, so it steps. `cross` is compared across the jump (§13 rule 5). A crossing found there fires at `(t_s, 2)`, and `cmp` applies at `(t_s, 3)`. |
+| `(t_s, 1)` | `held` applies and the first step after `t_s` reads it: a jump (§15.2). `vh` is the potential of a source with no state, so it steps. `cross` is compared across the jump (§13 rule 5). A crossing found there fires at microstep 0 of that step (§15.2 rule 4), and `cmp` applies at its microstep 1. |
 | First `clk` edge with `start` high | The first reaction fires: `busy`, `bit ← 7`, `code ← 0x80`, `done ← false`. The second does not: it reads the old `busy` (§12.1.1). |
 | Each of the next eight edges | The second reaction reads `cmp` and `code`. It keeps or clears bit `bit`, and sets the next lower bit as the new trial. |
 | One microstep later | `code` applies; `Dac8` reads it: a jump. `cpar · v(core)` is a state and stays (§15.2.1). `v(src)` steps, and the flow through `rout` with it. |
 | Between edges | `v(vdac)` settles with time constant `rout · cpar`, 50 ps. If it passes `v(vh)`, the comparator's `cross` is located (§17.3) and `cmp` follows at the next microstep. |
 | Last edge (`bit == 0`) | `code <- kept; done <- true; busy <- false`. `code` changes only if bit 0 was cleared. |
 | Never together | `busy` separates the two reactions. If both guards held, source order would decide each level (§12.1.2). |
+
+> **Amendment.** (question 34, decided 2026-12-24 by delegation) F.1: the microsteps follow §15.2 rule 4. *(PARA REVISÃO)*
 
 **Semantics walkthrough: time points and analyses.**
 
@@ -251,8 +253,10 @@ module Pll(in fref: Bit, out clk: Bit) {
 | Jumps | Changes of `up` and `dn`, and the two jumps of each VCO wrap (D.3). |
 | Loop frequency | `vc` starts at 0 V: the VCO runs at `f0`, 1 GHz, and `fdiv` at 125 MHz. |
 | `Dc` | Singular, naming `vc` and `mid`: the truth about a charge-pump filter (§16). |
-| `Ac`, `Noise` | Their operating point fails the same way, also at a transient's last instant (§16.4.2). The loop is closed through discrete carriers and event times, so its response needs a periodic analysis (§16.3, G.30). |
+| `Ac`, `Noise` | Their operating point fails the same way. Run at a transient's last instant they solve no point: they are linearized around the transient's final solution and have a response (§16.4 rule 2). The loop is closed through discrete carriers and event times, so the response of the loop needs a periodic analysis (§16.3, G.30). |
 | Gradients | Edge times move with `kvco`, `f0`, `icp` and the filter params through the located VCO crossings (§23.3.2). |
+
+> **Amendment.** (question 56, decided 2026-12-24 by delegation) F.2: `ac` and `noise` at a transient's last instant follow §16.4 rule 2: they are not singular there. *(PARA REVISÃO)*
 
 ## F.3 DRAM array with a swappable cell
 

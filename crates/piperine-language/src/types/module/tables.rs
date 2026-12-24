@@ -18,6 +18,9 @@ pub(in crate::types) struct ModuleTables {
     /// The `let`s of module bodies already typed: a `let` is typed where it is first read, whatever its place in the body
     /// (§8.2: the items of a body appear in any order), and once.
     pub(super) lets_typed: BTreeSet<DeclarationId>,
+    /// The generations of module bodies whose range or condition is typed already: one is typed where the body reaches it, or earlier where a
+    /// `let` inside it is read, and once.
+    pub(super) headers_typed: BTreeSet<DeclarationId>,
     /// The placements whose arguments are being typed, innermost last.
     pub(super) placing: Vec<OpenPlacement>,
     /// The module-body `let`s read in their own value through an instance (§8.3.5, §14.15.3), each read typed as an `f64`:
@@ -48,6 +51,8 @@ pub(in crate::types) struct ModuleTables {
     pub(super) owned_nodes: Option<Rc<OwnedNodes>>,
     /// Whether a bundle `struct` is being named as the type of a handle (`references.rs`), where it is no refusal.
     pub(super) naming_bundle: bool,
+    /// The bundle ports and signals whose type is refused: their fields are typed by nothing.
+    pub(super) refused_bundles: BTreeSet<DeclarationId>,
     /// The instances of generic modules written so far, whose carriers' `Default`s are reached (`instance_defaults.rs`).
     pub(super) instances: Vec<super::instance_defaults::PlacedInstance>,
     /// The `emit` sites seen so far.

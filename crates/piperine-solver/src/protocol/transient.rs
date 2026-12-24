@@ -27,9 +27,11 @@
 pub(super) mod host;
 pub(super) mod host_run;
 mod instant_stage;
+pub(super) mod motion;
 mod operating_point;
 mod parts;
 mod retake;
+pub(super) mod tangents;
 
 use piperine_analog_solver::error::{AnalogError, Result, SolverDomain};
 
@@ -38,8 +40,10 @@ use host_run::RunHost;
 pub use host_run::ProtocolWaits;
 use instant_stage::StepInProgress;
 pub(crate) use parts::ProtocolParts;
+use tangents::RunGradients;
 use retake::JumpRetake;
 use super::cancel::CancelFlags;
+use super::gradient::TangentSolve;
 use super::sides::{
     EventNetId, AcceptedSolution, AdvanceOutcome, AnalogSide, SideAnalysisKind, AttemptOutcome, ClosedCrossings, DigitalSide, SideOrigin, InstantOutcome, ProposalBound, Restart, Tick,
 };
@@ -167,6 +171,8 @@ pub struct Protocol<'s, D: DigitalSide, A: AnalogSide> {
     step: Option<StepInProgress<D::Mark, A::Mark>>,
     /// What the host waits for, in a run it pauses; `None` in a run that goes to its stop.
     host: Option<RunHost>,
+    /// The derivatives the run carries; `None` in a run asked for none.
+    gradients: Option<RunGradients>,
 }
 
 /// What one analog attempt of a step came to.
@@ -231,9 +237,12 @@ impl<'s, D: DigitalSide, A: AnalogSide> Protocol<'s, D, A> {
     }
 
     /// Hands the observer the sides as they stand at `time`: after each flush, and for the start
-    /// of a transient (called by its driver).
+    /// of a transient (called by its driver). The row of the step is at the time the analog side keeps, or at `time` where it
+    /// keeps none; that of the stop is at the stop itself (§15).
     pub(crate) fn observe_step(&mut self, time: f64) {
-        StepView::observe(&mut self.observer, time, &self.discrete, &self.analog);
+        let gradients = self.gradients.as_ref().map(RunGradients::view);
+        let row = self.analog.step_time().unwrap_or_else(|| self.delivery.told_time(time));
+        StepView::observe(&mut self.observer, (row, time), &self.discrete, &self.analog, gradients);
     }
 
     /// Ends a transient with `AnalogError::Cancelled` after the first accepted step at which a flag of `flags` is
@@ -425,10 +434,11 @@ impl<'s, D: DigitalSide, A: AnalogSide> Protocol<'s, D, A> {
         if let Some(t) = self.finished {
             return Ok(Ended::Finish(t));
         }
-        self.deliver_held_settle();
+        self.deliver_held_settle()?;
         self.in_transient = true;
         let ended = self.stop_tick(stop).and_then(|stop_tick| {
             self.jump = JumpRetake::new(self.settle_delivered);
+            self.delivery.end_at(self.time(stop_tick), stop);
             self.transient_loop(stop_tick)
         });
         self.drop_settle_commits_at_stop();
@@ -489,6 +499,8 @@ impl<'s, D: DigitalSide, A: AnalogSide> Protocol<'s, D, A> {
                     }
                 }
             } else {
+                let due = self.due_motion(tick_c);
+                self.differentiate(TangentSolve::Step, due).map_err(|e| Self::at(t_c, e))?;
                 AcceptedSolution::default()
             };
             self.samples = accepted.samples;
@@ -683,6 +695,8 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
         let accepted = self.analog.accept().map_err(|e| Self::at(t_c, e))?;
         self.keep_analog_warnings(SideAnalysisKind::Transient);
         self.settle_delivered = false;
+        let due = self.due_motion(tick_c);
+        self.differentiate(TangentSolve::Step, due).map_err(|e| Self::at(t_c, e))?;
         for net in &accepted.fired {
             self.discrete.fire(*net, tick_c).map_err(|e| Self::at(t_c, e))?;
         }
@@ -729,11 +743,12 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<'_, D, A> {
     /// §15 S2 and S3: the settle commits the instant held reach the analog side now, so the solve
     /// that arrives at the next time point reads them; the integrator restarts from them, and that
     /// arriving step reads a jump (`settle_delivered`).
-    pub(super) fn deliver_settle_boundary(&mut self, unknowns: bool, outcome: &InstantOutcome) {
+    pub(super) fn deliver_settle_boundary(&mut self, unknowns: bool, outcome: &InstantOutcome) -> Result<()> {
         if unknowns && !outcome.settle_boundary.is_empty() {
-            self.analog.deliver(&outcome.settle_boundary, Restart::Integrator);
+            self.deliver(&outcome.settle_boundary, Restart::Integrator)?;
             self.settle_delivered = true;
         }
+        Ok(())
     }
 
     /// §15 S6: a settle commit made at the stop time is dropped, and no step follows to read it.

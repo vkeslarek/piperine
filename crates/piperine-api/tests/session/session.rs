@@ -485,8 +485,7 @@ fn a_value_with_a_written_repr_is_shown_as_its_levels_and_not_set_by_text() {
         other => panic!("E0802, found {other:?}"),
     }
     let table = session.run(&mut Ignore).unwrap_or_else(|f| panic!("{f}"));
-    let row = &table.rows[0];
-    let shown = |name: &str| row[table.columns.iter().position(|column| column == name).unwrap_or_else(|| panic!("no column {name}: {:?}", table.columns))].clone();
+    let shown = |name: &str| table.rows.iter().find(|row| row[0] == TableCell::Text(name.into())).unwrap_or_else(|| panic!("no row {name}: {:?}", table.rows))[1].clone();
     assert_eq!(Typed::literal(shown("Top.l.net")), "[Bool(true), Bool(true)]");
     assert_eq!(Typed::literal(shown("Top.l.pair")), "Pair { g: [Bool(true), Bool(false)], n: Integer(5) }");
     assert_eq!((shown("Top.l.net[1]"), shown("Top.l.pair.g[1]")), (TableCell::Bool(true), TableCell::Bool(false)));

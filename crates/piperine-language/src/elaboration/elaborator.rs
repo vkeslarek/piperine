@@ -29,7 +29,7 @@ use crate::elaboration::functions::FunctionLowering;
 use crate::elaboration::structure::StructureLowering;
 use crate::elaboration::value::ValueLowering;
 
-use piperine_ir::{BodyId, Ir, IrBuilder};
+use piperine_ir::{BodyId, CompileStack, Ir, IrBuilder};
 
 use super::constants::{Bindings};
 use super::digital::loops::DriveLoops;
@@ -70,6 +70,11 @@ impl<'d> Elaborator<'d> {
 
     /// [`run_with`](Self::run_with), and what the run cost ([`RunStatistics`]).
     pub fn run_with_statistics(self, top: &str, overrides: &StructuralOverrides) -> (Result<Ir, Vec<DesignDiagnostic>>, RunStatistics) {
+        CompileStack::run(|| self.run_on_its_stack(top, overrides))
+    }
+
+    /// [`run_with_statistics`](Self::run_with_statistics), on the stack of a compile.
+    fn run_on_its_stack(self, top: &str, overrides: &StructuralOverrides) -> (Result<Ir, Vec<DesignDiagnostic>>, RunStatistics) {
         let mut statistics = RunStatistics::default();
         let types = match Types::check(self.design, top) {
             Ok(types) => types,
@@ -108,6 +113,8 @@ pub struct RunStatistics {
     pub dependency_tables: usize,
     /// How many statements the slices of those blocks kept, all together: the work of their backward work lists.
     pub slice_steps: usize,
+    /// How many expressions the searches for explicit nodes read (Part II §6 rule 19): for each candidate, those its value reaches, each once.
+    pub explicit_steps: usize,
 }
 
 /// One run: its state and the order of its passes. A concern's lowering is a view of it (`values`, `functions`, `analog`,
@@ -164,6 +171,7 @@ impl<'d, 't> Elaboration<'d, 't> {
         let result = self.elaborate(top);
         statistics.dependency_tables += self.state.structure.blocks.tables_built();
         statistics.slice_steps += self.state.structure.blocks.slice_steps();
+        statistics.explicit_steps += self.state.structure.explicit_steps;
         statistics.shadow_statements += self.state.statistics.shadow_statements;
         statistics.tangent_statements += self.state.statistics.tangent_statements;
         (result, std::mem::take(&mut self.state.structure.nested_demands))

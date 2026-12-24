@@ -176,8 +176,9 @@ impl AnalogLowering<'_, '_, '_> {
         found
     }
 
-    /// The nodes of the body whose potentials are values a module contributes: the parts of its published `let`s and its signals, the module
-    /// being the one lowered, an operator it places or a child it reaches into. Each comes with the frame of that module and the `let` or
+    /// The nodes of the body whose potentials are values a module contributes: the parts of its published `let`s and its signals of a
+    /// signal-flow nature (§6 rule 19), the module being the one lowered, an operator it places or a child it reaches into. The potential of
+    /// a conservative node is a result of the solve, whatever contributes to it. Each comes with the frame of that module and the `let` or
     /// the signal: an array or a bundle for a node of one.
     pub(super) fn contributed_nodes(&mut self) -> BTreeMap<u32, (usize, DeclarationId)> {
         let mut found = BTreeMap::new();
@@ -190,7 +191,8 @@ impl AnalogLowering<'_, '_, '_> {
             }
             let signals = self.contributed_signals(self.state.structure.frames[frame].module);
             if !signals.sources.is_empty() {
-                found.extend(self.nodes_of_contributed(frame, &signals).into_iter().map(|(node, signal)| (node, (frame, signal))));
+                let nodes = self.nodes_of_contributed(frame, &signals);
+                found.extend(nodes.into_iter().filter(|(node, _)| self.is_signal_flow_node(*node)).map(|(node, signal)| (node, (frame, signal))));
             }
         }
         found

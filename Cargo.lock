@@ -2399,6 +2399,7 @@ dependencies = [
  "piperine-ir-fixtures",
  "serde",
  "serde_json",
+ "stacker",
 ]
 
 [[package]]

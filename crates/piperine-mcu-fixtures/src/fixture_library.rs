@@ -35,6 +35,8 @@ impl McuFixtureLibrary {
     pub const NEWER_MINOR: &'static str = "cosim_newer_minor";
     /// The firmware library `mcu_starts`: the smallest firmware that counts its starts, alone, with a thread or with `thread::current`.
     pub const STARTS: &'static str = "mcu_starts";
+    /// The library `cosim_level`: the device with real ports, which doubles a level.
+    pub const LEVEL: &'static str = "cosim_level";
     /// The firmware library `mcu_blink`: toggles GPIO 0 every 1 ms.
     pub const BLINK: &'static str = "mcu_blink";
     /// The firmware library `mcu_reader`: toggles GPIO 0, reads GPIO 1 and the ADC on GPIO 2 and prints both.

@@ -7,6 +7,7 @@ pub mod aside;
 pub mod crossing_gate;
 pub mod instant;
 pub mod observed;
+mod tangent;
 
 use std::borrow::Cow;
 use std::sync::Arc;
@@ -25,6 +26,10 @@ use crate::queue::{Instant, Pending, PendingKind, Queue, QueueMark, QueueWriter}
 use crate::run::{InstantEnvironment, DirtyContent, DirtyOrder, FunctionRun};
 use crate::settle::SettleCommits;
 use crate::store::{Store, StoreMark};
+use crate::tangent::CarrierTangents;
+use crate::tangent::commit::CommitTangents;
+use crate::tangent::held::WrittenPlace;
+use crate::tangent::position::TangentPosition;
 use crate::tick::DigitalTick;
 use crate::error::DigitalError;
 use crate::landing::TimePointRule;
@@ -126,6 +131,8 @@ struct EnginePosition {
     settle_commits: SettleCommits,
     /// What the fused units' calls left for later microsteps of the instant it was taken in.
     passes: FusedPasses,
+    /// The derivatives of a run with gradients; `None` in any other.
+    tangents: Option<TangentPosition>,
 }
 
 impl EnginePosition {
@@ -142,6 +149,7 @@ impl EnginePosition {
             settle_ran: engine.settle_ran,
             settle_commits: engine.settle_commits.clone(),
             passes: engine.plan.passes.clone(),
+            tangents: engine.tangents.as_ref().map(TangentPosition::of),
         }
     }
 
@@ -157,6 +165,8 @@ impl EnginePosition {
         engine.settle_ran = self.settle_ran;
         engine.settle_commits = self.settle_commits.clone();
         engine.plan.passes = self.passes.clone();
+        let current = engine.tangents.take();
+        engine.tangents = self.tangents.as_ref().map(|position| position.restore(current));
     }
 }
 
@@ -269,6 +279,8 @@ pub struct EngineDigital {
     pub(crate) settled: SettledNets,
     /// The nets an instant fired and the analog-read nets it changed: reused from instant to instant.
     pub(crate) reached: ReachedNets,
+    /// The derivatives the nets hold; `None` in a run with no gradient.
+    pub(crate) tangents: Option<CarrierTangents>,
     /// What changed of the nets only a variable of the host reads.
     pub(crate) observed: ObservedNets,
 }
@@ -313,6 +325,7 @@ impl EngineDigital {
             due_commits: Vec::new(),
             settled: SettledNets::default(),
             reached: ReachedNets::default(),
+            tangents: None,
             observed: ObservedNets::default(),
         }
     }
@@ -367,6 +380,9 @@ impl EngineDigital {
         self.suspended = None;
         self.settle_ran = None;
         self.opened_by_settle = None;
+        if let Some(tangents) = &mut self.tangents {
+            tangents.begin_on(&self.plan);
+        }
         for (i, net) in self.plan.nets.iter().enumerate() {
             // An array net's initial commit changes every element in its microstep without writing one (part IV
             // §13 rule 6, §5.1.8): the store stamps it, and no element is materialized.
@@ -395,6 +411,7 @@ impl EngineDigital {
                 made: (tick, 0),
                 call: self.call,
                 due: (tick, 0),
+                tangent: self.tangents.as_ref().map(|tangents| tangents.of_host(&WrittenPlace { net: DigitalNetId(i as u32), element: None, bytes: 0..net.size, whole: true }, true)),
             };
             self.queue.push(pending, false);
         }
@@ -409,6 +426,7 @@ impl EngineDigital {
         for net in self.plan.analysis().start_nets().to_vec() {
             self.fire(net, tick)?;
         }
+        self.refresh_tangents();
         Ok(())
     }
 
@@ -490,7 +508,11 @@ impl EngineDigital {
     /// suspension it made them in.
     /// Refused inside a microstep a fused unit already ran ahead of, in an instant suspended before its end: the unit
     /// would not see it.
+    /// In a run with gradients a force is refused: it cuts what it holds from the params.
     pub(crate) fn push_host(&mut self, entry: HostEntry<'_>, at: DigitalTick) -> Result<(), DigitalError> {
+        if entry.kind != PendingKind::Commit && self.tangents.is_some() {
+            return Err(DigitalError::HostWrite { net: self.plan.nets[entry.net.0 as usize].name.clone(), reason: "a force has no place in a run with gradients: it cuts what it holds from the params" });
+        }
         let due = self.host_due(at);
         let ended = self.last_run.is_some_and(|(tick, _)| tick == at);
         if due.1 > 0 && !ended && self.plan.passes.reaches(due.1) {
@@ -511,9 +533,21 @@ impl EngineDigital {
             made: self.host_due(self.now),
             call: self.call,
             due,
+            tangent: self.host_tangents(&entry),
         };
         self.queue.push(pending, false);
+        self.refresh_tangents();
         Ok(())
+    }
+
+    /// How the commit `entry` of the host's moves, in a run with gradients: as the seeds say of a param and of the first value of a
+    /// carrier, and not at all otherwise.
+    fn host_tangents(&self, entry: &HostEntry<'_>) -> Option<Box<CommitTangents>> {
+        let tangents = self.tangents.as_ref()?;
+        let seeded = self.plan.nets[entry.net.0 as usize].param || self.store.is_first(entry.net);
+        let end = entry.offset + entry.bytes.len() as u32;
+        let place = WrittenPlace { net: entry.net, element: entry.element, bytes: entry.offset..end, whole: false };
+        Some(tangents.of_host(&place, seeded))
     }
 
     /// The instant what the host does at tick `at` is due at: microstep 0, or the microstep a suspended instant
@@ -608,11 +642,13 @@ impl EngineDigital {
     /// point, before it runs the instant.
     pub fn land_settle_commits(&mut self, tick: DigitalTick) {
         self.settle_commits.land(tick, &mut self.queue);
+        self.refresh_tangents();
     }
 
     /// Forgets the held settle commits: the stop time was reached or the last sweep point ran (§15 S6).
     pub fn drop_settle_commits(&mut self) {
         self.settle_commits.drop_all();
+        self.refresh_tangents();
     }
 
     /// Whether a settle commit is held, waiting for the next time point.
@@ -634,6 +670,9 @@ impl EngineDigital {
         {
             self.suspended = Some((at, if next_microstep { last + 1 } else { last }));
             self.passing.consume();
+            if let Some(tangents) = &mut self.tangents {
+                tangents.forget_passing();
+            }
         }
     }
 

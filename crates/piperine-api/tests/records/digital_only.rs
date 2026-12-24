@@ -97,3 +97,18 @@ fn a_finish_ends_the_run_ok_when_the_sim_stream_is_not_kept() {
     assert!((ended - 2e-6).abs() <= 1e-12, "the table ends at the finish instant: {last:?}");
     assert!(records.iter().all(|r| r.stream == "edge"), "only the kept stream is delivered: {records:?}");
 }
+
+#[test]
+fn the_last_row_and_the_records_of_the_stop_are_at_the_stop_itself() {
+    // Part V §15: a run ends at the stop. 1 us is 1e9 ticks of 1 fs, whose product is 1.0000000000000002e-6 s; the row and
+    // the record made there both say 1e-6, whether or not the design has an unknown
+    let ticker = "module Source(p: Electrical) {}\nanalog for Source { v(p) +> 1.0; }\nmodule Ticker() {}\ndigital for Ticker { on at(1u) { emit(\"end\", hit: 1); } }\n";
+    let unknown = "module Blinky() {\n    signal clk: Bit;\n    pub signal count: Bit<u8>;\n    let osc = Osc(clk) { f: 1M };\n    let ctr = Counter(clk, count);\n";
+    for body in ["    let end = Ticker();\n", "    signal a: Electrical;\n    let v = Source(a);\n    let end = Ticker();\n"] {
+        let source = BLINKY.replace(unknown, &format!("{unknown}{body}")) + ticker;
+        let (table, records) = DigitalRun::run_source(&source, 1e-6, None).unwrap_or_else(|f| panic!("{f}"));
+        assert_eq!(table.rows.last().expect("a table with rows")[0], TableCell::Real(1e-6), "{body}");
+        let ends: Vec<Option<f64>> = records.iter().filter(|r| r.stream == "end").map(|r| r.time).collect();
+        assert_eq!(ends, [Some(1e-6)], "{body}");
+    }
+}

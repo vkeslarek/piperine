@@ -297,6 +297,7 @@ impl StructureLowering<'_, '_, '_> {
         frame.call = Some(call);
         frame.prefix = prefix;
         frame.params = bound;
+        frame.initial_params = folded.initial;
         frame.deferred_params = folded.deferred;
         frame.unrolled = scope.values.unrolled.clone();
         frame.loop_ordinals = scope.values.loop_ordinals.clone();
@@ -352,8 +353,11 @@ impl StructureLowering<'_, '_, '_> {
             frame.inputs.insert(*port, argument);
             // an argument that folds over the caller's params is the value the input holds in the frame too, so what the frame
             // folds that reads the input (the initial value of a signal or a carrier) reads that value, never "a node"
-            if let Some(constant) = argument.and_then(|argument| self.state.constants.value(argument, caller).ok()) {
+            let Some(argument) = argument else { continue };
+            if let Ok(constant) = self.state.constants.value(argument, caller) {
                 frame.params.insert(*port, constant);
+            } else if let Ok(constant) = self.state.constants.value(argument, &caller.for_initial_values()) {
+                frame.initial_params.insert(*port, constant);
             }
         }
     }
@@ -414,7 +418,10 @@ impl StructureLowering<'_, '_, '_> {
         for (port, carriers) in &connections.resolved {
             self.digital().adopt_drives(index, *port, carriers.clone());
         }
+        // the types of the module's carriers read its own params
+        let outer_params = self.elaboration.state.constants.set_frame_params(self.frame_bindings(index));
         self.digital().lower_carriers(index, module);
+        self.state.constants.set_frame_params(outer_params);
         for handed in &connections.windows {
             self.drive_window(scope, index, handed);
         }
@@ -434,12 +441,14 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// The elements of the caller's array the `out` port of `handed` is given, each defined as what the port's own carrier in the frame
-    /// `frame` holds: the instance holds their drive, and they start at the port's initial value (§5.2.6).
+    /// `frame` holds: the instance holds their drive, and they start at the port's initial value (§5.2.6), or at the one the field of
+    /// the caller's bundle they are writes (§7 rule 10).
     fn drive_window(&mut self, scope: &ElaboratorScope, frame: usize, handed: &HandedWindow) {
         // a port of length 0 holds no element
         let Some(own) = self.state.structure.frames[frame].carriers.get(&handed.port).copied() else { return };
         let HandedWindow { argument, carrier, window, .. } = *handed;
         let span = self.state.design.expression_node(argument).span;
+        self.digital().keep_initial_value_of_window(own, (carrier, window));
         self.state.digital.structure.handed.push((carrier, Some(window)));
         let reach = ElementReach::of_window(Some(window));
         self.state.digital.structure.drive_sites.push(DriveSite { carrier, reach, fields: Vec::new(), way: DriveWay::Handed, file: scope.values.file, span });
@@ -525,7 +534,7 @@ impl StructureLowering<'_, '_, '_> {
         Some(scope.values.enter_callee(file, node.span))
     }
 
-    /// The `where` of every param a hoisted placement deferred, judged at elaboration over the defaults (`deferred_where.rs`) and
+    /// The `where` of every param a hoisted placement deferred, kept for each instance of the body to judge (`deferred_where.rs`) and
     /// lowered in the frame of its placement (it reads the deferred values in place, over the placer's params): once for each placer
     /// param it reads, whose check holds it, with the index of that param and the name of the param it judges. The run makes the
     /// check when it starts (`E0317`, §8.1.1).
@@ -533,7 +542,8 @@ impl StructureLowering<'_, '_, '_> {
         let conditions = std::mem::take(&mut self.state.structure.deferred_conditions);
         let mut lowered_conditions = Vec::new();
         for (frame, deferred) in conditions {
-            self.judge_deferred_condition(frame, &deferred);
+            let placed = self.placed_condition(frame, &deferred);
+            self.state.structure.placed_conditions.extend(placed);
             let Some(first) = self.lower_in_frame(scope, frame, deferred.condition) else { continue };
             // the check belongs to every placer param that makes the condition true or false: each one it reads
             let mut blamed: Vec<u32> = self.body_params_read(first).into_iter().collect();

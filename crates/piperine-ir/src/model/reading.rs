@@ -405,6 +405,11 @@ impl<'a> Body<'a> {
         &self.data().frozen_params
     }
 
+    /// The names of the params an initial value of this body reads and that are not structural.
+    pub fn initial_params(&self) -> &'a [String] {
+        &self.data().initial_params
+    }
+
     /// The `p.inflow()` ammeters, one per port.
     pub fn inflows(&self) -> &'a [Inflow] {
         &self.data().inflows
@@ -544,6 +549,12 @@ impl<'a> Body<'a> {
     /// How the elements of the array of carriers `name` are named, when its element `k` is not `name[k]`.
     pub fn element_names(&self, name: &str) -> Option<&'a ElementNames> {
         self.data().element_names.iter().find(|names| names.name == name)
+    }
+
+    /// Whether the initial value of carrier `c` holds whoever drives it: it is the one a bundle's field writes (part II §7
+    /// rule 10), so it comes before the one an `out` port that holds the drive gives (§5.2.6).
+    pub fn keeps_initial_value(&self, c: u32) -> bool {
+        self.data().kept_initial_values.contains(&c)
     }
 
     /// The arrays of nodes: each names consecutive entries of the body's nodes.
