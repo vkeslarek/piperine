@@ -20,6 +20,7 @@ module Top() {
     signal node: Electrical;
     signal scaled: Electrical;
     signal placed: Electrical;
+    signal clocked: Electrical;
     signal d: Bit<u8> = 4;
     signal e: Bit<u8>;
     signal order: Bit<u8> = 0;
@@ -33,6 +34,7 @@ module Top() {
 analog for Top {
     let x = shared + 1.0;
     v(node) +> x;
+    v(clocked) +> now() * 1.0e9;
 }
 
 analog for Top {
@@ -70,7 +72,7 @@ digital for Top {
     on at(2n) {
         require("10/4 order", order == 2);
         require("10/8", twice == 1);
-        require("10/10", v(node) == 5.0);
+        require("10/10", (v(clocked) - 2.0).abs() < 1.0e-9);
         require("10/9", v(node) == 5.0);
     }
 }

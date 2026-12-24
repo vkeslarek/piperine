@@ -11,7 +11,7 @@ module Top() {
     signal crossings: Bit<u8> = 0;
     signal falls: Bit<u8> = 0;
     signal starts: Bit<u8> = 0;
-    signal rose: Bit = false;
+    signal rose: Bit = true;
     signal lanes: [Bit; 2] = [false; 2];
     signal element: Bit<u8> = 0;
     signal gated: Bit<u8> = 0;

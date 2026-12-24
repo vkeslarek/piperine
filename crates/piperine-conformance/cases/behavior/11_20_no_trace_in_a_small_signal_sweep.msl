@@ -1,14 +1,13 @@
 //! items: 11/20
 //! expect: run ac top=Top from=1k to=10k per_decade=10 print=Top.a
-//! record: 11/20: trace count 2
-//! record: 11/20: trace[0].f is 0 within FUNCTION_GRID
-//! record: 11/20: trace[1].f is 0 within FUNCTION_GRID
+//! record: 11/20: swept count 0
 
-// The two records are of the two evaluations of the operating point, where `freq()` is 0. The sweep has eleven points and writes none.
+// A trace of the stream `swept` is written by an evaluation that sees a frequency above 0. The sweep has eleven points: were the block run at
+// one, its records would be there. The operating point is the only solve that evaluates it, and `freq()` is 0 there.
 module Top() {
     signal a: Electrical;
 }
 analog for Top {
     v(a) +> 1.0 + ac_stim(1.0);
-    emit("trace", f: freq());
+    if freq() > 0.0 { emit("swept", f: freq()); }
 }

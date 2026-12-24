@@ -4,7 +4,7 @@
 10/2	refusable	3e01115d99ec358e	case:behavior/section_10.msl	case:behavior/10_02_private_item_of_instance.msl	
 10/3	value	226dfa4f1e8a0eb5	case:behavior/10_03_block_words_as_names.msl	value	
 10/4	value	5ace91fe30691b5e	case:behavior/section_10.msl	value	
-10/5	refusable	5a8af0402cff7f56	case:behavior/section_10.msl	case:behavior/10_05_block_of_no_module.msl;case:behavior/10_05_block_of_extern_module.msl	
+10/5	refusable	5a8af0402cff7f56	case:behavior/section_10.msl	case:behavior/10_05_block_of_no_module.msl;case:behavior/10_05_block_of_extern_module.msl;case:behavior/10_05_block_of_a_std_module.msl	
 10/6	refusable	273f70cc297af1e6	case:behavior/section_10.msl	case:behavior/10_06_other_names.msl	
 10/7	refusable	c04acb60a26aba68	case:behavior/section_10.msl;test:piperine-language/elab_analog::analog::two_analog_blocks_keep_their_locals_apart	case:behavior/10_07_local_of_other_block.msl	
 10/8	refusable	81306d1b52370515	case:behavior/section_10.msl	case:behavior/10_08_commit_in_analog.msl;case:behavior/10_08_contribution_in_reaction.msl;case:behavior/10_08_contribution_in_fn.msl;case:behavior/10_08_call_statement_in_module_body.msl;test:piperine-language/msl::errors::statements_of_the_wrong_block_kind_report_e0404	
@@ -12,7 +12,7 @@
 note 10/1	definition	336b6ab760131b40	-	-	see 10/6
 note 10/2	definition	4b462eda37c6a1e8	-	-	see 10/4, 10/7
 note 10/3	definition	6df59b280216982f	-	-	see 10/8
-10/10	value	a1eff311ffaac5cf	case:behavior/section_10.msl	value	
+10/10	value	a1eff311ffaac5cf	case:behavior/section_10.msl;case:behavior/12_1_21_a_sweep_has_no_time.msl	value	
 10/11	value	ca5fb8adc2db7a7d	case:behavior/section_10.msl	value	
 11/1	refusable	18ee727b1f3995e8	case:behavior/section_11.msl;test:piperine-api/records::traces::a_field_that_assigns_a_local_reads_the_whole_flow;test:piperine-parity/source_behavior::switch::two_enabled_flow_arms_sum	case:behavior/11_01_flow_cycle.msl	
 11/3	refusable	3a4704997d999e47	case:behavior/section_11.msl;test:piperine-language/elab_structure::structure::a_fixed_zero_potential_branch_merges_its_nodes;test:piperine-language/elab_structure::structure::a_selector_on_a_carrier_or_the_environment_keeps_the_flow_unknown	case:behavior/11_03_probe_selects_kind.msl	
@@ -24,30 +24,30 @@ note 10/3	definition	6df59b280216982f	-	-	see 10/8
 11/10	refusable	7968986fec27a4ff	case:behavior/section_11.msl;test:piperine-language/elab_analog::analog::a_reversed_pair_negates_its_addends	case:behavior/11_10_branch_to_itself.msl	
 11/11	refusable	61f63dbd505cd36b	case:behavior/section_11.msl	case:behavior/11_11_flow_on_signal_flow.msl	
 11/12	refusable	2f213a08baa7f173	case:behavior/section_11.msl;test:piperine-parity/source_behavior::bound_locals::every_site_in_a_for_with_a_constant_trip_count_is_one_site_per_copy	case:behavior/11_12_contribution_in_variable_loop.msl	
-11/13	refusable	91d8f93a8343cbb8	case:behavior/section_11.msl	case:behavior/11_13_logic_read_directly.msl	
+11/13	value	91d8f93a8343cbb8	case:behavior/section_11.msl	value	that a Logic read directly is refused is not judged: §3.3.6 says E0180 and the error table of §11 says E0417 for it; the text waits for the user, so no code is pinned
 11/14	refusable	76ca42f1ba45c5db	case:behavior/section_11.msl	case:behavior/11_14_indirect_contribution.msl	
-note 11/1	definition	8af5e47728903784	-	-	see 11/3
-note 11/2	definition	2f24e632220bda85	-	-	see 11/3
+note 11/1	refusable	8af5e47728903784	case:behavior/section_11.msl	case:behavior/11_03_flow_selector_on_a_probe.msl	
+note 11/2	value	2f24e632220bda85	case:behavior/section_11.msl	value	
 note 11/3	definition	c39ae1ab013048c2	-	-	see 11/10, 11/12
 note 11/4	definition	b7723453fdb06023	-	-	see 11/13
 11/2	refusable	eb6b5c3bc7f0fb63	case:behavior/section_11.msl	case:behavior/11_02_both_kinds_by_param.msl;test:piperine-parity/source_behavior::switch::both_kinds_enabled_in_one_solve_fail_with_e0418	
 11/4	value	fdd4289cb23ee9ec	case:behavior/section_11.msl;test:piperine-parity/source_behavior::switch::an_untaken_contribution_leaves_the_branch_with_zero_flow	value	
-11/15	value	9689a7a568c4b41d	case:behavior/section_11.msl	value	
+11/15	value	9689a7a568c4b41d	case:behavior/11_15_locals_and_iterates.msl;case:behavior/section_11.msl	value	
 11/16	value	50ff2d1d4a3cba0e	case:behavior/section_11.msl	value	
-11/17	value	d074dca2988acdbe	case:behavior/section_11.msl;test:piperine-parity/source_behavior::switch::an_ac_sweep_takes_the_switch_kind_with_static_false	value	
+11/17	value	d074dca2988acdbe	case:behavior/section_11.msl;test:piperine-parity/source_behavior::switch::an_ac_sweep_takes_the_switch_kind_with_static_false;case:behavior/14_5_across_a_jump.msl	value	
 11/18	value	d61caf14606e0dac	test:piperine-parity/source_behavior::switch::a_switch_changes_kind_at_the_step_after_the_instant	value	
 11/19	refusable	6d360f3ac17ac19b	case:behavior/section_11.msl	case:behavior/11_19_non_finite_contribution.msl;test:piperine-parity/boundary::run_errors::a_nan_contribution_from_source_is_e0507	
-11/20	value	f1a5c96a74c9fb73	test:piperine-api/records::traces::no_record_is_of_an_evaluation_before_the_params_are_known;test:piperine-api/session::a_recursion_that_emits_is_a_residual_function;case:behavior/11_20_no_trace_in_a_small_signal_sweep.msl	value	
+11/20	value	f1a5c96a74c9fb73	test:piperine-api/records::traces::no_record_is_of_an_evaluation_before_the_params_are_known;test:piperine-api/session::a_recursion_that_emits_is_a_residual_function;case:behavior/11_20_no_trace_in_a_small_signal_sweep.msl;test:piperine-parity/source_io::traces::traces_of_a_rejected_step_stay	value	
 11.1.1	refusable	7be9f4f4b49041fc	case:behavior/section_11_1.msl;test:piperine-solver/transient::environment::an_ac_operating_point_carries_the_ac_flag;test:piperine-api/host::last_instant::no_analysis_there_is_an_operating_point	case:behavior/11_1_1_bare_variant.msl	
-11.1.2	definition	a6675699529337cc	-	-	see 11.1.1; what a host builds is Part V §16.3
+11.1.2	value	a6675699529337cc	case:behavior/14_15_5_none_in_a_sensitivity.msl	value	a DC sensitivity is seen as Dc; the other host analyses of §16.3 are judged there
 11.1.3	value	17381c3708fd3aef	case:behavior/section_11_1.msl	value	
-11.1.4	value	021677b2fa6da511	test:piperine-parity/source_behavior::switch::an_ac_sweep_takes_the_switch_kind_with_static_false	value	
-11.1.5	value	603438bd77a50220	test:piperine-parity/source_behavior::switch::an_ac_sweep_takes_the_switch_kind_with_static_false;test:piperine-parity/source_behavior::switch::capacitor_with_initial_condition_has_the_admittance_of_a_capacitor_in_ac;test:piperine-parity/source_behavior::delay::a_delayed_stimulus_is_the_phasor_turned_by_the_delay	value	
+11.1.4	value	021677b2fa6da511	test:piperine-parity/source_behavior::switch::an_ac_sweep_takes_the_switch_kind_with_static_false;case:behavior/14_3_2_small_signal_sweep.msl	value	
+11.1.5	value	603438bd77a50220	test:piperine-parity/source_behavior::switch::an_ac_sweep_takes_the_switch_kind_with_static_false;test:piperine-parity/source_behavior::switch::capacitor_with_initial_condition_has_the_admittance_of_a_capacitor_in_ac;test:piperine-parity/source_behavior::delay::a_delayed_stimulus_is_the_phasor_turned_by_the_delay;case:behavior/14_3_2_small_signal_sweep.msl	value	
 11.1.6	value	1e8bcb55664927ed	case:behavior/section_11_1.msl;case:behavior/11_01_6_response_of_zi_nd.msl	value	
 11.1.7	value	6690f23c15f9b5db	gap:V16	value	periodic small-signal linearization is not implemented
 11.1.8	value	591acc602e2df63a	test:piperine-parity/source_io::noise::one_source_read_twice_is_fully_correlated;test:piperine-parity/source_io::noise::two_sources_sharing_a_name_stay_independent	value	
-11.1.9	value	d77497de894223f4	test:piperine-parity/source_io::noise::noise_through_ddt_and_delay_takes_their_response	value	
-12/1	value	2e8240972fd58471	case:behavior/section_12.msl;test:piperine-language/elab_structure::generation::generated_reactions_are_one_per_iteration_in_source_order	value	
+11.1.9	value	d77497de894223f4	test:piperine-parity/source_io::noise::noise_through_ddt_and_delay_takes_their_response;case:behavior/11_1_9_noise_through_a_laplace.msl	value	
+12/1	value	2e8240972fd58471	case:behavior/section_12.msl;test:piperine-language/elab_structure::generation::generated_reactions_are_one_per_iteration_in_source_order;case:behavior/12_1_order_of_commits.msl	value	
 12/2	refusable	8cbef810001262f1	case:behavior/section_12.msl	case:behavior/12_2_statement_outside_reaction.msl	
 12.1.7	refusable	3b384fef66365fe3	case:behavior/section_12.msl	case:behavior/12_1_7_in_port_target.msl	
 12.1.8	refusable	492527d564534bba	test:piperine-language/types_analog::events::a_definition_and_a_commit_are_e0221	test:piperine-language/types_analog::events::a_definition_and_a_commit_are_e0221	
@@ -55,22 +55,22 @@ note 11/4	definition	b7723453fdb06023	-	-	see 11/13
 12.1.10	refusable	92d97a40f44aa66a	test:piperine/book::digital::e0430_a_bit_is_a_level_not_an_event	test:piperine-language/types_analog::events::a_bool_head_is_e0430;test:piperine-language/types_analog::events::a_bare_settle_is_a_function_and_no_event_e0430	
 12.1.11	refusable	7b89529e53d25d78	case:behavior/section_12.msl	case:behavior/12_1_11_placement_in_reaction.msl	
 12.1.12	value	122ff1b51cc3cd6c	case:behavior/section_12.msl;test:piperine-parity/source_execution::time::a_reaction_reads_now_and_static_from_source;test:piperine-language/elab_analog::history::a_reaction_reads_the_derivative_site_of_the_carrier	value	
-12.1.13	refusable	200071fac59e7745	test:piperine-language/types_analog::events::a_delay_that_is_not_f64_is_e0433	test:piperine-language/types_analog::events::a_delay_that_is_not_f64_is_e0433	
+12.1.13	refusable	200071fac59e7745	test:piperine-language/types_analog::events::a_delay_that_is_not_f64_is_e0433;case:behavior/12_1_4_transport_delay_per_statement.msl	test:piperine-language/types_analog::events::a_delay_that_is_not_f64_is_e0433	
 12.1.14	value	22467b52b07b97cd	test:piperine-ir/model::control::a_commit_in_a_loop_is_one_statement;test:piperine-language/types_generics::generation::generation_in_a_digital_block_is_typed_per_iteration;test:piperine-parity/source_values::control::a_commit_in_a_reaction_loop_is_one_statement_last_write_winning	value	
 note 12.1/1	definition	8602017a470952a2	-	-	see 12.1.14
 12.1.1	value	0fa04b1ddf667aa9	case:behavior/section_12.msl;test:piperine-parity/source_execution::commits::two_commits_exchange_two_carriers	value	
-12.1.2	value	01b57bf7adf6900f	case:behavior/section_12.msl;test:piperine-parity/source_execution::commits::the_later_statement_wins;test:piperine-parity/source_carriers::carrier_arrays::overlapping_commits_in_one_microstep_keep_the_last_write_per_level	value	
-12.1.3	value	e5d5986fa687e57b	case:behavior/section_12.msl	value	
-12.1.4	value	e88d84ee5c20b191	test:piperine-parity/source_execution::commits::two_statements_make_a_pulse	value	
+12.1.2	value	01b57bf7adf6900f	case:behavior/section_12.msl;test:piperine-parity/source_execution::commits::the_later_statement_wins;test:piperine-parity/source_carriers::carrier_arrays::overlapping_commits_in_one_microstep_keep_the_last_write_per_level;case:behavior/12_1_order_of_commits.msl	value	
+12.1.3	value	e5d5986fa687e57b	case:behavior/section_12.msl;case:behavior/12_1_order_of_commits.msl	value	
+12.1.4	value	e88d84ee5c20b191	test:piperine-parity/source_execution::commits::two_statements_make_a_pulse;case:behavior/12_1_4_transport_delay_per_statement.msl	value	
 12.1.5	value	383bba857946a92f	case:behavior/section_12.msl	value	
 12.1.6	value	3df6ef1eaebf6d43	case:behavior/section_12.msl	value	
 12.1.15	value	1366be1e37b353cc	test:piperine-parity/source_execution::events::two_events_in_one_microstep_run_the_reaction_once_both_true	value	
-12.1.16	value	248c446be462ced8	case:behavior/section_12.msl	value	records order is Part VI §19
-12.1.17	value	ab659de4f40a85a2	case:behavior/section_12.msl;test:piperine-digital-solver/engine::instant::a_reaction_in_the_settle_phase_is_on_settle_whatever_its_head	value	
+12.1.16	value	248c446be462ced8	case:behavior/section_12.msl;case:behavior/12_1_order_of_commits.msl	value	records order is Part VI §19
+12.1.17	value	ab659de4f40a85a2	case:behavior/section_12.msl;test:piperine-digital-solver/engine::instant::a_reaction_in_the_settle_phase_is_on_settle_whatever_its_head;case:behavior/12_1_order_of_commits.msl;test:piperine-parity/source_execution::commits::two_statements_make_a_pulse	value	
 12.1.18	value	fec3b5399f431bd9	case:behavior/section_12.msl;test:piperine-parity/source_execution::commits::an_unchanged_commit_fires_nothing	value	
 12.1.20	refusable	9405271d7e4ee664	case:behavior/section_12.msl;test:piperine-digital-solver/engine::reactions::an_infinite_delay_is_never_stored_and_a_nan_delay_is_e0435	case:behavior/12_1_20_nan_delay.msl	
-12.1.21	value	7eefe23abe0bf315	case:behavior/section_12.msl	value	
-12.1.22	value	205b390cb5dc46ae	case:behavior/section_12.msl	value	the sensitivity along a trajectory (§23.3.4) is gradients, not implemented (GAPS H8)
+12.1.21	value	7eefe23abe0bf315	case:behavior/section_12.msl;case:behavior/12_1_21_a_sweep_has_no_time.msl	value	
+12.1.22	value	205b390cb5dc46ae	case:behavior/section_12.msl;case:behavior/14_5_across_a_jump.msl	value	the sensitivity along a trajectory (§23.3.4) is gradients, not implemented (GAPS H8)
 note 12.1/2	definition	4df5c73bd3509165	-	-	see 12.1.2, 12.1.15, 12.1.18, 12.1.20
 13/3	value	070ba4416542e7f0	test:piperine-language/elab_digital::event_values::elab06_ac3_let_c_cross_x_written_body_c	value	
 13/7	value	4838d481a76770b6	test:piperine-parity/source_execution::events::an_event_function_in_every_event_position;test:piperine-parity/source_execution::events::handshake_fires_when_request_rises_with_acknowledge_high	value	
@@ -81,7 +81,7 @@ note 12.1/2	definition	4df5c73bd3509165	-	-	see 12.1.2, 12.1.15, 12.1.18, 12.1.2
 13/12	refusable	e4fbd3b99d9fb7bb	case:behavior/section_13.msl	case:behavior/13_12_cross_of_an_f64.msl	
 13/13	refusable	9859846d44198797	case:behavior/section_13.msl;test:piperine-language/elab_digital::carrier_methods::name04_ac2_changed_prev_called_field_element_discrete_carrier	case:behavior/13_13_changed_on_a_node.msl	
 13/14	value	9fbc4d69f753cbe4	case:behavior/section_13.msl;test:piperine-parity/source_execution::events::settle_combined_with_an_event_fires_by_rule_1	value	
-13/21	refusable	4eb97175339c7d26	test:piperine-api/session::site_functions::a_host_set_of_a_param_a_delay_bound_reads_takes_effect;test:piperine-language/types_analog::a_cross_tolerance_through_a_value_input_is_e0444_at_the_argument	case:behavior/13_21_tolerance_from_a_carrier.msl	
+13/21	refusable	4eb97175339c7d26	test:piperine-api/session::site_functions::a_host_set_of_a_param_a_delay_bound_reads_takes_effect;test:piperine-language/types_analog::a_cross_tolerance_through_a_value_input_is_e0444_at_the_argument	case:behavior/13_21_tolerance_from_a_carrier.msl;case:behavior/13_21_tolerance_set_by_the_host.msl	
 13/22	refusable	243aac333d5832a8	test:piperine-language/types_analog::events::a_call_of_a_function_that_places_an_event_source_in_a_reaction_is_e0350	case:behavior/13_22_cross_in_a_definition.msl	
 note 13/1	definition	ce69acf6ff02c500	-	-	see 13/9
 note 13/2	definition	82c5dc57c2fc4a55	-	-	see 13/11
@@ -90,14 +90,14 @@ note 13/4	definition	9dea6d0aeb2883e8	-	-	see 13/2
 note 13/5	definition	343e13a29c455428	-	-	see 13/21
 13/1	refusable	dc59e98ea3e8bcff	case:behavior/section_13.msl;test:piperine-parity/source_execution::events::settle_combined_with_an_event_fires_by_rule_1;test:piperine-parity/source_values::explicit::a_false_guard_runs_nothing	case:behavior/13_01_not_an_event_outside_guard.msl	
 13/2	refusable	236fd3490d64a335	case:behavior/section_13.msl;test:piperine-language/types_analog::events::an_event_reads_as_a_bool_in_a_reaction_body;test:piperine-parity/source_execution::events::a_committed_event_read_commits_whether_it_fired	case:behavior/13_02_event_read_as_bool_outside_reaction.msl	
-13/4	refusable	91e4a997b303b2ba	case:behavior/section_13.msl;test:piperine-api/session::waveform_corners::a_waveform_that_began_before_time_0_is_under_way_at_it	case:behavior/13_04_at_outside_tick_range.msl	
-13/5	value	b488a8b3e611909d	case:behavior/section_13.msl;test:piperine-solver/transient::crossing_rules::a_crossing_between_operating_point_rounds_fires_in_the_later_round	value	
-13/6	value	e7d616b34c763f63	case:behavior/section_13.msl;test:piperine-parity/source_carriers::carrier_arrays::each_element_of_an_array_of_carriers_has_its_own_events	value	
-13/15	value	afe2b9c7482bee2a	case:behavior/section_13.msl;test:piperine-parity/source_carriers::carrier_arrays::each_element_of_an_array_of_carriers_has_its_own_events	value	
+13/4	refusable	91e4a997b303b2ba	case:behavior/section_13.msl;test:piperine-api/session::waveform_corners::a_waveform_that_began_before_time_0_is_under_way_at_it;case:behavior/12_1_21_a_sweep_has_no_time.msl	case:behavior/13_04_at_outside_tick_range.msl	
+13/5	value	b488a8b3e611909d	case:behavior/section_13.msl;test:piperine-solver/transient::crossing_rules::a_crossing_between_operating_point_rounds_fires_in_the_later_round;case:behavior/12_1_21_a_sweep_has_no_time.msl;case:behavior/14_5_across_a_jump.msl	value	
+13/6	value	e7d616b34c763f63	case:behavior/section_13.msl;test:piperine-parity/source_carriers::carrier_arrays::each_element_of_an_array_of_carriers_has_its_own_events;test:piperine-parity/source_values::explicit::a_carrier_that_starts_high_has_not_risen	value	
+13/15	value	afe2b9c7482bee2a	case:behavior/section_13.msl;test:piperine-parity/source_carriers::carrier_arrays::each_element_of_an_array_of_carriers_has_its_own_events;case:behavior/12_1_order_of_commits.msl	value	
 13/16	value	3cd4bfe102cc9ffc	test:piperine-api/session::bindings::a_timed_set_fires_changed_once_at_its_time;test:piperine-api/session::bindings::a_binding_before_the_run_fires_no_changed	value	
 13/17	value	693be8d86454be4c	test:piperine-parity/source_execution::events::settle_runs_once_per_accepted_time_point	value	
 13/18	value	b1e6478555786d9d	case:behavior/section_13.msl;test:piperine-parity/source_execution::events::two_events_in_one_microstep_run_the_reaction_once_both_true	value	
-13/19	value	0496a388354ac44f	case:behavior/section_13.msl	value	the per-analysis table is Part V §16.2
+13/19	value	0496a388354ac44f	case:behavior/section_13.msl;case:behavior/12_1_21_a_sweep_has_no_time.msl;case:behavior/14_3_2_small_signal_sweep.msl	value	the per-analysis table is Part V §16.2
 13/20	value	10e63b5a71fa8440	gap:H8	value	the movement of an event with the params is gradients, not implemented
 note 13/6	definition	de17922e79f71efc	-	-	see 13/4
 note 13/7	definition	6b7509edb033f758	-	-	see 13/16
@@ -107,10 +107,10 @@ note 13/7	definition	6b7509edb033f758	-	-	see 13/16
 14/3a	refusable	99d6d5f6c5fff057	test:piperine-language/types_analog::convolve::convolve_of_an_f64_is_e0187_and_a_fn_that_receives_a_carrier_calls_it;test:piperine-language/std::hist01_ac1_declare_ddt_delay_last_accepted_convolve_functions_over_carrier	case:behavior/14_3a_value_for_a_carrier.msl;test:piperine-language/types_analog::convolve::convolve_of_an_f64_is_e0187_and_a_fn_that_receives_a_carrier_calls_it	
 14/4	refusable	1bf0049a145cb259	case:behavior/section_14.msl	case:behavior/14_4_now_in_a_const.msl	
 14/5	value	f59f891596d33725	test:piperine-parity/source_io::noise::a_let_reading_a_limit_is_a_density_input;test:piperine-parity/source_behavior::delay::a_block_a_closure_or_an_option_binding_in_a_delay_input_gives_what_the_inline_form_gives	value	
-14/6	definition	9e583edd91cbe4f9	-	-	see 14/7; the table is Part V §16.2
+14/6	definition	9e583edd91cbe4f9	-	-	see 16.2/1, 16.2/3, 16.2/5; the first table of Part V §16.2 is the definition
 14/7	value	2d1b79848deb9b54	test:piperine-parity/source_behavior::last_accepted::sm18_ac8_a_reaction_reads_the_value_of_the_solution_at_the_instant	value	
-14/8	value	0a46f87470656d84	test:piperine-solver/transient::last_accepted::sm18_ac4_step_rejected_retried_integrator_takes_internal_tr	value	
-14/9	value	c04bcdab7b6e39d2	test:piperine-api/session::site_inputs::a_convolution_in_an_arm_that_is_off_for_the_analysis_asks_for_no_kernel;test:piperine-transpile/analog::structure::a_derivative_state_is_written_outside_every_condition	value	
+14/8	value	0a46f87470656d84	test:piperine-solver/transient::last_accepted::sm18_ac4_step_rejected_retried_integrator_takes_internal_tr;test:piperine-api/host::last_instant::a_continuation_after_it_is_byte_equal;test:piperine-api/host::last_instant::an_operating_point_there_reports_the_charges_of_the_transient	value	
+14/9	value	c04bcdab7b6e39d2	test:piperine-api/session::site_inputs::a_convolution_in_an_arm_that_is_off_for_the_analysis_asks_for_no_kernel;test:piperine-transpile/analog::structure::a_derivative_state_is_written_outside_every_condition;case:behavior/14_5_across_a_jump.msl	value	
 note 14/1	definition	d3b7c542f72234b7	-	-	see 14/3, 14/4, 14/9
 14.1.1	refusable	466173f2c9393946	case:behavior/section_14.msl	case:behavior/14_1_1_probe_in_definition.msl	
 14.1.2	value	99c6171ad4ef69a4	case:behavior/section_14.msl	value	
@@ -123,21 +123,21 @@ note 14/1	definition	d3b7c542f72234b7	-	-	see 14/3, 14/4, 14/9
 14.2.3	refusable	5d7ffa942633a4b2	case:behavior/section_14.msl;test:piperine-api/session::site_inputs::a_ddx_through_a_chosen_closure_and_a_recursion_is_the_derivative;test:piperine-api/session::elaboration_values::a_chain_of_differentiated_functions_has_its_closed_form_derivative	case:behavior/14_2_3_order_above_eight.msl	
 note 14.2/1	definition	79e4ee7d6e668ebe	-	-	see 14.2.3
 14.3.1	refusable	9a94fd4c5d40953c	test:piperine-api/session::analog_intrinsics::sm23_ac_stim_stands_in_a_body_let_a_function_a_method_and_a_closure	case:behavior/14_3_1_ac_stim_in_a_reaction.msl	
-14.3.2	value	ba45c7d65c62938d	test:piperine-api/session::analog_intrinsics::sm23_a_function_value_that_holds_a_site_wraps_the_one_it_replaces	value	
+14.3.2	value	ba45c7d65c62938d	case:behavior/14_3_2_small_signal_sweep.msl	value	
 14.3.3	value	f37b493ec197a03d	test:piperine-api/analyses::scattering::the_design_s_own_stimulus_is_no_part_of_the_matrix	value	
 note 14.3/1	definition	81f8b6b3dfa42842	-	-	see 14.3.1, 14.3.3
 14.4.1	value	e2c5fd4115d22575	case:behavior/section_14.msl;test:piperine-parity/source_io::session::simparam_runs_in_a_definition_and_a_selector_with_one_value	value	
 14.4.2	refusable	66b140b1a4db9541	case:behavior/section_14.msl	case:behavior/14_4_2_now_in_a_definition.msl	
 14.4.3	value	a94f3c3c74330f01	case:behavior/section_14.msl	value	
 14.4.6	refusable	d8839bad3564f0c2	case:behavior/section_14.msl	case:behavior/14_4_6_simparam_default.msl	
-14.4.7	value	6cfe04ff677c46eb	case:behavior/section_14.msl	value	
+14.4.7	value	6cfe04ff677c46eb	case:behavior/section_14.msl;test:piperine-solver/abi_devices::abi_dc::source_stepping_scales_sources_through_the_ambient_input;test:piperine-solver/abi_devices::abi_dc::gmin_stepping_reaches_a_device_through_the_ambient_input	value	the values of a continuation are read from a device of the ABI: no case makes an equilibrium take a continuation method and read gmin() in it
 14.4.4	value	41f5b2b449191f87	case:behavior/section_14.msl;test:piperine-parity/source_behavior::environment::frequency_in_a_reaction_is_zero	value	
 14.4.5	value	11379e2b6ffae77d	test:piperine-api/host::last_instant::an_operating_point_there_is_of_the_time_and_from_the_solution_of_the_transient	value	the periodic linearization of the first sentence is not implemented (GAPS V16)
 14.5.1	refusable	99fd48931a49c29c	case:behavior/section_14.msl	case:behavior/14_5_1_ddt_of_a_value.msl	
 14.5.2	refusable	b3752bb8c3bda1c6	test:piperine-parity/source_behavior::derivative::a_looser_derivative_abstol_takes_fewer_steps	test:piperine-language/types_analog::history::a_tolerance_given_to_ddt_is_refused_by_the_one_argument_rule	
 14.5.2a	value	a06cd40767008f2f	case:behavior/section_14.msl	value	
-14.5.3	value	a708ffb2bbb1c120	case:behavior/section_14.msl	value	
-14.5.4	value	782d11f53bd5202d	test:piperine-parity/source_behavior::derivative::an_event_reads_the_derivative_of_the_step	value	
+14.5.3	value	a708ffb2bbb1c120	case:behavior/section_14.msl;case:behavior/14_5_across_a_jump.msl	value	
+14.5.4	value	782d11f53bd5202d	test:piperine-parity/source_behavior::derivative::an_event_reads_the_derivative_of_the_step;case:behavior/14_5_across_a_jump.msl	value	
 14.5.5	value	912306bdccbab281	test:piperine-parity/source_io::noise::noise_through_ddt_and_delay_takes_their_response	value	
 14.6.1	refusable	0e71603a261e3243	test:piperine-language/elab_analog::operators::a_delay_without_max_whose_delay_varies_is_e0452	case:behavior/14_6_1_delay_of_a_value.msl	
 14.6.2	refusable	faa2781630e2685f	test:piperine-language/elab_analog::operators::a_delay_without_max_whose_delay_varies_is_e0452;test:piperine-language/types_analog::a_delay_td_through_a_value_input_depends_on_the_max_the_caller_gives	test:piperine-language/elab_analog::operators::a_delay_without_max_whose_delay_varies_is_e0452;test:piperine-language/types_analog::a_delay_bound_through_a_value_input_is_e0452_at_the_argument	
