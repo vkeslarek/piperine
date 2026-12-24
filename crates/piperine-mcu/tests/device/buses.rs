@@ -649,8 +649,8 @@ fn a_can_frame_of_each_kind_goes_through() {
     // 500 kbit/s at 1 ns: 2000 ticks a bit, sampled at 1600. A frame of n stuffed bits is followed by the delimiter, the
     // acknowledge slot (bit n + 1), its delimiter and seven bits of end of frame: the sender is done at the sample of bit
     // n + 9, prints its line, a call of 10 ticks, and 100 µs later starts the next. n is 44, 36, 71, 55, so the frames start
-    // at 10000, 217610, 409220 and 670830. TXD and RXD are one wire; the acknowledge of the frames sent is put on RXD by the test, and the frames
-    // received are put there from 2 ms, 500 µs apart, where the controller pulls its own acknowledge slot.
+    // at 10000, 217610, 409220 and 670830. TXD and RXD are one wire; the acknowledge of the frames sent is put on RXD by
+    // the test, and the frames received are put there from 2 ms, 500 µs apart, where the controller pulls its own acknowledge slot.
     let wires = [CanVectors::STANDARD, CanVectors::STANDARD_REMOTE, CanVectors::EXTENDED, CanVectors::EXTENDED_REMOTE];
     let core = Core::of::<EachKind>("top.mcu", &[]).expect("the core creates").tied(1, 1);
     let mut bench = Bench::with(vec![core]);
@@ -671,6 +671,11 @@ fn a_can_frame_of_each_kind_goes_through() {
     for (at, level) in levels {
         bench.run_until(at - 1).expect("the firmware runs");
         bench.set_level("top.mcu", RXD, level, at);
+        // A crossing is counted while the core watches the pad, as the circuit counts it: it is what tells of a start of frame.
+        if bench.element("top.mcu.watch", RXD) == [1] {
+            let counted = bench.element("top.mcu.edge", RXD).try_into().map(u32::from_le_bytes).expect("a count is four bytes");
+            bench.set_edge("top.mcu", RXD, counted + 1, at);
+        }
     }
     bench.run_until(4_000_000).expect("the firmware runs");
     assert_eq!(bench.drive("top.mcu", TXD), txd, "the frames sent, stuffed, and the acknowledges given");
