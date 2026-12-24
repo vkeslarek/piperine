@@ -3941,9 +3941,12 @@ echo
 adjust
 greeter
 threads
+thrown
+throws
 busy
 blink
 led
+lengthened
 hello
 spinner
 heartbeat
@@ -3958,6 +3961,7 @@ dependents
 simulator
 inexact
 common
+confirmed
 decimals
 misanswered
 toggled
