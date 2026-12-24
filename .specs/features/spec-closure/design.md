@@ -806,7 +806,8 @@ Three things the table does not say, and what was done:
   better written as the missing `impl`, which needs the text of §22.7 changed: an open question.
 - `impl LogicalOr for bool` has a body in MSL and no callee is recorded: a `bool` keeps its entry in `logical`, whose lowering is the
   short circuit.
-- A bare integer literal on the left of a written `impl` (`3 & l`, `l: Logic<4>`) is refused as before (`E0180`).
+- A bare integer literal on the left of a written `impl` (`3 & l`, `l: Logic<4>`) is weighed as an argument is (§1.4.9): the right operand
+  gives the `impl`'s parameters first, and the literal takes the self type they make (`u4`); one that does not fit is `E0909` at the literal.
 
 ---
 

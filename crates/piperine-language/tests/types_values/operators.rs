@@ -375,6 +375,60 @@ fn logic_is_compiled_from_the_library_source() {
 }
 
 #[test]
+fn an_integer_literal_on_the_left_takes_the_width_the_right_operand_gives() {
+    // §1.4.9 and H.10 rule 1: `3 & l` is the call `BitAnd::bitand(3, l)` of `impl<const N: usize> BitAnd<Logic<N>, Logic<N>> for UInt<N>`,
+    // whose `N` the `Logic<4>` gives, so the literal is a `u4`, written in place or bound by a `let`; the path form is the same call
+    for operation in ["3 & l", "3 | l", "3 ^ l", "(3) & l", "BitAnd::bitand(3, l)"] {
+        assert_eq!(Subject::library_local_type(&format!("let l = Logic::from(5u4); let k = {operation};"), "k"), "Logic<4>", "{operation}");
+    }
+    assert_eq!(Subject::library_local_type("let l = Logic::from(5u4); let a = 3; let k = a & l;", "a"), "u4");
+    let generic = "fn low<const N: usize>(l: Logic<N>) -> Logic<N> { 1 & l }";
+    assert_eq!(Subject::LIBRARY.outcome(generic, "let k = low(q);"), [], "the width is the caller's own `N`");
+}
+
+#[test]
+fn an_integer_literal_on_the_left_that_does_not_fit_the_width_is_refused_at_the_literal() {
+    // §1.4.9: the one `impl` that takes `Logic<4>` makes the literal a `u4`, which does not hold 16: one `E0909`, naming the literal
+    for body in ["let k = 16 & q;", "let k = 16 | q;", "let a = 16; let k = a & q;"] {
+        Subject::LIBRARY.assert_refused("", body, "E0909", &["`16`", "`u4`"]);
+    }
+    // an `Int<_>` has no `impl` for a `Logic`
+    Subject::LIBRARY.assert_refused("", "let k = 3i4 & q;", "E0180", &[]);
+}
+
+/// The products of an integer and a `Gain` that a project writes for the integer types `types`.
+struct GainProducts;
+
+impl GainProducts {
+    /// `Gain` and an `impl Mul<Gain, _>` for each of `types`, whose result is that type.
+    fn items(types: &[&str]) -> String {
+        let impls: String = types.iter().map(|ty| format!("impl Mul<Gain, {ty}> for {ty} {{ fn mul(self, r: Gain) -> {ty} {{ self }} }}\n")).collect();
+        format!("struct Gain {{ level: u8 }}\n{impls}")
+    }
+
+    /// The type of `value * g`, `g` a `Gain`, over the `impl`s for `types`, which must check clean.
+    fn product(types: &[&str], value: &str) -> CheckedType {
+        CheckedSource::local_type(&CheckedSource::source(&Self::items(types), &format!("let g = Gain {{ level: 2u8 }}; let k = {value} * g;")), "k")
+    }
+
+    /// The checker's answer to `value * g` over the `impl`s for `types`, as `(code, message)`.
+    fn outcome(types: &[&str], value: &str) -> Vec<(String, String)> {
+        CheckedSource::outcome(&CheckedSource::source(&Self::items(types), &format!("let g = Gain {{ level: 2u8 }}; let k = {value} * g;")))
+    }
+}
+
+#[test]
+fn an_integer_literal_on_the_left_is_weighed_by_the_impls_that_take_the_right_operand() {
+    // §1.4.9: the one `impl` that takes both operands gives the literal its type; of two, the one whose type holds the value, then the one
+    // that takes the default `i32`; two left are `E0181`, and a value the one `impl` does not hold is `E0909` at the literal
+    assert_eq!(GainProducts::product(&["u8"], "3"), CheckedType::UnsignedInteger(8));
+    assert_eq!(GainProducts::product(&["u8", "u16"], "300"), CheckedType::UnsignedInteger(16));
+    assert_eq!(GainProducts::product(&["u8", "i32"], "3"), CheckedType::Integer(32));
+    Verdict::assert_one(&GainProducts::outcome(&["u8", "u16"], "3"), "two impls", "E0181", &["`*`", "integer type"]);
+    Verdict::assert_one(&GainProducts::outcome(&["u8"], "300"), "a value `u8` does not hold", "E0909", &["`300`", "`u8`"]);
+}
+
+#[test]
 fn an_associated_call_that_gives_no_const_argument_is_e0181_naming_its_function() {
     // §3.8.7: `Logic::default()` has nothing that gives the `N` of its `impl` when it is an operand of `==` with a
     // `Logic<1>`; the `E0181` names the function and writes the turbofish that would give it, never an empty name
