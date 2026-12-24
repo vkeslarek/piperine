@@ -137,6 +137,21 @@ module Top() {
 digital for Top { on settle() { emit(\"seen\", counted: v(b)); } }
 ";
 
+/// A chain of defaults, `g = 1 / r` and `g2 = 2 g`, the conductance being `g2`: `fed` takes its `r` from `k`, `both` binds nothing, and 1 A
+/// into `x` gives `v(x) = 1 / (2 / k + 2 / r)`.
+const DEFAULTS: &str = "\
+module R(a: Electrical) { r: f64 = 2.0; g: f64 = 1.0 / r; g2: f64 = 2.0 * g; }
+analog for R { i(a, gnd) +> v(a, gnd) * g2; }
+module Top() {
+    k: f64 = 4.0;
+    signal x: Electrical;
+    let fed = R(x) { r: k };
+    let both = R(x);
+}
+analog for Top { i(x, gnd) +> -1.0; }
+digital for Top { on settle() { emit(\"seen\", x: v(x)); } }
+";
+
 /// A signal the `analog` block defines, for which the solver holds no unknown.
 const DEFINED_SIGNAL: &str = "\
 module Vdc(p: Electrical) { dc: f64 = 1.0; }
@@ -701,6 +716,24 @@ fn a_cast_costs_the_derivative_only_of_the_param_that_moves_what_it_rounds() {
     let reason = |field: &str, at: usize| of(field)[at].value.as_ref().err().map(NoGradient::to_string).unwrap_or_default();
     assert!(reason("share", 1).contains("Top.averager") && reason("share", 1).contains("the commit to `share`"), "{}", reason("share", 1));
     assert!(reason("follower", 2).contains("carrier `pair` of `Top.follower`"), "{}", reason("follower", 2));
+}
+
+#[test]
+fn a_param_defaults_follow_has_the_derivative_through_them() {
+    // §8.1.16, §23.3: `v(x) = 1 / (2 / k + 2 / r)`, so with k = 4 and r = 2 the conductance is 3/2, `dv/dr = (2 / r^2) / (3/2)^2 = 2/9`
+    // and `dv/dk = (2 / k^2) / (3/2)^2 = 1/18`: `r` itself is in no contribution, and all of it goes through `g` and `g2`. With `g` itself
+    // the conductance is `1/2 + 2 g`, so `dv/dg = -2 / (3/2)^2 = -8/9`
+    let design = WrittenDesign::of(DEFAULTS);
+    let settings = CompileCache::shared().settings();
+    let open = |spec: &RunSpec| Session::open(&design.project, spec, &settings).unwrap_or_else(|f| panic!("{f}"));
+    for (param, slope) in [("both.r", 2.0 / 9.0), ("k", 1.0 / 18.0), ("both.g", -8.0 / 9.0)] {
+        let run = GradientRun::of(open(&design.point(&[param], &[])));
+        GradientRun::entry_holds(&run.entries()[0], slope);
+    }
+    // the host's `g` follows `r` no more: the same value of `v(x)`, and nothing of it moves with `r`
+    let given = RunSpec { params: vec![("both.g".into(), 0.5)], ..design.point(&["both.r"], &[]) };
+    let run = GradientRun::of(open(&given));
+    GradientRun::entry_holds(&run.entries()[0], 0.0);
 }
 
 #[test]

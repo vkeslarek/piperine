@@ -117,6 +117,16 @@ fn a_request_reads_the_derived_params_and_what_an_event_moves_in_every_body() {
 }
 
 #[test]
+fn a_request_reads_the_defaults_that_follow_a_param() {
+    // §8.1.16: `r` is in no code of `R` and has a gradient through `g` and `g2`, which the request for it differentiates against
+    let source = "module R(a: Electrical) { r: f64 = 2.0; g: f64 = 1.0 / r; g2: f64 = 2.0 * g; }\nanalog for R { i(a) +> v(a) * g2; }\nmodule Top() { signal x: Electrical; let u = R(x); }\n";
+    let design = GradientDesign { ir: SourceElaboration::ir(source, "Top") };
+    assert_eq!(design.answering(Ok(())), ["Top.u.r", "Top.u.g", "Top.u.g2"]);
+    assert_eq!(design.reads(&["Top.u.r"], "R").params, BTreeSet::from([0, 1, 2]));
+    assert_eq!(design.reads(&["Top.u.g2"], "R").params, BTreeSet::from([2]));
+}
+
+#[test]
 fn no_request_reads_nothing_of_any_body() {
     let design = GradientDesign::new();
     let reads = GradientReads::of(&design.ir, &[]);
