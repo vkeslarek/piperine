@@ -214,12 +214,16 @@ impl ExpressionTyping<'_, '_> {
             return None;
         }
         let file = self.file_of_expression(operand);
+        self.state.values.refused_operands.remove(&operand);
         let found = self.expected_flow(operand, &node, file, expected, code);
         if let Some(own) = found.as_ref().filter(|own| self.takes_operator_from_an_impl(operator, own, rhs)) {
             self.state.result.expressions[operand.index()] = Some(own.clone());
             return Some(own.clone());
         }
-        self.report_found_mismatch(operand, file, node.span, found.clone(), expected, code);
+        let refused = self.report_found_mismatch(operand, file, node.span, found.clone(), expected, code);
+        if let Some(own) = found.clone().filter(|_| refused) {
+            self.state.values.refused_operands.insert(operand, own);
+        }
         self.settle_checked(operand, found, expected);
         None
     }
