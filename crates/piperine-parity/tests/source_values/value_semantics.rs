@@ -211,3 +211,11 @@ fn a_call_runs_each_of_its_operands_once_however_its_value_is_read() {
     let wanted = [11, 11, 11, 11, 11, 11, 11, 12, 11, 11].map(CarrierBytes::byte);
     RUN.assert_commits("operands_once.msl", &names, &wanted);
 }
+
+#[test]
+fn a_method_on_a_real_made_of_literals_builds_and_gives_its_value() {
+    // the ceilings of 1.5, 2.25, 2.5 (`n` never is 200), 6.25 and 6.25
+    let names = ["divided", "local", "chosen", "element", "part"];
+    let wanted = [2.0, 3.0, 3.0, 7.0, 7.0].map(CarrierBytes::real);
+    RUN.assert_commits("untyped_reals.msl", &names, &wanted);
+}
