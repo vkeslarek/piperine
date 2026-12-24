@@ -427,8 +427,10 @@ fn an_index_out_of_range_panics_at_run_time() {
     // instant and the index.
     let fault = RUN.the_fault("arrays.msl", "OverrunBench");
     assert!(fault.contains("OverrunBench.overrun"), "the fault names the instance: {fault}");
-    assert!(fault.contains('5'), "the fault names the index: {fault}");
-    assert!(fault.contains("ns") || fault.contains("e-9") || fault.contains("instant") || fault.contains("time") || fault.contains("t="), "the fault names the instant: {fault}");
+    assert!(fault.contains("the index 5 is out of range for a length of 3"), "the fault names the index and the length: {fault}");
+    // the first rising edge of the 200 MHz clock, 2.5 ns
+    let instant = fault.split("t = ").nth(1).and_then(|rest| rest.split(' ').next()).and_then(|number| number.parse::<f64>().ok());
+    assert!(instant.is_some_and(|instant| (instant - 2.5e-9).abs() < 1e-15), "the fault names the instant: {fault}");
 }
 
 #[test]
