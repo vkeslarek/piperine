@@ -1,8 +1,8 @@
 //! Where the values of the nets hold reals, read from the layouts of their pins (ABI §1.6): a derivative belongs to a real, by
 //! its byte, and every other byte of a value only says whether the value is the same.
 //!
-//! A real of an `Option` carries none (LRM §23.3 rule 4g), so it may move and nothing is said of it. One in a variant of another
-//! `enum` shares its bytes with the other variants, so a layout cannot say when it is there: one that moves is refused by name.
+//! A real in a variant of an `enum`, `Option` included, shares its bytes with the other variants, so a layout cannot say when it is there: one that moves is
+//! refused by name (LRM §23.3).
 
 use std::ops::Range;
 
@@ -49,9 +49,9 @@ pub(crate) struct RealPlace {
 enum RealKind {
     /// It has one.
     Carried,
-    /// It has none by rule: the payload of an `Option`, or an `f32` of a record, which no derivative names.
+    /// It has none by rule: an `f32` of a record, which no derivative names.
     Silent,
-    /// It is in a variant of an `enum` that is no `Option`.
+    /// It is in a variant of an `enum`.
     Variant,
 }
 
@@ -90,22 +90,17 @@ impl RealLeaves {
     /// What the real at the path `name` is, among the paths `names` of its layout: inside a variant when an enclosing `enum` has a
     /// tag, `<path>.tag` or `<path>` itself, and the next word of the path is a variant's.
     fn kind(names: &[&str], name: &str) -> RealKind {
-        let mut kind = RealKind::Carried;
         let starts = std::iter::once(0).chain(name.match_indices('.').map(|(at, _)| at + 1));
         for start in starts {
             let (enclosing, rest) = (name[..start].trim_end_matches('.'), &name[start..]);
             let Some((variant, _)) = rest.split_once('.') else { break };
             let tag = if enclosing.is_empty() { "tag".to_string() } else { format!("{enclosing}.tag") };
             let tagged = names.iter().any(|other| *other == tag || (!enclosing.is_empty() && *other == enclosing));
-            if !tagged || !variant.starts_with(char::is_uppercase) {
-                continue;
-            }
-            if variant != "Some" {
+            if tagged && variant.starts_with(char::is_uppercase) {
                 return RealKind::Variant;
             }
-            kind = RealKind::Silent;
         }
-        kind
+        RealKind::Carried
     }
 
     /// The first bytes of the reals with a derivative that lie inside `range`, in order.

@@ -40,19 +40,17 @@ struct SwitchedLevel {
     first: f64,
     /// The time of the second.
     second: f64,
-    /// The time constant of the RC.
-    constant: f64,
 }
 
 impl SwitchedLevel {
     /// `dx(T)/d(first) = -exp(-(T - first)/tau)/tau`: the level of 1 V starts later.
     fn by_first(&self) -> f64 {
-        -(-(END - self.first) / self.constant).exp() / self.constant
+        -(-(END - self.first) / TIME_CONSTANT).exp() / TIME_CONSTANT
     }
 
     /// `dx(T)/d(second) = 0.5 exp(-(T - second)/tau)/tau`: the fall by 0.5 V comes later.
     fn by_second(&self) -> f64 {
-        0.5 * (-(END - self.second) / self.constant).exp() / self.constant
+        0.5 * (-(END - self.second) / TIME_CONSTANT).exp() / TIME_CONSTANT
     }
 }
 
@@ -180,7 +178,7 @@ fn a_run_that_crosses_events_agrees_with_the_finite_difference() {
     // form and by whole runs. The runs are pinned at 0.1 us: the step after a jump is a tenth of the one before it and of first order, and
     // its length moves with the event, which is the noise of the difference (5e-7 V at 10 us, 5e-11 V here).
     let (vth, late, end) = ("GradientSwap.comparator.vth", "GradientSwap.late", RealField::new("GradientSwap", "end", "x"));
-    let level = SwitchedLevel { first: 0.4 / SLOPE, second: 0.7e-3, constant: TIME_CONSTANT };
+    let level = SwitchedLevel { first: 0.4 / SLOPE, second: 0.7e-3 };
     let pinned = GradientRun::new("swap").pinned(1e-7);
     let result = pinned.clone().by(&[vth, late]).finish();
     result.holds(end, vth, level.by_first() / SLOPE);
@@ -196,7 +194,7 @@ fn a_run_that_crosses_events_agrees_with_the_finite_difference() {
 
 #[test]
 fn a_step_that_reads_a_jump_and_ends_on_another_event() {
-    // the second crossing 0.03 us after the first, inside the step of 0.05 us that reads its jump, at tau/10000. It fires at the end of that step, 0.02 us
+    // the second crossing 0.03 us after the first, inside the step of 0.05 us that reads its jump, at T/2000. It fires at the end of that step, 0.02 us
     // late. dt1/dvth1 = dt2/dvth2 = 1/k, and dt/dk = -t/k moves both
     let (first, second, k) = ("GradientClose.first.vth", "GradientClose.second.vth", "GradientClose.source.k");
     let result = GradientRun::new("close").by(&[first, second, k]).finish();
@@ -206,7 +204,7 @@ fn a_step_that_reads_a_jump_and_ends_on_another_event() {
     result.holds(event, second, 1.0 / SLOPE);
     result.holds(event, k, -0.40253e-3 / SLOPE);
     assert_eq!(result.derivative(event, first), 0.0);
-    let level = SwitchedLevel { first: 0.4025e-3, second: 0.40253e-3, constant: 10.0 * TIME_CONSTANT };
+    let level = SwitchedLevel { first: 0.4025e-3, second: 0.40253e-3 };
     result.holds(end, first, level.by_first() / SLOPE);
     result.holds(end, second, level.by_second() / SLOPE);
     result.holds(end, k, -(level.by_first() * level.first + level.by_second() * level.second) / SLOPE);
@@ -218,7 +216,7 @@ fn a_timer_at_a_fixed_time_right_after_a_jump() {
     let (vth, late) = ("GradientSwap.comparator.vth", "GradientSwap.late");
     let result = GradientRun::new("swap").stepped(5e-6).with(vth, 0.4025).with(late, 0.4026e-3).by(&[vth, late]).finish();
     let end = RealField::new("GradientSwap", "end", "x");
-    let level = SwitchedLevel { first: 0.4025e-3, second: 0.4026e-3, constant: TIME_CONSTANT };
+    let level = SwitchedLevel { first: 0.4025e-3, second: 0.4026e-3 };
     result.holds(end, vth, level.by_first() / SLOPE);
     result.holds(end, late, level.by_second());
 }

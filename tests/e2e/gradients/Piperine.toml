@@ -333,3 +333,67 @@ stop = 2.2e-3
 max_step = 1e-6
 print = ["GradientChained.cap"]
 streams = ["one", "two", "three", "end"]
+
+[run.wave]
+top = "GradientWave"
+analysis = "transient"
+stop = 1.1e-3
+max_step = 4e-5
+print = ["GradientWave.cap"]
+streams = ["seen"]
+
+[run.settled]
+top = "GradientSettled"
+analysis = "transient"
+stop = 1.1e-3
+max_step = 1e-6
+print = ["GradientSettled.cap"]
+streams = ["end"]
+
+[run.lagged]
+top = "GradientLagged"
+analysis = "transient"
+stop = 1.1e-3
+max_step = 1e-6
+print = ["GradientLagged.later"]
+streams = ["end"]
+
+[run.slewed]
+top = "GradientSlewed"
+analysis = "transient"
+stop = 1.1e-3
+max_step = 1e-6
+print = ["GradientSlewed.slow"]
+streams = ["before", "end"]
+
+[run.limited]
+top = "GradientLimited"
+analysis = "transient"
+stop = 1.1e-3
+max_step = 1e-6
+print = ["GradientLimited.node"]
+streams = ["end"]
+
+[run.wrapped]
+top = "GradientWrapped"
+analysis = "transient"
+stop = 1.1e-3
+max_step = 1e-6
+print = ["GradientWrapped.rail"]
+streams = ["held", "chosen"]
+
+[run.narrow]
+top = "GradientNarrow"
+analysis = "transient"
+stop = 1.1e-3
+max_step = 1e-6
+print = ["GradientNarrow.cap"]
+streams = ["end", "rail"]
+
+[run.wide]
+top = "GradientWide"
+analysis = "transient"
+stop = 1.1e-3
+max_step = 1e-6
+print = ["GradientWide.cap"]
+streams = ["end", "rail"]

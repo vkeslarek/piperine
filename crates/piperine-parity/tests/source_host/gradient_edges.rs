@@ -5,7 +5,7 @@ use crate::gradients::{GradientResult, GradientRun, RealField};
 /// The time of the record of the capacitor, seconds.
 const END: f64 = 2e-3;
 /// The time constant of the RC the levels drive, seconds.
-const TIME_CONSTANT: f64 = 1e-2;
+const TIME_CONSTANT: f64 = 1e-3;
 /// The slope of the ramp, volts per second.
 const SLOPE: f64 = 1e3;
 /// The threshold landed on, half a tick of the ramp over 0.4025 V.
@@ -21,19 +21,17 @@ struct Edge {
     level: f64,
     /// When, seconds.
     time: f64,
-    /// The time constant of the RC, seconds.
-    constant: f64,
 }
 
 impl Edge {
-    /// An edge that adds `level` at `time` to the RC of the runs as they are written.
+    /// An edge that adds `level` at `time`.
     fn new(level: f64, time: f64) -> Edge {
-        Edge { level, time, constant: TIME_CONSTANT }
+        Edge { level, time }
     }
 
     /// The derivative of the capacitor's voltage by the time of the edge.
     fn by_time(&self) -> f64 {
-        -self.level * (-(END - self.time) / self.constant).exp() / self.constant
+        -self.level * (-(END - self.time) / TIME_CONSTANT).exp() / TIME_CONSTANT
     }
 }
 
@@ -103,15 +101,48 @@ fn two_edges_of_one_step_keep_their_own_derivatives_in_either_order() {
 }
 
 #[test]
-fn a_retaken_step_has_an_error_of_its_own_order() {
-    // the header of the design: -2.6 h/tau by the threshold of the edge the step is retaken on, 1.3e-4 at tau = 1 ms and 1.3e-5 at 10 ms
+fn an_edge_small_beside_the_other_is_right_or_refused() {
+    // by the time of the second edge the derivative is -L2 exp(-(T - t2)/tau)/(tau k) however small L2 is beside the 1 V of the first: at steps of T/2000, and at the
+    // T/200 the contract is stated for, where the step that reads the jump is 0.95 us long
     let second = Edges::PARAMS[1];
-    for constant in [1e-3, 1e-2] {
-        let result = Edges::run([LANDED, 0.40253, 0.9]).with("GradientEdges.storage.c", constant / 1e3).by(&[second]).finish();
-        let edge = Edge { level: Edges::LEVELS[1], time: 0.40253 / SLOPE, constant };
-        let error = result.derivative(Edges::VOLTAGE, second) / (edge.by_time() / SLOPE) - 1.0;
-        let order = error / (JUMP_STEP / constant);
-        assert!((order + 2.6).abs() < 0.05, "tau {constant:e}: the error {error:e} is {order} times h/tau");
+    for (step, at) in [(1e-6, [LANDED, 0.40253, 0.9]), (1e-5, [0.4095000000005, 0.4098, 0.9])] {
+        for level in [-0.5, 0.5, 0.01, 0.001] {
+            let result = Edges::run(at).stepped(step).with("GradientEdges.second_level", level).by(&[second]).finish();
+            let expected = Edge::new(level, at[1] / SLOPE).by_time() / SLOPE;
+            let resolved = step < 1e-5 || level.abs() > 0.1;
+            result.holds_or_is_refused(Edges::VOLTAGE, second, expected, resolved);
+        }
+    }
+}
+
+#[test]
+fn an_edge_in_a_step_that_does_not_resolve_it_is_e0808() {
+    // on a grid no truncation test shortens, the step that reads the first edge is 0.95 us long, 0.05 of a time constant of 20 us: the square of that, 2.3e-3,
+    // is what the derivative is right to, over the 1e-4 of the contract
+    let second = Edges::PARAMS[1];
+    let result = Edges::run([0.4095000000005, 0.4098, 0.9]).pinned(1e-5).with("GradientEdges.storage.c", 2e-8).by(&[second]).finish();
+    let reason = result.missing(Edges::VOLTAGE, second);
+    assert_eq!(reason.code(), "E0808", "{reason}");
+    assert!(reason.to_string().contains("GradientEdges.second.cross"), "{reason}");
+}
+
+#[test]
+fn a_crossing_of_a_wave_is_right_by_each_of_its_params_or_refused() {
+    // t = 1 ms + ln(1.05/amp)/rate, in a step a tenth of the one before it: 0.4 of the time constant of the wave at the 40 us of the run, 0.01 at 1 us
+    let [amplitude, rate, level] = ["GradientWave.source.amp", "GradientWave.source.rate", "GradientWave.watch.vth"];
+    let seen = RealField::new("GradientWave", "seen", "t");
+    let coarse = GradientRun::new("wave").by(&[amplitude, rate, level]).finish();
+    for param in [amplitude, rate] {
+        let reason = coarse.missing(seen, param);
+        assert_eq!(reason.code(), "E0808", "{param}: {reason}");
+    }
+    for step in [4e-5, 2e-5, 1e-5, 4e-6, 1e-6] {
+        // the crossing at 0.3 of the step that reads the jump
+        let height = f64::exp(0.03 * step * 1e5);
+        let result = GradientRun::new("wave").with(level, height).stepped(step).by(&[amplitude, rate, level]).finish();
+        for (param, value, resolved) in [(amplitude, -1e-5, step <= 1e-6), (rate, -0.03 * step / 1e5, false), (level, 1e-5 / height, step <= 1e-6)] {
+            result.holds_or_is_refused(seen, param, value, resolved);
+        }
     }
 }
 

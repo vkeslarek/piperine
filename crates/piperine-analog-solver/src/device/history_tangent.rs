@@ -183,6 +183,19 @@ impl HistoryTangents {
         Ok(())
     }
 
+    /// Adds `factor` times the charges of `other` and their currents, and leaves the samples, which move with the times they were taken at.
+    pub fn add_scaled_charges(&mut self, other: &HistoryTangents, factor: f64) {
+        for (term, added) in self.terms.iter_mut().flatten().zip(other.terms.iter().flatten()) {
+            term.charge.add_scaled(&added.charge, factor);
+        }
+    }
+
+    /// The tangent of the newest row of each charge, with the position of its instance, in one order for every direction of one circuit. A term that
+    /// keeps no charge has 0.
+    pub fn charges(&self) -> Vec<(usize, f64)> {
+        self.terms.iter().enumerate().flat_map(|(instance, terms)| terms.iter().map(move |term| (instance, term.charge.charge[0]))).collect()
+    }
+
     /// The tangents of the histories of term `term` of instance `instance`.
     pub(super) fn term(&self, instance: usize, term: usize) -> &TermHistoryTangent {
         &self.terms[instance][term]

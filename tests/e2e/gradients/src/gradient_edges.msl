@@ -8,17 +8,11 @@
 //! t_i = vth_i / k      x(T) = sum of L_i (1 - exp(-(T - t_i)/tau))      dx/dvth_i = -L_i exp(-(T - t_i)/tau)/(tau k)
 //! ```
 //!
-//! with `L = 1, -0.5, 0.25 V`, `k = 1 kV/s`, `tau = 10 ms`, `T = 2 ms`. Two edges that fire at the end of one step are one instant: a param that moves them apart
+//! with `L = 1, -0.5, 0.25 V`, `k = 1 kV/s`, `tau = 1 ms`, `T = 2 ms`. Two edges that fire at the end of one step are one instant: a param that moves them apart
 //! has no derivative (`E0808`), and one that moves neither keeps its own.
 //!
-//! The step retaken is one of backward Euler, `h` long, and its derivatives are of its order. Of an edge `L2` it is retaken on, with `L1` there from its start,
-//! what the states go through before is `L1 (1 - h/tau)`, which the step takes down once more, and what they go through after is `(L1 + L2)(1 - h/tau)`:
-//!
-//! ```text
-//! (L1 (1 - 2 h/tau) - (L1 + L2)(1 - h/tau)) / -L2 = 1 + (L1 - L2)/L2 h/tau = 1 - 3 h/tau
-//! ```
-//!
-//! and the edge stands `0.4 h` before the end of the step it is given at, `+0.4 h/tau`: `-2.6 h/tau` in all, `1.3e-5` here.
+//! The second level is a param too: the derivative by the time of an edge is right to the same part of itself, or refused, however small the edge is beside
+//! what else moves the capacitor.
 //!
 //! `GradientChained`: each edge starts the charge of an RC of `tau2 = 1 ms`, and the next edge is where that passes its threshold:
 //!
@@ -30,6 +24,11 @@
 //! with `L = 1, 0.5, 0.25 V`, `vth2 = 20 uV` and `vth3 = 10 uV`, so each comes 0.02 us after the one before. The second fires at the end of the step that reads
 //! the first. Only that step retaken on the second makes the third, which fires at the same instant: a param that moves the third away from the second has no
 //! derivative there, and one that moves the two together has.
+//! `GradientWave`: the exponential `amp exp(rate (t - 1 ms))` over the level 1.05 V inside the step that reads the jump of another circuit at 1 ms:
+//!
+//! ```text
+//! t = 1 ms + ln(1.05/amp)/rate      dt/damp = -1/(amp rate)      dt/drate = -ln(1.05/amp)/rate^2
+//! ```
 
 use crate::{Capacitor, Detector, Ramp, Resistor};
 
@@ -42,6 +41,7 @@ analog for LevelSum {
 
 /// The three edges of one ramp and the RC their levels drive.
 pub module GradientEdges() {
+    second_level: f64 = -0.5;
     signal rail: Electrical;
     signal drive: Electrical;
     signal cap: Electrical;
@@ -57,7 +57,7 @@ pub module GradientEdges() {
     pub let third = Detector(rail, three) { vth: 0.9 };
     pub let driver = LevelSum(level_one, level_two, level_three, drive);
     pub let series = Resistor(drive, cap) { r: 1k };
-    pub let storage = Capacitor(cap, gnd) { c: 10u };
+    pub let storage = Capacitor(cap, gnd) { c: 1u };
 }
 
 digital for GradientEdges {
@@ -66,7 +66,7 @@ digital for GradientEdges {
         emit("one", t: now());
     }
     on two.rise() {
-        level_two <- -0.5;
+        level_two <- second_level;
         emit("two", t: now());
     }
     on three.rise() {
@@ -106,7 +106,7 @@ pub module GradientChained() {
     pub let third = Detector(charging_three, three) { vth: 10u };
     pub let driver = LevelSum(level_one, level_two, level_three, drive);
     pub let series = Resistor(drive, cap) { r: 1k };
-    pub let storage = Capacitor(cap, gnd) { c: 10u };
+    pub let storage = Capacitor(cap, gnd) { c: 1u };
 }
 
 digital for GradientChained {
@@ -124,5 +124,39 @@ digital for GradientChained {
     }
     on at(2m) {
         emit("end", x: v(cap));
+    }
+}
+
+/// The potential `amp exp(rate (t - 1 ms))`.
+pub module Growing(p: Electrical) {
+    amp: f64 = 1.0;
+    rate: f64 = 1e5;
+}
+
+analog for Growing {
+    v(p) +> amp * (rate * (now() - 1m)).exp();
+}
+
+/// A wave over a level inside the step that reads a jump of another circuit.
+pub module GradientWave() {
+    signal wave: Electrical;
+    signal drive: Electrical;
+    signal cap: Electrical;
+    signal seen: Bit;
+    signal level_one: Bit<f64> = 0.0;
+    signal nothing: Bit<f64> = 0.0;
+    pub let source = Growing(wave);
+    pub let watch = Detector(wave, seen) { vth: 1.05 };
+    pub let driver = LevelSum(level_one, nothing, nothing, drive);
+    pub let series = Resistor(drive, cap) { r: 1k };
+    pub let storage = Capacitor(cap, gnd) { c: 1u };
+}
+
+digital for GradientWave {
+    on at(1m) {
+        level_one <- 1.0;
+    }
+    on seen.rise() {
+        emit("seen", t: now());
     }
 }

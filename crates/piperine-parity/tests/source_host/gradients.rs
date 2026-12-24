@@ -156,6 +156,17 @@ impl GradientResult {
         ToleranceContract::GRADIENT.assert(&Point::new(self.run, &quantity, Coordinate::OperatingPoint), expected, actual);
     }
 
+    /// Holds `d(field)/d(param)` to `expected` under `GRADIENT`, or to `E0808` where the run does not resolve it, which it does if `resolved`.
+    pub fn holds_or_is_refused(&self, field: RealField, param: &str, expected: f64, resolved: bool) {
+        match &self.entry(field, param).value {
+            Err(reason) if !resolved => {
+                eprintln!("{} {field:?} by {param}: expected {expected:e}, refused", self.run);
+                assert_eq!(reason.code(), "E0808", "{param}: {reason}");
+            }
+            _ => self.holds(field, param, expected),
+        }
+    }
+
     /// The value of the one record of `field`.
     pub fn value(&self, field: RealField) -> f64 {
         let mut found = self.records.iter().filter(|record| record.instance == field.instance && record.stream == field.stream);

@@ -87,6 +87,12 @@ impl SolvedStep {
         StageTangent { stage: self.stage_of(solved), solution: &solved.solution, ambient: self.ambient_of(solved), motion, reads }
     }
 
+    /// The time of its first stage from its start, in lengths of the step.
+    pub(crate) fn first_stage(&self) -> Result<f64> {
+        let first = self.stages.first().ok_or_else(|| AnalogError::simple(SolverDomain::Sensitivity, "internal error: a step with no stage"))?;
+        Ok((first.time - self.start()?) / self.time_step)
+    }
+
     /// Whether a stage of it is of first order: the step reads a jump, or none came before it.
     pub(crate) fn holds_backward_euler(&self) -> bool {
         self.jump == JumpPosition::Reads || self.prev_time_step <= 0.0

@@ -1,0 +1,228 @@
+//! `gradient_reads`: a derivative through what a design may read a moving value by.
+//!
+//! `GradientSettled`: a reaction on `settle()` samples `k t` at the instant `s` a timer makes, inside a transient, and the sample drives an RC of `tau`:
+//!
+//! ```text
+//! x(T) = k s (1 - E),  E = exp(-(T - s)/tau)      dx/dk = s (1 - E)      dx/ds = k (1 - E) - k s E/tau
+//! ```
+//!
+//! `GradientLagged`: `delay(k t, td)` of a ramp: `y(T) = k (T - td)`, by `k` `T - td` and by `td` `-k`.
+//!
+//! `GradientSlewed`: `slew` of the parabola `a t^2/2` with the largest rise `r`. The output follows until `t1 = r/a` and climbs by `r` from there:
+//!
+//! ```text
+//! y(T) = r T - r^2/(2 a)      dy/dr = T - r/a      dy/da = r^2/(2 a^2)
+//! ```
+//!
+//! and `y = a t^2/2` before it, read at 0.3 ms. `r` puts `t1` between two points of the grid and half a tick past a tick. The watches of `slew` read a `ddt`, which the first
+//! step after the output leaves the parabola may not resolve: the derivative after it is right or refused, and never another number.
+//!
+//! `GradientLimited`: a ramp through `R` into a diode whose potential goes through `limit`, which ends at the potential itself. With `g` the conductance of the
+//! diode at the solution `v`:
+//!
+//! ```text
+//! k T = v + R I(v)      dv/dk = T/(1 + R g)      dv/dR = -I/(1 + R g)
+//! ```
+//!
+//! `GradientWrapped`: `k s` inside an `Option`, and `k s` chosen by a `Logic`. A real in a variant of an `enum` carries no derivative and is refused by name (`P0010`),
+//! the true one being `s` and `k`; the one that a line which is a one chooses at 0.7 ms has them.
+//!
+//! `GradientNarrow` and `GradientWide`: a controller that works in `f16` and in `f128`, and the plant it drives, `x(T) = u(s) (1 - E)`. What it writes has no derivative
+//! (`P0010`), and the ramp beside it, which it does not reach, has.
+
+use crate::gradient_swap::LevelSource;
+
+use crate::{Capacitor, Ramp, Resistor};
+
+/// The ramp, the level a reaction writes and the RC it drives.
+pub module GradientSettled() {
+    /// The time of the instant, in seconds.
+    at_time: f64 = 400u where at_time > 0.0;
+    signal rail: Electrical;
+    signal drive: Electrical;
+    signal cap: Electrical;
+    signal tick: Bit = false;
+    signal taken: Bit = false;
+    signal level: Bit<f64> = 0.0;
+    pub let source = Ramp(rail) { k: 1k };
+    pub let driver = LevelSource(drive, level);
+    pub let series = Resistor(drive, cap) { r: 1k };
+    pub let storage = Capacitor(cap, gnd) { c: 1u };
+}
+
+digital for GradientSettled {
+    on at(at_time) {
+        tick <- true;
+    }
+    on settle() && tick && !taken {
+        level <- v(rail);
+        taken <- true;
+    }
+    on at(1m) {
+        emit("end", x: v(cap));
+    }
+}
+
+/// A source that follows `sense` some time later.
+pub module Lagged(sense: Electrical, p: Electrical) {
+    /// How much later, in seconds.
+    td: f64 = 200u where td > 0.0;
+}
+
+analog for Lagged {
+    v(p) +> delay(sense, td);
+}
+
+/// A ramp and what follows it.
+pub module GradientLagged() {
+    signal rail: Electrical;
+    signal later: Electrical;
+    pub let source = Ramp(rail) { k: 1k };
+    pub let follower = Lagged(rail, later);
+}
+
+digital for GradientLagged {
+    on at(1m) {
+        emit("end", y: v(later));
+    }
+}
+
+/// The potential `a t^2/2`.
+pub module HalfSquare(p: Electrical) {
+    /// In volts per second squared.
+    a: f64 = 1e6;
+}
+
+analog for HalfSquare {
+    v(p) +> 0.5 * a * now() * now();
+}
+
+/// A source that rises after `sense` no faster than `rise`, and falls by at most 1 V/us.
+pub module Climbing(sense: Electrical, p: Electrical) {
+    /// In volts per second.
+    rise: f64 = 400.3000000005 where rise > 0.0;
+}
+
+analog for Climbing {
+    v(p) +> slew(v(sense), rise, 1M);
+}
+
+/// The parabola and what climbs after it.
+pub module GradientSlewed() {
+    signal rail: Electrical;
+    signal slow: Electrical;
+    pub let source = HalfSquare(rail);
+    pub let follower = Climbing(rail, slow);
+}
+
+digital for GradientSlewed {
+    on at(300u) {
+        emit("before", y: v(slow));
+    }
+    on at(1m) {
+        emit("end", y: v(slow));
+    }
+}
+
+/// A diode whose potential moves by no more than 0.1 V in an iteration.
+pub module LimitedDiode(p: Electrical) {
+    /// Saturation current, in amperes.
+    is: f64 = 1e-14 where is > 0.0;
+}
+
+analog for LimitedDiode {
+    let potential = limit(p, |new, old| old + (new - old).clamp(-0.1, 0.1), 0.5);
+    i(p, gnd) +> is * ((potential / 25m).exp() - 1.0);
+}
+
+/// The ramp, the resistor and the diode.
+pub module GradientLimited() {
+    signal rail: Electrical;
+    signal node: Electrical;
+    pub let source = Ramp(rail) { k: 1k };
+    pub let series = Resistor(rail, node) { r: 1k };
+    pub let diode = LimitedDiode(node);
+}
+
+digital for GradientLimited {
+    on at(1m) {
+        emit("end", v: v(node));
+    }
+}
+
+/// A real in an `Option`, and one a `Logic` chooses.
+pub module GradientWrapped() {
+    /// The time of the sample, in seconds.
+    at_time: f64 = 400u where at_time > 0.0;
+    signal rail: Electrical;
+    signal held: Bit<Option<f64>> = None;
+    signal plain: Bit<f64> = 0.0;
+    signal line: Bit<Logic> = Logic::from(false);
+    signal chosen: Bit<f64> = 0.0;
+    pub let source = Ramp(rail) { k: 1k };
+}
+
+digital for GradientWrapped {
+    on at(at_time) {
+        held <- Some(v(rail));
+        plain <- v(rail);
+        line <- Logic::from(true);
+    }
+    on at(700u) {
+        chosen <- if line.to_bit().unwrap_or(false) { plain } else { 0.0 };
+    }
+    on at(1m) {
+        emit("held", x: held.unwrap_or(-1.0));
+    }
+    on at(1m) {
+        emit("chosen", x: chosen);
+    }
+}
+
+/// The plant of a controller that works in `F`.
+pub module GradientNarrow() {
+    signal rail: Electrical;
+    signal drive: Electrical;
+    signal cap: Electrical;
+    signal output: Bit<f16> = 0.0;
+    pub let source = Ramp(rail) { k: 1k };
+    pub let driver = LevelSource(drive, (output as f64));
+    pub let series = Resistor(drive, cap) { r: 1k };
+    pub let storage = Capacitor(cap, gnd) { c: 1u };
+}
+
+digital for GradientNarrow {
+    on at(400u) {
+        output <- (v(rail) as f16) * 2.0;
+    }
+    on at(1m) {
+        emit("end", x: v(cap));
+    }
+    on at(1m) {
+        emit("rail", x: v(rail));
+    }
+}
+
+/// The same in `f128`.
+pub module GradientWide() {
+    signal rail: Electrical;
+    signal drive: Electrical;
+    signal cap: Electrical;
+    signal output: Bit<f128> = 0.0;
+    pub let source = Ramp(rail) { k: 1k };
+    pub let driver = LevelSource(drive, (output as f64));
+    pub let series = Resistor(drive, cap) { r: 1k };
+    pub let storage = Capacitor(cap, gnd) { c: 1u };
+}
+
+digital for GradientWide {
+    on at(400u) {
+        output <- (v(rail) as f128) * 2.0;
+    }
+    on at(1m) {
+        emit("end", x: v(cap));
+    }
+    on at(1m) {
+        emit("rail", x: v(rail));
+    }
+}

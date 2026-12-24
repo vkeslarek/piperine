@@ -3,15 +3,14 @@
 //!
 //! ```text
 //! x(T)            = exp(-(T - t2)/tau) - exp(-(T - t1)/tau) + 0.5 (1 - exp(-(T - t2)/tau))
-//! dx/d(first.vth)  = -exp(-(T - t1)/tau) / (tau k)                                = -8.5235685155e-02
-//! dx/d(second.vth) =  0.5 exp(-(T - t2)/tau) / (tau k)                            =  4.2617970431e-02
-//! dx/dk            =  (t1 exp(-(T - t1)/tau) - 0.5 t2 exp(-(T - t2)/tau)) / (tau k)  =  1.7152351637e-05
+//! dx/d(first.vth)  = -exp(-(T - t1)/tau) / (tau k)                                = -2.0240189074e-01
+//! dx/d(second.vth) =  0.5 exp(-(T - t2)/tau) / (tau k)                            =  1.0120398145e-01
+//! dx/dk            =  (t1 exp(-(T - t1)/tau) - 0.5 t2 exp(-(T - t2)/tau)) / (tau k)  =  4.0729122373e-05
 //! ```
 //!
-//! at `k = 1 kV/s`, `first.vth = 0.4025 V`, `second.vth = 0.40253 V`, `tau = 10 ms`, `T = 2 ms`. The record `end` holds `x(T)` and `second` the time the second event is given.
+//! at `k = 1 kV/s`, `first.vth = 0.4025 V`, `second.vth = 0.40253 V`, `tau = 1 ms`, `T = 2 ms`. The record `end` holds `x(T)` and `second` the time the second event is given.
 //! The step before the first crossing is 0.5 us long, from the grid of 1 us, and the step after it a tenth of that: 0.05 us, past the second crossing,
-//! which is not located (part V, 17.3) and fires at the end of that step, 0.02 us late. That step is retaken on the second level, and the derivative by the second threshold carries its error of first order, 2.6 times the step
-//! over `tau` (`gradient_edges`): 1.3e-5. The first
+//! which is not located (part V, 17.3) and fires at the end of that step, 0.02 us late. That step is retaken on the second level (part V, 15.2.4). The first
 //! threshold is half a tick of the ramp over 0.4025 V, so that the tick it is landed on is past it: one landed on short of it takes a step of one more tick, and the
 //! step after the jump is a tick too.
 
@@ -32,7 +31,7 @@ pub module GradientClose() {
     pub let second = Detector(rail, two) { vth: 0.40253 };
     pub let driver = LevelSource(drive, level);
     pub let series = Resistor(drive, cap) { r: 1k };
-    pub let storage = Capacitor(cap, gnd) { c: 10u };
+    pub let storage = Capacitor(cap, gnd) { c: 1u };
 }
 
 digital for GradientClose {

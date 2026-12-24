@@ -225,13 +225,15 @@ fn the_others_of_a_drive_carry_their_tangent() {
 }
 
 #[test]
-fn an_option_or_a_logic_carrier_gives_none_to_its_reader() {
-    // whole is 2 on both sides of p = 2, and the payload of an Option carries no derivative
+fn a_logic_carrier_gives_none_to_its_reader_and_a_real_in_an_option_is_refused() {
+    // whole is 2 on both sides of p = 2. The payload of the Option is p, so it moves by 1: refused by name (LRM 23.3), and never 0
     let run = TangentRun::of(Relations::handle());
     assert_eq!((run.value("after"), run.value("payload")), (6.0, 2.0));
-    for net in ["whole", "after", "payload"] {
+    for net in ["whole", "after"] {
         assert_eq!(run.tangent(net), Tangent::Known(0.0), "{net}");
     }
+    let option = EngineBinding::net(&run.engine, "m.option").0;
+    assert_eq!(run.tangent("payload"), Tangent::Missing(TangentCause::InVariant { net: option }));
 }
 
 #[test]
