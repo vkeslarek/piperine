@@ -20,6 +20,8 @@ use piperine_embedded::hal::pwm::{ErrorType, SetDutyCycle};
 use piperine_embedded::power_pwm::{Alignment, IdleLevels, PowerPwm, PowerPwmConfig, PwmEvent, TriggerSource, UpdatePoint};
 use piperine_embedded::{ConfigError, Hertz, Level};
 
+use crate::interrupts::Esp32Interrupts;
+
 /// The largest count of a period: a duty is a `u16`.
 const MOST_COUNTS: u32 = u16::MAX as u32;
 
@@ -246,6 +248,7 @@ impl Esp32PowerPwm {
             (UpdatePoint::PeriodCentre, Alignment::Edge) => return Err(ConfigError::Native(crate::chip::NATIVE_UPDATE_AT_CENTRE)),
         };
         let timebase = Timebase::of(config.frequency, config.alignment)?;
+        Esp32Interrupts::counts(timer, config.alignment);
         // SAFETY: the caller has recorded the power timer, one per unit, as taken.
         let unit = match timer.index() {
             0 => Esp32PowerUnit::Zero(Esp32PowerUnit::start(unsafe { MCPWM0::steal() }, pins, config, timebase, method)?),

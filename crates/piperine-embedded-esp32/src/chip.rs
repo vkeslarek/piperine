@@ -1,5 +1,6 @@
 //! The ESP32 as a `Chip`: a type of this crate, so that it can have the capabilities of `piperine-embedded`. It gives GPIO,
-//! I2C, UART, a one-shot ADC and a power PWM. What it does not give, a firmware that asks for does not build on it: among
+//! I2C, UART, a one-shot ADC, a power PWM and the interrupts of
+//! its period. What it does not give, a firmware that asks for does not build on it: among
 //! others no break input, since `esp-hal` does not implement the fault detection of the MCPWM.
 //!
 //! Every peripheral and pin is given once, by the record of `taken`. A firmware that also reaches one through `native`
@@ -17,10 +18,11 @@ use piperine_embedded::bus::{I2cConfig, I2cPins, Parity, StopBits, UartConfig, U
 use piperine_embedded::configuration_error::{ConfigQuantity, NativeErrorCode};
 use piperine_embedded::description::{AdcPin, PeripheralKind, PinFunction, PinId, TimerId};
 use piperine_embedded::power_pwm::{LegPins, PowerPwmConfig};
-use piperine_embedded::{Chip, ChipDescription, ConfigError, Level, ProvidesAdc, ProvidesGpio, ProvidesI2c, ProvidesPowerPwm, ProvidesUart, Pull};
+use piperine_embedded::{Chip, ChipDescription, ConfigError, Level, ProvidesAdc, ProvidesGpio, ProvidesI2c, ProvidesInterrupts, ProvidesPowerPwm, ProvidesUart, Pull};
 
 use crate::adc::Esp32Adc;
 use crate::description::ESP32_WROOM_32E;
+use crate::interrupts::Esp32Interrupts;
 use crate::power_pwm::Esp32PowerPwm;
 use crate::taken::TakenPeripherals;
 
@@ -45,12 +47,14 @@ pub struct Esp32 {
     peripherals: Peripherals,
     /// What has been given.
     taken: TakenPeripherals,
+    /// The table of handlers.
+    interrupts: Esp32Interrupts,
 }
 
 impl Esp32 {
     /// The chip over the peripherals `esp_hal::init` gives.
     pub fn take(peripherals: Peripherals) -> Esp32 {
-        Esp32 { peripherals, taken: TakenPeripherals::none() }
+        Esp32 { peripherals, taken: TakenPeripherals::none(), interrupts: Esp32Interrupts }
     }
 
     /// Refuses a pin the module lacks or that lacks `function`.
@@ -104,6 +108,7 @@ impl ProvidesGpio for Esp32 {
 
     fn input(&mut self, pin: PinId, pull: Pull) -> Result<Input<'static>, ConfigError> {
         self.checked(pin, PinFunction::Input)?;
+        ESP32_WROOM_32E.check_pull(pin, pull)?;
         let pin = self.taken.pin(pin)?;
         Ok(Input::new(pin, InputConfig::default().with_pull(Esp32::pull(pull))))
     }
@@ -116,6 +121,7 @@ impl ProvidesGpio for Esp32 {
 
     fn open_drain(&mut self, pin: PinId, pull: Pull) -> Result<Flex<'static>, ConfigError> {
         self.checked(pin, PinFunction::OpenDrain)?;
+        ESP32_WROOM_32E.check_pull(pin, pull)?;
         let mut open = Flex::new(self.taken.pin(pin)?);
         // Released before the output is on, so that nothing is pulled low.
         open.set_high();
@@ -233,5 +239,13 @@ impl ProvidesPowerPwm for Esp32 {
         self.taken.instance(PeripheralKind::PowerTimer, timer.index())?;
         let pins = self.taken.pins([pins.high, pins.low])?;
         Esp32PowerPwm::new(timer, pins, config)
+    }
+}
+
+impl ProvidesInterrupts for Esp32 {
+    type Interrupts = Esp32Interrupts;
+
+    fn interrupts(&mut self) -> &mut Esp32Interrupts {
+        &mut self.interrupts
     }
 }

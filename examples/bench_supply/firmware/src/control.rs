@@ -11,12 +11,13 @@ pub struct VoltageLoop {
 }
 
 impl VoltageLoop {
-    /// The gain of the error, over `1 << SHIFT`.
-    const PROPORTIONAL: i32 = 6;
+    /// The gain of the error, over `1 << SHIFT`. The gains are low: the stage's inductor and capacitor resonate near
+    /// 5 kHz with little damping, and the loop has to cross well below that.
+    const PROPORTIONAL: i32 = 8;
     /// The gain of the sum of the errors, over `1 << SHIFT`.
     const INTEGRAL: i32 = 1;
     /// The binary point of the gains.
-    const SHIFT: u32 = 4;
+    const SHIFT: u32 = 9;
 
     /// A loop to `target`, its duty at most nine tenths of a period of `period_counts`.
     pub fn new(target: u16, period_counts: u32) -> VoltageLoop {

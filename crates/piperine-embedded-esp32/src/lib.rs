@@ -6,7 +6,7 @@
 //!
 //! Module map: `description` (`description::ESP32_WROOM_32E`). Behind the feature `chip`: `chip` (the type `Esp32`, a
 //! `Chip`), `taken` (what of the chip has been given), `adc` and `power_pwm` (the drivers whose traits `esp-hal` does not
-//! implement, on types of this crate).
+//! implement, on types of this crate), `interrupts` (those of the power PWM's period).
 //!
 //! Data path: the `ChipDescription` of `description` → a board's wiring as constants → on the chip, `Esp32`, which takes the
 //! native peripheral the wiring names and gives the driver.
@@ -20,6 +20,8 @@ pub mod description;
 pub mod adc;
 #[cfg(feature = "chip")]
 pub mod chip;
+#[cfg(feature = "chip")]
+pub mod interrupts;
 #[cfg(feature = "chip")]
 pub mod power_pwm;
 #[cfg(feature = "chip")]
