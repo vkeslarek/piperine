@@ -842,7 +842,7 @@ impl ExpressionTyping<'_, '_> {
         Some(ret)
     }
 
-    /// `E0180` for the call `expr` of `function`, the `rev` of the trait of the reversible iterators, on `recv_ty`, an iterator that cannot
+    /// `E0161` for the call `expr` of `function`, the `rev` of the trait of the reversible iterators, on `recv_ty`, an iterator that cannot
     /// run backwards: the `impl` it needs is missing, and the message names it (H.7 rule 3).
     fn iterator_runs_forward_only(&mut self, expr: BodyExpressionId, function: DeclarationId, recv_ty: &CheckedType) -> Option<CheckedType> {
         let design = self.state.design;
@@ -856,8 +856,8 @@ impl ExpressionTyping<'_, '_> {
         // at the name, as every refusal of a method is
         let (_, span, _) = self.called_name(expr)?;
         let file = self.file_of_expression(expr);
-        let message = format!("mismatched types: this `{iterator}` has no `impl {trait_name}<{element}>`, so `{}` does not apply to it: the iterator of an array, an integer range, and a `map`, `enumerate`, `zip` or `rev` of those have one (Appendix H.7 rule 3)", named(function));
-        self.coded(file, "E0180", span, message, "an iterator that only runs forward");
+        let message = format!("no method `{}` on this `{iterator}`, which has no `impl {trait_name}<{element}>`: the iterator of an array, an integer range, and a `map`, `enumerate`, `zip` or `rev` of those have one (Appendix H.7 rule 3)", named(function));
+        self.coded(file, "E0161", span, message, "an iterator that only runs forward");
         None
     }
 

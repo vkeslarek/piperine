@@ -364,7 +364,7 @@ fn an_engine_method_called_by_its_path_folds_and_is_refused_as_the_dot() {
     let values = IrReading::param_values(&ElaborationForms::with_params(items, params));
     assert_eq!(values, ["5", "5", "10", "10", "5", "2", "3", "true", "0"]);
     for (value, code) in [
-        ("Reversible::rev([1u8, 2u8].iter().filter(|x| x > 1)).fold(0u8, |a, x| a + x)", "E0180"),
+        ("Reversible::rev([1u8, 2u8].iter().filter(|x| x > 1)).fold(0u8, |a, x| a + x)", "E0161"),
         ("dot([1u8, 2u8].iter().filter(|x| x > 1))", "E0187"),
         ("Range::contains(3u8, 2) as u8", "E0180"),
         ("Range::<u8>::contains(0u16..3, 2) as u8", "E0180"),

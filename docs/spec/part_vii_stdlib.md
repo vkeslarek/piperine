@@ -3376,7 +3376,7 @@ impl<T> Iterator<T> {
 }
 ```
 
-`Reversible` is declared with the iterators, in `std::sequences`, and implemented for the type `Iterator<T>`: the adaptors that keep reversibility (the iterator of an array, an integer range, and a `map`, `enumerate`, `zip` or `rev` of those) are that one type, so the checker tracks which iterators are reversible and a `rev` on any other is `E0180`. The fence below opens with the `impl` of `sum`, then declares `Reversible` and the iterable sources:
+`Reversible` is declared with the iterators, in `std::sequences`, and implemented for the type `Iterator<T>`: the adaptors that keep reversibility (the iterator of an array, an integer range, and a `map`, `enumerate`, `zip` or `rev` of those) are that one type, so the checker tracks which iterators are reversible and a `rev` on any other is `E0161`. The fence below opens with the `impl` of `sum`, then declares `Reversible` and the iterable sources:
 
 ```rust
 /// The consumer of an iterator whose elements can be added (Appendix H.7): the bounds are those of the `impl`, so `sum` is no
@@ -3387,7 +3387,7 @@ impl<T: Add + Zero> Iterator<T> {
 }
 
 /// What `rev` needs (H.7 rule 3): implemented by the reversible sources, the iterator of an array, an integer range, and a `map`,
-/// `enumerate`, `zip` or `rev` of those. `rev` on any other iterator has no impl (`E0180`).
+/// `enumerate`, `zip` or `rev` of those. `rev` on any other iterator has no impl (`E0161`).
 pub trait Reversible<T> {
     /// The elements in reverse order.
     fn rev(self) -> Iterator<T>;
