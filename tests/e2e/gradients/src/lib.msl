@@ -1,6 +1,8 @@
 //! The shared parts of the gradient designs: a source, a ramp, a resistor and a capacitor. Each file `gradient_<case>.msl`
 //! places them under its own top and states in its header the derivatives a run must give, as formulas and as numbers.
 
+pub mod gradient_array;
+
 pub mod gradient_buck;
 
 pub mod gradient_cast;
@@ -13,7 +15,11 @@ pub mod gradient_divider;
 
 pub mod gradient_edge;
 
+pub mod gradient_integrator;
+
 pub mod gradient_last_accepted;
+
+pub mod gradient_others;
 
 pub mod gradient_parabola;
 
@@ -33,6 +39,8 @@ pub mod gradient_transition;
 
 pub mod gradient_zero;
 
+pub use crate::gradient_array::GradientArray;
+
 pub use crate::gradient_buck::GradientBuck;
 
 pub use crate::gradient_cast::{GradientCastBlock, GradientCastCarrier, GradientCastInteger};
@@ -45,7 +53,11 @@ pub use crate::gradient_divider::GradientDivider;
 
 pub use crate::gradient_edge::GradientEdge;
 
+pub use crate::gradient_integrator::GradientIntegrator;
+
 pub use crate::gradient_last_accepted::GradientLastAccepted;
+
+pub use crate::gradient_others::GradientOthers;
 
 pub use crate::gradient_parabola::GradientParabola;
 
