@@ -1178,7 +1178,8 @@ pub(crate) struct Job {
     pub(crate) instance: usize,
     /// The reaction index in the instance's shape.
     pub(crate) reaction: usize,
-    on_settle: bool,
+    /// Whether it runs in the settle phase.
+    pub(crate) on_settle: bool,
     crossing: bool,
     /// Whether it may be called once only.
     pub(crate) irreversible: bool,

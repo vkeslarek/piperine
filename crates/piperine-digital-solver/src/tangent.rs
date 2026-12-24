@@ -10,7 +10,8 @@
 //!   change; `position`, both at one point of a run, for a checkpoint and a mark; `landing`, what a commit gives and takes away.
 //! - `leaves`: where a value holds reals.
 //! - [`handed`]: the tangents of the values the engine hands the analog side, and of what an event that did not happen would write.
-//! - `definition`: the difference of the definitions and of `resolve`; `lost`, what a call that may happen leaves in doubt.
+//! - `definition`: the difference of the definitions and of `resolve`; `lost`, what a call that may happen leaves in
+//!   doubt; [`doubt`], how long that lasts.
 //! - `reaction`: the difference of a reaction along its reads; `difference`, that of any call; [`rounding`], what a call
 //!   rounds.
 
@@ -25,6 +26,7 @@ use crate::queue::Instant;
 pub mod commit;
 pub(crate) mod definition;
 pub(crate) mod difference;
+pub mod doubt;
 pub mod handed;
 pub(crate) mod held;
 pub(crate) mod landing;
@@ -223,6 +225,7 @@ impl CarrierTangents {
         state.due = vec![None; state.seeds.len()];
         state.instant = vec![Tangent::Known(0.0); state.seeds.len()];
         state.stale.clear();
+        state.coming.clear();
         state.reseeded.clear();
         self.records.clear();
         self.taken = 0;

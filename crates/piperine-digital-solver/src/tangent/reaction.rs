@@ -3,8 +3,11 @@
 //! of when it is due. ABI §8.5 makes a reaction a function of its reads, so the calls are free of effect; their lists reach
 //! no queue, no observer and no log.
 
+use std::collections::BTreeMap;
+
 use crate::engine::EngineDigital;
 use crate::error::DigitalError;
+use crate::net::DigitalNetId;
 use crate::plan::DigitalPlan;
 use crate::queue::Instant;
 use crate::run::{InstantEnvironment, Job, MicrostepScratch, Planned};
@@ -13,6 +16,7 @@ use crate::tick::DigitalTick;
 
 use super::commit::CommitTangents;
 use super::difference::{CallDifference, CallOutput, CallPoint, CallTangents, MovedSource, OutputTangent, ReadScope};
+use super::doubt::{Doubt, DoubtSpan, ImmediateStatement};
 use super::lost::LostReach;
 use super::rounding::RoundedCall;
 use super::{CarrierTangents, RecordPlace, RecordTangent, Tangent, TangentCause};
@@ -78,7 +82,7 @@ impl CarrierTangents {
             for param in 0..self.params() {
                 let point = ReactionPoint { engine: &mut *engine, job, horizon, reads };
                 let call = self.of_reaction(param, &base, point)?;
-                lost.extend(call.doubt.map(|cause| (param, cause, (job.instance, job.reaction), base.iter().filter_map(|output| output.net).collect::<Vec<_>>())));
+                lost.extend(self.lost_by(&engine.plan, job, (base.as_slice(), &call), reads.at.0).map(|(cause, nets)| (param, cause, nets)));
                 params.push(call.outputs);
             }
             self.note_records(job, made, &params);
@@ -88,18 +92,34 @@ impl CarrierTangents {
             }
         }
         // after every reaction of the microstep has read the nets as they were
-        for (param, cause, reaction, made) in lost {
-            let mut reach = LostReach::of(&engine.plan);
-            reach.reaction(reaction, &made);
-            self.lose(param, cause, reach);
+        for (param, cause, nets) in lost {
+            self.lose(&engine.plan, param, cause, &nets);
         }
         Ok(())
+    }
+
+    /// What the call of `job` at tick `at`, which gave the commits `base` with the derivatives `call`, may have written at
+    /// another moment or not at all, and why; `None` when it does the same after any small move of the param.
+    fn lost_by(&self, plan: &DigitalPlan, job: &Job, (base, call): (&[CallOutput], &CallTangents), at: DigitalTick) -> Option<(TangentCause, BTreeMap<DigitalNetId, DoubtSpan>)> {
+        let mut reach = LostReach::of(plan, self, at);
+        if let Some(cause) = call.doubt {
+            let made: Vec<DigitalNetId> = base.iter().filter_map(|output| output.net).collect();
+            // what the settle phase commits lands at the next time point, and what follows from it is made there
+            let span = if job.on_settle { DoubtSpan::Unknown } else { DoubtSpan::Through(at) };
+            reach.reaction((job.instance, job.reaction), span, &made);
+            return Some((cause, reach.nets()));
+        }
+        let jumping = || call.outputs.iter().zip(base).filter(|(output, _)| output.jumps_in_time());
+        let Tangent::Missing(cause) = jumping().next()?.0.after else { return None };
+        jumping().filter_map(|(_, base)| base.net).for_each(|net| reach.net(net, DoubtSpan::Unknown));
+        Some((cause, reach.nets()))
     }
 
     /// The derivatives with respect to param `param` of the commits `base` the reaction of `point` made. A reaction that may be called
     /// once only (`IRREVERSIBLE`) and reads what moves has none.
     fn of_reaction(&self, param: usize, base: &[CallOutput], mut point: ReactionPoint<'_>) -> Result<CallTangents, DigitalError> {
         let (job, plan, store) = (point.job, &point.engine.plan, &point.engine.store);
+        let call = (job.instance, RoundedCall::Reaction(job.reaction as u32));
         let scope = ReadScope {
             plan,
             store,
@@ -107,9 +127,10 @@ impl CarrierTangents {
             held: &self.state.held[param],
             samples: self.state.samples.samples.get(param).map_or(&[], Vec::as_slice),
             time: self.state.instant[param],
+            at: point.reads.at.0,
+            changes: CallDifference::changes_of(call),
         };
         let reads = scope.of(job.instance, &plan.readings[job.instance].reactions[job.reaction].reads)?;
-        let call = (job.instance, RoundedCall::Reaction(job.reaction as u32));
         let rounded = self.rounded_writes(call, base, &reads);
         let difference = CallDifference { reals: &self.state.reals, base, scale: self.state.samples.scales[param], call, rounded: &rounded };
         if let Some(cause) = self.trigger_doubt(param, plan, store, job) {
@@ -148,18 +169,27 @@ impl CarrierTangents {
         let times = (!planned.settle).then(|| params.iter().enumerate().map(|(param, output)| self.due_motion(param, job, planned, output)).collect());
         let mut tangents = CommitTangents::at(times);
         for (param, output) in params.iter().enumerate() {
-            match output.doubt {
-                Some(cause) => tangents.doubt(param, cause),
-                // held for the next time point as long as its delay is 0: any move of the delay makes it another commit
-                None if planned.settle && !output.after.is_zero() => match output.after {
-                    Tangent::Missing(cause) => tangents.doubt(param, cause),
-                    Tangent::Known(_) => tangents.doubt(param, CarrierTangents::order_changes(job)),
-                },
+            match self.commit_doubt(job, planned, output) {
+                Some(doubt) => tangents.doubt(param, doubt),
                 None if planned.record.is_none() => output.leaves.iter().for_each(|(leaf, tangent)| tangents.carry(param, *leaf, *tangent)),
                 None => {}
             }
         }
         tangents
+    }
+
+    /// The doubt the commit `planned` of `job`, which moves as `output` says, leaves over its net.
+    fn commit_doubt(&self, job: &Job, planned: &Planned, output: &OutputTangent) -> Option<Doubt> {
+        let elsewhere = match output.after {
+            _ if !output.certain => output.doubt,
+            Tangent::Missing(cause) if output.jumps_in_time() || planned.settle => Some(cause),
+            // held for the next time point as long as its delay is 0: any move of the delay makes it another commit
+            Tangent::Known(slope) if planned.settle && slope != 0.0 => Some(CarrierTangents::order_changes(job)),
+            _ => None,
+        };
+        let Some(cause) = elsewhere else { return output.doubt.map(|cause| Doubt { cause, span: DoubtSpan::Replaced }) };
+        let statement = ImmediateStatement { instance: job.instance as u32, reaction: job.reaction as u32, statement: planned.statement };
+        Some(Doubt { cause, span: self.span_of(statement, planned.made.0) })
     }
 
     /// How the time the commit `planned` of `job` is due at moves with param `param` (LRM §23.3 rule 4d): as the instant and its delay

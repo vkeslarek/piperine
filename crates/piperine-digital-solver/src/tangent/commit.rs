@@ -1,6 +1,7 @@
 //! The tangents of one commit: of each real it writes and of the time it is due at (LRM §23.3 rules 4a and 4d). They lie in the
 //! commit itself, so they are transported, cancelled, journaled and put back with it.
 
+use super::doubt::Doubt;
 use super::{Tangent, TangentCause};
 
 /// How one commit moves with every param of a request.
@@ -11,7 +12,7 @@ pub struct CommitTangents {
     /// The reals that move, each by param and by its byte in the value or in the element.
     leaves: Vec<(usize, u32, Tangent)>,
     /// The params under which the commit itself may not exist, or not be this one, and why.
-    uncertain: Vec<(usize, TangentCause)>,
+    uncertain: Vec<(usize, Doubt)>,
 }
 
 impl CommitTangents {
@@ -28,9 +29,9 @@ impl CommitTangents {
         }
     }
 
-    /// Says that a move of param `param` may leave no such commit, for `cause`.
-    pub(crate) fn doubt(&mut self, param: usize, cause: TangentCause) {
-        self.uncertain.push((param, cause));
+    /// Says that a move of param `param` may leave no such commit, or another in its place: `doubt`.
+    pub(crate) fn doubt(&mut self, param: usize, doubt: Doubt) {
+        self.uncertain.push((param, doubt));
     }
 
     /// How its due time moves with param `param`; `None` for a commit that moves with the instant it lands in.
@@ -45,7 +46,12 @@ impl CommitTangents {
 
     /// Why a move of param `param` may leave no such commit; `None` when it does not.
     pub(crate) fn cause(&self, param: usize) -> Option<TangentCause> {
-        self.uncertain.iter().find(|(of, _)| *of == param).map(|(_, cause)| *cause)
+        self.doubt_of(param).map(|doubt| doubt.cause)
+    }
+
+    /// The doubt it leaves over what it writes, with respect to param `param`.
+    pub(crate) fn doubt_of(&self, param: usize) -> Option<Doubt> {
+        self.uncertain.iter().find(|(of, _)| *of == param).map(|(_, doubt)| *doubt)
     }
 }
 

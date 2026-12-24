@@ -11,6 +11,7 @@ use crate::store::Store;
 
 use super::commit::CommitTangents;
 use super::definition::HeldPlace;
+use super::doubt::{Doubt, DoubtSpan};
 use super::held::{DifferenceRounding, HeldReals, ParamTangents, WrittenPlace};
 use super::{CarrierTangents, Tangent, TangentCause};
 
@@ -81,7 +82,8 @@ impl CarrierTangents {
         }
         for (param, place, before) in &unchanged {
             if self.differs(*param, store, place, before) {
-                self.lose_unseen_change(plan, *param, place.net);
+                self.miss_change(*param, (place.net, place.element), landed.at.0);
+                self.mark_readers(plan, place.net);
             }
         }
         for &(net, element) in landed.changed {
@@ -116,7 +118,7 @@ impl CarrierTangents {
     /// Before `net`, or its `element`, takes another value: what it holds is what it held before.
     pub(super) fn keep_previous(&mut self, net: DigitalNetId, element: Option<u64>) {
         for held in Arc::make_mut(&mut self.state.held) {
-            held.previous.copy(&held.now, net, element);
+            held.keep_previous(net, element);
         }
     }
 
@@ -141,10 +143,14 @@ impl CarrierTangents {
         let tangents = commit.tangent.as_deref();
         let mut moved = false;
         for (param, held) in Arc::make_mut(&mut self.state.held).iter_mut().enumerate() {
-            let cause = tangents.and_then(|tangents| tangents.cause(param));
-            let cause = cause.filter(|_| spec.kind == DigitalNetKind::Discrete || !landed.fires_for_certain(commit, param));
+            let doubt = tangents.and_then(|tangents| tangents.doubt_of(param));
+            if spec.kind == DigitalNetKind::Event {
+                let fired = doubt.filter(|_| !landed.fires_for_certain(commit, param));
+                held.now.put_doubt((commit.net, None), fired.map(|doubt| Doubt { span: DoubtSpan::Replaced, ..doubt }));
+                continue;
+            }
             let leaves = tangents.into_iter().flat_map(|tangents| tangents.leaves(param));
-            moved |= held.now.write(&place, leaves, cause);
+            moved |= held.now.write(&place, leaves, (doubt, Some(commit.made.0)));
         }
         if moved {
             self.mark_readers(plan, commit.net);
@@ -199,7 +205,7 @@ impl CarrierTangents {
             for commit in settle.commits() {
                 let tangents = commit.tangent.as_deref();
                 let leaves = tangents.into_iter().flat_map(|tangents| tangents.leaves(param));
-                now.write(&LandedCommits::written(plan, commit), leaves, tangents.and_then(|tangents| tangents.cause(param)));
+                now.write(&LandedCommits::written(plan, commit), leaves, (tangents.and_then(|tangents| tangents.doubt_of(param)), Some(commit.made.0)));
             }
             now
         };

@@ -11,11 +11,12 @@ use crate::error::DigitalError;
 use crate::net::{DigitalNetId, DigitalNetKind};
 use crate::pin_tables::PinTables;
 use crate::plan::{DigitalBinding, DigitalPlan};
-use crate::reading::{CellSource, PinAspect};
 use crate::run::{FunctionRun, InstantEnvironment, RelaxGroup, WalkLog};
 use crate::store::Store;
+use crate::tick::DigitalTick;
 
 use super::difference::{CallDifference, CallOutput, CallPoint, CallTangents, MovedSource, OutputTangent, ReadScope};
+use super::doubt::{Doubt, DoubtSpan, MissedChange};
 use super::held::WrittenPlace;
 use super::leaves::{RealBytes, RealPlace};
 use super::lost::LostReach;
@@ -34,9 +35,9 @@ pub(crate) struct SettledWalk<'w> {
     pub(crate) log: WalkLog,
 }
 
-/// What a net, or an element of an array net, holds of the derivatives with respect to one param: why it is in doubt, and the
-/// reals that move.
-pub(super) type HeldPlace = (Option<TangentCause>, Vec<(RealPlace, Tangent)>);
+/// What a net, or an element of an array net, holds of the derivatives with respect to one param: its doubt, and the reals that
+/// move.
+pub(super) type HeldPlace = (Option<Doubt>, Vec<(RealPlace, Tangent)>);
 
 /// One function of a walk, to call again.
 struct DefinitionPoint<'d, 'w> {
@@ -156,15 +157,15 @@ impl CarrierTangents {
         Ok(())
     }
 
-    /// When `place` moves with param `param` otherwise than `before`: what reads it is to be differentiated again, and what would have
-    /// seen it change, had `walk` not given it the bytes it had, has no derivative.
+    /// When `place` moves with param `param` otherwise than `before`: what reads it is to be differentiated again, and what sees
+    /// it change, had `walk` not given it the bytes it had, has no derivative.
     fn follow_readers(&mut self, walk: &SettledWalk<'_>, param: usize, place: &WrittenPlace, before: &HeldPlace) {
         if !self.differs(param, walk.store, place, before) {
             return;
         }
         self.mark_readers(walk.plan, place.net);
         if !walk.log.changed.contains(&(place.net, place.element)) {
-            self.lose_unseen_change(walk.plan, param, place.net);
+            self.miss_change(param, (place.net, place.element), walk.ambient.tick);
         }
     }
 
@@ -175,7 +176,7 @@ impl CarrierTangents {
         for net in group.nets {
             let place = WrittenPlace { net: *net, element: None, bytes: 0..plan.nets[net.0 as usize].size, whole: true };
             for held in Arc::make_mut(&mut self.state.held) {
-                held.now.write(&place, std::iter::empty(), None);
+                held.now.write(&place, std::iter::empty(), (None, None));
             }
         }
         for _ in 0..=group.functions.len() {
@@ -189,9 +190,10 @@ impl CarrierTangents {
         }
         for param in 0..self.params() {
             for function in &group.functions {
-                let mut lost = LostReach::of(plan);
-                lost.function(*function);
-                self.lose(param, CarrierTangents::output_changes(plan, *function), lost);
+                let mut lost = LostReach::of(plan, self, walk.ambient.tick);
+                lost.function(*function, DoubtSpan::Unknown);
+                let lost = lost.nets();
+                self.lose(plan, param, CarrierTangents::output_changes(plan, *function), &lost);
             }
         }
         Ok(())
@@ -229,6 +231,8 @@ impl CarrierTangents {
             held: &self.state.held[param],
             samples: &[],
             time: self.state.instant[param],
+            at: point.walk.ambient.tick,
+            changes: CarrierTangents::output_changes(plan, point.function),
         };
         let reads = scope.of(node.instance as usize, &plan.readings[node.instance as usize].functions[node.function_index as usize].reads)?;
         if reads.is_still() {
@@ -252,38 +256,47 @@ impl CarrierTangents {
         let doubt = given.and_then(|(output, _)| output.doubt);
         if walk.plan.nets[place.net.0 as usize].kind == DigitalNetKind::Event {
             let fires = given.is_some_and(|(_, fires)| fires);
-            self.define_event(walk.plan, param, place, (fires, doubt));
+            self.define_event(walk, param, place.net, (fires, doubt));
             return false;
         }
         let before = self.held_at(param, place);
         let leaves = given.into_iter().flat_map(|(output, _)| output.leaves.iter().copied());
-        let written = Arc::make_mut(&mut self.state.held)[param].now.write(place, leaves, doubt);
+        // what may be another value may change at another moment too
+        let span = if given.is_some_and(|(output, _)| !output.certain) { DoubtSpan::Unknown } else { DoubtSpan::Replaced };
+        let doubt = doubt.map(|cause| Doubt { cause, span });
+        let written = Arc::make_mut(&mut self.state.held)[param].now.write(place, leaves, (doubt, None));
         written && self.differs(param, walk.store, place, &before)
     }
 
-    /// Gives the event at `place`, which `fires` or not, its doubt with respect to param `param`. What one that did not fire, and may,
-    /// would have caused has no derivative.
-    fn define_event(&mut self, plan: &DigitalPlan, param: usize, place: &WrittenPlace, (fires, doubt): (bool, Option<TangentCause>)) {
-        let held = &mut Arc::make_mut(&mut self.state.held)[param].now;
-        held.write(place, std::iter::empty(), doubt.filter(|_| fires));
+    /// Gives the event `event`, which `fires` or not, its doubt with respect to param `param`. What one that did not fire, and may, would
+    /// have caused has no derivative.
+    fn define_event(&mut self, walk: &SettledWalk<'_>, param: usize, event: DigitalNetId, (fires, doubt): (bool, Option<TangentCause>)) {
+        let fired = doubt.filter(|_| fires).map(|cause| Doubt { cause, span: DoubtSpan::Replaced });
+        Arc::make_mut(&mut self.state.held)[param].now.put_doubt((event, None), fired);
         if let Some(cause) = doubt.filter(|_| !fires) {
-            let mut lost = LostReach::of(plan);
-            lost.net(place.net);
-            self.lose(param, cause, lost);
+            self.lose_event(walk.plan, param, (event, cause), walk.ambient.tick);
         }
     }
 
-    /// What `place` holds of the derivatives with respect to param `param`: why it is in doubt, and the reals that move.
+    /// The event `event` may fire at tick `at` after a move of param `param`, for the cause given with it, and does not.
+    pub(super) fn lose_event(&mut self, plan: &DigitalPlan, param: usize, (event, cause): (DigitalNetId, TangentCause), at: DigitalTick) {
+        let mut lost = LostReach::of(plan, self, at);
+        lost.net(event, DoubtSpan::Through(at));
+        let lost = lost.nets();
+        self.lose(plan, param, cause, &lost);
+    }
+
+    /// What `place` holds of the derivatives with respect to param `param`: its doubt, and the reals that move.
     pub(super) fn held_at(&self, param: usize, place: &WrittenPlace) -> HeldPlace {
         let (held, element) = (&self.state.held[param].now, place.element.unwrap_or(0));
-        (held.cause(place.net, place.element), held.moving(place.net, element..element + 1).collect())
+        (held.doubt_of(place.net, place.element), held.moving(place.net, element..element + 1).collect())
     }
 
     /// Whether what `place` holds of the derivatives with respect to param `param` is not what it held `before`, beyond the rounding
     /// of the reals.
     pub(super) fn differs(&self, param: usize, store: &Store, place: &WrittenPlace, before: &HeldPlace) -> bool {
-        let (cause, now) = self.held_at(param, place);
-        if cause != before.0 {
+        let (doubt, now) = self.held_at(param, place);
+        if doubt != before.0 {
             return true;
         }
         let of = |list: &[(RealPlace, Tangent)], real: RealPlace| list.iter().find(|(place, _)| *place == real).map_or(Tangent::Known(0.0), |(_, tangent)| *tangent);
@@ -292,20 +305,11 @@ impl CarrierTangents {
         !before.1.iter().chain(&now).all(|(real, _)| same(*real))
     }
 
-    /// `net` was given the bytes it had, and moves otherwise than before: after a move of param `param` they would have been others, so
-    /// what reads that the net changed has no derivative.
-    pub(super) fn lose_unseen_change(&mut self, plan: &DigitalPlan, param: usize, net: DigitalNetId) {
-        for function in plan.dag().readers(net) {
-            let node = plan.dag().function(*function);
-            let pins = &plan.instances[node.instance as usize].pins;
-            let reads = &plan.readings[node.instance as usize].functions[node.function_index as usize].reads;
-            let sees_change = reads.iter().any(|cell| matches!(cell.source, CellSource::Pin { pin, aspect: PinAspect::Changed } if pins[pin].net() == Some(net)));
-            if sees_change {
-                let mut lost = LostReach::of(plan);
-                lost.function(*function);
-                self.lose(param, CarrierTangents::output_changes(plan, *function), lost);
-            }
-        }
+    /// `net`, or its `element`, was given at tick `at` the bytes it had, and moves otherwise than before: after a move of param `param` they
+    /// would have been others, so what `changed()` and `prev()` give of it is in doubt.
+    pub(super) fn miss_change(&mut self, param: usize, (net, element): (DigitalNetId, Option<u64>), at: DigitalTick) {
+        let change = MissedChange { cause: None, span: DoubtSpan::Through(at) };
+        Arc::make_mut(&mut self.state.held)[param].miss((net, element), change);
     }
 
     /// The cause of what `function` of the order gives when it is another thing for a move of a param.

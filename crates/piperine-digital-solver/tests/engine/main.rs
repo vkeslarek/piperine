@@ -9,6 +9,7 @@ mod checkpoint;
 mod definition_tangents;
 mod devices;
 mod dirty_order;
+mod doubt_tangents;
 mod engine_binding;
 mod fused_passes;
 mod fused_sites;
