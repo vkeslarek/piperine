@@ -63,6 +63,20 @@ impl GeneratedPrograms {
         })
     }
 
+    /// Checks the programs of a table, those `open` names apart: each of them is in the table and still differs from its row, so a cell the text settles
+    /// leaves the list.
+    fn hold_but(open: &[OpenCell], programs: Result<Vec<GeneratedProgram>, Vec<String>>) {
+        let programs = programs.unwrap_or_else(|faults| panic!("{} rows with no case:\n{}", faults.len(), faults.join("\n")));
+        let (waiting, settled): (Vec<_>, Vec<_>) = programs.into_iter().partition(|program| open.iter().any(|cell| cell.program == program.name));
+        for cell in open {
+            let held: Vec<GeneratedProgram> = waiting.iter().filter(|program| program.name == cell.program).cloned().collect();
+            assert!(!held.is_empty(), "the open cell `{}` is no program of the table ({})", cell.program, cell.reason);
+            let differing = GeneratedPrograms::new().differences(&held).len();
+            assert_eq!(differing, held.len(), "the open cell `{}` does what its row says: take it from the list ({})", cell.program, cell.reason);
+        }
+        GeneratedPrograms::hold(Ok(settled));
+    }
+
     /// Checks the programs of a table; fails with every fault of the table, or with every program that differs.
     fn hold(programs: Result<Vec<GeneratedProgram>, Vec<String>>) {
         let programs = programs.unwrap_or_else(|faults| panic!("{} rows with no case:\n{}", faults.len(), faults.join("\n")));
@@ -70,6 +84,26 @@ impl GeneratedPrograms {
         assert!(differences.is_empty(), "{} of {} programs differ from their rows:\n{}", differences.len(), programs.len(), differences.join("\n"));
     }
 }
+
+/// A cell of B.2.1 that two sentences of the specification answer apart, so that no answer of the front end is the wrong one until the text is settled.
+struct OpenCell {
+    /// The name of its program.
+    program: &'static str,
+    /// The sentences that disagree.
+    reason: &'static str,
+}
+
+/// The cells that wait for the text.
+const OPEN_CELLS: [OpenCell; 2] = [
+    OpenCell {
+        program: "row 1, bound of a range index: an expression of stage `param`",
+        reason: "row 1 marks the bound `†`, so a param read is structural there; the list of structural positions of §8.1.2 leaves the bound out",
+    },
+    OpenCell {
+        program: "row 22, guard: an `emit`",
+        reason: "row 22 admits an `emit` in a guard; §19 rule 10 admits it in a reaction and in `analog` alone, and §13 rule 2 names the guard apart from the reaction body",
+    },
+];
 
 /// The two tables of Appendix B.
 struct GrammarTables;
@@ -91,7 +125,7 @@ impl GrammarTables {
 fn every_position_admits_what_its_row_admits() {
     let rows = GrammarTables::rows("### B.2.1");
     assert_eq!(rows.len(), 24, "the positions of B.2.1");
-    GeneratedPrograms::hold(GrammarTables::placement(&rows));
+    GeneratedPrograms::hold_but(&OPEN_CELLS, GrammarTables::placement(&rows));
 }
 
 #[test]
