@@ -1,6 +1,6 @@
 # The join: the lanes of the toolkit in one branch
 
-Branch `mcu/join`, from `mcu/kernel` 5a920eec3, still on the base 5244d8519: `all-join` is not in it.
+Branch `mcu/join`, from `mcu/kernel` 5a920eec3 on the base 5244d8519. `all-join` 177e7737a is in it since ed7c2c110.
 
 ## The merges
 
@@ -17,6 +17,9 @@ Branch `mcu/join`, from `mcu/kernel` 5a920eec3, still on the base 5244d8519: `al
 
 One merge went wrong without a conflict: `critical_section.rs` held the `SectionLock` of `kernel` (a stub) and of `styles`
 both, so the merges from `styles` on did not compile until cd1d39019, which takes the file of `styles` whole.
+
+The merge of `all-join` had four conflicts, all of two additions at one place, and kept both sides: `uncited_tests.tsv` of
+`code-clarity`, `tests/session/main.rs` of `piperine-api`, and the manifest and `fixture_library.rs` of `piperine-mcu-fixtures`.
 
 ## What the join wrote
 
@@ -80,17 +83,12 @@ R18 of `design.md` said that a reset in process keeps them and that nothing undo
 
 ## Checked
 
-At 18bbcc4cf, each in a scope of 6 GB at 150 %:
-
-- Types, no warning: `piperine-embedded`, `-esp32` (without `chip`), `piperine-mcu` (with `runner` too), `-fixtures`, `-embassy`,
-  the two host crates of the bench supply; `piperine-api` and `piperine-language` (`session`, `std`) at 487e1024b.
-- Tests that need no solver: `piperine-mcu` 83 and 95, `piperine-embedded` 10, `-esp32` 5, `-embassy` 1, all passed.
-- The MSL text of the session tests, by the trunk's `piperine check` against the std of the branch: 59 of 60 designs accepted. The
-  other, `mcu_wires::a_byte_of_the_host_is_a_frame_on_the_line`, has a top with ports, which a lone `check` refuses.
-- The guards: what is still red is of the base (`all-join` holds the fixes), and `proof_ledger` for four checks whose tests are
-  of later tasks: C87, C89, C118, C119.
+- Before `all-join`, at 18bbcc4cf: types with no warning on `piperine-embedded`, `-esp32` (without `chip`), `-embassy`, `piperine-mcu`
+  with `runner`, and the two host crates of the bench supply; `piperine-embedded` 10 tests, `-esp32` 5, `-embassy` 1, all passed.
+- After it, at ed7c2c110: `cargo check --workspace --all-targets` with no warning; `piperine-mcu` 89 and 95 tests, all passed.
+- The rest of the first build is in `build.md`.
 
 ## Not run
 
-- No session test, no isolated process, none of the integrated tests and no test of the CLI.
 - The chip half of the ESP32 was never compiled: no Xtensa toolchain here.
+- No system but Linux.
