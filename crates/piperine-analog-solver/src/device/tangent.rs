@@ -14,15 +14,17 @@ use piperine_abi::shape::specification::TermOperator;
 
 use crate::error::{AnalogError, SolverDomain};
 
-use super::assembly::{Assembly, SolveEnvironment};
+use super::assembly::{Assembly, Need, SolveEnvironment};
 use super::cell::RealCell;
 use super::convolution::ConvolutionMotion;
 use super::ddt::{DdtStage, JumpPosition};
 use super::delay::{DelayMotion, DelayRead};
 use super::force::ForceRow;
 use super::history_tangent::{ChargeMotion, HistoryTangents, SampleTangent};
+use super::limit::Limits;
 use super::plan::{DeviceInstancePlan, TermPlan};
 use super::read_motion::{InstanceMotion, ReadMotion};
+use super::slot_view::SlotView;
 
 /// How a parameter derivative was computed (— always reported).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -271,16 +273,59 @@ impl Assembly {
     /// the values `LAST_ACCEPTED` terms keep. Called beside [`Assembly::accept`] of the point `at`, before it. A delay that moves with
     /// the unknowns is refused by name: the solver has no Jacobian of it, and the tangent of a stage would leave it out.
     pub fn keep_accepted_tangent(&mut self, at: &PointTangent<'_>, unknowns: &[f64], history: &mut HistoryTangents) -> Result<(), AnalogError> {
-        let _ = (at, unknowns, history);
-        Err(Self::no_tangent("the tangents of an accepted point", "T14"))
+        self.check_direction(at.solution, &at.reads, &[unknowns])?;
+        history.check_moment(self)?;
+        let mut convolved = self.accepted_convolutions(at)?.into_iter();
+        self.evaluate_at_solution(at.solution, at.ambient, false)?;
+        for (index, instance) in self.plan.instances.iter().enumerate() {
+            let terms = Self::terms_of(instance, &[TermOperator::Delay, TermOperator::Convolution, TermOperator::LastAccepted]);
+            if terms.is_empty() {
+                continue;
+            }
+            self.refuse_moving_delays(index, at, unknowns)?;
+            let mut moved = self.instance_motion(index, (at.solution, at.ambient), at.reads.along(unknowns, at.time))?;
+            let (state, slots) = (&self.state[index], self.slot_view());
+            for (position, (function, write)) in terms {
+                let term = &instance.terms[position];
+                let sample = SampleTangent { time: at.time, value: moved.derivative(function, write, 0)? };
+                let kept = history.term_mut(index, position);
+                match term.operator {
+                    TermOperator::Delay => kept.admit_delayed(state.delay[position].admission(at.ambient.time, slots.bound_of(term)), sample),
+                    TermOperator::Convolution => {
+                        let value = convolved.next().ok_or_else(|| self.refusal(instance, term, "has no accepted value to record the tangent of"))?;
+                        let tolerances = slots.compaction_of(term, self.compaction);
+                        let admission = state.convolution[position].admission(at.ambient.time, value, at.ambient.equilibrium, self.jump_read, tolerances);
+                        kept.admit_convolved(admission, sample);
+                    }
+                    _ => kept.last_accepted = sample.value,
+                }
+            }
+        }
+        Ok(())
     }
 
     /// The history tangents of a transient that starts at the point `at`, whose unknowns move by `unknowns`: each charge has one row
     /// with no current, and each delay and convolution one sample, as [`Assembly::push_stage`] and [`Assembly::accept`] leave the
     /// values at the first point of a run.
     pub fn start_tangent(&mut self, at: &PointTangent<'_>, unknowns: &[f64]) -> Result<HistoryTangents, AnalogError> {
-        let _ = (at, unknowns);
-        Err(Self::no_tangent("the tangents a transient starts with", "T14"))
+        self.check_direction(at.solution, &at.reads, &[unknowns])?;
+        self.evaluate_at_solution(at.solution, at.ambient, false)?;
+        let mut history = HistoryTangents::unrecorded(self);
+        for (index, instance) in self.plan.instances.iter().enumerate() {
+            self.refuse_moving_delays(index, at, unknowns)?;
+            let mut moved = self.instance_motion(index, (at.solution, at.ambient), at.reads.along(unknowns, at.time))?;
+            for (position, term) in instance.terms.iter().enumerate() {
+                let value = term.value.map_or(Ok(0.0), |(function, write)| moved.derivative(function, write, 0));
+                let kept = history.term_mut(index, position);
+                match term.operator {
+                    TermOperator::Direct => {}
+                    TermOperator::TimeDerivative => kept.charge.push(value?, 0.0),
+                    TermOperator::LastAccepted => kept.last_accepted = value?,
+                    TermOperator::Delay | TermOperator::Convolution => kept.samples = vec![SampleTangent { time: at.time, value: value? }],
+                }
+            }
+        }
+        Ok(history)
     }
 
     /// Adds to `right_side`, by equation, what moves in the equilibrium `at` with its unknowns held: the value of a `FLOW` and of a
@@ -447,6 +492,38 @@ impl Assembly {
         }
     }
 
+    /// The value [`Assembly::accept`] records of each `CONVOLUTION` term at the point `at`, in instance and term order: compaction
+    /// depends on it, and a tangent has to drop the samples the history drops.
+    fn accepted_convolutions(&mut self, at: &PointTangent<'_>) -> Result<Vec<f64>, AnalogError> {
+        let convolutions = |instance: &DeviceInstancePlan| Self::terms_of(instance, &[TermOperator::Convolution]);
+        if self.plan.instances.iter().all(|instance| convolutions(instance).is_empty()) {
+            return Ok(Vec::new());
+        }
+        self.evaluate_unrecorded(at.solution, at.ambient, Need::ACCEPT)?;
+        let mut values = Vec::new();
+        for (instance, state) in self.plan.instances.iter().zip(&self.state) {
+            values.extend(convolutions(instance).into_iter().map(|(position, _)| Limits::new(instance).linear(&instance.terms[position], state).value));
+        }
+        Ok(values)
+    }
+
+    /// Refuses a `DELAY` term of instance `index` whose delay moves with the unknowns at the point `at`.
+    fn refuse_moving_delays(&self, index: usize, at: &PointTangent<'_>, unknowns: &[f64]) -> Result<(), AnalogError> {
+        let instance = &self.plan.instances[index];
+        if instance.terms.iter().all(|term| term.delay.is_none()) {
+            return Ok(());
+        }
+        let alone = ReadTangents { slots: &[], scale: at.reads.scale };
+        let mut moved = self.instance_motion(index, (at.solution, at.ambient), alone.along(unknowns, 0.0))?;
+        for term in &instance.terms {
+            let Some((function, write)) = term.delay else { continue };
+            if moved.derivative(function, write, 0)? != 0.0 {
+                return Err(self.refusal(instance, term, "has a delay that moves with the unknowns of the circuit, which has no gradient"));
+            }
+        }
+        Ok(())
+    }
+
     /// Where the real at `byte` of operating-point variable `name` of instance `index` is written.
     fn variable_real(&self, index: usize, name: &str, byte: usize) -> Result<(usize, usize), AnalogError> {
         let instance = &self.plan.instances[index];
@@ -458,6 +535,11 @@ impl Assembly {
             return Err(refused(&format!("has {length} bytes and no real at byte {byte}")));
         }
         Ok((function, write))
+    }
+
+    /// The assembly's discrete slots, read-only.
+    fn slot_view(&self) -> SlotView<'_> {
+        SlotView { bytes: &self.slots, written: &self.written }
     }
 
     /// The refusal of a tangent nothing here computes yet, which `task` owns.
