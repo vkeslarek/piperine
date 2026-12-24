@@ -391,6 +391,9 @@ Written while the contract was read against the tree of the day. **PARA REVISAO*
 | D45 | new: `EngineDigital::lose_writes`. A crossing that does not fire and whose vertex is within reach takes the derivative of all that its reactions would write, until the next commit; one that fires within reach of its vertex has a time with no derivative | no commit carries a `Missing` where no reaction ran, and a record that holds such a carrier would be a silent 0 (found by lane I) |
 | D46 | `TangentCause::OutputChanges` is of lane C and reads as `EventAppears` | a definition or a `resolve` can change a value that is not real |
 | D47 | a transient that goes on from a captured step (`pss`, a re-entry), and one with a scheduled `set` of a param, are refused with a request | the captured step holds no tangent, and a param with two values has no one derivative |
+| D48 | new: `Assembly::crossing_reads` and `observed_reads` | what is missing is told from the reads of a function: a mask of numbers is 0 where a partial is 0, where two unknowns cancel, and for the current of a charge (found by lane B) |
+| D49 | new: `HistoryTangents::add_scaled` | every quantity of a step is linear in the length of the step, so a step whose end moves needs no second walk |
+| D50 | new: `CarrierTangents::reseed` | at a point of `dc` a derived param moves by another number than at the point before, and the carriers go on |
 
 The reading of T8 was made by the lane that wrote T2 to T7, not by another Opus as the task asks, and nothing was compiled. T35 is the first proof that these signatures build.
 
