@@ -1,7 +1,7 @@
 //! `RawPlot`: a run's table as one ngspice raw plot, and the two forms of the file that holds it.
 
 use std::io::{self, Write};
-use std::time::SystemTime;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::composite::CellShape;
 use crate::failure::Failure;
@@ -25,6 +25,19 @@ pub enum RawKind {
     Current,
     /// Any other value.
     NoType,
+}
+
+impl RawKind {
+    /// The type as the `Variables:` lines write it.
+    fn name(self) -> &'static str {
+        match self {
+            RawKind::Time => "time",
+            RawKind::Frequency => "frequency",
+            RawKind::Voltage => "voltage",
+            RawKind::Current => "current",
+            RawKind::NoType => "notype",
+        }
+    }
 }
 
 /// One vector of a raw plot.
@@ -98,9 +111,82 @@ impl RawPlot {
         Ok(Table { columns, rows: vec![values].into() })
     }
 
-    /// The file: the header, then `Values:` or `Binary:`.
-    pub fn write(&self, _format: RawFormat, _date: &str, _out: &mut dyn Write) -> io::Result<()> {
-        Err(io::Error::new(io::ErrorKind::Unsupported, "writing a raw file is not built yet (cli-packages T22)"))
+    /// The file: the header, then `Values:` or `Binary:`. A text that would break a line of the header, or end a name before
+    /// its end, is refused before anything is written, so ngspice never misreads a file.
+    pub fn write(&self, format: RawFormat, date: &str, out: &mut dyn Write) -> io::Result<()> {
+        self.refuse_unreadable(date)?;
+        self.write_header(date, out)?;
+        match format {
+            RawFormat::Ascii => self.write_text(out),
+            RawFormat::Binary => self.write_binary(out),
+        }
+    }
+
+    /// Refuses a title or a date of more than one line, and a name with a blank in it, where ngspice ends the name.
+    fn refuse_unreadable(&self, date: &str) -> io::Result<()> {
+        let refused = |what: &str, text: &str| Err(io::Error::new(io::ErrorKind::InvalidInput, format!("a raw file cannot hold the {what} {text:?}")));
+        if let Some(line) = [self.title.as_str(), date].into_iter().find(|line| line.contains(['\n', '\r'])) {
+            return refused("line", line);
+        }
+        match self.variables.iter().find(|variable| variable.name.is_empty() || variable.name.contains(char::is_whitespace)) {
+            Some(variable) => refused("name", &variable.name),
+            None => Ok(()),
+        }
+    }
+
+    /// The lines before the values.
+    fn write_header(&self, date: &str, out: &mut dyn Write) -> io::Result<()> {
+        writeln!(out, "Title: {}", self.title)?;
+        writeln!(out, "Date: {date}")?;
+        writeln!(out, "Plotname: {}", self.plot_name)?;
+        writeln!(out, "Flags: {}", if self.complex { "complex" } else { "real" })?;
+        writeln!(out, "No. Variables: {}", self.variables.len())?;
+        writeln!(out, "No. Points: {}", self.points.len())?;
+        writeln!(out, "Variables:")?;
+        for (index, variable) in self.variables.iter().enumerate() {
+            writeln!(out, "\t{index}\t{}\t{}", variable.name, variable.kind.name())?;
+        }
+        Ok(())
+    }
+
+    /// The values as text, one on a line, the first of a point after the point's index.
+    fn write_text(&self, out: &mut dyn Write) -> io::Result<()> {
+        writeln!(out, "Values:")?;
+        for (index, point) in self.points.iter().enumerate() {
+            write!(out, " {index}")?;
+            for [real, imaginary] in point {
+                if self.complex {
+                    writeln!(out, "\t{},{}", RawPlot::number_text(*real), RawPlot::number_text(*imaginary))?;
+                } else {
+                    writeln!(out, "\t{}", RawPlot::number_text(*real))?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// The values as little-endian doubles, point by point.
+    fn write_binary(&self, out: &mut dyn Write) -> io::Result<()> {
+        writeln!(out, "Binary:")?;
+        for [real, imaginary] in self.points.iter().flatten() {
+            out.write_all(&real.to_le_bytes())?;
+            if self.complex {
+                out.write_all(&imaginary.to_le_bytes())?;
+            }
+        }
+        Ok(())
+    }
+
+    /// `value` with 15 decimals and the exponent as C writes it: `1.250000000000000e-01`.
+    fn number_text(value: f64) -> String {
+        if value.is_nan() {
+            return "nan".to_string();
+        }
+        let text = format!("{value:.15e}");
+        // an infinite value has no exponent: `inf`, as C reads it
+        let Some((mantissa, exponent)) = text.split_once('e') else { return text };
+        let (sign, digits) = exponent.strip_prefix('-').map_or(('+', exponent), |digits| ('-', digits));
+        format!("{mantissa}e{sign}{digits:0>2}")
     }
 }
 
@@ -335,10 +421,54 @@ impl<'a> ShownLeaf<'a> {
 pub struct RawDate;
 
 impl RawDate {
+    /// The seconds of a day.
+    const DAY: i64 = 86_400;
+
+    /// The days from 1 March of year 0 to 1 January 1970.
+    const EPOCH: i64 = 719_468;
+
+    /// The days of 400 years, after which the calendar repeats.
+    const ERA: i64 = 146_097;
+
+    /// The days of the week, from the first of the epoch.
+    const WEEKDAYS: [&'static str; 7] = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"];
+
+    /// The months, from March, where the counted year starts.
+    const MONTHS: [&'static str; 12] = ["Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec", "Jan", "Feb"];
+
     /// `time` in UTC as `Thu Dec 24 03:15:02 2026`, computed from the seconds since the epoch.
-    pub fn utc(_time: SystemTime) -> String {
-        // not built yet (cli-packages T22): the writer that takes the date refuses before then
-        String::new()
+    pub fn utc(time: SystemTime) -> String {
+        let seconds = RawDate::seconds(time);
+        let (days, second) = (seconds.div_euclid(RawDate::DAY), seconds.rem_euclid(RawDate::DAY));
+        let (year, month, day) = RawDate::civil(days);
+        let weekday = RawDate::WEEKDAYS[days.rem_euclid(7) as usize];
+        format!("{weekday} {month} {day:>2} {:02}:{:02}:{:02} {year}", second / 3600, second / 60 % 60, second % 60)
+    }
+
+    /// The whole seconds from the epoch to `time`, negative before it.
+    fn seconds(time: SystemTime) -> i64 {
+        match time.duration_since(UNIX_EPOCH) {
+            Ok(after) => after.as_secs() as i64,
+            Err(before) => {
+                let before = before.duration();
+                -(before.as_secs() as i64) - i64::from(before.subsec_nanos() > 0)
+            }
+        }
+    }
+
+    /// The year, the month and the day of the month `days` days after the epoch. A year is counted from March, so the leap
+    /// day is its last.
+    fn civil(days: i64) -> (i64, &'static str, i64) {
+        let days = days + RawDate::EPOCH;
+        let (era, day_of_era) = (days.div_euclid(RawDate::ERA), days.rem_euclid(RawDate::ERA));
+        let year_of_era = (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+        let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+        // the months from March have 153 days in every five
+        let month = (5 * day_of_year + 2) / 153;
+        let day = day_of_year - (153 * month + 2) / 5 + 1;
+        // January and February are of the next calendar year
+        let year = year_of_era + era * 400 + i64::from(month >= 10);
+        (year, RawDate::MONTHS[month as usize], day)
     }
 }
 
@@ -599,5 +729,143 @@ mod tests {
             Err(Failure::Host { code: "P0010", message }) => assert!(message.contains("`raw`") && message.contains("`tf`"), "{message}"),
             other => panic!("P0010, found {other:?}"),
         }
+    }
+
+    /// Plots written by hand, and the files they give.
+    struct WrittenFile;
+
+    impl WrittenFile {
+        /// The date line of every file here.
+        const DATE: &'static str = "Thu Dec 24 03:15:02 2026";
+
+        /// Two points of a real plot of three variables.
+        fn real() -> RawPlot {
+            let variable = |name: &str, kind: RawKind| RawVariable { name: name.into(), kind };
+            RawPlot {
+                title: "run step: transient, top Top".into(),
+                plot_name: "Transient Analysis",
+                complex: false,
+                variables: vec![variable("time", RawKind::Time), variable("v(Top.a)", RawKind::Voltage), variable("i(Top.v1)", RawKind::Current)],
+                points: vec![vec![[0.0, 0.0], [0.125, 0.0], [-2.5, 0.0]], vec![[1e-6, 0.0], [1e100, 0.0], [0.0, 0.0]]],
+            }
+        }
+
+        /// One point of a complex plot of two variables.
+        fn complex() -> RawPlot {
+            let variable = |name: &str, kind: RawKind| RawVariable { name: name.into(), kind };
+            RawPlot {
+                title: "run sweep: ac, top Top".into(),
+                plot_name: "AC Analysis",
+                complex: true,
+                variables: vec![variable("frequency", RawKind::Frequency), variable("Top.n", RawKind::NoType)],
+                points: vec![vec![[1000.0, 0.0], [0.5, -0.25]]],
+            }
+        }
+
+        /// The file of `plot` in the form `format`.
+        fn bytes(plot: &RawPlot, format: RawFormat) -> Vec<u8> {
+            let mut bytes = Vec::new();
+            plot.write(format, WrittenFile::DATE, &mut bytes).unwrap_or_else(|error| panic!("{error}"));
+            bytes
+        }
+
+        /// What the text form of `plot` holds after the line `Values:`.
+        fn values(plot: &RawPlot) -> String {
+            let text = String::from_utf8(WrittenFile::bytes(plot, RawFormat::Ascii)).expect("text");
+            text.split_once("\nValues:\n").expect("the values").1.to_string()
+        }
+    }
+
+    #[test]
+    fn the_header_is_title_date_plotname_flags_counts_and_variables() {
+        let header = "Title: run step: transient, top Top\nDate: Thu Dec 24 03:15:02 2026\nPlotname: Transient Analysis\nFlags: real\n\
+                      No. Variables: 3\nNo. Points: 2\nVariables:\n\t0\ttime\ttime\n\t1\tv(Top.a)\tvoltage\n\t2\ti(Top.v1)\tcurrent\n";
+        let bytes = WrittenFile::bytes(&WrittenFile::real(), RawFormat::Binary);
+        assert_eq!(String::from_utf8_lossy(&bytes[..header.len()]), header);
+        assert_eq!(&bytes[header.len()..header.len() + 8], b"Binary:\n");
+        assert!(WrittenFile::bytes(&WrittenFile::real(), RawFormat::Ascii).starts_with(format!("{header}Values:\n").as_bytes()));
+        let complex = "Title: run sweep: ac, top Top\nDate: Thu Dec 24 03:15:02 2026\nPlotname: AC Analysis\nFlags: complex\n\
+                       No. Variables: 2\nNo. Points: 1\nVariables:\n\t0\tfrequency\tfrequency\n\t1\tTop.n\tnotype\n";
+        assert!(WrittenFile::bytes(&WrittenFile::complex(), RawFormat::Binary).starts_with(format!("{complex}Binary:\n").as_bytes()));
+    }
+
+    #[test]
+    fn the_ascii_form_writes_each_point_with_its_index() {
+        let values = " 0\t0.000000000000000e+00\n\t1.250000000000000e-01\n\t-2.500000000000000e+00\n\
+                      \x201\t1.000000000000000e-06\n\t1.000000000000000e+100\n\t0.000000000000000e+00\n";
+        assert_eq!(WrittenFile::values(&WrittenFile::real()), values);
+    }
+
+    #[test]
+    fn the_ascii_form_writes_a_complex_value_as_re_comma_im() {
+        let values = " 0\t1.000000000000000e+03,0.000000000000000e+00\n\t5.000000000000000e-01,-2.500000000000000e-01\n";
+        assert_eq!(WrittenFile::values(&WrittenFile::complex()), values);
+    }
+
+    #[test]
+    fn the_binary_form_is_little_endian_doubles_point_by_point() {
+        // IEEE 754: 1000 is 0x408f400000000000, 0.5 is 0x3fe0000000000000, -0.25 is 0xbfd0000000000000
+        let complex: [[u8; 8]; 4] = [
+            [0, 0, 0, 0, 0, 0x40, 0x8f, 0x40],
+            [0; 8],
+            [0, 0, 0, 0, 0, 0, 0xe0, 0x3f],
+            [0, 0, 0, 0, 0, 0, 0xd0, 0xbf],
+        ];
+        assert!(WrittenFile::bytes(&WrittenFile::complex(), RawFormat::Binary).ends_with(&[b"Binary:\n".as_slice(), complex.as_flattened()].concat()));
+        // a real plot has no imaginary part: 0, 0.125 and -2.5, then the second point
+        let mut plot = WrittenFile::real();
+        plot.points[1] = vec![[0.5, 0.0], [1000.0, 0.0], [0.0, 0.0]];
+        let real: [[u8; 8]; 6] = [
+            [0; 8],
+            [0, 0, 0, 0, 0, 0, 0xc0, 0x3f],
+            [0, 0, 0, 0, 0, 0, 0x04, 0xc0],
+            [0, 0, 0, 0, 0, 0, 0xe0, 0x3f],
+            [0, 0, 0, 0, 0, 0x40, 0x8f, 0x40],
+            [0; 8],
+        ];
+        assert!(WrittenFile::bytes(&plot, RawFormat::Binary).ends_with(&[b"Binary:\n".as_slice(), real.as_flattened()].concat()));
+        assert_eq!(WrittenFile::bytes(&plot, RawFormat::Binary), WrittenFile::bytes(&plot, RawFormat::Binary), "the same plot and date give the same bytes");
+    }
+
+    #[test]
+    fn nan_is_written_as_nan() {
+        let mut plot = WrittenFile::real();
+        plot.points = vec![vec![[0.0, 0.0], [f64::NAN, 0.0], [f64::NEG_INFINITY, 0.0]]];
+        assert_eq!(WrittenFile::values(&plot), " 0\t0.000000000000000e+00\n\tnan\n\t-inf\n");
+        let bytes = WrittenFile::bytes(&plot, RawFormat::Binary);
+        let value: [u8; 8] = bytes[bytes.len() - 16..bytes.len() - 8].try_into().expect("eight bytes");
+        assert!(f64::from_le_bytes(value).is_nan());
+    }
+
+    #[test]
+    fn a_name_with_a_tab_is_refused() {
+        let refused = |plot: &RawPlot, date: &str| {
+            let mut bytes = Vec::new();
+            let error = plot.write(RawFormat::Ascii, date, &mut bytes).expect_err("a refusal");
+            assert!(bytes.is_empty(), "nothing is written before the refusal");
+            error.kind()
+        };
+        for name in ["a\tb", "a\nb", "a b", ""] {
+            let mut plot = WrittenFile::real();
+            plot.variables[1].name = name.into();
+            assert_eq!(refused(&plot, WrittenFile::DATE), io::ErrorKind::InvalidInput, "{name:?}");
+        }
+        let mut plot = WrittenFile::real();
+        plot.title = "run a\nPlotname: b".into();
+        assert_eq!(refused(&plot, WrittenFile::DATE), io::ErrorKind::InvalidInput);
+        assert_eq!(refused(&WrittenFile::real(), "Thu\n"), io::ErrorKind::InvalidInput);
+    }
+
+    #[test]
+    fn the_date_is_utc_in_asctime_form() {
+        use std::time::Duration;
+        let after = |seconds: u64| RawDate::utc(UNIX_EPOCH + Duration::from_secs(seconds));
+        assert_eq!(after(0), "Thu Jan  1 00:00:00 1970");
+        // each as `date -u` prints it: today, the leap day of 2000, the last second of 1999, the 1 March of 2100, no leap year
+        assert_eq!(after(1_798_082_102), "Thu Dec 24 03:15:02 2026");
+        assert_eq!(after(951_782_400), "Tue Feb 29 00:00:00 2000");
+        assert_eq!(after(946_684_799), "Fri Dec 31 23:59:59 1999");
+        assert_eq!(after(4_107_542_400), "Mon Mar  1 00:00:00 2100");
+        assert_eq!(RawDate::utc(UNIX_EPOCH - Duration::from_millis(500)), "Wed Dec 31 23:59:59 1969");
     }
 }
