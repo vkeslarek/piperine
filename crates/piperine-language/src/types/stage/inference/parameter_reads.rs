@@ -81,7 +81,7 @@ impl StageInference<'_, '_> {
     pub(super) fn names_what_the_call_reads(&self, kind: &BodyExpressionKind, part: BodyExpressionId) -> bool {
         matches!(kind, BodyExpressionKind::Call { callee, .. } if *callee == part)
             && self.table.environments.captured(self.current).is_some()
-            && self.named(part).is_some_and(|name| matches!(self.design.declaration_data(name).kind, DeclarationKind::Fn(_)))
+            && self.design.name_or_item(part).is_some_and(|name| matches!(self.design.declaration_data(name).kind, DeclarationKind::Fn(_)))
     }
 
     /// Whether `expr` is a call that is given a captured handle, met while a body is read for its content.
@@ -124,7 +124,7 @@ impl StageInference<'_, '_> {
             at += 1;
             let mut inside = Vec::new();
             BodyWalk::new(self.design).descendants_depth_first(root, &mut inside);
-            for name in inside.into_iter().filter_map(|part| self.named(part)) {
+            for name in inside.into_iter().filter_map(|part| self.design.name_or_item(part)) {
                 match self.bindings.value_of(name) {
                     Some(value) if followed.insert(name) => roots.push(value),
                     Some(_) => {}
@@ -156,11 +156,8 @@ impl StageInference<'_, '_> {
         if self.types.value_type(expr).is_some_and(|ty| matches!(ty.innermost(), CheckedType::Node(_) | CheckedType::AnyNode | CheckedType::Carrier { .. })) {
             return true;
         }
-        let mut at = expr;
-        while let BodyExpressionKind::Parenthesized(inner) = self.design.expression_node(at).kind {
-            at = inner;
-        }
-        self.named(at).is_some_and(|name| self.types.carrier(name).is_some() || self.types.handle(name))
+        let at = self.design.inside_parentheses(expr);
+        self.design.name_or_item(at).is_some_and(|name| self.types.carrier(name).is_some() || self.types.handle(name))
     }
 
     /// Whether `name` stands for a node or a carrier: a port, a signal, or a parameter or a `let` the check recorded as a handle.
@@ -174,7 +171,7 @@ impl StageInference<'_, '_> {
         let mut inside = Vec::new();
         BodyWalk::new(self.design).descendants_depth_first(expr, &mut inside);
         for part in inside {
-            let Some(name) = self.named(part).filter(|name| self.is_handle_name(*name)) else { continue };
+            let Some(name) = self.design.name_or_item(part).filter(|name| self.is_handle_name(*name)) else { continue };
             match self.bindings.value_of(name).filter(|_| depth < Self::HANDLE_NAMES) {
                 Some(value) => self.handles_named(value, found, depth + 1),
                 None => found.push(name),

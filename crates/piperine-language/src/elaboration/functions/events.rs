@@ -48,7 +48,7 @@ impl FunctionLowering<'_, '_, '_> {
 
     /// Whether the call `call` of a method gives an aggregate of which a part is asked for as an event.
     pub(in crate::elaboration) fn gives_event_parts(&self, scope: &ElaboratorScope, call: BodyExpressionId) -> bool {
-        !scope.digital.event_parts.is_empty() && matches!(self.state.types.callee(call), Some(Callee::Method(function) | Callee::Bound { item: function }) if self.has_body(function) || self.is_trait_function(function))
+        !scope.digital.event_parts.is_empty() && matches!(self.state.types.callee(call), Some(Callee::Method(function) | Callee::Bound { item: function }) if self.has_body(function) || self.state.design.is_trait_function(function))
     }
 
     /// Whether `function` is a `fn` with a body, which a call can be expanded over.
@@ -73,7 +73,7 @@ impl FunctionLowering<'_, '_, '_> {
     pub(in crate::elaboration) fn event_method_disjuncts(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId) -> Option<Vec<Disjunct>> {
         let (Some(Callee::Method(named) | Callee::Bound { item: named }), Some((receiver, arguments))) = (self.state.types.callee(call), self.method_operands(call)) else { return None };
         let receiver_type = self.typed(receiver)?;
-        let target = if self.is_trait_function(named) {
+        let target = if self.state.design.is_trait_function(named) {
             let Some(target) = self.values().bound_implementation(call, named, &receiver_type) else {
                 self.internal_error("a call of a method that returns an `Event` which no `impl` gives for its receiver");
                 return None;
@@ -82,7 +82,7 @@ impl FunctionLowering<'_, '_, '_> {
         } else {
             named
         };
-        let instance = if self.is_trait_function(target) {
+        let instance = if self.state.design.is_trait_function(target) {
             self.values().trait_function_instance(scope, call, target, receiver)?
         } else if self.is_generic_impl_item(target) {
             self.values().method_impl_arguments(scope, call, target, receiver)?

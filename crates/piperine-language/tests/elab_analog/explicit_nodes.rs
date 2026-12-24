@@ -249,8 +249,9 @@ fn a_signal_a_let_of_a_generation_reads_keeps_its_unknown_for_a_parent() {
 
 #[test]
 fn a_signal_read_through_its_probe_lowers_to_the_term_of_its_expression() {
-    // §6 rule 19: `v(q)` is the expression of its one contribution, so the body gives the row the written expression gives
+    // §6 rule 19: `v(q)` is the expression of its one contribution, computed once, so the body gives the row a `let` of that
+    // expression gives
     let through = Signals::design("signal q: VSignal;", "v(q) +> c * v(a, o); i(a, o) +> v(q);");
-    let written = Signals::design("", "i(a, o) +> c * v(a, o);");
-    assert_eq!(Signals::solved(&through), Signals::solved(&written));
+    let written = Signals::design("", "let q = c * v(a, o); i(a, o) +> q;");
+    assert_eq!(Signals::solved_bodies(&through), Signals::solved_bodies(&written));
 }

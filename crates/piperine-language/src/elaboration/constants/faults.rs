@@ -135,15 +135,18 @@ impl ConstFault {
         ConstFault::Coded { expression: expr, code: "E0106", message, label: "past the bound" }
     }
 
+    /// The code of a placement without end (Appendix C.2).
+    const ENDLESS_PLACEMENT: &'static str = "E0341";
+
     /// The fault of the read `expr` of an instance deeper than the `depth` instances one may be in (Appendix C.2): `E0341`.
     pub(in crate::elaboration) fn endless_placement(expr: BodyExpressionId, depth: usize) -> ConstFault {
         let message = format!("this read is of an instance deeper than {depth} instances (Appendix C.2): a module places itself without end");
-        ConstFault::Coded { expression: expr, code: "E0341", message, label: "recursive placement" }
+        ConstFault::Coded { expression: expr, code: Self::ENDLESS_PLACEMENT, message, label: "recursive placement" }
     }
 
     /// Whether the fault is that of [`endless_placement`](Self::endless_placement).
     pub(in crate::elaboration) fn is_endless_placement(&self) -> bool {
-        matches!(self, ConstFault::Coded { code: "E0341", .. })
+        matches!(self, ConstFault::Coded { code: Self::ENDLESS_PLACEMENT, .. })
     }
 
     /// A form the check accepted that the evaluator has no row for (`what`): a defect of the evaluator, `P0004`, never a

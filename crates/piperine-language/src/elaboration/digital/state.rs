@@ -1,6 +1,5 @@
 //! The state of discrete lowering (§12, §13): [`DigitalTables`], the carriers, drives, events, reactions and resolved
-//! nets of a run, and [`DigitalScope`], the carrier context of the code being lowered. Both go to `elab/digital/` with
-//! the methods that read them.
+//! nets of a run, and [`DigitalScope`], the carrier context of the code being lowered.
 
 use super::emitting_callables::EmittingCallable;
 use super::event_values::{EventPart, EventSourceBinding};
@@ -10,7 +9,7 @@ use piperine_ir::ExpressionId as LoweredExpr;
 use std::collections::BTreeMap;
 
 use super::carriers::Structure;
-use super::recorded_calls::{RecordLog, RecordedFunctions};
+use super::recorded_calls::{RecordedCallLog, RecordedFunctions};
 use super::resolvers::ResolverBodies;
 use crate::pom::{DeclarationId, BodyExpressionId};
 
@@ -56,6 +55,9 @@ pub(in crate::elaboration) struct DigitalScope {
     /// The reference parameters of the functions inlined at a call (`references.rs`), each bound to the caller's argument: the
     /// name of a port or a signal of the frame, or `gnd`; and the `let`s bound to one carrier or node, each to its initializer.
     pub(in crate::elaboration) handles: BTreeMap<DeclarationId, BodyExpressionId>,
+    /// The names an array pattern of a closure parameter gives the nodes of an array the caller names (`|[a, b]| v(a, b)` called with a
+    /// port), each with its node: no expression of the source names one element.
+    pub(in crate::elaboration) element_nodes: BTreeMap<DeclarationId, piperine_ir::Terminal>,
     /// The `let`s of a discrete reference type whose carrier the run chooses (`references.rs`), and the elements of an array of
     /// carriers written in place that are such a choice (`written_arrays.rs`).
     pub(in crate::elaboration) references: BTreeMap<ReferenceName, BoundReference>,
@@ -74,7 +76,7 @@ pub(in crate::elaboration) struct DigitalScope {
     /// forwarded named variadic's included, in the order written.
     pub(in crate::elaboration) records: BTreeMap<DeclarationId, Vec<BoundField>>,
     /// The log of the function being lowered, one of a recursion that emits (`recorded_calls.rs`).
-    pub(in crate::elaboration) record_log: Option<RecordLog>,
+    pub(in crate::elaboration) record_log: Option<RecordedCallLog>,
     /// The names bound to a function value that writes records and has no value of its own, each with the one it stands for
     /// (`emitting_callables.rs`).
     pub(in crate::elaboration) emitting: BTreeMap<DeclarationId, EmittingCallable>,

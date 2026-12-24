@@ -595,7 +595,7 @@ impl<'a> FunctionRun<'a> {
         }
     }
 
-    /// Runs the dirty functions the dag orders, those of `cone` only when it is given: a `RESHAPE` is a `Stop::Reshape`
+    /// Runs the dirty functions the dag orders, those of `cone` only when it is given: a `RESHAPE` is a `RunStop::Reshape`
     /// inside a cone and a fault outside it.
     fn walk(&mut self, at: Instant, ambient: &InstantEnvironment, cone: Option<&[bool]>) -> Result<(), RunStop> {
         let walked = self.walk_steps(at, ambient, cone);

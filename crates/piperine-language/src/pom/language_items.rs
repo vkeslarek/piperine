@@ -65,8 +65,6 @@ pub enum LanguageItem {
     Debug,
     /// `std::traits::Hash` (H.8 rule 5).
     Hash,
-    /// `std::traits::From`, a total conversion (H.8 rule 8).
-    From,
     /// `std::traits::BitAnd`, `a & b` (H.10).
     BitAnd,
     /// `std::traits::BitOr`, `a | b` (H.10).
@@ -125,8 +123,6 @@ pub enum LanguageItem {
     ResolveFunction,
     /// `std::prelude`, the namespace whose `pub` items every file sees without a `use` (§3.4).
     Prelude,
-    /// `std::traits::From::from`, the conversion (H.8 rule 8).
-    FromFunction,
     /// `std::traits::PartialEq::eq`, the function of `==` (H.8 rule 2).
     EqualFunction,
     /// `std::traits::PartialEq::ne`, the function of `!=` (H.8 rule 2).
@@ -183,8 +179,6 @@ pub enum LanguageItem {
     AnalysisAc,
     /// `std::core::Analysis::Noise`, a noise sweep (§11.1.1).
     AnalysisNoise,
-    /// `std::core::DelayInterpolation`, how a `delay` reads its history (§14.6).
-    DelayInterpolation,
     /// `std::core::DelayInterpolation::Linear`, the line through the two neighbouring points (§14.6).
     DelayInterpolationLinear,
     /// `std::core::DelayInterpolation::Quadratic`, the quadratic through them and the point before them (§14.6).
@@ -199,8 +193,6 @@ pub enum LanguageItem {
     Simparam,
     /// `std::core::analysis`, whether the analysis is of a kind (§14.4).
     AnalysisFunction,
-    /// `std::core::solve`, the namespace of the functions that read the solve (§3, §14.4.2).
-    CoreSolve,
     /// `std::core::solve::potential`, the potential probe (§14.1).
     Potential,
     /// `std::core::solve::flow`, the flow probe (§14.1).
@@ -217,8 +209,6 @@ pub enum LanguageItem {
     IsStatic,
     /// `std::core::solve::is_operating_point`, whether the solve is one of an operating point (§11.1.1).
     IsOperatingPoint,
-    /// `std::core::analog`, the namespace of the functions allowed in `analog` alone (§14.2.1, §14.3.1).
-    CoreAnalog,
     /// `std::core::analog::ddx`, the partial derivative (§14.2).
     Ddx,
     /// `std::core::analog::ac_stim`, the small-signal stimulus (§14.3).
@@ -233,8 +223,6 @@ pub enum LanguageItem {
     Settle,
     /// `core::panic`: the failure of the path that runs (§1 rule 11).
     Panic,
-    /// `std::core::structure`, the namespace of the core modules placed where instances go (§14.5 to §14.8, §8.3.4).
-    CoreStructure,
     /// `std::core::solve::ddt`, the time derivative (§14.5).
     Ddt,
     /// `std::core::solve::delay`, the delayed value (§14.6).
@@ -427,22 +415,8 @@ pub enum LanguageItem {
     BoolThen,
     /// `std::numbers::bool::then_some`, `Some(v)` when true, `None` otherwise (H.3).
     BoolThenSome,
-    /// `std::option::Option::is_some`, whether the value is a `Some` (H.4).
-    OptionIsSome,
-    /// `std::option::Option::is_none`, whether the value is `None` (H.4).
-    OptionIsNone,
     /// `std::option::Option::unwrap`, the payload of a `Some`; panics on `None` (§1 rule 11) (H.4).
     OptionUnwrap,
-    /// `std::option::Option::unwrap_or`, the payload of a `Some`, `d` on `None`; `d` is always evaluated (H.4).
-    OptionUnwrapOr,
-    /// `std::option::Option::unwrap_or_else`, the payload of a `Some`, `f()` on `None`; `f` is called only then (H.4).
-    OptionUnwrapOrElse,
-    /// `std::option::Option::map`, `Some(f(v))` for `Some(v)`, `None` for `None` (H.4).
-    OptionMap,
-    /// `std::option::Option::and_then`, `f(v)` for `Some(v)`, `None` for `None` (H.4).
-    OptionAndThen,
-    /// `std::option::Option::or`, the value when it is a `Some`, `o` otherwise (H.4).
-    OptionOr,
     /// `std::sequences::[T; N]::len`, the number of elements, `N` (H.5).
     ArrayLen,
     /// `std::sequences::[T; N]::is_empty`, whether the array has no element (H.5).
@@ -534,7 +508,7 @@ pub enum LanguageItem {
 impl LanguageItem {
     /// Every language item with the path of its declaration from the root of `std` and the shape that declaration has,
     /// one row per item.
-    pub const PATHS: [(LanguageItem, &'static str, ItemShape); 256] = [
+    pub const PATHS: [(LanguageItem, &'static str, ItemShape); 243] = [
         (LanguageItem::ParseTable, "io::parse_table", ItemShape::Function),
         (LanguageItem::ParseHex, "io::parse_hex", ItemShape::Function),
         (LanguageItem::TableModel, "analog::table_model", ItemShape::Function),
@@ -559,7 +533,6 @@ impl LanguageItem {
         (LanguageItem::Default, "traits::Default", ItemShape::Trait),
         (LanguageItem::Debug, "traits::Debug", ItemShape::Trait),
         (LanguageItem::Hash, "traits::Hash", ItemShape::Trait),
-        (LanguageItem::From, "traits::From", ItemShape::Trait),
         (LanguageItem::BitAnd, "traits::BitAnd", ItemShape::Trait),
         (LanguageItem::BitOr, "traits::BitOr", ItemShape::Trait),
         (LanguageItem::BitXor, "traits::BitXor", ItemShape::Trait),
@@ -589,7 +562,6 @@ impl LanguageItem {
         (LanguageItem::LiftLift, "traits::Lift::lift", ItemShape::Function),
         (LanguageItem::ResolveFunction, "traits::Resolve::resolve", ItemShape::Function),
         (LanguageItem::Prelude, "prelude", ItemShape::Namespace),
-        (LanguageItem::FromFunction, "traits::From::from", ItemShape::Function),
         (LanguageItem::EqualFunction, "traits::PartialEq::eq", ItemShape::Function),
         (LanguageItem::NotEqualFunction, "traits::PartialEq::ne", ItemShape::Function),
         (LanguageItem::BitAndFunction, "traits::BitAnd::bitand", ItemShape::Function),
@@ -618,7 +590,6 @@ impl LanguageItem {
         (LanguageItem::AnalysisTransient, "core::Analysis::Transient", ItemShape::Variant),
         (LanguageItem::AnalysisAc, "core::Analysis::Ac", ItemShape::Variant),
         (LanguageItem::AnalysisNoise, "core::Analysis::Noise", ItemShape::Variant),
-        (LanguageItem::DelayInterpolation, "core::DelayInterpolation", ItemShape::Enum),
         (LanguageItem::DelayInterpolationLinear, "core::DelayInterpolation::Linear", ItemShape::Variant),
         (LanguageItem::DelayInterpolationQuadratic, "core::DelayInterpolation::Quadratic", ItemShape::Variant),
         (LanguageItem::DelayInterpolationMixed, "core::DelayInterpolation::Mixed", ItemShape::Variant),
@@ -626,7 +597,6 @@ impl LanguageItem {
         (LanguageItem::Temperature, "core::temperature", ItemShape::Function),
         (LanguageItem::Simparam, "core::simparam", ItemShape::Function),
         (LanguageItem::AnalysisFunction, "core::analysis", ItemShape::Function),
-        (LanguageItem::CoreSolve, "core::solve", ItemShape::Namespace),
         (LanguageItem::Potential, "core::solve::potential", ItemShape::Function),
         (LanguageItem::Flow, "core::solve::flow", ItemShape::Function),
         (LanguageItem::Now, "core::solve::now", ItemShape::Function),
@@ -635,7 +605,6 @@ impl LanguageItem {
         (LanguageItem::SourceScale, "core::solve::source_scale", ItemShape::Function),
         (LanguageItem::IsStatic, "core::solve::is_static", ItemShape::Function),
         (LanguageItem::IsOperatingPoint, "core::solve::is_operating_point", ItemShape::Function),
-        (LanguageItem::CoreAnalog, "core::analog", ItemShape::Namespace),
         (LanguageItem::Ddx, "core::analog::ddx", ItemShape::Function),
         (LanguageItem::AcStim, "core::analog::ac_stim", ItemShape::Function),
         (LanguageItem::BoundStep, "core::analog::bound_step", ItemShape::Function),
@@ -643,7 +612,6 @@ impl LanguageItem {
         (LanguageItem::At, "core::at", ItemShape::Module),
         (LanguageItem::Settle, "core::settle", ItemShape::Function),
         (LanguageItem::Panic, "core::panic", ItemShape::Function),
-        (LanguageItem::CoreStructure, "core::structure", ItemShape::Namespace),
         (LanguageItem::Ddt, "core::solve::ddt", ItemShape::Function),
         (LanguageItem::Delay, "core::solve::delay", ItemShape::Function),
         (LanguageItem::Limit, "core::solve::limit", ItemShape::Function),
@@ -740,14 +708,7 @@ impl LanguageItem {
         (LanguageItem::SignedDivEuclid, "numbers::Int::div_euclid", ItemShape::Method),
         (LanguageItem::BoolThen, "numbers::bool::then", ItemShape::Method),
         (LanguageItem::BoolThenSome, "numbers::bool::then_some", ItemShape::Method),
-        (LanguageItem::OptionIsSome, "option::Option::is_some", ItemShape::Method),
-        (LanguageItem::OptionIsNone, "option::Option::is_none", ItemShape::Method),
         (LanguageItem::OptionUnwrap, "option::Option::unwrap", ItemShape::Method),
-        (LanguageItem::OptionUnwrapOr, "option::Option::unwrap_or", ItemShape::Method),
-        (LanguageItem::OptionUnwrapOrElse, "option::Option::unwrap_or_else", ItemShape::Method),
-        (LanguageItem::OptionMap, "option::Option::map", ItemShape::Method),
-        (LanguageItem::OptionAndThen, "option::Option::and_then", ItemShape::Method),
-        (LanguageItem::OptionOr, "option::Option::or", ItemShape::Method),
         (LanguageItem::ArrayLen, "sequences::[T; N]::len", ItemShape::Method),
         (LanguageItem::ArrayIsEmpty, "sequences::[T; N]::is_empty", ItemShape::Method),
         (LanguageItem::ArrayIter, "sequences::[T; N]::iter", ItemShape::Method),
@@ -886,11 +847,6 @@ impl LanguageItem {
     /// Whether the item is one of the two types of `std/sequences.msl`, `Range` and `Iterator` (H.6, H.7).
     pub fn is_sequence_type(self) -> bool {
         matches!(self, LanguageItem::Range | LanguageItem::Iterator)
-    }
-
-    /// Whether the item is one of the two probe functions, `potential` and `flow` (§14.1).
-    pub fn is_probe_function(self) -> bool {
-        matches!(self, LanguageItem::Potential | LanguageItem::Flow)
     }
 
     /// Whether the item is a method of an inherent `impl` of `std` (the `extern "intrinsic"` methods of Appendix H, whose
@@ -1108,11 +1064,6 @@ impl LanguageItems {
     /// The core module a name resolved to (§14), `None` when it names anything else.
     pub fn core_module(&self, resolution: PomResolution) -> Option<LanguageItem> {
         self.resolved(resolution).filter(|item| item.is_core_module())
-    }
-
-    /// Whether a name resolved to `potential` or `flow` (§14.1).
-    pub fn names_probe_function(&self, resolution: PomResolution) -> bool {
-        self.resolved(resolution).is_some_and(LanguageItem::is_probe_function)
     }
 
     /// The quantity a call of `potential` or `flow` reads (§14.1), `None` when the name resolved to anything else.

@@ -52,7 +52,7 @@ use std::ops::{Deref, DerefMut};
 
 use super::elaborator::Elaboration;
 
-/// Lowers analog code (§14): the owner of the methods of `elab/analog/`. It borrows the whole run: analog code is value code with branches, sites and operators around it.
+/// Lowers analog code (§14): the owner of the methods of `elaboration/analog/`. It borrows the whole run: analog code is value code with branches, sites and operators around it.
 pub(in crate::elaboration) struct AnalogLowering<'e, 'd, 't> {
     /// The run this view lowers through.
     elaboration: &'e mut Elaboration<'d, 't>,

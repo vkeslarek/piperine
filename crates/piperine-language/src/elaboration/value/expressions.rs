@@ -8,15 +8,17 @@
 
 use crate::elaboration::analog::AnalogLowering;
 use super::ValueLowering;
-use piperine_ir::{BinaryOp, TypeConstant, Expression, ExpressionId as LoweredExpr, Local, MathFn, ValueMethod as IrMethod, IrOrigin, Statement, StatementId as LoweredStmt, UnaryOp, ValueType};
+use piperine_ir::{BinaryOp, TypeConstant, Expression, ExpressionId as LoweredExpr, FunctionId, Local, MathFn, ValueMethod as IrMethod, IrOrigin, Statement, StatementId as LoweredStmt, UnaryOp, ValueType};
 
 use crate::elaboration::digital::records::InlinedCall;
 use crate::elaboration::digital::references::{ReferenceName, ReferenceSelection};
 use super::compound::EnumLayout;
 use super::operand_exits::{ExitArms, HeldOperand};
+use super::state::OuterCall;
 use crate::elaboration::constants::Bindings;
 use crate::elaboration::structure::choices::ReducedArm;
 use crate::elaboration::elaborator::ElaboratorScope;
+use crate::elaboration::functions::FunctionLowering;
 use crate::elaboration::functions::instances::ConcreteValue;
 use crate::elaboration::structure::callables::EnvironmentKey;
 use crate::refusal::forms::ValueForm;
@@ -729,6 +731,18 @@ impl ValueLowering<'_, '_, '_> {
         None
     }
 
+    /// The IR function `request` gives for the call `call`: a diagnostic of its body, in another file than the call's, is labelled with
+    /// the call. `None` after a diagnostic.
+    pub(super) fn reached_function(&mut self, scope: &ElaboratorScope, call: BodyExpressionId, request: impl FnOnce(&mut FunctionLowering<'_, '_, '_>) -> Option<(FunctionId, ValueType)>) -> Option<(FunctionId, ValueType)> {
+        let before = self.state.diagnostics.len();
+        let given = request(&mut self.functions());
+        if self.state.diagnostics.len() > before {
+            let written = OuterCall { file: scope.values.file, span: self.state.design.expression_node(call).span };
+            self.label_first_call(before, scope.values.file, scope.values.called_from.unwrap_or(written));
+        }
+        given
+    }
+
     /// A call: of a function of the reachable set (one `Call` node, the function lowered once
     /// however many bodies call it), or of a core primitive or a probe (see `analog.rs`).
     fn lower_call(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, args: &[BodyExpressionId], class: CallClass, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
@@ -764,7 +778,7 @@ impl ValueLowering<'_, '_, '_> {
                 return inlined;
             }
             let lowered = self.lower_arguments(scope, expr)?;
-            let (id, ret) = self.functions().request_instance(function, instance)?;
+            let (id, ret) = self.reached_function(scope, expr, |functions| functions.request_instance(function, instance))?;
             return Some(self.emit(Expression::Call { function: id, arguments: lowered }, ret, origin));
         }
         // a call of a function value that writes records and has no value of its own runs its body here (`emitting_callables.rs`)
@@ -802,7 +816,7 @@ impl ValueLowering<'_, '_, '_> {
             let lowered = self.lower_arguments(scope, expr)?;
             // an argument chosen at run time specialises the function for its leaves too (P3.3, third class)
             let leaves = self.leaf_arguments(scope, expr, instance.item);
-            let (id, ret) = self.functions().request_specialisation(instance.item, instance.arguments, leaves)?;
+            let (id, ret) = self.reached_function(scope, expr, |functions| functions.request_specialisation(instance.item, instance.arguments, leaves))?;
             return Some(self.emit(Expression::Call { function: id, arguments: lowered }, ret, origin));
         }
         // an associated function of a generic `impl` runs for the arguments the checker read from the call (`Logic::from(b)`)
@@ -816,7 +830,7 @@ impl ValueLowering<'_, '_, '_> {
                 return inlined;
             }
             let lowered = self.lower_arguments(scope, expr)?;
-            let (id, ret) = self.functions().request_instance(function, values)?;
+            let (id, ret) = self.reached_function(scope, expr, |functions| functions.request_instance(function, values))?;
             return Some(self.emit(Expression::Call { function: id, arguments: lowered }, ret, origin));
         }
         match (class, self.state.types.callee(expr)) {
@@ -829,7 +843,7 @@ impl ValueLowering<'_, '_, '_> {
                     return inlined;
                 }
                 let lowered = self.lower_arguments(scope, expr)?;
-                let (id, ret) = self.functions().request(function)?;
+                let (id, ret) = self.reached_function(scope, expr, |functions| functions.request(function))?;
                 Some(self.emit(Expression::Call { function: id, arguments: lowered }, ret, origin))
             }
             (_, Some(Callee::Core(item))) if item.is_core_module() => self.analog().lower_core_module(scope, expr, item, args, origin),
@@ -1126,7 +1140,7 @@ impl ValueLowering<'_, '_, '_> {
             BodyPatternKind::Identifier { binding, sub: None, .. } => {
                 let local = self.bind_local(scope, binding);
                 let name = self.state.design.declaration_data(binding).name.as_ref().map(|n| n.text.clone());
-                scope.analog.limit_name = name.map(|n| (self.peel_parentheses(init), n));
+                scope.analog.limit_name = name.map(|n| (self.state.design.inside_parentheses(init), n));
                 let init_expression = init;
                 let init = self.lower_expression(scope, init);
                 scope.analog.limit_name = None;

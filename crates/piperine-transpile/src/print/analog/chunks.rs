@@ -15,7 +15,8 @@
 //! whole. A top-level `if` with an arm over the bound stays in the caller, and each arm is split the same way inside
 //! it: there a returned variable declared outside the arm is assigned, not bound, so the value leaves the arm. The
 //! names a run uses are found by the identifiers of its text: a name another form happens to spell is passed although
-//! unread, which costs an argument and changes no value.
+//! unread, which costs an argument and changes no value. So a run gives only what is bound where it ends: its own
+//! top-level `let`s and the mutable variables bound before it.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -358,12 +359,12 @@ impl BlockChunks {
     }
 
     /// The names the top-level `let`s of `lines` bind: a line that starts with `let`, `let mut` or an attribute
-    /// then `let`.
+    /// then `let`. An indented line is inside an `if` written whole, and what it binds stays there.
     fn let_names(lines: &[String]) -> Vec<String> {
         lines
             .iter()
             .filter_map(|line| {
-                let line = line.trim_start();
+                let line = line.as_str();
                 let line = if line.starts_with("#[") { line.split_once("] ").map_or(line, |(_, rest)| rest) } else { line };
                 let rest = line.strip_prefix("let ")?;
                 let rest = rest.strip_prefix("mut ").unwrap_or(rest);
@@ -388,7 +389,7 @@ impl RunPartition {
                 SequenceItem::Run(run) => lines.extend(self.run(family, run.clone(), &named[index], &later, &available, scope)),
                 SequenceItem::Inline(arms) => lines.extend(self.inline(family, arms, &later, &available)),
             }
-            available.extend(self.defined(item, &named[index]));
+            available.extend(self.bound_in(item));
         }
         lines
     }
@@ -430,15 +431,18 @@ impl RunPartition {
         }
     }
 
-    /// The names `item` defines for what follows it: a run's `let`s and the mutable variables it names; for an `if`,
-    /// the mutable variables it names alone (its arms' `let`s stay in the arms).
-    fn defined(&self, item: &SequenceItem<'_>, named: &BTreeSet<String>) -> BTreeSet<String> {
-        let mut defined: BTreeSet<String> = match item {
+    /// The names `item` binds for what follows it: the `let`s of a run, none for an `if`, whose arms keep theirs.
+    fn bound_in(&self, item: &SequenceItem<'_>) -> BTreeSet<String> {
+        match item {
             SequenceItem::Run(lines) => BlockChunks::let_names(lines).into_iter().filter(|name| self.known.contains_key(name)).collect(),
             SequenceItem::Inline(_) => BTreeSet::new(),
-        };
-        defined.extend(named.iter().filter(|name| self.known.get(*name).is_some_and(|entry| entry.mutable)).cloned());
-        defined
+        }
+    }
+
+    /// Whether a run may write the variable `name` it names: a mutable one bound before the run. One bound later is only spelled
+    /// there, as the field of a struct literal is, and one bound in an arm stays in the arm.
+    fn written(&self, name: &str, available: &BTreeSet<String>) -> bool {
+        available.contains(name) && self.known.get(name).is_some_and(|entry| entry.mutable)
     }
 
     /// The variable `name` as a run takes or gives it.
@@ -449,7 +453,8 @@ impl RunPartition {
 
     /// Adds the run of `lines` and returns the caller's lines that call it and bind what it gives.
     fn run(&mut self, family: &RunFamily, lines: Vec<String>, named: &BTreeSet<String>, later: &BTreeSet<String>, available: &BTreeSet<String>, scope: &SequenceScope<'_>) -> Vec<String> {
-        let defined = self.defined(&SequenceItem::Run(lines.clone()), named);
+        let mut defined = self.bound_in(&SequenceItem::Run(lines.clone()));
+        defined.extend(named.iter().filter(|name| self.written(name, available)).cloned());
         let takes: Vec<RunVariable> = named.iter().filter(|name| self.parameters.contains(*name) || available.contains(*name)).map(|name| self.variable(name)).collect();
         let gives: Vec<RunVariable> = defined.iter().filter(|name| later.contains(*name) && !self.parameters.contains(*name)).map(|name| self.variable(name)).collect();
         let k = self.runs.len();

@@ -285,6 +285,8 @@ pub struct DcSolver<'a> {
     /// How many plain-Newton attempts the convergence plan drove (1 = no
     /// homotopy). `SolverStats::homotopy_levels` is this minus the first.
     newton_calls: usize,
+    /// The first value that was not finite in the attempts of the plan that runs.
+    first_non_finite: Option<piperine_analog_solver::error::RunError>,
     /// One-deep checkpoint, taken before each homotopy attempt and
     /// restored on strategy fallthrough: the assembly's term histories and
     /// limit states start clean on the next retry.
@@ -390,6 +392,7 @@ impl<'a> DcSolver<'a> {
             solver,
             policy: Policy::default(),
             newton_calls: 0,
+            first_non_finite: None,
             assembly_checkpoint: None,
             plan: std::sync::Arc::new(ConvergencePlan::default()),
             homotopy_strategy: None,
@@ -489,7 +492,13 @@ impl<'a> DcSolver<'a> {
             }
             let plan = std::sync::Arc::clone(&self.plan);
             let trace = self.policy.trace.clone();
-            let outcome = plan.solve_traced(self, trace).map_err(|error| self.system.held.named(error))?;
+            self.first_non_finite = None;
+            // a plan that does not converge reports the first value that was not finite, which names its instance and term; with
+            // none, its last failure
+            let outcome = plan.solve_traced(self, trace).map_err(|last| {
+                let reported = self.first_non_finite.take().map_or(last, piperine_analog_solver::error::AnalogError::Run);
+                self.system.held.named(reported)
+            })?;
             self.homotopy_strategy = outcome.strategy;
             return Ok(outcome.solution);
         }
@@ -542,6 +551,8 @@ impl<'a> DcSolver<'a> {
         let more_points = self.more_points;
         let bound = &mut self.system.circuit.abi;
         let spt = bound.digital.plan().resolution.seconds_per_tick;
+        let analyses = self.globals.linkages();
+        bound.enter_analyses(&analyses);
         let mut digital = std::mem::replace(&mut bound.digital, DigitalSolverAdapter::empty_digital(spt)?);
         // Reactions and discrete functions read the continuation values at rest: every
         // instant runs after the last solve of its sequence (ABI §7.1).
@@ -550,7 +561,7 @@ impl<'a> DcSolver<'a> {
         self.previous_point = bound.sweep_solution.take().filter(|_| self.after_point);
         let after_point = self.after_point;
         let (time, instant) = (self.system.time, self.instant);
-        let mut side = DigitalSolverAdapter::new(digital, bound, &self.globals.linkages())?;
+        let mut side = DigitalSolverAdapter::new(digital, bound, &analyses)?;
         if after_point {
             side = side.continuing(bound, changes)?;
         }
@@ -605,9 +616,14 @@ impl<'a> DcSolver<'a> {
 }
 
 impl HomotopyDriver for DcSolver<'_> {
+    /// One attempt of the plan. One that fails leaves the iterate and the limits as they were before it, so the next starts from the
+    /// last solution reached, or from the first guess, and never from where this one ran to.
     fn newton(&mut self) -> crate::circuit::result::Result<ndarray::Array1<f64>> {
+        use piperine_analog_solver::error::{AnalogError, RunCode};
         self.system.context.refuse_cancelled(self.system.time)?;
         self.newton_calls += 1;
+        let rows = self.solver.state_snapshot();
+        let devices = self.system.circuit.abi.analog.snapshot();
         let policy = self.policy.clone();
         let tolerances = self.system.context.tolerances.clone();
         self.solver.solve_with_strategy(
@@ -616,6 +632,16 @@ impl HomotopyDriver for DcSolver<'_> {
             &tolerances,
             &policy,
         )
+        .inspect_err(|error| {
+            self.solver.restore_state(rows);
+            self.system.circuit.abi.analog.restore(&devices);
+            if let AnalogError::Run(run) = error
+                && self.first_non_finite.is_none()
+                && run.code == RunCode::E0507
+            {
+                self.first_non_finite = Some(run.clone());
+            }
+        })
     }
 
     fn set_gmin_extra(&mut self, g: f64) {

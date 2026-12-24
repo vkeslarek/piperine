@@ -7,6 +7,8 @@
 //!
 //! - `constancy`: which locals and statements are constant between two changes of the params;
 //! - `demand`: what of the constant is read by code that is not, and so is worth storing, and how its place comes to run;
+//! - `equal_values`: which constant expressions are written as another is, and so have its value;
+//! - `integer_ranges`: which index lies within its array, whatever the loops around it have reached;
 //! - `length`: which code may run long, and so is computed only where its place runs.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -19,10 +21,12 @@ use crate::plan::{PlanMode, PlanSource, ReadSet};
 
 mod constancy;
 mod demand;
+mod equal_values;
+mod integer_ranges;
 mod length;
 
 use constancy::Constancy;
-use demand::{Demand, SourcePosition, StepConditions};
+use demand::{Demand, SameLet, SourcePosition, StepConditions};
 
 /// One value the functions of a body read from its prepared pin.
 #[derive(Clone, Debug, PartialEq)]
@@ -44,6 +48,13 @@ pub enum PreparedCode {
     Statement(StatementId),
     /// The value of the item at this index.
     Item(u32),
+    /// The local `local` bound to the value the local `value` holds: their `let`s are written alike.
+    Same {
+        /// The local bound.
+        local: u32,
+        /// The local whose value it is.
+        value: u32,
+    },
 }
 
 /// A constant test a step stands under: the value of an item, a `bool` an earlier step computes.
@@ -61,7 +72,7 @@ pub struct PreparedStep {
     /// What it runs.
     pub code: PreparedCode,
     /// The slot its fault is held in: a step that can fault, that may not run, or that reads a local such a step writes. `None`
-    /// for a step that runs as it is.
+    /// for a step that runs as it is, a copy of a local too, which gives an attempt where that local is one.
     pub slot: Option<u32>,
     /// The locals it reads or writes whose value an earlier step may have failed to give, in index order.
     pub attempted: Vec<u32>,
@@ -130,6 +141,12 @@ impl PreparedValues {
     /// tuples and structs of them, are. A value of another type stays in the functions, which read what of it can be stored.
     pub fn width(ir: &Ir, ty: &ValueType) -> Option<u32> {
         StorableType::width(ir, ty)
+    }
+
+    /// Whether a value of type `ty` is stored, as [`Self::width`] says, without laying its bytes out: a value of an array of thousands of
+    /// parts has as many leaves.
+    pub fn stores(ir: &Ir, ty: &ValueType) -> bool {
+        StorableType::holds(ir, ty)
     }
 
     /// Whether the body prepares nothing: no value to store and no fault to raise in the place of a statement left out.
@@ -263,7 +280,8 @@ impl<'c, 'ir> PreparedLayout<'c, 'ir> {
         let last = self.values.steps.iter().rposition(|step| step.waits).unwrap_or(0);
         self.values.steps.iter_mut().skip(last).for_each(|step| step.stops = false);
         for statement in self.demand.omitted() {
-            let raised = self.ir.statement_can_fault(statement).then(|| slot_of.get(&statement).copied().flatten()).flatten();
+            let computed = self.demand.computed_by(statement);
+            let raised = self.ir.statement_can_fault(statement).then(|| slot_of.get(&computed).copied().flatten()).flatten();
             self.values.omitted.insert(statement, raised);
         }
         self.values.expressions = std::mem::take(&mut self.demand.expressions);
@@ -282,12 +300,15 @@ impl<'c, 'ir> PreparedLayout<'c, 'ir> {
                 continue;
             }
             for statement in self.constancy.definers(local) {
-                if needed.insert(statement) {
+                if let Some(same) = self.demand.same(statement) {
+                    needed.insert(statement);
+                    open.push(same.value);
+                } else if needed.insert(statement) {
                     open.extend(self.constancy.statement(statement).touched());
                 }
             }
         }
-        let mut placed: Vec<(SourcePosition, PreparedCode)> = needed.into_iter().map(|statement| (self.demand.position(statement).clone(), PreparedCode::Statement(statement))).collect();
+        let mut placed: Vec<(SourcePosition, PreparedCode)> = needed.into_iter().map(|statement| (self.demand.position(statement).clone(), self.demand.same(statement).map_or(PreparedCode::Statement(statement), SameLet::code))).collect();
         placed.extend(self.demand.items.iter().zip(0u32..).map(|(item, index)| (item.position.clone(), PreparedCode::Item(index))));
         placed.sort_by(|(first, _), (second, _)| first.cmp(second));
         placed.into_iter().map(|(_, code)| code).collect()
@@ -304,6 +325,7 @@ impl<'c, 'ir> PreparedLayout<'c, 'ir> {
                 let item = &self.demand.items[index as usize];
                 StepReach { free: self.constancy.expression(item.expression).free.clone(), written: BTreeSet::new(), bound: None, conditions: item.conditions.clone() }
             }
+            PreparedCode::Same { local, value } => StepReach { free: BTreeSet::from([value]), written: BTreeSet::new(), bound: Some(local), conditions: StepConditions::default() },
         }
     }
 
@@ -314,12 +336,14 @@ impl<'c, 'ir> PreparedLayout<'c, 'ir> {
     fn step(&mut self, code: PreparedCode) -> PreparedStep {
         let StepReach { free, written, bound, conditions } = self.reach(code);
         let attempted: Vec<u32> = free.intersection(&self.attempted).copied().collect();
-        let slot = (conditions.faults || conditions.long || !attempted.is_empty()).then(|| {
+        // a step that copies a local runs as it is, and gives an attempt where that local is one
+        let copies = matches!(code, PreparedCode::Same { .. });
+        let slot = (!copies && (conditions.faults || conditions.long || !attempted.is_empty())).then(|| {
             self.values.slots += 1;
             self.values.slots - 1
         });
         let given: BTreeSet<u32> = written.iter().copied().chain(bound).collect();
-        if slot.is_some() {
+        if slot.is_some() || !attempted.is_empty() {
             self.attempted.extend(&given);
         }
         if let PreparedCode::Item(index) = code {
@@ -341,6 +365,8 @@ impl<'c, 'ir> PreparedLayout<'c, 'ir> {
         let reads = match code {
             PreparedCode::Statement(statement) => &self.constancy.statement(statement).sources,
             PreparedCode::Item(index) => &self.constancy.expression(self.demand.items[index as usize].expression).sources,
+            // what the value read is by the step that computed it
+            PreparedCode::Same { .. } => return,
         };
         self.values.reads.extend(reads.iter().copied());
     }

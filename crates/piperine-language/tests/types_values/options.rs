@@ -40,7 +40,7 @@ impl CheckerSources {
         let after = &line[at + "Option".len()..];
         let before = line[..at].chars().next_back();
         let part_of_a_word = before.is_some_and(|c| c.is_alphanumeric() || c == '_');
-        // `Optional` is another word; `OptionSome` and `OptionIsSome` are the enum's items
+        // `Optional` is another word; `OptionSome` and `OptionUnwrap` are the enum's items
         let longer_word = after.chars().next().is_some_and(|c| c.is_lowercase());
         !part_of_a_word && !longer_word && !after.starts_with('<') && !after.starts_with("::")
     }

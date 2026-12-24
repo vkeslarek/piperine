@@ -195,6 +195,9 @@ impl<E: NumberScalar> FaerSparseLinearSystem<E> {
 }
 
 impl<E: NumberScalar> FaerSparseLinearSystem<E> {
+    /// The largest remainder of a row that balances, relative to its largest term: half the digits of a double.
+    const BALANCED_ROW: f64 = 1.5e-8;
+
     /// Solves the stamped system against `symbolic`, the analysis of its pattern.
     pub fn solve_with_backend(
         &self,
@@ -224,7 +227,34 @@ impl<E: NumberScalar> FaerSparseLinearSystem<E> {
             )
         })?;
 
-        Ok(lu.solve(&b).as_ref().iter().cloned().collect())
+        let mut solution: Array1<E> = lu.solve(&b).as_ref().iter().cloned().collect();
+        if let Some(remainder) = self.unbalanced_remainder(&solution) {
+            let correction = lu.solve(&Col::from_fn(self.size, |row| remainder[row]));
+            for (value, moved) in solution.iter_mut().zip(correction.as_ref().iter()) {
+                *value += *moved;
+            }
+        }
+        Ok(solution)
+    }
+
+    /// What `solution` leaves of the right-hand side, `b - A x`, when it is not small beside the terms of some row; `None`
+    /// when every row balances, and the solution stands as the factors gave it.
+    ///
+    /// The error of a factorization is small beside the largest entries of the matrix, not beside those of each row: next
+    /// to a companion row of `1 / h`, a node whose one flow is 0 is given a flow of 1e-9. One step of iterative refinement
+    /// with the same factors makes the error small beside each row's own terms (R. D. Skeel, "Iterative refinement implies
+    /// numerical stability for Gaussian elimination", Math. Comp. 35, 1980).
+    fn unbalanced_remainder(&self, solution: &Array1<E>) -> Option<Vec<E>> {
+        let mut remainder = self.right_hand_side_vector.clone();
+        let mut largest: Vec<f64> = remainder.iter().map(|value| NumberScalar::abs(*value)).collect();
+        for entry in &self.triplets {
+            let term = entry.val * solution[entry.col];
+            remainder[entry.row] -= term;
+            largest[entry.row] = largest[entry.row].max(NumberScalar::abs(term));
+        }
+        let unbalanced = remainder.iter().zip(&largest).any(|(left, term)| NumberScalar::abs(*left) > Self::BALANCED_ROW * term);
+        let finite = remainder.iter().all(NumberScalar::is_finite);
+        (unbalanced && finite).then_some(remainder)
     }
 }
 

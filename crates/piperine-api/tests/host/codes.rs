@@ -1,4 +1,4 @@
-//! The code of each failure, and the circuit through `Advanced` (T23).
+//! The code of each failure, and the circuit through `Advanced`.
 
 use std::path::PathBuf;
 use std::sync::Arc;

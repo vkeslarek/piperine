@@ -368,7 +368,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// `site_shadow.rs` puts the `BoundStep` at the top of the block, under the conditions the call is reached through
     /// (§14.10.2). `Some(false)` after a diagnostic, `None` for any other expression.
     pub(in crate::elaboration) fn lower_bound_step(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, expr: BodyExpressionId) -> Option<bool> {
-        let expr = self.peel_parentheses(expr);
+        let expr = self.state.design.inside_parentheses(expr);
         let node = self.state.design.expression_node(expr).clone();
         let BodyExpressionKind::Call { arguments: args, .. } = &node.kind else { return None };
         if self.state.types.core_item(expr) != Some(LanguageItem::BoundStep) {
@@ -449,6 +449,8 @@ impl AnalogLowering<'_, '_, '_> {
         match self.state.design.path_node(path).segments.last().map_or(PomResolution::Unresolved, |s| s.resolution) {
             // a handle is the node the caller passed (`references.rs`)
             PomResolution::Declaration(decl) if let Some(bound) = scope.digital.handles.get(&decl).copied() => self.lower_terminal(scope, bound),
+            // a name of an array pattern is the node of the array the caller named
+            PomResolution::Declaration(decl) if let Some(node) = scope.digital.element_nodes.get(&decl).copied() => Some(node),
             // a node declared in generation: the iteration's element, or the arm was not elaborated (`generation.rs`)
             PomResolution::Declaration(decl) if self.state.structure.generated.of(decl).is_some_and(|iterations| iterations.is_empty() || self.state.types.node_array(decl).is_some()) && matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Signal(_)) => {
                 if self.state.structure.generated.of(decl).is_some_and(Vec::is_empty) {

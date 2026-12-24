@@ -524,13 +524,21 @@ impl BoundCheck<'_, '_> {
         match ty {
             CheckedType::Param(param) => self.parameter_bounded_by(*param, LanguageItem::TableRow),
             CheckedType::Enum(_) if !self.has_table_leaf(ty) => false,
-            CheckedType::Tuple(parts) => !parts.is_empty() && parts.iter().all(|part| self.carries_table_row(part)),
-            CheckedType::Array(element, _) => self.carries_table_row(element),
-            CheckedType::Struct(Nominal { declaration: decl, .. }) => match self.checker.generics().instance_layout(*decl, ty) {
-                Some(fields) => fields.iter().all(|field| self.carries_table_row(&field.value_type)),
-                None => false,
-            },
-            other => self.impl_exists(LanguageItem::TableRow, other),
+            other => self.holds_in_every_part(other, Self::carries_table_row).unwrap_or_else(|| self.impl_exists(LanguageItem::TableRow, other)),
+        }
+    }
+
+    /// Whether every part of the composite `ty` (a tuple, an array, a struct) has the trait `carries` asks for: the one rule of
+    /// the structural traits (P1.12). `None` for a type that has no parts, where each trait has its own rule.
+    fn holds_in_every_part(&mut self, ty: &CheckedType, carries: fn(&mut Self, &CheckedType) -> bool) -> Option<bool> {
+        match ty {
+            CheckedType::Tuple(parts) if !parts.is_empty() => Some(parts.iter().all(|part| carries(self, part))),
+            CheckedType::Array(element, _) => Some(carries(self, element)),
+            CheckedType::Struct(Nominal { declaration, .. }) => {
+                let fields = self.checker.generics().instance_layout(*declaration, ty);
+                Some(fields.is_some_and(|fields| fields.iter().all(|field| carries(self, &field.value_type))))
+            }
+            _ => None,
         }
     }
 
@@ -559,20 +567,9 @@ impl BoundCheck<'_, '_> {
             CheckedType::Param(param) => self.parameter_bounded_by(*param, LanguageItem::RecordValue),
             // H.8 rule 7: `()` has every derivable trait
             CheckedType::Unit => true,
-            CheckedType::Tuple(parts) if !parts.is_empty() => parts.iter().all(|part| self.record_part(part)),
-            CheckedType::Array(element, _) => self.record_part(element),
-            CheckedType::Struct(Nominal { declaration: decl, .. }) => match self.checker.generics().instance_layout(*decl, ty) {
-                Some(fields) => fields.iter().all(|field| self.record_part(&field.value_type)),
-                None => false,
-            },
             CheckedType::Enum(_) => self.checker.trait_typing().repr_levels(ty).is_some() || self.checker.expressions().is_plain_composite(ty),
-            other => self.impl_exists(LanguageItem::RecordValue, other),
+            other => self.holds_in_every_part(other, Self::carries_record_value).unwrap_or_else(|| self.impl_exists(LanguageItem::RecordValue, other)),
         }
-    }
-
-    /// Whether one part of a structural `RecordValue` has it.
-    fn record_part(&mut self, part: &CheckedType) -> bool {
-        self.carries_record_value(part)
     }
 
     /// Whether `ty` implements `EnumWithoutFields` (§1.3.7): an enum none of whose variants has fields, or a type parameter bounded by it.

@@ -35,7 +35,7 @@ impl Decisions {
         Decisions(text.lines().filter(|line| !line.is_empty() && !line.starts_with('#')).map(row).collect())
     }
 
-    /// The numbers of the decisions that have a row: 121 of `CD-121`.
+    /// The numbers of the decisions that have a row: the digits after the prefix `CD-`.
     pub fn numbers(&self) -> BTreeSet<u32> {
         let number = |decision: &Decision| -> u32 { decision.name.strip_prefix("CD-").and_then(|digits| digits.parse().ok()).unwrap_or_else(|| panic!("`{}` is no decision `CD-<n>`", decision.name)) };
         self.0.iter().map(number).collect()

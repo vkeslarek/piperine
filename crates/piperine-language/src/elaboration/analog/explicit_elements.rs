@@ -14,11 +14,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 use std::rc::Rc;
 
-use piperine_ir::{IrOrigin, TypeConstant};
+use piperine_ir::IrOrigin;
 
 use super::AnalogLowering;
 use super::core_sites::CoreSite;
-use super::explicit_nodes::{Definition, ExplicitNode, ExplicitSearch, ExplicitSignal, Holding, NodeUse, NodeUses, ReachedItems};
+use super::explicit_nodes::{NodeDefinition, ExplicitNode, ExplicitSearch, ExplicitSignal, Holding, NodeUse, NodeUses, ReachedItems};
 use super::loop_passes::LoopPass;
 use crate::elaboration::constants::Bindings;
 use crate::elaboration::digital::carrier_arrays::ArrayShape;
@@ -56,7 +56,7 @@ enum Indexed {
 }
 
 /// A read of a candidate.
-struct ElementRead {
+struct ExplicitElementRead {
     /// The expression that names the array.
     path: BodyExpressionId,
     /// The iteration the read stands in.
@@ -68,7 +68,7 @@ struct ElementRead {
 /// A candidate left: its contribution and the iteration that makes it.
 struct ElementDefinition {
     /// The contribution.
-    written: Definition,
+    written: NodeDefinition,
     /// The iteration.
     pass: LoopPass,
     /// The candidates its value names, those under a `last_accepted` included.
@@ -86,7 +86,7 @@ struct ValueReach {
 }
 
 /// An expression the walk of a value has still to visit.
-struct Visit {
+struct ElementVisit {
     /// The expression.
     expression: BodyExpressionId,
     /// The iteration it is evaluated in; a loop it leaves out is walked whole.
@@ -113,7 +113,7 @@ struct ElementSearch<'s, 'd, 't> {
     /// The explicit signals of the module.
     signals: Rc<Vec<ExplicitSignal>>,
     /// The reads of each element.
-    reads: BTreeMap<ElementName, Vec<ElementRead>>,
+    reads: BTreeMap<ElementName, Vec<ExplicitElementRead>>,
     /// The candidates left.
     definitions: BTreeMap<ElementName, ElementDefinition>,
     /// The branches the module gives a potential contribution, whose flows the solve holds, each with its ends in order.
@@ -148,7 +148,7 @@ impl<'s, 'd, 't> ElementSearch<'s, 'd, 't> {
         for array in std::mem::take(&mut self.arrays) {
             let mut defined: BTreeMap<u64, Vec<(BodyExpressionId, LoopPass)>> = BTreeMap::new();
             let mut nodes: BTreeSet<u64> = BTreeSet::new();
-            let mut reads: BTreeMap<u64, Vec<ElementRead>> = BTreeMap::new();
+            let mut reads: BTreeMap<u64, Vec<ExplicitElementRead>> = BTreeMap::new();
             let named = uses.uses.get(&array).map(Vec::as_slice).unwrap_or_default();
             let resolved = named.iter().all(|(path, named)| {
                 let Some(places) = self.places(array, *path, &LoopPass::default()) else { return false };
@@ -158,7 +158,7 @@ impl<'s, 'd, 't> ElementSearch<'s, 'd, 't> {
                         NodeUse::Target(target) if elements.end - elements.start == 1 => defined.entry(elements.start).or_default().push((*target, pass)),
                         NodeUse::Read | NodeUse::Passed { .. } | NodeUse::Given { .. } if passed || matches!(named, NodeUse::Read) => {
                             for element in elements {
-                                reads.entry(element).or_default().push(ElementRead { path: *path, pass: pass.clone(), apart: passed || uses.placed.contains(path) });
+                                reads.entry(element).or_default().push(ExplicitElementRead { path: *path, pass: pass.clone(), apart: passed || uses.placed.contains(path) });
                             }
                         }
                         _ => nodes.extend(elements),
@@ -241,7 +241,7 @@ impl<'s, 'd, 't> ElementSearch<'s, 'd, 't> {
     fn explicit(&self, name: ElementName, definition: &ElementDefinition, in_block: bool) -> Option<ExplicitSignal> {
         let (declaration, index) = name;
         let shape = self.shapes.get(&declaration)?.as_ref()?;
-        let Definition { target, value, .. } = definition.written;
+        let NodeDefinition { target, value, .. } = definition.written;
         let holding = if in_block { Holding::Block } else { Holding::Body };
         let inside = self.elaboration.expressions_in(value);
         let site_calls = inside.into_iter().filter(|expression| CoreSite::of(self.elaboration.state.types.core_item(*expression)).is_some()).collect();
@@ -253,7 +253,7 @@ impl<'s, 'd, 't> ElementSearch<'s, 'd, 't> {
     fn held_in_block(&self) -> BTreeSet<ElementName> {
         let search = ExplicitSearch::over(self.elaboration, self.module, NodeUses::none());
         let names_a_block_value = |definition: &ElementDefinition| {
-            search.inside(definition.written.value).into_iter().filter_map(|expression| self.elaboration.declaration_of_path(expression)).any(|named| {
+            search.inside(definition.written.value).into_iter().filter_map(|expression| self.elaboration.state.design.path_declaration(expression)).any(|named| {
                 let counts = definition.pass.binds(named);
                 (!counts && search.is_block_let(named, &definition.written)) || self.signals.iter().any(|signal| signal.declaration == named && signal.holding != Holding::Body)
             })
@@ -297,8 +297,8 @@ impl<'s, 'd, 't> ElementSearch<'s, 'd, 't> {
         let design = self.elaboration.state.design;
         let mut reach = ValueReach { read: BTreeSet::new(), solved: true };
         let mut followed: BTreeSet<(DeclarationId, bool)> = BTreeSet::new();
-        let mut open = vec![Visit { expression: value, pass: pass.clone(), before: false }];
-        while let Some(Visit { expression, pass, before }) = open.pop() {
+        let mut open = vec![ElementVisit { expression: value, pass: pass.clone(), before: false }];
+        while let Some(ElementVisit { expression, pass, before }) = open.pop() {
             let kind = &design.expression_node(expression).kind;
             if let BodyExpressionKind::Call { callee, .. } = kind {
                 // the last accepted solution is no part of this one
@@ -307,8 +307,8 @@ impl<'s, 'd, 't> ElementSearch<'s, 'd, 't> {
                 }
                 reach.solved &= self.elaboration.quantity_role(*callee) != Some(ProbeRole::Flow) || self.is_solved_flow(expression, &pass);
             }
-            open.extend(BodyWalk::new(design).expression_children(kind).into_iter().map(|expression| Visit { expression, pass: pass.clone(), before }));
-            let Some(named) = self.elaboration.declaration_of_path(expression) else { continue };
+            open.extend(BodyWalk::new(design).expression_children(kind).into_iter().map(|expression| ElementVisit { expression, pass: pass.clone(), before }));
+            let Some(named) = self.elaboration.state.design.path_declaration(expression) else { continue };
             if self.arrays.contains(&named) {
                 if !before {
                     reach.read.extend(self.elements_at(named, expression, &pass));
@@ -318,7 +318,7 @@ impl<'s, 'd, 't> ElementSearch<'s, 'd, 't> {
             if pass.binds(named) || !followed.insert((named, before)) {
                 continue;
             }
-            let everywhere = |expression, before| Visit { expression, pass: LoopPass::default(), before };
+            let everywhere = |expression, before| ElementVisit { expression, pass: LoopPass::default(), before };
             let signal = self.signals.iter().find(|signal| signal.declaration == named).map(|signal| signal.value);
             match signal.or_else(|| self.elaboration.body_let_value(named)) {
                 Some(value) => open.push(everywhere(value, before)),
@@ -332,7 +332,7 @@ impl<'s, 'd, 't> ElementSearch<'s, 'd, 't> {
     fn elements_named(&mut self, value: BodyExpressionId, pass: &LoopPass) -> BTreeSet<ElementName> {
         let mut named = BTreeSet::new();
         for expression in self.elaboration.expressions_in(value) {
-            if let Some(array) = self.elaboration.declaration_of_path(expression).filter(|array| self.arrays.contains(array)) {
+            if let Some(array) = self.elaboration.state.design.path_declaration(expression).filter(|array| self.arrays.contains(array)) {
                 named.extend(self.elements_at(array, expression, pass));
             }
         }
@@ -378,7 +378,7 @@ impl<'s, 'd, 't> ElementSearch<'s, 'd, 't> {
             return Some(None);
         }
         let (path, indexes) = self.elaboration.array_path(argument);
-        let node = self.elaboration.declaration_of_path(path)?;
+        let node = self.elaboration.state.design.named_by(path)?;
         if self.elaboration.state.types.node_array(node).is_none() {
             return indexes.is_empty().then_some(Some((node, 0)));
         }
@@ -409,7 +409,7 @@ impl<'s, 'd, 't> ElementSearch<'s, 'd, 't> {
         let bindings = pass.over(&self.params);
         let mut flat: u64 = 0;
         for (index, length) in indexes.iter().zip(&shape.dims) {
-            let Ok(TypeConstant::Integer(at)) = self.elaboration.state.constants.value(*index, &bindings) else { return Indexed::Unknown };
+            let Some(at) = self.elaboration.folded_index(*index, &bindings) else { return Indexed::Unknown };
             let Some(at) = u64::try_from(at).ok().filter(|at| at < length) else { return Indexed::Outside };
             flat = flat * length + at;
         }
@@ -477,11 +477,11 @@ impl Elaboration<'_, '_> {
 
     /// The path under the indexes written on `expression`, and the indexes, outermost first.
     fn array_path(&self, expression: BodyExpressionId) -> (BodyExpressionId, Vec<BodyExpressionId>) {
-        let mut at = self.peel_parentheses(expression);
+        let mut at = self.state.design.inside_parentheses(expression);
         let mut indexes = Vec::new();
         while let BodyExpressionKind::Index { expression, index } = &self.state.design.expression_node(at).kind {
             indexes.push(*index);
-            at = self.peel_parentheses(*expression);
+            at = self.state.design.inside_parentheses(*expression);
         }
         indexes.reverse();
         (at, indexes)
@@ -489,7 +489,7 @@ impl Elaboration<'_, '_> {
 
     /// The contributions of the `analog` blocks of `module` that every iteration of the loops around them makes, by their left side: at
     /// the top level of the block, or in a `for` over a range there that nothing leaves early.
-    fn contributions_of_each_iteration(&self, module: DeclarationId) -> BTreeMap<BodyExpressionId, Definition> {
+    fn contributions_of_each_iteration(&self, module: DeclarationId) -> BTreeMap<BodyExpressionId, NodeDefinition> {
         let design = self.state.design;
         let mut found = BTreeMap::new();
         for block in ExplicitSearch::over(self, module, NodeUses::none()).blocks {
@@ -499,7 +499,7 @@ impl Elaboration<'_, '_> {
                 let node = design.statement_node(statement);
                 match &node.kind {
                     BodyStatementKind::Contribution { left, right } => {
-                        found.insert(*left, Definition { block, target: *left, value: *right, span: node.span });
+                        found.insert(*left, NodeDefinition { block, target: *left, value: *right, span: node.span });
                     }
                     BodyStatementKind::Expression { expression, .. } => open.extend(self.statements_of_each_iteration(*expression)),
                     _ => {}
@@ -511,7 +511,7 @@ impl Elaboration<'_, '_> {
 
     /// The statements of the body of `expression` when it is a `for` over a range that nothing leaves early.
     fn statements_of_each_iteration(&self, expression: BodyExpressionId) -> Vec<BodyStatementId> {
-        let expression = self.peel_parentheses(expression);
+        let expression = self.state.design.inside_parentheses(expression);
         let BodyExpressionKind::For { body, .. } = &self.state.design.expression_node(expression).kind else { return Vec::new() };
         let leaves = |expression: &BodyExpressionId| matches!(self.state.design.expression_node(*expression).kind, BodyExpressionKind::Break(_) | BodyExpressionKind::Continue | BodyExpressionKind::Return(_));
         if self.for_range(expression).is_none() || self.body_expressions(body).iter().any(leaves) {

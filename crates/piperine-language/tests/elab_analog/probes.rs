@@ -69,10 +69,12 @@ impl BranchReader {
         SourceElaboration::ir(&Self::source(items, read), "Top").to_string()
     }
 
-    /// The IR's text of the source without its `type` lines: a function with an `Option<Electrical>` parameter reaches the arena
+    /// The structure of the IR of the source without its `type` lines: the probe of a function that chooses stands at its own place in the
+    /// text, and a function with an `Option<Electrical>` parameter reaches the arena
     /// entry of that instance of the `std` enum which a probe written out does not; the bodies are what is compared.
     fn bodies(items: &str, read: &str) -> String {
-        Self::ir(items, read).lines().filter(|line| !line.starts_with("type ")).collect::<Vec<_>>().join("\n")
+        let printed = SourceElaboration::ir(&Self::source(items, read), "Top").print_structural();
+        printed.lines().filter(|line| !line.starts_with("type ")).collect::<Vec<_>>().join("\n")
     }
 }
 

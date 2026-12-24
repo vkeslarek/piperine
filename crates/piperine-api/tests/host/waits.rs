@@ -1,4 +1,4 @@
-//! Each wait of `run_until`, where it fires, and every refusal of one (T20).
+//! Each wait of `run_until`, where it fires, and every refusal of one.
 #![cfg(unix)]
 
 use piperine_api::{At, CrossDirection, Failure, HostValue, Instant, Project, RecordField, RequestOverrides, Session, SessionState, Stop, StopReason, TableCell, Wait};

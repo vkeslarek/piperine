@@ -1,5 +1,4 @@
-//! The state of function lowering (§3.4): [`FunctionTables`], the IR functions a run has made. It goes to
-//! `elab/functions/` with the methods that read it.
+//! The state of function lowering (§3.4): [`FunctionTables`], the IR functions a run has made.
 
 use super::call_graph::CallGraph;
 use super::variants::Variants;

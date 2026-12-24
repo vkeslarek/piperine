@@ -693,6 +693,16 @@ fn name08_ac2_give_derivable_trait_repr_width_0_so() {
 }
 
 #[test]
+fn name08_ac2_option_of_empty_array_is_no_table_row() {
+    // §22.6.4: a row part with no leaf has no column, so `Option<[f64; 0]>` is no `TableRow` (its `None` could never be
+    // written), and an array of it, in a tuple, breaks the bound too
+    let source = |call: &str| format!("fn need<T: TableRow>(x: T) -> bool {{ true }}\nfn caller() -> bool {{ let empty: Option<[f64; 0]> = None; {call} }}\n");
+    for call in ["need(empty)", "need((1.5, empty))", "need([empty, empty])"] {
+        assert_eq!(GenericSources::codes_of(&GenericSources::standard_found(&source(call))), ["E0187"], "`{call}`");
+    }
+}
+
+#[test]
 fn name08_ac4_recordvalue_written_derive_report_e0904() {
     // P1.12, A.1, §3.2.13: no derive gives `RecordValue`, a type has it when every part of it does; the name in a `#[derive]`
     // is `E0904` at the name, once for each time it is written, and a derive of the traits of H.8 beside it is not one

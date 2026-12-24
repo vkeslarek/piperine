@@ -18,7 +18,7 @@ use piperine_ir::{BinaryOp, BuildFunctionSpec, Expression, ExpressionId as Lower
 
 use crate::elaboration::constants::ConstTree;
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::pom::{BodyExpressionId, BodyExpressionKind, DeclarationId, DeclarationKind, PomResolution};
+use crate::pom::{BodyExpressionId, BodyExpressionKind, DeclarationId, DeclarationKind};
 use crate::types::{CalleeMethod, CheckedType};
 
 /// A range value held in a local, its parts read.
@@ -70,7 +70,7 @@ impl ValueLowering<'_, '_, '_> {
 
     /// Whether `expr` is written as a chain: a range expression, or adaptors over an array, a range or a name that stands for one.
     fn is_written_sequence(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> bool {
-        let expr = self.peel_parentheses(expr);
+        let expr = self.state.design.inside_parentheses(expr);
         match self.state.design.expression_node(expr).kind.clone() {
             BodyExpressionKind::Range { .. } => true,
             BodyExpressionKind::Path(_) => self.written_source(scope, expr).is_some(),
@@ -93,21 +93,12 @@ impl ValueLowering<'_, '_, '_> {
 
     /// The chain the name `expr` stands for ([`Self::stands_for_sequence`]); `None` for any other expression.
     pub(super) fn written_source(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<BodyExpressionId> {
-        let name = self.named_declaration(expr)?;
+        let name = self.state.design.path_declaration(expr)?;
         if scope.values.local_index.contains_key(&name) {
             return None;
         }
         let source = scope.values.let_sources.get(&name).copied()?;
         self.stands_for_sequence(scope, name, source).then_some(source)
-    }
-
-    /// The declaration the path `expr` names; `None` for any other expression.
-    pub(in crate::elaboration) fn named_declaration(&self, expr: BodyExpressionId) -> Option<DeclarationId> {
-        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(expr).kind else { return None };
-        match self.state.design.path_node(*path).segments.last()?.resolution {
-            PomResolution::Declaration(name) => Some(name),
-            _ => None,
-        }
     }
 
     /// The value of type `ty` the range or the iterator `expr` is, where it is written as one or named by a name that stands for
@@ -121,7 +112,7 @@ impl ValueLowering<'_, '_, '_> {
             BodyExpressionKind::MethodCall { .. } if self.gives_iterator(expr) => Some(self.lower_iterator_value(scope, expr, ty, origin)),
             BodyExpressionKind::Path(_) => {
                 self.written_source(scope, expr)?;
-                let name = self.named_declaration(expr)?;
+                let name = self.state.design.path_declaration(expr)?;
                 Some(self.read_let_source(scope, name))
             }
             _ => None,

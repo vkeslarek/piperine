@@ -118,7 +118,10 @@ impl<'b> Orders<'b> {
                 self.held.insert(*local, made);
             }
             Some(Statement::Assign { place, operator, value }) => {
-                let made = self.value(*value);
+                // an operator reads what the place held before the value runs
+                let before = operator.and_then(|_| self.held.get(&place.local).cloned()).unwrap_or_default();
+                let mut made = self.value(*value);
+                made.join(before);
                 for index in place.index_operands() {
                     self.value(index);
                 }

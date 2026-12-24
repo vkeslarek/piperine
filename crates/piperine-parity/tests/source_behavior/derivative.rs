@@ -445,3 +445,25 @@ fn a_closure_of_an_option_parameter_and_an_option_cast_run() {
         ToleranceContract::DC_VOLTAGE.assert(&Point::new("option closure", &format!("v({node})"), Coordinate::Time(0.0)), *value, reading);
     }
 }
+
+#[test]
+fn a_flux_of_two_states_runs_as_the_flux_of_one() {
+    // The linear solve gave the flow into `link`, which is 0, the rounding of the 1 / h rows beside it (1e-9): no iterate
+    // balanced that node, and the run ended at 0.17 ns (E0508). The same flux as one state is the reference. The circuit
+    // rests, so both stay at their operating point.
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixes/flux_states.msl");
+    let anode = |top: &str| {
+        let mut running = ParityProject::new(&path).compile(top).unwrap_or_else(|r| panic!("{r}"));
+        let node = OutputProbe::node(&running.ir, top, "a");
+        let mut options = TransientAnalysisOptions::new(20e-9, 0.1e-9);
+        options.max_time_step = 0.1e-9;
+        let result = running.circuit.transient(options, AnalysisContext::default()).and_then(|mut transient| transient.solve()).unwrap_or_else(|e| panic!("{top}: {e}"));
+        let volts: Vec<f64> = result.iter().map(|point| point.get_node(&node).expect("v(a)")).collect();
+        assert!(volts.len() > 200, "{top} runs to its end by the cap: {} steps", volts.len());
+        volts
+    };
+    let (two, one) = (anode("TwoStatesBench"), anode("OneStateBench"));
+    for volts in [&two, &one] {
+        ToleranceContract::TRAN_VOLTAGE.assert(&Point::new("flux states", "v(a)", Coordinate::Time(20e-9)), one[0], volts[volts.len() - 1]);
+    }
+}

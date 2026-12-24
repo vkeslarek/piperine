@@ -158,8 +158,7 @@ impl DigitalLowering<'_, '_, '_> {
                 return true;
             }
         }
-        let values = self.values();
-        let names: Vec<DeclarationId> = inside.into_iter().filter_map(|at| values.named_declaration(at)).collect();
+        let names: Vec<DeclarationId> = inside.into_iter().filter_map(|at| self.state.design.path_declaration(at)).collect();
         for name in names {
             // out of the map while its source is read: a source that reads a name of the same `let` reads the outer one
             let Some(source) = scope.values.let_sources.remove(&name) else { continue };

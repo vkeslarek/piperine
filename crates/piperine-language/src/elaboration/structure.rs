@@ -31,7 +31,7 @@ use std::ops::{Deref, DerefMut};
 
 use super::elaborator::Elaboration;
 
-/// Lowers module structure (§8): the owner of the methods of `elab/structure/`. It borrows the whole run: a body places children, which lower their own bodies and read through each other.
+/// Lowers module structure (§8): the owner of the methods of `elaboration/structure/`. It borrows the whole run: a body places children, which lower their own bodies and read through each other.
 pub(in crate::elaboration) struct StructureLowering<'e, 'd, 't> {
     /// The run this view lowers through.
     elaboration: &'e mut Elaboration<'d, 't>,

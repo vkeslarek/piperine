@@ -46,7 +46,7 @@ fn an_exit_the_run_decides_guards_the_event_after_it() {
     let guards = ["((en && (!clk.prev())) && clk)", "((((!en) && en) && (!clk.prev())) && clk)", "((((!en) && (!en)) && clk.prev()) && (!clk))"];
     let written = Head::guarded_by("(clk.rise() && en) || (clk.rise() && en && !en) || (clk.fall() && !en && !en)", &guards);
     assert_eq!(Head::reaction(returning, "f(clk, en, en)"), written);
-    let chosen = Head::chosen_by_en();
+    let chosen = Head::chosen_by_enable();
     for body in [
         "while s { return c.rise(); } c.fall()",
         "match s { true => { return c.rise(); } false => {} } c.fall()",
@@ -82,7 +82,7 @@ fn an_event_function_runs_an_operand_up_to_its_exit() {
         assert_eq!(Head::reaction(&format!("fn f(c: Bit) -> Event {{ c.fall() || ({right}) }}\n"), "f(clk)"), Head::reaction("", "clk.fall() || clk.rise()"), "{right}");
     }
     // one the run decides guards what follows it, whatever expression holds it
-    let chosen = Head::chosen_by_en();
+    let chosen = Head::chosen_by_enable();
     let body = "let n = 1 + (if s { return c.rise(); } else { 2 }); if n == 3 { c.fall() } else { c.changed() }";
     assert_eq!(Head::reaction(&format!("fn f(c: Bit, s: bool) -> Event {{ {body} }}\n"), "f(clk, en)"), chosen);
 }

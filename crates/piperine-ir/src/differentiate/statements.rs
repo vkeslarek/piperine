@@ -454,6 +454,8 @@ impl Differentiation<'_> {
         // the params are held: a tangent an earlier call bound to one is not this closure's
         let frame = self.frame_mut(origin)?;
         let bound: Vec<(u32, u32)> = params.iter().filter_map(|param| frame.tangent_of.remove(param).map(|slot| (*param, slot))).collect();
+        // a param the code also binds, where an earlier walk wrote a call of the closure out, may have no tangent written yet
+        let held: Vec<u32> = params.iter().copied().filter(|param| frame.written_tangents.known.insert(*param)).collect();
         let written = std::mem::take(&mut frame.written);
         // the body runs where the closure is called, not here
         let saved = frame.point.enter_arm();
@@ -462,6 +464,9 @@ impl Differentiation<'_> {
         frame.point.leave_arm(saved);
         let statements = std::mem::replace(&mut frame.written, written);
         frame.tangent_of.extend(bound);
+        for param in held {
+            frame.written_tangents.known.remove(&param);
+        }
         let Some(tangent) = result? else { return Ok(Tangent::Zero) };
         let body = if statements.is_empty() {
             tangent

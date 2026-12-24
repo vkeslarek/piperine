@@ -130,7 +130,7 @@ impl InstanceState {
     /// A4: every term value, limit iterate and seeded partial a Newton solve
     /// reads is finite, and the strengths the sweep `need` names.
     fn check_finite(&self, inst: &DeviceInstancePlan, need: Need) -> Result<(), AnalogError> {
-        self.check_finite_terms(inst)?;
+        self.check_finite_terms(inst, need)?;
         self.check_finite_limits(inst)?;
         if need.response {
             self.check_finite_responses(inst)?;
@@ -151,9 +151,9 @@ impl InstanceState {
         ))
     }
 
-    /// A4 over the terms: each value, its delay and the partials it stamps are finite.
-    fn check_finite_terms(&self, inst: &DeviceInstancePlan) -> Result<(), AnalogError> {
-        for t in &inst.terms {
+    /// A4 over the terms the evaluation reads: each value, its delay and the partials it stamps are finite.
+    fn check_finite_terms(&self, inst: &DeviceInstancePlan, need: Need) -> Result<(), AnalogError> {
+        for t in inst.terms.iter().filter(|t| need.terms.holds(t.operator)) {
             let Some((fi, w)) = t.value else { continue };
             let fs = &self.functions[fi];
             let v = fs.f64(w);
@@ -627,7 +627,7 @@ impl Assembly {
     /// is stamped in every solve, whether it holds the node or not.
     pub fn assemble_dc(&mut self, x: &[f64], amb: SolveEnvironment) -> Result<Vec<Stamp<AnalogReference, f64>>, AnalogError> {
         let mut out = Vec::new();
-        self.assemble(x, amb, None, &mut out)?;
+        self.assemble(x, amb, None, Need::EQUILIBRIUM, &mut out)?;
         Ok(out)
     }
 
@@ -656,7 +656,7 @@ impl Assembly {
         stage: DdtStage,
         out: &mut Vec<Stamp<AnalogReference, f64>>,
     ) -> Result<(), AnalogError> {
-        self.assemble(x, amb, Some(stage), out)
+        self.assemble(x, amb, Some(stage), Need::NEWTON, out)
     }
 
     /// Fills `out`, emptied first, with the stamps of an equilibrium solve (`stage` `None`) or of
@@ -666,9 +666,10 @@ impl Assembly {
         x: &[f64],
         amb: SolveEnvironment,
         stage: Option<DdtStage>,
+        need: Need,
         out: &mut Vec<Stamp<AnalogReference, f64>>,
     ) -> Result<(), AnalogError> {
-        self.evaluate(x, amb)?;
+        self.evaluate_for(x, amb, need)?;
         self.stage = stage;
         self.jump_read = stage.is_some_and(|stage| stage.jump == JumpPosition::Reads);
         out.clear();
@@ -688,7 +689,7 @@ impl Assembly {
                         ConvolutionStamp { term: t, linear }.equilibrium(st.steady_gain(t).unwrap_or(f64::NAN), x, out);
                     }
                     (TermOperator::TimeDerivative, Some(stage)) => DdtStamp { term: t, linear, history: &st.ddt[ti], stage }.stamp(x, out),
-                    (TermOperator::TimeDerivative, None) => FlowStamp::new(t, linear).rows(0.0, 0.0, out),
+                    (TermOperator::TimeDerivative, None) => FlowStamp::new(t, linear).zeros(out),
                     (TermOperator::LastAccepted, stage) => {
                         LastAcceptedStamp { term: t, linear, kept: &st.last_accepted[ti], transient: stage.is_some() }.stamp(out);
                     }
@@ -835,7 +836,7 @@ impl Assembly {
     /// Newton state buffer gains its row (a stage, an operating point, an
     /// initial-condition row), so the two stay aligned.
     pub fn push_stage(&mut self, x: &[f64], amb: SolveEnvironment) -> Result<(), AnalogError> {
-        self.evaluate_for(x, amb, Need { small_signal: true, ..Need::NEWTON })?;
+        self.evaluate_for(x, amb, Need { small_signal: true, terms: TermReads::TimeDerivatives, ..Need::NEWTON })?;
         self.iteration = 0;
         let stage = self.stage.take();
         for (inst, st) in self.plan.instances.iter().zip(self.state.iter_mut()) {
@@ -1135,6 +1136,31 @@ pub(crate) struct Need {
     pub small_signal: bool,
     /// The frequency responses of `CONVOLUTION` terms (a small-signal sweep).
     pub response: bool,
+    /// The terms whose values it reads.
+    pub terms: TermReads,
+}
+
+/// The terms an evaluation reads the values of: only they are checked to be finite (ABI §9.5).
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum TermReads {
+    /// Every term.
+    All,
+    /// All but the `DDT` terms: an iteration of an equilibrium stamps 0 for them.
+    Equilibrium,
+    /// The `DDT` terms alone: the row a converged solve leaves in their histories. The solve has checked the others, and the
+    /// row at the start of a transient follows the acceptance of its operating point, where `now() - last_accepted(now())` is 0.
+    TimeDerivatives,
+}
+
+impl TermReads {
+    /// Whether a term of `operator` is read.
+    fn holds(self, operator: TermOperator) -> bool {
+        match self {
+            TermReads::All => true,
+            TermReads::Equilibrium => operator != TermOperator::TimeDerivative,
+            TermReads::TimeDerivatives => operator == TermOperator::TimeDerivative,
+        }
+    }
 }
 
 impl Need {
@@ -1148,10 +1174,11 @@ impl Need {
             || (self.watch && function.watch)
     }
 
-    pub const NEWTON: Need = Need { stimulus: false, noise: false, watch: false, small_signal: false, response: false };
-    pub const AC: Need = Need { stimulus: true, noise: false, watch: false, small_signal: true, response: true };
-    pub const NOISE: Need = Need { stimulus: false, noise: true, watch: false, small_signal: true, response: true };
-    pub const ACCEPT: Need = Need { stimulus: false, noise: false, watch: true, small_signal: false, response: false };
+    pub const NEWTON: Need = Need { stimulus: false, noise: false, watch: false, small_signal: false, response: false, terms: TermReads::All };
+    pub const EQUILIBRIUM: Need = Need { terms: TermReads::Equilibrium, ..Need::NEWTON };
+    pub const AC: Need = Need { stimulus: true, noise: false, watch: false, small_signal: true, response: true, terms: TermReads::All };
+    pub const NOISE: Need = Need { stimulus: false, noise: true, watch: false, small_signal: true, response: true, terms: TermReads::All };
+    pub const ACCEPT: Need = Need { stimulus: false, noise: false, watch: true, small_signal: false, response: false, terms: TermReads::All };
 }
 
 /// Everything a read cell's bytes come from.

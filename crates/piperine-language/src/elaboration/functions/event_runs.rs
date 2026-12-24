@@ -96,7 +96,7 @@ impl FunctionLowering<'_, '_, '_> {
 
     /// An expression of the body, whose value `target` takes.
     fn run_event_expression(&mut self, scope: &mut ElaboratorScope, expression: BodyExpressionId, target: SymbolicTarget, steps: &mut Vec<SymbolicStep>) -> Option<EventFlow> {
-        let expression = self.peel_parentheses(expression);
+        let expression = self.state.design.inside_parentheses(expression);
         if self.push_operands(scope, expression, target, steps) {
             return Some(SymbolicFlow::Next);
         }
@@ -152,7 +152,7 @@ impl FunctionLowering<'_, '_, '_> {
 
     /// Whether the operand `operand` runs before the expression that reads it: it leaves the body or assigns a name, and did not run yet.
     fn runs_ahead(&self, scope: &ElaboratorScope, operand: BodyExpressionId) -> bool {
-        !scope.values.held.contains_key(&self.peel_parentheses(operand)) && (self.leaves(operand) || self.assigns_a_name(scope, operand))
+        !scope.values.held.contains_key(&self.state.design.inside_parentheses(operand)) && (self.leaves(operand) || self.assigns_a_name(scope, operand))
     }
 
     /// Pushes the operands of `expression` up to the last that runs ahead, the first to run first, and `expression` itself after them;
@@ -172,7 +172,7 @@ impl FunctionLowering<'_, '_, '_> {
 
     /// Pushes the run of the operand `operand`, whose value is then held.
     fn push_operand(&self, steps: &mut Vec<SymbolicStep>, operand: BodyExpressionId) {
-        let operand = self.peel_parentheses(operand);
+        let operand = self.state.design.inside_parentheses(operand);
         steps.push(SymbolicStep::OperandEnd(operand));
         steps.push(SymbolicStep::Expression { expression: operand, target: SymbolicTarget::Operand(operand) });
     }

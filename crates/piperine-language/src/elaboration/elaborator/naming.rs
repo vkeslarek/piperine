@@ -80,11 +80,6 @@ impl FreeFunctionNames {
 }
 
 impl<'d, 't> Elaboration<'d, 't> {
-    /// Whether `function` is declared in a trait.
-    pub(in crate::elaboration) fn is_trait_function(&self, function: DeclarationId) -> bool {
-        self.state.design.declaration_data(function).parent.is_some_and(|parent| matches!(self.state.design.declaration_data(parent).kind, DeclarationKind::Trait(_)))
-    }
-
     /// Whether `function` is written in an `impl` that has generic parameters.
     pub(in crate::elaboration) fn is_generic_impl_item(&self, function: DeclarationId) -> bool {
         self.state.design.declaration_data(function).parent.is_some_and(|parent| matches!(self.state.design.declaration_data(parent).kind, DeclarationKind::Impl(_)) && self.state.design.declaration_data(parent).generics_span.is_some())

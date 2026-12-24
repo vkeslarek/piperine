@@ -123,11 +123,6 @@ pub struct Comparison {
 }
 
 impl Comparison {
-    /// Whether the two runs observed the same, in every part.
-    pub fn is_identical(&self) -> bool {
-        self.fused == self.unfused
-    }
-
     /// The first part the two runs differ in, as text; `None` when they are identical.
     pub fn difference(&self) -> Option<String> {
         self.fused.difference_from(&self.unfused, ("fused", "unfused"))

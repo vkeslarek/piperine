@@ -6,7 +6,7 @@
 //! (`piperine_plan::CompositeLayout`); `CellShape` is the type read once from the arena, so a
 //! decoder needs no `Ir`.
 
-use piperine_ir::{TypeFieldsForm, Ir, ModelTypeKind, ValueType, TypeVariantData};
+use piperine_ir::{TagWidth, TypeFieldsForm, Ir, ModelTypeKind, ValueType, TypeVariantData};
 
 use crate::leaf_input::LeafInput;
 use crate::failure::Failure;
@@ -108,7 +108,7 @@ impl CellShape {
                     .iter()
                     .map(|v| Some(VariantShape { name: v.name.clone(), discriminant: CompositeTag::shown(v.discriminant, *tag_levels), form: v.form, fields: CellShape::fields(ir, &v.fields)? }))
                     .collect::<Option<Vec<_>>>()?;
-                Some(CellShape::Enum { name: data.name.clone(), tag_width: CompositeTag::width(*tag_levels), apart: ir.lays_variants_apart(*id), variants })
+                Some(CellShape::Enum { name: data.name.clone(), tag_width: TagWidth::of(*tag_levels) as usize, apart: ir.lays_variants_apart(*id), variants })
             }
             ValueType::Fn(..) => None,
         }
@@ -236,7 +236,7 @@ impl CellShape {
             CellShape::Enum { tag_width, variants, apart: true, .. } => tag_width + variants.iter().map(Self::variant_width).sum::<usize>(),
             CellShape::Enum { tag_width, variants, .. } => tag_width + variants.iter().map(Self::variant_width).max().unwrap_or(0),
             CellShape::Option(inner) => 1 + inner.width(),
-            CellShape::Levels(levels) => CompositeTag::width(*levels),
+            CellShape::Levels(levels) => TagWidth::of(*levels) as usize,
         }
     }
 
@@ -245,20 +245,24 @@ impl CellShape {
     /// shorter than the value, a tag that names no variant, or a text index past the design's texts is a `Failure`,
     /// never a guess.
     pub fn decode(&self, bytes: &[u8]) -> Result<TableCell, Failure> {
-        let width = self.width();
-        if bytes.len() < width {
-            return Err(Failure::Backend(format!("cannot decode a composite value of {width} bytes from {} bytes", bytes.len())));
-        }
-        let mut at = 0;
-        let Some(read) = self.read(bytes, &mut at) else {
-            return Err(Failure::Backend(format!("cannot decode a composite value from {bytes:?}: an enum's tag names no variant, or a text index is past the design's texts")));
-        };
+        let read = self.decode_part(bytes)?;
         Ok(match (&read, self.is_unit_enum()) {
             (CompositeCell::Variant { variant, .. }, true) => TableCell::Text(variant.clone()),
             (CompositeCell::Scalar(cell), _) => cell.clone(),
             (CompositeCell::Text(text), _) => TableCell::Text(text.clone()),
             _ => TableCell::Composite(Box::new(read)),
         })
+    }
+
+    /// The value of `bytes` as a part of a composite value holds it (one element of an array), refused as
+    /// [`CellShape::decode`] refuses.
+    pub(crate) fn decode_part(&self, bytes: &[u8]) -> Result<CompositeCell, Failure> {
+        let width = self.width();
+        if bytes.len() < width {
+            return Err(Failure::Backend(format!("cannot decode a composite value of {width} bytes from {} bytes", bytes.len())));
+        }
+        let mut at = 0;
+        self.read(bytes, &mut at).ok_or_else(|| Failure::Backend(format!("cannot decode a composite value from {bytes:?}: an enum's tag names no variant, or a text index is past the design's texts")))
     }
 
     /// The value at `*at`, moving `*at` past it; `None` for a tag that names no variant or a text index past the table.
@@ -295,7 +299,7 @@ impl CellShape {
             }
             CellShape::Levels(levels) => {
                 let start = *at;
-                *at += CompositeTag::width(*levels);
+                *at += TagWidth::of(*levels) as usize;
                 let word = CompositeTag::read(&bytes[start..*at]);
                 Some(CompositeCell::Array((0..*levels).map(|level| CompositeCell::Scalar(TableCell::Bool((word >> level) & 1 == 1))).collect()))
             }
@@ -335,7 +339,7 @@ impl CellShape {
         match ty {
             ValueType::Bool => 1,
             ValueType::F64 => 8,
-            ValueType::UnsignedInteger(n) | ValueType::Integer(n) => CompositeTag::width(*n),
+            ValueType::UnsignedInteger(n) | ValueType::Integer(n) => TagWidth::of(*n) as usize,
             _ => 0,
         }
     }
@@ -467,22 +471,10 @@ impl LogicCell {
     }
 }
 
-/// The widths of a tag or an integer and a tag's value.
+/// A tag's value.
 struct CompositeTag;
 
 impl CompositeTag {
-    /// The bytes of a tag or an integer of `levels` levels: 0, 1, 2, 4 or 8, and 16 for a tag over 64 levels.
-    fn width(levels: u32) -> usize {
-        match levels {
-            0 => 0,
-            1..=8 => 1,
-            9..=16 => 2,
-            17..=32 => 4,
-            33..=64 => 8,
-            _ => 16,
-        }
-    }
-
     /// The tag in `bytes`, little-endian; a 16-byte one is its pattern read as an `i128`, as
     /// [`CompositeTag::shown`] holds a variant's discriminant.
     fn read(bytes: &[u8]) -> i128 {
@@ -535,6 +527,21 @@ pub enum CompositeCell {
 }
 
 impl CompositeCell {
+    /// Whether `other` is the same value of the same type, every scalar compared as [`TableCell::is_same`] does.
+    pub(crate) fn is_same(&self, other: &CompositeCell) -> bool {
+        let parts = |a: &[CompositeCell], b: &[CompositeCell]| a.len() == b.len() && a.iter().zip(b).all(|(a, b)| a.is_same(b));
+        let fields = |a: &[(String, CompositeCell)], b: &[(String, CompositeCell)]| a.len() == b.len() && a.iter().zip(b).all(|((_, a), (_, b))| a.is_same(b));
+        match (self, other) {
+            (CompositeCell::Scalar(a), CompositeCell::Scalar(b)) => a.is_same(b),
+            (CompositeCell::Struct { fields: a, .. }, CompositeCell::Struct { fields: b, .. }) => fields(a, b),
+            (CompositeCell::Tuple(a), CompositeCell::Tuple(b)) | (CompositeCell::Array(a), CompositeCell::Array(b)) => parts(a, b),
+            (CompositeCell::Variant { variant: a, fields: a_fields, .. }, CompositeCell::Variant { variant: b, fields: b_fields, .. }) => a == b && fields(a_fields, b_fields),
+            (CompositeCell::Option(Some(a)), CompositeCell::Option(Some(b))) => a.is_same(b),
+            (CompositeCell::Option(None), CompositeCell::Option(None)) => true,
+            _ => false,
+        }
+    }
+
     /// The value in the language's literal syntax (`Pair { a: 7, b: true }`, `Wrap(1, 2)`,
     /// `[1, 2, 3]`, `(9, true)`, `Tx::Data { n: 5 }`, `Some(4)`), each scalar written by `scalar`.
     pub fn literal(&self, scalar: &dyn Fn(&TableCell) -> String) -> String {

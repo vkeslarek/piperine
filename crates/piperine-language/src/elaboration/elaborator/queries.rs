@@ -1,28 +1,20 @@
 //! Read-only questions of the design the lowerings of every concern ask: the expressions of a body, the lets a condition reads, what a frame binds and what a generation made.
 
 use crate::elaboration::constants::{Bindings};
-use crate::pom::{self, BlockNode, CallClass, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, GenerationData, BodyPatternKind, PomResolution, BodyStatementKind};
+use crate::pom::{self, BlockNode, CallClass, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyPatternKind, PomResolution, BodyStatementKind};
 use crate::types::{Callee, CheckedType};
 use crate::elaboration::value::operand_exits::HeldOperand;
 use super::{Elaboration, ElaboratorScope};
 
 impl<'d, 't> Elaboration<'d, 't> {
-    /// `expr` without the parentheses around it.
-    pub(in crate::elaboration) fn peel_parentheses(&self, mut expr: BodyExpressionId) -> BodyExpressionId {
-        while let BodyExpressionKind::Parenthesized(inner) = &self.state.design.expression_node(expr).kind {
-            expr = *inner;
-        }
-        expr
-    }
-
     /// What names the node, the carrier or the function `expr` is in `scope`: `expr` without its parentheses, or the arm the run of its
     /// body took, when it is an operand that ran already (`value/operand_exits.rs`).
     pub(in crate::elaboration) fn named_place(&self, scope: &ElaboratorScope, expr: BodyExpressionId) -> BodyExpressionId {
-        let mut at = self.peel_parentheses(expr);
+        let mut at = self.state.design.inside_parentheses(expr);
         while let Some(HeldOperand::Place(place)) = scope.values.held.get(&at)
             && *place != at
         {
-            at = self.peel_parentheses(*place);
+            at = self.state.design.inside_parentheses(*place);
         }
         at
     }
@@ -37,51 +29,6 @@ impl<'d, 't> Elaboration<'d, 't> {
         self.state.design.declaration_data(function).children.iter().any(|child| matches!(self.state.design.declaration_data(*child).kind, DeclarationKind::FnParam(_)) && (self.state.types.handle(*child) || self.holds_optional_node(self.typed_local(*child).as_ref())))
     }
 
-    /// What the assignments of the `let` `local` read, in the block that declares it: each value assigned and each condition around
-    /// an assignment (an `if`, a `match`, a loop's condition or range, and every condition inside a loop around it), whose params
-    /// a choice by `local` makes structural as it does those of the initializer (`structural.rs`).
-    pub(in crate::elaboration) fn assignment_reads(&self, local: DeclarationId) -> Vec<BodyExpressionId> {
-        let Some((stmts, from)) = self.block_declaring(local) else { return Vec::new() };
-        let mut inside = Vec::new();
-        for stmt in &stmts[from..] {
-            for child in crate::pom::BodyWalk::new(self.state.design).statement_children(*stmt) {
-                crate::pom::BodyWalk::new(self.state.design).descendants_depth_first(child, &mut inside);
-            }
-        }
-        let within = |outer: crate::msl::Span, inner: crate::msl::Span| outer.start <= inner.start && inner.end <= outer.end;
-        let mut reads = Vec::new();
-        for assignment in inside.iter().copied() {
-            let BodyExpressionKind::Assign { left: lhs, right: rhs, .. } = &self.state.design.expression_node(assignment).kind else { continue };
-            if !self.read_bindings(*lhs).contains(&local) {
-                continue;
-            }
-            reads.push(*rhs);
-            let at = self.state.design.expression_node(assignment).span;
-            for around in inside.iter().copied().filter(|expr| within(self.state.design.expression_node(*expr).span, at)) {
-                match &self.state.design.expression_node(around).kind {
-                    BodyExpressionKind::While { .. } | BodyExpressionKind::Loop { .. } | BodyExpressionKind::For { .. } => {
-                        let span = self.state.design.expression_node(around).span;
-                        reads.extend(inside.iter().filter(|expr| within(span, self.state.design.expression_node(**expr).span)).flat_map(|expr| Self::conditions_of(&self.state.design.expression_node(*expr).kind)));
-                    }
-                    kind => reads.extend(Self::conditions_of(kind)),
-                }
-            }
-        }
-        reads
-    }
-
-    /// The bindings `expr` names, anywhere in it.
-    pub(in crate::elaboration) fn read_bindings(&self, expr: BodyExpressionId) -> Vec<DeclarationId> {
-        let node = self.state.design.expression_node(expr);
-        match &node.kind {
-            BodyExpressionKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
-                Some(PomResolution::Declaration(decl)) if matches!(self.state.design.declaration_data(decl).kind, crate::pom::DeclarationKind::Binding(_)) => vec![decl],
-                _ => Vec::new(),
-            },
-            kind => crate::pom::BodyWalk::new(self.state.design).expression_children(kind).into_iter().flat_map(|child| self.read_bindings(child)).collect(),
-        }
-    }
-
     /// The initializer of the `let` that binds `local` with a name, in a statement or a module's body.
     pub(in crate::elaboration) fn let_initializer(&self, local: DeclarationId) -> Option<BodyExpressionId> {
         if let Some(value) = self.body_let_value(local) {
@@ -91,6 +38,34 @@ impl<'d, 't> Elaboration<'d, 't> {
             BodyStatementKind::Let { pattern: pat, initial_value: Some(init), .. } if matches!(&self.state.design.pattern_node(*pat).kind, BodyPatternKind::Identifier { binding, sub: None, .. } if *binding == local) => Some(*init),
             _ => None,
         })
+    }
+
+    /// The integer the index `index` folds to over `bindings`: the index of an array of hardware, which names what it does at elaboration
+    /// (`E0188`). A `let` of a block that no statement assigns is its initializer there, as in the choice of a node (§1.4.7), so
+    /// `let other = 1 - end;` in an unrolled loop is the constant of the iteration. `None` when it does not fold.
+    pub(in crate::elaboration) fn folded_index(&mut self, index: BodyExpressionId, bindings: &Bindings) -> Option<i128> {
+        let mut known = bindings.clone();
+        self.bind_block_lets(index, &mut known);
+        match self.state.constants.value(index, &known) {
+            Ok(piperine_ir::TypeConstant::Integer(at)) => Some(at),
+            _ => None,
+        }
+    }
+
+    /// Binds in `known` each `let` of a block that `expression` reads and no statement assigns to the constant of its initializer, the
+    /// `let`s that one reads first; one that does not fold stays unbound, and so what reads it does not fold.
+    fn bind_block_lets(&mut self, expression: BodyExpressionId, known: &mut Bindings) {
+        for local in self.state.design.bindings_read_in(expression) {
+            // the evaluator reads a `let` of a module's body itself
+            if known.get(local).is_some() || self.state.types.is_assigned(local) || self.body_let_source(local).is_some() {
+                continue;
+            }
+            let Some(initializer) = self.let_initializer(local) else { continue };
+            self.bind_block_lets(initializer, known);
+            if let Ok(value) = self.state.constants.value(initializer, known) {
+                known.bind(local, value);
+            }
+        }
     }
 
     /// The quantity the call of `callee` reads or contributes: `std`'s `flow` and `potential`, or a probe function that
@@ -151,17 +126,6 @@ impl<'d, 't> Elaboration<'d, 't> {
         blocks.into_iter().find_map(|stmts| stmts.iter().position(declares).map(|from| (stmts, from)))
     }
 
-    /// The conditions an expression of kind `kind` decides by: an `if`'s, a `match`'s scrutinee and guards, a `while`'s, a `for`'s
-    /// range.
-    pub(in crate::elaboration) fn conditions_of(kind: &BodyExpressionKind) -> Vec<BodyExpressionId> {
-        match kind {
-            BodyExpressionKind::If { condition: cond, .. } | BodyExpressionKind::While { condition: cond, .. } => vec![*cond],
-            BodyExpressionKind::For { iter, .. } => vec![*iter],
-            BodyExpressionKind::Match { scrutinee, arms } => std::iter::once(*scrutinee).chain(arms.iter().filter_map(|arm| arm.guard)).collect(),
-            _ => Vec::new(),
-        }
-    }
-
     /// The values the params a frame's initial values may read take: the body's key params for the body's
     /// own module (frame 0, `body_keys`), the constants the placement bound for a hoisted module.
     pub(in crate::elaboration) fn frame_bindings(&self, frame: usize) -> Bindings {
@@ -189,13 +153,13 @@ impl<'d, 't> Elaboration<'d, 't> {
     /// The ordinals of the iteration `ordinals` the code being lowered sits in, for the generation `for`s around `decl` it is
     /// inside (a prefix of them, outermost first).
     pub(in crate::elaboration) fn implicit_ordinals(&self, decl: DeclarationId, ordinals: &[(DeclarationId, u32)]) -> Vec<u64> {
-        self.generation_loops(decl).iter().map_while(|generation| ordinals.iter().find(|(held, _)| held == generation).map(|(_, ordinal)| u64::from(*ordinal))).collect()
+        self.state.design.generation_loops(decl).iter().map_while(|generation| ordinals.iter().find(|(held, _)| held == generation).map(|(_, ordinal)| u64::from(*ordinal))).collect()
     }
 
     /// The module `call` places when its instance is an operator of the body: a module with a result. A call through a param of a
     /// generic type bounded by `Fn(..)` (`s(5.0)` with `s: C`) places the module of the template the param holds in the frame being lowered.
     pub(in crate::elaboration) fn hoisted_callee(&self, call: BodyExpressionId) -> Option<DeclarationId> {
-        self.placed_module(call, self.state.constants.frame_params()).filter(|m| self.is_hoisted(*m))
+        self.placed_module(call, self.state.constants.frame_params()).filter(|m| self.state.design.declares_result(*m))
     }
 
     /// The value a module-body `let` binding stands for: the whole value of an identifier
@@ -207,24 +171,6 @@ impl<'d, 't> Elaboration<'d, 't> {
     /// The expression a module-body `let` name is computed from: its value, or the whole its pattern takes it out of.
     pub(in crate::elaboration) fn body_let_source(&self, binding: DeclarationId) -> Option<BodyExpressionId> {
         crate::elaboration::constants::ConstEval::body_let_source(self.state.design, binding)
-    }
-
-    /// The generation `for`s around `decl`, outermost first.
-    pub(in crate::elaboration) fn generation_loops(&self, decl: DeclarationId) -> Vec<DeclarationId> {
-        let mut loops = Vec::new();
-        let mut at = self.state.design.declaration_data(decl).parent;
-        while let Some(current) = at {
-            let data = self.state.design.declaration_data(current);
-            if matches!(data.kind, DeclarationKind::Generation(GenerationData::For { .. })) {
-                loops.push(current);
-            }
-            if matches!(data.kind, DeclarationKind::Module(_)) {
-                break;
-            }
-            at = data.parent;
-        }
-        loops.reverse();
-        loops
     }
 
     /// The module the placement `call` places: the one the checker names, else (a call of a callable param, `cell(a)` with
@@ -250,12 +196,6 @@ impl<'d, 't> Elaboration<'d, 't> {
             frame => self.state.structure.frames.get(frame).and_then(|frame| frame.params.get(&name).copied()),
         })?;
         self.state.constants.callable(held)
-    }
-
-    /// Whether a placement of `module` is an operator, its code lowered in the body that places it (Appendix C.1.1): the
-    /// module declares a result. Every other module has a body of its own.
-    pub(in crate::elaboration) fn is_hoisted(&self, module: DeclarationId) -> bool {
-        matches!(&self.state.design.declaration_data(module).kind, DeclarationKind::Module(data) if data.return_type.is_some())
     }
 
     /// Whether `param` is declared with a module type, with a type parameter bounded by `Fn(..)` or with a function type: its value is a

@@ -722,7 +722,10 @@ three hold:
    This is the mapping the reference implementation's ngspice parity was validated with.
 3. **Limiting.** No `limit` site is active (§18 rule 5).
 4. A non-finite value in an unknown, a residual or a Jacobian entry fails the solve
-   (`E0507`).
+   (`E0507`). The solve is one Newton iteration, so it is the attempt that fails: an equilibrium goes
+   on with the next stage of its plan, from the last solution reached or the first guess, a transient
+   with a smaller step, and the run fails with the first `E0507` only when none converges.
+   *(PARA REVISÃO)*
 5. `reltol` is a session option. Appendix C.2 gives its default and the reference
    implementation's damping and bypass, which **MUST NOT** change what counts as converged.
 

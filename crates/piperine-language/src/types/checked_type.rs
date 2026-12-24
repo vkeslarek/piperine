@@ -288,11 +288,6 @@ pub struct Nominal {
 }
 
 impl Nominal {
-    /// The generic arguments as written, `<f64, 4>`, or nothing for a type that has none.
-    pub fn arguments_name(&self, design: &Design) -> String {
-        self.arguments_spelled(design, TypeSpelling::Message)
-    }
-
     /// The generic arguments, `<f64, 4>`, each spelled as `spelling` says, or nothing for a type that has none.
     pub fn arguments_spelled(&self, design: &Design, spelling: TypeSpelling) -> String {
         if self.arguments.is_empty() {

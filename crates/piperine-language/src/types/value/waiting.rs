@@ -8,13 +8,30 @@ use crate::pom::{BodyArgument, BodyExpressionId, BodyExpressionKind, Declaration
 use super::ExpressionTyping;
 use crate::types::{CheckedType, GenericValue};
 
+/// The kind of a number literal with no suffix, whose type is an inference variable (§1.4.2, §1.4.4).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::types) enum OpenLiteralKind {
+    /// `1.5`: `Float<_>`, any float type.
+    Float,
+    /// `7`: `{integer}`, any integer type.
+    Integer,
+}
+
+impl OpenLiteralKind {
+    /// Whether the variable of such a literal may be `ty`.
+    fn fits(self, ty: &CheckedType) -> bool {
+        match self {
+            OpenLiteralKind::Float => ty.is_float() || matches!(ty, CheckedType::GenericFloat { .. }),
+            OpenLiteralKind::Integer => ty.is_integer(),
+        }
+    }
+}
+
 /// A form whose type its position gives, by what it may become.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(in crate::types) enum WaitingForm {
-    /// An integer literal with no suffix: any integer type.
-    Integer,
-    /// A float literal with no suffix: any float type.
-    Float,
+    /// A number literal with no suffix: any type its kind takes.
+    Literal(OpenLiteralKind),
     /// A variant of the generic enum `enumeration` whose type arguments its own fields leave open (`None`), or whose one field
     /// is of the argument at position `payload.0` and is itself a form that waits (`Some(3)`): any instance of the enum
     /// whose argument that form may become.
@@ -37,7 +54,7 @@ impl WaitingForm {
     /// its fields leave open (`None`), or a tuple or an array with such a part. A literal has its own forms to weigh.
     pub(in crate::types) fn needs_its_expected_type(&self) -> bool {
         match self {
-            WaitingForm::Integer | WaitingForm::Float => false,
+            WaitingForm::Literal(_) => false,
             WaitingForm::Variant { payload: None, .. } => true,
             WaitingForm::Variant { payload: Some((_, form)), .. } => form.needs_its_expected_type(),
             // `[]` has no element to give its type: it waits for the type its position gives (§1.4.4)
@@ -50,7 +67,7 @@ impl WaitingForm {
     /// own, `Float<_>` or `{integer}` (or the enum over it), an inference variable (§1.4.4), so only the enum's choice waits in it.
     pub(in crate::types) fn is_literal(&self) -> bool {
         match self {
-            WaitingForm::Float | WaitingForm::Integer => true,
+            WaitingForm::Literal(_) => true,
             WaitingForm::Variant { payload: Some((_, form)), .. } => form.is_literal(),
             WaitingForm::Variant { payload: None, .. } | WaitingForm::Tuple(_) | WaitingForm::Array(_) => false,
         }
@@ -60,8 +77,7 @@ impl WaitingForm {
     pub(in crate::types) fn fits(&self, ty: &CheckedType) -> bool {
         match (self, ty) {
             (_, CheckedType::Param(_)) => true,
-            (WaitingForm::Integer, ty) => ty.is_integer(),
-            (WaitingForm::Float, ty) => ty.is_float() || matches!(ty, CheckedType::GenericFloat { .. }),
+            (WaitingForm::Literal(kind), ty) => kind.fits(ty),
             (WaitingForm::Variant { enumeration, payload }, CheckedType::Enum(nominal)) if nominal.declaration == *enumeration => payload.as_ref().is_none_or(|(position, form)| match nominal.arguments.get(*position) {
                 Some(GenericValue::Type(held)) => form.fits(held),
                 _ => true,
@@ -79,8 +95,7 @@ impl ExpressionTyping<'_, '_> {
     pub(in crate::types) fn waiting_form(&mut self, expr: BodyExpressionId) -> Option<WaitingForm> {
         match self.state.design.expression_node(expr).kind.clone() {
             BodyExpressionKind::Parenthesized(inner) => self.waiting_form(inner),
-            BodyExpressionKind::Literal(_) if self.integer_literal_waits(expr) => Some(WaitingForm::Integer),
-            BodyExpressionKind::Literal(_) if self.bare_float_literal(expr) => Some(WaitingForm::Float),
+            BodyExpressionKind::Literal(_) => self.open_literal(expr).map(WaitingForm::Literal),
             BodyExpressionKind::Path(_) => match self.open_variant(expr)? {
                 (enumeration, None) => Some(WaitingForm::Variant { enumeration, payload: None }),
                 (_, Some(_)) => None,

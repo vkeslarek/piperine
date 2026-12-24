@@ -210,13 +210,13 @@ impl StructureLowering<'_, '_, '_> {
     /// The binding of the module-body `let` whose value is the placement `call` alone, when there is one.
     fn placement_let(&self, call: BodyExpressionId) -> Option<DeclarationId> {
         let written = self.state.design.expression_node(call).owner;
-        self.state.design.declaration_data(written).children.iter().copied().find(|binding| self.body_let_value(*binding).is_some_and(|value| self.peel_parentheses(value) == call))
+        self.state.design.declaration_data(written).children.iter().copied().find(|binding| self.body_let_value(*binding).is_some_and(|value| self.state.design.inside_parentheses(value) == call))
     }
 
     /// A read of a module-body `let`: the result of the placement it binds, else its value
     /// lowered where the read stands (Appendix C.1.1: inlined at each read).
     pub(in crate::elaboration) fn lower_body_let(&mut self, scope: &mut ElaboratorScope, value: BodyExpressionId) -> Option<LoweredExpr> {
-        let value = self.peel_parentheses(value);
+        let value = self.state.design.inside_parentheses(value);
         if matches!(self.state.design.expression_node(value).kind, BodyExpressionKind::Call { .. }) && self.result_callee(value).is_some() {
             return self.lower_result(scope, value);
         }

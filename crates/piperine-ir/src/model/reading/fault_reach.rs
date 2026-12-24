@@ -127,7 +127,7 @@ impl<'a, N: FaultNodes> FaultSearch<'a, N> {
         // test: taking the read to fault would keep every `match` over an `Option` in the function a Newton iteration runs. Whoever
         // runs the statement elsewhere asks `moved_statement_can_fault` (`variant_reads`)
         let tested = self.whole && matches!(kind, Expression::VariantField { .. });
-        if !tested && kind.can_fault_itself(own, left) {
+        if !tested && !self.names_an_element(kind) && kind.can_fault_itself(own, left) {
             return true;
         }
         match kind {
@@ -146,6 +146,15 @@ impl<'a, N: FaultNodes> FaultSearch<'a, N> {
         self.expressions.extend(kind.operands());
         self.statements.extend_from_slice(kind.statements());
         false
+    }
+
+    /// Whether `kind` reads an element of an array at an index written as a number within it.
+    fn names_an_element(&self, kind: &Expression) -> bool {
+        let Expression::Index { expression, index } = kind else { return false };
+        match (self.nodes.type_at(*expression), self.nodes.form(*index)) {
+            (Some(ValueType::Array(_, count)), Some(Expression::Integer(at))) => (0..i128::from(*count)).contains(at),
+            _ => false,
+        }
     }
 
     /// Whether a call of `function` can reach a call of `function` again.

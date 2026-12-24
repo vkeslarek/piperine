@@ -588,6 +588,29 @@ impl BindBound {
         error.with_names(names)
     }
 
+    /// The value the analysis global `net` holds in a run whose analyses are `active`: `true` for the global of one of
+    /// them, the net's initial value for another's (zeros when the net states none); `None` when `net` is no analysis global.
+    pub(crate) fn analysis_value(&self, net: DigitalNetId, initial: &[u8], active: &[LinkageKind]) -> Option<Vec<u8>> {
+        let (kind, _, on) = self.analyses.iter().find(|(_, global, _)| *global == net)?;
+        Some(match (active.contains(kind), initial.is_empty()) {
+            (true, _) => on.clone(),
+            (false, true) => vec![0; on.len()],
+            (false, false) => initial.to_vec(),
+        })
+    }
+
+    /// The analog functions read the analysis globals of a run whose analyses are `active` from its first solve on: the
+    /// initial values are committed before the equilibrium is solved (Part V §16 steps 2 and 3).
+    pub(crate) fn enter_analyses(&mut self, active: &[LinkageKind]) {
+        for (_, net, _) in &self.analyses {
+            let Some(slot) = self.names.slots.get(net) else { continue };
+            let initial = &self.digital.plan().nets[net.0 as usize].initial_value;
+            if let Some(bytes) = self.analysis_value(*net, initial, active) {
+                self.analog.set_discrete(*slot, &bytes);
+            }
+        }
+    }
+
     /// The `TEMPERATURE` global holds `t` from the next analysis on, and the
     /// `TEMPERATURE_GIVEN` global says whether the run set it (`given`); a net
     /// seeded with its value and never moved needs no write.

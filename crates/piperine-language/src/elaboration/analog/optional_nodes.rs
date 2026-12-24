@@ -235,7 +235,7 @@ impl AnalogLowering<'_, '_, '_> {
             BodyExpressionKind::MethodCall { receiver, .. } => *receiver,
             BodyExpressionKind::Try(operand) => *operand,
             BodyExpressionKind::Match { scrutinee, .. } => *scrutinee,
-            BodyExpressionKind::If { condition, .. } => match &design.expression_node(self.peel_parentheses(*condition)).kind {
+            BodyExpressionKind::If { condition, .. } => match &design.expression_node(self.state.design.inside_parentheses(*condition)).kind {
                 BodyExpressionKind::Let { expression, .. } => *expression,
                 _ => return false,
             },
@@ -247,7 +247,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// What the name of a `let` of a node given `source` stands for: the node `source` names, found now where an optional one decides
     /// it, for its name may be bound again where the node is read. `None` after a diagnostic.
     pub(in crate::elaboration) fn node_bound_to(&mut self, scope: &ElaboratorScope, source: BodyExpressionId) -> Option<BodyExpressionId> {
-        let named = self.peel_parentheses(source);
+        let named = self.state.design.inside_parentheses(source);
         if self.reads_an_optional(named) {
             match self.folded_node(scope, named) {
                 Some(Some(node)) if node.place.is_none() => return Some(self.functions().handle_argument_target(scope, node.expression)),

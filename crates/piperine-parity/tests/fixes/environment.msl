@@ -202,3 +202,57 @@ module KindReactionBench() {
     signal dc: Bit; signal tr: Bit; signal ac: Bit; signal noise: Bit;
     let k = KindReaction(dc, tr, ac, noise);
 }
+
+/// Holds 1 V in a transient alone: in any other analysis its current is 0 at no voltage.
+module TransientOnly(p: Electrical, n: Electrical) {}
+
+analog for TransientOnly {
+    if analysis(Analysis::Transient) {
+        v(p, n) +> 1.0;
+    } else {
+        i(p, n) +> 1.0 + v(p, n) * v(p, n);
+    }
+}
+
+/// `TransientOnly` alone on its node.
+module TransientOnlyBench() {
+    signal held: Electrical;
+    let only = TransientOnly {}(held, gnd);
+}
+
+/// A diode whose current is no real number above 2 V.
+module FarNaN(p: Electrical, n: Electrical) {}
+
+analog for FarNaN {
+    let volts = v(p, n);
+    i(p, n) +> 1e-12 * ((volts / 25.0m).exp() - 1.0) * (2.0 - volts).sqrt();
+}
+
+/// `FarNaN` fed 5 V through 1 kOhm: the first iterate from 0 V is near 5 V, the solution near 0.55 V.
+module FarNaNBench() {
+    signal a: Electrical;
+    let d = FarNaN(a, gnd);
+    let s = Feed(a);
+}
+
+/// 5 V behind 1 kOhm.
+module Feed(p: Electrical) {}
+
+analog for Feed { i(p, gnd) +> (v(p, gnd) - 5.0) * 1.0m; }
+
+/// A conductance of 1 S beside a charge that is no real number at 1 V, and at no voltage below 2 V.
+module ChargeNaN(p: Electrical, n: Electrical) { signal q: Charge; }
+
+analog for ChargeNaN { charge(q) +> (v(p, n) - 2.0).sqrt(); i(p, n) +> v(p, n) + ddt(q); }
+
+/// `ChargeNaN` fed 1 A: the operating point is 1 V.
+module ChargeNaNBench() {
+    signal a: Electrical;
+    let c = ChargeNaN(a, gnd);
+    let s = Ampere(a);
+}
+
+/// 1 A into `p`.
+module Ampere(p: Electrical) {}
+
+analog for Ampere { i(gnd, p) +> 1.0; }

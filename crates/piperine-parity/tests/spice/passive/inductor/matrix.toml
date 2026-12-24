@@ -132,3 +132,10 @@ analysis = "tran"
 case = "transformer_tran"
 quantities = ["v(b)"]
 contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "a diode with a transit time recovering behind the inductor: the flux of the current of a power stage, whose zero mutual flux is no state of its own"
+analysis = "tran"
+case = "diode_recovery"
+quantities = ["v(a)", "v(m)"]
+contract = "TRAN_VOLTAGE"

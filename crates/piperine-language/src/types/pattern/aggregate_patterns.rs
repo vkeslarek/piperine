@@ -131,8 +131,8 @@ impl PatternTyping<'_, '_> {
         let CheckedType::Array(element, Length::Fixed(length)) = scrut else { return self.not_an_array(file, span, scrut) };
         let element = (**element).clone();
         let arity = usize::try_from(*length).ok()?;
-        let rest_at = pats.iter().position(|p| self.is_rest_pattern(*p));
-        if pats.iter().filter(|p| self.is_rest_pattern(**p)).count() > 1 {
+        let rest_at = pats.iter().position(|p| self.state.design.is_rest_pattern(*p));
+        if pats.iter().filter(|p| self.state.design.is_rest_pattern(**p)).count() > 1 {
             self.coded(file, "E0184", span, "`..` appears once in a pattern (§1.6.7)".to_string(), "more than one `..`");
             return None;
         }
@@ -168,15 +168,6 @@ impl PatternTyping<'_, '_> {
     fn not_an_array(&mut self, file: FileId, span: Span, scrut: &CheckedType) -> Option<Matched> {
         self.checker.mismatch_text(file, span, &scrut.name(self.checker.state.design), "an array pattern");
         None
-    }
-
-    /// Whether `pat` is `..` or `name @ ..` (the rest of an array pattern).
-    fn is_rest_pattern(&self, pat: PatternId) -> bool {
-        match &self.state.design.pattern_node(pat).kind {
-            BodyPatternKind::Rest => true,
-            BodyPatternKind::Identifier { sub: Some(sub), .. } => matches!(self.state.design.pattern_node(*sub).kind, BodyPatternKind::Rest),
-            _ => false,
-        }
     }
 
     /// The binding of `name @ ..` typed as `ty`; nothing for a bare `..`.

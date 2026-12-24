@@ -25,17 +25,17 @@ use crate::stack::Stack;
 
 /// What the code of a statement holds that its records need.
 #[derive(Clone, Copy, Default)]
-struct Holding {
+struct RecordHolding {
     /// A record, or a write of a local a record depends on.
     needed: bool,
     /// A `break` or a `continue` of a loop outside the code.
     exit: bool,
 }
 
-impl Holding {
+impl RecordHolding {
     /// What either holds.
-    fn or(self, other: Holding) -> Holding {
-        Holding { needed: self.needed || other.needed, exit: self.exit || other.exit }
+    fn or(self, other: RecordHolding) -> RecordHolding {
+        RecordHolding { needed: self.needed || other.needed, exit: self.exit || other.exit }
     }
 
     /// Whether the records need the code run.
@@ -122,27 +122,27 @@ impl<'a> PartNeeds<'a> {
     }
 
     /// What the statement `id` holds.
-    fn held_by_statement(&self, id: LoweredStmt) -> Holding {
-        let Some(statement) = self.builder.statement_kind(id) else { return Holding::default() };
+    fn held_by_statement(&self, id: LoweredStmt) -> RecordHolding {
+        let Some(statement) = self.builder.statement_kind(id) else { return RecordHolding::default() };
         let needed = match statement {
             Statement::Trace { .. } => self.records,
             Statement::Let { local, .. } => self.locals.contains(local),
             Statement::Assign { place, .. } => self.locals.contains(&place.local),
             _ => false,
         };
-        statement.operands().into_iter().fold(Holding { needed, exit: false }, |held, operand| held.or(self.held_by_expression(operand)))
+        statement.operands().into_iter().fold(RecordHolding { needed, exit: false }, |held, operand| held.or(self.held_by_expression(operand)))
     }
 
     /// What the expression `id` holds.
-    fn held_by_expression(&self, id: LoweredExpr) -> Holding {
+    fn held_by_expression(&self, id: LoweredExpr) -> RecordHolding {
         Stack::deep(|| {
-            let Some(kind) = self.builder.expression_kind(id) else { return Holding::default() };
-            let own = Holding { needed: false, exit: matches!(kind, Expression::Break(_) | Expression::Continue) };
+            let Some(kind) = self.builder.expression_kind(id) else { return RecordHolding::default() };
+            let own = RecordHolding { needed: false, exit: matches!(kind, Expression::Break(_) | Expression::Continue) };
             let operands = kind.operands().into_iter().fold(own, |held, operand| held.or(self.held_by_expression(operand)));
             let held = kind.statements().iter().fold(operands, |held, statement| held.or(self.held_by_statement(*statement)));
             match kind {
                 // an exit in the body of a loop leaves that loop
-                Expression::Loop { .. } | Expression::While { .. } | Expression::ForRange { .. } => Holding { exit: false, ..held },
+                Expression::Loop { .. } | Expression::While { .. } | Expression::ForRange { .. } => RecordHolding { exit: false, ..held },
                 _ => held,
             }
         })

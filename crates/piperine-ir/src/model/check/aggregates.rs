@@ -167,7 +167,6 @@ impl TypeCheck<'_> {
                 Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } => self.construction_form(walk, kind, value_type, origin),
                 Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) => self.access_form(walk, kind, value_type, origin),
                 Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::Unwrap { .. } => self.variant_form(walk, kind, value_type, origin),
-                Expression::Default(wanted) => self.default_form(walk, wanted, value_type, origin),
                 _ => {}
             }
         }
@@ -279,14 +278,6 @@ impl TypeCheck<'_> {
                 }
             }
             _ => {}
-        }
-    }
-
-    /// `default` of type `wanted`: the type it is, and that it implements `Default`.
-    fn default_form(&mut self, walk: &CodeWalk, wanted: &ValueType, value_type: &ValueType, origin: &IrOrigin) {
-        self.own(walk, origin, value_type, wanted);
-        if !self.implements(wanted, CheckTrait::Default) {
-            self.wrong(walk, origin.clone(), format!("`default` of type {wanted}, which does not implement Default (H.8 rule 4)"));
         }
     }
 

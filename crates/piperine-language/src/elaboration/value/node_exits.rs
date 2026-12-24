@@ -21,7 +21,7 @@ struct LeavingArm {
 impl ValueLowering<'_, '_, '_> {
     /// The optional node `expr` is the `?` of, when it is one.
     fn tried_node(&self, expr: BodyExpressionId) -> Option<BodyExpressionId> {
-        let BodyExpressionKind::Try(operand) = self.state.design.expression_node(self.peel_parentheses(expr)).kind else { return None };
+        let BodyExpressionKind::Try(operand) = self.state.design.expression_node(self.state.design.inside_parentheses(expr)).kind else { return None };
         self.is_optional_node(self.typed(operand).as_ref()).then_some(operand)
     }
 
@@ -49,7 +49,7 @@ impl ValueLowering<'_, '_, '_> {
     /// The exit a `let` binds its names to: the arm the `match` or the `if let` `source` takes over an optional node, when it is written
     /// as an exit. `None` for a choice that gives a value or does not fold.
     fn leaving_arm(&mut self, scope: &ElaboratorScope, source: BodyExpressionId) -> Option<LeavingArm> {
-        let taken = match self.state.design.expression_node(self.peel_parentheses(source)).kind.clone() {
+        let taken = match self.state.design.expression_node(self.state.design.inside_parentheses(source)).kind.clone() {
             BodyExpressionKind::Match { scrutinee, arms } if self.holds_optional_node(self.typed(scrutinee).as_ref()) => {
                 let mut taken = None;
                 for arm in arms {
@@ -61,7 +61,7 @@ impl ValueLowering<'_, '_, '_> {
                 taken?
             }
             BodyExpressionKind::If { condition, else_: Some(otherwise), .. } => {
-                let BodyExpressionKind::Let { pattern, expression } = self.state.design.expression_node(self.peel_parentheses(condition)).kind else { return None };
+                let BodyExpressionKind::Let { pattern, expression } = self.state.design.expression_node(self.state.design.inside_parentheses(condition)).kind else { return None };
                 if !self.holds_optional_node(self.typed(expression).as_ref()) || self.analog().holds_for(scope, pattern, expression)? {
                     return None;
                 }

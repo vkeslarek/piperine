@@ -49,8 +49,7 @@ impl ModuleTyping<'_, '_> {
     /// The name `instance` of a placement of `module`, read as a value: an instance of a module
     /// without a result has no value, `E0333` naming it (§8.2.14). One with a result is that value.
     pub(in crate::types) fn instance_as_value(&mut self, file: FileId, span: Span, instance: DeclarationId, module: DeclarationId) -> Option<CheckedType> {
-        let has_result = matches!(&self.state.design.declaration_data(module).kind, DeclarationKind::Module(m) if m.return_type.is_some());
-        if has_result {
+        if self.state.design.declares_result(module) {
             return Some(CheckedType::module(module));
         }
         let name = self.state.design.declaration_data(instance).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
@@ -69,10 +68,7 @@ impl ModuleTyping<'_, '_> {
         }
         let Some(parent) = declared.parent else { return false };
         let DeclarationKind::Let(data) = &self.state.design.declaration_data(parent).kind else { return false };
-        let mut value = data.value;
-        while let BodyExpressionKind::Parenthesized(inner) = &self.state.design.expression_node(value).kind {
-            value = *inner;
-        }
+        let value = self.state.design.inside_parentheses(data.value);
         matches!(self.state.result.callees.get(&value), Some(Callee::Module(_)))
     }
 
@@ -148,7 +144,7 @@ impl ModuleTyping<'_, '_> {
             self.coded(file, "E0353", span, message, "a cycle with no unknown");
         } else if let Some(ty) = self.feedback_type(binding) {
             return Some(ty);
-        } else if placing.iter().all(|placed| matches!(placed, OpenPlacement::Module(module) if !self.has_result(*module))) {
+        } else if placing.iter().all(|placed| matches!(placed, OpenPlacement::Module(module) if !self.state.design.declares_result(*module))) {
             // through placements of modules with no result there is no instance value to feed back (§8.3.5): the `let`s read each
             // other's values (`let p = D(x) { k: q.k }; let q = D(x) { k: p.k };`); a node connection is no such read (`reach/fields.rs`)
             let cycle = self.cycle_names(&name);
@@ -184,11 +180,6 @@ impl ModuleTyping<'_, '_> {
         self.coded(file, "E0180", span, message, "expected `f64`");
     }
 
-    /// Whether `module` declares a result (`-> T`), the value an instance of it feeds back (§8.3.5).
-    fn has_result(&self, module: DeclarationId) -> bool {
-        matches!(&self.state.design.declaration_data(module).kind, DeclarationKind::Module(data) if data.return_type.is_some())
-    }
-
     /// The names of the cycle `let` -> the placed modules -> `let`, as `y -> twice -> y`.
     fn cycle_names(&self, binding: &str) -> String {
         let mut names = vec![binding.to_string()];
@@ -204,10 +195,7 @@ impl ModuleTyping<'_, '_> {
     /// the placement that is the whole of its value (parentheses aside). `None` for a value that only
     /// contains the placement, or a core module, whose result type waits for its arguments.
     fn feedback_type(&mut self, binding: DeclarationId) -> Option<CheckedType> {
-        let mut value = self.state.modules.lets_open.get(&binding).copied()?;
-        while let BodyExpressionKind::Parenthesized(inner) = &self.state.design.expression_node(value).kind {
-            value = *inner;
-        }
+        let value = self.state.design.inside_parentheses(self.state.modules.lets_open.get(&binding).copied()?);
         let module = match self.state.result.callees.get(&value) {
             Some(Callee::Module(module)) => *module,
             _ => return None,

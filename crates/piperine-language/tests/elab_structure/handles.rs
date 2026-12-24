@@ -405,21 +405,16 @@ fn a_reference_given_by_a_recursion_names_no_carrier() {
     // T279 (§1.4.7, §3.1.5): a `loop` names the carriers its `break`s give, so a commit through it is one of each; a recursion and a
     // value a library function computes write none, `E0133` where the commit stands
     let items = "fn turn(n: u8, x: Bit<u8>, y: Bit<u8>) -> Bit<u8> { if n == 0 { x } else { turn(n - 1, y, x) } }\n";
-    let codes = |bound: &str| {
-        let source = format!("{items}module Top() {{ signal n: Bit<u8> = 3; signal a: Bit<u8> = 0; signal b: Bit<u8> = 0; }}\ndigital for Top {{ on n.changed() {{ let r: Bit<u8> = {bound}; r <- 1; }} }}\n");
-        SourceElaboration::codes(SourceElaboration::design(&source).diagnostics())
+    let refused = |statements: &str| {
+        let source = format!("{items}module Top() {{ signal n: Bit<u8> = 3; signal a: Bit<u8> = 0; signal b: Bit<u8> = 0; }}\ndigital for Top {{ on n.changed() {{ {statements} }} }}\n");
+        SourceElaboration::run(&source, "Top").err().map(|found| SourceElaboration::codes(&found)).unwrap_or_default()
     };
+    let codes = |bound: &str| refused(&format!("let r: Bit<u8> = {bound}; r <- 1;"));
     assert_eq!(codes("loop { if n > 2 { break a; } else { break b; } }"), Vec::<String>::new());
     assert_eq!(codes("turn(n, a, b)"), ["E0133"]);
     // §3.1.6: an array written in place names its carriers in the text, an element at a constant and one the run picks alike; an
     // element a recursion gives names none
-    let through = |array: &str, place: &str| {
-        let source = format!("{items}module Top() {{ signal n: Bit<u8> = 3; signal a: Bit<u8> = 0; signal b: Bit<u8> = 0; }}\ndigital for Top {{ on n.changed() {{ let r: [Bit<u8>; 2] = {array}; {place} <- 1; }} }}\n");
-        match SourceElaboration::codes(SourceElaboration::design(&source).diagnostics()) {
-            checked if checked.is_empty() => SourceElaboration::run(&source, "Top").err().map(|found| SourceElaboration::codes(&found)).unwrap_or_default(),
-            refused => refused,
-        }
-    };
+    let through = |array: &str, place: &str| refused(&format!("let r: [Bit<u8>; 2] = {array}; {place} <- 1;"));
     assert_eq!(through("[a, b]", "r[1]"), Vec::<String>::new());
     assert_eq!(through("[a, b]", "r[n as usize]"), Vec::<String>::new());
     assert_eq!(through("[turn(n, a, b), b]", "r[0]"), ["E0133"]);

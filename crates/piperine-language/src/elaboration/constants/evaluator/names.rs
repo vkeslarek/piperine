@@ -213,10 +213,7 @@ impl ConstEval<'_, '_> {
             BodyPatternKind::Identifier { binding: bound, sub: None, .. } if *bound == binding => Some(l.value),
             BodyPatternKind::Tuple(items) => {
                 let at = items.iter().position(|p| matches!(&design.pattern_node(*p).kind, BodyPatternKind::Identifier { binding: bound, sub: None, .. } if *bound == binding))?;
-                let mut whole = l.value;
-                while let BodyExpressionKind::Parenthesized(inner) = &design.expression_node(whole).kind {
-                    whole = *inner;
-                }
+                let whole = design.inside_parentheses(l.value);
                 match &design.expression_node(whole).kind {
                     BodyExpressionKind::Tuple(values) if values.len() == items.len() => Some(values[at]),
                     _ => None,

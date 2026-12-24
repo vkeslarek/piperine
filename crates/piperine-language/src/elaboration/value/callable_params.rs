@@ -42,7 +42,7 @@ impl ValueLowering<'_, '_, '_> {
         let BodyExpressionKind::Call { callee, .. } = &self.state.design.expression_node(call).kind else { return None };
         let mut at = *callee;
         for _ in 0..CALLEE_NAMES {
-            let BodyExpressionKind::Path(path) = &self.state.design.expression_node(self.peel_parentheses(at)).kind else { return None };
+            let BodyExpressionKind::Path(path) = &self.state.design.expression_node(self.state.design.inside_parentheses(at)).kind else { return None };
             let PomResolution::Declaration(named) = self.state.design.path_node(*path).segments.last()?.resolution else { return None };
             if self.bound_callable(scope, named).is_some() {
                 return Some(named);
