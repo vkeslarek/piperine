@@ -27,17 +27,18 @@ impl StylesBench {
              module Square(p: Electrical) {{ half: f64; high: f64; signal up: Bit = false; }}\n\
              digital for Square {{ on every(half, half) {{ up <- !up; }} }}\n\
              analog for Square {{ v(p) +> if up {{ high }} else {{ 0.0 }}; }}\n\
-             module Bytes(out byte: Bit<u8> = 0) {{ signal sent: Bit<u8> = 0; }}\n\
-             digital for Bytes {{ on every(40u, 40u) {{ sent <- if sent < 4 {{ sent + 1 }} else {{ 4 }}; \
-             byte <- match sent {{ 0 => 0x55, 1 => 0xA3, 2 => 0xFF, 3 => 0x01, _ => byte }}; }} }}\n\
+             module Bytes(out byte: Bit<u8> = 0, out count: Bit<u32> = 0) {{ }}\n\
+             digital for Bytes {{ on every(40u, 40u) {{ if count < 4 {{ count <- count + 1; \
+             byte <- match count {{ 0 => 0x55, 1 => 0xA3, 2 => 0xFF, _ => 0x01 }}; }} }} }}\n\
              #[link(\"{}\")]\nextern \"cosim\" module Firmware(io: McuIo) {{ watchdog: f64 = 0.5; }}\n\
              module Top() {{\n    signal gpio: [Electrical; 18];\n    signal adc: [Electrical; 4];\n    signal dac: [Electrical; 2];\n    \
              signal vdd: Electrical;\n    let supply = Supply(vdd) {{ volts: 3.3 }};\n    \
              let mcu = Mcu(gpio, adc, dac, vdd, vdd, gnd) {{ firmware: Firmware }};\n    \
              let first = Resistor({}, gpio[8]) {{ r: 1k }};\n    let second = Resistor({}, gpio[9]) {{ r: 1k }};\n    \
              let square = Square(gpio[10]) {{ half: 2.5m, high: 3.3 }};\n    \
-             signal host: Bit<u8>;\n    let bytes = Bytes(host);\n    let line = Resistor(vdd, gpio[5]) {{ r: 1k }};\n    \
-             let terminal = UartEnd(gpio[4], gpio[5], vdd, gnd, host) {{ baud: 1M }};\n}}\n",
+             signal host: Bit<u8>;\n    signal sent: Bit<u32>;\n    signal echoed: Bit<u8>;\n    signal echoes: Bit<u32>;\n    \
+             let bytes = Bytes(host, sent);\n    let line = Resistor(vdd, gpio[5]) {{ r: 1k }};\n    \
+             let terminal = UartEnd(gpio[4], gpio[5], vdd, gnd, host, sent, echoed, echoes) {{ baud: 1M }};\n}}\n",
             McuFixtureLibrary::path(library).display(),
             rail(case[0]),
             rail(case[1]),
@@ -102,7 +103,8 @@ fn one_echo_in_three_styles_gives_the_same_bytes() {
     for library in [McuFixtureLibrary::ECHO_INTERRUPT, McuFixtureLibrary::ECHO_POLLED, McuFixtureLibrary::ECHO_ASYNC] {
         let records = StylesBench::of(library, [false, false]).run(250e-6).unwrap_or_else(|report| panic!("{library}: {report}"));
         let received: Vec<Vec<(String, RecordField)>> = records.into_iter().filter(|record| record.stream == "rx").map(|record| record.fields).collect();
-        let expected = [0x55, 0xA3, 0xFF, 0x01].map(|byte| vec![("byte".to_string(), RecordField::Integer(byte)), ("framed".to_string(), RecordField::Bool(true))]);
+        let good = |name: &str| (name.to_string(), RecordField::Bool(true));
+        let expected = [0x55, 0xA3, 0xFF, 0x01].map(|byte| vec![("byte".to_string(), RecordField::Integer(byte)), good("framed"), good("parity_ok")]);
         assert_eq!(received, expected, "{library}");
     }
 }

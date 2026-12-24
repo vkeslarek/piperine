@@ -18,6 +18,7 @@ impl SimulatedInput {
     /// that an edge during the read is seen; each one asks for the level again.
     async fn wait_for_level(&mut self, level: Level) -> Result<(), ErrorKind> {
         let handle = self.handle().clone();
+        handle.clock().meet();
         handle.change(|detector| detector.start(Edge::Any));
         let _watch = UnfinishedWork::on(&handle, EdgeDetector::stop);
         loop {
