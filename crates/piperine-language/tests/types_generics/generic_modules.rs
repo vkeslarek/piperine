@@ -121,6 +121,16 @@ fn a_value_input_of_a_generic_module_teaches_as_an_argument_of_a_call() {
 }
 
 #[test]
+fn a_node_at_the_carrier_port_of_a_generic_module_is_refused_as_the_connection() {
+    // §6.1: a node connected to a port of a discrete nature is `E0250`, with the generic argument written or left to inference
+    let items = "module Seen<T: Repr>(in s: Bit<T>) -> f64 { 1.0 }\n";
+    for call in ["Seen::<u8>(a)", "Seen(a)", "Seen(gnd)", "since(a)"] {
+        let found = GenericModuleCheck::pairs(&format!("{items}module Top() {{ signal a: Electrical; let y = {call}; }}\n"));
+        assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0250"], "{call}: {found:?}");
+    }
+}
+
+#[test]
 fn two_natures_for_one_nature_parameter_are_e0180_naming_both() {
     // GN-16 AC 2 (DC4): `Short(a_el, b_th)` gives `S` two natures, so the inference fails as a type mismatch naming both
     let src = "module Short<S: Nature>(a: S, b: S) { }\n\

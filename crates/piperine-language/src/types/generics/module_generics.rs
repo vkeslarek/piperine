@@ -6,7 +6,7 @@
 //! one staged pass `GenericsSolver::learn_in_stages` (§1.4.4).
 //! Two natures for one nature parameter are `E0180` naming both (DC4); a parameter nothing gives is `E0181`.
 
-use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, FileId, PomResolution, BodyTypeId};
+use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, Direction, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, FileId, PomResolution, BodyTypeId};
 
 use super::GenericsSolver;
 use super::inference::{BoundedCall, Inference};
@@ -34,6 +34,18 @@ impl GivenValues {
     }
 }
 
+/// A connection that names a carrier, a node, a bundle or an array of them, and the port it meets.
+struct ReferenceConnection {
+    /// The type of the port, as declared.
+    port: CheckedType,
+    /// The direction of the port.
+    direction: Option<Direction>,
+    /// The type of what the connection names.
+    given: CheckedType,
+    /// The connection.
+    value: BodyExpressionId,
+}
+
 impl GenericsSolver<'_, '_> {
     /// The substitution the placement `expr` of the generic module `module` makes, recorded as its instantiation
     /// (`Types::instantiation`); `None` after a diagnostic.
@@ -52,10 +64,11 @@ impl GenericsSolver<'_, '_> {
             self.learn_from_expected(&mut inference, expr, &result);
         }
         let mut values = GivenValues::default();
-        self.learn_from_connections(&mut inference, &mut values, module, &declared, args)?;
+        let references = self.learn_from_connections(&mut inference, &mut values, module, &declared, args)?;
         self.given_param_values(&mut values, module, fields);
         self.learn_from_values(&mut inference, &signature, &values);
         self.learn_from_templates(&mut inference, module, fields)?;
+        self.refuse_misfit_connection(&inference, &references)?;
         self.refuse_misfit_argument(&inference, &values.types, &values.arguments)?;
         self.record_module_instantiation(expr, module, &signature, inference, &values)
     }
@@ -129,13 +142,19 @@ impl GenericsSolver<'_, '_> {
     /// Learns the open parameters of `module` from each connection that names what its port, of the type in `declared`, takes:
     /// the nodes' and carriers' natures, the values carriers hold, the lengths of arrays. The connections bind to the ports by
     /// the one binder (§3.2), so a named one teaches the port it names. A connection that is a value (at a value input, or an
-    /// expression at a carrier port, §8.2.9) is added to `values`, which teach together. `None` after the `E0180` of a nature parameter met by two natures that do not agree.
-    fn learn_from_connections(&mut self, inference: &mut Inference<'_>, values: &mut GivenValues, module: DeclarationId, declared: &[CheckedType], args: &[BodyArgument]) -> Option<()> {
+    /// expression at a carrier port, §8.2.9) is added to `values`, which teach together. The connections that name something
+    /// are handed back; `None` after the `E0180` of a nature parameter met by two natures that do not agree.
+    fn learn_from_connections(&mut self, inference: &mut Inference<'_>, values: &mut GivenValues, module: DeclarationId, declared: &[CheckedType], args: &[BodyArgument]) -> Option<Vec<ReferenceConnection>> {
         let mut natures: Vec<(DeclarationId, DeclarationId)> = Vec::new();
+        let mut references: Vec<ReferenceConnection> = Vec::new();
         let known = inference.found().clone();
+        let directions: Vec<Option<Direction>> = self.state.design.declaration_data(module).children.iter().filter_map(|child| match &self.state.design.declaration_data(*child).kind {
+            DeclarationKind::Port(port) => Some(port.direction),
+            _ => None,
+        }).collect();
         // the slots alone: `connections` binds again and reports what does not
         let slots = CallParameters::ports(&mut self.expressions(), module, &vec![None; declared.len()], true).slots(args);
-        for (value, port) in slots.into_iter().zip(declared) {
+        for ((value, port), direction) in slots.into_iter().zip(declared).zip(directions) {
             let Some(value) = value else { continue };
             // a port the expected type closed teaches nothing more: its connection is checked against it (§1.4.4)
             if Self::closed(port, &known) {
@@ -143,8 +162,9 @@ impl GenericsSolver<'_, '_> {
             }
             let Some(given) = self.reference_connected(values, port, value) else { continue };
             self.learn_from_reference(inference, &mut natures, port, &given, value)?;
+            references.push(ReferenceConnection { port: port.clone(), direction, given, value });
         }
-        Some(())
+        Some(references)
     }
 
     /// The type of what the connection `value` names at a port of type `port`: a carrier, a node, a bundle or an array of
@@ -244,6 +264,21 @@ impl GenericsSolver<'_, '_> {
         self.argument_types(inference, &values.types, &values.arguments);
         self.callable_arguments(inference, &values.types, &values.arguments, &Substitution::new());
         self.learn_through_bounds(inference, signature);
+    }
+
+    /// A connection that names what its port cannot take, while a parameter of the module is still open, is the refusal of
+    /// that connection (a node at a `Bit<T>` port is `E0250`, §6.1), not a parameter nothing gives. `None` after it.
+    fn refuse_misfit_connection(&mut self, inference: &Inference<'_>, references: &[ReferenceConnection]) -> Option<()> {
+        if inference.open().is_empty() {
+            return Some(());
+        }
+        let reported = self.state.diagnostics.count();
+        for connection in references.iter().filter(|connection| connection.port.has_param()) {
+            if !inference.agrees(&connection.port, &connection.given) {
+                self.modules().connect_reference(connection.value, connection.direction, &connection.port);
+            }
+        }
+        (self.state.diagnostics.count() == reported).then_some(())
     }
 
     /// Learns a parameter bound by `Fn(P)` from the template or the function value a param block binds to a param of its type
