@@ -237,6 +237,7 @@ backs
 backticked
 backward
 bad
+balance
 balances
 band
 bandwidth
@@ -878,6 +879,7 @@ detail
 details
 detector
 detectors
+determinant
 determine
 deterministic
 development
@@ -1630,6 +1632,7 @@ installer
 instance
 instances
 instant
+instantaneous
 instantiate
 instantiated
 instantiates
@@ -1845,6 +1848,7 @@ limits
 line
 linear
 linearization
+linearize
 linearized
 linearizes
 linearly
@@ -2368,6 +2372,7 @@ pin
 pinned
 pins
 pipeline
+pivot
 place
 placed
 placeholder
@@ -2672,6 +2677,7 @@ registered
 registers
 registry
 regrowth
+regular
 regulate
 regulated
 regulates

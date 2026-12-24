@@ -13,6 +13,8 @@
 //! * One that can fault, that makes a `limit` or an `ac_stim` or that writes a statement is bound in the innermost block, where the
 //!   read is: it is evaluated only where a read is (FS-P7 AC 10), and an arm that closes forgets it. Outside an `analog` block every
 //!   value is, so an event evaluates no more than its arms read.
+//! * One whose own code makes a site is bound outside every loop of the run its read stands in ([`ValueLowering::lower_outside_the_loops`]):
+//!   the site has one result per solve, which every pass reads (§14 rule 5).
 //! * A value that is one leaf (a param, a probe, a literal) is written where it is read, and so is a function, whose name stands
 //!   for its source.
 //!
@@ -42,6 +44,8 @@ pub(in crate::elaboration) struct NamedValues {
     holders: BTreeMap<u32, usize>,
     /// The `let`s a block that has closed bound: another read of one lowers its value again.
     closed: BTreeSet<LetKey>,
+    /// How many blocks were open where the outermost loop of the run being lowered began; `None` outside every loop.
+    outside_loops: Option<usize>,
 }
 
 /// One block of a root.
@@ -63,7 +67,7 @@ struct HeldLet {
     value: LoweredExpr,
 }
 
-/// The blocks inside the outermost one of a root, left for a while ([`NamedValues::leave_to_the_top`]).
+/// The blocks inside the outermost ones of a root, left for a while ([`NamedValues::leave_to_the_top`], [`NamedValues::leave_the_loops`]).
 pub(in crate::elaboration) struct InnerBlocks {
     /// The blocks, outermost first.
     blocks: Vec<LetBlock>,
@@ -71,6 +75,8 @@ pub(in crate::elaboration) struct InnerBlocks {
     held: BTreeMap<LetKey, HeldLet>,
     /// The position of the block that binds each local of `held`.
     holders: BTreeMap<u32, usize>,
+    /// How many blocks stand outside the loops of the run left with them.
+    outside_loops: Option<usize>,
 }
 
 impl NamedValues {
@@ -130,16 +136,28 @@ impl NamedValues {
     /// Leaves the blocks inside the outermost one, for a value of the top of the root; what they were is given to
     /// [`Self::return_into`].
     pub(in crate::elaboration) fn leave_to_the_top(&mut self) -> InnerBlocks {
-        let blocks = if self.blocks.is_empty() { Vec::new() } else { self.blocks.split_off(1) };
+        self.leave_to(1)
+    }
+
+    /// Leaves the blocks inside the outermost loop of the run, for a value read in it and bound outside it; what they were is given to
+    /// [`Self::return_into`].
+    fn leave_the_loops(&mut self) -> InnerBlocks {
+        self.leave_to(self.outside_loops.unwrap_or(self.blocks.len()))
+    }
+
+    /// Leaves the blocks inside the `kept` outermost ones, and the loops they stand in.
+    fn leave_to(&mut self, kept: usize) -> InnerBlocks {
+        let blocks = self.blocks.split_off(kept.min(self.blocks.len()));
         let bound = blocks.iter().flat_map(|block| block.bound.iter().copied());
         let held: BTreeMap<LetKey, HeldLet> = bound.filter_map(|key| self.held.remove(&key).map(|held| (key, held))).collect();
         let holders = held.values().filter_map(|held| self.holders.remove(&held.local).map(|holder| (held.local, holder))).collect();
-        InnerBlocks { blocks, held, holders }
+        InnerBlocks { blocks, held, holders, outside_loops: self.outside_loops.take() }
     }
 
-    /// Goes back into the blocks `inner`. A `let` the outermost block has bound since is read from there in them too.
+    /// Goes back into the blocks `inner`. A `let` a block outside them has bound since is read from there in them too.
     pub(in crate::elaboration) fn return_into(&mut self, inner: InnerBlocks) {
-        let InnerBlocks { mut blocks, held, holders } = inner;
+        let InnerBlocks { mut blocks, held, holders, outside_loops } = inner;
+        self.outside_loops = outside_loops;
         for block in &mut blocks {
             block.bound.retain(|key| !self.held.contains_key(key));
         }
@@ -148,6 +166,15 @@ impl NamedValues {
             self.held.entry(key).or_insert(value);
         }
         self.holders.extend(holders);
+    }
+
+    /// Enters a loop of the run: gives whether it is the outermost one of the root being lowered.
+    fn enter_loop(&mut self) -> bool {
+        let outermost = self.outside_loops.is_none() && !self.blocks.is_empty();
+        if outermost {
+            self.outside_loops = Some(self.blocks.len());
+        }
+        outermost
     }
 
     /// The `let`s of the body's own module the outermost block binds, each with its local.
@@ -249,6 +276,61 @@ impl ValueLowering<'_, '_, '_> {
         if scope.values.named.blocks.is_empty() || self.names_an_instance(binding, value) {
             return self.lowered_body_let(scope, value);
         }
+        if self.is_repeated_site(scope, value) {
+            return self.lower_outside_the_loops(scope, key, value, origin);
+        }
+        self.bind_named_value(scope, key, value, origin)
+    }
+
+    /// The code each pass of a loop of the run evaluates, as `lower` lowers it: a body `let` that makes a site and is first read in it is
+    /// bound outside the loop.
+    pub(in crate::elaboration) fn lower_in_loop<T>(&mut self, scope: &mut ElaboratorScope, lower: impl FnOnce(&mut Self, &mut ElaboratorScope) -> T) -> T {
+        let outermost = scope.values.named.enter_loop();
+        let lowered = lower(self, scope);
+        if outermost {
+            scope.values.named.outside_loops = None;
+        }
+        lowered
+    }
+
+    /// The value `lower` lowers in a block of its own that each pass of a loop of the run evaluates.
+    pub(super) fn lower_pass_in_block(&mut self, scope: &mut ElaboratorScope, lower: impl FnOnce(&mut Self, &mut ElaboratorScope) -> Option<LoweredExpr>) -> Option<LoweredExpr> {
+        self.lower_in_loop(scope, |values, scope| values.lower_in_block(scope, lower))
+    }
+
+    /// Whether a loop of the run repeats the code being lowered and `value`, the value of a body `let`, makes a site of an `analog` block
+    /// itself: one another `let` it reads makes is bound with that `let`.
+    fn is_repeated_site(&self, scope: &ElaboratorScope, value: BodyExpressionId) -> bool {
+        let Some(outside) = scope.values.named.outside_loops.filter(|_| scope.analog.in_analog_block) else { return false };
+        (scope.values.named.blocks.len() > outside || scope.values.loops.len() > scope.values.inline_exits.len()) && self.value_makes_a_site(value)
+    }
+
+    /// A read of the body `let` `key`, whose value `value` makes a site and is first read in a loop of the run. The `let` is a named value
+    /// (§14.7.2a), so it is bound outside the loop, as it would be were it read ahead of it. One that may not be evaluated where the loop
+    /// makes no pass (it can fault, it writes a record) stays in the loop, whose site is refused. `None` after a diagnostic.
+    fn lower_outside_the_loops(&mut self, scope: &mut ElaboratorScope, key: LetKey, value: BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
+        let inner = scope.values.named.leave_the_loops();
+        let left = (std::mem::take(&mut scope.values.inline_exits), std::mem::take(&mut scope.values.loops));
+        let before: BTreeSet<LetKey> = scope.values.named.held.keys().copied().collect();
+        let read = self.bind_named_value(scope, key, value, origin);
+        let bound: Vec<LoweredExpr> = scope.values.named.held.iter().filter(|(key, _)| !before.contains(key)).map(|(_, held)| held.value).collect();
+        (scope.values.inline_exits, scope.values.loops) = left;
+        scope.values.named.return_into(inner);
+        let read = read?;
+        // whether a value can fault is read in the functions it calls
+        self.functions().flush_functions();
+        // a `limit` moved here is active in an iteration whose loop reads it in no pass (§14.7.4): the converged value is the same
+        if bound.iter().all(|value| self.runs_unread(*value)) {
+            return Some(read);
+        }
+        let Some(call) = bound.iter().find_map(|value| self.analog().first_site_in(*value)) else { return Some(read) };
+        self.analog().refuse_read_in_a_loop(call);
+        None
+    }
+
+    /// A read of the body `let` `key`, whose value `value` is lowered here and bound in the block it belongs in.
+    fn bind_named_value(&mut self, scope: &mut ElaboratorScope, key: LetKey, value: BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
+        let binding = key.1;
         // the inputs of a site made in an arm are read where that arm is reached: a read in another arm makes a site of its own, once: a
         // `let` that reads itself through `last_accepted` reads that site (§14.15.3)
         if scope.analog.in_analog_block && scope.values.named.closed.remove(&key) {
@@ -337,28 +419,35 @@ impl ValueLowering<'_, '_, '_> {
         }
     }
 
-    /// Whether the lowered `expression` may be evaluated where no read of it is: it raises no fault, makes no `limit` and no
-    /// `ac_stim`, whose sites are on where they are read, and writes no record.
+    /// Whether the lowered `expression` may be evaluated where no read of it is: it runs there and makes no `limit` and no
+    /// `ac_stim`, whose sites are on where they are read.
     fn evaluates_anywhere(&mut self, expression: LoweredExpr) -> bool {
+        let is_read = |kind: &Expression| matches!(kind, Expression::Limit { .. } | Expression::Stimulus { .. });
+        self.runs_unread(expression) && !self.lowered_under(expression).into_iter().any(|at| self.state.builder.expression_kind(at).is_none_or(is_read))
+    }
+
+    /// Whether the lowered `expression` does nothing but give its value: it raises no fault and writes no record.
+    fn runs_unread(&mut self, expression: LoweredExpr) -> bool {
         let state = &mut self.elaboration.state;
         if state.builder.expression_can_fault(&mut state.values.fault_free, expression) {
             return false;
         }
-        let mut pending = vec![expression];
-        while let Some(at) = pending.pop() {
-            let Some(kind) = self.state.builder.expression_kind(at) else { return false };
-            if matches!(kind, Expression::Limit { .. } | Expression::Stimulus { .. }) {
-                return false;
-            }
-            pending.extend(kind.operands());
-            for statement in kind.statements().iter().filter_map(|statement| self.state.builder.statement_kind(*statement)) {
-                if matches!(statement, Statement::Emit { .. } | Statement::Trace { .. } | Statement::Commit { .. }) {
-                    return false;
-                }
-                pending.extend(statement.operands());
-            }
+        self.lowered_under(expression).into_iter().all(|at| {
+            let written = self.state.builder.expression_kind(at).map(|kind| kind.statements().to_vec()).unwrap_or_default();
+            !written.into_iter().any(|statement| matches!(self.state.builder.statement_kind(statement), Some(Statement::Emit { .. } | Statement::Trace { .. } | Statement::Commit { .. })))
+        })
+    }
+
+    /// The lowered `expression` and every expression under it, its statements' included.
+    fn lowered_under(&self, expression: LoweredExpr) -> Vec<LoweredExpr> {
+        let (mut found, mut next) = (vec![expression], 0);
+        while let Some(at) = found.get(next).copied() {
+            next += 1;
+            let Some(kind) = self.state.builder.expression_kind(at) else { continue };
+            found.extend(kind.operands());
+            found.extend(kind.statements().iter().filter_map(|statement| self.state.builder.statement_kind(*statement)).flat_map(Statement::operands));
         }
-        true
+        found
     }
 
     /// The locals the lowered `expression` reads that no `let`, loop or closure inside it binds.

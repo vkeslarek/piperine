@@ -34,7 +34,7 @@ impl AnalogLowering<'_, '_, '_> {
         let source = self.state.digital.structure.noise_sources.len() as u32;
         self.state.digital.structure.noise_sources.push(NoiseSource { name: format!("noise{source}"), group, density, origin: origin.clone() });
         self.state.structure.frames[scope.values.frame].noise_sources.insert(call, source);
-        Some(self.site_call(scope, MarkedSite::Noise(source), vec![density], Expression::Noise(source), origin))
+        Some(self.site_call(scope, (call, MarkedSite::Noise(source)), vec![density], Expression::Noise(source), origin))
     }
 
     /// The group name `arg` of a `noise` call stands for: `Some(None)` for one left out or `None`,

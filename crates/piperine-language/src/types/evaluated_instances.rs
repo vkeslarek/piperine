@@ -4,6 +4,7 @@
 use std::cell::RefCell;
 
 use crate::pom::DeclarationId;
+use crate::stack::Stack;
 use super::{ConstTerm, GenericValue, Substitution, Types};
 
 /// A generic function the evaluator ran and what its parameters stood for.
@@ -24,9 +25,17 @@ pub(super) struct EvaluatedInstances {
 
 impl Types<'_> {
     /// Notes that the evaluator runs `function` under `substitution`, when its definition deferred something to its instances. One
-    /// run while a parameter still stands for a parameter is no instance.
+    /// run while a parameter still stands for a parameter is no instance. A type argument nests as deep as the chain of instances, so
+    /// the walks over it have a stack of their own.
     pub(crate) fn note_evaluated(&self, function: DeclarationId, substitution: &Substitution) {
-        if self.obligations(function).is_empty() || !substitution.entries().all(|(_, value)| Self::is_an_argument(value)) {
+        if !self.obligations(function).is_empty() {
+            Stack::wide(|| self.note_instance(function, substitution));
+        }
+    }
+
+    /// [`Self::note_evaluated`] of a function that deferred something.
+    fn note_instance(&self, function: DeclarationId, substitution: &Substitution) {
+        if !substitution.entries().all(|(_, value)| Self::is_an_argument(value)) {
             return;
         }
         let instance = EvaluatedInstance { function, substitution: substitution.clone() };

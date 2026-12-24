@@ -780,10 +780,12 @@ Delivered as `Bsim3V32` (`std/spice/bsim/bsim3_v32.msl`, T105): `Bsim3`'s rows w
 | `dwc` | `dwc` | real | `BSIM3v32Wint` | computed default | Delta W for C-V model |
 | `dlc` | `dlc` | real | `BSIM3v32Lint` | given-ness read | Delta L for C-V model |
 
+The params it has of its own:
+
 | Param | ngspice | Type and default | Unit | Meaning | Given-ness | `where` |
 | --- | --- | --- | --- | --- | --- | --- |
-| `ic` | `ic` | `[Option<f64>; 3] = [None, None, None]` | V | Drain-source, gate-source and bulk-source initial voltages (`Bsim3V32`, `Bsim3V1`, `Bsim3V0`; Decisions taken). | option | none |
-| `lmlt` | `lmlt` | `f64 = 1.0` | — | Channel length shrink factor: the drawn length is `l lmlt` (`Bsim3V32`). | default | none |
+| `ic` | `ic` | `[Option<f64>; 3] = [None, None, None]` | V | The initial drain-source, gate-source and bulk-source voltages, ngspice's vector in its order: each given one holds its branch in the operating point of a transient (`b3v32par.c` 99-117). | given-ness read, by element | none |
+| `lmlt` | `lmlt` | `f64 = 1.0` | — | Channel length shrink factor: the drawn length is `l lmlt` (`b3v32set.c` 1089-1092). | default | none |
 
 ## `Bsim3V1(d, g, s, b)`
 
@@ -821,6 +823,12 @@ Delivered as `Bsim3V1` (`std/spice/bsim/bsim3_v1.msl`, T106): `Bsim3`'s rows wit
 | `dwc` | `dwc` | real | `BSIM3v1Wint` | computed default | Delta W for C-V model |
 | `dlc` | `dlc` | real | `BSIM3v1Lint` | given-ness read | Delta L for C-V model |
 | `hdif` | `hdif` | real | — | given-ness read | S/D junction extension |
+
+The params it has of its own:
+
+| Param | ngspice | Type and default | Unit | Meaning | Given-ness | `where` |
+| --- | --- | --- | --- | --- | --- | --- |
+| `ic` | `ic` | `[Option<f64>; 3] = [None, None, None]` | V | The initial drain-source, gate-source and bulk-source voltages, ngspice's vector in its order: each given one holds its branch in the operating point of a transient (`b3v1par.c` 88-106). | given-ness read, by element | none |
 
 - **`ic`** is `ic: [Option<f64>; 3] = [None, None, None]` (ruling 9 of fix round 1), ngspice's vector in its order (drain-source, gate-source, bulk-source): a card with one, two or three values gives the first one, two or three elements (`b3v1par.c` 88-106); `Bsim3`'s scalars `icvds`, `icvgs`, `icvbs` are not params of `Bsim3V1`, whose table has none. Each given element holds its branch as ngspice's `.ic` line on the same nodes does, not as ngspice's instance `ic`, which under `uic` seeds only the device's terminal voltages and starting charges (ledger BSIM3V1-4, one rule with `Bsim3V0`'s BSIM3V0-3).
 - **`m`** of 0 is read as 1 (`b3v1set.c` 783-784).
@@ -865,6 +873,12 @@ Delivered as `Bsim3V0` (`std/spice/bsim/bsim3_v0.msl`, T106): `Bsim3`'s rows wit
 | `lngate` | `lngate` | real | — | unresolved | Length dependence of ngate |
 | `wngate` | `wngate` | real | — | unresolved | Width dependence of ngate |
 | `pngate` | `pngate` | real | — | unresolved | Cross-term dependence of ngate |
+
+The params it has of its own:
+
+| Param | ngspice | Type and default | Unit | Meaning | Given-ness | `where` |
+| --- | --- | --- | --- | --- | --- | --- |
+| `ic` | `ic` | `[Option<f64>; 3] = [None, None, None]` | V | The initial drain-source, gate-source and bulk-source voltages, ngspice's vector in its order: each given one holds its branch in the operating point of a transient (`b3v0par.c` 82-100). | given-ness read, by element | none |
 
 ## Ngspice parameters of BSIM3 with no param
 

@@ -422,6 +422,23 @@ fn a_design_with_no_finish_has_the_reserved_stream_of_the_simulator() {
     // §19 rule 2: the warnings of the run and the forces of the host go to `sim`, whether or not the model writes it
     let kept = RecordRun::kept_records(&RecordSource::two_streams(), &["sim"]).unwrap_or_else(|f| panic!("{f}"));
     assert!(kept.is_empty(), "and nothing the model writes is shown: {kept:?}");
+
+    // the same stream in a run that writes a record of the simulator: a design with no `finish` and no `emit`, whose `cross`
+    // of `ln(v(a) - 2.0)` with `a` at 1 V is not finite at any solution (`W0501`, §17.3). Keeping `sim` shows the warning,
+    // which holds `kind`, `code` and `msg` under the instance that raised it (§19 rule 15)
+    let text = RecordSource::design("module M(a: Electrical) { signal level: Tracked; }\nanalog for M { potential(level) +> (v(a) - 2.0).ln(); }\ndigital for M { on cross(level) { } }\n", "    let m = M(a);\n");
+    let warnings = RecordRun::kept_records(&text, &["sim"]).unwrap_or_else(|f| panic!("{f}"));
+    assert!(!warnings.is_empty(), "the warning of the run is on `sim`");
+    for warning in &warnings {
+        assert_eq!((warning.instance.as_str(), warning.stream.as_str()), ("Top.m", "sim"), "{warning:?}");
+        let mut names: Vec<&str> = warning.fields.iter().map(|(name, _)| name.as_str()).collect();
+        names.sort_unstable();
+        assert_eq!(names, ["code", "kind", "msg"], "{warning:?}");
+        let field = |name: &str| warning.fields.iter().find(|(n, _)| n == name).map(|(_, value)| value.clone());
+        assert_eq!(field("kind"), Some(RecordField::Text("warning".into())), "{warning:?}");
+        assert_eq!(field("code"), Some(RecordField::Text("W0501".into())), "{warning:?}");
+        assert!(matches!(field("msg"), Some(RecordField::Text(_))), "{warning:?}");
+    }
 }
 
 #[test]

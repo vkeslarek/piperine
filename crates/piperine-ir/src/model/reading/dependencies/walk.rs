@@ -269,7 +269,6 @@ impl<'a> DependencyWalk<'a> {
 
     /// A field of the trace site `site` (its value on the stack) joins what the site writes.
     fn trace(&mut self, site: u32) {
-        self.written.traced.insert(site);
         let value = self.pop();
         if let Some(slot) = self.traces.get_mut(site as usize) {
             slot.join(&value.sources);

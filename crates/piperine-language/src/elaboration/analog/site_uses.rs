@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use piperine_ir::{BinaryOp, Expression, ExpressionId as LoweredExpr, IrBuilder, Statement, StatementId as LoweredStmt};
 
-use super::site_shadow::MarkedSite;
+use super::site_shadow::SiteCall;
 use crate::stack::Stack;
 
 /// The sites of one statement and the locals their inputs depend on.
@@ -26,7 +26,7 @@ pub(in crate::elaboration) struct SiteUses {
 impl SiteUses {
     /// The uses of the marked calls `marks` under `statement`. The locals `sums` hold the flow of a branch once every
     /// contribution to it has run (`branch_flows.rs`): what one holds is the same wherever it is read, so none has a shadow.
-    pub(super) fn of(builder: &IrBuilder, marks: &BTreeMap<LoweredExpr, MarkedSite>, sums: &[u32], statement: LoweredStmt) -> SiteUses {
+    pub(super) fn of(builder: &IrBuilder, marks: &BTreeMap<LoweredExpr, SiteCall>, sums: &[u32], statement: LoweredStmt) -> SiteUses {
         let mut uses = SiteUses::default();
         uses.note_statement(builder, marks, statement);
         if uses.first.is_some() {
@@ -58,6 +58,11 @@ impl SiteUses {
     /// Whether `id` is a marked call or holds one.
     pub(super) fn reaches_site(&self, id: LoweredExpr) -> bool {
         self.reaching.contains(&id)
+    }
+
+    /// Whether the statement `id` holds a marked call.
+    pub(super) fn statement_reaches_site(&self, builder: &IrBuilder, id: LoweredStmt) -> bool {
+        builder.statement_kind(id).is_some_and(|statement| statement.operands().into_iter().any(|operand| self.reaches_site(operand)))
     }
 
     /// Whether `id` holds a `break` or a `continue` of a loop outside it.
@@ -115,13 +120,13 @@ impl SiteUses {
     // ---- where the marks are ------------------------------------------------------------------
 
     /// Notes what `id` holds; whether it holds a mark and whether it leaves a loop outside it.
-    fn note_statement(&mut self, builder: &IrBuilder, marks: &BTreeMap<LoweredExpr, MarkedSite>, id: LoweredStmt) -> (bool, bool) {
+    fn note_statement(&mut self, builder: &IrBuilder, marks: &BTreeMap<LoweredExpr, SiteCall>, id: LoweredStmt) -> (bool, bool) {
         let operands = builder.statement_kind(id).map(Statement::operands).unwrap_or_default();
         self.note_all(builder, marks, &operands)
     }
 
     /// Notes each of `ids`, in order.
-    fn note_all(&mut self, builder: &IrBuilder, marks: &BTreeMap<LoweredExpr, MarkedSite>, ids: &[LoweredExpr]) -> (bool, bool) {
+    fn note_all(&mut self, builder: &IrBuilder, marks: &BTreeMap<LoweredExpr, SiteCall>, ids: &[LoweredExpr]) -> (bool, bool) {
         ids.iter().fold((false, false), |(reaches, leaves), id| {
             let (reaches_here, leaves_here) = self.note(builder, marks, *id);
             (reaches || reaches_here, leaves || leaves_here)
@@ -129,7 +134,7 @@ impl SiteUses {
     }
 
     /// Notes the expression `id`.
-    fn note(&mut self, builder: &IrBuilder, marks: &BTreeMap<LoweredExpr, MarkedSite>, id: LoweredExpr) -> (bool, bool) {
+    fn note(&mut self, builder: &IrBuilder, marks: &BTreeMap<LoweredExpr, SiteCall>, id: LoweredExpr) -> (bool, bool) {
         Stack::deep(|| {
             let Some(kind) = builder.expression_kind(id) else { return (false, false) };
             let marked = marks.contains_key(&id);
@@ -160,7 +165,7 @@ impl SiteUses {
     // ---- what the inputs depend on ------------------------------------------------------------
 
     /// Traces the statement `id`, reached `in_loop` when a loop the walk follows holds it.
-    fn trace_statement(&mut self, builder: &IrBuilder, marks: &BTreeMap<LoweredExpr, MarkedSite>, id: LoweredStmt, in_loop: bool) {
+    fn trace_statement(&mut self, builder: &IrBuilder, marks: &BTreeMap<LoweredExpr, SiteCall>, id: LoweredStmt, in_loop: bool) {
         let Some(statement) = builder.statement_kind(id) else { return };
         if let Some(written) = Self::written_by(statement) {
             let read = self.reads_of_all(builder, &statement.operands());
@@ -172,7 +177,7 @@ impl SiteUses {
     }
 
     /// Traces the expression `id`: the inputs under it, the conditions they are reached through, and the source of each write.
-    fn trace(&mut self, builder: &IrBuilder, marks: &BTreeMap<LoweredExpr, MarkedSite>, id: LoweredExpr, in_loop: bool) {
+    fn trace(&mut self, builder: &IrBuilder, marks: &BTreeMap<LoweredExpr, SiteCall>, id: LoweredExpr, in_loop: bool) {
         Stack::deep(|| {
             let Some(kind) = builder.expression_kind(id) else { return };
             if !self.reaches_site(id) && !(in_loop && self.leaves(id)) {

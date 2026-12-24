@@ -161,8 +161,8 @@ impl StructureLowering<'_, '_, '_> {
             return;
         }
         for (at, name) in names.iter().enumerate().take(names.len() - 1) {
-            let Some(child) = name.placement else { continue };
-            let Some(module) = self.module_holding(child) else { continue };
+            let Some(binding) = name.placement else { continue };
+            let (Some(module), Some(child)) = (self.module_holding(binding), self.placement_bound_by(binding)) else { continue };
             let demand = NestedDemand { module, child, path: names[at + 1..].iter().map(|name| name.text.clone()).collect() };
             if !items_so_far.demands.contains(&demand) {
                 items_so_far.demands.push(demand);

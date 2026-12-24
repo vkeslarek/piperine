@@ -517,6 +517,16 @@ impl Assembly {
         Ok(())
     }
 
+    /// Whether a function that writes operating-point variables reads the time: a value of the host then moves between two changes of
+    /// the discrete values.
+    pub fn variables_read_time(&self) -> bool {
+        let reads_time = |inst: &DeviceInstancePlan| {
+            let mut writers = inst.variables.iter().filter_map(|variable| variable.value);
+            writers.any(|(function, _)| inst.functions[function].reads.iter().any(|(source, _)| matches!(source, DevicePlanSource::Ambient(AmbientRead::Time))))
+        };
+        self.plan.instances.iter().any(reads_time)
+    }
+
     /// The event pin the crossing `watch` of instance `instance` fires, both as `Rising` numbers them; `None` when there is none.
     pub fn crossing_event(&self, instance: usize, watch: usize) -> Option<EventPinIndex> {
         self.plan.instances.get(instance)?.crossings.get(watch).map(|crossing| crossing.event)
@@ -650,6 +660,15 @@ impl Assembly {
     pub fn assemble_dc(&mut self, x: &[f64], amb: SolveEnvironment) -> Result<Vec<Stamp<AnalogReference, f64>>, AnalogError> {
         let mut out = Vec::new();
         self.assemble(x, amb, None, Need::EQUILIBRIUM, &mut out)?;
+        Ok(out)
+    }
+
+    /// The stamps of the equilibrium linearized at its solution `op`: those of [`assemble_dc`](Self::assemble_dc) with every
+    /// limit at `x̂ = x`. After an acceptance `assemble_dc` is the first iterate of a new solve, which a limit starts from its
+    /// seed: its matrix is that of the seed and not of the solution.
+    pub fn linearize_dc(&mut self, op: &[f64], amb: SolveEnvironment) -> Result<Vec<Stamp<AnalogReference, f64>>, AnalogError> {
+        let mut out = Vec::new();
+        self.assemble(op, amb, None, Need::LINEARIZATION, &mut out)?;
         Ok(out)
     }
 
@@ -1198,6 +1217,7 @@ impl Need {
 
     pub const NEWTON: Need = Need { stimulus: false, noise: false, watch: false, small_signal: false, response: false, terms: TermReads::All };
     pub const EQUILIBRIUM: Need = Need { terms: TermReads::Equilibrium, ..Need::NEWTON };
+    pub const LINEARIZATION: Need = Need { small_signal: true, ..Need::EQUILIBRIUM };
     pub const AC: Need = Need { stimulus: true, noise: false, watch: false, small_signal: true, response: true, terms: TermReads::All };
     pub const NOISE: Need = Need { stimulus: false, noise: true, watch: false, small_signal: true, response: true, terms: TermReads::All };
     pub const ACCEPT: Need = Need { stimulus: false, noise: false, watch: true, small_signal: false, response: false, terms: TermReads::All };

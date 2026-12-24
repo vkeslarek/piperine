@@ -83,7 +83,7 @@ impl FunctionLowering<'_, '_, '_> {
             BodyStatementKind::Let { pattern, initial_value: Some(source), else_: Some(otherwise), .. } => {
                 let selector = SymbolicSelector::Pattern { subject: *source, pattern: *pattern };
                 let mut skipped = steps.clone();
-                self.analog().push_block(&mut skipped, &otherwise.statements, SymbolicTarget::Statement);
+                self.analog().push_block(scope, &mut skipped, &otherwise.statements, SymbolicTarget::Statement);
                 return self.run_choice(scope, selector, steps.clone(), skipped, steps);
             }
             BodyStatementKind::Expression { .. } | BodyStatementKind::Contribution { .. } | BodyStatementKind::Commit { .. } | BodyStatementKind::Signal(_) | BodyStatementKind::Reaction(_) => {
@@ -107,10 +107,10 @@ impl FunctionLowering<'_, '_, '_> {
             }
             BodyExpressionKind::Break(value) => self.leave_loop(*value, steps)?,
             BodyExpressionKind::Continue => self.next_pass(steps)?,
-            BodyExpressionKind::Block(block) => self.analog().push_block(steps, &block.statements, target),
+            BodyExpressionKind::Block(block) => self.analog().push_block(scope, steps, &block.statements, target),
             BodyExpressionKind::If { condition, then, else_ } => {
                 let (mut taken, mut skipped) = (steps.clone(), steps.clone());
-                self.analog().push_block(&mut taken, &then.statements, target);
+                self.analog().push_block(scope, &mut taken, &then.statements, target);
                 skipped.extend(else_.map(|otherwise| SymbolicStep::Expression { expression: otherwise, target }));
                 let selector = self.analog().selector_of(*condition);
                 return self.run_choice(scope, selector, taken, skipped, steps);
@@ -507,7 +507,7 @@ impl FunctionLowering<'_, '_, '_> {
                     return Some(SymbolicFlow::Next);
                 }
                 self.analog().bind_pass(scope, *pattern, &pass)?;
-                self.push_pass(steps, pass, body);
+                self.push_pass(scope, steps, pass, body);
             }
             BodyExpressionKind::While { .. } | BodyExpressionKind::Loop { .. } if pass.position >= MOST_PASSES => {
                 self.report_too_many(scope, node.span);
@@ -520,10 +520,10 @@ impl FunctionLowering<'_, '_, '_> {
             BodyExpressionKind::While { condition, body } => {
                 let selector = self.analog().selector_of(*condition);
                 let mut taken = steps.clone();
-                self.push_pass(&mut taken, pass, body);
+                self.push_pass(scope, &mut taken, pass, body);
                 return self.run_choice(scope, selector, taken, steps.clone(), steps);
             }
-            BodyExpressionKind::Loop { body } => self.push_pass(steps, pass, body),
+            BodyExpressionKind::Loop { body } => self.push_pass(scope, steps, pass, body),
             _ => {
                 self.internal_error("a pass of an expression that is no loop");
                 return None;
@@ -533,9 +533,9 @@ impl FunctionLowering<'_, '_, '_> {
     }
 
     /// Pushes the statements `body` of the pass `pass` and, to run after them, the pass that follows it.
-    fn push_pass(&mut self, steps: &mut Vec<SymbolicStep>, pass: SymbolicPass, body: &BlockNode) {
+    fn push_pass(&mut self, scope: &ElaboratorScope, steps: &mut Vec<SymbolicStep>, pass: SymbolicPass, body: &BlockNode) {
         steps.push(SymbolicStep::Pass(SymbolicPass { position: pass.position + 1, tested: false, ..pass }));
-        self.analog().push_block(steps, &body.statements, SymbolicTarget::Statement);
+        self.analog().push_block(scope, steps, &body.statements, SymbolicTarget::Statement);
     }
 
     /// `break` and `break value`: the innermost loop is over, and what takes its value takes `value`. `None` when no loop is open,

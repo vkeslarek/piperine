@@ -669,6 +669,11 @@ pub trait AnalogSide {
     fn only_observes(&self) -> bool {
         false
     }
+    /// Whether the analog side bounds each step. False when it only observes and no variable of the host reads the time: a value then
+    /// moves where the discrete side lands for it alone, and a step goes that far.
+    fn bounds_steps(&self) -> bool {
+        self.has_unknowns()
+    }
     /// Updates the analog copy of values only a variable of the host reads: no restart and no jump, the solve reads none of them.
     fn observe(&mut self, _changes: &[DeliveredChange]) {}
     /// Evaluates the variables of the host again at the last equilibrium, after an `observe` that followed it.

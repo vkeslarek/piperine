@@ -61,7 +61,7 @@ impl AnalogLowering<'_, '_, '_> {
             self.state.structure.frames[scope.values.frame].delays.insert((call, branch), site);
         }
         let inputs = [input, time].into_iter().chain(maximum).collect();
-        Some(self.site_call(scope, MarkedSite::Delay(site), inputs, Expression::Delay(site), origin))
+        Some(self.site_call(scope, (call, MarkedSite::Delay(site)), inputs, Expression::Delay(site), origin))
     }
 
     /// `E0452` at the `td` of a `delay` whose `max`, the expression `max`, is not settled before the run: whether it is given is a

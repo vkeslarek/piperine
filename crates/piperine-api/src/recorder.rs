@@ -531,7 +531,7 @@ impl Tap {
                 let read = step.net_window(NetId(*id), part.range().start, part.shape.width());
                 read.map(|bytes| Probe::shown(&part.shape, part.leaf.as_deref(), &bytes)).transpose()
             }
-            Column::Param { id, value_type: ty } => step.net(NetId(*id)).map(|bytes| TableCell::decode_param(ty, bytes)).transpose(),
+            Column::Param { id, path, value_type: ty } => step.net(NetId(*id)).map(|bytes| TableCell::of_param(path, ty, bytes)).transpose(),
             Column::Held { held } => Ok(Some(held.cell_at(step.time()))),
             Column::Empty => Ok(Some(Probe::empty_array())),
             Column::Constant { cell } => Ok(Some(cell.clone())),
@@ -1319,7 +1319,7 @@ mod tests {
     fn a_param_a_net_holds_is_held_between_two_steps() {
         // LR-05 AC 4: a param's net set at 0.6, between the steps at 0 and 1, shows 2 at 0.5 and 5 from 1.0 on
         let ty = ValueType::F64;
-        let mut recorder = Recorder::new(vec![Column::Param { id: 0, value_type: ty }], vec!["T.k".into()], 0.0).with_grid(0.5, 1.0);
+        let mut recorder = Recorder::new(vec![Column::Param { id: 0, path: "T.k".into(), value_type: ty }], vec!["T.k".into()], 0.0).with_grid(0.5, 1.0);
         recorder.step(0.0, &SolverReading::reading(0.0, &[TableCell::Real(2.0)]));
         recorder.change("T.k", 0.6, &5.0f64.to_le_bytes());
         recorder.step(1.0, &SolverReading::reading(0.0, &[TableCell::Real(5.0)]));
