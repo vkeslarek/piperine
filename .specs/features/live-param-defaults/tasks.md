@@ -541,7 +541,7 @@ Proof: run session | test metadata::a_set_of_a_default_held_param_is_taken_and_i
 **C18** - After a `set` of `r`, the metadata lists `g` at the recomputed value with origin `default`. (LPD-08, AC 6)
 Proof: run session | test metadata::a_recomputed_default_lists_its_new_value_and_the_origin_default ... ok
 
-**C19** - `set both.r = 0.05` is `E0802` naming `both.r`, `0.05` and `g < 10.0`; `r`, `g`, `g2` are unchanged. (LPD-09, AC 1)
+**C19** - `set both.r = 0.05` is `E0802` naming `both.r`, `0.05` and the `where` of `g`, by the name every `where` refusal gives it (`where condition Top.both.g is false`); `r`, `g`, `g2` are unchanged. (LPD-09, AC 1)
 Proof: run host | test live_defaults::a_where_the_recomputed_default_breaks_refuses_the_set ... ok
 
 **C20** - The same `set` at 1 us is refused when it is scheduled. (LPD-09, AC 2)
