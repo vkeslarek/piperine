@@ -5,7 +5,7 @@
 use std::ops::Range;
 
 use piperine_plan::PinLayout;
-use piperine_solver::prelude::{CircuitInstance, LiveTransient};
+use piperine_solver::prelude::{CircuitInstance, LiveTransient, VariableValue};
 
 use super::Session;
 use super::live::RunStage;
@@ -23,6 +23,7 @@ impl Session {
     /// is at, as the cell a column of it holds. What the host said there with `At::Now` is of the next microstep: it shows once
     /// the run went on. Before the run a param or a carrier has a value and a node has none
     /// (`P0012`). A `let` the run does not print is computed by no one: `E0801`, saying to print it.
+    /// One that panicked there fails this read with `E0105`, and nothing else of the run (§21 rule 6).
     pub fn read(&self, path: &str) -> Result<TableCell, Failure> {
         self.admit(SessionCall::Read)?;
         let probe = self.read_probe(path)?;
@@ -74,6 +75,11 @@ impl Session {
             && let Some(cell) = self.table_param(table, probe)
         {
             return cell;
+        }
+        if let Probe::OperatingPointVariable { instance, name, .. } = probe
+            && let Some(VariableValue::Panicked(message)) = view.variable_value(instance, name)
+        {
+            return Err(Failure::from_let(&probe.label(), message, view.time()));
         }
         let column = probe.column_with_in(transient.circuit(), plan, &held)?;
         Tap::cell(&column, &view)?.ok_or_else(|| Failure::Backend(format!("the instant holds no value for `{}`", probe.label())))

@@ -1,15 +1,16 @@
 //! The operating-point variables of a body (§21 rule 5, ABI §6.5): one row per observable `let`
 //! (`Body::observables`) a host asked for (`Observable::observed`, set by `Ir::with_observed`) of a type with `Repr`, named by the `let` and laid out as a pin of its type holds it
-//! (`PinLayout`). One function of their own, `operating_point`, writes them all, in a body with an `analog` block or
+//! (`PinLayout`). A function of their own, `operating_point`, writes them, in a body with an `analog` block or
 //! without one: the solver evaluates it at an accepted solution only (ABI Annex D), so a Newton iteration pays nothing
 //! for them and `terms` reads and writes what it did before. The solver keeps the bytes of the accepted solution for
-//! the host. An analog function reads no array pin (ABI §7.3, condition 3): an element of an array of carriers the value
+//! the host. A `let` that can panic apart from the others is written by a function of its own (`observation_groups`), so its
+//! panic loses no other value (§21 rule 6). An analog function reads no array pin (ABI §7.3, condition 3): an element of an array of carriers the value
 //! reads is its mirror, which `Ir::with_observed` makes with the mark. A `let` no host reads is not carried:
 //! a design pays for a variable only when a host reads it, so its functions, its fusion and its code are those of the
 //! design with no named `let`.
 
 use piperine_abi::shape::specification::OperatingPointVariableSpecification;
-use piperine_ir::{Body, DependencyTarget as Query};
+use piperine_ir::{Body, DependencyTarget as Query, ObservableFaults};
 
 use super::{BodyPlan, FunctionPlan, PlanMode, PlanPins, PlanShape, PlanTarget, PlanTerm, ReadSet};
 use crate::pin::PinLayout;
@@ -44,20 +45,37 @@ impl BodyPlan {
         }
     }
 
-    /// The function `operating_point`, when the body carries an observable: it reads what each value reads and writes
-    /// every operating-point variable, with no partial (nothing differentiates an operating-point variable).
-    pub(crate) fn operating_point_function(s: &mut PlanShape, pins: &PlanPins, terms: &[PlanTerm], body: Body<'_>, prepared: &PreparedValues, functions: &mut Vec<FunctionPlan>) {
-        let carried = Self::carried_observables(body);
-        if carried.is_empty() {
-            return;
+    /// The carried observables of `body`, in the groups one function writes: those with the same faults of their own
+    /// (`Body::observable_faults`) panic together or not at all, so they share one. A body whose `let`s cannot panic has one group.
+    fn observation_groups(body: Body<'_>) -> Vec<Vec<u32>> {
+        let mut groups: Vec<(ObservableFaults, Vec<u32>)> = Vec::new();
+        for k in Self::carried_observables(body) {
+            let faults = body.observable_faults(k as usize);
+            match groups.iter_mut().find(|(shared, _)| *shared == faults) {
+                Some((_, group)) => group.push(k),
+                None => groups.push((faults, vec![k])),
+            }
         }
-        let mut all = ReadSet::default();
-        for k in &carried {
-            all.union(&ReadSet::target(body, Query::Observable(*k)));
+        groups.into_iter().map(|(_, group)| group).collect()
+    }
+
+    /// The name of the function that writes group `group` of the operating-point variables.
+    pub fn operating_point_name(group: usize) -> String {
+        if group == 0 { "operating_point".to_string() } else { format!("operating_point{group}") }
+    }
+
+    /// The functions `operating_point`, one per group of carried observables: each reads what its values read and writes
+    /// their operating-point variables, with no partial (nothing differentiates an operating-point variable).
+    pub(crate) fn operating_point_functions(s: &mut PlanShape, pins: &PlanPins, terms: &[PlanTerm], body: Body<'_>, prepared: &PreparedValues, functions: &mut Vec<FunctionPlan>) {
+        for (at, group) in Self::observation_groups(body).into_iter().enumerate() {
+            let mut all = ReadSet::default();
+            for k in &group {
+                all.union(&ReadSet::target(body, Query::Observable(*k)));
+            }
+            let writes = group.iter().map(|k| (PlanTarget::OperatingPointVariable(*k), None)).collect();
+            let plan = Self::function(PlanMode::OperatingPoint, &prepared.read_by(PlanMode::OperatingPoint, all), writes);
+            Self::declare(s, pins, terms, body, &Self::operating_point_name(at), &Self::origin_text(body.origin()), &plan);
+            functions.push(plan);
         }
-        let writes = carried.iter().map(|k| (PlanTarget::OperatingPointVariable(*k), None)).collect();
-        let plan = Self::function(PlanMode::OperatingPoint, &prepared.read_by(PlanMode::OperatingPoint, all), writes);
-        Self::declare(s, pins, terms, body, "operating_point", &Self::origin_text(body.origin()), &plan);
-        functions.push(plan);
     }
 }

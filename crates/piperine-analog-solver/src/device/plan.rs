@@ -141,6 +141,8 @@ pub(crate) struct FnPlan {
     pub noise: bool,
     /// Writes a crossing, a step bound or an operating-point variable: needed at an accepted solution.
     pub watch: bool,
+    /// Writes operating-point variables and nothing else: its panic leaves them without a value and fails no solve (§21 rule 6).
+    pub observes: bool,
     /// Which description of a `CONVOLUTION` term's kernel it writes, if any.
     pub kernel: KernelRole,
     /// `(write position, trace index)` of each trace it writes.
@@ -931,6 +933,7 @@ impl AnalogPlan {
             stimulus: source_writes(SmallSignalSourceKind::Stimulus),
             noise: source_writes(SmallSignalSourceKind::Noise),
             watch: writes(&[Aspect::CrossingValue, Aspect::OperatingPointVariableValue, Aspect::StepBound]),
+            observes: !specification.writes.is_empty() && specification.writes.iter().all(|typed| typed.write.aspect() == Aspect::OperatingPointVariableValue),
             kernel: KernelRole::of(specification),
             traces,
             discrete_reads,

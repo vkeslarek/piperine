@@ -33,7 +33,7 @@ impl<'s> ScatteringRunner<'s> {
             .map_err(|error| Failure::from_fault("sp", error, None, &design))?;
         // an operating-point variable holds its value at the operating point the sweep is linearized at (§21 rule 6)
         let circuit = solver.circuit();
-        let variable = |instance: &str, name: &str| circuit.bound().analog.var(instance, name).map(<[u8]>::to_vec);
+        let variable = |instance: &str, name: &str| circuit.bound().analog.variable(instance, name).cloned();
         Table::scattering(&result).with_operating_point_variables(&session.probes, &variable)
     }
 

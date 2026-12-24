@@ -11,6 +11,7 @@
 
 use piperine_ir::{InstanceHandle, Ir, Observable, ObservableScope, UnlistedPlacement, ValueType};
 use piperine_plan::BodyPlan;
+use piperine_solver::prelude::VariableValue;
 
 use crate::composite::CellShape;
 use crate::failure::Failure;
@@ -81,9 +82,10 @@ impl ObservablePath {
         Some(Ok(Probe::OperatingPointVariable { path: label, instance: instance.path().to_string(), name: host_name, value_type, shape }))
     }
 
-    /// The cell of the bytes the solver kept for the operating-point variable `label`, a value of `value_type`: a composite
-    /// by its `shape`, a scalar as `TableCell::decode` reads a carrier.
-    pub(crate) fn cell(label: &str, value_type: &ValueType, shape: Option<&CellShape>, bytes: &[u8]) -> Result<TableCell, Failure> {
+    /// The cell of what the operating-point variable `label` gave, a value of `value_type`: a composite by its `shape`, a scalar as
+    /// `TableCell::decode` reads a carrier, and the absent cell when its evaluation panicked (§21 rule 6).
+    pub(crate) fn cell(label: &str, value_type: &ValueType, shape: Option<&CellShape>, value: &VariableValue) -> Result<TableCell, Failure> {
+        let Some(bytes) = value.bytes() else { return Ok(TableCell::Absent) };
         let decoded = match shape {
             Some(shape) => shape.decode(bytes),
             None => TableCell::decode(value_type, bytes),

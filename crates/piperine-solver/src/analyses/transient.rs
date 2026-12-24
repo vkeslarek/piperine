@@ -34,7 +34,7 @@ pub use stop::StopTick;
 pub use scheduled_sets::ScheduledSet;
 pub use system::TransientSystem;
 
-use piperine_analog_solver::device::{CompactionTolerances, JumpPosition};
+use piperine_analog_solver::device::{CompactionTolerances, JumpPosition, VariableValue};
 use piperine_analog_solver::netlist::AnalogReference;
 use crate::analyses::AnalysisContext;
 use crate::circuit::instance::CircuitInstance;
@@ -358,16 +358,16 @@ impl<'a> TransientSolver<'a> {
         }
     }
 
-    /// The bytes of every operating-point variable of every instance at the last accepted solution, by instance path
+    /// What every operating-point variable of every instance gave at the last accepted solution, by instance path
     /// and name (ABI §6.5).
-    fn collect_variables(&self) -> HashMap<(String, String), Vec<u8>> {
+    fn collect_variables(&self) -> HashMap<(String, String), VariableValue> {
         let bound = &self.system.circuit.abi;
         let mut variables = HashMap::new();
         for path in &bound.names.instances {
             let Some((_, names)) = bound.analog.observable_names(path) else { continue };
             for name in names {
-                if let Some(bytes) = bound.analog.var(path, name) {
-                    variables.insert((path.clone(), name.to_string()), bytes.to_vec());
+                if let Some(value) = bound.analog.variable(path, name) {
+                    variables.insert((path.clone(), name.to_string()), value.clone());
                 }
             }
         }

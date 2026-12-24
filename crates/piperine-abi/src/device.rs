@@ -24,6 +24,9 @@ pub struct Fault {
 }
 
 impl Fault {
+    /// What the thunk writes before the text of a panic in the message of the fault it makes of one.
+    pub(crate) const PANIC_MARKER: &'static str = "panic: ";
+
     /// A `FAULT` with a device-chosen code.
     pub fn new(code: u32, message: impl Into<String>) -> Fault {
         Fault { code, message: message.into(), reshape: false }

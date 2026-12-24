@@ -424,7 +424,7 @@ impl<'a> BodyPlanBuilder<'a> {
         self.stimulus_functions(pins, terms, &mut functions);
         BodyPlan::noise_functions(&mut self.shape, pins, terms, body, &self.prepared, &mut functions);
         BodyPlan::terms_function(&mut self.shape, pins, terms, body, &self.prepared, &mut functions);
-        BodyPlan::operating_point_function(&mut self.shape, pins, terms, body, &self.prepared, &mut functions);
+        BodyPlan::operating_point_functions(&mut self.shape, pins, terms, body, &self.prepared, &mut functions);
         self.check_functions(pins, terms, &mut functions);
         self.cap_functions(pins, terms, &mut functions);
         functions.extend(PlanDigital::functions(&mut self.shape, pins, body));

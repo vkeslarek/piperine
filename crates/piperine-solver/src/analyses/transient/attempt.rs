@@ -1,6 +1,6 @@
 //! The analog side of a transient of devices, as the owner protocol calls it: the operating point, re-entry, each attempt, its acceptance and the delivery of the discrete side's boundary.
 
-use piperine_analog_solver::device::{SolveEnvironment, AssemblySnapshot, JumpPosition, Rising};
+use piperine_analog_solver::device::{SolveEnvironment, AssemblySnapshot, JumpPosition, Rising, VariableValue};
 use piperine_analog_solver::netlist::AnalogReference;
 use crate::analyses::dc::DcSolver;
 use crate::analyses::held_nodes::HeldNodes;
@@ -196,9 +196,9 @@ impl TransientSolver<'_> {
         self.solver.current_guess().and_then(|guess| guess.to_slice()).unwrap_or(&[])
     }
 
-    /// The bytes of operating-point variable `name` of instance `instance` at the last accepted solution (ABI §6.5).
-    pub(crate) fn device_variable(&self, instance: &str, name: &str) -> Option<&[u8]> {
-        self.system.circuit.abi.analog.var(instance, name)
+    /// What operating-point variable `name` of instance `instance` gave at the last accepted solution (ABI §6.5).
+    pub(crate) fn device_variable(&self, instance: &str, name: &str) -> Option<&VariableValue> {
+        self.system.circuit.abi.analog.variable(instance, name)
     }
 
     /// The flow of term `term` of instance `instance` at the last accepted solution; `None` for a term the circuit does

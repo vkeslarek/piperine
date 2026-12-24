@@ -373,6 +373,13 @@ impl Failure {
     }
 }
 
+impl Failure {
+    /// The failure of the read of the `let` at `path`, whose evaluation for the host panicked with `message` at `time` (§21 rule 6).
+    pub(crate) fn from_let(path: &str, message: &str, time: f64) -> Failure {
+        Failure::Host { code: "E0105", message: format!("the `let` `{path}` panicked when it was evaluated for the host at t = {time:e} s: {message}") }
+    }
+}
+
 impl std::fmt::Display for Failure {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {

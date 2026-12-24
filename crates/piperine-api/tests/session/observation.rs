@@ -112,6 +112,17 @@ const PANIC_WITHOUT_A_NODE: &str = "module Top() { }
 analog for Top { let unread = if 1e7 * now() > 0.1 { panic(\"too high\") } else { 0.0 }; }
 ";
 
+/// Values of the host alone: `bad` and `twice` panic from 10 ns to 20 ns, where the index is 5, and `good` never does.
+const PANICKING_LET: &str = "module Cell() { signal n: Bit<u8> = 1; signal q: Bit<f64> = 0.0;
+    let bad = [1.0, 2.0][n]; let twice = bad * 2.0; let good = q + 1.0; }
+digital for Cell {
+    on at(10n) { n <- 5; q <- 1.0; }
+    on at(20n) { n <- 0; }
+    on settle() { emit(\"point\", t: now()); }
+}
+module Top() { let cell = Cell(); }
+";
+
 /// `level` is `gain` times a node held at 1 V, and a reaction reads both at 10 ns and at 20 ns.
 const GAINED: &str = "module Inner() { gain: f64 = 2.0; signal a: Electrical; signal level: Tracked; }
 analog for Inner { v(a) +> 1.0; potential(level) +> gain * v(a); }
@@ -326,6 +337,29 @@ fn a_panic_in_a_contribution_nothing_reads_fails_the_run() {
             Err(other) => panic!("expected E0105 with {print:?} printed, found {other}"),
             Ok(run) => panic!("expected E0105 with {print:?} printed, found {:?}", run.table.rows),
         }
+    }
+}
+
+#[test]
+fn a_let_that_panics_for_the_host_alone_fails_its_read_and_not_the_run() {
+    // §21 rule 6: the run is the one nobody prints, and each value stands or is absent for itself
+    let unprinted = Observation::of(PANICKING_LET, &[]);
+    let print = ["cell.bad", "cell.twice", "cell.good"];
+    let printed = Observation::of(PANICKING_LET, &print);
+    let (warned, records): (Vec<Record>, Vec<Record>) = printed.records.iter().cloned().partition(|record| record.stream == "sim");
+    assert_eq!(records, unprinted.records, "the panic moves no record");
+    let column = |at: usize| printed.table.rows.iter().map(|row| row[at + 1].clone()).collect::<Vec<_>>();
+    let [bad, twice, good] = [column(0), column(1), column(2)];
+    let real = TableCell::Real;
+    assert!((bad.first(), bad.last()) == (Some(&real(2.0)), Some(&real(1.0))) && bad.contains(&TableCell::Absent), "{bad:?}");
+    assert!((twice.first(), twice.last()) == (Some(&real(4.0)), Some(&real(2.0))), "{twice:?}");
+    assert_eq!(bad.iter().map(|cell| *cell == TableCell::Absent).collect::<Vec<_>>(), twice.iter().map(|cell| *cell == TableCell::Absent).collect::<Vec<_>>());
+    assert!((good.first(), good.last()) == (Some(&real(1.0)), Some(&real(2.0))) && !good.contains(&TableCell::Absent), "{good:?}");
+    // one warning per `let`, where the panic begins
+    let texts: Vec<String> = warned.iter().map(|record| format!("{} {:?} {:?}", record.instance, record.time, record.fields)).collect();
+    assert_eq!(texts.len(), 2, "{texts:?}");
+    for (text, name) in texts.iter().zip(["`bad`", "`twice`"]) {
+        assert!(text.contains("Top.cell") && text.contains("E0105") && text.contains(name) && text.contains("out of range"), "{text}");
     }
 }
 

@@ -30,7 +30,7 @@ impl<'s> FrequencyRunner<'s> {
         let result = solver.ac().and_then(|ac| ac.with_terms(asked).solve_sweep(options)).map_err(|error| Failure::from_fault("ac", error, None, &design))?;
         // an operating-point variable holds its value at the operating point the sweep is linearized at (§21 rule 6)
         let circuit = solver.circuit();
-        let variable = |instance: &str, name: &str| circuit.bound().analog.var(instance, name).map(<[u8]>::to_vec);
+        let variable = |instance: &str, name: &str| circuit.bound().analog.variable(instance, name).cloned();
         Table::frequency(&session.probes, &result, &flows, &variable)
     }
 
@@ -44,7 +44,7 @@ impl<'s> FrequencyRunner<'s> {
         let result = solver.noise(options).and_then(|mut noise| noise.solve()).map_err(|error| Failure::from_fault("noise", error, None, &design))?;
         let report = NoiseReport::of(&result, unit);
         let circuit = solver.circuit();
-        let variable = |instance: &str, name: &str| circuit.bound().analog.var(instance, name).map(<[u8]>::to_vec);
+        let variable = |instance: &str, name: &str| circuit.bound().analog.variable(instance, name).cloned();
         let table = Table::noise(&report).with_operating_point_variables(&session.probes, &variable)?;
         session.outcome.noise = Some(report);
         Ok(table)

@@ -203,9 +203,9 @@ impl<T> Thunk<T> {
     /// The message of a panic payload.
     fn panic_message(payload: &(dyn std::any::Any + Send)) -> String {
         if let Some(text) = payload.downcast_ref::<&str>() {
-            format!("panic: {text}")
+            format!("{}{text}", Fault::PANIC_MARKER)
         } else if let Some(text) = payload.downcast_ref::<String>() {
-            format!("panic: {text}")
+            format!("{}{text}", Fault::PANIC_MARKER)
         } else {
             "panic with a non-text payload".to_string()
         }

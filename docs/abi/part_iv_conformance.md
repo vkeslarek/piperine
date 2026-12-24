@@ -125,7 +125,7 @@ solver (12.3), and `destroy` MUST leave none that still reads the instance.
 | A shape refused by validation | the rule, the entry (table and name), its origin, and a detail |
 | A shape refused against the default shape | the instance path, the parameter's name and what differs |
 | `FAULT` from `create` | the build of the circuit fails with the device type, the code and the text of the message |
-| `FAULT` from `evaluate`, on an analog function | the analysis fails with the instance path, the function's name and origin, the code and the text |
+| `FAULT` from `evaluate`, on an analog function | the analysis fails with the instance path, the function's name and origin, the code and the text. A panic (below) of a function that writes operating-point variables and nothing else fails no analysis: those variables have no value at that solution, and the host's read of one fails with the text (6.5) |
 | `FAULT` from `evaluate` on a digital function, or from `react` | the analysis fails with the tick, the instance path, the code and the text |
 | A status that the entry or the context does not allow | a fault that names the instance, the entry and the status |
 | A refused commit | the reaction fails with the instance path, the commit site and the reason |

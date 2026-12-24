@@ -8,7 +8,7 @@ use std::fmt;
 use std::marker::PhantomData;
 use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 
-use crate::device::ReactionOutcome;
+use crate::device::{Fault, ReactionOutcome};
 use crate::raw::{
     self, List, RawArrayView, RawCommitQueue, RawDeviceType, RawFailureMessage, RawFunctionFrame, RawInstance, RawParameterValue,
     RawReactionFrame, RawShape, status,
@@ -81,6 +81,11 @@ impl CallError {
     /// Reports an invalid call frame as a fault with the given message.
     fn frame(message: String) -> CallError {
         CallError { status: status::FAULT, code: 0, message }
+    }
+
+    /// The message of the panic the device's code raised, as the thunk reports one; `None` for a fault the device returned.
+    pub fn panic(&self) -> Option<&str> {
+        self.message.strip_prefix(Fault::PANIC_MARKER)
     }
 
     /// The status the call returned, in the vocabulary a consumer matches on; `None` for a status the contract does

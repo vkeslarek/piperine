@@ -307,7 +307,7 @@ impl Session {
         let transient = self.suspended()?;
         // `ac` and `noise` solve no point: an operating-point variable is the one of the instant (§21 rule 6)
         let view = transient.view();
-        let variable = |instance: &str, name: &str| view.operating_point_variable(instance, name).map(<[u8]>::to_vec);
+        let variable = |instance: &str, name: &str| view.variable_value(instance, name).cloned();
         match (shape, result) {
             (InstantShape::OperatingPoint, InstantResult::OperatingPoint(_)) => {
                 let cells = points.into_iter().next().ok_or_else(other)?;

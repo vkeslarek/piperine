@@ -18,7 +18,7 @@ use super::flow::FlowStamp;
 use super::limit::{LimitState, Limits};
 use super::slot_view::SlotView;
 use super::small_signal::{ComplexStamps, NoiseColumn, SmallSignal, StimulusColumn, TermLinearization};
-use super::watch::{RunWarning, WatchAccepted, TraceRecord, Watched, Watches};
+use super::watch::{RunWarning, VariableValue, WatchAccepted, TraceRecord, Watched, Watches};
 use super::plan::{AmbientRead, AnalogPlan, DeviceInstancePlan, DevicePlanSource, FnPlan, HeldRead, KernelRole, TermPlan};
 use crate::error::{AnalogError, RunCode, SolverDomain};
 use crate::math::integration::DdtState;
@@ -69,6 +69,8 @@ pub(crate) struct FnState {
     read: Vec<u8>,
     /// Whether `out` and `jac` hold a call's results.
     valid: bool,
+    /// The message of the panic of the last call, of a function that only observes (`FnPlan::observes`).
+    pub panicked: Option<String>,
     /// One buffer per write, by write position.
     pub out: Vec<Vec<u8>>,
     /// One entry per declared partial.
@@ -82,27 +84,31 @@ impl FnState {
     }
 
     /// Calls function `f` of `inst` unless its read bytes are those of its last call (F3);
-    /// whether it was called. Its `TRACE` buffers start each call empty (A5).
+    /// whether it was called and gave its results. Its `TRACE` buffers start each call empty (A5). The panic of a function that only
+    /// observes is kept in `panicked` and is no error (§21 rule 6).
     pub fn call(&mut self, inst: &DeviceInstancePlan, f: &FnPlan, ctx: &AssemblyReads<'_>, scratch: &mut Vec<u8>) -> Result<bool, AnalogError> {
         scratch.clear();
         for (source, len) in &f.reads {
             ctx.push(*source, *len, scratch);
         }
-        if self.valid && self.read == *scratch {
+        if (self.valid || self.panicked.is_some()) && self.read == *scratch {
             return Ok(false);
         }
         for (slot, _) in &f.traces {
             self.out[*slot].fill(0);
         }
         self.jacobian.fill(0.0);
-        self.valid = false;
-        inst.handle.evaluate_packed(f.function_index, scratch, &mut self.out, &f.seed, &mut self.jacobian).map_err(|e| {
-            AnalogError::device(format!("instance `{}`: function `{}` ({}): {e}", inst.path, f.name, f.origin))
-        })?;
+        (self.valid, self.panicked) = (false, None);
+        if let Err(e) = inst.handle.evaluate_packed(f.function_index, scratch, &mut self.out, &f.seed, &mut self.jacobian) {
+            self.panicked = e.panic().filter(|_| f.observes).map(str::to_string);
+            if self.panicked.is_none() {
+                return Err(AnalogError::device(format!("instance `{}`: function `{}` ({}): {e}", inst.path, f.name, f.origin)));
+            }
+        }
         self.read.clear();
         self.read.extend_from_slice(scratch);
-        self.valid = true;
-        Ok(true)
+        self.valid = self.panicked.is_none();
+        Ok(self.valid)
     }
 }
 
@@ -351,6 +357,7 @@ impl Assembly {
                     .map(|f| FnState {
                         read: Vec::new(),
                         valid: false,
+                        panicked: None,
                         out: f.write_lengths.iter().map(|n| vec![0; *n]).collect(),
                         jacobian: vec![0.0; f.seed.len()],
                     })
@@ -512,7 +519,7 @@ impl Assembly {
                 let ctx = AssemblyReads { solution: x, ambient: amb, slots: &self.slots, previous: &self.previous, held: &st.held, lag: 0.0 };
                 st.functions[function].call(inst, f, &ctx, &mut self.scratch)?;
             }
-            Watches::new(inst).accept_variables(st);
+            Watches::new(inst).accept_variables(st, &mut self.warnings);
         }
         Ok(())
     }
@@ -574,11 +581,16 @@ impl Assembly {
     }
 
     /// The bytes of `VAR` watch `name` of instance `path` at the last
-    /// accepted solution.
+    /// accepted solution; `None` for one that has no value there (`variable` says why).
     pub fn var(&self, path: &str, name: &str) -> Option<&[u8]> {
+        self.variable(path, name)?.bytes()
+    }
+
+    /// What `VAR` watch `name` of instance `path` gave at the last accepted solution.
+    pub fn variable(&self, path: &str, name: &str) -> Option<&VariableValue> {
         let i = self.plan.instances.iter().position(|inst| inst.path == path)?;
         let w = self.plan.instances[i].variables.iter().position(|w| w.name == name)?;
-        self.state[i].watched.variables[w].as_deref()
+        self.state[i].watched.variables[w].as_ref()
     }
 
     /// The names of the terms and of the `VAR` watches of instance `path`, in

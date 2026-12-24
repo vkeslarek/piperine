@@ -43,6 +43,7 @@ pub use piperine_analog_solver::tolerances::{Policy, Tolerances};
 pub use crate::analyses::Solver;
 pub use crate::protocol::{CancelFlags, HostPlace, NetId, SetOutcome, SideObservation, Sink, StepObserver, StepView};
 pub use piperine_analog_solver::crossing::CrossDirection;
+pub use piperine_analog_solver::device::VariableValue;
 pub use piperine_digital_solver::landing::TimePointRule;
 
 // ── Convergence policy (opt-in customization) ──────────────────────────────

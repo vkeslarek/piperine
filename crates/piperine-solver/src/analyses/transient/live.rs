@@ -6,6 +6,7 @@ mod engine_reads;
 mod param_writes;
 
 use piperine_analog_solver::crossing::CrossDirection;
+use piperine_analog_solver::device::VariableValue;
 use piperine_analog_solver::error::{AnalogError, SolverDomain};
 use piperine_analog_solver::tolerances::Policy;
 use piperine_digital_solver::engine::EngineShadow;
@@ -702,9 +703,9 @@ impl NetRead for LiveTransient {
 }
 
 impl VariableRead for LiveTransient {
-    fn variable(&self, instance: &str, name: &str) -> Option<&[u8]> {
+    fn variable(&self, instance: &str, name: &str) -> Option<&VariableValue> {
         self.parts.as_ref()?;
-        self.circuit.abi.analog.var(instance, name)
+        self.circuit.abi.analog.variable(instance, name)
     }
 }
 
