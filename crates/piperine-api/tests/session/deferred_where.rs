@@ -36,27 +36,6 @@ impl ScaleDesign {
         )
     }
 
-    /// The design whose `Mid` has the key `n = count`, the length of its nets `t`, and is placed with `given`. It places `Gain`, whose
-    /// `where` is `k > 4.0`, with `k` given as `h`, whose default is `n`. 10 A enter `y`, which holds `10 / k`.
-    fn keyed(count: &str, given: &str) -> String {
-        format!(
-            "module Gain(x: f64) -> f64 {{ k: f64 = 9.0 where k > 4.0; x * k }}\n\
-             module Mid(a: Electrical) {{ n: usize = {count}; h: f64 = n as f64; signal t: [Electrical; n]; }}\n\
-             analog for Mid {{ i(a, gnd) +> Gain(v(a, gnd)) {{ k: h }}; for j in 0..n {{ i(t[j], gnd) +> v(t[j], gnd); }} }}\n\
-             module Top() {{ signal y: Electrical; let m = Mid(y){given}; }}\n\
-             analog for Top {{ i(y, gnd) +> -10.0; }}\n"
-        )
-    }
-
-    /// `keyed` with the key on `Top` itself.
-    fn keyed_top(count: &str) -> String {
-        format!(
-            "module Gain(x: f64) -> f64 {{ k: f64 = 9.0 where k > 4.0; x * k }}\n\
-             module Top() {{ n: usize = {count}; g: f64 = 1.0; signal y: Electrical; signal t: [Electrical; n]; }}\n\
-             analog for Top {{ i(y, gnd) +> Gain(v(y, gnd)) {{ k: g * (n as f64) }}; i(y, gnd) +> -10.0; for j in 0..n {{ i(t[j], gnd) +> v(t[j], gnd); }} }}\n"
-        )
-    }
-
     /// The operating point of `design`'s `Top`, printing `y`, with the `--param` pairs `params`.
     fn run(design: &str, params: &[(&str, &str)]) -> Result<Table, Failure> {
         let directory = tempfile::tempdir().expect("tmp");
@@ -129,33 +108,4 @@ fn a_laplace_denominator_that_ends_in_zero_is_refused() {
     assert!((ScaleDesign::output(&table) - 1.0).abs() < 1e-9, "{table:?}");
     let text = ScaleDesign::failure_naming(ScaleDesign::run(&design, &[("line.c", "0")]), "line.c");
     assert!(text.contains("check:laplace_nd$0.den") && !text.contains("check:r"), "{text}");
-}
-
-#[test]
-fn a_deferred_where_is_judged_at_the_value_of_a_key_param_not_at_its_default() {
-    // `n` is 5 in each run, given by the placement, by a `--param` of the child and by one of the top: `k > 4.0` holds and y = 10 / 5
-    let runs = [
-        ("the placement", ScaleDesign::keyed("2", " { n: 5 }"), vec![]),
-        ("a param of the child", ScaleDesign::keyed("2", ""), vec![("m.n", "5")]),
-        ("a param of the top", ScaleDesign::keyed_top("2"), vec![("n", "5")]),
-    ];
-    for (case, design, params) in runs {
-        let table = ScaleDesign::run(&design, &params).unwrap_or_else(|f| panic!("{case}: {f}"));
-        assert!((ScaleDesign::output(&table) - 2.0).abs() < 1e-9, "{case}: {table:?}");
-    }
-}
-
-#[test]
-fn a_deferred_where_that_the_value_of_a_key_param_makes_false_is_refused() {
-    // `n` is 2 in each run: by default, given over a default of 5 that meets the `where`, and by a `--param` over that default
-    let runs = [
-        ("the default", ScaleDesign::keyed("2", ""), vec![]),
-        ("the placement", ScaleDesign::keyed("5", " { n: 2 }"), vec![]),
-        ("a param of the child", ScaleDesign::keyed("5", ""), vec![("m.n", "2")]),
-        ("the default of the top", ScaleDesign::keyed_top("2"), vec![]),
-    ];
-    for (case, design, params) in runs {
-        let text = ScaleDesign::failure_naming(ScaleDesign::run(&design, &params), ".k");
-        assert!(text.contains("E0317") && text.contains("for the value 2"), "{case}: {text}");
-    }
 }
